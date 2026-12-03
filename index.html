@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0d0f12">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%2212%22 fill=%22none%22 stroke=%22%23f1f1ee%22 stroke-width=%224%22/%3E%3Cpath d=%22M4 16h24M16 16v12%22 stroke=%22%23f1f1ee%22 stroke-width=%224%22/%3E%3C/svg%3E">
+<title>STEERFONE</title>
+<link rel="stylesheet" href="css/style.css?v=5cfafe8e">
+<script src="vendor/peerjs.min.js?v=5cfafe8e"></script>
+<script type="importmap" id="vmap">{"imports": {"three": "./vendor/three.module.min.js?v=5cfafe8e", "./js/car.js": "./js/car.js?v=5cfafe8e", "./js/device.js": "./js/device.js?v=5cfafe8e", "./js/main.js": "./js/main.js?v=5cfafe8e", "./js/net.js": "./js/net.js?v=5cfafe8e", "./js/phone.js": "./js/phone.js?v=5cfafe8e", "./js/scene.js": "./js/scene.js?v=5cfafe8e", "./js/steer.js": "./js/steer.js?v=5cfafe8e", "./js/track.js": "./js/track.js?v=5cfafe8e", "./js/version.js": "./js/version.js?v=5cfafe8e", "./vendor/qrcode.js": "./vendor/qrcode.js?v=5cfafe8e"}}</script>
+<script type="module" src="js/main.js?v=5cfafe8e"></script>
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<div id="hud" hidden>
+  <div id="conn"></div>
+  <div id="meter">
+    <div id="gear">1</div>
+    <div id="speedBox"><div id="speed">0</div><div class="unit">km/h</div></div>
+    <div id="rpm"><i></i></div>
+    <div id="mode">자동</div>
+  </div>
+  <div id="tip"></div>
+</div>
+
+<section id="lobby" class="overlay">
+  <div class="card">
+    <h1>STEERFONE</h1>
+    <p class="sub">폰을 핸들처럼 쓰는 레이싱 게임</p>
+    <div id="qr"></div>
+    <p id="lobbyMsg">연결 준비 중…</p>
+    <p id="url" class="url"></p>
+  </div>
+</section>
+
+<section id="pause" class="overlay" hidden>
+  <div class="card">
+    <h2>폰 연결이 끊겼어요</h2>
+    <p>폰에서 다시 연결하는 중이에요. 안 되면 아래 QR을 다시 찍으세요.</p>
+    <div id="qr2"></div>
+  </div>
+</section>
+
+<div id="rotate" class="overlay"><div class="card"><h2>가로로 돌려 주세요</h2></div></div>
+<div id="ver"></div>
+</body>
+</html>

@@ -1,0 +1,182 @@
+// 연결: PeerJS(WebRTC 직접 연결). 화면 기기가 방(Peer)을 열고, 폰은 QR 주소로 접속
+// 신호 중계(처음 연결할 때만)는 PeerJS 공개 서버(0.peerjs.com). 테스트용: ?peer=host:port
+// 폰 → 화면: 순서 상관없는 빠른 채널로 상태를 통째로 계속 보냄 (하나 빠져도 다음 것이 덮음)
+/* global peerjs */
+
+export const PREFIX = 'steerfone-';
+const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+export function randomCode(n = 5) {
+  let s = '';
+  const a = crypto.getRandomValues(new Uint32Array(n));
+  for (let i = 0; i < n; i++) s += ALPHA[a[i] % ALPHA.length];
+  return s;
+}
+
+export function peerOptions() {
+  const q = new URLSearchParams(location.search).get('peer');
+  if (!q) return { debug: 1 };
+  const [host, port] = q.split(':');
+  return { host, port: +port || 9000, path: '/', secure: false, debug: 1, config: { iceServers: [] } };
+}
+
+// 폰 상태 묶음: ['c', 순번, 핸들 각도(도), 플래그, 기어 올림 횟수, 기어 내림 횟수]
+export const F_GAS = 1, F_BRAKE = 2, F_MANUAL = 4, F_ZEROED = 8, F_FLAT = 16;
+export function packState(seq, s) {
+  const f = (s.gas ? F_GAS : 0) | (s.brake ? F_BRAKE : 0) | (s.manual ? F_MANUAL : 0) | (s.zeroed ? F_ZEROED : 0) | (s.flat ? F_FLAT : 0);
+  return ['c', seq, Math.round(s.angle * 10) / 10, f, s.upN, s.downN];
+}
+export function unpackState(d) {
+  const f = d[3] | 0;
+  return {
+    seq: d[1], angle: +d[2] || 0,
+    gas: !!(f & F_GAS), brake: !!(f & F_BRAKE), manual: !!(f & F_MANUAL), zeroed: !!(f & F_ZEROED), flat: !!(f & F_FLAT),
+    upN: d[4] | 0, downN: d[5] | 0,
+  };
+}
+
+class Emitter {
+  constructor() { this._h = {}; }
+  on(ev, fn) { (this._h[ev] ||= []).push(fn); return this; }
+  emit(ev, ...a) { for (const fn of this._h[ev] || []) fn(...a); }
+}
+
+// ---------- 화면 기기 쪽 ----------
+export class DisplayNet extends Emitter {
+  constructor() {
+    super();
+    this.peer = null;
+    this.code = null;
+    this.phones = new Map(); // slot → link (2인용 대비: slot 0 = 1P, 1 = 2P)
+  }
+
+  async open() {
+    for (let i = 0; i < 5; i++) {
+      const code = randomCode();
+      try {
+        await this._openPeer(PREFIX + code);
+        this.code = code;
+        return code;
+      } catch (e) {
+        if (e && e.type === 'unavailable-id') continue;
+        throw e;
+      }
+    }
+    throw new Error('방 코드를 만들 수 없어요');
+  }
+
+  _openPeer(id) {
+    return new Promise((resolve, reject) => {
+      const p = new peerjs.Peer(id, peerOptions());
+      let opened = false;
+      p.on('open', () => { opened = true; this.peer = p; resolve(); });
+      p.on('error', (e) => {
+        if (!opened) { p.destroy(); reject(e); return; }
+        this.emit('error', e);
+      });
+      p.on('disconnected', () => { setTimeout(() => { if (!p.destroyed && p.disconnected) p.reconnect(); }, 1000); });
+      p.on('connection', (conn) => {
+        const m = conn.metadata || {};
+        if (m.role === 'phone') this._addPhone(conn, m.slot === 1 ? 1 : 0);
+        else conn.close();
+      });
+    });
+  }
+
+  phoneUrl(slot = 0) {
+    const q = new URLSearchParams(location.search).get('peer');
+    const u = new URL('phone.html', location.href);
+    if (q) u.searchParams.set('peer', q);
+    u.hash = `${PREFIX}${this.code}.${slot}`;
+    return u.href;
+  }
+
+  _addPhone(conn, slot) {
+    const link = { slot, conn, state: null, seq: -1, rtt: 0, last: 0, open: false };
+    conn.on('open', () => {
+      const old = this.phones.get(slot);
+      if (old && old.conn !== conn) { clearInterval(old.timer); old.conn.close(); }
+      link.open = true;
+      link.last = performance.now();
+      this.phones.set(slot, link);
+      link.timer = setInterval(() => this.send(slot, { t: 'ping', t0: performance.now(), rtt: Math.round(link.rtt) }), 500);
+      this.emit('phone', slot, link);
+    });
+    conn.on('data', (d) => {
+      if (Array.isArray(d)) {
+        if (d[0] !== 'c' || d[1] <= link.seq) return; // 늦게 도착한 옛 묶음은 버림
+        link.seq = d[1];
+        link.state = unpackState(d);
+        link.last = performance.now();
+        this.emit('input', slot, link.state);
+        return;
+      }
+      if (d && d.t === 'pong') link.rtt = link.rtt ? link.rtt * 0.7 + (performance.now() - d.t0) * 0.3 : performance.now() - d.t0;
+    });
+    const lost = () => {
+      clearInterval(link.timer);
+      if (this.phones.get(slot) === link) {
+        this.phones.delete(slot);
+        this.emit('phone-lost', slot);
+      }
+    };
+    conn.on('close', lost);
+    conn.on('error', lost);
+  }
+
+  send(slot, msg) {
+    const l = this.phones.get(slot);
+    if (l && l.open) try { l.conn.send(msg); } catch (e) { /* 끊김 */ }
+  }
+}
+
+// ---------- 폰 쪽 ----------
+export class PhoneNet extends Emitter {
+  constructor(hostId, slot) {
+    super();
+    this.hostId = hostId;
+    this.slot = slot;
+    this.conn = null;
+    this.peer = null;
+    this.open = false;
+  }
+
+  start() {
+    this.peer = new peerjs.Peer(peerOptions());
+    this.peer.on('open', () => this._connect());
+    this.peer.on('error', (e) => {
+      this.emit('status', e.type === 'peer-unavailable' ? '게임 화면을 찾을 수 없어요. QR을 다시 찍어 주세요' : `연결 오류 (${e.type || e})`);
+      if (e.type !== 'peer-unavailable') setTimeout(() => this._retry(), 2000);
+    });
+    this.peer.on('disconnected', () => { setTimeout(() => { if (!this.peer.destroyed && this.peer.disconnected) this.peer.reconnect(); }, 1000); });
+  }
+
+  _retry() {
+    if (this.open) return;
+    if (this.peer.disconnected) this.peer.reconnect();
+    else this._connect();
+  }
+
+  _connect() {
+    this.emit('status', '연결 중…');
+    const c = this.peer.connect(this.hostId, {
+      reliable: false, serialization: 'json', metadata: { role: 'phone', slot: this.slot },
+    });
+    this.conn = c;
+    c.on('open', () => { this.open = true; this.emit('open'); });
+    c.on('data', (d) => {
+      if (d && d.t === 'ping') { this.send({ t: 'pong', t0: d.t0 }); this.emit('ping', d); return; }
+      this.emit('msg', d);
+    });
+    c.on('close', () => {
+      if (this.conn !== c) return;
+      this.open = false;
+      this.emit('close');
+      setTimeout(() => this._retry(), 1500);
+    });
+  }
+
+  send(d) {
+    if (this.open) try { this.conn.send(d); } catch (e) { /* 끊김 */ }
+  }
+}

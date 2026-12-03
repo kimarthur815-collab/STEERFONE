@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0d0f12">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%2212%22 fill=%22none%22 stroke=%22%23f1f1ee%22 stroke-width=%224%22/%3E%3Cpath d=%22M4 16h24M16 16v12%22 stroke=%22%23f1f1ee%22 stroke-width=%224%22/%3E%3C/svg%3E">
+<title>STEERFONE 핸들</title>
+<link rel="stylesheet" href="css/phone.css?v=5cfafe8e">
+<script src="vendor/peerjs.min.js?v=5cfafe8e"></script>
+<script type="importmap" id="vmap">{"imports": {"three": "./vendor/three.module.min.js?v=5cfafe8e", "./js/car.js": "./js/car.js?v=5cfafe8e", "./js/device.js": "./js/device.js?v=5cfafe8e", "./js/main.js": "./js/main.js?v=5cfafe8e", "./js/net.js": "./js/net.js?v=5cfafe8e", "./js/phone.js": "./js/phone.js?v=5cfafe8e", "./js/scene.js": "./js/scene.js?v=5cfafe8e", "./js/steer.js": "./js/steer.js?v=5cfafe8e", "./js/track.js": "./js/track.js?v=5cfafe8e", "./js/version.js": "./js/version.js?v=5cfafe8e", "./vendor/qrcode.js": "./vendor/qrcode.js?v=5cfafe8e"}}</script>
+<script type="module" src="js/phone.js?v=5cfafe8e"></script>
+</head>
+<body>
+<div id="stage">
+  <section id="start" class="col">
+    <div class="logo">STEERFONE</div>
+    <p>이 폰이 핸들이 돼요</p>
+    <button id="go" class="big">시작하기</button>
+    <p class="hint" id="startHint">모션 센서 권한을 물어보면 허용해 주세요</p>
+  </section>
+
+  <section id="zeroScreen" class="col" hidden>
+    <p class="lead">폰을 <b>가로로 두 손에</b> 쥐고<br>핸들을 똑바로 잡은 자세에서 눌러 주세요</p>
+    <button id="zero" class="big">가운데 맞추기</button>
+    <p class="hint" id="status">연결 중…</p>
+    <p class="hint" id="zeroHint"></p>
+  </section>
+
+  <section id="pad" hidden>
+    <div class="side">
+      <button id="down" class="paddle" hidden>기어 −</button>
+      <div id="brake" class="pedal">브레이크</div>
+    </div>
+    <div id="center">
+      <div id="status2" class="hint">연결 중…</div>
+      <svg id="wheel" viewBox="-50 -50 100 100" aria-hidden="true">
+        <circle r="40" fill="none" stroke="currentColor" stroke-width="9"/>
+        <path d="M-40 0H40M0 0V40" stroke="currentColor" stroke-width="9"/>
+        <path d="M-9 -40A40 40 0 0 1 9 -40" stroke="#e5483b" stroke-width="11" fill="none"/>
+      </svg>
+      <div id="deg">0°</div>
+      <div id="flat" class="warn" hidden>폰을 조금 더 세워 주세요</div>
+      <div class="row">
+        <button id="rezero" class="small">가운데</button>
+        <button id="mode" class="small">자동 변속</button>
+      </div>
+    </div>
+    <div class="side">
+      <button id="up" class="paddle" hidden>기어 +</button>
+      <div id="gas" class="pedal">가속</div>
+    </div>
+  </section>
+
+  <div id="ver"></div>
+</div>
+</body>
+</html>

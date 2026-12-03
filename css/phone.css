@@ -1,0 +1,36 @@
+:root { --bg:#0d0f12; --fg:#f1f1ee; --mut:#8d939b; --line:#2a3038; --card:#161a20; --gas:#2fbf71; --brake:#e5483b; }
+* { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+html, body { margin:0; height:100%; overflow:hidden; background:var(--bg); color:var(--fg);
+  font:16px/1.4 -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+  -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; overscroll-behavior:none; touch-action:none; }
+[hidden] { display:none !important; }
+button { font:inherit; color:inherit; }
+
+/* 폰을 어느 방향으로 쥐든 화면이 내 쪽으로 서 있게 통째로 돌림 (js가 크기·각도 정함) */
+#stage { position:fixed; left:50%; top:50%; width:100vw; height:100vh; transform:translate(-50%, -50%); transform-origin:50% 50%; }
+section { position:absolute; inset:0; padding:18px 26px; }
+.col { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; text-align:center; }
+.logo { font-weight:800; letter-spacing:.16em; font-size:24px; }
+.lead { font-size:18px; margin:0; }
+.big { font-weight:700; font-size:20px; border:0; border-radius:14px; padding:16px 34px; background:var(--fg); color:#111; min-width:min(70%, 320px); }
+.big:active { transform:scale(.98); }
+.hint { color:var(--mut); font-size:14px; margin:0; }
+.hint.ok { color:var(--gas); }
+.warn { color:#ffb4a8; font-weight:700; font-size:14px; text-align:center; }
+
+/* 컨트롤러: 왼쪽 브레이크 | 가운데 | 오른쪽 가속 */
+#pad { display:grid; grid-template-columns:1fr minmax(150px, 27%) 1fr; gap:12px; padding:12px; }
+.side { display:flex; flex-direction:column; gap:10px; min-height:0; }
+.pedal { flex:1; border-radius:20px; border:2px solid var(--line); background:var(--card); display:flex; align-items:center; justify-content:center;
+  font-weight:800; font-size:22px; color:var(--mut); touch-action:none; }
+#brake.on { background:var(--brake); border-color:var(--brake); color:#fff; }
+#gas.on { background:var(--gas); border-color:var(--gas); color:#fff; }
+.paddle { height:28%; border-radius:16px; border:2px solid var(--line); background:#20252d; font-weight:800; font-size:18px; touch-action:none; }
+.paddle.on { background:var(--fg); color:#111; }
+#center { display:flex; flex-direction:column; align-items:center; justify-content:space-between; gap:6px; min-height:0; padding:4px 0; }
+#wheel { width:min(26vmin, 120px); height:auto; color:var(--fg); }
+#deg { font-size:20px; font-weight:800; font-variant-numeric:tabular-nums; }
+.row { display:flex; gap:8px; width:100%; }
+.small { flex:1; border:1px solid var(--line); background:var(--card); border-radius:12px; padding:10px 6px; font-weight:700; font-size:14px; }
+.small:active { background:#2a3038; }
+#ver { position:absolute; right:10px; bottom:6px; font-size:11px; color:var(--mut); }

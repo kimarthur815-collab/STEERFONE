@@ -1,0 +1,278 @@
+// 아케이드 자동차 물리 (순수 JS, 테스트 가능)
+// - 뒷바퀴 굴림 자전거 모델 + 단순 타이어(미끄러질수록 힘이 포화) → 나중에 드리프트 모드도 같은 물리
+// - 페달은 디지털(0/1), 변속은 자동/수동
+// 평면 좌표(X 동쪽, Y 북쪽), heading은 반시계 +. 차 기준: u = 앞 속도, v = 왼쪽 속도, r = 반시계 회전 속도
+
+const D2R = Math.PI / 180;
+const G = 9.81;
+
+// 전부 임시값 (조작감 보고 바꿀 것)
+export const CAR = {
+  mass: 1350, // kg
+  a: 1.2, // 무게중심 → 앞바퀴 축 (m)
+  b: 1.4, // 무게중심 → 뒷바퀴 축 (m)
+  yawInertia: 2000, // kg·m²
+  halfLength: 2.25, halfWidth: 0.95, // 벽 충돌용 차 크기 (m)
+  wheelRadius: 0.33,
+  gears: [3.3, 2.25, 1.68, 1.32, 1.08, 0.89], // 1~6단
+  reverseRatio: 3.2,
+  finalDrive: 3.7,
+  efficiency: 0.9,
+  idleRpm: 900, launchRpm: 3500, redline: 7500,
+  shiftUpRpm: 7000, shiftDownRpm: 3300, // 자동 변속 기준
+  shiftTime: 0.18, // 변속하는 동안 힘 끊김 (s)
+  reverseDelay: 0.35, // 자동: 멈춘 채 브레이크를 이만큼 밟고 있으면 후진 (s)
+  peakTorque: 520, // N·m
+  engineBrake: 1400, // 가속을 떼면 엔진 브레이크 (N, 레드라인일 때)
+  brakeForce: 15500, // N (ABS 있다고 침)
+  brakeFront: 0.65, // 앞바퀴 제동 비율
+  drag: 0.6, // 공기 저항 N/(m/s)² → 최고 속도 약 260km/h
+  rolling: 8, // 굴림 저항 N/(m/s)
+  mu: 1.35, // 도로 마찰
+  rearGrip: 1.2, // 뒷바퀴 마찰 배율 (1보다 크면 잘 안 돎)
+  offGrip: 0.6, // 도로 밖 마찰 배율
+  offDrag: 900, // 도로 밖 추가 저항 (N, 달릴 때)
+  peakSlipFront: 0.12, peakSlipRear: 0.11, // 타이어 힘이 최대가 되는 미끄럼 각 (rad)
+  tireShape: 1.2, // 클수록 한계 넘으면 힘이 더 빠짐 (드리프트 쉬워짐)
+  tractionShare: 0.95, // 굴리는 힘 최대 = 뒷바퀴 마찰 × 이 값
+  frictionCircle: 0.25, // 가속·제동할 때 옆 접지가 줄어드는 정도 (0 = 안 줄어듦)
+  assist: 6, // 아케이드 자세 보조: 차가 핸들보다 더 돌면 되돌리는 세기 (1/s, 0 = 끔)
+  assistSlip: 4, // 뒤가 이 각도(도) 넘게 미끄러지면 보조 시작
+  maxSteer: 32, // 앞바퀴 최대 각 (도, 저속)
+  steerSpeedRef: 15, // 이 속도(m/s)에서 최대 각이 절반
+  steerRate: 6, // 앞바퀴 도는 속도 한계 (rad/s)
+  lowSpeed: 3, // 이보다 느리면 타이어 계산을 부드럽게 (m/s)
+  wallBounce: 0.25, wallFriction: 0.35,
+};
+
+const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
+
+export function torqueCurve(p, rpm) {
+  const x = clamp(rpm / p.redline, 0, 1.05);
+  const f = x <= 0.62 ? 0.55 + 0.45 * Math.sin((x / 0.62) * Math.PI / 2) : 1 - 0.35 * ((x - 0.62) / 0.38) ** 2;
+  return p.peakTorque * Math.max(0, f);
+}
+
+// 단순 타이어: 미끄럼 각 → 옆 힘 (최대 = 그 바퀴가 버틸 수 있는 힘)
+function tire(alpha, cap, peak, shape) {
+  const B = Math.tan(Math.PI / (2 * shape)) / peak;
+  return cap * Math.sin(shape * Math.atan(B * alpha));
+}
+
+export class Car {
+  constructor(params = CAR) {
+    this.p = params;
+    this.manual = false;
+    this.reset(0, 0, 0);
+  }
+
+  reset(x, y, heading) {
+    this.x = x; this.y = y; this.heading = heading;
+    this.u = 0; this.v = 0; this.r = 0;
+    this.delta = 0; // 앞바퀴 각 (rad, + = 왼쪽)
+    this.gear = 1; // -1 = R, 1~6
+    this.rpm = this.p.idleRpm;
+    this.shiftT = 0; this.revHold = 0;
+    this.surface = 0; this.hint = -1; this.trackD = 0; this.trackS = 0;
+    this.accLong = 0; this.accLat = 0; // 몸으로 느끼는 가속도 (m/s², 카메라 흔들림용)
+    this.hit = 0; // 이번 스텝 벽에 부딪힌 세기 (m/s)
+  }
+
+  get speed() { return Math.hypot(this.u, this.v); }
+  get kmh() { return this.speed * 3.6; }
+  get gearLabel() { return this.gear === -1 ? 'R' : String(this.gear); }
+
+  setManual(on) { this.manual = !!on; }
+
+  // 수동 변속: dir = +1 올림, -1 내림
+  shift(dir) {
+    if (!this.manual) return;
+    const n = this.p.gears.length;
+    if (dir > 0) {
+      if (this.gear === -1) this.gear = 1;
+      else if (this.gear < n) { this.gear++; this.shiftT = this.p.shiftTime; }
+    } else if (dir < 0) {
+      if (this.gear > 1) { this.gear--; this.shiftT = this.p.shiftTime; }
+      else if (this.gear === 1 && Math.abs(this.u) < 1) this.gear = -1;
+    }
+  }
+
+  ratio() {
+    return this.gear === -1 ? this.p.reverseRatio : this.p.gears[this.gear - 1];
+  }
+
+  // inp: { steer: -1..1 (+ = 오른쪽), gas: 0/1, brake: 0/1 }
+  step(dt, inp, track) {
+    const p = this.p;
+    const m = p.mass, L = p.a + p.b;
+    const sp = Math.abs(this.u);
+
+    // --- 노면 ---
+    if (track) {
+      const q = track.closest(this.x, this.y, this.hint);
+      this.hint = q.i; this.trackD = q.d; this.trackS = q.s;
+      this.surface = track.surface(q.d);
+    }
+    const off = this.surface === 1;
+    const mu = p.mu * (off ? p.offGrip : 1);
+
+    // --- 조향 (속도가 빠를수록 덜 꺾임) ---
+    const maxDelta = (p.maxSteer * D2R) / (1 + sp / p.steerSpeedRef);
+    const target = -clamp(inp.steer || 0, -1, 1) * maxDelta;
+    const dmax = p.steerRate * dt;
+    this.delta += clamp(target - this.delta, -dmax, dmax);
+
+    // --- 페달 의미 (자동 후진일 땐 브레이크 = 뒤로 가속, 가속 = 브레이크) ---
+    let throttle = inp.gas ? 1 : 0, brake = inp.brake ? 1 : 0;
+    if (!this.manual) {
+      if (this.gear >= 1) {
+        if (sp < 0.5 && brake && !throttle) {
+          this.revHold += dt;
+          if (this.revHold >= p.reverseDelay) { this.gear = -1; this.revHold = 0; }
+        } else this.revHold = 0;
+      } else if (this.gear === -1 && throttle && this.u > -0.5) {
+        this.gear = 1;
+      }
+      if (this.gear === -1) { const t = throttle; throttle = brake; brake = t; }
+    }
+
+    // --- 엔진·변속 ---
+    const ratio = this.ratio();
+    const wheelRpm = (sp / p.wheelRadius) * 60 / (2 * Math.PI);
+    const rpmWheels = wheelRpm * ratio * p.finalDrive;
+    if (!this.manual && this.gear >= 1 && this.shiftT <= 0) {
+      if (rpmWheels > p.shiftUpRpm && this.gear < p.gears.length) { this.gear++; this.shiftT = p.shiftTime; }
+      else if (rpmWheels < p.shiftDownRpm && this.gear > 1) { this.gear--; this.shiftT = p.shiftTime; }
+    }
+    this.shiftT = Math.max(0, this.shiftT - dt);
+    const launch = (this.gear === 1 || this.gear === -1) && throttle ? p.launchRpm : p.idleRpm;
+    const rpmEff = Math.max(rpmWheels, launch);
+    const limiter = rpmWheels >= p.redline;
+    const dir = this.gear === -1 ? -1 : 1;
+    // 굴리는 힘 (뒷바퀴)
+    const Nf = (m * G * p.b) / L, Nr = (m * G * p.a) / L;
+    const capR = mu * p.rearGrip * Nr, capF = mu * Nf;
+    // 뒤가 미끄러지는 각 (아케이드 보조에 씀)
+    const beta = sp > 2 ? Math.atan2(this.v, Math.abs(this.u)) : 0;
+    const slipOver = Math.max(0, Math.abs(beta) - p.assistSlip * D2R);
+    let drive = 0;
+    if (throttle && this.shiftT <= 0 && !limiter) {
+      drive = (torqueCurve(p, rpmEff) * ratio * p.finalDrive * p.efficiency) / p.wheelRadius;
+      drive = Math.min(drive, p.tractionShare * capR) * dir;
+      if (p.assist > 0) drive *= clamp(1 - slipOver / (10 * D2R), 0.3, 1); // 미끄러지면 힘 줄임
+    }
+    const sgnU = this.u > 0.05 ? 1 : this.u < -0.05 ? -1 : 0;
+    const eb = !throttle ? -sgnU * p.engineBrake * clamp(rpmWheels / p.redline, 0, 1) : 0;
+    const brakeF = -sgnU * brake * p.brakeForce;
+    const brakeFf = brakeF * p.brakeFront, brakeFr = brakeF - brakeFf;
+    const resist = -p.drag * this.u * Math.abs(this.u) - p.rolling * this.u - (off ? p.offDrag * clamp(this.u / 3, -1, 1) : 0);
+
+    // --- 타이어 옆 힘 ---
+    const cd = Math.cos(this.delta), sd = Math.sin(this.delta);
+    const vfa = this.v + p.a * this.r; // 앞축 옆 속도
+    const uft = this.u * cd + vfa * sd, vft = -this.u * sd + vfa * cd; // 앞바퀴 기준
+    const alphaF = Math.atan2(vft, Math.max(Math.abs(uft), p.lowSpeed));
+    const vr = this.v - p.b * this.r;
+    const alphaR = Math.atan2(vr, Math.max(Math.abs(this.u), p.lowSpeed));
+    const fc = p.frictionCircle;
+    const capFlat = capF * Math.sqrt(Math.max(0, 1 - fc * (brakeFf / capF) ** 2));
+    const fxR = drive + brakeFr + eb;
+    const capRlat = capR * Math.sqrt(Math.max(0, 1 - fc * Math.min(1, (fxR / capR) ** 2)));
+    const Fyf = -tire(alphaF, capFlat, p.peakSlipFront, p.tireShape);
+    const Fyr = -tire(alphaR, capRlat, p.peakSlipRear, p.tireShape);
+
+    // --- 아케이드 자세 보조: 핸들이 원하는 것보다 더 돌면(오버스티어) 되돌림 ---
+    let Mesc = 0;
+    if (p.assist > 0 && slipOver > 0) {
+      const rMax = (mu * G) / Math.max(sp, 1);
+      const rDes = clamp((this.u * Math.tan(this.delta)) / L, -rMax, rMax);
+      const over = this.r - rDes;
+      if (Math.sign(over) === Math.sign(this.r)) Mesc = -p.assist * over * p.yawInertia;
+    }
+
+    // --- 운동 방정식 ---
+    const Fx = drive + eb + brakeF + resist - Fyf * sd;
+    const Fy = Fyf * cd + Fyr;
+    const Mz = p.a * Fyf * cd - p.b * Fyr + Mesc;
+    const uOld = this.u;
+    const du = Fx / m + this.v * this.r;
+    const dv = Fy / m - this.u * this.r;
+    this.u += du * dt;
+    this.v += dv * dt;
+    this.r += (Mz / p.yawInertia) * dt;
+    // 브레이크로 멈췄으면 반대로 가지 않게
+    if (brake && !throttle && Math.sign(this.u) !== Math.sign(uOld) && uOld !== 0) this.u = 0;
+    if (brake && !throttle && Math.abs(this.u) < 0.05) { this.u = 0; }
+    // 거의 멈췄을 때 미세하게 떠는 것 정리
+    if (sp < 0.3 && !throttle) { this.v *= 0.9; this.r *= 0.9; }
+
+    this.accLong = du - this.v * this.r;
+    this.accLat = dv + this.u * this.r;
+
+    // --- 위치 ---
+    const ch = Math.cos(this.heading), sh = Math.sin(this.heading);
+    this.x += (this.u * ch - this.v * sh) * dt;
+    this.y += (this.u * sh + this.v * ch) * dt;
+    this.heading += this.r * dt;
+
+    // --- 엔진 회전수 (화면 표시용) ---
+    const shown = this.manual || this.gear >= 1 ? Math.max(rpmWheels, throttle ? Math.min(launch, rpmWheels + 2500) : p.idleRpm) : rpmWheels;
+    this.rpm += (Math.min(shown, p.redline + 100) - this.rpm) * Math.min(1, dt * 14);
+
+    this.hit = 0;
+    if (track) this.collide(track);
+  }
+
+  // 벽 충돌: 차 네 귀퉁이가 벽을 넘으면 밀어내고 튕김 (회전도 반영)
+  collide(track) {
+    const p = this.p, W = track.wallHalf;
+    const ch = Math.cos(this.heading), sh = Math.sin(this.heading);
+    let worst = null;
+    for (const [lx, ly] of [[p.halfLength, p.halfWidth], [p.halfLength, -p.halfWidth], [-p.halfLength, p.halfWidth], [-p.halfLength, -p.halfWidth]]) {
+      const rx = lx * ch - ly * sh, ry = lx * sh + ly * ch;
+      const q = track.closest(this.x + rx, this.y + ry, this.hint);
+      const pen = Math.abs(q.d) - W;
+      if (pen > 0 && (!worst || pen > worst.pen)) {
+        const s = Math.sign(q.d);
+        worst = { pen, rx, ry, nx: q.nx * s, ny: q.ny * s }; // n = 벽 바깥쪽
+      }
+    }
+    if (!worst) return;
+    const { pen, rx, ry, nx, ny } = worst;
+    this.x -= nx * pen; this.y -= ny * pen;
+    // 세계 좌표 속도
+    let vx = this.u * ch - this.v * sh, vy = this.u * sh + this.v * ch;
+    let w = this.r;
+    const cvx = vx - w * ry, cvy = vy + w * rx; // 귀퉁이 속도
+    const vn = cvx * nx + cvy * ny;
+    if (vn > 0) {
+      const m = p.mass, I = p.yawInertia;
+      const rn = rx * ny - ry * nx;
+      const j = (-(1 + p.wallBounce) * vn) / (1 / m + (rn * rn) / I);
+      // 벽을 따라 긁히는 마찰
+      const tx = -ny, ty = nx;
+      const vt = cvx * tx + cvy * ty;
+      const rt = rx * ty - ry * tx;
+      let jt = -vt / (1 / m + (rt * rt) / I);
+      const jmax = p.wallFriction * Math.abs(j);
+      jt = clamp(jt, -jmax, jmax);
+      vx += (j * nx + jt * tx) / m; vy += (j * ny + jt * ty) / m;
+      w += (rn * j + rt * jt) / I;
+      this.u = vx * ch + vy * sh;
+      this.v = -vx * sh + vy * ch;
+      this.r = w;
+      this.hit = vn;
+    }
+  }
+}
+
+// 폰 핸들 각도(도, + = 오른쪽) → 조향 입력 -1..1
+export const STEER_MAP = {
+  fullLockDeg: 90, // 폰을 이만큼 돌리면 바퀴가 끝까지 (임시값)
+  deadDeg: 1.5, // 가운데 흔들림 무시 (임시값)
+};
+export function phoneToSteer(deg, map = STEER_MAP) {
+  const a = Math.abs(deg);
+  if (a <= map.deadDeg) return 0;
+  return Math.sign(deg) * clamp((a - map.deadDeg) / (map.fullLockDeg - map.deadDeg), 0, 1);
+}

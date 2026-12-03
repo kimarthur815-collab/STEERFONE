@@ -1,0 +1,115 @@
+// 자동차 물리 테스트 (값은 임시라 범위로만 확인): node tests/car.test.mjs
+import assert from 'node:assert/strict';
+import { Car, phoneToSteer } from '../js/car.js';
+import { Track } from '../js/track.js';
+
+const dt = 1 / 240;
+const fwd = (car, kmh) => { while (car.kmh < kmh) car.step(dt, { steer: 0, gas: 1, brake: 0 }); };
+const run = (car, secs, inp, track) => { for (let i = 0; i < secs / dt; i++) car.step(dt, typeof inp === 'function' ? inp(car) : inp, track); };
+const slip = (car) => Math.abs(Math.atan2(car.v, Math.max(Math.abs(car.u), 0.1))) * 180 / Math.PI;
+
+// 1) 가속: 0→100km/h 3~7초, 자동 변속으로 단이 올라감, 최고 속도 200~300km/h
+{
+  const c = new Car();
+  let t = 0;
+  while (c.kmh < 100 && t < 20) { c.step(dt, { steer: 0, gas: 1, brake: 0 }); t += dt; }
+  assert.ok(t > 3 && t < 7, `0-100 ${t}`);
+  assert.ok(+c.gearLabel >= 2, 'auto upshift');
+  run(c, 60, { steer: 0, gas: 1, brake: 0 });
+  assert.ok(c.kmh > 200 && c.kmh < 300, `top ${c.kmh}`);
+}
+
+// 2) 제동: 100km/h에서 50m 안에 멈춤
+{
+  const c = new Car();
+  fwd(c, 100);
+  const x0 = c.x;
+  let t = 0;
+  while (c.speed > 0 && t < 5) { c.step(dt, { steer: 0, gas: 0, brake: 1 }); t += dt; }
+  assert.equal(c.speed, 0);
+  assert.ok(c.x - x0 < 50, `brake dist ${c.x - x0}`);
+}
+
+// 3) 자동 후진: 멈춘 채 브레이크를 계속 밟으면 R, 가속을 밟으면 다시 1단
+{
+  const c = new Car();
+  run(c, 1, { steer: 0, gas: 0, brake: 1 });
+  assert.equal(c.gearLabel, 'R');
+  run(c, 2, { steer: 0, gas: 0, brake: 1 });
+  assert.ok(c.u < -3, 'reverse moves backward');
+  run(c, 4, { steer: 0, gas: 1, brake: 0 });
+  assert.equal(c.gearLabel, '1');
+  assert.ok(c.u > 3, 'forward again');
+}
+
+// 4) 수동: 저절로 안 바뀌고, 버튼으로 바뀜. 1단에서 내리면(거의 멈췄을 때) R
+{
+  const c = new Car();
+  c.setManual(true);
+  run(c, 8, { steer: 0, gas: 1, brake: 0 });
+  assert.equal(c.gearLabel, '1');
+  c.shift(+1); c.shift(+1);
+  assert.equal(c.gearLabel, '3');
+  c.shift(-1);
+  assert.equal(c.gearLabel, '2');
+  const d = new Car();
+  d.setManual(true);
+  d.shift(-1);
+  assert.equal(d.gearLabel, 'R');
+}
+
+// 5) 오른쪽으로 꺾으면 오른쪽(시계 방향)으로 돎, 어떤 속도·조향에서도 안 돌아감(스핀 없음)
+for (const kmh of [30, 60, 100, 150]) {
+  for (const s of [0.3, 1]) {
+    const c = new Car();
+    fwd(c, kmh);
+    let maxSlip = 0;
+    run(c, 5, (car) => { maxSlip = Math.max(maxSlip, slip(car)); return { steer: s, gas: car.kmh < kmh ? 1 : 0, brake: 0 }; });
+    assert.ok(c.r < 0, `right turn at ${kmh}`);
+    assert.ok(maxSlip < 20, `slip ${maxSlip} at ${kmh}/${s}`);
+  }
+}
+
+// 6) 지그재그·코너 브레이크·저속 풀가속 코너에서도 안 돎
+{
+  const c = new Car();
+  fwd(c, 100);
+  let maxSlip = 0, t = 0;
+  run(c, 8, (car) => { t += dt; maxSlip = Math.max(maxSlip, slip(car)); return { steer: Math.sin(t * 4.4) > 0 ? 0.8 : -0.8, gas: car.kmh < 100 ? 1 : 0, brake: 0 }; });
+  assert.ok(maxSlip < 20, `slalom slip ${maxSlip}`);
+  const d = new Car();
+  fwd(d, 20);
+  maxSlip = 0;
+  run(d, 4, (car) => { maxSlip = Math.max(maxSlip, slip(car)); return { steer: 1, gas: 1, brake: 0 }; });
+  assert.ok(maxSlip < 25, `power corner slip ${maxSlip}`);
+}
+
+// 7) 멈춘 채 핸들만 돌리면 안 움직임
+{
+  const c = new Car();
+  run(c, 2, { steer: 1, gas: 0, brake: 0 });
+  assert.equal(c.heading, 0);
+  assert.equal(c.x, 0);
+}
+
+// 8) 벽: 100km/h로 비스듬히 들이받아도 벽 밖으로 안 나감, 숫자 안 깨짐
+{
+  const tr = new Track();
+  const st = tr.start();
+  const c = new Car();
+  c.reset(st.x + 200, st.y, st.heading + 0.5);
+  c.u = 100 / 3.6;
+  let maxD = 0;
+  run(c, 4, (car) => { maxD = Math.max(maxD, Math.abs(car.trackD)); return { steer: 0, gas: 1, brake: 0 }; }, tr);
+  assert.ok(Number.isFinite(c.x) && Number.isFinite(c.heading));
+  assert.ok(maxD < tr.wallHalf, `inside walls ${maxD}`);
+}
+
+// 9) 폰 각도 → 조향
+assert.equal(phoneToSteer(0), 0);
+assert.equal(phoneToSteer(1), 0); // 가운데 흔들림 무시
+assert.equal(phoneToSteer(90), 1);
+assert.equal(phoneToSteer(-200), -1);
+assert.ok(phoneToSteer(45) > 0.45 && phoneToSteer(45) < 0.5);
+
+console.log('car ok');
