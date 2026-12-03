@@ -104,26 +104,37 @@ def main():
         assert kmh2 < kmh, (kmh, kmh2)
         press(ph, '#brake', False)
 
-        # 수동 변속: 버튼 보임, 기어 + 두 번 → 단이 오름
-        ph.click('#mode')
-        time.sleep(0.3)
-        assert disp.evaluate('window.__sf.car.manual') is True
-        g0 = disp.evaluate('window.__sf.car.gear')
-        press(ph, '#up'); press(ph, '#up', False)
-        time.sleep(0.2)
-        press(ph, '#up'); press(ph, '#up', False)
-        time.sleep(0.4)
-        g1 = disp.evaluate('window.__sf.car.gear')
-        print('manual gear', g0, '→', g1)
-        assert g1 == min(6, g0 + 2), (g0, g1)
-        ph.screenshot(path=f'{OUT}/8-phone-manual.png')
-        disp.screenshot(path=f'{OUT}/9-display-manual.png')
-
         # 연결 끊김 → 화면 일시정지
         ph.close()
         disp.wait_for_function("window.__sf.mode === 'pause'", timeout=8000)
         disp.screenshot(path=f'{OUT}/10-pause.png')
         print('pause on disconnect ok')
+
+        # 키보드: 폰 없이 '키보드로 하기' → W 가속, D 오른쪽, S 브레이크
+        kb = b.new_context(viewport={'width': 1280, 'height': 720}).new_page()
+        kb.on('console', lambda m: m.type == 'error' and errors.append(('keyboard', m.text)))
+        kb.on('pageerror', lambda e: errors.append(('keyboard', str(e))))
+        kb.goto(f'{BASE}/index.html?peer={PEER}')
+        kb.wait_for_function("document.querySelector('#qr img')", timeout=15000)
+        kb.click('#lobby .kb')
+        assert kb.evaluate('window.__sf.mode') == 'drive'
+        kb.keyboard.down('KeyW')
+        time.sleep(3)
+        k1 = kb.evaluate('window.__sf.car.kmh')
+        hk0 = kb.evaluate('window.__sf.car.heading')
+        kb.keyboard.down('KeyD')
+        time.sleep(1)
+        hk1 = kb.evaluate('window.__sf.car.heading')
+        st = kb.evaluate('window.__sf.KB.steer')
+        kb.screenshot(path=f'{OUT}/11-keyboard-turn.png')
+        kb.keyboard.up('KeyD')
+        kb.keyboard.up('KeyW')
+        kb.keyboard.down('KeyS')
+        time.sleep(1)
+        k2 = kb.evaluate('window.__sf.car.kmh')
+        kb.keyboard.up('KeyS')
+        print('keyboard: km/h', round(k1, 1), 'steer', round(st, 2), 'heading change', round(hk1 - hk0, 3), 'after brake', round(k2, 1))
+        assert k1 > 30 and st > 0.9 and hk1 < hk0 - 0.05 and k2 < k1
         b.close()
     real = [e for e in errors if 'favicon' not in e[1]]
     print('console errors:', real if real else 'none')

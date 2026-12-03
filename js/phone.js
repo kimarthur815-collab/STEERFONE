@@ -1,4 +1,4 @@
-// 폰 핸들: 폰을 가로로 쥐고 핸들처럼 돌린 각도 + 엄지 페달(디지털) + 기어 버튼을 게임 화면으로 보냄
+// 폰 핸들: 폰을 가로로 쥐고 핸들처럼 돌린 각도 + 엄지 페달(디지털)을 게임 화면으로 보냄
 import { PhoneNet, packState } from './net.js';
 import { upFromBetaGamma, rollAngle, steerAngle, holdFromUp, upright, uiRotation } from './steer.js';
 import { goFullscreen } from './device.js';
@@ -11,7 +11,7 @@ const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform 
 const [hostId, slotStr] = decodeURIComponent(location.hash.slice(1)).split('.');
 const slot = slotStr === '1' ? 1 : 0;
 
-const S = { angle: 0, gas: false, brake: false, manual: false, zeroed: false, flat: false, upN: 0, downN: 0 };
+const S = { angle: 0, gas: false, brake: false, zeroed: false, flat: false };
 let liveUp = null; // 하늘 방향 (기기 좌표)
 let zeroDeg = null; // 가운데 맞춘 각도
 let hold = null; // 가로로 쥔 방향 (90 = 폰 머리 왼쪽, 270 = 오른쪽)
@@ -164,29 +164,6 @@ function bindPedal(el, key) {
 }
 bindPedal($('gas'), 'gas');
 bindPedal($('brake'), 'brake');
-
-// ---------- 기어 (수동일 때만 보임) ----------
-function bindPaddle(el, key) {
-  el.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    S[key]++;
-    el.classList.add('on');
-    send();
-  });
-  const off = () => el.classList.remove('on');
-  el.addEventListener('pointerup', off);
-  el.addEventListener('pointercancel', off);
-}
-bindPaddle($('up'), 'upN');
-bindPaddle($('down'), 'downN');
-
-$('mode').onclick = () => {
-  S.manual = !S.manual;
-  $('mode').textContent = S.manual ? '수동 변속' : '자동 변속';
-  $('up').hidden = !S.manual;
-  $('down').hidden = !S.manual;
-  send();
-};
 
 // 두 손가락 확대·길게 누르기 메뉴 막기
 document.addEventListener('gesturestart', (e) => e.preventDefault());

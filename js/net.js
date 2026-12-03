@@ -20,18 +20,17 @@ export function peerOptions() {
   return { host, port: +port || 9000, path: '/', secure: false, debug: 1, config: { iceServers: [] } };
 }
 
-// 폰 상태 묶음: ['c', 순번, 핸들 각도(도), 플래그, 기어 올림 횟수, 기어 내림 횟수]
-export const F_GAS = 1, F_BRAKE = 2, F_MANUAL = 4, F_ZEROED = 8, F_FLAT = 16;
+// 폰 상태 묶음: ['c', 순번, 핸들 각도(도), 플래그]
+export const F_GAS = 1, F_BRAKE = 2, F_ZEROED = 4, F_FLAT = 8;
 export function packState(seq, s) {
-  const f = (s.gas ? F_GAS : 0) | (s.brake ? F_BRAKE : 0) | (s.manual ? F_MANUAL : 0) | (s.zeroed ? F_ZEROED : 0) | (s.flat ? F_FLAT : 0);
-  return ['c', seq, Math.round(s.angle * 10) / 10, f, s.upN, s.downN];
+  const f = (s.gas ? F_GAS : 0) | (s.brake ? F_BRAKE : 0) | (s.zeroed ? F_ZEROED : 0) | (s.flat ? F_FLAT : 0);
+  return ['c', seq, Math.round(s.angle * 10) / 10, f];
 }
 export function unpackState(d) {
   const f = d[3] | 0;
   return {
     seq: d[1], angle: +d[2] || 0,
-    gas: !!(f & F_GAS), brake: !!(f & F_BRAKE), manual: !!(f & F_MANUAL), zeroed: !!(f & F_ZEROED), flat: !!(f & F_FLAT),
-    upN: d[4] | 0, downN: d[5] | 0,
+    gas: !!(f & F_GAS), brake: !!(f & F_BRAKE), zeroed: !!(f & F_ZEROED), flat: !!(f & F_FLAT),
   };
 }
 

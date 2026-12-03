@@ -9,10 +9,10 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%2212%22 fill=%22none%22 stroke=%22%23f1f1ee%22 stroke-width=%224%22/%3E%3Cpath d=%22M4 16h24M16 16v12%22 stroke=%22%23f1f1ee%22 stroke-width=%224%22/%3E%3C/svg%3E">
 <title>STEERFONE 핸들</title>
-<link rel="stylesheet" href="css/phone.css?v=5cfafe8e">
-<script src="vendor/peerjs.min.js?v=5cfafe8e"></script>
-<script type="importmap" id="vmap">{"imports": {"three": "./vendor/three.module.min.js?v=5cfafe8e", "./js/car.js": "./js/car.js?v=5cfafe8e", "./js/device.js": "./js/device.js?v=5cfafe8e", "./js/main.js": "./js/main.js?v=5cfafe8e", "./js/net.js": "./js/net.js?v=5cfafe8e", "./js/phone.js": "./js/phone.js?v=5cfafe8e", "./js/scene.js": "./js/scene.js?v=5cfafe8e", "./js/steer.js": "./js/steer.js?v=5cfafe8e", "./js/track.js": "./js/track.js?v=5cfafe8e", "./js/version.js": "./js/version.js?v=5cfafe8e", "./vendor/qrcode.js": "./vendor/qrcode.js?v=5cfafe8e"}}</script>
-<script type="module" src="js/phone.js?v=5cfafe8e"></script>
+<link rel="stylesheet" href="css/phone.css?v=eca33624">
+<script src="vendor/peerjs.min.js?v=eca33624"></script>
+<script type="importmap" id="vmap">{"imports": {"three": "./vendor/three.module.min.js?v=eca33624", "./js/car.js": "./js/car.js?v=eca33624", "./js/device.js": "./js/device.js?v=eca33624", "./js/main.js": "./js/main.js?v=eca33624", "./js/net.js": "./js/net.js?v=eca33624", "./js/phone.js": "./js/phone.js?v=eca33624", "./js/scene.js": "./js/scene.js?v=eca33624", "./js/steer.js": "./js/steer.js?v=eca33624", "./js/track.js": "./js/track.js?v=eca33624", "./js/version.js": "./js/version.js?v=eca33624", "./vendor/qrcode.js": "./vendor/qrcode.js?v=eca33624"}}</script>
+<script type="module" src="js/phone.js?v=eca33624"></script>
 </head>
 <body>
 <div id="stage">
@@ -32,7 +32,6 @@
 
   <section id="pad" hidden>
     <div class="side">
-      <button id="down" class="paddle" hidden>기어 −</button>
       <div id="brake" class="pedal">브레이크</div>
     </div>
     <div id="center">
@@ -46,11 +45,9 @@
       <div id="flat" class="warn" hidden>폰을 조금 더 세워 주세요</div>
       <div class="row">
         <button id="rezero" class="small">가운데</button>
-        <button id="mode" class="small">자동 변속</button>
       </div>
     </div>
     <div class="side">
-      <button id="up" class="paddle" hidden>기어 +</button>
       <div id="gas" class="pedal">가속</div>
     </div>
   </section>

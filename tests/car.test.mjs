@@ -42,20 +42,20 @@ const slip = (car) => Math.abs(Math.atan2(car.v, Math.max(Math.abs(car.u), 0.1))
   assert.ok(c.u > 3, 'forward again');
 }
 
-// 4) 수동: 저절로 안 바뀌고, 버튼으로 바뀜. 1단에서 내리면(거의 멈췄을 때) R
+// 4) 빠를 때도 폰을 끝까지 돌릴수록 더 돎 (헛도는 구간 없음), 빠를수록 접지가 세짐
 {
-  const c = new Car();
-  c.setManual(true);
-  run(c, 8, { steer: 0, gas: 1, brake: 0 });
-  assert.equal(c.gearLabel, '1');
-  c.shift(+1); c.shift(+1);
-  assert.equal(c.gearLabel, '3');
-  c.shift(-1);
-  assert.equal(c.gearLabel, '2');
-  const d = new Car();
-  d.setManual(true);
-  d.shift(-1);
-  assert.equal(d.gearLabel, 'R');
+  const radius = (kmh, deg) => {
+    const c = new Car();
+    fwd(c, kmh);
+    run(c, 5, (car) => ({ steer: phoneToSteer(deg), gas: car.kmh < kmh ? 1 : 0, brake: 0 }));
+    return c.speed / Math.abs(c.r);
+  };
+  for (const kmh of [100, 150, 200]) {
+    const r40 = radius(kmh, 40), r60 = radius(kmh, 60), r90 = radius(kmh, 90);
+    assert.ok(r60 < r40 * 0.95, `${kmh}: 40°→60° ${r40} ${r60}`);
+    assert.ok(r90 < r60 * 0.99, `${kmh}: 60°→90° ${r60} ${r90}`);
+  }
+  assert.ok(radius(200, 90) < 190, 'downforce helps at 200km/h');
 }
 
 // 5) 오른쪽으로 꺾으면 오른쪽(시계 방향)으로 돎, 어떤 속도·조향에서도 안 돌아감(스핀 없음)

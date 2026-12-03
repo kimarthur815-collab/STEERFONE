@@ -1,6 +1,6 @@
 // 아케이드 자동차 물리 (순수 JS, 테스트 가능)
 // - 뒷바퀴 굴림 자전거 모델 + 단순 타이어(미끄러질수록 힘이 포화) → 나중에 드리프트 모드도 같은 물리
-// - 페달은 디지털(0/1), 변속은 자동/수동
+// - 페달은 디지털(0/1), 변속은 자동만
 // 평면 좌표(X 동쪽, Y 북쪽), heading은 반시계 +. 차 기준: u = 앞 속도, v = 왼쪽 속도, r = 반시계 회전 속도
 
 const D2R = Math.PI / 180;
@@ -38,8 +38,11 @@ export const CAR = {
   frictionCircle: 0.25, // 가속·제동할 때 옆 접지가 줄어드는 정도 (0 = 안 줄어듦)
   assist: 6, // 아케이드 자세 보조: 차가 핸들보다 더 돌면 되돌리는 세기 (1/s, 0 = 끔)
   assistSlip: 4, // 뒤가 이 각도(도) 넘게 미끄러지면 보조 시작
+  downforce: 2.6, // 빠를수록 눌러 주는 힘 N/(m/s)² → 접지가 시속 100km 약 1.15배, 200km 약 1.6배
+  downforceFront: 0.45, // 그중 앞바퀴 몫
   maxSteer: 32, // 앞바퀴 최대 각 (도, 저속)
-  steerSpeedRef: 15, // 이 속도(m/s)에서 최대 각이 절반
+  // 빠를 때 앞바퀴 최대 각 = 그 속도에서 타이어 한계로 도는 각 → 폰을 끝까지 돌릴 때까지 조금씩 더 돎
+  steerLimitSlip: 3, // 한계에서 앞·뒤 미끄럼 각 차이 (도)
   steerRate: 6, // 앞바퀴 도는 속도 한계 (rad/s)
   lowSpeed: 3, // 이보다 느리면 타이어 계산을 부드럽게 (m/s)
   wallBounce: 0.25, wallFriction: 0.35,
@@ -62,7 +65,6 @@ function tire(alpha, cap, peak, shape) {
 export class Car {
   constructor(params = CAR) {
     this.p = params;
-    this.manual = false;
     this.reset(0, 0, 0);
   }
 
@@ -82,21 +84,6 @@ export class Car {
   get kmh() { return this.speed * 3.6; }
   get gearLabel() { return this.gear === -1 ? 'R' : String(this.gear); }
 
-  setManual(on) { this.manual = !!on; }
-
-  // 수동 변속: dir = +1 올림, -1 내림
-  shift(dir) {
-    if (!this.manual) return;
-    const n = this.p.gears.length;
-    if (dir > 0) {
-      if (this.gear === -1) this.gear = 1;
-      else if (this.gear < n) { this.gear++; this.shiftT = this.p.shiftTime; }
-    } else if (dir < 0) {
-      if (this.gear > 1) { this.gear--; this.shiftT = this.p.shiftTime; }
-      else if (this.gear === 1 && Math.abs(this.u) < 1) this.gear = -1;
-    }
-  }
-
   ratio() {
     return this.gear === -1 ? this.p.reverseRatio : this.p.gears[this.gear - 1];
   }
@@ -115,32 +102,33 @@ export class Car {
     }
     const off = this.surface === 1;
     const mu = p.mu * (off ? p.offGrip : 1);
+    const df = p.downforce * this.u * this.u; // 다운포스 (N)
+    const aMax = mu * (G + df / m); // 이 속도에서 옆으로 버틸 수 있는 가속도
 
-    // --- 조향 (속도가 빠를수록 덜 꺾임) ---
-    const maxDelta = (p.maxSteer * D2R) / (1 + sp / p.steerSpeedRef);
+    // --- 조향: 폰 끝까지 = 이 속도에서 타이어 한계로 도는 각 ---
+    const limit = sp > 0.5 ? Math.atan((L * aMax) / (sp * sp)) + p.steerLimitSlip * D2R : Infinity;
+    const maxDelta = Math.min(p.maxSteer * D2R, limit);
     const target = -clamp(inp.steer || 0, -1, 1) * maxDelta;
     const dmax = p.steerRate * dt;
     this.delta += clamp(target - this.delta, -dmax, dmax);
 
     // --- 페달 의미 (자동 후진일 땐 브레이크 = 뒤로 가속, 가속 = 브레이크) ---
     let throttle = inp.gas ? 1 : 0, brake = inp.brake ? 1 : 0;
-    if (!this.manual) {
-      if (this.gear >= 1) {
-        if (sp < 0.5 && brake && !throttle) {
-          this.revHold += dt;
-          if (this.revHold >= p.reverseDelay) { this.gear = -1; this.revHold = 0; }
-        } else this.revHold = 0;
-      } else if (this.gear === -1 && throttle && this.u > -0.5) {
-        this.gear = 1;
-      }
-      if (this.gear === -1) { const t = throttle; throttle = brake; brake = t; }
+    if (this.gear >= 1) {
+      if (sp < 0.5 && brake && !throttle) {
+        this.revHold += dt;
+        if (this.revHold >= p.reverseDelay) { this.gear = -1; this.revHold = 0; }
+      } else this.revHold = 0;
+    } else if (this.gear === -1 && throttle && this.u > -0.5) {
+      this.gear = 1;
     }
+    if (this.gear === -1) { const t = throttle; throttle = brake; brake = t; }
 
     // --- 엔진·변속 ---
     const ratio = this.ratio();
     const wheelRpm = (sp / p.wheelRadius) * 60 / (2 * Math.PI);
     const rpmWheels = wheelRpm * ratio * p.finalDrive;
-    if (!this.manual && this.gear >= 1 && this.shiftT <= 0) {
+    if (this.gear >= 1 && this.shiftT <= 0) {
       if (rpmWheels > p.shiftUpRpm && this.gear < p.gears.length) { this.gear++; this.shiftT = p.shiftTime; }
       else if (rpmWheels < p.shiftDownRpm && this.gear > 1) { this.gear--; this.shiftT = p.shiftTime; }
     }
@@ -150,7 +138,7 @@ export class Car {
     const limiter = rpmWheels >= p.redline;
     const dir = this.gear === -1 ? -1 : 1;
     // 굴리는 힘 (뒷바퀴)
-    const Nf = (m * G * p.b) / L, Nr = (m * G * p.a) / L;
+    const Nf = (m * G * p.b) / L + df * p.downforceFront, Nr = (m * G * p.a) / L + df * (1 - p.downforceFront);
     const capR = mu * p.rearGrip * Nr, capF = mu * Nf;
     // 뒤가 미끄러지는 각 (아케이드 보조에 씀)
     const beta = sp > 2 ? Math.atan2(this.v, Math.abs(this.u)) : 0;
@@ -184,7 +172,7 @@ export class Car {
     // --- 아케이드 자세 보조: 핸들이 원하는 것보다 더 돌면(오버스티어) 되돌림 ---
     let Mesc = 0;
     if (p.assist > 0 && slipOver > 0) {
-      const rMax = (mu * G) / Math.max(sp, 1);
+      const rMax = aMax / Math.max(sp, 1);
       const rDes = clamp((this.u * Math.tan(this.delta)) / L, -rMax, rMax);
       const over = this.r - rDes;
       if (Math.sign(over) === Math.sign(this.r)) Mesc = -p.assist * over * p.yawInertia;
@@ -216,7 +204,7 @@ export class Car {
     this.heading += this.r * dt;
 
     // --- 엔진 회전수 (화면 표시용) ---
-    const shown = this.manual || this.gear >= 1 ? Math.max(rpmWheels, throttle ? Math.min(launch, rpmWheels + 2500) : p.idleRpm) : rpmWheels;
+    const shown = this.gear >= 1 ? Math.max(rpmWheels, throttle ? Math.min(launch, rpmWheels + 2500) : p.idleRpm) : rpmWheels;
     this.rpm += (Math.min(shown, p.redline + 100) - this.rpm) * Math.min(1, dt * 14);
 
     this.hit = 0;

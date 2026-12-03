@@ -25,8 +25,6 @@ section { position:absolute; inset:0; padding:18px 26px; }
   font-weight:800; font-size:22px; color:var(--mut); touch-action:none; }
 #brake.on { background:var(--brake); border-color:var(--brake); color:#fff; }
 #gas.on { background:var(--gas); border-color:var(--gas); color:#fff; }
-.paddle { height:28%; border-radius:16px; border:2px solid var(--line); background:#20252d; font-weight:800; font-size:18px; touch-action:none; }
-.paddle.on { background:var(--fg); color:#111; }
 #center { display:flex; flex-direction:column; align-items:center; justify-content:space-between; gap:6px; min-height:0; padding:4px 0; }
 #wheel { width:min(26vmin, 120px); height:auto; color:var(--fg); }
 #deg { font-size:20px; font-weight:800; font-variant-numeric:tabular-nums; }
