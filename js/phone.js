@@ -105,6 +105,9 @@ $('go').onclick = async () => {
   net.on('status', (s) => setStatus(s, false));
   net.on('open', () => { setStatus(`연결됨 · ${slot + 1}P`, true); send(); });
   net.on('close', () => setStatus('연결이 끊겼어요. 다시 연결하는 중…', false));
+  net.on('msg', (d) => {
+    if (d.t === 'ui') { ui = d; applyUi(); }
+  });
   net.on('ping', (d) => {
     if (d.rtt) $('status2').textContent = `연결됨 · ${slot + 1}P · 지연 약 ${Math.round(d.rtt / 2)}ms`;
   });
@@ -138,14 +141,52 @@ function setZero() {
 $('zero').onclick = () => {
   if (!setZero()) return;
   $('zeroScreen').hidden = true;
-  $('pad').hidden = false;
+  applyUi();
 };
+
+// ---------- 게임 화면이 알려 주는 지금 화면: 메뉴·결과·주행 ----------
+let ui = { screen: 'race', menu: null, result: null };
+function applyUi() {
+  if (zeroDeg === null) return; // 가운데 맞추기 전엔 그 화면 그대로
+  const sc = ui.screen;
+  const padOn = sc !== 'menu' && sc !== 'finish';
+  $('menuScreen').hidden = sc !== 'menu';
+  $('finishScreen').hidden = sc !== 'finish';
+  if (!padOn && !$('pad').hidden) releasePedals(); // 페달을 누른 채 화면이 바뀌면 떼어 줌
+  $('pad').hidden = !padOn;
+  if (sc === 'menu' && ui.menu) {
+    for (const b of document.querySelectorAll('#menuScreen .mrow button')) b.classList.toggle('on', String(ui.menu[b.dataset.k]) === b.dataset.v);
+    for (const r of document.querySelectorAll('#menuScreen .race-only')) r.hidden = ui.menu.mode !== 'race';
+  }
+  if (sc === 'finish' && ui.result) {
+    const { rank, of, time } = ui.result;
+    $('fRank').textContent = `${rank}위로 완주`;
+    $('fTime').textContent = time != null ? `${of}대 중 ${rank}위 · ${Math.floor(time / 60)}:${(time % 60).toFixed(1).padStart(4, '0')}` : '';
+  }
+}
+for (const b of document.querySelectorAll('#menuScreen .mrow button')) {
+  b.onclick = () => sendEvent({ kind: 'set', key: b.dataset.k, value: b.dataset.v });
+}
+$('mStart').onclick = () => sendEvent({ kind: 'start' });
+$('fAgain').onclick = () => sendEvent({ kind: 'again' });
+$('fMenu').onclick = () => sendEvent({ kind: 'menu' });
+$('padMenu').onclick = () => sendEvent({ kind: 'menu' });
 $('rezero').onclick = () => setZero();
 $('reset').onclick = () => sendEvent({ kind: 'reset' }); // 도로 가운데로 다시 놓기
 
 // ---------- 페달: 누르면 100%, 떼면 0% ----------
+const pedalIds = {};
+function releasePedals() {
+  for (const key of ['gas', 'brake']) {
+    if (pedalIds[key]) pedalIds[key].clear();
+    S[key] = false;
+    $(key).classList.remove('on');
+  }
+  send();
+}
 function bindPedal(el, key) {
   const ids = new Set();
+  pedalIds[key] = ids;
   const update = () => {
     const on = ids.size > 0;
     if (on === S[key]) return;

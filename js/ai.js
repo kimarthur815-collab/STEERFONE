@@ -1,0 +1,163 @@
+// AI 운전자: 레이싱 라인(코너 안쪽을 파고드는 선) + 속도 계획 + 조향·페달 (순수 JS)
+import { Car, CAR } from './car.js';
+
+const G = 9.81;
+const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
+
+// 전부 임시값
+export const AI = {
+  levels: { easy: 0.84, normal: 0.91, hard: 0.97 }, // 한계 속도의 몇 %로 달리나
+  band: 0.05, // 실력 따라 자동 보정: 최대 ±5%
+  bandGap: 150, // 플레이어와 이만큼(m) 벌어지면 보정 최대
+  margin: 1.4, // 레이싱 라인이 도로 끝에서 떨어지는 거리 (m)
+  brake: 10, // 속도 계획에 쓰는 제동 감속 (m/s²)
+};
+
+// 레이싱 라인: 중심선에서 옆으로 얼마나(+ = 왼쪽) — 고무줄처럼 당겨서 덜 꺾이는 선
+export function racingLine(track, margin = AI.margin) {
+  const N = track.count, lim = track.roadHalf - margin;
+  const o = new Float64Array(N);
+  const px = new Float64Array(N), py = new Float64Array(N);
+  const relax = (k, iters) => {
+    for (let it = 0; it < iters; it++) {
+      for (let i = 0; i < N; i++) {
+        px[i] = track.x[i] - track.ty[i] * o[i];
+        py[i] = track.y[i] + track.tx[i] * o[i];
+      }
+      for (let i = 0; i < N; i++) {
+        const a = (i - k + N) % N, b = (i + k) % N;
+        const mx = (px[a] + px[b]) / 2 - track.x[i], my = (py[a] + py[b]) / 2 - track.y[i];
+        const want = -mx * track.ty[i] + my * track.tx[i];
+        o[i] = clamp(o[i] + (want - o[i]) * 0.5, -lim, lim);
+      }
+    }
+  };
+  relax(12, 260);
+  relax(3, 40);
+  return o;
+}
+
+// 전속력 가속도 (평지, 속도별) — 실제 차 물리로 한 번 재 둠
+let accTable = null;
+function accAt(v) {
+  if (!accTable) {
+    accTable = [];
+    const c = new Car();
+    const dt = 1 / 120;
+    for (let i = 0; i < 60 / dt; i++) {
+      const u0 = c.u;
+      c.step(dt, { steer: 0, gas: 1, brake: 0 });
+      if (i % 6 === 0) accTable.push([u0, (c.u - u0) / dt]);
+    }
+  }
+  let best = accTable[0];
+  for (const r of accTable) if (Math.abs(r[0] - v) < Math.abs(best[0] - v)) best = r;
+  return Math.max(0, best[1]);
+}
+
+// 속도 계획: 레이싱 라인의 굽은 정도 → 코너 최고 속도, 앞뒤로 가속·제동 한계를 넣음
+export function speedPlan(track, line, p = CAR) {
+  const N = track.count;
+  const x = new Float64Array(N), y = new Float64Array(N);
+  for (let i = 0; i < N; i++) {
+    x[i] = track.x[i] - track.ty[i] * line[i];
+    y[i] = track.y[i] + track.tx[i] * line[i];
+  }
+  const vmax = new Float64Array(N);
+  const k = 6, dfk = p.downforce / p.mass;
+  for (let i = 0; i < N; i++) {
+    const a = (i - k + N) % N, b = (i + k) % N;
+    const ax = x[i] - x[a], ay = y[i] - y[a], bx = x[b] - x[i], by = y[b] - y[i];
+    const cross = ax * by - ay * bx, la = Math.hypot(ax, ay), lb = Math.hypot(bx, by), lc = Math.hypot(x[b] - x[a], y[b] - y[a]);
+    const R = Math.abs(cross) > 1e-6 ? (la * lb * lc) / (2 * Math.abs(cross)) : 1e6;
+    const q = R * p.mu * dfk;
+    vmax[i] = Math.min(75, q < 1 ? Math.sqrt((R * p.mu * G) / (1 - q)) : 75);
+  }
+  const v = Float64Array.from(vmax), ds = track.seg;
+  for (let pass = 0; pass < 3; pass++) {
+    for (let j = 1; j <= N; j++) {
+      const a = (j - 1) % N, b = j % N;
+      const acc = accAt(v[a]) - G * track.gz[a];
+      v[b] = Math.min(vmax[b], Math.sqrt(Math.max(0, v[a] * v[a] + 2 * acc * ds)));
+    }
+    for (let j = N - 1; j >= -1; j--) {
+      const b = (j + 1 + N) % N, a = (j + N) % N;
+      const dec = Math.max(2, AI.brake + G * track.gz[a]);
+      v[a] = Math.min(v[a], Math.sqrt(v[b] * v[b] + 2 * dec * ds));
+    }
+  }
+  return v;
+}
+
+// AI 한 명
+export class Driver {
+  constructor(car, track, line, plan, { level = 'normal', seed = 0 } = {}) {
+    this.car = car; this.track = track; this.line = line; this.plan = plan;
+    this.setLevel(level);
+    this.personal = 1 + ((seed * 7919) % 7 - 3) * 0.006; // 차마다 아주 조금씩 다르게
+    this.side = 0; // 추월하려고 옆으로 비킨 거리 (m)
+    this.stuckT = 0; this.backT = 0;
+  }
+
+  setLevel(level) { this.factor = AI.levels[level] || AI.levels.normal; }
+
+  // gap: 플레이어가 나보다 얼마나 앞에 있나 (m, 뒤에 있으면 −). others: 다른 차들
+  control(gap, others) {
+    const c = this.car, t = this.track, N = t.count;
+    const i = c.hint < 0 ? t.closest(c.x, c.y, -1, c.z).i : c.hint;
+    const v = Math.max(0, c.u);
+
+    // 앞차 피하기: 30m 안 앞에 있고 옆으로 겹치면 옆으로 비킴
+    let wantSide = 0, follow = Infinity;
+    for (const o of others) {
+      if (o === c || Math.abs(o.z - c.z) > 4) continue;
+      let ahead = o.trackS - c.trackS;
+      if (ahead < -t.length / 2) ahead += t.length;
+      if (ahead > t.length / 2) ahead -= t.length;
+      if (ahead <= 0 || ahead > 30) continue;
+      const myD = this.line[i] + this.side;
+      if (Math.abs(o.trackD - myD) > 2.6) continue;
+      const room = t.roadHalf - 1.2;
+      wantSide = (o.trackD > 0 ? -room : room) - this.line[i];
+      if (ahead < 9 && o.u < v) follow = Math.min(follow, o.u - 0.5);
+    }
+    this.side += clamp(wantSide - this.side, -0.05, 0.05);
+
+    // 조향: 앞쪽 목표점을 따라가는 방식 (pure pursuit)
+    const Ld = 7 + 0.45 * v;
+    const j = (i + Math.round(Ld / t.seg)) % N;
+    const off = clamp(this.line[j] + this.side, -(t.roadHalf - 1.1), t.roadHalf - 1.1);
+    const tx = t.x[j] - t.ty[j] * off, ty = t.y[j] + t.tx[j] * off;
+    const dx = tx - c.x, dy = ty - c.y;
+    const ch = Math.cos(c.heading), sh = Math.sin(c.heading);
+    const lx = dx * ch + dy * sh, ly = -dx * sh + dy * ch;
+    const L = c.p.a + c.p.b;
+    const delta = Math.atan((2 * L * ly) / (lx * lx + ly * ly || 1));
+    const steer = c.steerFor(delta);
+
+    // 속도: 계획 속도 × 실력 × 자동 보정
+    const band = 1 + clamp(gap / AI.bandGap, -1, 1) * AI.band;
+    const k = Math.min(0.99, this.factor * this.personal * band);
+    let target = this.plan[(i + Math.round((v * 0.15) / t.seg)) % N] * k;
+    target = Math.min(target, follow);
+    const err = target - v;
+    let gas = 0, brake = 0;
+    if (err > 1) gas = 1;
+    else if (err > -0.5) gas = clamp(0.4 + err * 0.6, 0, 1);
+    else if (err < -1.2) brake = clamp(-err / 4, 0.2, 1);
+    return { steer, gas, brake };
+  }
+
+  // 오래 멈춰 있거나 거꾸로 가면 도로로 복귀 (경주 중에만)
+  watchdog(dt) {
+    const c = this.car;
+    this.stuckT = Math.abs(c.u) < 1 ? this.stuckT + dt : 0;
+    this.backT = c.vAlong < -1 ? this.backT + dt : 0;
+    if (this.stuckT > 2.5 || this.backT > 2) {
+      c.resetToTrack(this.track);
+      this.stuckT = 0; this.backT = 0; this.side = 0;
+      return true;
+    }
+    return false;
+  }
+}

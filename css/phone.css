@@ -31,4 +31,14 @@ section { position:absolute; inset:0; padding:18px 26px; }
 .row { display:flex; gap:8px; width:100%; }
 .small { flex:1; border:1px solid var(--line); background:var(--card); border-radius:12px; padding:10px 6px; font-weight:700; font-size:14px; }
 .small:active { background:#2a3038; }
+/* 메뉴·결과 (게임 화면과 같은 내용) */
+.mrow { display:flex; align-items:center; gap:8px; width:min(100%, 520px); }
+.mrow span { width:64px; text-align:left; color:var(--mut); font-size:14px; }
+.mrow button { flex:1; border:1px solid var(--line); background:var(--card); border-radius:12px; padding:10px 6px; font-weight:700; font-size:15px; }
+.mrow button.on { background:var(--fg); color:#111; border-color:var(--fg); }
+#menuScreen .big { padding:12px 34px; }
+.row.wide { width:min(100%, 520px); }
+.row.wide .big { min-width:0; flex:2; }
+.row.wide .big.alt { flex:1; background:var(--card); color:var(--fg); border:1px solid var(--line); }
+#fRank { font-size:30px; }
 #ver { position:absolute; right:10px; bottom:6px; font-size:11px; color:var(--mut); }

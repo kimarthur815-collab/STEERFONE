@@ -48,3 +48,44 @@ h2 { margin:0 0 8px; font-size:22px; }
 @media (orientation: portrait) {
   #rotate { display:flex; background:var(--bg); z-index:10; }
 }
+
+/* 메뉴 */
+.card.wide { min-width:min(92vw, 460px); }
+.mrow { display:flex; align-items:center; gap:8px; margin:10px 0; }
+.mrow span { width:72px; text-align:left; color:var(--mut); font-size:14px; }
+.mrow button, .ghost { flex:1; font:inherit; font-weight:700; color:var(--fg); background:transparent; border:1px solid var(--line);
+  border-radius:12px; padding:10px 8px; cursor:pointer; }
+.mrow button.on { background:var(--fg); color:#111; border-color:var(--fg); }
+.mrow button:hover, .ghost:hover { border-color:#5a636e; }
+.go { display:block; width:100%; margin-top:16px; font:inherit; font-size:20px; font-weight:800; color:#111; background:var(--ok);
+  border:0; border-radius:14px; padding:14px; cursor:pointer; }
+.hint { color:var(--mut); font-size:13px; margin:10px 0 0; }
+.ghost small { color:var(--mut); font-weight:500; font-size:11px; }
+.ghost.big { font-size:18px; padding:14px; margin-top:16px; }
+.btns { display:flex; gap:10px; }
+.btns .go { flex:2; }
+.btns .ghost { flex:1; }
+
+/* 경주 중 */
+#raceHud { position:absolute; left:16px; top:38px; display:flex; gap:10px; }
+.hbox { background:rgba(14,16,20,.6); border-radius:12px; padding:6px 14px 8px; text-shadow:none; }
+.hbox small { display:block; font-size:11px; color:var(--mut); }
+.hbox b { font-size:30px; font-weight:800; line-height:1; }
+.hbox span { font-size:16px; color:var(--mut); margin-left:2px; }
+#menuBtn { position:absolute; right:12px; top:28px; flex:none; pointer-events:auto; padding:6px 12px; font-size:13px; background:rgba(14,16,20,.5); }
+
+/* 출발 신호: 빨간 불 5개 + 숫자 */
+#lights { position:fixed; left:50%; top:9%; transform:translateX(-50%); z-index:4; text-align:center; pointer-events:none; }
+.lamps { display:flex; gap:12px; padding:12px 16px; background:rgba(10,12,15,.85); border-radius:16px; }
+.lamps i { width:44px; height:44px; border-radius:50%; background:#2a2e34; display:block; }
+.lamps i.on { background:#ff3b2f; box-shadow:0 0 18px #ff3b2f, inset 0 0 8px #ffb3ac; }
+#count { margin-top:10px; font-size:72px; font-weight:900; line-height:1; text-shadow:0 3px 12px rgba(0,0,0,.6); }
+#count.go { color:var(--ok); }
+
+/* 결과 */
+#results { width:100%; border-collapse:collapse; margin:8px 0 4px; font-variant-numeric:tabular-nums; }
+#results td { padding:8px 6px; border-bottom:1px solid var(--line); text-align:left; }
+#results td:first-child { width:48px; font-weight:800; }
+#results td:last-child { text-align:right; color:var(--mut); }
+#results tr.me td { color:var(--fg); font-weight:800; }
+#results i { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:8px; }

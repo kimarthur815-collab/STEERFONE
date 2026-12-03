@@ -112,7 +112,7 @@ export class Car {
     this.hint = q.i;
   }
 
-  // inp: { steer: -1..1 (+ = 오른쪽), gas: 0/1, brake: 0/1 }
+  // inp: { steer: -1..1 (+ = 오른쪽), gas: 0~1, brake: 0~1, hold: 출발 전·완주 뒤처럼 브레이크로 세워만 둠(후진 안 함) }
   step(dt, inp, track) {
     const p = this.p;
     const m = p.mass, L = p.a + p.b;
@@ -143,7 +143,7 @@ export class Car {
     // --- 페달 의미 (자동 후진일 땐 브레이크 = 뒤로 가속, 가속 = 브레이크) ---
     let throttle = clamp(+inp.gas || 0, 0, 1), brake = clamp(+inp.brake || 0, 0, 1);
     if (this.gear >= 1) {
-      if (sp < 0.5 && brake > 0.5 && throttle < 0.05) {
+      if (!inp.hold && sp < 0.5 && brake > 0.5 && throttle < 0.05) {
         this.revHold += dt;
         if (this.revHold >= p.reverseDelay) { this.gear = -1; this.revHold = 0; }
       } else this.revHold = 0;
@@ -294,4 +294,59 @@ export function phoneToSteer(deg, map = STEER_MAP) {
   const a = Math.abs(deg);
   if (a <= map.deadDeg) return 0;
   return Math.sign(deg) * clamp((a - map.deadDeg) / (map.fullLockDeg - map.deadDeg), 0, 1);
+}
+
+// 차끼리 충돌: 두 직사각형(위에서 본 차)이 겹치면 밀어내고 튕김 (회전도 반영, 벽처럼 덜 돌게)
+// 다리 위·아래처럼 높이가 다르면 무시. 부딪힌 세기(m/s)를 돌려줌
+export function collideCars(a, b) {
+  if (Math.abs(a.z - b.z) > 3) return 0;
+  const hl = a.p.halfLength, hw = a.p.halfWidth;
+  const dx = b.x - a.x, dy = b.y - a.y;
+  if (dx * dx + dy * dy > 4 * (hl * hl + hw * hw)) return 0;
+  const ca = Math.cos(a.heading), sa = Math.sin(a.heading), cb = Math.cos(b.heading), sb = Math.sin(b.heading);
+  const axes = [[ca, sa], [-sa, ca], [cb, sb], [-sb, cb]];
+  const rad = (c, s, ax) => hl * Math.abs(c * ax[0] + s * ax[1]) + hw * Math.abs(-s * ax[0] + c * ax[1]);
+  let best = Infinity, n = null, owner = 0;
+  axes.forEach((ax, k) => {
+    const dist = dx * ax[0] + dy * ax[1];
+    const over = rad(ca, sa, ax) + rad(cb, sb, ax) - Math.abs(dist);
+    if (over < best) { best = over; n = dist >= 0 ? ax : [-ax[0], -ax[1]]; owner = k < 2 ? 0 : 1; }
+  });
+  if (best <= 0) return 0;
+  const [nx, ny] = n; // a → b 방향
+  // 닿은 점: 상대 차 안으로 가장 깊이 들어간 꼭짓점
+  const corners = (car, c, s) => [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([i, j]) => [car.x + hl * i * c - hw * j * s, car.y + hl * i * s + hw * j * c]);
+  let px, py;
+  if (owner === 0) { // 축이 a의 것 → b의 꼭짓점이 a 안으로
+    const cs = corners(b, cb, sb);
+    [px, py] = cs.reduce((m, q) => (q[0] * nx + q[1] * ny < m[0] * nx + m[1] * ny ? q : m));
+  } else {
+    const cs = corners(a, ca, sa);
+    [px, py] = cs.reduce((m, q) => (q[0] * nx + q[1] * ny > m[0] * nx + m[1] * ny ? q : m));
+  }
+  // 겹친 만큼 반씩 밀어냄
+  a.x -= nx * best / 2; a.y -= ny * best / 2;
+  b.x += nx * best / 2; b.y += ny * best / 2;
+  const vel = (car, c, s) => [car.u * c - car.v * s, car.u * s + car.v * c];
+  let [avx, avy] = vel(a, ca, sa), [bvx, bvy] = vel(b, cb, sb);
+  let aw = a.r, bw = b.r;
+  const rax = px - a.x, ray = py - a.y, rbx = px - b.x, rby = py - b.y;
+  const rvx = bvx - bw * rby - (avx - aw * ray), rvy = bvy + bw * rbx - (avy + aw * rax);
+  const vn = rvx * nx + rvy * ny;
+  if (vn >= 0) return 0; // 이미 멀어지는 중
+  const m = a.p.mass, I = a.p.yawInertia, k = a.p.wallSpin;
+  const ran = rax * ny - ray * nx, rbn = rbx * ny - rby * nx;
+  const j = (-(1 + 0.2) * vn) / (2 / m + (k * (ran * ran + rbn * rbn)) / I);
+  const tx = -ny, ty = nx;
+  const vt = rvx * tx + rvy * ty;
+  const rat = rax * ty - ray * tx, rbt = rbx * ty - rby * tx;
+  let jt = -vt / (2 / m + (k * (rat * rat + rbt * rbt)) / I);
+  jt = clamp(jt, -0.3 * j, 0.3 * j);
+  const ix = j * nx + jt * tx, iy = j * ny + jt * ty;
+  avx -= ix / m; avy -= iy / m; bvx += ix / m; bvy += iy / m;
+  aw -= (k * (rax * iy - ray * ix)) / I;
+  bw += (k * (rbx * iy - rby * ix)) / I;
+  a.u = avx * ca + avy * sa; a.v = -avx * sa + avy * ca; a.r = aw;
+  b.u = bvx * cb + bvy * sb; b.v = -bvx * sb + bvy * cb; b.r = bw;
+  return -vn;
 }

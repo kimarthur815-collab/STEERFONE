@@ -88,8 +88,101 @@ export class World {
     this._buildTrack();
     this._buildTrees();
     this._buildCar();
+    this._buildNav();
+    this.opponents = [];
     this.head = { x: 0, y: 0, z: 0, roll: 0, pitch: 0 };
     this.resize();
+  }
+
+  // AI 차 (회색 상자: 차체 + 지붕 + 바퀴, 색만 살짝 다르게 — 임시)
+  setOpponents(n) {
+    for (const g of this.opponents) this.scene.remove(g);
+    this.opponents = [];
+    const tints = [0x8a514b, 0x4d6189, 0x8a7f4b, 0x5c7d5a];
+    const wheelGeo = new THREE.CylinderGeometry(0.33, 0.33, 0.24, 14);
+    wheelGeo.rotateZ(PI / 2);
+    const wheelMat = new THREE.MeshLambertMaterial({ color: 0x1d1f22 });
+    for (let k = 0; k < n; k++) {
+      const g = new THREE.Group();
+      g.rotation.order = 'YXZ';
+      const body = new THREE.MeshLambertMaterial({ color: tints[k % tints.length] });
+      const b = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.62, 4.4), body);
+      b.position.y = 0.6;
+      g.add(b);
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.5, 2.1), new THREE.MeshLambertMaterial({ color: 0x2f3338 }));
+      cab.position.set(0, 1.15, 0.25);
+      g.add(cab);
+      for (const [x, z] of [[-0.82, -1.35], [0.82, -1.35], [-0.82, 1.35], [0.82, 1.35]]) {
+        const w = new THREE.Mesh(wheelGeo, wheelMat);
+        w.position.set(x, 0.33, z);
+        g.add(w);
+      }
+      this.scene.add(g);
+      this.opponents.push(g);
+    }
+  }
+
+  // 차 안 내비게이션 화면 (대시보드 가운데, 운전자 쪽으로 돌려 둠)
+  _buildNav() {
+    const c = document.createElement('canvas');
+    c.width = 384; c.height = 240;
+    this.navCanvas = c;
+    this.navTex = new THREE.CanvasTexture(c);
+    this.navTex.colorSpace = THREE.SRGBColorSpace;
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.175, 0.02), new THREE.MeshLambertMaterial({ color: 0x15171a }));
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.25, 0.156), new THREE.MeshBasicMaterial({ map: this.navTex, toneMapped: false }));
+    screen.position.z = 0.0105;
+    const g = new THREE.Group();
+    g.add(frame, screen);
+    g.position.set(0.02, 0.93, -0.66);
+    g.rotation.order = 'YXZ';
+    g.rotation.y = -0.38; // 운전석(왼쪽) 쪽으로
+    g.rotation.x = -0.18; // 살짝 뒤로 젖힘
+    this.car.add(g);
+    // 코스 선 (4m마다), 다리 구간은 따로 (위에 그려서 위로 지나가는 게 보이게)
+    const tr = this.track;
+    this.navPts = [];
+    this.navBridge = [];
+    for (let i = 0; i < tr.count; i += 4) {
+      this.navPts.push([tr.x[i], tr.y[i]]);
+      if (tr.bridge[i]) this.navBridge.push([tr.x[i], tr.y[i]]);
+    }
+  }
+
+  // 내비 다시 그리기: 진행 방향이 위, 내 차는 아래쪽 가운데. others = [{x, y, color}]
+  drawNav(car, others = []) {
+    const c = this.navCanvas, g = c.getContext('2d'), W = c.width, H = c.height;
+    const cx = W / 2, cy = H * 0.7, scale = (H * 0.7) / 230; // 앞쪽 약 230m가 보임
+    const ch = Math.cos(car.heading), sh = Math.sin(car.heading);
+    const P = (x, y) => {
+      const dx = x - car.x, dy = y - car.y;
+      const f = dx * ch + dy * sh, l = -dx * sh + dy * ch;
+      return [cx - l * scale, cy - f * scale];
+    };
+    g.fillStyle = '#10141a';
+    g.fillRect(0, 0, W, H);
+    g.lineCap = g.lineJoin = 'round';
+    const path = (pts, close) => {
+      g.beginPath();
+      pts.forEach(([x, y], k) => { const [sx, sy] = P(x, y); if (k) g.lineTo(sx, sy); else g.moveTo(sx, sy); });
+      if (close) g.closePath();
+    };
+    path(this.navPts, true);
+    g.strokeStyle = '#3d4652'; g.lineWidth = 16; g.stroke();
+    g.strokeStyle = '#8c96a3'; g.lineWidth = 7; g.stroke();
+    if (this.navBridge.length) {
+      path(this.navBridge, false);
+      g.strokeStyle = '#10141a'; g.lineWidth = 13; g.stroke();
+      g.strokeStyle = '#c9d0d8'; g.lineWidth = 7; g.stroke();
+    }
+    for (const o of others) {
+      const [sx, sy] = P(o.x, o.y);
+      g.fillStyle = o.color;
+      g.beginPath(); g.arc(sx, sy, 7, 0, PI * 2); g.fill();
+    }
+    g.fillStyle = '#ffffff';
+    g.beginPath(); g.moveTo(cx, cy - 13); g.lineTo(cx + 9, cy + 9); g.lineTo(cx, cy + 4); g.lineTo(cx - 9, cy + 9); g.closePath(); g.fill();
+    this.navTex.needsUpdate = true;
   }
 
   // 지형 + 바다
@@ -302,11 +395,18 @@ export class World {
     this.camera.updateProjectionMatrix();
   }
 
-  // wheelDeg: 폰을 돌린 각도 그대로 (+ = 오른쪽)
-  update(car, wheelDeg, dt) {
+  // wheelDeg: 폰을 돌린 각도 그대로 (+ = 오른쪽), others: AI 차들
+  update(car, wheelDeg, dt, others = []) {
     this.car.position.set(car.x, car.z, -car.y);
     this.car.rotation.y = car.heading - PI / 2;
     this.car.rotation.x = car.pitch;
+    others.forEach((o, k) => {
+      const g = this.opponents[k];
+      if (!g) return;
+      g.position.set(o.x, o.z, -o.y);
+      g.rotation.y = o.heading - PI / 2;
+      g.rotation.x = o.pitch;
+    });
     this.wheel.rotation.z = -THREE.MathUtils.degToRad(Math.max(-180, Math.min(180, wheelDeg)));
     // 몸이 쏠리는 느낌: 옆·앞뒤 가속도에 따라 머리가 살짝 움직임 (임시값)
     const k = 1 - Math.exp(-dt * 6);

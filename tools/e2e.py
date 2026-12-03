@@ -65,21 +65,48 @@ def main():
         print('zero screen transform', rot)
         assert 'rotate(90deg)' in rot, rot
         ph.click('#zero')
-        disp.wait_for_function("window.__sf.mode === 'drive'", timeout=5000)
-        print('display mode drive, hold', ph.evaluate('window.__phone.hold'))
+        disp.wait_for_function("window.__sf.mode === 'menu'", timeout=5000)
+        ph.wait_for_function("!document.getElementById('menuScreen').hidden", timeout=5000)
+        print('menu on both, hold', ph.evaluate('window.__phone.hold'))
+        ph.screenshot(path=f'{OUT}/4-phone-menu.png')
+        disp.screenshot(path=f'{OUT}/4-display-menu.png')
 
-        # 가속 3초
-        press(ph, '#gas')
+        # 메뉴: 폰에서 1바퀴, 게임 화면에서 AI 쉬움 → 양쪽 다 반영
+        ph.click('#menuScreen button[data-k="laps"][data-v="1"]')
+        disp.wait_for_function("window.__sf.menu.laps === 1", timeout=3000)
+        disp.click('#menu button[data-k="level"][data-v="easy"]')
+        ph.wait_for_function("document.querySelector('#menuScreen button[data-k=level][data-v=easy]').classList.contains('on')", timeout=3000)
+        print('menu synced: laps 1 (phone), easy (display)')
+
+        # 폰에서 시작 → 빨간 불 + 숫자 → 다 꺼지면 출발
+        ph.click('#mStart')
+        disp.wait_for_function("window.__sf.mode === 'grid'", timeout=3000)
+        start_pos = disp.evaluate('[window.__sf.car.x, window.__sf.car.y]')
+        press(ph, '#gas')  # 신호 중에 밟아도 안 나감
+        time.sleep(2.3)
+        lamps = disp.evaluate("document.querySelectorAll('.lamps i.on').length")
+        count = disp.evaluate("document.getElementById('count').textContent")
+        disp.screenshot(path=f'{OUT}/5-lights.png')
+        moved = disp.evaluate('Math.hypot(window.__sf.car.x - %f, window.__sf.car.y - %f)' % tuple(start_pos))
+        print('lights on', lamps, 'count', count, 'moved during lights', round(moved, 3))
+        assert 2 <= lamps <= 4 and int(count) == 6 - lamps and moved < 0.1
+        disp.wait_for_function("window.__sf.mode === 'race'", timeout=6000)
+
+        # 가속 3초 (신호 중부터 계속 누르고 있음)
         t0 = time.time()
         while time.time() - t0 < 3:
             orient(ph, 0)
             time.sleep(1 / 30)
         kmh = disp.evaluate('window.__sf.car.kmh')
-        print('after 3s gas: km/h', round(kmh, 1), 'gear', disp.evaluate('window.__sf.car.gearLabel'))
-        assert kmh > 40, kmh
+        ai = disp.evaluate('window.__sf.bots.map((c) => c.kmh)')
+        hud = disp.evaluate("[document.getElementById('rank').textContent, document.getElementById('lap').textContent + document.getElementById('lapOf').textContent]")
+        print('after 3s gas: km/h', round(kmh, 1), 'AI km/h', [round(v) for v in ai], 'rank/lap', hud)
+        assert kmh > 30, kmh
+        assert min(ai) > 20, ai
+        assert hud[1] == '1/1', hud
 
         # 오른쪽으로 30° 돌림 → 화면 핸들 각도 ≈ 30, 차는 시계 방향으로 돎(회전 속도 r < 0)
-        # (2차선 산길이라 오래 꺾으면 가드레일에 닿으니, 꺾기 시작한 직후의 회전 방향을 바로 봄)
+        # (2차선 산길이라 오래 꺾으면 가드레일·다른 차에 닿으니, 꺾기 시작한 직후의 회전 방향을 바로 봄)
         t0 = time.time()
         rmin = 0
         while time.time() - t0 < 0.4:
@@ -90,33 +117,57 @@ def main():
         print('steer angle on display', ang, 'yaw rate', round(rmin, 3))
         assert abs(ang - 30) < 1, ang
         assert rmin < -0.1, rmin
-        disp.screenshot(path=f'{OUT}/6-turn-right.png')
-        ph.screenshot(path=f'{OUT}/7-phone-turn.png')
+        disp.screenshot(path=f'{OUT}/6-race.png')
+        ph.screenshot(path=f'{OUT}/7-phone-pad.png')
 
         # 가속 떼고 브레이크
         press(ph, '#gas', False)
         orient(ph, 0)
         press(ph, '#brake')
-        time.sleep(1.5)
+        time.sleep(1.2)
         kmh2 = disp.evaluate('window.__sf.car.kmh')
-        print('after brake 1.5s km/h', round(kmh2, 1))
+        print('after brake km/h', round(kmh2, 1))
         assert kmh2 < kmh, (kmh, kmh2)
         press(ph, '#brake', False)
 
-        # 연결 끊김 → 화면 일시정지
-        ph.close()
-        disp.wait_for_function("window.__sf.mode === 'pause'", timeout=8000)
-        disp.screenshot(path=f'{OUT}/10-pause.png')
-        print('pause on disconnect ok')
+        # 완주 → 결과 (게임 화면·폰 둘 다), 폰에서 다시 하기 → 다시 출발 신호
+        disp.evaluate("(() => { const r = window.__sf.race.racer(window.__sf.car); r.finish = window.__sf.race.time; })()")
+        disp.wait_for_function("window.__sf.mode === 'finish'", timeout=4000)
+        ph.wait_for_function("!document.getElementById('finishScreen').hidden", timeout=4000)
+        rows = disp.evaluate("document.querySelectorAll('#results tr').length")
+        print('finish rows', rows, ph.evaluate("document.getElementById('fRank').textContent"))
+        assert rows == 4
+        disp.screenshot(path=f'{OUT}/8-finish.png')
+        ph.screenshot(path=f'{OUT}/8-phone-finish.png')
+        ph.click('#fAgain')
+        disp.wait_for_function("window.__sf.mode === 'grid'", timeout=3000)
+        ph.wait_for_function("!document.getElementById('pad').hidden", timeout=3000)
+        ph.click('#padMenu')
+        disp.wait_for_function("window.__sf.mode === 'menu'", timeout=3000)
+        print('again → grid, pad menu → menu ok')
 
-        # 키보드: 폰 없이 '키보드로 하기' → W 가속, D 오른쪽, S 브레이크
+        # 자유 주행 → 폰 연결 끊김 → 일시정지
+        ph.wait_for_function("!document.getElementById('menuScreen').hidden", timeout=3000)
+        ph.click('#menuScreen button[data-k="mode"][data-v="free"]')
+        disp.wait_for_function("window.__sf.menu.mode === 'free'", timeout=3000)
+        ph.click('#mStart')
+        disp.wait_for_function("window.__sf.mode === 'free'", timeout=3000)
+        ph.close()
+        disp.wait_for_function("window.__sf.paused === true", timeout=8000)
+        disp.screenshot(path=f'{OUT}/10-pause.png')
+        print('free drive + pause on disconnect ok')
+
+        # 키보드: 폰 없이 '키보드로 하기' → 메뉴에서 자유 주행 → W 가속, D 오른쪽, S 브레이크, Esc 메뉴
         kb = b.new_context(viewport={'width': 1280, 'height': 720}).new_page()
         kb.on('console', lambda m: m.type == 'error' and errors.append(('keyboard', m.text)))
         kb.on('pageerror', lambda e: errors.append(('keyboard', str(e))))
         kb.goto(f'{BASE}/index.html?peer={PEER}')
         kb.wait_for_function("document.querySelector('#qr img')", timeout=15000)
         kb.click('#lobby .kb')
-        assert kb.evaluate('window.__sf.mode') == 'drive'
+        kb.wait_for_function("window.__sf.mode === 'menu'", timeout=3000)
+        kb.click('#menu button[data-k="mode"][data-v="free"]')
+        kb.click('#startBtn')
+        assert kb.evaluate('window.__sf.mode') == 'free'
         kb.keyboard.down('KeyW')
         time.sleep(3)
         k1 = kb.evaluate('window.__sf.car.kmh')
@@ -136,6 +187,9 @@ def main():
         kb.keyboard.up('KeyS')
         print('keyboard: km/h', round(k1, 1), 'steer', round(st, 2), 'yaw rate', round(rk, 3), 'after brake', round(k2, 1))
         assert k1 > 30 and st > 0.9 and rk < -0.1 and k2 < k1
+        kb.keyboard.press('Escape')
+        assert kb.evaluate('window.__sf.mode') == 'menu'
+        print('keyboard Esc → menu ok')
         b.close()
     real = [e for e in errors if 'favicon' not in e[1]]
     print('console errors:', real if real else 'none')

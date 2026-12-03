@@ -9,10 +9,10 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%2212%22 fill=%22none%22 stroke=%22%23f1f1ee%22 stroke-width=%224%22/%3E%3Cpath d=%22M4 16h24M16 16v12%22 stroke=%22%23f1f1ee%22 stroke-width=%224%22/%3E%3C/svg%3E">
 <title>STEERFONE 핸들</title>
-<link rel="stylesheet" href="css/phone.css?v=4a79c137">
-<script src="vendor/peerjs.min.js?v=4a79c137"></script>
-<script type="importmap" id="vmap">{"imports": {"three": "./vendor/three.module.min.js?v=4a79c137", "./js/car.js": "./js/car.js?v=4a79c137", "./js/device.js": "./js/device.js?v=4a79c137", "./js/main.js": "./js/main.js?v=4a79c137", "./js/net.js": "./js/net.js?v=4a79c137", "./js/phone.js": "./js/phone.js?v=4a79c137", "./js/scene.js": "./js/scene.js?v=4a79c137", "./js/steer.js": "./js/steer.js?v=4a79c137", "./js/terrain.js": "./js/terrain.js?v=4a79c137", "./js/track.js": "./js/track.js?v=4a79c137", "./js/version.js": "./js/version.js?v=4a79c137", "./vendor/qrcode.js": "./vendor/qrcode.js?v=4a79c137"}}</script>
-<script type="module" src="js/phone.js?v=4a79c137"></script>
+<link rel="stylesheet" href="css/phone.css?v=d23c581c">
+<script src="vendor/peerjs.min.js?v=d23c581c"></script>
+<script type="importmap" id="vmap">{"imports": {"three": "./vendor/three.module.min.js?v=d23c581c", "./js/ai.js": "./js/ai.js?v=d23c581c", "./js/car.js": "./js/car.js?v=d23c581c", "./js/device.js": "./js/device.js?v=d23c581c", "./js/main.js": "./js/main.js?v=d23c581c", "./js/net.js": "./js/net.js?v=d23c581c", "./js/phone.js": "./js/phone.js?v=d23c581c", "./js/race.js": "./js/race.js?v=d23c581c", "./js/scene.js": "./js/scene.js?v=d23c581c", "./js/steer.js": "./js/steer.js?v=d23c581c", "./js/terrain.js": "./js/terrain.js?v=d23c581c", "./js/track.js": "./js/track.js?v=d23c581c", "./js/version.js": "./js/version.js?v=d23c581c", "./vendor/qrcode.js": "./vendor/qrcode.js?v=d23c581c"}}</script>
+<script type="module" src="js/phone.js?v=d23c581c"></script>
 </head>
 <body>
 <div id="stage">
@@ -47,10 +47,27 @@
         <button id="rezero" class="small">가운데</button>
         <button id="reset" class="small">복귀</button>
       </div>
+      <div class="row">
+        <button id="padMenu" class="small">메뉴</button>
+      </div>
     </div>
     <div class="side">
       <div id="gas" class="pedal">가속</div>
     </div>
+  </section>
+
+  <section id="menuScreen" class="col" hidden>
+    <div class="logo">STEERFONE</div>
+    <div class="mrow"><span>모드</span><button data-k="mode" data-v="race">레이스</button><button data-k="mode" data-v="free">자유 주행</button></div>
+    <div class="mrow race-only"><span>바퀴</span><button data-k="laps" data-v="1">1</button><button data-k="laps" data-v="3">3</button><button data-k="laps" data-v="5">5</button></div>
+    <div class="mrow race-only"><span>AI 실력</span><button data-k="level" data-v="easy">쉬움</button><button data-k="level" data-v="normal">보통</button><button data-k="level" data-v="hard">어려움</button></div>
+    <button id="mStart" class="big">시작</button>
+  </section>
+
+  <section id="finishScreen" class="col" hidden>
+    <div id="fRank" class="logo">완주</div>
+    <p id="fTime" class="hint"></p>
+    <div class="row wide"><button id="fAgain" class="big">다시 하기</button><button id="fMenu" class="big alt">메뉴</button></div>
   </section>
 
   <div id="ver"></div>

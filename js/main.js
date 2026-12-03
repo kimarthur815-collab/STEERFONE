@@ -1,9 +1,11 @@
 // 게임 화면 (PC·노트북·TV·폰·태블릿, 가로만)
-// 1단계(회색 상자): QR로 폰 연결 → 가운데 맞추기 → 산길·해안 코스를 1인칭으로 자유 주행. 키보드(WASD)로도 가능
+// QR로 폰 연결(또는 키보드) → 메뉴(레이스/자유 주행, 바퀴 수, AI 실력) → 출발 신호 → 레이스 → 결과
 import { DisplayNet } from './net.js';
 import { Track } from './track.js';
-import { Car, phoneToSteer, STEER_MAP } from './car.js';
+import { Car, phoneToSteer, STEER_MAP, collideCars } from './car.js';
 import { World } from './scene.js';
+import { Race, gridSpot } from './race.js';
+import { racingLine, speedPlan, Driver } from './ai.js';
 import { PHONE_DISPLAY, autoFullscreen } from './device.js';
 import { VERSION } from './version.js';
 import qrcode from '../vendor/qrcode.js';
@@ -14,25 +16,97 @@ if (PHONE_DISPLAY) document.body.classList.add('phone-display');
 autoFullscreen('landscape');
 
 const track = new Track();
-const car = new Car();
-const start = track.start();
-car.reset(start.x, start.y, start.heading, start.z);
+const player = new Car();
+const AI_COUNT = 3;
+const AI_COLORS = ['#c76c63', '#7189c4', '#c9b467']; // 내비 점·결과 표 (AI 차 색과 맞춤)
+const bots = Array.from({ length: AI_COUNT }, () => new Car());
+const line = racingLine(track);
+const plan = speedPlan(track, line);
+const drivers = bots.map((c, k) => new Driver(c, track, line, plan, { seed: k + 1 }));
 const world = new World($('gl'), track, { phone: PHONE_DISPLAY });
 window.addEventListener('resize', () => world.resize());
+placeAtStart();
 
 // 1P 입력 (2인용 대비해 폰마다 따로 둠)
 const P1 = { link: null, angle: 0, gas: false, brake: false, zeroed: false };
-let mode = 'lobby'; // lobby → drive ⇄ pause
+let screen = 'lobby'; // lobby → menu → grid → race → finish, 또는 menu → free
+let paused = false; // 폰 연결이 끊겨 멈춤
 let kbMode = false; // '키보드로 하기'로 시작했으면 폰이 없어도 멈추지 않음
-let tipTimer = 0;
-let wrongT = 0; // 거꾸로 달린 시간
+const menu = { mode: 'race', laps: 3, level: 'normal' }; // 처음 고른 값 (임시)
+let race = null, lightsT = 0, goT = 0, finishT = 0;
+let tipTimer = 0, wrongT = 0;
 
-// 도로 가운데로 다시 놓기 (폰 '복귀' 버튼, 키보드 R)
-function doReset() {
-  if (mode !== 'drive') return;
-  car.resetToTrack(track);
-  showTip('도로로 복귀', 1.5);
+function placeAtStart() {
+  const s = track.start();
+  player.reset(s.x, s.y, s.heading, s.z);
+  player.hint = 0;
 }
+
+// ---------- 화면 전환 ----------
+function show(name) {
+  screen = name;
+  $('lobby').hidden = name !== 'lobby';
+  $('menu').hidden = name !== 'menu';
+  $('finish').hidden = name !== 'finish';
+  $('hud').hidden = !['grid', 'race', 'free', 'finish'].includes(name);
+  $('raceHud').hidden = !['grid', 'race', 'finish'].includes(name);
+  $('lights').hidden = name !== 'grid' && !(name === 'race' && goT > 0);
+  if (name === 'menu') drawMenu();
+  sendUi();
+}
+
+function enterMenu() {
+  race = null;
+  world.setOpponents(0);
+  show('menu');
+}
+
+function startGame() {
+  wrongT = 0;
+  if (menu.mode === 'free') {
+    race = null;
+    world.setOpponents(0);
+    placeAtStart();
+    show('free');
+    showTip(kbMode ? 'W = 가속 · S = 브레이크 · A·D = 조향 · R = 복귀' : '오른쪽 엄지 = 가속 · 왼쪽 엄지 = 브레이크', 5);
+    return;
+  }
+  // 레이스: 내 자리는 무작위, 나머지 자리는 AI
+  const mySlot = Math.floor(Math.random() * (AI_COUNT + 1));
+  const slots = [...Array(AI_COUNT + 1).keys()].filter((k) => k !== mySlot);
+  const put = (car, slot) => {
+    const g = gridSpot(track, slot);
+    car.reset(g.x, g.y, g.heading, g.z);
+    car.hint = g.hint;
+    car.step(0, { steer: 0, gas: 0, brake: 0 }, track); // 높이·코스 위치 맞추기
+  };
+  put(player, mySlot);
+  bots.forEach((c, k) => put(c, slots[k]));
+  drivers.forEach((d) => { d.setLevel(menu.level); d.side = 0; d.stuckT = d.backT = 0; });
+  world.setOpponents(AI_COUNT);
+  race = new Race(track, [player, ...bots], menu.laps);
+  lightsT = 0; goT = 0; finishT = 0;
+  show('grid');
+}
+
+// ---------- 메뉴 (게임 화면에서 마우스·터치로, 폰에서도) ----------
+function setMenu(key, value) {
+  if (key === 'mode' && ['race', 'free'].includes(value)) menu.mode = value;
+  else if (key === 'laps' && [1, 3, 5].includes(+value)) menu.laps = +value;
+  else if (key === 'level' && ['easy', 'normal', 'hard'].includes(value)) menu.level = value;
+  else return;
+  drawMenu();
+  sendUi();
+}
+function drawMenu() {
+  for (const b of document.querySelectorAll('#menu .mrow button')) b.classList.toggle('on', String(menu[b.dataset.k]) === b.dataset.v);
+  for (const r of document.querySelectorAll('#menu .race-only')) r.hidden = menu.mode !== 'race';
+}
+for (const b of document.querySelectorAll('#menu .mrow button')) b.onclick = () => setMenu(b.dataset.k, b.dataset.v);
+$('startBtn').onclick = () => startGame();
+$('againBtn').onclick = () => startGame();
+$('finMenuBtn').onclick = () => enterMenu();
+$('menuBtn').onclick = () => enterMenu();
 
 // ---------- 키보드 (WASD). 키를 누르는 동안은 폰보다 키보드가 우선 ----------
 const KB = { w: false, a: false, s: false, d: false, steer: 0 };
@@ -41,18 +115,28 @@ const KEYS = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd' }; // 한글 입력 �
 window.addEventListener('keydown', (e) => {
   if (KEYS[e.code]) KB[KEYS[e.code]] = true;
   if (e.code === 'KeyR' && !e.repeat) doReset();
+  if (e.code === 'Escape' && driving()) enterMenu();
 });
 window.addEventListener('keyup', (e) => { if (KEYS[e.code]) KB[KEYS[e.code]] = false; });
 window.addEventListener('blur', () => { KB.w = KB.a = KB.s = KB.d = false; });
 for (const b of document.querySelectorAll('.kb')) {
   b.onclick = () => {
     kbMode = true;
-    setMode('drive');
-    showTip('W = 가속 · S = 브레이크 · A·D = 조향 · R = 복귀', 6);
+    paused = false;
+    $('pause').hidden = true;
+    if (screen === 'lobby') enterMenu();
     b.blur();
   };
 }
 
+// 도로 가운데로 다시 놓기 (폰 '복귀' 버튼, 키보드 R)
+function doReset() {
+  if (!['race', 'free'].includes(screen) || paused) return;
+  player.resetToTrack(track);
+  showTip('도로로 복귀', 1.5);
+}
+
+// ---------- 폰 연결 ----------
 function qrImg(url) {
   const q = qrcode(0, 'M');
   q.addData(url);
@@ -77,31 +161,46 @@ net.open().then(() => {
 net.on('phone', (slot, link) => {
   if (slot !== 0) return;
   P1.link = link;
-  if (mode === 'lobby') lobbyMsg("폰 연결됨 — 폰을 가로로 두 손에 쥐고 '가운데 맞추기'를 누르세요", 'ok');
+  if (screen === 'lobby') lobbyMsg("폰 연결됨 — 폰을 가로로 두 손에 쥐고 '가운데 맞추기'를 누르세요", 'ok');
+  sendUi();
 });
 net.on('phone-lost', (slot) => {
   if (slot !== 0) return;
   P1.link = null;
-  if (mode === 'drive' && !kbMode) setMode('pause');
-  else if (mode === 'lobby') lobbyMsg('폰 연결이 끊겼어요. QR을 다시 찍으세요', 'err');
+  phoneLost();
 });
-net.on('event', (slot, ev) => {
-  if (slot === 0 && ev.kind === 'reset') doReset();
-});
+function phoneLost() {
+  if (screen === 'lobby') lobbyMsg('폰 연결이 끊겼어요. QR을 다시 찍으세요', 'err');
+  else if (!kbMode && ['grid', 'race', 'free'].includes(screen)) { paused = true; $('pause').hidden = false; }
+}
 net.on('input', (slot, s) => {
   if (slot !== 0) return;
   P1.angle = s.angle; P1.gas = s.gas; P1.brake = s.brake; P1.zeroed = s.zeroed;
-  if (s.zeroed && mode !== 'drive') setMode('drive');
+  if (!s.zeroed) return;
+  if (screen === 'lobby') enterMenu();
+  if (paused) { paused = false; $('pause').hidden = true; }
+});
+net.on('event', (slot, ev) => {
+  if (slot !== 0) return;
+  if (ev.kind === 'reset') doReset();
+  else if (ev.kind === 'set' && screen === 'menu') setMenu(ev.key, ev.value);
+  else if (ev.kind === 'start' && screen === 'menu') startGame();
+  else if (ev.kind === 'again' && screen === 'finish') startGame();
+  else if (ev.kind === 'menu' && driving()) enterMenu();
 });
 
-function setMode(m) {
-  const first = mode === 'lobby' && m === 'drive';
-  mode = m;
-  $('lobby').hidden = m !== 'lobby';
-  $('pause').hidden = m !== 'pause';
-  $('hud').hidden = m === 'lobby';
-  if (first && !kbMode) showTip('오른쪽 엄지 = 가속 · 왼쪽 엄지 = 브레이크', 6);
+// 폰에 지금 화면을 알려 줌 (바뀔 때 + 1초마다)
+function sendUi() {
+  if (!P1.link) return;
+  const msg = { t: 'ui', screen, menu };
+  if (screen === 'finish' && race) {
+    const r = race.racer(player);
+    msg.result = { rank: race.rankOf(player), of: race.racers.length, time: r.finish };
+  }
+  net.send(0, msg);
 }
+setInterval(sendUi, 1000);
+
 function showTip(text, secs) {
   $('tip').textContent = text;
   $('tip').classList.remove('off');
@@ -110,31 +209,67 @@ function showTip(text, secs) {
 
 // ---------- 루프: 물리는 1/240초 고정 간격, 그리기는 화면 주사율대로 ----------
 const STEP = 1 / 240;
-let acc = 0, last = performance.now(), hudT = 0;
+let acc = 0, last = performance.now(), hudT = 0, navT = 0;
 const input = { steer: 0, gas: 0, brake: 0 };
+const held = { steer: 0, gas: 0, brake: 1, hold: true }; // 출발 전·완주 뒤: 세워 두기
 let wheelDeg = 0;
+const driving = () => ['grid', 'race', 'free', 'finish'].includes(screen);
+
+function physics(dt) {
+  if (screen === 'free') {
+    player.step(dt, input, track);
+    return;
+  }
+  const racing = screen === 'race', finished = screen === 'finish';
+  player.step(dt, racing ? input : held, track); // 출발 전·완주 뒤엔 브레이크
+  const myProg = race.progress(race.racer(player));
+  bots.forEach((c, k) => {
+    if (!racing && !finished) { c.step(dt, held, track); return; }
+    const gap = myProg - race.progress(race.racer(c));
+    c.step(dt, drivers[k].control(gap, [player, ...bots]), track);
+    drivers[k].watchdog(dt);
+  });
+  const all = [player, ...bots];
+  for (let a = 0; a < all.length; a++) for (let b = a + 1; b < all.length; b++) collideCars(all[a], all[b]);
+  if (racing || finished) race.update(dt);
+}
 
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   // 신호가 1.5초 넘게 안 오면 끊긴 걸로 봄 (빠른 채널은 끊김 알림이 늦을 수 있음)
-  if (mode === 'drive' && !kbMode && P1.link && now - P1.link.last > 1500) setMode('pause');
+  if (!paused && !kbMode && P1.link && now - P1.link.last > 1500) phoneLost();
   // 키보드 조향: 누르면 서서히 끝까지, 떼면 가운데로
   const kt = (KB.d ? 1 : 0) - (KB.a ? 1 : 0);
   const rate = kt !== 0 && kt * KB.steer >= 0 ? KB_STEER.in : KB_STEER.out;
   KB.steer += Math.max(-rate * dt, Math.min(rate * dt, kt - KB.steer));
   const kbSteering = kt !== 0 || KB.steer !== 0;
   wheelDeg = kbSteering ? KB.steer * STEER_MAP.fullLockDeg : P1.angle; // 화면 속 핸들
-  if (mode === 'drive') {
-    input.steer = kbSteering ? KB.steer : phoneToSteer(P1.angle);
-    input.gas = P1.gas || KB.w ? 1 : 0;
-    input.brake = P1.brake || KB.s ? 1 : 0;
+  input.steer = kbSteering ? KB.steer : phoneToSteer(P1.angle);
+  input.gas = P1.gas || KB.w ? 1 : 0;
+  input.brake = P1.brake || KB.s ? 1 : 0;
+
+  if (driving() && !paused) {
     acc += dt;
-    while (acc >= STEP) { car.step(STEP, input, track); acc -= STEP; }
-    wrongT = car.vAlong < -2 ? wrongT + dt : 0; // 코스 반대 방향으로 달림
+    while (acc >= STEP) { physics(STEP); acc -= STEP; }
+    if (screen === 'grid') {
+      lightsT += dt;
+      if (lightsT >= 5) { goT = 1; show('race'); }
+    }
+    if (screen === 'race' && race.racer(player).finish !== null) {
+      finishT += dt;
+      if (finishT > 1.2) { show('finish'); drawResults(); }
+    }
+    wrongT = ['race', 'free'].includes(screen) && player.vAlong < -2 ? wrongT + dt : 0; // 코스 반대 방향
+    if (goT > 0 && (goT -= dt) <= 0) $('lights').hidden = true;
   } else acc = 0;
-  $('wrong').hidden = wrongT < 1;
-  world.update(car, wheelDeg, dt);
+
+  world.update(player, wheelDeg, dt, race ? bots : []);
+  navT -= dt;
+  if (navT <= 0) {
+    world.drawNav(player, race ? bots.map((c, k) => ({ x: c.x, y: c.y, color: AI_COLORS[k] })) : []);
+    navT = 1 / 15;
+  }
   world.render();
   hudT -= dt;
   if (hudT <= 0) { hud(); hudT = 1 / 20; }
@@ -143,19 +278,52 @@ function frame(now) {
 }
 
 function hud() {
-  if (mode === 'lobby') return;
-  $('speed').textContent = Math.round(car.kmh);
-  $('gear').textContent = car.gearLabel;
-  const x = Math.min(1, car.rpm / car.p.redline);
+  $('wrong').hidden = wrongT < 1;
+  // 출발 신호: 1초마다 빨간 불 하나씩 + 5·4·3·2·1, 다 꺼지면 GO
+  if (screen === 'grid') {
+    const n = Math.min(5, Math.floor(lightsT) + 1);
+    document.querySelectorAll('.lamps i').forEach((el, k) => el.classList.toggle('on', k < n));
+    $('count').textContent = 6 - n;
+    $('count').className = '';
+  } else if (goT > 0) {
+    document.querySelectorAll('.lamps i').forEach((el) => el.classList.remove('on'));
+    $('count').textContent = 'GO';
+    $('count').className = 'go';
+  }
+  if (!driving()) return;
+  $('speed').textContent = Math.round(player.kmh);
+  $('gear').textContent = player.gearLabel;
+  const x = Math.min(1, player.rpm / player.p.redline);
   $('rpm').firstElementChild.style.width = `${(x * 100).toFixed(1)}%`;
-  $('rpm').classList.toggle('red', car.rpm > car.p.shiftUpRpm);
-  const l = mode === 'drive' ? P1.link : null;
+  $('rpm').classList.toggle('red', player.rpm > player.p.shiftUpRpm);
+  if (race) {
+    $('rank').textContent = race.rankOf(player);
+    $('rankOf').textContent = `/${race.racers.length}`;
+    $('lap').textContent = race.lapOf(player);
+    $('lapOf').textContent = `/${race.laps}`;
+  }
+  const l = P1.link && !paused ? P1.link : null;
   $('conn').textContent = l ? `1P · 지연 약 ${Math.round(l.rtt / 2)}ms · 핸들 ${Math.round(wheelDeg)}°`
-    : kbMode ? '키보드 · W 가속 · S 브레이크 · A/D 조향' : '1P · 연결 끊김';
+    : kbMode ? '키보드 · W 가속 · S 브레이크 · A/D 조향 · R 복귀' : '1P · 연결 끊김';
   $('conn').classList.toggle('bad', !l && !kbMode || (l && l.rtt > 120));
+  if (screen === 'finish') drawResults();
 }
 
+const fmt = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
+function drawResults() {
+  const rows = race.standings().map((r, k) => {
+    const me = r.car === player;
+    const name = me ? '나' : `AI ${bots.indexOf(r.car) + 1}`;
+    const dot = me ? '#f1f1ee' : AI_COLORS[bots.indexOf(r.car)];
+    const time = r.finish !== null ? fmt(r.finish) : '달리는 중';
+    return `<tr class="${me ? 'me' : ''}"><td>${k + 1}위</td><td><i style="background:${dot}"></i>${name}</td><td>${time}</td></tr>`;
+  });
+  $('results').innerHTML = rows.join('');
+  $('finishTitle').textContent = `${race.rankOf(player)}위로 완주`;
+}
+
+show('lobby');
 requestAnimationFrame(frame);
 
 // 자동 테스트용 (게임에는 영향 없음)
-window.__sf = { car, track, P1, KB, net, get mode() { return mode; } };
+window.__sf = { car: player, bots, track, P1, KB, net, menu, get race() { return race; }, get mode() { return screen; }, get paused() { return paused; } };
