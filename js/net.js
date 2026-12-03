@@ -60,9 +60,11 @@ export class DisplayNet extends Emitter {
     this.phones = new Map(); // slot → link (2인용 대비: slot 0 = 1P, 1 = 2P)
   }
 
-  async open() {
-    for (let i = 0; i < 5; i++) {
-      const code = randomCode();
+  // prefer: 이 방 코드를 먼저 (그래픽을 바꿔 다시 불러왔을 때 핸들 폰이 같은 방으로 다시 붙게)
+  async open(prefer = null) {
+    for (let i = 0; i < 8; i++) {
+      const code = prefer && i < 3 ? prefer : randomCode();
+      if (prefer && i > 0 && i < 3) await new Promise((r) => setTimeout(r, 1200)); // 옛 방이 서버에서 풀릴 때까지
       try {
         await this._openPeer(PREFIX + code);
         this.code = code;
@@ -159,8 +161,10 @@ export class PhoneNet extends Emitter {
     this.peer = new peerjs.Peer(peerOptions());
     this.peer.on('open', () => this._connect());
     this.peer.on('error', (e) => {
-      this.emit('status', e.type === 'peer-unavailable' ? '게임 화면을 찾을 수 없어요. QR을 다시 찍어 주세요' : `연결 오류 (${e.type || e})`);
-      if (e.type !== 'peer-unavailable') setTimeout(() => this._retry(), 2000);
+      // 한 번 붙었던 화면이 사라졌으면(그래픽을 바꿔 다시 불러오는 중 등) 40초 동안 계속 다시 붙어 봄
+      const again = this.lastOpen && performance.now() - this.lastOpen < 40000;
+      this.emit('status', e.type === 'peer-unavailable' && !again ? '게임 화면을 찾을 수 없어요. QR을 다시 찍어 주세요' : e.type === 'peer-unavailable' ? '게임 화면 다시 찾는 중…' : `연결 오류 (${e.type || e})`);
+      if (e.type !== 'peer-unavailable' || again) setTimeout(() => this._retry(), 2000);
     });
     this.peer.on('disconnected', () => { setTimeout(() => { if (!this.peer.destroyed && this.peer.disconnected) this.peer.reconnect(); }, 1000); });
   }
@@ -177,7 +181,7 @@ export class PhoneNet extends Emitter {
       reliable: false, serialization: 'json', metadata: { role: 'phone', slot: this.slot },
     });
     this.conn = c;
-    c.on('open', () => { this.open = true; this.emit('open'); });
+    c.on('open', () => { this.open = true; this.lastOpen = performance.now(); this.emit('open'); });
     c.on('data', (d) => {
       if (d && d.t === 'ping') { this.send({ t: 'pong', t0: d.t0 }); this.emit('ping', d); return; }
       this.emit('msg', d);
@@ -185,6 +189,7 @@ export class PhoneNet extends Emitter {
     c.on('close', () => {
       if (this.conn !== c) return;
       this.open = false;
+      this.lastOpen = performance.now();
       this.emit('close');
       setTimeout(() => this._retry(), 1500);
     });

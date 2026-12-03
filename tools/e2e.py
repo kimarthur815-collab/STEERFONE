@@ -223,6 +223,19 @@ def main():
         kb.wait_for_function("window.__sf.car.gearLabel === '2'", timeout=20000)
         kb.wait_for_function("document.getElementById('conn').textContent.includes('E/Q 변속')", timeout=20000)
         print('manual (keyboard): E E → 3, Q → 2 ok')
+        # 그래픽: 메뉴에서 '중간' → 기억하고 다시 불러온 뒤 키보드 메뉴로 이어짐 (변속·모드도 그대로) → '자동'으로 되돌림
+        kb.keyboard.press('Escape')
+        kb.wait_for_function("window.__sf.mode === 'menu'", timeout=20000)
+        kb.evaluate('window.__old = true')  # 다시 불러온 새 페이지인지 구분
+        kb.click('#menu button[data-k="gfx"][data-v="mid"]')
+        kb.wait_for_function("!window.__old && window.__sf && window.__sf.mode === 'menu' && window.__sf.menu.gfx === 'mid'", timeout=240000)
+        assert kb.evaluate("localStorage.getItem('steerfone.quality')") == 'mid'
+        assert kb.evaluate("window.__sf.menu.mode") == 'free' and kb.evaluate("window.__sf.menu.gearbox") == 'manual'
+        kb.evaluate('window.__old = true')
+        kb.click('#menu button[data-k="gfx"][data-v="auto"]')
+        kb.wait_for_function("!window.__old && window.__sf && window.__sf.mode === 'menu' && window.__sf.menu.gfx === 'auto'", timeout=240000)
+        assert kb.evaluate("localStorage.getItem('steerfone.quality')") is None
+        print('graphics menu: mid → reload → menu (settings kept) → auto ok')
         kb.close()
 
         # 폰 한 대 모드: 폰 화면(가로)에서 '이 폰으로 하기' → 가운데 맞추기 → 자유 주행

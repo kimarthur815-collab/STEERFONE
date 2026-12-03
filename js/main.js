@@ -9,6 +9,7 @@ import { racingLine, speedPlan, Driver } from './ai.js';
 import { PHONE_DISPLAY, autoFullscreen, goFullscreen } from './device.js';
 import { upFromBetaGamma, rollAngle, steerAngle, upright } from './steer.js';
 import { VERSION } from './version.js';
+import { qualityChoice, autoTier, QUALITY_KEY } from './env/quality.js';
 import qrcode from '../vendor/qrcode.js';
 
 const $ = (id) => document.getElementById(id);
@@ -45,6 +46,18 @@ const menu = { mode: 'race', laps: 3, level: 'normal', gearbox: 'auto' }; // 처
 // 변속(자동/수동)은 고른 걸 다음에도 기억
 try { if (localStorage.getItem('steerfone.gearbox') === 'manual') menu.gearbox = 'manual'; } catch (e) { /* 저장 안 되는 브라우저 */ }
 const manual = () => menu.gearbox === 'manual';
+// 그래픽 등급 (메뉴): 자동 · 낮음 · 중간 · 높음. 바꾸면 기기에 기억하고 화면을 다시 불러옴 (나무·그림자 등을 새로 만들어야 해서)
+menu.gfx = qualityChoice();
+const GFX_NAME = { low: '낮음', mid: '중간', high: '높음' };
+// 다시 불러오기 전 상태 (메뉴 값·조작 방식·방 코드·핸들 가운데) → 불러온 뒤 이어서
+let resume = null;
+try { resume = JSON.parse(sessionStorage.getItem('steerfone.resume') || 'null'); sessionStorage.removeItem('steerfone.resume'); } catch (e) { /* */ }
+if (resume && resume.menu) {
+  const m = resume.menu;
+  if (['race', 'free'].includes(m.mode)) menu.mode = m.mode;
+  if ([1, 3, 5].includes(m.laps)) menu.laps = m.laps;
+  if (['easy', 'normal', 'hard'].includes(m.level)) menu.level = m.level;
+}
 player.manual = manual();
 let race = null, lightsT = 0, goT = 0, finishT = 0;
 let tipTimer = 0, wrongT = 0;
@@ -115,7 +128,10 @@ function setMenu(key, value) {
   if (key === 'mode' && ['race', 'free'].includes(value)) menu.mode = value;
   else if (key === 'laps' && [1, 3, 5].includes(+value)) menu.laps = +value;
   else if (key === 'level' && ['easy', 'normal', 'hard'].includes(value)) menu.level = value;
-  else if (key === 'gearbox' && ['auto', 'manual'].includes(value)) {
+  else if (key === 'gfx' && ['auto', 'low', 'mid', 'high'].includes(value)) {
+    if (value !== menu.gfx) changeGfx(value);
+    return;
+  } else if (key === 'gearbox' && ['auto', 'manual'].includes(value)) {
     menu.gearbox = value;
     player.manual = manual();
     try { localStorage.setItem('steerfone.gearbox', value); } catch (e) { /* */ }
@@ -123,7 +139,23 @@ function setMenu(key, value) {
   drawMenu();
   sendUi();
 }
+function changeGfx(v) {
+  try {
+    if (v === 'auto') localStorage.removeItem(QUALITY_KEY); else localStorage.setItem(QUALITY_KEY, v);
+    sessionStorage.setItem('steerfone.resume', JSON.stringify({
+      menu: { mode: menu.mode, laps: menu.laps, level: menu.level },
+      input: SOLO.on ? 'solo' : kbMode ? 'kb' : 'phone', code: net.code, zero: SOLO.zero,
+    }));
+  } catch (e) { /* 저장 안 되면 그냥 다시 불러옴 */ }
+  menu.gfx = v;
+  drawMenu();
+  sendUi();
+  showTip('그래픽 바꾸는 중…', 5);
+  setTimeout(() => location.reload(), 150);
+}
 function drawMenu() {
+  const autoBtn = document.querySelector('#menu button[data-k="gfx"][data-v="auto"]');
+  if (autoBtn) autoBtn.innerHTML = `자동 <small>${GFX_NAME[autoTier()]}</small>`;
   for (const b of document.querySelectorAll('#menu .mrow button')) b.classList.toggle('on', String(menu[b.dataset.k]) === b.dataset.v);
   for (const r of document.querySelectorAll('#menu .race-only')) r.hidden = menu.mode !== 'race';
 }
@@ -181,11 +213,12 @@ function lobbyMsg(text, cls = '') {
 }
 
 const net = new DisplayNet();
-net.open().then(() => {
+net.open(resume && resume.code).then(() => {
   const url = net.phoneUrl(0);
   for (const id of ['qr', 'qr2']) $(id).innerHTML = `<img alt="폰 연결 QR" src="${qrImg(url)}">`;
   $('url').textContent = url;
-  lobbyMsg('폰 카메라로 QR을 찍으세요');
+  if (resume && resume.input === 'phone' && !P1.link) lobbyMsg('그래픽을 바꿨어요 — 핸들 폰이 다시 연결되는 중…');
+  else lobbyMsg('폰 카메라로 QR을 찍으세요');
 }).catch((e) => {
   lobbyMsg(`연결 서버에 접속할 수 없어요 (${e.type || e.message || e}). 새로고침해 주세요`, 'err');
 });
@@ -275,17 +308,26 @@ async function keepAwake() {
   try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) { /* 지원 안 함 */ }
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && SOLO.on) keepAwake(); });
-$('solo').onclick = async () => {
+// zero: 이미 맞춘 핸들 가운데(다시 불러온 뒤 이어서 할 때) → 가운데 맞추기 건너뜀
+async function soloBegin(zero = null) {
   const ok = await soloPermission();
   if (!ok) { lobbyMsg('모션 센서 권한이 필요해요. 설정에서 허용한 뒤 다시 눌러 주세요', 'err'); return; }
   window.addEventListener('deviceorientation', soloOrient);
   goFullscreen('landscape');
   keepAwake();
   $('lobby').hidden = true;
+  if (zero !== null) {
+    SOLO.zero = zero;
+    SOLO.on = true;
+    enterMenu();
+    return;
+  }
   $('soloZero').hidden = false;
   $('soloHint').textContent = '폰을 돌리면 조향, 45° 돌리면 끝까지 꺾여요';
   setTimeout(() => { if (!SOLO.up && !$('soloZero').hidden) $('soloHint').textContent = '모션 센서 값이 안 들어와요. 이 기기는 센서가 없거나 권한이 꺼져 있어요'; }, 2500);
-};
+}
+$('solo').onclick = () => soloBegin();
+$('resumeSoloBtn').onclick = () => { $('resumeSolo').hidden = true; soloBegin(resume && typeof resume.zero === 'number' ? resume.zero : null); };
 function soloSetZero() {
   if (!SOLO.up) { $('soloHint').textContent = '모션 센서 값이 아직 안 들어왔어요'; return false; }
   if (upright(SOLO.up) < 0.4) { $('soloHint').textContent = '폰을 핸들처럼 세워서 쥔 채로 눌러 주세요'; return false; }
@@ -508,6 +550,10 @@ function drawResults() {
 
 show('lobby');
 requestAnimationFrame(frame);
+// 그래픽을 바꿔 다시 불러왔으면 이어서: 키보드는 바로 메뉴, 폰 한 대는 한 번 눌러서(전체화면·센서), 핸들 폰은 같은 방으로 다시 붙기를 기다림
+if (resume && resume.input === 'kb') { kbMode = true; enterMenu(); }
+else if (resume && resume.input === 'solo') { $('lobby').hidden = true; $('resumeSolo').hidden = false; }
+else if (resume && resume.input === 'phone') lobbyMsg('그래픽을 바꿨어요 — 핸들 폰이 다시 연결되는 중…');
 
 // 자동 테스트용 (게임에는 영향 없음)
 window.__sf = { car: player, bots, track, P1, KB, SOLO, net, menu, world, get race() { return race; }, get mode() { return screen; }, get paused() { return paused; } };

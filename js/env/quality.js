@@ -30,12 +30,24 @@ const TIERS = {
   },
 };
 
+// 메뉴 '그래픽'에서 고른 등급 (기기에 기억): 'auto' | 'low' | 'mid' | 'high'
+export const QUALITY_KEY = 'steerfone.quality';
+export function qualityChoice() {
+  try { const v = localStorage.getItem(QUALITY_KEY); if (TIERS[v]) return v; } catch (e) { /* 저장 안 되는 브라우저 */ }
+  return 'auto';
+}
+// 기기를 보고 고르는 등급: 폰 = 낮음, 태블릿 = 중간, PC·노트북 = 높음
+export function autoTier() {
+  const coarse = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+  const small = typeof screen !== 'undefined' && Math.min(screen.width, screen.height) < 600;
+  return coarse ? (small ? 'low' : 'mid') : 'high';
+}
+// 순서: 주소 ?q= (시험용) → 메뉴에서 고른 등급 → 자동
 export function pickQuality() {
   const q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('q') : null;
   if (q && TIERS[q]) return TIERS[q];
-  const coarse = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
-  const small = typeof screen !== 'undefined' && Math.min(screen.width, screen.height) < 600;
-  return coarse ? (small ? TIERS.low : TIERS.mid) : TIERS.high;
+  const c = qualityChoice();
+  return TIERS[c !== 'auto' ? c : autoTier()];
 }
 
 // 프레임이 느리면 그리는 해상도를 단계적으로 낮추고, 여유 있으면 다시 올림 (화면 크기는 그대로, 브라우저가 늘려 보여 줌)

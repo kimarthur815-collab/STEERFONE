@@ -39,8 +39,10 @@ h2 { margin:0 0 8px; font-size:22px; }
   #qr img, #qr2 img { width:min(30vh, 140px); }
   #lobbyMsg { margin:8px 0 2px; font-size:15px; }
   .url { display:none; }
-  .mrow { margin:6px 0; }
-  .mrow button { padding:7px 6px; }
+  .mrow { margin:4px 0; }
+  .mrow button { padding:6px 4px; }
+  #menu .sub, #menu .hint { display:none; }
+  #menu .card { max-height:calc(100vh - 20px); overflow:auto; }
   .go { margin-top:10px; padding:10px; font-size:18px; }
   #lobby .card { max-height:calc(100vh - 20px); overflow:auto; }
 }
@@ -128,3 +130,13 @@ h2 { margin:0 0 8px; font-size:22px; }
 #results td:last-child { text-align:right; color:var(--mut); }
 #results tr.me td { color:var(--fg); font-weight:800; }
 #results i { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:8px; }
+
+/* 메뉴: '자동(등급)' 작은 글씨, 폰 가로처럼 낮은 화면에선 줄 간격을 줄여 시작 버튼까지 한 화면에 */
+.mrow button small { font-size:11px; font-weight:600; opacity:.7; white-space:nowrap; }
+@media (max-height: 520px) {
+  #menu .card { padding:10px 18px; }
+  #menu h1 { font-size:20px; margin:0 0 4px; }
+  #menu .mrow { margin:3px 0; }
+  #menu .mrow button { padding:5px 4px; font-size:14px; }
+  #menu .go { margin-top:6px; padding:8px; font-size:17px; }
+}
