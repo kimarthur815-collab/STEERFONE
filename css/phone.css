@@ -23,6 +23,9 @@ section { position:absolute; inset:0; padding:18px 26px; }
 .side { display:flex; flex-direction:column; gap:10px; min-height:0; }
 .pedal { flex:1; border-radius:20px; border:2px solid var(--line); background:var(--card); display:flex; align-items:center; justify-content:center;
   font-weight:800; font-size:22px; color:var(--mut); touch-action:none; }
+/* 수동 변속 버튼 (페달 위, 수동일 때만) */
+.shift { flex:0 0 28%; border-radius:20px; border:2px solid var(--line); background:var(--card); font-size:30px; font-weight:800; color:var(--fg); touch-action:none; }
+.shift.on { background:var(--fg); color:#111; }
 #brake.on { background:var(--brake); border-color:var(--brake); color:#fff; }
 #gas.on { background:var(--gas); border-color:var(--gas); color:#fff; }
 #center { display:flex; flex-direction:column; align-items:center; justify-content:space-between; gap:6px; min-height:0; padding:4px 0; }

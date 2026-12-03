@@ -154,6 +154,9 @@ function applyUi() {
   $('finishScreen').hidden = sc !== 'finish';
   if (!padOn && !$('pad').hidden) releasePedals(); // 페달을 누른 채 화면이 바뀌면 떼어 줌
   $('pad').hidden = !padOn;
+  const man = !!(ui.menu && ui.menu.gearbox === 'manual'); // 수동일 때만 변속 버튼
+  $('shUp').hidden = !man;
+  $('shDown').hidden = !man;
   if (sc === 'menu' && ui.menu) {
     for (const b of document.querySelectorAll('#menuScreen .mrow button')) b.classList.toggle('on', String(ui.menu[b.dataset.k]) === b.dataset.v);
     for (const r of document.querySelectorAll('#menuScreen .race-only')) r.hidden = ui.menu.mode !== 'race';
@@ -173,6 +176,12 @@ $('fMenu').onclick = () => sendEvent({ kind: 'menu' });
 $('padMenu').onclick = () => sendEvent({ kind: 'menu' });
 $('rezero').onclick = () => setZero();
 $('reset').onclick = () => sendEvent({ kind: 'reset' }); // 도로 가운데로 다시 놓기
+// 수동 변속: 누르는 순간 바로 보냄
+for (const [id, d] of [['shUp', 1], ['shDown', -1]]) {
+  const el = $(id);
+  el.addEventListener('pointerdown', (e) => { e.preventDefault(); el.classList.add('on'); sendEvent({ kind: 'shift', d }); });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(ev, () => el.classList.remove('on'));
+}
 
 // ---------- 페달: 누르면 100%, 떼면 0% ----------
 const pedalIds = {};

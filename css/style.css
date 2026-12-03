@@ -106,6 +106,12 @@ h2 { margin:0 0 8px; font-size:22px; }
 #soloPad .pedal.on span { color:#111; background:rgba(241,241,238,.92); }
 #soloPad .gas.on span { background:var(--ok); }
 #soloPad .brake.on span { background:#ff8a7a; }
+/* 폰 한 대 모드 수동 변속: 양쪽 가장자리, 엄지 위쪽 (이 자리는 페달에서 빠짐) */
+#soloShift .shiftBtn { position:fixed; z-index:4; top:max(36%, 150px); width:84px; height:68px; border-radius:16px; font-size:26px; font-weight:800;
+  color:var(--fg); background:rgba(14,16,20,.45); border:1px solid rgba(241,241,238,.35); touch-action:none; }
+#soloShift .down { left:calc(12px + env(safe-area-inset-left)); }
+#soloShift .up { right:calc(12px + env(safe-area-inset-right)); }
+#soloShift .shiftBtn.on { color:#111; background:rgba(241,241,238,.92); }
 
 /* 출발 신호: 빨간 불 5개 + 숫자 */
 #lights { position:fixed; left:50%; top:9%; transform:translateX(-50%); z-index:4; text-align:center; pointer-events:none; }

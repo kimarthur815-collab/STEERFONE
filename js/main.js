@@ -41,7 +41,11 @@ let kbMode = false; // '키보드로 하기'로 시작했으면 폰이 없어도
 // 폰 한 대 모드: 이 폰이 화면이자 핸들. 폰을 돌린 각도(가운데 기준)로 조향, 화면 오른쪽 절반 가속·왼쪽 절반 브레이크
 const SOLO = { on: false, up: null, zero: null, angle: 0, flat: false, gas: false, brake: false };
 const SOLO_FULL_DEG = 45; // 폰을 이만큼 돌리면 끝까지 꺾임 (사용자 결정)
-const menu = { mode: 'race', laps: 3, level: 'normal' }; // 처음 고른 값 (임시)
+const menu = { mode: 'race', laps: 3, level: 'normal', gearbox: 'auto' }; // 처음 고른 값 (임시)
+// 변속(자동/수동)은 고른 걸 다음에도 기억
+try { if (localStorage.getItem('steerfone.gearbox') === 'manual') menu.gearbox = 'manual'; } catch (e) { /* 저장 안 되는 브라우저 */ }
+const manual = () => menu.gearbox === 'manual';
+player.manual = manual();
 let race = null, lightsT = 0, goT = 0, finishT = 0;
 let tipTimer = 0, wrongT = 0;
 
@@ -62,6 +66,7 @@ function show(name) {
   $('lights').hidden = name !== 'grid' && !(name === 'race' && goT > 0);
   $('soloPad').hidden = !(SOLO.on && ['grid', 'race', 'free'].includes(name));
   $('soloBtns').hidden = !(SOLO.on && ['race', 'free'].includes(name));
+  $('soloShift').hidden = !(SOLO.on && manual() && ['grid', 'race', 'free'].includes(name));
   if (name === 'menu') drawMenu();
   sendUi();
 }
@@ -81,7 +86,8 @@ function startGame() {
     world.setTime(FREE_TOD, true);
     placeAtStart();
     show('free');
-    showTip(SOLO.on ? '폰을 돌려 조향 · 오른쪽 누르면 가속 · 왼쪽 누르면 브레이크' : kbMode ? 'W = 가속 · S = 브레이크 · A·D = 조향 · R = 복귀' : '오른쪽 엄지 = 가속 · 왼쪽 엄지 = 브레이크', 5);
+    const sh = manual() ? (SOLO.on ? ' · 위쪽 ▲▼ = 변속' : kbMode ? ' · E·Q = 변속' : ' · ▲▼ = 변속') : '';
+    showTip((SOLO.on ? '폰을 돌려 조향 · 오른쪽 누르면 가속 · 왼쪽 누르면 브레이크' : kbMode ? 'W = 가속 · S = 브레이크 · A·D = 조향 · R = 복귀' : '오른쪽 엄지 = 가속 · 왼쪽 엄지 = 브레이크') + sh, 5);
     return;
   }
   // 레이스: 내 자리는 무작위, 나머지 자리는 AI
@@ -109,7 +115,11 @@ function setMenu(key, value) {
   if (key === 'mode' && ['race', 'free'].includes(value)) menu.mode = value;
   else if (key === 'laps' && [1, 3, 5].includes(+value)) menu.laps = +value;
   else if (key === 'level' && ['easy', 'normal', 'hard'].includes(value)) menu.level = value;
-  else return;
+  else if (key === 'gearbox' && ['auto', 'manual'].includes(value)) {
+    menu.gearbox = value;
+    player.manual = manual();
+    try { localStorage.setItem('steerfone.gearbox', value); } catch (e) { /* */ }
+  } else return;
   drawMenu();
   sendUi();
 }
@@ -129,6 +139,7 @@ const KB_STEER = { in: 2.5, out: 5 }; // 조향이 끝까지 가는 속도·가�
 const KEYS = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd' }; // 한글 입력 상태여도 같은 자리 키로 인식
 window.addEventListener('keydown', (e) => {
   if (KEYS[e.code]) KB[KEYS[e.code]] = true;
+  if (!e.repeat && (e.code === 'KeyE' || e.code === 'KeyQ')) doShift(e.code === 'KeyE' ? 1 : -1);
   if (e.code === 'KeyR' && !e.repeat) doReset();
   if (e.code === 'Escape' && driving()) enterMenu();
 });
@@ -142,6 +153,12 @@ for (const b of document.querySelectorAll('.kb')) {
     if (screen === 'lobby') enterMenu();
     b.blur();
   };
+}
+
+// 수동 변속 (키보드 E·Q, 핸들 폰 ▲▼, 폰 한 대 모드 ▲▼): 달리는 중에만
+function doShift(d) {
+  if (!manual() || paused || !['grid', 'race', 'free'].includes(screen)) return;
+  player.shift(d);
 }
 
 // 도로 가운데로 다시 놓기 (폰 '복귀' 버튼, 키보드 R)
@@ -198,6 +215,7 @@ net.on('input', (slot, s) => {
 net.on('event', (slot, ev) => {
   if (slot !== 0) return;
   if (ev.kind === 'reset') doReset();
+  else if (ev.kind === 'shift') doShift(ev.d > 0 ? 1 : -1);
   else if (ev.kind === 'set' && screen === 'menu') setMenu(ev.key, ev.value);
   else if (ev.kind === 'start' && screen === 'menu') startGame();
   else if (ev.kind === 'again' && screen === 'finish') startGame();
@@ -313,6 +331,12 @@ for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) {
   $('soloPad').addEventListener(ev, (e) => { if (soloTouches.delete(e.pointerId)) soloPedals(); });
 }
 window.addEventListener('blur', () => { soloTouches.clear(); soloPedals(); });
+// 수동 변속 버튼: 누르는 순간 바로 (떼기를 기다리지 않음)
+for (const [id, d] of [['soloUp', 1], ['soloDown', -1]]) {
+  const el = $(id);
+  el.addEventListener('pointerdown', (e) => { e.preventDefault(); el.classList.add('on'); doShift(d); });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(ev, () => el.classList.remove('on'));
+}
 
 // ---------- 루프: 물리는 1/240초 고정 간격, 그리기는 화면 주사율대로 ----------
 const STEP = 1 / 240;
@@ -464,7 +488,7 @@ function hud() {
   if (SOLO.on && tNow - SV.rt >= 1000) { SV.rate = Math.round((SV.n * 1000) / (tNow - SV.rt)); SV.n = 0; SV.rt = tNow; }
   $('conn').textContent = SOLO.on ? `이 폰 · 핸들 ${Math.round(SOLO.angle)}° · ${Math.round(world.dyn.fps)}fps · 해상도 ${Math.round(world.dyn.scale * 100)}% · 센서 ${SV.rate}/초${SOLO.flat ? ' · 폰을 세워 주세요' : ''}`
     : l ? `1P · 지연 약 ${Math.round(l.rtt / 2)}ms · 핸들 ${Math.round(wheelDeg)}°`
-      : kbMode ? '키보드 · W 가속 · S 브레이크 · A/D 조향 · R 복귀' : '1P · 연결 끊김';
+      : kbMode ? `키보드 · W 가속 · S 브레이크 · A/D 조향 · R 복귀${manual() ? ' · E/Q 변속' : ''}` : '1P · 연결 끊김';
   $('conn').classList.toggle('bad', !SOLO.on && (!l && !kbMode || (l && l.rtt > 120)));
   if (screen === 'finish') drawResults();
 }

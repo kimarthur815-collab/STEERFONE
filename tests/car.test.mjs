@@ -42,6 +42,35 @@ const slip = (car) => Math.abs(Math.atan2(car.v, Math.max(Math.abs(car.u), 0.1))
   assert.ok(c.u > 3, 'forward again');
 }
 
+// 3-1) 수동: 저절로 안 바뀜(레드라인에서 회전 제한), 올림·내림, 레드라인 넘는 내림은 무시, 1단↔R은 거의 멈췄을 때만, R은 가속 = 뒤로
+{
+  const c = new Car();
+  c.manual = true;
+  run(c, 6, { steer: 0, gas: 1, brake: 0 });
+  assert.equal(c.gearLabel, '1');
+  const v1 = c.kmh;
+  run(c, 2, { steer: 0, gas: 1, brake: 0 });
+  assert.ok(c.kmh < v1 + 1 && c.rpm <= c.p.redline + 100, `limiter ${v1} → ${c.kmh}`);
+  assert.equal(c.shift(-1), false); // 달리는 중 1단 → R 안 됨
+  assert.ok(c.shift(1) && c.shift(1) && c.gearLabel === '3');
+  run(c, 6, { steer: 0, gas: 1, brake: 0 });
+  assert.equal(c.gearLabel, '3');
+  assert.equal(c.shift(-1), false, `3 → 2 at ${c.kmh}km/h would over-rev`);
+  while (c.kmh > 95) c.step(dt, { steer: 0, gas: 0, brake: 1 });
+  assert.equal(c.shift(-1), true); // 95km/h: 3 → 2 (레드라인 안 넘음)
+  assert.equal(c.shift(-1), false, `2 → 1 at ${c.kmh}km/h would over-rev`);
+  run(c, 8, { steer: 0, gas: 0, brake: 1 });
+  assert.equal(c.speed, 0);
+  assert.equal(c.gearLabel, '2'); // 브레이크로 멈춰도 저절로 R 안 됨
+  assert.ok(c.shift(-1) && c.shift(-1) && c.gearLabel === 'R');
+  run(c, 2, { steer: 0, gas: 1, brake: 0 });
+  assert.ok(c.u < -3, 'manual R: gas moves backward');
+  run(c, 3, { steer: 0, gas: 0, brake: 1 });
+  assert.ok(c.shift(1) && c.gearLabel === '1');
+  run(c, 2, { steer: 0, gas: 1, brake: 0 });
+  assert.ok(c.u > 3, 'forward again');
+}
+
 // 4) 빠를 때도 폰을 끝까지 돌릴수록 더 돎 (헛도는 구간 없음), 빠를수록 접지가 세짐
 {
   const radius = (kmh, deg) => {

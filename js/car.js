@@ -1,6 +1,6 @@
 // 아케이드 자동차 물리 (순수 JS, 테스트 가능)
 // - 뒷바퀴 굴림 자전거 모델 + 단순 타이어(미끄러질수록 힘이 포화) → 나중에 드리프트 모드도 같은 물리
-// - 페달은 0~1 (폰·키보드는 0 아니면 1, AI는 중간값도 씀), 변속은 자동만
+// - 페달은 0~1 (폰·키보드는 0 아니면 1, AI는 중간값도 씀), 변속은 자동 또는 수동(아케이드: 클러치·시동 꺼짐 없음)
 // - 오르막·내리막: 도로 높이를 따라가고 경사만큼 중력이 앞뒤로 작용
 // 평면 좌표(X 동쪽, Y 북쪽), heading은 반시계 +. 차 기준: u = 앞 속도, v = 왼쪽 속도, r = 반시계 회전 속도
 
@@ -23,6 +23,7 @@ export const CAR = {
   shiftUpRpm: 7000, shiftDownRpm: 3300, // 자동 변속 기준
   shiftTime: 0.18, // 변속하는 동안 힘 끊김 (s)
   reverseDelay: 0.35, // 자동: 멈춘 채 브레이크를 이만큼 밟고 있으면 후진 (s)
+  manualRSpeed: 1.5, // 수동: 1단↔R은 이보다 느릴 때만 (m/s, 약 5km/h)
   peakTorque: 520, // N·m
   engineBrake: 1400, // 가속을 떼면 엔진 브레이크 (N, 레드라인일 때)
   brakeForce: 15500, // N (ABS 있다고 침)
@@ -77,6 +78,7 @@ export class Car {
     this.u = 0; this.v = 0; this.r = 0;
     this.delta = 0; // 앞바퀴 각 (rad, + = 왼쪽)
     this.gear = 1; // -1 = R, 1~6
+    this.manual = this.manual || false; // 수동 변속 (메뉴에서 고름, 리셋해도 유지)
     this.rpm = this.p.idleRpm;
     this.shiftT = 0; this.revHold = 0;
     this.surface = 0; this.hint = -1; this.trackD = 0; this.trackS = 0;
@@ -90,6 +92,24 @@ export class Car {
 
   ratio() {
     return this.gear === -1 ? this.p.reverseRatio : this.p.gears[this.gear - 1];
+  }
+
+  // 수동 변속 한 번: d = +1 올림, −1 내림. 바뀌었으면 true
+  // 아케이드: 내리면 엔진이 레드라인을 넘을 단은 무시, 1단에서 내리면 R·R에서 올리면 1단 (거의 멈췄을 때만)
+  shift(d) {
+    const p = this.p, slow = Math.abs(this.u) < p.manualRSpeed;
+    let g = this.gear;
+    if (d > 0) g = g === -1 ? (slow ? 1 : g) : Math.min(p.gears.length, g + 1);
+    else if (g === 1) g = slow ? -1 : g;
+    else if (g > 1) {
+      const rpm = (Math.abs(this.u) / p.wheelRadius) * (60 / (2 * Math.PI)) * p.gears[g - 2] * p.finalDrive;
+      if (rpm <= p.redline) g--;
+    }
+    if (g === this.gear) return false;
+    this.gear = g;
+    this.shiftT = p.shiftTime;
+    this.revHold = 0;
+    return true;
   }
 
   // 지금 속도에서 앞바퀴가 꺾일 수 있는 최대 각 (rad): 저속은 maxSteer, 빠르면 타이어 한계로 도는 각
@@ -140,9 +160,11 @@ export class Car {
     const dmax = p.steerRate * dt;
     this.delta += clamp(target - this.delta, -dmax, dmax);
 
-    // --- 페달 의미 (자동 후진일 땐 브레이크 = 뒤로 가속, 가속 = 브레이크) ---
+    // --- 페달 의미 (자동 후진일 땐 브레이크 = 뒤로 가속, 가속 = 브레이크. 수동 R은 가속 = 뒤로) ---
     let throttle = clamp(+inp.gas || 0, 0, 1), brake = clamp(+inp.brake || 0, 0, 1);
-    if (this.gear >= 1) {
+    if (this.manual) {
+      // 단은 shift()로만 바뀜
+    } else if (this.gear >= 1) {
       if (!inp.hold && sp < 0.5 && brake > 0.5 && throttle < 0.05) {
         this.revHold += dt;
         if (this.revHold >= p.reverseDelay) { this.gear = -1; this.revHold = 0; }
@@ -150,13 +172,13 @@ export class Car {
     } else if (this.gear === -1 && throttle > 0.5 && this.u > -0.5) {
       this.gear = 1;
     }
-    if (this.gear === -1) { const t = throttle; throttle = brake; brake = t; }
+    if (this.gear === -1 && !this.manual) { const t = throttle; throttle = brake; brake = t; }
 
     // --- 엔진·변속 ---
     const ratio = this.ratio();
     const wheelRpm = (sp / p.wheelRadius) * 60 / (2 * Math.PI);
     const rpmWheels = wheelRpm * ratio * p.finalDrive;
-    if (this.gear >= 1 && this.shiftT <= 0) {
+    if (!this.manual && this.gear >= 1 && this.shiftT <= 0) {
       if (rpmWheels > p.shiftUpRpm && this.gear < p.gears.length) { this.gear++; this.shiftT = p.shiftTime; }
       else if (rpmWheels < p.shiftDownRpm && this.gear > 1) { this.gear--; this.shiftT = p.shiftTime; }
     }
