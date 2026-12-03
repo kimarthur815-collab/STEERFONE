@@ -8,7 +8,7 @@ const TIERS = {
     trees: { near: 90, band: 16, mid: 450, midBand: 60, far: 2400, farBand: 400, nearMax: 120, midMax: 400, midDensity: 0.14, impCell: 256, leafTex: 1024, forestTex: 1024 },
     grass: { grid: 112, cell: 0.55 },
     shadow: { size: 2048, range: 75 },
-    props: { bushNear: 70, rockNear: 110, nearMax: 200 },
+    props: { bush: [45, 180], rock: [70, 260], max: [200, 700] },
   },
   mid: {
     name: 'mid', dpr: 1.5, samples: 0, fxaa: true, envSize: 128, pmremSize: 64, envStep: 0.2, skySteps: 30, cloudShadow: 2,
@@ -17,7 +17,7 @@ const TIERS = {
     trees: { near: 45, band: 12, mid: 250, midBand: 45, far: 1600, farBand: 300, nearMax: 80, midMax: 250, midDensity: 0.1, impCell: 128, leafTex: 512, forestTex: 512, leafDensity: 0.75 },
     grass: { grid: 80, cell: 0.6 },
     shadow: { size: 1024, range: 50 },
-    props: { bushNear: 50, rockNear: 80, nearMax: 120 },
+    props: { bush: [30, 130], rock: [50, 190], max: [140, 450] },
   },
   low: {
     name: 'low', dpr: 1.25, samples: 0, fxaa: true, envSize: 64, pmremSize: 64, envStep: 0.3, skySteps: 24, cloudShadow: 1,
@@ -26,7 +26,7 @@ const TIERS = {
     trees: { near: 25, band: 8, mid: 80, midBand: 20, far: 650, farBand: 150, nearMax: 40, midMax: 80, midDensity: 0.2, impCell: 128, leafTex: 512, forestTex: 512, leafDensity: 0.55 },
     grass: { grid: 42, cell: 0.65 },
     shadow: null,
-    props: { bushNear: 30, rockNear: 45, nearMax: 60 },
+    props: { bush: [20, 90], rock: [30, 120], max: [70, 260] },
   },
 };
 

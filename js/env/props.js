@@ -60,9 +60,10 @@ export function plantProps(T, wallHalf, kind) {
 }
 
 // 가까운 것만 모양별 인스턴스로 (나무 Forest.update와 같은 방식). parts[v] = [{ geo, mat, depth }, ...], bound[v] = [반지름, 높이]
+// from: 이보다 가까운 건 안 담음 (가까운 쪽은 자세한 모양 세트가 맡음)
 class NearSet {
-  constructor(data, parts, bound, { near, nearMax, tint }) {
-    this.data = data; this.near = near; this.nearMax = nearMax; this.bound = bound;
+  constructor(data, parts, bound, { near, nearMax, tint, from = 0 }) {
+    this.data = data; this.near = near; this.nearMax = nearMax; this.bound = bound; this.from2 = from * from;
     this.group = new THREE.Group();
     const n = data.n;
     this.mats = new Float32Array(n * 16);
@@ -106,8 +107,8 @@ class NearSet {
         const list = this.grid.get(`${gx},${gy}`);
         if (!list) continue;
         for (const i of list) {
-          const dx = d.x[i] - cx, dy = d.y[i] - cy;
-          if (dx * dx + dy * dy > r2) continue;
+          const dx = d.x[i] - cx, dy = d.y[i] - cy, dd = dx * dx + dy * dy;
+          if (dd > r2 || dd < this.from2) continue;
           const [R, H] = this.bound[d.v[i]];
           if (frustum) {
             sph.center.set(d.x[i], d.z[i] + H * 0.5 * d.s[i], -d.y[i]);
@@ -136,37 +137,50 @@ class NearSet {
 }
 
 // 덤불 + 바위 묶음. kit = TreeKit (잎 텍스처·바람·카메라 위치 uniform을 같이 씀)
+// 거리 [가까운 모양 끝, 먼 모양 끝]: 가까이는 자세한 모양, 그 뒤는 간단한 모양(덤불 = 잎 덩어리 카드, 바위 = 면 1/4),
+// 먼 끝에선 넓은 폭(끝 거리의 25%)에 걸쳐 점점이 나타남 → 갑자기 생기지 않게
 export class Props {
-  constructor(kit, T, wallHalf, { bushNear = 60, rockNear = 100, nearMax = 160, leafDensity = 1, a2c = false, shadows = true }) {
+  constructor(kit, T, wallHalf, { bush = [45, 180], rock = [70, 260], max = [200, 600], leafDensity = 1, a2c = false, shadows = true }) {
     const base = kit.uniforms;
-    const uni = (near) => ({ uTime: base.uTime, uWindDir: base.uWindDir, uViewPos: base.uViewPos, uFade: { value: new THREE.Vector4(-2, -1, near - Math.min(14, near * 0.2), near) } });
-    const ub = uni(bushNear), ur = uni(rockNear);
-    const bushBark = makeBarkMaterial('cypress', ub), bushLeaf = makeLeafMaterial('cards', kit.tex.cards, ub, { a2c });
-    const rockMat = makeBarkMaterial('rock', ur);
-    rockMat.roughness = 0.95;
-    const bd = shadows ? makeTreeDepth(null, ub, 'bush-bark') : null, ld = shadows ? makeTreeDepth(kit.tex.cards, ub, 'bush-leaf') : null;
-    const rd = shadows ? makeTreeDepth(null, ur, 'rock') : null;
-    this.materials = [bushBark, bushLeaf, rockMat];
-    const bushes = [], bushB = [], rocks = [], rockB = [];
-    for (let i = 0; i < PROPS.variants; i++) {
-      const b = makeProp('bush', i, { leafDensity });
-      bushes.push([{ geo: toGeometry(b.bark), mat: bushBark, depth: bd }, { geo: toGeometry(b.leaf), mat: bushLeaf, depth: ld }]);
-      bushB.push([b.radius, b.height]);
-      const r = makeProp('rock', i);
-      rocks.push([{ geo: toGeometry(r.bark), mat: rockMat, depth: rd }]);
-      rockB.push([r.radius, r.height]);
-    }
-    const bushData = plantProps(T, wallHalf, 'bush'), rockData = plantProps(T, wallHalf, 'rock');
+    const band0 = 10;
+    const uni = (fade) => ({ uTime: base.uTime, uWindDir: base.uWindDir, uViewPos: base.uViewPos, uFade: { value: new THREE.Vector4(...fade) } });
+    const fades = ([n0, n1]) => [[-2, -1, n0 - band0, n0], [n0 - band0, n0, n1 * 0.75, n1]];
+    this.materials = [];
+    const lods = (kind, dist) => fades(dist).map((fade, lod) => {
+      const u = uni(fade);
+      const mats = kind === 'bush'
+        ? [makeBarkMaterial('cypress', u), makeLeafMaterial('cards', lod ? kit.tex.clumps : kit.tex.cards, u, { a2c })]
+        : [makeBarkMaterial('rock', u)];
+      if (kind === 'rock') mats[0].roughness = 0.95;
+      this.materials.push(...mats);
+      const depth = !shadows ? [] : kind === 'bush'
+        ? [makeTreeDepth(null, u, `bush-bark-${lod}`), makeTreeDepth(lod ? kit.tex.clumps : kit.tex.cards, u, `bush-leaf-${lod}`)]
+        : [makeTreeDepth(null, u, `rock-${lod}`)];
+      const parts = [], bound = [];
+      for (let i = 0; i < PROPS.variants; i++) {
+        const t = makeProp(kind, i, { leafDensity, lod });
+        const geos = kind === 'bush' ? [t.bark, t.leaf] : [t.bark];
+        parts.push(geos.map((g, k) => ({ geo: toGeometry(g), mat: mats[k], depth: depth[k] || null })));
+        bound.push([t.radius, t.height]);
+      }
+      return { parts, bound };
+    });
     const tint = (k) => (i) => { const h = hash2(i, k); const t = 0.85 + 0.3 * h; return [t, t * (0.96 + 0.06 * hash2(k, i)), t * 0.92]; };
-    this.bushes = new NearSet(bushData, bushes, bushB, { near: bushNear, nearMax, tint: tint(1) });
-    this.rocks = new NearSet(rockData, rocks, rockB, { near: rockNear, nearMax, tint: tint(2) });
     this.group = new THREE.Group();
-    this.group.add(this.bushes.group, this.rocks.group);
-    this.counts = [bushData.n, rockData.n];
+    this.sets = [];
+    for (const [kind, dist, k] of [['bush', bush, 1], ['rock', rock, 2]]) {
+      const data = plantProps(T, wallHalf, kind);
+      const [l0, l1] = lods(kind, dist);
+      const near = new NearSet(data, l0.parts, l0.bound, { near: dist[0], nearMax: max[0], tint: tint(k) });
+      const far = new NearSet(data, l1.parts, l1.bound, { near: dist[1], nearMax: max[1], tint: tint(k), from: dist[0] - band0 - 1 });
+      this.sets.push(near, far);
+      this.group.add(near.group, far.group);
+      if (kind === 'bush') this.bushes = near; else this.rocks = near;
+      (this.counts || (this.counts = [])).push(data.n);
+    }
   }
 
   update(camPos, frustum) {
-    this.bushes.update(camPos, frustum);
-    this.rocks.update(camPos, frustum);
+    for (const s of this.sets) s.update(camPos, frustum);
   }
 }
