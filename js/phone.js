@@ -1,5 +1,5 @@
 // 폰 핸들: 폰을 가로로 쥐고 핸들처럼 돌린 각도 + 엄지 페달(디지털)을 게임 화면으로 보냄
-import { PhoneNet, packState } from './net.js';
+import { PhoneNet, packState, makeEventSender } from './net.js';
 import { upFromBetaGamma, rollAngle, steerAngle, holdFromUp, upright, uiRotation } from './steer.js';
 import { goFullscreen } from './device.js';
 import { VERSION } from './version.js';
@@ -69,6 +69,7 @@ function drawWheel() {
 function send() {
   if (net && net.open) net.send(packState(++seq, S));
 }
+const sendEvent = makeEventSender((m) => { if (net && net.open) net.send(m); });
 setInterval(send, 50); // 센서가 조용해도 페달 상태는 계속 (초당 20번)
 
 // ---------- 시작 ----------
@@ -140,6 +141,7 @@ $('zero').onclick = () => {
   $('pad').hidden = false;
 };
 $('rezero').onclick = () => setZero();
+$('reset').onclick = () => sendEvent({ kind: 'reset' }); // 도로 가운데로 다시 놓기
 
 // ---------- 페달: 누르면 100%, 떼면 0% ----------
 function bindPedal(el, key) {

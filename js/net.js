@@ -34,6 +34,17 @@ export function unpackState(d) {
   };
 }
 
+// 폰 → 화면 단발 이벤트 (복귀 버튼 등): 빠른 채널이라 혹시 빠질까 봐 3번 보내고, 화면은 id로 한 번만 처리
+export function makeEventSender(send) {
+  let id = 0;
+  return (ev) => {
+    const msg = { t: 'ev', id: ++id, ...ev };
+    send(msg);
+    setTimeout(() => send(msg), 60);
+    setTimeout(() => send(msg), 160);
+  };
+}
+
 class Emitter {
   constructor() { this._h = {}; }
   on(ev, fn) { (this._h[ev] ||= []).push(fn); return this; }
@@ -91,7 +102,7 @@ export class DisplayNet extends Emitter {
   }
 
   _addPhone(conn, slot) {
-    const link = { slot, conn, state: null, seq: -1, rtt: 0, last: 0, open: false };
+    const link = { slot, conn, state: null, seq: -1, rtt: 0, last: 0, open: false, evSeen: new Set() };
     conn.on('open', () => {
       const old = this.phones.get(slot);
       if (old && old.conn !== conn) { clearInterval(old.timer); old.conn.close(); }
@@ -111,6 +122,10 @@ export class DisplayNet extends Emitter {
         return;
       }
       if (d && d.t === 'pong') link.rtt = link.rtt ? link.rtt * 0.7 + (performance.now() - d.t0) * 0.3 : performance.now() - d.t0;
+      else if (d && d.t === 'ev' && !link.evSeen.has(d.id)) {
+        link.evSeen.add(d.id);
+        this.emit('event', slot, d);
+      }
     });
     const lost = () => {
       clearInterval(link.timer);

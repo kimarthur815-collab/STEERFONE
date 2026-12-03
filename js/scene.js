@@ -1,6 +1,7 @@
-// 회색 상자 화면: 서킷·땅·벽·기둥·건물 상자 + 1인칭 운전석(핸들이 폰 따라 돎)
-// 물리 평면 (X, Y) → three.js (x = X, z = -Y), 차 앞 = 로컬 -z, 오른쪽 = +x
+// 회색 상자 화면: 산길·해안 코스(지형·바다·가드레일·다리·나무 상자) + 1인칭 운전석(핸들이 폰 따라 돎)
+// 물리 평면 (X, Y, 높이 Z) → three.js (x = X, y = Z, z = -Y), 차 앞 = 로컬 -z, 오른쪽 = +x
 import * as THREE from 'three';
+import { buildTerrain } from './terrain.js';
 
 const PI = Math.PI;
 
@@ -15,33 +16,30 @@ function canvasTex(w, h, draw, repeat = true) {
   return t;
 }
 
-// 중심선을 따라가는 띠: 옆으로 d0~d1 (+ = 왼쪽), 높이 y0~y1 (벽이면 d0 = d1)
-function ribbon(track, d0, d1, y0, y1, vLen) {
+// 중심선을 따라가는 띠: 옆으로 d0~d1 (+ = 왼쪽), 도로 높이에서 y0~y1 위 (벽이면 d0 = d1)
+// only(i): 이 표본을 넣을지 (다리 구간만 등)
+function ribbon(track, d0, d1, y0, y1, vLen, only = null) {
   const N = track.count;
-  const pos = new Float32Array((N + 1) * 2 * 3);
-  const uv = new Float32Array((N + 1) * 2 * 2);
+  const pos = [], uv = [], idx = [];
+  let prev = false;
   for (let k = 0; k <= N; k++) {
     const i = k % N;
-    const nx = -track.ty[i], ny = track.tx[i];
-    const s = k === N ? track.length : track.s[i];
-    const p = [[d0, y0], [d1, y1]];
-    for (let e = 0; e < 2; e++) {
-      const o = (k * 2 + e) * 3;
-      pos[o] = track.x[i] + nx * p[e][0];
-      pos[o + 1] = p[e][1];
-      pos[o + 2] = -(track.y[i] + ny * p[e][0]);
-      uv[(k * 2 + e) * 2] = e;
-      uv[(k * 2 + e) * 2 + 1] = s / vLen;
+    const use = !only || only(i) || only((i + 1) % N);
+    if (use) {
+      const nx = -track.ty[i], ny = track.tx[i];
+      const s = k === N ? track.length : track.s[i];
+      const base = pos.length / 3;
+      for (const [d, y, e] of [[d0, y0, 0], [d1, y1, 1]]) {
+        pos.push(track.x[i] + nx * d, track.z[i] + y, -(track.y[i] + ny * d));
+        uv.push(e, s / vLen);
+      }
+      if (prev) idx.push(base - 2, base, base - 1, base - 1, base, base + 1);
     }
-  }
-  const idx = [];
-  for (let k = 0; k < N; k++) {
-    const a = k * 2, b = a + 1, c = a + 2, d = a + 3;
-    idx.push(a, c, b, b, c, d);
+    prev = use;
   }
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx);
   g.computeVertexNormals();
   return g;
@@ -74,42 +72,67 @@ export class World {
     const scene = new THREE.Scene();
     const sky = new THREE.Color(0xc9d3dc);
     scene.background = sky;
-    scene.fog = new THREE.Fog(sky, 250, 1700);
+    scene.fog = new THREE.Fog(sky, 350, 2200);
     this.scene = scene;
 
-    scene.add(new THREE.HemisphereLight(0xe8eef4, 0x5d6158, 1.7));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.5);
-    sun.position.set(300, 600, 200);
+    scene.add(new THREE.HemisphereLight(0xe8eef4, 0x5d6158, 1.6));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+    sun.position.set(-300, 500, 250);
     scene.add(sun);
 
-    this.camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.05, 4000);
+    this.camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.05, 5000);
     this.hFov = 90; // 가로 시야각 (임시값)
 
-    this._buildGround();
+    this.terrain = buildTerrain(track);
+    this._buildLand();
     this._buildTrack();
+    this._buildTrees();
     this._buildCar();
     this.head = { x: 0, y: 0, z: 0, roll: 0, pitch: 0 };
     this.resize();
   }
 
-  _buildGround() {
-    const tex = canvasTex(256, 256, (g, w, h) => {
-      g.fillStyle = '#9a9d97'; g.fillRect(0, 0, w, h);
-      g.strokeStyle = '#8a8d87'; g.lineWidth = 4;
-      g.strokeRect(0, 0, w, h);
-      g.strokeStyle = '#91948e'; g.lineWidth = 2;
-      g.beginPath(); g.moveTo(w / 2, 0); g.lineTo(w / 2, h); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke();
-    });
-    tex.repeat.set(600, 600); // 한 칸 10m
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), new THREE.MeshLambertMaterial({ map: tex }));
-    ground.rotation.x = -PI / 2;
-    ground.position.set(260, -0.05, -280);
-    this.scene.add(ground);
+  // 지형 + 바다
+  _buildLand() {
+    const T = this.terrain;
+    const pos = new Float32Array(T.nx * T.ny * 3), col = new Float32Array(T.nx * T.ny * 3);
+    const c = new THREE.Color();
+    for (let gy = 0; gy < T.ny; gy++) {
+      for (let gx = 0; gx < T.nx; gx++) {
+        const k = gy * T.nx + gx, h = T.h[k];
+        pos[k * 3] = T.x0 + gx * T.cell;
+        pos[k * 3 + 1] = h;
+        pos[k * 3 + 2] = -(T.y0 + gy * T.cell);
+        // 높이별 회색조: 물가는 모래빛, 땅은 회녹색, 높은 곳은 바위빛 (임시)
+        if (h < 1.2) c.setRGB(0.66, 0.64, 0.58);
+        else if (h < 30) c.setRGB(0.52, 0.56, 0.5);
+        else c.setRGB(0.58, 0.58, 0.56);
+        col.set([c.r, c.g, c.b], k * 3);
+      }
+    }
+    const idx = [];
+    for (let gy = 0; gy < T.ny - 1; gy++) {
+      for (let gx = 0; gx < T.nx - 1; gx++) {
+        const a = gy * T.nx + gx, b = a + 1, d = a + T.nx, e = d + 1;
+        idx.push(a, b, d, b, e, d);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    this.scene.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true })));
+
+    const sea = new THREE.Mesh(new THREE.PlaneGeometry(12000, 12000), new THREE.MeshLambertMaterial({ color: 0x6f8ea3 }));
+    sea.rotation.x = -PI / 2;
+    sea.position.y = 0;
+    this.scene.add(sea);
   }
 
   _buildTrack() {
     const tr = this.track, R = tr.roadHalf, W = tr.wallHalf;
-    // 도로: 12m 폭 × 24m 길이 한 장 (가장자리 흰 실선, 가운데 점선)
+    // 도로: 9m 폭 × 24m 길이 한 장 (가장자리 흰 실선, 가운데 노란 실선) — 회색 상자용
     const ppm = 256 / (2 * R);
     const road = canvasTex(256, Math.round(24 * ppm), (g, w, h) => {
       g.fillStyle = '#4a4d52'; g.fillRect(0, 0, w, h);
@@ -120,92 +143,97 @@ export class World {
         g.fillRect(r() * w, r() * h, 2, 2);
       }
       g.fillStyle = '#e8e8e4';
-      const lw = 0.22 * ppm, inset = 0.35 * ppm;
+      const lw = 0.18 * ppm, inset = 0.3 * ppm;
       g.fillRect(inset, 0, lw, h);
       g.fillRect(w - inset - lw, 0, lw, h);
-      g.fillRect(w / 2 - lw / 2, 0, lw, 4 * ppm);
-      g.fillRect(w / 2 - lw / 2, 12 * ppm, lw, 4 * ppm);
+      g.fillStyle = '#d9b84a';
+      g.fillRect(w / 2 - lw * 0.6, 0, lw * 1.2, h);
     });
-    const mRoad = new THREE.MeshLambertMaterial({ map: road });
-    this.scene.add(new THREE.Mesh(ribbon(tr, -R, R, 0.02, 0.02, 24), mRoad));
+    this.scene.add(new THREE.Mesh(ribbon(tr, -R, R, 0.03, 0.03, 24), new THREE.MeshLambertMaterial({ map: road })));
 
-    // 도로 밖(벽 안쪽) 여유 공간: 10m마다 띠 무늬
-    const run = canvasTex(64, 64, (g, w, h) => {
-      g.fillStyle = '#7f847c'; g.fillRect(0, 0, w, h);
-      g.fillStyle = '#767b73'; g.fillRect(0, 0, w, h / 2);
-    });
-    const mRun = new THREE.MeshLambertMaterial({ map: run });
-    this.scene.add(new THREE.Mesh(ribbon(tr, R, W, 0.01, 0.01, 10), mRun));
-    this.scene.add(new THREE.Mesh(ribbon(tr, -W, -R, 0.01, 0.01, 10), mRun));
+    // 갓길 (도로 끝 ~ 가드레일)
+    const mShoulder = new THREE.MeshLambertMaterial({ color: 0x77786f });
+    this.scene.add(new THREE.Mesh(ribbon(tr, R, W + 0.3, 0.02, 0.02, 10), mShoulder));
+    this.scene.add(new THREE.Mesh(ribbon(tr, -W - 0.3, -R, 0.02, 0.02, 10), mShoulder));
 
-    // 벽: 높이 1.2m, 위쪽 어두운 띠 + 4m마다 이음매 (속도감). 캔버스 가로 = 높이, 세로 = 길이
-    const wall = canvasTex(64, 128, (g, w, h) => {
-      g.fillStyle = '#b9bcbf'; g.fillRect(0, 0, w, h);
-      g.fillStyle = '#5f6368'; g.fillRect(w * 0.82, 0, w * 0.18, h);
-      g.fillStyle = '#7d8186'; g.fillRect(0, 0, w, 4);
+    // 가드레일: 높이 0.75m, 위쪽 띠 + 4m마다 기둥 (속도감). 캔버스 가로 = 높이, 세로 = 길이
+    const rail = canvasTex(64, 128, (g, w, h) => {
+      g.fillStyle = '#8f9399'; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#c4c7cb'; g.fillRect(w * 0.45, 0, w * 0.5, h);
+      g.fillStyle = '#5c6066'; g.fillRect(0, 0, w, 6);
     });
-    const mWall = new THREE.MeshLambertMaterial({ map: wall, side: THREE.DoubleSide });
-    this.scene.add(new THREE.Mesh(ribbon(tr, W, W, 0, 1.2, 4), mWall));
-    this.scene.add(new THREE.Mesh(ribbon(tr, -W, -W, 0, 1.2, 4), mWall));
+    const mRail = new THREE.MeshLambertMaterial({ map: rail, side: THREE.DoubleSide });
+    this.scene.add(new THREE.Mesh(ribbon(tr, W, W, 0, 0.75, 4), mRail));
+    this.scene.add(new THREE.Mesh(ribbon(tr, -W, -W, 0, 0.75, 4), mRail));
+
+    // 다리: 상판 두께 1.4m (옆면 + 밑면) + 기둥
+    const isBridge = (i) => tr.bridge[i] === 1;
+    const mDeck = new THREE.MeshLambertMaterial({ color: 0x9a9b97, side: THREE.DoubleSide });
+    const B = W + 0.4;
+    this.scene.add(new THREE.Mesh(ribbon(tr, B, B, -1.4, 0.02, 10, isBridge), mDeck));
+    this.scene.add(new THREE.Mesh(ribbon(tr, -B, -B, -1.4, 0.02, 10, isBridge), mDeck));
+    this.scene.add(new THREE.Mesh(ribbon(tr, -B, B, -1.4, -1.4, 10, isBridge), mDeck));
+    const pillar = new THREE.BoxGeometry(1.6, 1, 1.6);
+    const mPillar = new THREE.MeshLambertMaterial({ color: 0x8a8b87 });
+    let lastPillar = -1e9;
+    for (let i = 0; i < tr.count; i++) {
+      if (!tr.bridge[i] || tr.s[i] - lastPillar < 14) continue;
+      // 아래 도로를 막지 않는 곳에만
+      let clear = true;
+      for (let j = 0; j < tr.count && clear; j++) {
+        if (tr.z[j] < tr.z[i] - 4 && Math.hypot(tr.x[j] - tr.x[i], tr.y[j] - tr.y[i]) < W + 2.5) clear = false;
+      }
+      if (!clear) continue;
+      lastPillar = tr.s[i];
+      const ground = this.terrain.heightAt(tr.x[i], tr.y[i]);
+      const top = tr.z[i] - 1.4;
+      if (top - ground < 1) continue;
+      const m = new THREE.Mesh(pillar, mPillar);
+      m.scale.y = top - ground + 1;
+      m.position.set(tr.x[i], (top + ground - 1) / 2, -tr.y[i]);
+      this.scene.add(m);
+    }
 
     // 출발선 (체크 무늬)
-    const chk = canvasTex(128, 16, (g, w, h) => {
+    const chk = canvasTex(128, 16, (g) => {
       for (let i = 0; i < 16; i++) for (let j = 0; j < 2; j++) {
         g.fillStyle = (i + j) % 2 ? '#111' : '#f4f4f0';
         g.fillRect(i * 8, j * 8, 8, 8);
       }
     }, false);
     const sl = new THREE.Mesh(new THREE.PlaneGeometry(2 * R, 1.5), new THREE.MeshLambertMaterial({ map: chk }));
+    sl.rotation.order = 'YXZ';
     sl.rotation.x = -PI / 2;
-    sl.rotation.z = Math.atan2(tr.ty[0], tr.tx[0]) - PI / 2;
-    sl.position.set(tr.x[0], 0.03, -tr.y[0]);
+    sl.rotation.y = Math.atan2(tr.ty[0], tr.tx[0]) - PI / 2;
+    sl.position.set(tr.x[0], tr.z[0] + 0.05, -tr.y[0]);
     this.scene.add(sl);
+  }
 
-    // 기둥: 20m마다 양쪽 벽 바로 뒤, 검정/흰색 번갈아
-    const n = Math.floor(tr.length / 20);
-    const pole = new THREE.BoxGeometry(0.25, 3.2, 0.25);
-    const poles = new THREE.InstancedMesh(pole, new THREE.MeshLambertMaterial(), n * 2);
-    const M = new THREE.Matrix4(), col = new THREE.Color();
-    let k = 0;
-    for (let j = 0; j < n; j++) {
-      const i = Math.round((j * 20) / tr.seg) % tr.count;
-      const nx = -tr.ty[i], ny = tr.tx[i];
-      for (const side of [-1, 1]) {
-        const d = side * (W + 1.2);
-        M.makeTranslation(tr.x[i] + nx * d, 1.6, -(tr.y[i] + ny * d));
-        poles.setMatrixAt(k, M);
-        poles.setColorAt(k, col.set(j % 2 ? 0x22252a : 0xf0f0ec));
-        k++;
-      }
+  // 나무 자리 상자 (원뿔): 도로에서 떨어진 땅에만
+  _buildTrees() {
+    const T = this.terrain, r = rng(11);
+    const items = [];
+    const w = T.nx * T.cell, h = T.ny * T.cell;
+    for (let tries = 0; tries < 20000 && items.length < 1400; tries++) {
+      const x = T.x0 + r() * w, y = T.y0 + r() * h;
+      const z = T.heightAt(x, y);
+      if (z < 1.5 || T.roadDist(x, y) < this.track.wallHalf + 7) continue;
+      items.push([x, y, z, 0.7 + r() * 0.8, 0.55 + r() * 0.2]);
     }
-    this.scene.add(poles);
-
-    // 멀리 있는 건물 상자 (지나가는 느낌용)
-    const r = rng(42);
-    const boxes = [];
-    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-    for (let i = 0; i < tr.count; i++) {
-      minX = Math.min(minX, tr.x[i]); maxX = Math.max(maxX, tr.x[i]);
-      minY = Math.min(minY, tr.y[i]); maxY = Math.max(maxY, tr.y[i]);
-    }
-    for (let tries = 0; tries < 4000 && boxes.length < 260; tries++) {
-      const x = minX - 500 + r() * (maxX - minX + 1000), y = minY - 500 + r() * (maxY - minY + 1000);
-      const q = tr.closest(x, y, -1);
-      if (Math.abs(q.d) < W + 25) continue;
-      boxes.push([x, y, 8 + r() * 22, 4 + r() * 38, r() * PI, 0.55 + r() * 0.3]);
-    }
-    const bm = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial(), boxes.length);
-    const q = new THREE.Quaternion(), S = new THREE.Vector3(), P = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-    boxes.forEach(([x, y, w, h, rot, shade], i) => {
-      M.compose(P.set(x, h / 2, -y), q.setFromAxisAngle(up, rot), S.set(w, h, w * (0.6 + 0.8 * shade)));
-      bm.setMatrixAt(i, M);
-      bm.setColorAt(i, col.setScalar(shade));
+    const cone = new THREE.ConeGeometry(2.2, 8, 7);
+    cone.translate(0, 4, 0);
+    const mesh = new THREE.InstancedMesh(cone, new THREE.MeshLambertMaterial(), items.length);
+    const M = new THREE.Matrix4(), q = new THREE.Quaternion(), S = new THREE.Vector3(), P = new THREE.Vector3(), c = new THREE.Color();
+    items.forEach(([x, y, z, s, shade], i) => {
+      mesh.setMatrixAt(i, M.compose(P.set(x, z - 0.3, -y), q, S.set(s, s * (0.8 + shade * 0.5), s)));
+      mesh.setColorAt(i, c.setRGB(shade * 0.62, shade * 0.72, shade * 0.6));
     });
-    this.scene.add(bm);
+    this.scene.add(mesh);
   }
 
   _buildCar() {
     const car = new THREE.Group();
+    car.rotation.order = 'YXZ'; // 방향(yaw) 다음 앞뒤 기울기(pitch)
     this.car = car;
     this.scene.add(car);
     const dark = new THREE.MeshLambertMaterial({ color: 0x2b2e33 });
@@ -276,8 +304,9 @@ export class World {
 
   // wheelDeg: 폰을 돌린 각도 그대로 (+ = 오른쪽)
   update(car, wheelDeg, dt) {
-    this.car.position.set(car.x, 0, -car.y);
+    this.car.position.set(car.x, car.z, -car.y);
     this.car.rotation.y = car.heading - PI / 2;
+    this.car.rotation.x = car.pitch;
     this.wheel.rotation.z = -THREE.MathUtils.degToRad(Math.max(-180, Math.min(180, wheelDeg)));
     // 몸이 쏠리는 느낌: 옆·앞뒤 가속도에 따라 머리가 살짝 움직임 (임시값)
     const k = 1 - Math.exp(-dt * 6);

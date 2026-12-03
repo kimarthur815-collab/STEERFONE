@@ -9,10 +9,10 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%2212%22 fill=%22none%22 stroke=%22%23f1f1ee%22 stroke-width=%224%22/%3E%3Cpath d=%22M4 16h24M16 16v12%22 stroke=%22%23f1f1ee%22 stroke-width=%224%22/%3E%3C/svg%3E">
 <title>STEERFONE</title>
-<link rel="stylesheet" href="css/style.css?v=eca33624">
-<script src="vendor/peerjs.min.js?v=eca33624"></script>
-<script type="importmap" id="vmap">{"imports": {"three": "./vendor/three.module.min.js?v=eca33624", "./js/car.js": "./js/car.js?v=eca33624", "./js/device.js": "./js/device.js?v=eca33624", "./js/main.js": "./js/main.js?v=eca33624", "./js/net.js": "./js/net.js?v=eca33624", "./js/phone.js": "./js/phone.js?v=eca33624", "./js/scene.js": "./js/scene.js?v=eca33624", "./js/steer.js": "./js/steer.js?v=eca33624", "./js/track.js": "./js/track.js?v=eca33624", "./js/version.js": "./js/version.js?v=eca33624", "./vendor/qrcode.js": "./vendor/qrcode.js?v=eca33624"}}</script>
-<script type="module" src="js/main.js?v=eca33624"></script>
+<link rel="stylesheet" href="css/style.css?v=4a79c137">
+<script src="vendor/peerjs.min.js?v=4a79c137"></script>
+<script type="importmap" id="vmap">{"imports": {"three": "./vendor/three.module.min.js?v=4a79c137", "./js/car.js": "./js/car.js?v=4a79c137", "./js/device.js": "./js/device.js?v=4a79c137", "./js/main.js": "./js/main.js?v=4a79c137", "./js/net.js": "./js/net.js?v=4a79c137", "./js/phone.js": "./js/phone.js?v=4a79c137", "./js/scene.js": "./js/scene.js?v=4a79c137", "./js/steer.js": "./js/steer.js?v=4a79c137", "./js/terrain.js": "./js/terrain.js?v=4a79c137", "./js/track.js": "./js/track.js?v=4a79c137", "./js/version.js": "./js/version.js?v=4a79c137", "./vendor/qrcode.js": "./vendor/qrcode.js?v=4a79c137"}}</script>
+<script type="module" src="js/main.js?v=4a79c137"></script>
 </head>
 <body>
 <canvas id="gl"></canvas>
@@ -25,6 +25,7 @@
     <div id="rpm"><i></i></div>
   </div>
   <div id="tip"></div>
+  <div id="wrong" hidden>역주행</div>
 </div>
 
 <section id="lobby" class="overlay">
@@ -34,7 +35,7 @@
     <div id="qr"></div>
     <p id="lobbyMsg">연결 준비 중…</p>
     <p id="url" class="url"></p>
-    <button class="kb">키보드로 하기<small>W 가속 · S 브레이크 · A/D 조향</small></button>
+    <button class="kb">키보드로 하기<small>W 가속 · S 브레이크 · A/D 조향 · R 복귀</small></button>
   </div>
 </section>
 
@@ -43,7 +44,7 @@
     <h2>폰 연결이 끊겼어요</h2>
     <p>폰에서 다시 연결하는 중이에요. 안 되면 아래 QR을 다시 찍으세요.</p>
     <div id="qr2"></div>
-    <button class="kb">키보드로 하기<small>W 가속 · S 브레이크 · A/D 조향</small></button>
+    <button class="kb">키보드로 하기<small>W 가속 · S 브레이크 · A/D 조향 · R 복귀</small></button>
   </div>
 </section>
 

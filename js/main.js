@@ -1,5 +1,5 @@
 // 게임 화면 (PC·노트북·TV·폰·태블릿, 가로만)
-// 1단계(회색 상자): QR로 폰 연결 → 가운데 맞추기 → 서킷을 1인칭으로 자유 주행. 키보드(WASD)로도 가능
+// 1단계(회색 상자): QR로 폰 연결 → 가운데 맞추기 → 산길·해안 코스를 1인칭으로 자유 주행. 키보드(WASD)로도 가능
 import { DisplayNet } from './net.js';
 import { Track } from './track.js';
 import { Car, phoneToSteer, STEER_MAP } from './car.js';
@@ -16,7 +16,7 @@ autoFullscreen('landscape');
 const track = new Track();
 const car = new Car();
 const start = track.start();
-car.reset(start.x, start.y, start.heading);
+car.reset(start.x, start.y, start.heading, start.z);
 const world = new World($('gl'), track, { phone: PHONE_DISPLAY });
 window.addEventListener('resize', () => world.resize());
 
@@ -25,19 +25,30 @@ const P1 = { link: null, angle: 0, gas: false, brake: false, zeroed: false };
 let mode = 'lobby'; // lobby → drive ⇄ pause
 let kbMode = false; // '키보드로 하기'로 시작했으면 폰이 없어도 멈추지 않음
 let tipTimer = 0;
+let wrongT = 0; // 거꾸로 달린 시간
+
+// 도로 가운데로 다시 놓기 (폰 '복귀' 버튼, 키보드 R)
+function doReset() {
+  if (mode !== 'drive') return;
+  car.resetToTrack(track);
+  showTip('도로로 복귀', 1.5);
+}
 
 // ---------- 키보드 (WASD). 키를 누르는 동안은 폰보다 키보드가 우선 ----------
 const KB = { w: false, a: false, s: false, d: false, steer: 0 };
 const KB_STEER = { in: 2.5, out: 5 }; // 조향이 끝까지 가는 속도·가운데로 돌아오는 속도 (1/s, 임시값)
 const KEYS = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd' }; // 한글 입력 상태여도 같은 자리 키로 인식
-window.addEventListener('keydown', (e) => { if (KEYS[e.code]) KB[KEYS[e.code]] = true; });
+window.addEventListener('keydown', (e) => {
+  if (KEYS[e.code]) KB[KEYS[e.code]] = true;
+  if (e.code === 'KeyR' && !e.repeat) doReset();
+});
 window.addEventListener('keyup', (e) => { if (KEYS[e.code]) KB[KEYS[e.code]] = false; });
 window.addEventListener('blur', () => { KB.w = KB.a = KB.s = KB.d = false; });
 for (const b of document.querySelectorAll('.kb')) {
   b.onclick = () => {
     kbMode = true;
     setMode('drive');
-    showTip('W = 가속 · S = 브레이크 · A·D = 조향', 6);
+    showTip('W = 가속 · S = 브레이크 · A·D = 조향 · R = 복귀', 6);
     b.blur();
   };
 }
@@ -73,6 +84,9 @@ net.on('phone-lost', (slot) => {
   P1.link = null;
   if (mode === 'drive' && !kbMode) setMode('pause');
   else if (mode === 'lobby') lobbyMsg('폰 연결이 끊겼어요. QR을 다시 찍으세요', 'err');
+});
+net.on('event', (slot, ev) => {
+  if (slot === 0 && ev.kind === 'reset') doReset();
 });
 net.on('input', (slot, s) => {
   if (slot !== 0) return;
@@ -117,7 +131,9 @@ function frame(now) {
     input.brake = P1.brake || KB.s ? 1 : 0;
     acc += dt;
     while (acc >= STEP) { car.step(STEP, input, track); acc -= STEP; }
+    wrongT = car.vAlong < -2 ? wrongT + dt : 0; // 코스 반대 방향으로 달림
   } else acc = 0;
+  $('wrong').hidden = wrongT < 1;
   world.update(car, wheelDeg, dt);
   world.render();
   hudT -= dt;

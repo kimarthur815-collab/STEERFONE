@@ -95,9 +95,9 @@ for (const kmh of [30, 60, 100, 150]) {
 // 8) 벽: 100km/h로 비스듬히 들이받아도 벽 밖으로 안 나감, 숫자 안 깨짐
 {
   const tr = new Track();
-  const st = tr.start();
+  const i = 200;
   const c = new Car();
-  c.reset(st.x + 200, st.y, st.heading + 0.5);
+  c.reset(tr.x[i], tr.y[i], Math.atan2(tr.ty[i], tr.tx[i]) + 0.5, tr.z[i]);
   c.u = 100 / 3.6;
   let maxD = 0;
   run(c, 4, (car) => { maxD = Math.max(maxD, Math.abs(car.trackD)); return { steer: 0, gas: 1, brake: 0 }; }, tr);
@@ -105,7 +105,27 @@ for (const kmh of [30, 60, 100, 150]) {
   assert.ok(maxD < tr.wallHalf, `inside walls ${maxD}`);
 }
 
-// 9) 폰 각도 → 조향
+// 9) 비탈: 가장 가파른 곳에서 아무것도 안 밟으면 내리막 쪽으로 굴러가고, 브레이크를 밟으면 멈춰 있음
+//    (0.35초 넘게 밟으면 자동 후진이 되니 그 전까지만)
+{
+  const tr = new Track();
+  let i = 0;
+  for (let k = 0; k < tr.count; k++) if (Math.abs(tr.gz[k]) > Math.abs(tr.gz[i])) i = k;
+  assert.ok(Math.abs(tr.gz[i]) > 0.05, 'course has a real slope');
+  const place = (c) => c.reset(tr.x[i], tr.y[i], Math.atan2(tr.ty[i], tr.tx[i]), tr.z[i]);
+  const c = new Car();
+  place(c);
+  run(c, 0.3, { steer: 0, gas: 0, brake: 1 }, tr);
+  assert.ok(Math.abs(c.u) < 0.05, `holds on hill ${c.u}`);
+  const d = new Car();
+  place(d);
+  d.hint = i;
+  run(d, 3, { steer: 0, gas: 0, brake: 0 }, tr);
+  assert.ok(Math.sign(d.u) === -Math.sign(tr.gz[i]) && Math.abs(d.u) > 0.5, `rolls downhill ${d.u}`);
+  assert.ok(Math.abs(d.z - tr.z[d.hint]) < 0.5, 'follows road height');
+}
+
+// 10) 폰 각도 → 조향
 assert.equal(phoneToSteer(0), 0);
 assert.equal(phoneToSteer(1), 0); // 가운데 흔들림 무시
 assert.equal(phoneToSteer(90), 1);

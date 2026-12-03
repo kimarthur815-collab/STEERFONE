@@ -1,6 +1,7 @@
 // 아케이드 자동차 물리 (순수 JS, 테스트 가능)
 // - 뒷바퀴 굴림 자전거 모델 + 단순 타이어(미끄러질수록 힘이 포화) → 나중에 드리프트 모드도 같은 물리
-// - 페달은 디지털(0/1), 변속은 자동만
+// - 페달은 0~1 (폰·키보드는 0 아니면 1, AI는 중간값도 씀), 변속은 자동만
+// - 오르막·내리막: 도로 높이를 따라가고 경사만큼 중력이 앞뒤로 작용
 // 평면 좌표(X 동쪽, Y 북쪽), heading은 반시계 +. 차 기준: u = 앞 속도, v = 왼쪽 속도, r = 반시계 회전 속도
 
 const D2R = Math.PI / 180;
@@ -46,6 +47,7 @@ export const CAR = {
   steerRate: 6, // 앞바퀴 도는 속도 한계 (rad/s)
   lowSpeed: 3, // 이보다 느리면 타이어 계산을 부드럽게 (m/s)
   wallBounce: 0.25, wallFriction: 0.35,
+  wallSpin: 0.35, // 벽에 부딪혔을 때 차가 도는 정도 (1 = 실제대로, 작을수록 벽을 따라 미끄러짐)
 };
 
 const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
@@ -68,8 +70,10 @@ export class Car {
     this.reset(0, 0, 0);
   }
 
-  reset(x, y, heading) {
-    this.x = x; this.y = y; this.heading = heading;
+  reset(x, y, heading, z = 0) {
+    this.x = x; this.y = y; this.heading = heading; this.z = z;
+    this.pitch = 0; // 앞이 들리면 + (rad)
+    this.vAlong = 0; // 코스 진행 방향으로의 속도 (거꾸로 가면 −)
     this.u = 0; this.v = 0; this.r = 0;
     this.delta = 0; // 앞바퀴 각 (rad, + = 왼쪽)
     this.gear = 1; // -1 = R, 1~6
@@ -88,38 +92,62 @@ export class Car {
     return this.gear === -1 ? this.p.reverseRatio : this.p.gears[this.gear - 1];
   }
 
+  // 지금 속도에서 앞바퀴가 꺾일 수 있는 최대 각 (rad): 저속은 maxSteer, 빠르면 타이어 한계로 도는 각
+  maxSteerAngle(mu = this.p.mu) {
+    const p = this.p, sp = Math.abs(this.u), L = p.a + p.b;
+    const aMax = mu * (G + (p.downforce * this.u * this.u) / p.mass);
+    const limit = sp > 0.5 ? Math.atan((L * aMax) / (sp * sp)) + p.steerLimitSlip * D2R : Infinity;
+    return Math.min(p.maxSteer * D2R, limit);
+  }
+
+  // 원하는 앞바퀴 각(rad, + = 왼쪽)을 내려면 줘야 할 조향 입력 (-1..1, + = 오른쪽) — AI용
+  steerFor(delta) {
+    return clamp(-delta / this.maxSteerAngle(), -1, 1);
+  }
+
+  // 도로 가운데로 다시 놓기 (복귀): 지금 위치에서 가장 가까운 중심선, 코스 방향, 멈춘 채
+  resetToTrack(track) {
+    const q = track.closest(this.x, this.y, this.hint, this.z);
+    this.reset(q.cx, q.cy, Math.atan2(q.ty, q.tx), q.z);
+    this.hint = q.i;
+  }
+
   // inp: { steer: -1..1 (+ = 오른쪽), gas: 0/1, brake: 0/1 }
   step(dt, inp, track) {
     const p = this.p;
     const m = p.mass, L = p.a + p.b;
     const sp = Math.abs(this.u);
 
-    // --- 노면 ---
+    // --- 노면·높이 ---
+    const ch0 = Math.cos(this.heading), sh0 = Math.sin(this.heading);
+    let grade = 0;
     if (track) {
-      const q = track.closest(this.x, this.y, this.hint);
+      const q = track.closest(this.x, this.y, this.hint, this.z);
       this.hint = q.i; this.trackD = q.d; this.trackS = q.s;
       this.surface = track.surface(q.d);
+      this.z = q.z;
+      grade = q.gz * (ch0 * q.tx + sh0 * q.ty); // 차가 향한 쪽의 기울기 (+ = 오르막)
+      this.vAlong = (this.u * ch0 - this.v * sh0) * q.tx + (this.u * sh0 + this.v * ch0) * q.ty;
     }
+    this.pitch = Math.atan(grade);
     const off = this.surface === 1;
     const mu = p.mu * (off ? p.offGrip : 1);
     const df = p.downforce * this.u * this.u; // 다운포스 (N)
     const aMax = mu * (G + df / m); // 이 속도에서 옆으로 버틸 수 있는 가속도
 
     // --- 조향: 폰 끝까지 = 이 속도에서 타이어 한계로 도는 각 ---
-    const limit = sp > 0.5 ? Math.atan((L * aMax) / (sp * sp)) + p.steerLimitSlip * D2R : Infinity;
-    const maxDelta = Math.min(p.maxSteer * D2R, limit);
-    const target = -clamp(inp.steer || 0, -1, 1) * maxDelta;
+    const target = -clamp(inp.steer || 0, -1, 1) * this.maxSteerAngle(mu);
     const dmax = p.steerRate * dt;
     this.delta += clamp(target - this.delta, -dmax, dmax);
 
     // --- 페달 의미 (자동 후진일 땐 브레이크 = 뒤로 가속, 가속 = 브레이크) ---
-    let throttle = inp.gas ? 1 : 0, brake = inp.brake ? 1 : 0;
+    let throttle = clamp(+inp.gas || 0, 0, 1), brake = clamp(+inp.brake || 0, 0, 1);
     if (this.gear >= 1) {
-      if (sp < 0.5 && brake && !throttle) {
+      if (sp < 0.5 && brake > 0.5 && throttle < 0.05) {
         this.revHold += dt;
         if (this.revHold >= p.reverseDelay) { this.gear = -1; this.revHold = 0; }
       } else this.revHold = 0;
-    } else if (this.gear === -1 && throttle && this.u > -0.5) {
+    } else if (this.gear === -1 && throttle > 0.5 && this.u > -0.5) {
       this.gear = 1;
     }
     if (this.gear === -1) { const t = throttle; throttle = brake; brake = t; }
@@ -133,7 +161,7 @@ export class Car {
       else if (rpmWheels < p.shiftDownRpm && this.gear > 1) { this.gear--; this.shiftT = p.shiftTime; }
     }
     this.shiftT = Math.max(0, this.shiftT - dt);
-    const launch = (this.gear === 1 || this.gear === -1) && throttle ? p.launchRpm : p.idleRpm;
+    const launch = (this.gear === 1 || this.gear === -1) && throttle > 0.05 ? p.launchRpm : p.idleRpm;
     const rpmEff = Math.max(rpmWheels, launch);
     const limiter = rpmWheels >= p.redline;
     const dir = this.gear === -1 ? -1 : 1;
@@ -144,16 +172,17 @@ export class Car {
     const beta = sp > 2 ? Math.atan2(this.v, Math.abs(this.u)) : 0;
     const slipOver = Math.max(0, Math.abs(beta) - p.assistSlip * D2R);
     let drive = 0;
-    if (throttle && this.shiftT <= 0 && !limiter) {
-      drive = (torqueCurve(p, rpmEff) * ratio * p.finalDrive * p.efficiency) / p.wheelRadius;
+    if (throttle > 0 && this.shiftT <= 0 && !limiter) {
+      drive = (throttle * torqueCurve(p, rpmEff) * ratio * p.finalDrive * p.efficiency) / p.wheelRadius;
       drive = Math.min(drive, p.tractionShare * capR) * dir;
       if (p.assist > 0) drive *= clamp(1 - slipOver / (10 * D2R), 0.3, 1); // 미끄러지면 힘 줄임
     }
     const sgnU = this.u > 0.05 ? 1 : this.u < -0.05 ? -1 : 0;
-    const eb = !throttle ? -sgnU * p.engineBrake * clamp(rpmWheels / p.redline, 0, 1) : 0;
+    const eb = -sgnU * (1 - throttle) * p.engineBrake * clamp(rpmWheels / p.redline, 0, 1);
     const brakeF = -sgnU * brake * p.brakeForce;
     const brakeFf = brakeF * p.brakeFront, brakeFr = brakeF - brakeFf;
-    const resist = -p.drag * this.u * Math.abs(this.u) - p.rolling * this.u - (off ? p.offDrag * clamp(this.u / 3, -1, 1) : 0);
+    const resist = -p.drag * this.u * Math.abs(this.u) - p.rolling * this.u - (off ? p.offDrag * clamp(this.u / 3, -1, 1) : 0)
+      - (m * G * grade) / Math.sqrt(1 + grade * grade); // 오르막이면 뒤로, 내리막이면 앞으로
 
     // --- 타이어 옆 힘 ---
     const cd = Math.cos(this.delta), sd = Math.sin(this.delta);
@@ -188,11 +217,12 @@ export class Car {
     this.u += du * dt;
     this.v += dv * dt;
     this.r += (Mz / p.yawInertia) * dt;
-    // 브레이크로 멈췄으면 반대로 가지 않게
-    if (brake && !throttle && Math.sign(this.u) !== Math.sign(uOld) && uOld !== 0) this.u = 0;
-    if (brake && !throttle && Math.abs(this.u) < 0.05) { this.u = 0; }
+    // 브레이크로 멈췄으면 반대로 가지 않게 (비탈에서도 브레이크를 밟고 있으면 멈춰 있음)
+    const holding = brake > 0.5 && throttle < 0.05;
+    if (holding && Math.sign(this.u) !== Math.sign(uOld) && uOld !== 0) this.u = 0;
+    if (holding && Math.abs(this.u) < 0.05) { this.u = 0; }
     // 거의 멈췄을 때 미세하게 떠는 것 정리
-    if (sp < 0.3 && !throttle) { this.v *= 0.9; this.r *= 0.9; }
+    if (sp < 0.3 && throttle < 0.05) { this.v *= 0.9; this.r *= 0.9; }
 
     this.accLong = du - this.v * this.r;
     this.accLat = dv + this.u * this.r;
@@ -204,7 +234,7 @@ export class Car {
     this.heading += this.r * dt;
 
     // --- 엔진 회전수 (화면 표시용) ---
-    const shown = this.gear >= 1 ? Math.max(rpmWheels, throttle ? Math.min(launch, rpmWheels + 2500) : p.idleRpm) : rpmWheels;
+    const shown = this.gear >= 1 ? Math.max(rpmWheels, throttle > 0.05 ? Math.min(launch, rpmWheels + 2500) : p.idleRpm) : rpmWheels;
     this.rpm += (Math.min(shown, p.redline + 100) - this.rpm) * Math.min(1, dt * 14);
 
     this.hit = 0;
@@ -236,16 +266,17 @@ export class Car {
     if (vn > 0) {
       const m = p.mass, I = p.yawInertia;
       const rn = rx * ny - ry * nx;
-      const j = (-(1 + p.wallBounce) * vn) / (1 / m + (rn * rn) / I);
+      const k = p.wallSpin;
+      const j = (-(1 + p.wallBounce) * vn) / (1 / m + (k * rn * rn) / I);
       // 벽을 따라 긁히는 마찰
       const tx = -ny, ty = nx;
       const vt = cvx * tx + cvy * ty;
       const rt = rx * ty - ry * tx;
-      let jt = -vt / (1 / m + (rt * rt) / I);
+      let jt = -vt / (1 / m + (k * rt * rt) / I);
       const jmax = p.wallFriction * Math.abs(j);
       jt = clamp(jt, -jmax, jmax);
       vx += (j * nx + jt * tx) / m; vy += (j * ny + jt * ty) / m;
-      w += (rn * j + rt * jt) / I;
+      w += (k * (rn * j + rt * jt)) / I;
       this.u = vx * ch + vy * sh;
       this.v = -vx * sh + vy * ch;
       this.r = w;

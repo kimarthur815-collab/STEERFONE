@@ -75,22 +75,21 @@ def main():
             orient(ph, 0)
             time.sleep(1 / 30)
         kmh = disp.evaluate('window.__sf.car.kmh')
-        h0 = disp.evaluate('window.__sf.car.heading')
         print('after 3s gas: km/h', round(kmh, 1), 'gear', disp.evaluate('window.__sf.car.gearLabel'))
         assert kmh > 40, kmh
-        ph.screenshot(path=f'{OUT}/4-phone-pad.png')
-        disp.screenshot(path=f'{OUT}/5-drive.png')
 
-        # 오른쪽으로 30° 돌림 → 화면 핸들 각도 ≈ 30, 차는 시계 방향(heading 감소)
+        # 오른쪽으로 30° 돌림 → 화면 핸들 각도 ≈ 30, 차는 시계 방향으로 돎(회전 속도 r < 0)
+        # (2차선 산길이라 오래 꺾으면 가드레일에 닿으니, 꺾기 시작한 직후의 회전 방향을 바로 봄)
         t0 = time.time()
-        while time.time() - t0 < 1.2:
+        rmin = 0
+        while time.time() - t0 < 0.4:
             orient(ph, 30)
+            rmin = min(rmin, disp.evaluate('window.__sf.car.r'))
             time.sleep(1 / 30)
         ang = disp.evaluate('window.__sf.P1.angle')
-        h1 = disp.evaluate('window.__sf.car.heading')
-        print('steer angle on display', ang, 'heading change', round(h1 - h0, 3))
+        print('steer angle on display', ang, 'yaw rate', round(rmin, 3))
         assert abs(ang - 30) < 1, ang
-        assert h1 < h0 - 0.05, (h0, h1)
+        assert rmin < -0.1, rmin
         disp.screenshot(path=f'{OUT}/6-turn-right.png')
         ph.screenshot(path=f'{OUT}/7-phone-turn.png')
 
@@ -121,10 +120,12 @@ def main():
         kb.keyboard.down('KeyW')
         time.sleep(3)
         k1 = kb.evaluate('window.__sf.car.kmh')
-        hk0 = kb.evaluate('window.__sf.car.heading')
         kb.keyboard.down('KeyD')
-        time.sleep(1)
-        hk1 = kb.evaluate('window.__sf.car.heading')
+        rk = 0
+        t0 = time.time()
+        while time.time() - t0 < 0.8:
+            rk = min(rk, kb.evaluate('window.__sf.car.r'))
+            time.sleep(1 / 30)
         st = kb.evaluate('window.__sf.KB.steer')
         kb.screenshot(path=f'{OUT}/11-keyboard-turn.png')
         kb.keyboard.up('KeyD')
@@ -133,8 +134,8 @@ def main():
         time.sleep(1)
         k2 = kb.evaluate('window.__sf.car.kmh')
         kb.keyboard.up('KeyS')
-        print('keyboard: km/h', round(k1, 1), 'steer', round(st, 2), 'heading change', round(hk1 - hk0, 3), 'after brake', round(k2, 1))
-        assert k1 > 30 and st > 0.9 and hk1 < hk0 - 0.05 and k2 < k1
+        print('keyboard: km/h', round(k1, 1), 'steer', round(st, 2), 'yaw rate', round(rk, 3), 'after brake', round(k2, 1))
+        assert k1 > 30 and st > 0.9 and rk < -0.1 and k2 < k1
         b.close()
     real = [e for e in errors if 'favicon' not in e[1]]
     print('console errors:', real if real else 'none')
