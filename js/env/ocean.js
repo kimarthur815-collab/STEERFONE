@@ -34,6 +34,11 @@ const vec4 WAVES[NW] = vec4[NW](
 #ifndef NW_USE
 #define NW_USE NW
 #endif
+// 너무 잘게 보이는 파도의 높이를 얼마나 남길지 (정점: 0 = 다 없앰, 격자가 카메라 따라 움직일 때 깜빡이지 않게)
+#ifndef SEA_KEEP
+#define SEA_KEEP 0.35
+#endif
+float gShoreFade = 1.0; // 정점에서 멀리 있는 해변 파도 높이 줄이기
 float seaWaves(vec2 p, float fp, out vec2 slope, out float var) {
   float h = 0.0;
   slope = vec2(0.0);
@@ -47,7 +52,7 @@ float seaWaves(vec2 p, float fp, out vec2 slope, out float var) {
     float ph = dot(dir, p) * k - sqrt(GRAV * k) * uTime + w.w;
     float e = exp(sin(ph) - 1.0);
     float vis = 1.0 - smoothstep(0.06, 0.22, fp / w.y);
-    h += w.z * (e - 0.466) * 2.0 * mix(0.35, 1.0, vis);
+    h += w.z * (e - 0.466) * 2.0 * mix(SEA_KEEP, 1.0, vis);
     slope += dir * (2.0 * w.z * k * e * cos(ph)) * vis;
     float ak = w.z * k;
     var += (1.0 - vis) * ak * ak * 0.9;
@@ -83,7 +88,7 @@ float nearHeight(vec2 xz, float h) {
   float s = -c;
   float D = -beachHeight(c);
   h *= smoothstep(1.0, 9.0, D);
-  if (s > -15.0 && s < 125.0) h += shoreWave(xz, max(s, 0.0));
+  if (s > -15.0 && s < 125.0) h += shoreWave(xz, max(s, 0.0)) * gShoreFade;
   float fresh;
   float tip = swashTip(xz, fresh);
   float film = beachHeight(c) + max(0.0, tip - c) * 0.014;
@@ -96,6 +101,7 @@ float waterHeight(vec2 xz, float fp) {
 `;
 
 const VERT = /* glsl */ `
+#define SEA_KEEP 0.0
 ${ATMO_GLSL}
 ${NOISE_GLSL}
 ${COAST_GLSL}
@@ -105,7 +111,9 @@ varying vec3 vWorld;
 void main() {
   vec2 xz = uCenter.xz + position.xz;
   float dist = length(position.xz);
-  float h = waterHeight(xz, dist * 0.004) * (1.0 - smoothstep(4000.0, 12000.0, dist));
+  // 정점 간격(멀수록 넓음)보다 잘게 보이는 파도는 높이에서 빼고(빛 반사는 픽셀에서 따로 계산), 멀리 해변 파도도 낮춤
+  gShoreFade = 1.0 - smoothstep(90.0, 260.0, dist);
+  float h = waterHeight(xz, dist * 0.05) * (1.0 - smoothstep(4000.0, 12000.0, dist));
   vWorld = vec3(xz.x, h, xz.y);
   // 지구가 둥근 만큼 멀리 갈수록 내려감 → 수평선이 하늘과 같은 자리에
   float dc = length(xz - cameraPosition.xz);
@@ -157,7 +165,7 @@ void main() {
   float dist = length(toCam);
   vec3 V = toCam / dist;
   // 픽셀 하나가 물 위에서 덮는 길이 (비스듬히 볼수록 길어짐)
-  float fp = dist * uPixAng / max(V.y, 0.06);
+  float fp = dist * uPixAng / max(V.y, 0.012); // 수평선 쪽은 비스듬해서 한 픽셀이 길게 덮음 → 잔물결을 거칠기로
   float c = landDist(xz);
   float s = -c;
   float bed = beachHeight(c);
@@ -165,7 +173,10 @@ void main() {
   float hs = seaWaves(xz, fp, slSea, varSea);
   float h = nearHeight(xz, hs);
   float thick = h - bed; // 물 두께
-  if (thick < 0.002) discard;
+  // 가까운 곳은 물·모래 경계를 계산으로 정확히 자름. 먼 곳(2.5km~)은 땅 모양이 거칠어서 계산 대신 깊이로 가림
+  // (계산으로 자르면 먼 해안선에 구멍이 나서 하늘이 비침)
+  bool nearZone = dist < 2500.0;
+  if (nearZone && thick < 0.002) discard;
   float depth = max(0.0, -bed + h);
   float deep = smoothstep(1.0, 9.0, -bed);
   // 기울기: 먼바다 파도(식으로 바로) + 해변 파도(옆을 한 번 더 재서) + 잔물결 텍스처
@@ -244,7 +255,7 @@ void main() {
   vec3 foamCol = vec3(0.92, 0.93, 0.95) * (uSunColor * max(dot(N, L), 0.0) * 0.85 + amb) / A_PI;
   col = mix(col, foamCol, fm);
   // 물가: 아주 얇은 물은 투명하게
-  float alpha = smoothstep(0.0, 0.03, thick);
+  float alpha = nearZone ? smoothstep(0.0, 0.03, thick) : 1.0;
   gl_FragColor = vec4(col, alpha);
 }`;
 
@@ -337,6 +348,8 @@ export class Ocean {
     };
     this.material = new THREE.ShaderMaterial({
       uniforms: this.uniforms, vertexShader: VERT, fragmentShader: frag({ waves: fragWaves, lace, nearDeriv }), transparent: true,
+      // 물가의 아주 얇은 물이 모래와 깊이가 거의 같아 깜빡이지 않게 물을 살짝 앞으로 (보일지 말지는 위에서 계산으로 정함)
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
     });
     this.mesh = new THREE.Mesh(g, this.material);
     this.mesh.frustumCulled = false;
@@ -354,7 +367,7 @@ export class Ocean {
     const g = light.ground;
     u.uSunColor.value.set(g[0], g[1], g[2]).multiplyScalar(light.sun);
     // 픽셀 하나의 각도 (화면 높이·시야각에서)
-    const h = this.renderer.getDrawingBufferSize(new THREE.Vector2()).y;
+    const h = this.renderer.getDrawingBufferSize(this._buf || (this._buf = new THREE.Vector2())).y;
     u.uPixAng.value = ((camera.fov * Math.PI) / 180) / Math.max(h, 1);
     // 잔물결: 폰은 두 장을 번갈아 (한 프레임에 한 장)
     const r = this.renderer, prev = r.getRenderTarget();

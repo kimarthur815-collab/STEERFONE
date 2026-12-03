@@ -257,7 +257,7 @@ export class World {
     // 하늘·해·구름 (조명용 큐브맵 포함)
     const Q = this.Q;
     this.shared = { uTime: { value: 0 } };
-    this.sky = new Sky(r, { envSize: Q.envSize, skySteps: Q.skySteps, cloudShadow: Q.cloudShadow, envStep: Q.envStep });
+    this.sky = new Sky(r, { envSize: Q.envSize, skySteps: Q.skySteps, cloudShadow: Q.cloudShadow, envStep: Q.envStep, pmremSize: Q.pmremSize });
     scene.add(this.sky.dome);
     this.sun = new THREE.DirectionalLight(0xffffff, 1);
     scene.add(this.sun, this.sun.target);
@@ -528,6 +528,8 @@ export class World {
     this.camera.fov = Math.min(68, Math.max(42, v));
     this.camera.updateProjectionMatrix();
     const s = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    if (this._buf && this._buf.x === s.x && this._buf.y === s.y) return; // 크기가 그대로면 다시 만들지 않음
+    this._buf = s;
     this.post.setSize(s.x, s.y);
   }
 
@@ -564,7 +566,7 @@ export class World {
     this.dyn.frame(ms);
     const light = lightAt(this.tod);
     this.scene.updateMatrixWorld();
-    const camPos = this.camera.getWorldPosition(new THREE.Vector3());
+    const camPos = this.camera.getWorldPosition(this._v3 || (this._v3 = new THREE.Vector3()));
     this.shared.uTime.value = this.time;
     this.sky.update(light, camPos, this.time);
     this.scene.environment = this.sky.envMap;

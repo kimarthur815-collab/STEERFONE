@@ -254,7 +254,7 @@ export class Post {
     u.tDepth.value = this.composer.readBuffer.depthTexture;
     u.uInvProj.value.copy(c.projectionMatrixInverse);
     u.uCamWorld.value.copy(c.matrixWorld);
-    u.uCamY.value = c.getWorldPosition(new THREE.Vector3()).y;
+    u.uCamY.value = c.getWorldPosition(this._cp || (this._cp = new THREE.Vector3())).y;
     u.uSunDir.value.copy(this.sky.uniforms.uSunDir.value);
     this.meter.dt = dt;
     const g = this.grade.uniforms;

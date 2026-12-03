@@ -42,7 +42,15 @@ export function nightFor(el) {
 }
 
 // 지금 빛 상태: 해 방향, 땅·구름 높이에서의 햇빛 색, 노출
+// 같은 때를 다시 물으면 계산을 건너뜀 (자유 주행처럼 시간이 멈춰 있을 때)
+let _lastT = NaN, _last = null;
 export function lightAt(t) {
+  if (t === _lastT) return _last;
+  _lastT = t;
+  _last = computeLight(t);
+  return _last;
+}
+function computeLight(t) {
   const { el, az } = sunAngles(t);
   const dir = dirFrom(el, az);
   return {

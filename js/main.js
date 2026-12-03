@@ -379,7 +379,7 @@ function frame(now) {
   navT -= dt;
   if (navT <= 0) {
     world.drawNav(player, race ? bots.map((c, k) => ({ x: c.x, y: c.y, color: AI_COLORS[k] })) : []);
-    navT = 1 / 15;
+    navT = 1 / 10;
   }
   world.render(dt, realMs);
   hudT -= dt;

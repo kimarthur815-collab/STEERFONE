@@ -131,12 +131,15 @@ const raySphere = (r0, mu, r) => {
   const q = Math.sqrt(d);
   return [-b - q, -b + q];
 };
-const extinction = (h) => {
+// out 배열에 써 넣음 (매 프레임 쓰여서 새 배열을 만들지 않게)
+const extinction = (h, out) => {
   h = Math.max(h, 0);
   const o = Math.max(0, 1 - Math.abs(h - 25000) / 15000);
   const r = Math.exp(-h / ATMO.Hr), m = Math.exp(-h / ATMO.Hm) * ATMO.betaMe;
-  return [0, 1, 2].map((k) => ATMO.betaR[k] * r + m + ATMO.betaO[k] * o);
+  for (let k = 0; k < 3; k++) out[k] = ATMO.betaR[k] * r + m + ATMO.betaO[k] * o;
+  return out;
 };
+const _e = [0, 0, 0];
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 // 높이 h(m)에서 해 방향 s(단위 벡터 [x, y(위), z])로 남는 빛의 비율 [r, g, b] (지구 그림자 경계 부드럽게)
@@ -151,7 +154,7 @@ export function sunTransmit(h, s) {
   const M = 48;
   for (let j = 0; j < M; j++) {
     const t0 = len * (j / M) ** 2, t1 = len * ((j + 1) / M) ** 2, t = (t0 + t1) / 2;
-    const e = extinction(Math.sqrt(t * t + 2 * r0 * mu * t + r0 * r0) - ATMO.Re);
+    const e = extinction(Math.sqrt(t * t + 2 * r0 * mu * t + r0 * r0) - ATMO.Re, _e);
     for (let k = 0; k < 3; k++) od[k] += e[k] * (t1 - t0);
   }
   return od.map((x) => Math.exp(-x) * vis);

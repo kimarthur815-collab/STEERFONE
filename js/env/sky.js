@@ -2,6 +2,7 @@
 // 같은 하늘을 큐브맵으로도 찍어서 바다 반사·조명(IBL)에 씀
 import * as THREE from 'three';
 import { ATMO_GLSL, ATMO_LUT_GLSL, LUT } from './atmo.js';
+import { PMREMGenerator } from '../../vendor/addons/extras/PMREMGenerator.js';
 
 // 값 노이즈 (바다·모래 같은 데서 씀)
 export const NOISE_GLSL = /* glsl */ `
@@ -307,6 +308,11 @@ void main() {
       col += uSunDisk * limb * (1.0 - smoothstep(0.92, 1.04, r));
     }
   }
+  // 화면용: 수학상 수평선과 바다 수평선 사이(아주 얇은 띠)는 먼 바다처럼 수평선 하늘빛 그대로 (구름 반사 없이, 이음매 없게)
+  if (below && uEnv < 0.5) {
+    gl_FragColor = vec4(skyLut(normalize(vec3(d.x, 0.0005, d.z))), 1.0);
+    return;
+  }
   vec3 sky = col;
   // 구름이 받는 주변(하늘)빛: 위쪽 하늘과 지평선 하늘을 섞음 (한 번만 계산)
   vec3 amb = skyLut(vec3(0.0, 1.0, 0.0)) * 0.55 + skyLut(normalize(vec3(-uSunDir.x, 0.25, -uSunDir.z))) * 0.25 + skyLut(normalize(vec3(uSunDir.x, 0.15, uSunDir.z))) * 0.2;
@@ -337,7 +343,7 @@ const target = (w, h, o = {}) => new THREE.WebGLRenderTarget(w, h, {
 });
 
 export class Sky {
-  constructor(renderer, { envSize = 128, skySteps = 40, cloudShadow = 3, envStep = 0.12 } = {}) {
+  constructor(renderer, { envSize = 128, skySteps = 40, cloudShadow = 3, envStep = 0.12, pmremSize = 128 } = {}) {
     this.renderer = renderer;
     this.envStep = envStep;
     const cam = (this.quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1));
@@ -388,14 +394,19 @@ export class Sky {
     this.dome.renderOrder = -1000;
     this.envScene = new THREE.Scene();
     this.envScene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 64, 32), mat(1)));
-    // 밉맵 없이 (폰 GPU 중에 반정밀 실수 텍스처 밉맵을 제대로 못 만드는 것이 있음). 흐린 반사는 PMREM이 맡음
-    this.cubeRT = new THREE.WebGLCubeRenderTarget(envSize, {
-      type: THREE.HalfFloatType, generateMipmaps: false, minFilter: THREE.LinearFilter,
-    });
+    // 밉맵 없이 (폰 GPU 중에 반정밀 실수 텍스처 밉맵을 제대로 못 만드는 것이 있음). 흐린 반사는 PMREM이 맡음.
+    // 두 장을 번갈아: 뒤 장에 몇 프레임에 나눠 그린 뒤 바꿔 끼움 (한 프레임에 몰아서 그리면 화면이 뚝 끊김)
+    const cube = () => new THREE.WebGLCubeRenderTarget(envSize, { type: THREE.HalfFloatType, generateMipmaps: false, minFilter: THREE.LinearFilter });
+    this.cubeRT = cube(); // 앞 장 (바다 반사가 씀)
+    this.cubeBack = cube();
     this.cubeCam = new THREE.CubeCamera(0.1, 100, this.cubeRT);
-    this.pmrem = new THREE.PMREMGenerator(renderer);
+    this.cubeCam.coordinateSystem = renderer.coordinateSystem;
+    this.cubeCam.updateCoordinateSystem();
+    this.cubeCam.updateMatrixWorld();
+    this.pmrem = new PMREMGenerator(renderer, pmremSize); // three 기본(256)보다 작게: 해가 움직일 때 다시 만드는 비용이 확 줄어듦
+    this.envRT = null; // 조명용 (같은 것을 계속 다시 씀: 새로 만들면 멈칫함)
     this.envMap = null;
-    this._env = { el: -999, time: -999 };
+    this._env = { el: -999, time: -999, stage: -1 };
     this._view = { x: 9, y: 9, z: 9, h: -1 }; // 하늘 표를 마지막으로 구운 해 방향·카메라 높이
     this.setClouds(0.45);
   }
@@ -448,17 +459,40 @@ export class Sky {
       Object.assign(v, { x, y, z, h: camH });
       this._run(this.viewPass, this.lut);
     }
-    // 조명용 큐브맵은 해가 움직였을 때만 다시 (비쌈)
+    // 조명용 큐브맵은 해가 움직였을 때만(+ 구름이 흘러가니 가끔) 다시. 여러 프레임에 나눠서
     const e = this._env;
-    if (forceEnv || Math.abs(light.el - e.el) > this.envStep || Math.abs(time - e.time) > 8) {
+    const want = Math.abs(light.el - e.el) > this.envStep || Math.abs(time - e.time) > 30;
+    if (forceEnv || !this.envRT) {
       e.el = light.el;
       e.time = time;
-      this.cubeCam.position.set(0, 0, 0);
-      this.cubeCam.update(this.renderer, this.envScene);
-      const old = this.envRT;
-      this.envRT = this.pmrem.fromCubemap(this.cubeRT.texture);
-      this.envMap = this.envRT.texture;
-      if (old) old.dispose();
+      for (let f = 0; f < 6; f++) this._face(f);
+      this._finishEnv();
+    } else if (e.stage >= 0) {
+      if (e.stage < 3) {
+        this._face(e.stage * 2);
+        this._face(e.stage * 2 + 1);
+        e.stage++;
+      } else this._finishEnv();
+    } else if (want) {
+      e.el = light.el;
+      e.time = time;
+      e.stage = 0;
     }
+  }
+
+  // 뒤 장 큐브맵의 면 하나 그리기
+  _face(f) {
+    const r = this.renderer, prev = r.getRenderTarget();
+    r.setRenderTarget(this.cubeBack, f);
+    r.render(this.envScene, this.cubeCam.children[f]);
+    r.setRenderTarget(prev);
+  }
+
+  // 다 그린 뒤 장을 앞으로 + 조명(PMREM) 갱신 (같은 렌더 타깃을 다시 씀)
+  _finishEnv() {
+    [this.cubeRT, this.cubeBack] = [this.cubeBack, this.cubeRT];
+    this.envRT = this.pmrem.fromCubemap(this.cubeRT.texture, this.envRT);
+    this.envMap = this.envRT.texture;
+    this._env.stage = -1;
   }
 }

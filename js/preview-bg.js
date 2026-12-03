@@ -54,7 +54,7 @@ camera.rotation.order = 'YXZ';
 const track = new Track();
 const terrain = buildTerrain(track);
 const shared = { uTime: { value: 0 } };
-const sky = new Sky(renderer, { envSize: Q.envSize, skySteps: Q.skySteps, cloudShadow: Q.cloudShadow, envStep: Q.envStep });
+const sky = new Sky(renderer, { envSize: Q.envSize, skySteps: Q.skySteps, cloudShadow: Q.cloudShadow, envStep: Q.envStep, pmremSize: Q.pmremSize });
 scene.add(sky.dome);
 loadMsg('땅·바다 만드는 중…');
 await nextPaint();
