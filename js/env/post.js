@@ -1,0 +1,200 @@
+// 후처리: 먼 곳 공기(하늘빛으로 뿌옇게) → 측광(보는 곳 밝기) → 노출·색감 → 밝은 빛 번짐(해·반짝임) → 톤 매핑
+import * as THREE from 'three';
+import { EffectComposer } from '../../vendor/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from '../../vendor/addons/postprocessing/RenderPass.js';
+import { ShaderPass } from '../../vendor/addons/postprocessing/ShaderPass.js';
+import { Pass, FullScreenQuad } from '../../vendor/addons/postprocessing/Pass.js';
+import { UnrealBloomPass } from '../../vendor/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from '../../vendor/addons/postprocessing/OutputPass.js';
+import { ATMO_GLSL } from './atmo.js';
+import { SKYLUT_GLSL } from './sky.js';
+
+// 전부 임시값
+export const POST = {
+  bloom: [0.16, 0.4, 2.0], // 번짐 세기·반경·문턱 (노출 뒤 밝기 기준)
+  clampLum: 40, // 해처럼 아주 밝은 점이 번짐으로 화면을 덮지 않게 자르는 밝기
+  autoKey: 0.16, // 자동 노출: 보는 곳 평균(로그) 밝기를 이만큼으로
+  brightKey: 0.55, // 밝은 하늘이 많이 보이면(해 쪽) 그 평균이 이 밝기를 넘지 않게
+  autoRange: [-1.5, 0.5], // 자동 노출이 시간대 노출에서 벗어날 수 있는 폭 (스톱, 밤엔 밝히지 않음)
+  adaptSpeed: 2.2, // 눈이 밝기에 적응하는 빠르기 (1/초)
+};
+
+const QUAD_VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+
+// 1) 먼 곳 공기
+const HAZE = {
+  uniforms: {
+    tDiffuse: { value: null }, tDepth: { value: null }, uSkyLut: { value: null },
+    uSunDir: { value: new THREE.Vector3(0, 1, 0) },
+    uInvProj: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() },
+    uCamY: { value: 10 },
+  },
+  vertexShader: QUAD_VERT,
+  fragmentShader: /* glsl */ `
+${ATMO_GLSL}
+uniform vec3 uSunDir;
+${SKYLUT_GLSL}
+uniform sampler2D tDiffuse, tDepth;
+uniform mat4 uInvProj, uCamWorld;
+uniform float uCamY;
+varying vec2 vUv;
+void main() {
+  vec3 col = texture2D(tDiffuse, vUv).rgb;
+  float z = texture2D(tDepth, vUv).x;
+  if (z < 0.999999) {
+    vec4 v = uInvProj * vec4(vUv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
+    v /= v.w;
+    float dist = length(v.xyz);
+    vec3 dir = normalize((uCamWorld * vec4(v.xyz, 0.0)).xyz);
+    // 대기와 같은 공기: 높이에 따라 옅어지는 레일리(파랗게)·미(뿌옇게)를 길 따라 적분
+    float h0 = max(uCamY, 0.0), h1 = max(uCamY + dir.y * dist, 0.0), dh = h1 - h0;
+    float fR = abs(dh) > 1.0 ? A_HR * (exp(-h0 / A_HR) - exp(-h1 / A_HR)) / dh : exp(-h0 / A_HR);
+    float fM = abs(dh) > 1.0 ? A_HM * (exp(-h0 / A_HM) - exp(-h1 / A_HM)) / dh : exp(-h0 / A_HM);
+    vec3 T = exp(-(A_BR * fR + vec3(A_BME * fM)) * dist);
+    vec3 air = skyLut(normalize(vec3(dir.x, max(dir.y, 0.0), dir.z)));
+    col = col * T + air * (1.0 - T);
+  }
+  gl_FragColor = vec4(col, 1.0);
+}`,
+};
+
+// 2) 측광: 화면 밝기(로그)를 가운데 무겁게 작은 표에 → 밉맵 맨 끝이 평균
+const METER_FRAG = /* glsl */ `
+uniform sampler2D tDiffuse;
+varying vec2 vUv;
+void main() {
+  vec3 c = texture2D(tDiffuse, vUv).rgb;
+  float l = log2(max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 1e-7));
+  vec2 d = (vUv - vec2(0.5, 0.45)) * vec2(1.6, 2.0);
+  float w = exp(-dot(d, d) * 1.4) + 0.15;
+  gl_FragColor = vec4(w * l, w, w * min(exp2(l), 64.0), 1.0);
+}`;
+const ADAPT_FRAG = /* glsl */ `
+uniform sampler2D tMeter, tPrev;
+uniform float uK, uSnap;
+varying vec2 vUv;
+void main() {
+  vec4 m = textureLod(tMeter, vec2(0.5), 10.0);
+  // r: 로그 평균, g: 밝기 평균(로그로 저장)
+  vec2 now = vec2(m.x / max(m.y, 1e-6), log2(max(m.z / max(m.y, 1e-6), 1e-7)));
+  vec2 prev = texture2D(tPrev, vec2(0.5)).rg;
+  gl_FragColor = vec4(uSnap > 0.5 ? now : mix(prev, now, uK), 0.0, 1.0);
+}`;
+
+class MeterPass extends Pass {
+  constructor() {
+    super();
+    this.needsSwap = false;
+    this.meter = new THREE.WebGLRenderTarget(64, 32, {
+      type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter,
+      magFilter: THREE.LinearFilter, depthBuffer: false,
+    });
+    const one = () => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
+    this.adapt = [one(), one()];
+    this.cur = 0;
+    this.meterQuad = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { tDiffuse: { value: null } }, vertexShader: QUAD_VERT, fragmentShader: METER_FRAG }));
+    this.adaptQuad = new FullScreenQuad(new THREE.ShaderMaterial({
+      uniforms: { tMeter: { value: this.meter.texture }, tPrev: { value: null }, uK: { value: 0.1 }, uSnap: { value: 1 } },
+      vertexShader: QUAD_VERT, fragmentShader: ADAPT_FRAG,
+    }));
+    this.dt = 1 / 60;
+    this.snap = true;
+  }
+  get texture() { return this.adapt[this.cur].texture; }
+  render(renderer, writeBuffer, readBuffer) {
+    this.meterQuad.material.uniforms.tDiffuse.value = readBuffer.texture;
+    renderer.setRenderTarget(this.meter);
+    this.meterQuad.render(renderer);
+    const next = 1 - this.cur, u = this.adaptQuad.material.uniforms;
+    u.tPrev.value = this.adapt[this.cur].texture;
+    u.uK.value = 1 - Math.exp(-this.dt * POST.adaptSpeed);
+    u.uSnap.value = this.snap ? 1 : 0;
+    this.snap = false;
+    renderer.setRenderTarget(this.adapt[next]);
+    this.adaptQuad.render(renderer);
+    this.cur = next;
+  }
+}
+
+// 3) 노출·색감
+const GRADE = {
+  uniforms: {
+    tDiffuse: { value: null }, tAdapt: { value: null },
+    uExpE: { value: 1 }, uNight: { value: 0 }, uClamp: { value: POST.clampLum },
+    uKey: { value: POST.autoKey }, uBright: { value: POST.brightKey }, uRange: { value: new THREE.Vector2(...POST.autoRange) },
+  },
+  vertexShader: QUAD_VERT,
+  fragmentShader: /* glsl */ `
+uniform sampler2D tDiffuse, tAdapt;
+uniform float uExpE, uNight, uClamp, uKey, uBright;
+uniform vec2 uRange;
+varying vec2 vUv;
+void main() {
+  vec3 col = texture2D(tDiffuse, vUv).rgb;
+  // 시간대 노출(uExpE)을 기준으로, 보는 곳 밝기에 맞춰 정해진 폭 안에서만 자동 조절
+  vec2 a = texture2D(tAdapt, vec2(0.5)).rg;
+  float want = min(uKey / exp2(a.x), uBright / exp2(a.y));
+  float stops = clamp(log2(want / uExpE), uRange.x, uRange.y * (1.0 - uNight));
+  col *= uExpE * exp2(stops);
+  // 푸른 저녁: 어두워질수록 화이트밸런스를 차갑게 + 살짝 막대세포(푸르고 옅은 색) 느낌
+  if (uNight > 0.0) {
+    col *= mix(vec3(1.0), vec3(0.68, 0.9, 1.4), uNight);
+    float rod = dot(col, vec3(0.12, 0.45, 0.43));
+    col = mix(col, rod * vec3(0.55, 0.82, 1.4), 0.3 * uNight);
+  }
+  float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
+  if (l > uClamp) col *= uClamp / l;
+  gl_FragColor = vec4(col, 1.0);
+}`,
+};
+
+export class Post {
+  constructor(renderer, scene, camera, sky, { samples = 4 } = {}) {
+    this.renderer = renderer;
+    this.camera = camera;
+    this.sky = sky;
+    const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+    const rt = new THREE.WebGLRenderTarget(size.x, size.y, {
+      type: THREE.HalfFloatType, samples, depthTexture: new THREE.DepthTexture(size.x, size.y),
+    });
+    this.composer = new EffectComposer(renderer, rt);
+    this.composer.addPass(new RenderPass(scene, camera));
+    this.haze = new ShaderPass(HAZE);
+    this.haze.uniforms.uSkyLut.value = sky.lut.texture;
+    this.composer.addPass(this.haze);
+    this.meter = new MeterPass();
+    this.composer.addPass(this.meter);
+    this.grade = new ShaderPass(GRADE);
+    this.composer.addPass(this.grade);
+    const [s, r, th] = POST.bloom;
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), s, r, th);
+    this.composer.addPass(this.bloom);
+    this.composer.addPass(new OutputPass());
+    this.exposure = 1; // 시간대 노출 (daytime.exposureFor)
+    this.night = 0;
+  }
+
+  setSize(w, h) {
+    this.composer.setSize(w, h);
+  }
+
+  // 카메라·시간이 확 바뀌었을 때: 적응 없이 바로 맞춤
+  snap() {
+    this.meter.snap = true;
+  }
+
+  render(dt = 1 / 60) {
+    const c = this.camera, u = this.haze.uniforms;
+    u.tDepth.value = this.composer.readBuffer.depthTexture;
+    u.uInvProj.value.copy(c.projectionMatrixInverse);
+    u.uCamWorld.value.copy(c.matrixWorld);
+    u.uCamY.value = c.getWorldPosition(new THREE.Vector3()).y;
+    u.uSunDir.value.copy(this.sky.uniforms.uSunDir.value);
+    this.meter.dt = dt;
+    const g = this.grade.uniforms;
+    g.tAdapt.value = this.meter.texture;
+    g.uExpE.value = this.exposure;
+    g.uNight.value = this.night;
+    this.composer.render(dt);
+  }
+}

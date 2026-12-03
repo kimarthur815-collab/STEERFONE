@@ -1,7 +1,7 @@
 // 회색 상자 화면: 산길·해안 코스(지형·바다·가드레일·다리·나무 상자) + 1인칭 운전석(핸들이 폰 따라 돎)
 // 물리 평면 (X, Y, 높이 Z) → three.js (x = X, y = Z, z = -Y), 차 앞 = 로컬 -z, 오른쪽 = +x
 import * as THREE from 'three';
-import { buildTerrain } from './terrain.js';
+import { buildTerrain, baseHeight } from './terrain.js';
 
 const PI = Math.PI;
 
@@ -59,6 +59,161 @@ function bar(a, b, r, mat) {
 function rng(seed) {
   let s = seed >>> 0;
   return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+}
+
+// 지형 격자 → 형상 (높이별 회색조 정점 색 포함, 회색 상자용)
+export function terrainGeometry(T) {
+  const pos = new Float32Array(T.nx * T.ny * 3), col = new Float32Array(T.nx * T.ny * 3);
+  const c = new THREE.Color();
+  for (let gy = 0; gy < T.ny; gy++) {
+    for (let gx = 0; gx < T.nx; gx++) {
+      const k = gy * T.nx + gx, h = T.h[k];
+      pos[k * 3] = T.x0 + gx * T.cell;
+      pos[k * 3 + 1] = h;
+      pos[k * 3 + 2] = -(T.y0 + gy * T.cell);
+      // 높이별 회색조: 물가는 모래빛, 땅은 회녹색, 높은 곳은 바위빛 (임시)
+      if (h < 1.2) c.setRGB(0.66, 0.64, 0.58);
+      else if (h < 30) c.setRGB(0.52, 0.56, 0.5);
+      else c.setRGB(0.58, 0.58, 0.56);
+      col.set([c.r, c.g, c.b], k * 3);
+    }
+  }
+  const idx = [];
+  for (let gy = 0; gy < T.ny - 1; gy++) {
+    for (let gx = 0; gx < T.nx - 1; gx++) {
+      const a = gy * T.nx + gx, b = a + 1, d = a + T.nx, e = d + 1;
+      idx.push(a, b, d, b, e, d);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+// 먼 땅: 자세한 지형 밖을 둘러싸는 큰 격자 (가까이 60m → 500m → 3km 간격). 자세한 지형과 겹치는 곳은 살짝 아래로
+export function farTerrainGeometry(T, { fine = 60, mid = 500, coarse = 3000, r1 = 5000, r2 = 35000, r3 = 150000 } = {}) {
+  const cx = T.x0 + ((T.nx - 1) * T.cell) / 2, cy = T.y0 + ((T.ny - 1) * T.cell) / 2;
+  const axis = (c) => {
+    const v = [];
+    for (let d = -r3; d < -r2; d += coarse) v.push(c + d);
+    for (let d = -r2; d < -r1; d += mid) v.push(c + d);
+    for (let d = -r1; d < r1; d += fine) v.push(c + d);
+    for (let d = r1; d < r2; d += mid) v.push(c + d);
+    for (let d = r2; d <= r3; d += coarse) v.push(c + d);
+    return v;
+  };
+  const xs = axis(cx), ys = axis(cy);
+  const X1 = T.x0 + (T.nx - 1) * T.cell, Y1 = T.y0 + (T.ny - 1) * T.cell;
+  const inside = (x, y, m) => x > T.x0 + m && x < X1 - m && y > T.y0 + m && y < Y1 - m;
+  const nx = xs.length, ny = ys.length;
+  const pos = new Float32Array(nx * ny * 3);
+  for (let j = 0; j < ny; j++) {
+    for (let i = 0; i < nx; i++) {
+      const x = xs[i], y = ys[j], k = (j * nx + i) * 3;
+      pos[k] = x;
+      pos[k + 1] = baseHeight(x, y) - (inside(x, y, 0) ? 1.5 : 0);
+      pos[k + 2] = -y;
+    }
+  }
+  const idx = [];
+  for (let j = 0; j < ny - 1; j++) {
+    for (let i = 0; i < nx - 1; i++) {
+      // 자세한 지형 안쪽(한 칸 여유)에 완전히 들어가는 칸은 뺌
+      if (inside(xs[i], ys[j], fine) && inside(xs[i + 1], ys[j + 1], fine)) continue;
+      const a = j * nx + i, b = a + 1, d = a + nx, e = d + 1;
+      idx.push(a, b, d, b, e, d);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+// 도로·갓길·가드레일·다리·출발선 묶음. mat(옵션) → 재질 (게임은 Lambert, 미리보기는 Standard)
+export function buildRoad(tr, terrain, mat) {
+  const group = new THREE.Group();
+  const R = tr.roadHalf, W = tr.wallHalf;
+  // 도로: 9m 폭 × 24m 길이 한 장 (가장자리 흰 실선, 가운데 노란 실선) — 회색 상자용
+  const ppm = 256 / (2 * R);
+  const road = canvasTex(256, Math.round(24 * ppm), (g, w, h) => {
+    g.fillStyle = '#4a4d52'; g.fillRect(0, 0, w, h);
+    const r = rng(7);
+    for (let i = 0; i < 2500; i++) { // 살짝 얼룩 (속도감용)
+      const v = 60 + r() * 30 | 0;
+      g.fillStyle = `rgb(${v},${v + 2},${v + 6})`;
+      g.fillRect(r() * w, r() * h, 2, 2);
+    }
+    g.fillStyle = '#e8e8e4';
+    const lw = 0.18 * ppm, inset = 0.3 * ppm;
+    g.fillRect(inset, 0, lw, h);
+    g.fillRect(w - inset - lw, 0, lw, h);
+    g.fillStyle = '#d9b84a';
+    g.fillRect(w / 2 - lw * 0.6, 0, lw * 1.2, h);
+  });
+  group.add(new THREE.Mesh(ribbon(tr, -R, R, 0.03, 0.03, 24), mat({ map: road })));
+
+  // 갓길 (도로 끝 ~ 가드레일)
+  const mShoulder = mat({ color: 0x77786f });
+  group.add(new THREE.Mesh(ribbon(tr, R, W + 0.3, 0.02, 0.02, 10), mShoulder));
+  group.add(new THREE.Mesh(ribbon(tr, -W - 0.3, -R, 0.02, 0.02, 10), mShoulder));
+
+  // 가드레일: 높이 0.75m, 위쪽 띠 + 4m마다 기둥 (속도감). 캔버스 가로 = 높이, 세로 = 길이
+  const rail = canvasTex(64, 128, (g, w, h) => {
+    g.fillStyle = '#8f9399'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#c4c7cb'; g.fillRect(w * 0.45, 0, w * 0.5, h);
+    g.fillStyle = '#5c6066'; g.fillRect(0, 0, w, 6);
+  });
+  const mRail = mat({ map: rail, side: THREE.DoubleSide });
+  group.add(new THREE.Mesh(ribbon(tr, W, W, 0, 0.75, 4), mRail));
+  group.add(new THREE.Mesh(ribbon(tr, -W, -W, 0, 0.75, 4), mRail));
+
+  // 다리: 상판 두께 1.4m (옆면 + 밑면) + 기둥
+  const isBridge = (i) => tr.bridge[i] === 1;
+  const mDeck = mat({ color: 0x9a9b97, side: THREE.DoubleSide });
+  const B = W + 0.4;
+  group.add(new THREE.Mesh(ribbon(tr, B, B, -1.4, 0.02, 10, isBridge), mDeck));
+  group.add(new THREE.Mesh(ribbon(tr, -B, -B, -1.4, 0.02, 10, isBridge), mDeck));
+  group.add(new THREE.Mesh(ribbon(tr, -B, B, -1.4, -1.4, 10, isBridge), mDeck));
+  const pillar = new THREE.BoxGeometry(1.6, 1, 1.6);
+  const mPillar = mat({ color: 0x8a8b87 });
+  let lastPillar = -1e9;
+  for (let i = 0; i < tr.count; i++) {
+    if (!tr.bridge[i] || tr.s[i] - lastPillar < 14) continue;
+    // 아래 도로를 막지 않는 곳에만
+    let clear = true;
+    for (let j = 0; j < tr.count && clear; j++) {
+      if (tr.z[j] < tr.z[i] - 4 && Math.hypot(tr.x[j] - tr.x[i], tr.y[j] - tr.y[i]) < W + 2.5) clear = false;
+    }
+    if (!clear) continue;
+    lastPillar = tr.s[i];
+    const ground = terrain.heightAt(tr.x[i], tr.y[i]);
+    const top = tr.z[i] - 1.4;
+    if (top - ground < 1) continue;
+    const m = new THREE.Mesh(pillar, mPillar);
+    m.scale.y = top - ground + 1;
+    m.position.set(tr.x[i], (top + ground - 1) / 2, -tr.y[i]);
+    group.add(m);
+  }
+
+  // 출발선 (체크 무늬)
+  const chk = canvasTex(128, 16, (g) => {
+    for (let i = 0; i < 16; i++) for (let j = 0; j < 2; j++) {
+      g.fillStyle = (i + j) % 2 ? '#111' : '#f4f4f0';
+      g.fillRect(i * 8, j * 8, 8, 8);
+    }
+  }, false);
+  const sl = new THREE.Mesh(new THREE.PlaneGeometry(2 * R, 1.5), mat({ map: chk }));
+  sl.rotation.order = 'YXZ';
+  sl.rotation.x = -PI / 2;
+  sl.rotation.y = Math.atan2(tr.ty[0], tr.tx[0]) - PI / 2;
+  sl.position.set(tr.x[0], tr.z[0] + 0.05, -tr.y[0]);
+  group.add(sl);
+    return group;
 }
 
 export class World {
@@ -185,38 +340,9 @@ export class World {
     this.navTex.needsUpdate = true;
   }
 
-  // 지형 + 바다
+  // 지형 + 바다 (회색 상자)
   _buildLand() {
-    const T = this.terrain;
-    const pos = new Float32Array(T.nx * T.ny * 3), col = new Float32Array(T.nx * T.ny * 3);
-    const c = new THREE.Color();
-    for (let gy = 0; gy < T.ny; gy++) {
-      for (let gx = 0; gx < T.nx; gx++) {
-        const k = gy * T.nx + gx, h = T.h[k];
-        pos[k * 3] = T.x0 + gx * T.cell;
-        pos[k * 3 + 1] = h;
-        pos[k * 3 + 2] = -(T.y0 + gy * T.cell);
-        // 높이별 회색조: 물가는 모래빛, 땅은 회녹색, 높은 곳은 바위빛 (임시)
-        if (h < 1.2) c.setRGB(0.66, 0.64, 0.58);
-        else if (h < 30) c.setRGB(0.52, 0.56, 0.5);
-        else c.setRGB(0.58, 0.58, 0.56);
-        col.set([c.r, c.g, c.b], k * 3);
-      }
-    }
-    const idx = [];
-    for (let gy = 0; gy < T.ny - 1; gy++) {
-      for (let gx = 0; gx < T.nx - 1; gx++) {
-        const a = gy * T.nx + gx, b = a + 1, d = a + T.nx, e = d + 1;
-        idx.push(a, b, d, b, e, d);
-      }
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    g.setIndex(idx);
-    g.computeVertexNormals();
-    this.scene.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true })));
-
+    this.scene.add(new THREE.Mesh(terrainGeometry(this.terrain), new THREE.MeshLambertMaterial({ vertexColors: true })));
     const sea = new THREE.Mesh(new THREE.PlaneGeometry(12000, 12000), new THREE.MeshLambertMaterial({ color: 0x6f8ea3 }));
     sea.rotation.x = -PI / 2;
     sea.position.y = 0;
@@ -224,82 +350,7 @@ export class World {
   }
 
   _buildTrack() {
-    const tr = this.track, R = tr.roadHalf, W = tr.wallHalf;
-    // 도로: 9m 폭 × 24m 길이 한 장 (가장자리 흰 실선, 가운데 노란 실선) — 회색 상자용
-    const ppm = 256 / (2 * R);
-    const road = canvasTex(256, Math.round(24 * ppm), (g, w, h) => {
-      g.fillStyle = '#4a4d52'; g.fillRect(0, 0, w, h);
-      const r = rng(7);
-      for (let i = 0; i < 2500; i++) { // 살짝 얼룩 (속도감용)
-        const v = 60 + r() * 30 | 0;
-        g.fillStyle = `rgb(${v},${v + 2},${v + 6})`;
-        g.fillRect(r() * w, r() * h, 2, 2);
-      }
-      g.fillStyle = '#e8e8e4';
-      const lw = 0.18 * ppm, inset = 0.3 * ppm;
-      g.fillRect(inset, 0, lw, h);
-      g.fillRect(w - inset - lw, 0, lw, h);
-      g.fillStyle = '#d9b84a';
-      g.fillRect(w / 2 - lw * 0.6, 0, lw * 1.2, h);
-    });
-    this.scene.add(new THREE.Mesh(ribbon(tr, -R, R, 0.03, 0.03, 24), new THREE.MeshLambertMaterial({ map: road })));
-
-    // 갓길 (도로 끝 ~ 가드레일)
-    const mShoulder = new THREE.MeshLambertMaterial({ color: 0x77786f });
-    this.scene.add(new THREE.Mesh(ribbon(tr, R, W + 0.3, 0.02, 0.02, 10), mShoulder));
-    this.scene.add(new THREE.Mesh(ribbon(tr, -W - 0.3, -R, 0.02, 0.02, 10), mShoulder));
-
-    // 가드레일: 높이 0.75m, 위쪽 띠 + 4m마다 기둥 (속도감). 캔버스 가로 = 높이, 세로 = 길이
-    const rail = canvasTex(64, 128, (g, w, h) => {
-      g.fillStyle = '#8f9399'; g.fillRect(0, 0, w, h);
-      g.fillStyle = '#c4c7cb'; g.fillRect(w * 0.45, 0, w * 0.5, h);
-      g.fillStyle = '#5c6066'; g.fillRect(0, 0, w, 6);
-    });
-    const mRail = new THREE.MeshLambertMaterial({ map: rail, side: THREE.DoubleSide });
-    this.scene.add(new THREE.Mesh(ribbon(tr, W, W, 0, 0.75, 4), mRail));
-    this.scene.add(new THREE.Mesh(ribbon(tr, -W, -W, 0, 0.75, 4), mRail));
-
-    // 다리: 상판 두께 1.4m (옆면 + 밑면) + 기둥
-    const isBridge = (i) => tr.bridge[i] === 1;
-    const mDeck = new THREE.MeshLambertMaterial({ color: 0x9a9b97, side: THREE.DoubleSide });
-    const B = W + 0.4;
-    this.scene.add(new THREE.Mesh(ribbon(tr, B, B, -1.4, 0.02, 10, isBridge), mDeck));
-    this.scene.add(new THREE.Mesh(ribbon(tr, -B, -B, -1.4, 0.02, 10, isBridge), mDeck));
-    this.scene.add(new THREE.Mesh(ribbon(tr, -B, B, -1.4, -1.4, 10, isBridge), mDeck));
-    const pillar = new THREE.BoxGeometry(1.6, 1, 1.6);
-    const mPillar = new THREE.MeshLambertMaterial({ color: 0x8a8b87 });
-    let lastPillar = -1e9;
-    for (let i = 0; i < tr.count; i++) {
-      if (!tr.bridge[i] || tr.s[i] - lastPillar < 14) continue;
-      // 아래 도로를 막지 않는 곳에만
-      let clear = true;
-      for (let j = 0; j < tr.count && clear; j++) {
-        if (tr.z[j] < tr.z[i] - 4 && Math.hypot(tr.x[j] - tr.x[i], tr.y[j] - tr.y[i]) < W + 2.5) clear = false;
-      }
-      if (!clear) continue;
-      lastPillar = tr.s[i];
-      const ground = this.terrain.heightAt(tr.x[i], tr.y[i]);
-      const top = tr.z[i] - 1.4;
-      if (top - ground < 1) continue;
-      const m = new THREE.Mesh(pillar, mPillar);
-      m.scale.y = top - ground + 1;
-      m.position.set(tr.x[i], (top + ground - 1) / 2, -tr.y[i]);
-      this.scene.add(m);
-    }
-
-    // 출발선 (체크 무늬)
-    const chk = canvasTex(128, 16, (g) => {
-      for (let i = 0; i < 16; i++) for (let j = 0; j < 2; j++) {
-        g.fillStyle = (i + j) % 2 ? '#111' : '#f4f4f0';
-        g.fillRect(i * 8, j * 8, 8, 8);
-      }
-    }, false);
-    const sl = new THREE.Mesh(new THREE.PlaneGeometry(2 * R, 1.5), new THREE.MeshLambertMaterial({ map: chk }));
-    sl.rotation.order = 'YXZ';
-    sl.rotation.x = -PI / 2;
-    sl.rotation.y = Math.atan2(tr.ty[0], tr.tx[0]) - PI / 2;
-    sl.position.set(tr.x[0], tr.z[0] + 0.05, -tr.y[0]);
-    this.scene.add(sl);
+    this.scene.add(buildRoad(this.track, this.terrain, (o) => new THREE.MeshLambertMaterial(o)));
   }
 
   // 나무 자리 상자 (원뿔): 도로에서 떨어진 땅에만

@@ -1,26 +1,59 @@
-// 회색 상자 지형: 도로 둘레는 도로 높이에 맞추고(성토·절토), 멀어질수록 기본 지형으로.
-// 기본 지형 = 남서쪽 바다 → 해안 → 안쪽으로 올라가는 언덕. 다리 구간은 땅에 붙이지 않음 (아래 도로가 지나가게)
+// 지형: 도로 둘레는 도로 높이에 맞추고(성토·절토), 멀어질수록 기본 지형으로.
+// 기본 지형 = 남서쪽 바다 → 모래사장 → 안쪽으로 올라가는 언덕. 다리 구간은 땅에 붙이지 않음 (아래 도로가 지나가게)
 // 순수 JS: 화면(scene.js)과 테스트가 같이 씀. 높이 단위 m, 해수면 0
+import { coastY, landDist, beachHeight } from './env/coast.js';
+
+export { coastY };
 
 const smooth = (a, b, x) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
 
-// 해안선: 이 선보다 남쪽(작은 y)이 바다 (임시 지형)
-export function coastY(x) {
-  return -105 - 0.2 * (x + 300);
+// 결정적 값 노이즈 (0~1)
+function hash2(ix, iy) {
+  let h = (Math.imul(ix, 374761393) + Math.imul(iy, 668265263)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+function vnoise(x, y) {
+  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+  const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+  const a = hash2(ix, iy), b = hash2(ix + 1, iy), c = hash2(ix, iy + 1), d = hash2(ix + 1, iy + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+// 산등성이 노이즈 (0~1): 날카로운 능선
+function ridged(x, y) {
+  let s = 0, amp = 0.5, f = 1, w = 1, norm = 0;
+  for (let i = 0; i < 6; i++) {
+    let n = 1 - Math.abs(vnoise(x * f + i * 17.3, y * f - i * 9.1) * 2 - 1);
+    n = n * n * w;
+    w = Math.min(1, n * 1.7);
+    s += n * amp;
+    norm += amp;
+    amp *= 0.5;
+    f *= 2.03;
+  }
+  return s / norm;
+}
+// 뒤쪽 산: 해안에서 250m 넘어가면 솟기 시작해 3km쯤 안쪽은 500m 넘는 능선 (임시값)
+export function mountains(x, y, c) {
+  if (c < 250) return 0;
+  const base = 560 * smooth(250, 3200, c);
+  const rid = (ridged(x / 1500, y / 1500) - 0.33) * 560 * smooth(300, 2400, c);
+  return Math.max(0, base + rid);
 }
 
-// 기본 지형 높이
+// 기본 지형 높이: 바닷속·모래사장은 해변 단면 그대로, 모래사장 뒤로는 언덕
 export function baseHeight(x, y) {
-  const c = y - coastY(x); // 해안에서 안쪽으로 얼마나 들어왔나
-  if (c < 0) return Math.max(-25, c * 0.35); // 바닷속
+  const c = landDist(x, y); // 해안에서 안쪽으로 얼마나 들어왔나 (바다 쪽 −)
+  const beach = beachHeight(c);
+  if (c <= 45) return beach;
   const hills = 16 * Math.exp(-((x - 250) ** 2 + (y - 40) ** 2) / (2 * 110 ** 2))
     + 10 * Math.exp(-((x + 220) ** 2 + (y - 40) ** 2) / (2 * 90 ** 2));
   const bumps = 3 * Math.sin(x * 0.013 + 1.3) * Math.sin(y * 0.011 + 0.7) + 1.5 * Math.sin(x * 0.031 + y * 0.027);
-  const far = 0.0004 * Math.max(0, c - 300) ** 2; // 멀리 뒤쪽 산
-  return 2.5 + c * 0.06 + hills + bumps * smooth(0, 60, c) + far;
+  const inland = 2.5 + Math.min(c, 400) * 0.06 + hills + bumps * smooth(45, 100, c) + mountains(x, y, c);
+  return beach + (inland - beach) * smooth(45, 80, c);
 }
 
 export function buildTerrain(track, { cell = 6, margin = 500, reach = 32 } = {}) {
