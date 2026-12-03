@@ -9,12 +9,12 @@ const TIERS = {
   mid: {
     name: 'mid', dpr: 1.5, samples: 0, fxaa: true, envSize: 128, pmremSize: 64, envStep: 0.2, skySteps: 30, cloudShadow: 2,
     oceanDet: 192, oceanWaves: 40, oceanEvery: 1, lace: 1, fragWaves: 6, nearDeriv: true, bump: 1, far: [90, 800, 4000],
-    minScale: 0.5, slowMs: 36, fastMs: 22,
+    minScale: 0.5, slowMs: 30, fastMs: 20,
   },
   low: {
     name: 'low', dpr: 1.25, samples: 0, fxaa: true, envSize: 64, pmremSize: 64, envStep: 0.3, skySteps: 24, cloudShadow: 1,
     oceanDet: 128, oceanWaves: 32, oceanEvery: 1, lace: 1, fragWaves: 5, nearDeriv: true, bump: 1, far: [120, 1000, 5000],
-    minScale: 0.45, slowMs: 38, fastMs: 24,
+    minScale: 0.45, slowMs: 30, fastMs: 20,
   },
 };
 

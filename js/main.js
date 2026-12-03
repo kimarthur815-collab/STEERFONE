@@ -229,6 +229,22 @@ function soloOrient(e) {
   if (SOLO.zero === null) return;
   SOLO.flat = upright(SOLO.up) < 0.25; // 거의 눕히면 각도를 못 읽으니 마지막 값 유지
   if (!SOLO.flat) SOLO.angle = steerAngle(SOLO.up, SOLO.zero);
+  soloSample(SOLO.angle, e.timeStamp || performance.now());
+}
+// 화면 기울이기·화면 속 핸들은 센서 값이 올 때만 바뀌면 (센서 간격 ≠ 화면 주사율) 세상이 덜컥덜컥 돌아서,
+// 마지막 두 센서 값 사이를 시간에 맞춰 섞어 매 프레임 부드럽게 (센서 한 번 간격만큼 늦게: 약 16ms)
+const SV = { t0: 0, a0: 0, t1: 0, a1: 0, gap: 16, n: 0, rate: 0, rt: 0 };
+function soloSample(a, t) {
+  const g = t - SV.t1;
+  if (g > 1 && g < 100) SV.gap += (g - SV.gap) * 0.1;
+  SV.t0 = SV.t1; SV.a0 = SV.a1; SV.t1 = t; SV.a1 = a;
+  SV.n++; // 센서 횟수 (화면 왼쪽 위에 초당 몇 번인지)
+}
+function soloViewAngle(now) {
+  const t = now - SV.gap;
+  if (t >= SV.t1 || SV.t1 - SV.t0 > 150) return SV.a1;
+  if (t <= SV.t0) return SV.a0;
+  return SV.a0 + ((SV.a1 - SV.a0) * (t - SV.t0)) / (SV.t1 - SV.t0);
 }
 async function soloPermission() {
   const asks = [];
@@ -258,6 +274,7 @@ function soloSetZero() {
   SOLO.zero = rollAngle(SOLO.up);
   SOLO.angle = 0;
   SOLO.flat = false;
+  SV.a0 = SV.a1 = 0;
   return true;
 }
 $('soloZeroBtn').onclick = () => {
@@ -305,6 +322,32 @@ const held = { steer: 0, gas: 0, brake: 1, hold: true }; // 출발 전·완주 �
 let wheelDeg = 0;
 const driving = () => ['grid', 'race', 'free', 'finish'].includes(screen);
 
+// 그리기용 차 상태: 물리(1/240초)와 화면 주사율(60·90·120Hz, 들쭉날쭉)이 안 맞으면 프레임마다 움직인 양이
+// 들쭉날쭉해서 덜컥여 보이니, 마지막 두 물리 상태 사이를 남은 시간만큼 섞어서 그림
+const LERP_KEYS = ['x', 'y', 'z', 'heading', 'pitch'];
+const prevState = new Map(), viewState = new Map();
+function savePrev() {
+  for (let i = -1; i < bots.length; i++) {
+    const c = i < 0 ? player : bots[i];
+    let p = prevState.get(c);
+    if (!p) prevState.set(c, (p = {}));
+    for (const k of LERP_KEYS) p[k] = c[k];
+  }
+}
+const botViews = [];
+function viewOf(c, a) {
+  let v = viewState.get(c);
+  if (!v) viewState.set(c, (v = {}));
+  v.accLat = c.accLat; v.accLong = c.accLong;
+  const p = prevState.get(c);
+  if (!p || a >= 1 || Math.abs(c.x - p.x) + Math.abs(c.y - p.y) > 5) { for (const k of LERP_KEYS) v[k] = c[k]; return v; } // 순간 이동(복귀 등)은 섞지 않음
+  v.x = p.x + (c.x - p.x) * a; v.y = p.y + (c.y - p.y) * a; v.z = p.z + (c.z - p.z) * a; v.pitch = p.pitch + (c.pitch - p.pitch) * a;
+  let dh = c.heading - p.heading;
+  dh -= Math.round(dh / (2 * Math.PI)) * 2 * Math.PI;
+  v.heading = p.heading + dh * a;
+  return v;
+}
+
 function physics(dt) {
   if (screen === 'free') {
     player.step(dt, input, track);
@@ -348,7 +391,7 @@ function frame(now) {
     wheelDeg = KB.steer * STEER_MAP.fullLockDeg; // 화면 속 핸들
     input.steer = KB.steer;
   } else if (SOLO.on) {
-    wheelDeg = SOLO.angle; // 화면 속 핸들은 폰과 똑같이 돎
+    wheelDeg = soloViewAngle(now); // 화면 속 핸들은 폰과 똑같이 돎
     input.steer = phoneToSteer(SOLO.angle * (STEER_MAP.fullLockDeg / SOLO_FULL_DEG));
   } else {
     wheelDeg = P1.angle;
@@ -357,11 +400,11 @@ function frame(now) {
   input.gas = P1.gas || KB.w || SOLO.gas ? 1 : 0;
   input.brake = P1.brake || KB.s || SOLO.brake ? 1 : 0;
   // 폰 한 대 모드: 폰을 돌린 만큼 카메라도 같이 돌려서 화면 속 세상은 늘 수평 (운전 중에만)
-  world.viewRoll = SOLO.on && ['grid', 'race', 'free'].includes(screen) && !paused ? -SOLO.angle * (Math.PI / 180) : 0;
+  world.viewRoll = SOLO.on && ['grid', 'race', 'free'].includes(screen) && !paused ? -soloViewAngle(now) * (Math.PI / 180) : 0;
 
   if (driving() && !paused) {
     acc += dt;
-    while (acc >= STEP) { physics(STEP); acc -= STEP; }
+    while (acc >= STEP) { savePrev(); physics(STEP); acc -= STEP; }
     if (screen === 'grid') {
       lightsT += dt;
       if (lightsT >= 5) { goT = 1; show('race'); }
@@ -374,7 +417,10 @@ function frame(now) {
     if (goT > 0 && (goT -= dt) <= 0) $('lights').hidden = true;
   } else acc = 0;
 
-  world.update(player, wheelDeg, dt, race ? bots : []);
+  const alpha = driving() && !paused ? acc / STEP : 1;
+  botViews.length = 0;
+  if (race) for (const c of bots) botViews.push(viewOf(c, alpha));
+  world.update(viewOf(player, alpha), wheelDeg, dt, botViews);
   world.setTime(timeOfDay());
   navT -= dt;
   if (navT <= 0) {
@@ -414,7 +460,9 @@ function hud() {
     $('lapOf').textContent = `/${race.laps}`;
   }
   const l = P1.link && !paused ? P1.link : null;
-  $('conn').textContent = SOLO.on ? `이 폰 · 핸들 ${Math.round(SOLO.angle)}°${SOLO.flat ? ' · 폰을 세워 주세요' : ''}`
+  const tNow = performance.now();
+  if (SOLO.on && tNow - SV.rt >= 1000) { SV.rate = Math.round((SV.n * 1000) / (tNow - SV.rt)); SV.n = 0; SV.rt = tNow; }
+  $('conn').textContent = SOLO.on ? `이 폰 · 핸들 ${Math.round(SOLO.angle)}° · ${Math.round(world.dyn.fps)}fps · 해상도 ${Math.round(world.dyn.scale * 100)}% · 센서 ${SV.rate}/초${SOLO.flat ? ' · 폰을 세워 주세요' : ''}`
     : l ? `1P · 지연 약 ${Math.round(l.rtt / 2)}ms · 핸들 ${Math.round(wheelDeg)}°`
       : kbMode ? '키보드 · W 가속 · S 브레이크 · A/D 조향 · R 복귀' : '1P · 연결 끊김';
   $('conn').classList.toggle('bad', !SOLO.on && (!l && !kbMode || (l && l.rtt > 120)));
