@@ -61,7 +61,10 @@ class Buf {
 
 // 가지 하나 = 점들 + 반지름들 + 흔들림 정보. 관으로 만듦 (평행 이동 틀로 비틀림 없이)
 // windAt(i) → [줄기 흔들림, 가지 휨, 위상, 0]
-function tube(buf, pts, rads, { sides, ao = () => 1, windAt, tint = [1, 1, 1], pattern = 1, uScale = 1 }) {
+// minor: 중간 거리 모양(LOD 1)에선 빼는 잔가지
+function tube(buf, pts, rads, { sides, ao = () => 1, windAt, tint = [1, 1, 1], pattern = 1, uScale = 1, minor = false }) {
+  if (LOD && minor) return;
+  if (LOD) sides = sides >= 9 ? 5 : 3;
   const base = buf.count;
   let N = perp(norm(sub(pts[1], pts[0])));
   let L = 0;
@@ -118,9 +121,15 @@ export const ATLAS = {
   pine: [[0, 0.5, 0.5, 1], [0.5, 0.5, 1, 1]],
   cypress: [[0, 0, 0.5, 0.5], [0.5, 0, 1, 0.5]],
 };
+// 중간 거리(LOD 1)는 잎 덩어리 텍스처 (왼쪽 해송, 오른쪽 사이프러스)
+const ATLAS_CLUMP = { pine: [[0, 0, 0.5, 1], [0, 0, 0.5, 1]], cypress: [[0.5, 0, 1, 1], [0.5, 0, 1, 1]] };
+const rectOf = (sp, k) => (LOD ? ATLAS_CLUMP : ATLAS)[sp][k & 1];
+// 덩어리 텍스처는 한 장이 다발 여러 개만큼 덮으니 수를 더 줄이고 크기는 덜 키움
+const clumpK = () => (LOD ? 0.45 : 1);
 
-// 잎 카드 밀도 (폰은 적게·크게: 덮는 넓이는 비슷하게) — makeTree에서 정함
+// 잎 카드 밀도 (폰은 적게·크게: 덮는 넓이는 비슷하게) · 모양 단계(0 가까이, 1 중간: 잔가지 빼고 면 수 절반) — makeTree에서 정함
 let DENS = 1;
+let LOD = 0;
 
 // ---------- 해송(곰솔): 바닷바람에 기운 굽은 줄기, 층층이 퍼진 가지를 따라 솔잎 구름 ----------
 function pine(seed) {
@@ -193,7 +202,7 @@ function pine(seed) {
       const r1 = Math.max(0.012, rads[i0] * 0.5);
       for (let i = 0; i <= 3; i++) srad.push(Math.max(0.01, r1 * (1 - i / 3.2)));
       const fl0 = flexTip * f ** 1.5;
-      tube(bark, spts, srad, { sides: 4, windAt: (i) => [sway(spts[i][1]), fl0 + flexTip * 0.6 * (i / 3), phase, 0], ao: () => 0.7 });
+      tube(bark, spts, srad, { sides: 4, windAt: (i) => [sway(spts[i][1]), fl0 + flexTip * 0.6 * (i / 3), phase, 0], ao: () => 0.7, minor: true });
       addPad(add(spts[3], [0, 0.12, 0]), lerp(0.9, 1.4, r()) * clamp(Ls / 1.3, 0.85, 1.3), [sway(spts[3][1]), fl0 + flexTip * 0.6, phase]);
     }
     // 가지 바깥쪽 절반을 따라서도 구름 (가지가 솔잎에 덮여 보이게)
@@ -207,7 +216,7 @@ function pine(seed) {
   let maxR = 0, maxY = H;
   for (const pd of pads) {
     const ry = pd.r * lerp(0.36, 0.48, r());
-    const cnt = Math.round((17 * pd.r * pd.r + 5) * DENS);
+    const cnt = Math.max(1, Math.round((17 * pd.r * pd.r + 5) * DENS * clumpK()));
     for (let k = 0; k < cnt; k++) {
       const u = norm([r() * 2 - 1, r() * 2 - 1 + 0.25, r() * 2 - 1]);
       const rho = 0.35 + 0.65 * Math.sqrt(r());
@@ -220,7 +229,7 @@ function pine(seed) {
       const ao = clamp(lerp(0.42, 1.0, rho) * lerp(0.72, 1.05, clamp(pos[1] / H, 0, 1)) * (out[1] < 0 ? 0.8 : 1), 0.3, 1);
       const tint = [lerp(0.88, 1.08, r()), lerp(0.9, 1.1, r()), lerp(0.88, 1.05, r())];
       const sn = norm(add(mul(out, 0.75), mul(face, 0.25)));
-      card(leaf, add(pos, mul(grow, -sz * 0.4)), grow, face, sz, sz, sn, ATLAS.pine[k & 1], tint, pd.w, ao, 0.7);
+      card(leaf, add(pos, mul(grow, -sz * 0.4)), grow, face, sz, sz, sn, rectOf('pine', k), tint, pd.w, ao, 0.7);
       maxR = Math.max(maxR, Math.hypot(pos[0], pos[2]) + sz);
       maxY = Math.max(maxY, pos[1] + sz);
     }
@@ -259,7 +268,7 @@ function cypress(seed) {
     }
     for (let i = 0; i <= n; i++) rads.push(Math.max(0.025, rad * (1 - 0.55 * (i / n))));
     const fl = (i) => flex0 + flexTip * 0.45 * (i / n) * (depth + 1) / 3;
-    tube(bark, pts, rads, { sides: depth === 0 ? 10 : depth === 1 ? 7 : 5, windAt: (i) => [sway(pts[i][1]), fl(i), phase, 0], ao: () => 0.6 });
+    tube(bark, pts, rads, { sides: depth === 0 ? 10 : depth === 1 ? 7 : 5, windAt: (i) => [sway(pts[i][1]), fl(i), phase, 0], ao: () => 0.6, minor: depth === 2 });
     // 가지 바깥 절반 위에 잎 층 자리
     if (depth >= 1) for (let i = Math.ceil(n * 0.5); i <= n; i++) tips.push({ p: pts[i], w: [sway(pts[i][1]), fl(i), phase], end: i === n, depth });
     if (depth < 2) {
@@ -289,7 +298,7 @@ function cypress(seed) {
     plates.push({ c, rx, ry: rx * lerp(0.45, 0.6, r()), w: t.w });
   }
   for (const pl of plates) {
-    const cnt = Math.round((15 * pl.rx * pl.rx + 10) * DENS);
+    const cnt = Math.max(1, Math.round((15 * pl.rx * pl.rx + 10) * DENS * clumpK()));
     for (let k = 0; k < cnt; k++) {
       const u = norm([r() * 2 - 1, (r() * 2 - 1) * 0.7 + 0.25, r() * 2 - 1]);
       const rho = 0.35 + 0.65 * Math.sqrt(r());
@@ -303,7 +312,7 @@ function cypress(seed) {
       const sz = lerp(0.85, 1.3, r()) / Math.sqrt(DENS);
       const ao = clamp(lerp(0.38, 1.0, rho) * (u[1] < -0.2 ? 0.6 : 1) * lerp(0.75, 1.05, clamp(pos[1] / H, 0, 1)), 0.22, 1);
       const tint = [lerp(0.9, 1.06, r()), lerp(0.92, 1.08, r()), lerp(0.9, 1.06, r())];
-      card(leaf, add(pos, mul(g2, -sz * 0.5)), g2, face, sz, sz, norm(add(mul(out, 0.8), mul(face, 0.2))), ATLAS.cypress[k & 1], tint, pl.w, ao, 0.35);
+      card(leaf, add(pos, mul(g2, -sz * 0.5)), g2, face, sz, sz, norm(add(mul(out, 0.8), mul(face, 0.2))), rectOf('cypress', k), tint, pl.w, ao, 0.35);
       maxR = Math.max(maxR, Math.hypot(pos[0], pos[2]) + sz);
       maxY = Math.max(maxY, pos[1] + sz);
     }
@@ -341,7 +350,7 @@ function palm(seed) {
     const a = r() * 6.28, c = add(crown, [Math.cos(a) * R0 * 1.6, -0.1 - r() * 0.25, Math.sin(a) * R0 * 1.6]);
     const pts = [], rads = [];
     for (let i = 0; i <= 4; i++) { pts.push(add(c, [0, -0.13 + i * 0.065, 0])); rads.push(Math.max(0.01, 0.13 * Math.sin((i / 4) * Math.PI))); }
-    tube(bark, pts, rads, { sides: 7, windAt: () => [sway(c[1]), 0.02, 0, 0], ao: () => 0.6, tint: [0.75, 0.68, 0.32], pattern: 0 });
+    tube(bark, pts, rads, { sides: 7, windAt: () => [sway(c[1]), 0.02, 0, 0], ao: () => 0.6, tint: [0.75, 0.68, 0.32], pattern: 0, minor: true });
   }
   const top = add(crown, [0, 0.45, 0]);
   let maxR = 0, maxY = H;
@@ -371,7 +380,7 @@ function palm(seed) {
     const uo = f.dead ? 0.5 : 0; // 텍스처 오른쪽 절반 = 마른 잎
     for (const s of [-1, 1]) {
       const base = leaf.count;
-      let arc = 0;
+      let arc = 0, emitted = 0;
       for (let i = 0; i <= n; i++) {
         if (i > 0) arc += len(sub(pts[i], pts[i - 1]));
         const t = i / n;
@@ -389,6 +398,8 @@ function palm(seed) {
         const ao = lerp(0.65, 1, t) * (f.dead ? 0.8 : 1);
         const wv = [sw(i), fw(i), phase];
         const tint = f.dead ? [1, 1, 1] : [lerp(0.92, 1.05, r()), lerp(0.95, 1.05, r()), 1];
+        if (LOD && i % 2 === 1 && i !== n) continue; // 중간 거리: 마디 하나 건너 (난수 순서는 그대로)
+        emitted++;
         // u: 잎줄기 0 → 잎 끝 0.5 (텍스처 한쪽 절반 안), v: 길이 (1m에 한 번 반복)
         leaf.vert(pts[i], nn, uo + 0.002, arc, tint, [wv[0], wv[1], wv[2], 0], [ao * 0.9, 1]);
         leaf.vert(p1, nn, uo + 0.25, arc, tint, [wv[0], wv[1], wv[2], 0.5], [ao, 1]);
@@ -396,7 +407,7 @@ function palm(seed) {
         maxR = Math.max(maxR, Math.hypot(p2[0], p2[2]));
         maxY = Math.max(maxY, p2[1], pts[i][1]);
       }
-      for (let i = 0; i < n; i++) {
+      for (let i = 0; i < emitted - 1; i++) {
         for (let k = 0; k < 2; k++) {
           const a = base + i * 3 + k, b = a + 1, c = a + 3, dd = c + 1;
           leaf.idx.push(a, c, b, b, c, dd);
@@ -518,10 +529,13 @@ export function makeProp(kind, index, { leafDensity = 1 } = {}) {
 const GEN = { pine, cypress, palm };
 // species: 'pine' | 'cypress' | 'palm', index: 0~ (같은 번호면 같은 모양)
 // leafDensity: 잎 카드 수 배율 (1 = 기본, 폰은 0.55 정도)
-export function makeTree(species, index, { leafDensity = 1 } = {}) {
-  DENS = leafDensity;
+// lod: 0 = 가까이 (기본), 1 = 중간 거리 (잎 카드 적고 크게, 잔가지 없음, 면 수 절반) — 같은 번호면 같은 나무 뼈대
+export function makeTree(species, index, { leafDensity = 1, lod = 0, lodDensity = 0.22 } = {}) {
+  DENS = leafDensity * (lod ? lodDensity : 1);
+  LOD = lod;
   const t = GEN[species](index + 1);
   DENS = 1;
+  LOD = 0;
   t.species = species;
   t.index = index;
   return t;

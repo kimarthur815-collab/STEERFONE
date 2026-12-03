@@ -76,7 +76,7 @@ const M = new THREE.Matrix4(), q = new THREE.Quaternion(), S = new THREE.Vector3
 for (const s of spots) {
   q.setFromAxisAngle(UP, s.yaw);
   M.compose(P.set(s.x, s.z - 0.15, -s.y), q, S);
-  for (const [geo, mat] of [[s.v.bark, s.v.barkMat], [s.v.leaf, s.v.leafMat]]) {
+  for (const [geo, mat] of [[s.v.bark, s.v.barkMat], [s.v.leaf, s.v.leafMat], [s.v.bark1, s.v.barkMat1], [s.v.leaf1, s.v.leafMat1]]) {
     const m = new THREE.InstancedMesh(geo, mat, 1);
     m.setMatrixAt(0, M);
     m.frustumCulled = false;
@@ -86,16 +86,19 @@ for (const s of spots) {
 const impGeo = new THREE.PlaneGeometry(1, 1);
 impGeo.translate(0, 0.5, 0);
 impGeo.setAttribute('aVar', new THREE.InstancedBufferAttribute(new Float32Array(spots.map((s) => s.k)), 1));
-const impLod = { uImpLod: { value: new THREE.Vector4(90, 20, 50000, 100) } };
+const impLod = { uImpLod: { value: new THREE.Vector4(450, 60, 50000, 100) } };
 const imp = new THREE.InstancedMesh(impGeo, kit.impostorMaterial(kit.uniforms, impLod), spots.length);
 spots.forEach((s, i) => { q.setFromAxisAngle(UP, s.yaw); imp.setMatrixAt(i, M.compose(P.set(s.x, s.z - 0.15, -s.y), q, S)); });
 imp.frustumCulled = false;
 scene.add(imp);
-function setLod(r0, band = 20) {
-  kit.uniforms.uLod.value.set(r0, band);
-  impLod.uImpLod.value.x = r0;
-  impLod.uImpLod.value.y = band;
+// r0 = 자세한 모양 끝, r1 = 중간 모양 끝(그 뒤는 그림)
+function setLod(r0, r1 = 450, band = 16, band1 = 60) {
+  kit.uniforms.uFade.value.set(-2, -1, r0 - band, r0);
+  kit.uniforms1.uFade.value.set(r0 - band, r0, r1 - band1, r1);
+  impLod.uImpLod.value.x = r1;
+  impLod.uImpLod.value.y = band1;
 }
+setLod(90);
 
 // ---------- 화면 크기 ----------
 const bufSize = new THREE.Vector2();

@@ -112,11 +112,11 @@ export function forestDensityTexture(cx, cy) {
 
 // ---------- 숲 (화면): 가까운 나무는 모양마다 인스턴스로 매 프레임 골라 넣고, 그림은 512m 덩어리로 늘 그려 둠(셰이더가 거리로 고름) ----------
 export class Forest {
-  // opts: { near: 진짜 모양 거리, band: 섞이는 폭, far: 그림 끝 거리, nearMax: 모양마다 최대 개수 }
-  constructor(kit, data, { near = 90, band = 18, far = 2000, farBand = 300, nearMax = 160 } = {}) {
+  // opts: near = 자세한 모양 끝, mid = 중간(간단한 3D) 모양 끝, far = 그림 끝 (각각 섞이는 폭 band·midBand·farBand), nearMax·midMax = 모양마다 최대 개수
+  constructor(kit, data, { near = 90, band = 18, mid = 450, midBand = 60, far = 2000, farBand = 300, nearMax = 160, midMax = 400 } = {}) {
     this.kit = kit;
     this.data = data;
-    this.near = near; this.band = band; this.far = far;
+    this.near = near; this.band = band; this.mid = mid; this.far = far;
     this.group = new THREE.Group();
     const n = data.n;
     // 나무마다 행렬·색 (한 번 계산)
@@ -141,24 +141,38 @@ export class Forest {
       if (!a) this.grid.set(key, (a = []));
       a.push(i);
     }
-    // 가까운 나무: 모양마다 줄기·잎 InstancedMesh
-    this.nearMeshes = kit.variants.map((v) => {
-      const bark = new THREE.InstancedMesh(v.bark, v.barkMat, nearMax);
-      const leaf = new THREE.InstancedMesh(v.leaf, v.leafMat, nearMax);
+    // 가까운 나무(자세한 모양)·중간 나무(간단한 3D 모양): 모양마다 줄기·잎 InstancedMesh
+    // 잎은 깊이만 먼저(pre) 그리고 같은 깊이 픽셀만 칠함 → 같은 인스턴스 행렬을 같이 씀
+    const meshes = (geoB, matB, geoL, matL, matPre, max, order) => {
+      const bark = new THREE.InstancedMesh(geoB, matB, max);
+      const leaf = new THREE.InstancedMesh(geoL, matL, max);
       for (const m of [bark, leaf]) {
         m.count = 0;
         m.frustumCulled = false;
         m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-        m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(nearMax * 3), 3);
+        m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3);
         m.instanceColor.setUsage(THREE.DynamicDrawUsage);
         this.group.add(m);
       }
-      return { bark, leaf };
-    });
-    this.nearMax = nearMax;
-    kit.uniforms.uLod.value.set(near, band);
+      // 그리는 순서: (잎 깊이) → 줄기 → 잎 색 (가까운 나무 → 중간 나무 → 그림 나무 → 땅·하늘)
+      let pre = { count: 0 };
+      if (matPre) {
+        pre = new THREE.InstancedMesh(geoL, matPre, max);
+        pre.instanceMatrix = leaf.instanceMatrix;
+        pre.count = 0;
+        pre.frustumCulled = false;
+        pre.renderOrder = order - 2;
+        this.group.add(pre);
+      }
+      bark.renderOrder = order - 1; leaf.renderOrder = order;
+      return { bark, leaf, pre, max };
+    };
+    this.nearMeshes = kit.variants.map((v) => meshes(v.bark, v.barkMat, v.leaf, v.leafMat, v.leafPre, nearMax, -6));
+    this.midMeshes = kit.variants.map((v) => meshes(v.bark1, v.barkMat1, v.leaf1, v.leafMat1, null, midMax, -3));
+    kit.uniforms.uFade.value.set(-2, -1, near - band, near);
+    kit.uniforms1.uFade.value.set(near - band, near, mid - midBand, mid);
     // 그림(임포스터): 512m 덩어리마다 하나 (화면 밖 덩어리는 three가 건너뜀)
-    this.impLod = { uImpLod: { value: new THREE.Vector4(near, band, far, farBand) } };
+    this.impLod = { uImpLod: { value: new THREE.Vector4(mid, midBand, far, farBand) } };
     this.impMat = kit.impostorMaterial(kit.uniforms, this.impLod);
     const impGeo = new THREE.PlaneGeometry(1, 1);
     impGeo.translate(0, 0.5, 0);
@@ -192,47 +206,70 @@ export class Forest {
       const rad = Math.hypot(maxX - minX, maxY - minY, maxZ - minZ + 16) / 2 + 20;
       g.boundingSphere = new THREE.Sphere(c, rad);
       m.boundingSphere = g.boundingSphere;
+      m.renderOrder = -1;
       this.impMeshes.push(m);
       this.group.add(m);
     }
   }
 
-  // 매 프레임: 카메라 근처 나무 중 화면 안(시야 절두체)에 드는 것만 모양별로 담음
+  // 매 프레임: 카메라 근처 나무 중 화면 안(시야 절두체)에 드는 것만, 거리에 따라 자세한/중간 모양으로 나눠 담음 (섞이는 폭에선 둘 다)
   update(camPos, frustum = null) {
     const sph = this._sph || (this._sph = new THREE.Sphere());
-    const d = this.data, G = this.G, reach = this.near + 2;
+    const d = this.data, G = this.G, reach = this.mid + 2;
     const cx = camPos.x, cy = -camPos.z;
-    for (const m of this.nearMeshes) { m.bark.count = 0; m.leaf.count = 0; }
+    const nearIn = this.near + 1, midFrom = this.near - this.band - 1;
+    for (const m of this.nearMeshes) m.bark.count = m.leaf.count = m.pre.count = 0;
+    for (const m of this.midMeshes) m.bark.count = m.leaf.count = m.pre.count = 0;
+    const put = (set, i) => {
+      const k = set.bark.count;
+      if (k >= set.max) return;
+      const src = this.mats.subarray(i * 16, i * 16 + 16), col = this.cols.subarray(i * 3, i * 3 + 3);
+      set.bark.instanceMatrix.array.set(src, k * 16);
+      set.leaf.instanceMatrix.array.set(src, k * 16);
+      set.bark.instanceColor.array.set(col, k * 3);
+      set.leaf.instanceColor.array.set(col, k * 3);
+      set.bark.count = set.leaf.count = set.pre.count = k + 1;
+    };
     const g0x = Math.floor((cx - reach) / G), g1x = Math.floor((cx + reach) / G);
     const g0y = Math.floor((cy - reach) / G), g1y = Math.floor((cy + reach) / G);
     const r2 = reach * reach;
+    const cand = this._cand || (this._cand = []);
+    cand.length = 0;
     for (let gy = g0y; gy <= g1y; gy++) {
       for (let gx = g0x; gx <= g1x; gx++) {
         const list = this.grid.get(`${gx},${gy}`);
         if (!list) continue;
         for (const i of list) {
-          const dx = d.x[i] - cx, dy = d.y[i] - cy;
-          if (dx * dx + dy * dy > r2) continue;
+          const dx = d.x[i] - cx, dy = d.y[i] - cy, dd = dx * dx + dy * dy;
+          if (dd > r2) continue;
           const kv = this.kit.variants[d.v[i]];
           if (frustum) {
             sph.center.set(d.x[i], d.z[i] + kv.height * 0.45 * d.s[i], -d.y[i]);
             sph.radius = Math.max(kv.radius, kv.height * 0.6) * d.s[i];
             if (!frustum.intersectsSphere(sph)) continue;
           }
-          const nm = this.nearMeshes[d.v[i]];
-          const k = nm.bark.count;
-          if (k >= this.nearMax) continue;
-          const src = this.mats.subarray(i * 16, i * 16 + 16), col = this.cols.subarray(i * 3, i * 3 + 3);
-          nm.bark.instanceMatrix.array.set(src, k * 16);
-          nm.leaf.instanceMatrix.array.set(src, k * 16);
-          nm.bark.instanceColor.array.set(col, k * 3);
-          nm.leaf.instanceColor.array.set(col, k * 3);
-          nm.bark.count = nm.leaf.count = k + 1;
+          cand.push(dd, i);
         }
       }
     }
-    for (const m of this.nearMeshes) {
-      for (const x of [m.bark, m.leaf]) {
+    // 가까운 것부터 그리면(앞에서 뒤로) 가려진 잎을 그래픽 카드가 일찍 건너뜀
+    const order = this._order || (this._order = []);
+    order.length = 0;
+    for (let k = 0; k < cand.length; k += 2) order.push(k);
+    order.sort((a, b) => cand[a] - cand[b]);
+    for (const k of order) {
+      const i = cand[k + 1], dist = Math.sqrt(cand[k]);
+      if (dist < nearIn) put(this.nearMeshes[d.v[i]], i);
+      if (dist > midFrom) put(this.midMeshes[d.v[i]], i);
+    }
+    // 그림 나무 덩어리: 다 3D로 보이는 가까운 덩어리·그림 끝보다 먼 덩어리는 아예 안 그림 (정점 계산 절약)
+    for (const m of this.impMeshes) {
+      const bs = m.boundingSphere;
+      const dc = Math.hypot(bs.center.x - camPos.x, bs.center.z - camPos.z);
+      m.visible = dc + bs.radius > this.mid - 60 && dc - bs.radius < this.far;
+    }
+    for (const set of [...this.nearMeshes, ...this.midMeshes]) {
+      for (const x of [set.bark, set.leaf]) {
         if (!x.count) continue;
         x.instanceMatrix.clearUpdateRanges();
         x.instanceMatrix.addUpdateRange(0, x.count * 16);

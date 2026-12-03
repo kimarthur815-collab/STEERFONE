@@ -139,7 +139,7 @@ class NearSet {
 export class Props {
   constructor(kit, T, wallHalf, { bushNear = 60, rockNear = 100, nearMax = 160, leafDensity = 1, a2c = false, shadows = true }) {
     const base = kit.uniforms;
-    const uni = (near) => ({ uTime: base.uTime, uWindDir: base.uWindDir, uViewPos: base.uViewPos, uLod: { value: new THREE.Vector2(near, Math.min(14, near * 0.2)) } });
+    const uni = (near) => ({ uTime: base.uTime, uWindDir: base.uWindDir, uViewPos: base.uViewPos, uFade: { value: new THREE.Vector4(-2, -1, near - Math.min(14, near * 0.2), near) } });
     const ub = uni(bushNear), ur = uni(rockNear);
     const bushBark = makeBarkMaterial('cypress', ub), bushLeaf = makeLeafMaterial('cards', kit.tex.cards, ub, { a2c });
     const rockMat = makeBarkMaterial('rock', ur);

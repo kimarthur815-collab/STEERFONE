@@ -94,16 +94,19 @@ float mipOf(vec2 uv, vec2 size) {
 
 // 나무 재질 공통 (정점): 바람 + 지구 곡률 + 가까운/먼 섞임 정도
 function treeVertex(sh) {
+  // 깊이 미리 그리기와 색 그리기가 똑같은 깊이를 내야 해서 (EQUAL 비교)
+  sh.vertexShader = 'invariant gl_Position;\n' + sh.vertexShader;
   sh.vertexShader = sh.vertexShader
     .replace('#include <common>', `#include <common>
 attribute vec4 wind;
 attribute vec2 misc;
-uniform vec2 uLod; // x = 가까운 나무가 끝나는 거리, y = 섞이는 폭
+uniform vec4 uFade; // 이 거리에서 나타나기 시작·다 나타남, 사라지기 시작·다 사라짐 (점점이 섞음)
 uniform vec3 uViewPos; // 진짜 카메라 위치 (그림자 패스에서도 같은 나무를 고르게)
 varying vec3 vWPos;
 varying vec2 vMisc;
 varying vec2 vBUv;
-varying float vFade;
+varying float vFadeIn;
+varying float vFadeOut;
 ${WIND_GLSL}`)
     .replace('#include <begin_vertex>', `#include <begin_vertex>
 {
@@ -113,7 +116,8 @@ ${WIND_GLSL}`)
   wo.y -= dCam * dCam / 12720000.0;
   mat3 im = mat3(instanceMatrix);
   transformed += transpose(im) * wo / dot(im[0], im[0]);
-  vFade = 1.0 - smoothstep(uLod.x - uLod.y, uLod.x, dCam);
+  vFadeIn = smoothstep(uFade.x, uFade.y, dCam);
+  vFadeOut = 1.0 - smoothstep(uFade.z, uFade.w, dCam);
   vMisc = misc;
   vBUv = uv;
 }`)
@@ -121,19 +125,37 @@ ${WIND_GLSL}`)
 vWPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;`);
 }
 
-function treeFragmentHead(sh, extra = '') {
+function treeFragmentHead(sh, extra = '', dither = true) {
   sh.fragmentShader = sh.fragmentShader
     .replace('#include <common>', `#include <common>
 varying vec3 vWPos;
 varying vec2 vMisc;
 varying vec2 vBUv;
-varying float vFade;
+varying float vFadeIn;
+varying float vFadeOut;
 ${DITHER_GLSL}
 ${NOISE_GLSL}
 ${MIP_GLSL}
 ${extra}`)
-    .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-if (ign(gl_FragCoord.xy) >= vFade) discard;`);
+    .replace('#include <clipping_planes_fragment>', dither ? `#include <clipping_planes_fragment>
+{
+  float n = ign(gl_FragCoord.xy);
+  if (n < 1.0 - vFadeIn || n >= vFadeOut) discard;
+}` : '#include <clipping_planes_fragment>');
+}
+
+// 잎 깊이 미리 그리기 (색은 안 씀): 알파 자르기·점 섞임은 여기서만
+export function makeLeafPrepass(kind, map, shared) {
+  const m = new THREE.MeshBasicMaterial({ map, alphaTest: 0.5, side: THREE.DoubleSide, colorWrite: false });
+  m.customProgramCacheKey = () => `tree-leafpre-${kind}`;
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, shared);
+    treeVertex(sh);
+    treeFragmentHead(sh);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+diffuseColor.a *= 1.0 + mipOf(vMapUv, vec2(textureSize(map, 0))) * 0.3;`);
+  };
+  return m;
 }
 
 // 줄기·가지 재질 (나무 종류마다): 무늬 색 + 잔굴곡(화면 미분 범프)
@@ -170,17 +192,19 @@ reflectedLight.indirectSpecular *= vMisc.x;`);
 }
 
 // 잎 재질: 알파 자르기(밉맵에서 덜 듬성해지게 보정), 양면 같은 법선(덩어리 조명), 해를 등진 잎이 빛나는 빛 비침
-export function makeLeafMaterial(kind, map, shared, { a2c = false } = {}) {
+// prepass: 잎을 먼저 깊이만 그리고(makeLeafPrepass) 이 재질은 깊이가 같은 픽셀만 칠함 → 겹친 잎을 여러 번 계산하지 않음
+export function makeLeafMaterial(kind, map, shared, { a2c = false, prepass = false } = {}) {
   const m = new THREE.MeshStandardMaterial({
     color: 0xffffff, map, roughness: kind === 'palm' ? 0.55 : 0.7, metalness: 0, vertexColors: true,
-    side: THREE.DoubleSide, alphaTest: 0.5, alphaToCoverage: a2c,
+    side: THREE.DoubleSide, alphaTest: prepass ? 0 : 0.5, alphaToCoverage: a2c && !prepass,
   });
-  m.customProgramCacheKey = () => `tree-leaf-${kind}-${a2c ? 1 : 0}`;
+  if (prepass) { m.depthFunc = THREE.EqualDepth; m.depthWrite = false; }
+  m.customProgramCacheKey = () => `tree-leaf-${kind}-${a2c ? 1 : 0}-${prepass ? 1 : 0}`;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, shared);
     sh.uniforms.uTransl = { value: TREE.transl[kind] };
     treeVertex(sh);
-    treeFragmentHead(sh, 'uniform float uTransl;');
+    treeFragmentHead(sh, 'uniform float uTransl;', !prepass);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <map_fragment>', `#include <map_fragment>
 diffuseColor.a *= 1.0 + mipOf(vMapUv, vec2(textureSize(map, 0))) * 0.3;`)
@@ -275,7 +299,7 @@ void main() {
 export class TreeKit {
   // opts: { leafTex: 잎 텍스처 크기, impCell: 먼 나무 그림 한 칸 크기(px), a2c: 알파→커버리지(MSAA 있을 때) }
   // impBlend: 먼 나무 그림 두 방향을 섞기 (폰은 한 방향만 → 텍스처 읽기 절반)
-  constructor(renderer, { leafTex = 1024, impCell = 256, a2c = false, impBlend = true, leafDensity = 1 } = {}) {
+  constructor(renderer, { leafTex = 1024, impCell = 256, a2c = false, impBlend = true, leafDensity = 1, midDensity = 0.22 } = {}) {
     this.renderer = renderer;
     this.impBlend = impBlend;
     const cv = drawLeafTextures(leafTex);
@@ -287,16 +311,23 @@ export class TreeKit {
       t.needsUpdate = true;
       return t;
     };
-    this.tex = { cards: mk(cv.cards, false), palm: mk(cv.palm, true) };
+    this.tex = { cards: mk(cv.cards, false), palm: mk(cv.palm, true), clumps: mk(cv.clumps, false) };
     // 가까운 나무 재질들이 같이 쓰는 값
     this.uniforms = {
       uTime: { value: 0 },
       uWindDir: { value: new THREE.Vector2(...TREE.windDir) },
-      uLod: { value: new THREE.Vector2(90, 20) },
+      uFade: { value: new THREE.Vector4(-2, -1, 74, 90) },
       uViewPos: { value: new THREE.Vector3() },
     };
+    // 중간 거리 모양은 나타나고 사라지는 거리만 다름
+    this.uniforms1 = { ...this.uniforms, uFade: { value: new THREE.Vector4(74, 90, 400, 450) } };
     this.bark = Object.fromEntries(SPECIES.map((s) => [s, makeBarkMaterial(s, this.uniforms)]));
-    this.leaf = { cards: makeLeafMaterial('cards', this.tex.cards, this.uniforms, { a2c }), palm: makeLeafMaterial('palm', this.tex.palm, this.uniforms, { a2c }) };
+    const pp = { a2c, prepass: true };
+    this.leaf = { cards: makeLeafMaterial('cards', this.tex.cards, this.uniforms, pp), palm: makeLeafMaterial('palm', this.tex.palm, this.uniforms, pp) };
+    this.leafPre = { cards: makeLeafPrepass('cards', this.tex.cards, this.uniforms), palm: makeLeafPrepass('palm', this.tex.palm, this.uniforms) };
+    this.bark1 = Object.fromEntries(SPECIES.map((s) => [s, makeBarkMaterial(s, this.uniforms1)]));
+    // 중간 거리 나무는 화면에서 작아 겹침 계산보다 정점 수가 더 비쌈 → 깊이 미리 그리기 없이 알파 자르기만
+    this.leaf1 = { cards: makeLeafMaterial('cards', this.tex.clumps, this.uniforms1, { a2c }), palm: makeLeafMaterial('palm', this.tex.palm, this.uniforms1, { a2c }) };
     this.barkDepth = Object.fromEntries(SPECIES.map((s) => [s, makeTreeDepth(null, this.uniforms, `bark-${s}`)]));
     this.leafDepth = { cards: makeTreeDepth(this.tex.cards, this.uniforms, 'cards'), palm: makeTreeDepth(this.tex.palm, this.uniforms, 'palm') };
     // 모양들: 종류 × 모양 수
@@ -304,11 +335,14 @@ export class TreeKit {
     for (const s of SPECIES) {
       for (let i = 0; i < TREE.variants; i++) {
         const t = makeTree(s, i, { leafDensity });
+        const t1 = makeTree(s, i, { leafDensity, lod: 1, lodDensity: midDensity });
         this.variants.push({
           species: s, index: i, radius: t.radius, height: t.height, leafTex: t.leafTex,
           bark: toGeometry(t.bark), leaf: toGeometry(t.leaf),
           barkMat: this.bark[s], leafMat: this.leaf[t.leafTex],
           barkDepth: this.barkDepth[s], leafDepth: this.leafDepth[t.leafTex],
+          bark1: toGeometry(t1.bark), leaf1: toGeometry(t1.leaf), barkMat1: this.bark1[s], leafMat1: this.leaf1[t.leafTex],
+          leafPre: this.leafPre[t.leafTex],
         });
       }
     }

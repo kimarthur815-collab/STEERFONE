@@ -476,8 +476,8 @@ export class World {
   // 나무 자리 상자 (원뿔): 도로에서 떨어진 땅에만 — 나무 단계에서 바꿈
   _buildTrees() {
     const Q = this.Q, QT = Q.trees, T = this.terrain;
-    const kit = (this.treeKit = new TreeKit(this.renderer, { leafTex: QT.leafTex, impCell: QT.impCell, a2c: Q.samples > 0, impBlend: QT.impBlend !== false, leafDensity: QT.leafDensity || 1 }));
-    for (const m of [...Object.values(kit.bark), ...Object.values(kit.leaf)]) addLampPools(m, this.lampU);
+    const kit = (this.treeKit = new TreeKit(this.renderer, { leafTex: QT.leafTex, impCell: QT.impCell, a2c: Q.samples > 0, impBlend: QT.impBlend !== false, leafDensity: QT.leafDensity || 1, midDensity: QT.midDensity }));
+    for (const m of [...Object.values(kit.bark), ...Object.values(kit.leaf), ...Object.values(kit.bark1), ...Object.values(kit.leaf1)]) addLampPools(m, this.lampU);
     const [fine, mid, coarse] = Q.far;
     const fh = farHeight(T, { fine, mid, coarse });
     const X1 = T.x0 + (T.nx - 1) * T.cell, Y1 = T.y0 + (T.ny - 1) * T.cell;
@@ -486,7 +486,7 @@ export class World {
     const roadDist = (x, y) => (inside(x, y) ? T.roadDist(x, y) : Infinity);
     const [bx0, bx1, by0, by1] = this.bbox, R = QT.far;
     const data = plant({ x0: bx0 - R, x1: bx1 + R, y0: by0 - R, y1: by1 + R }, heightAt, roadDist, this.track.wallHalf);
-    this.forest = new Forest(kit, data, { near: QT.near, band: QT.band, far: QT.far, farBand: QT.farBand, nearMax: QT.nearMax });
+    this.forest = new Forest(kit, data, QT);
     addLampPools(this.forest.impMat, this.lampU, 'lamp-imp');
     // 그림자: 가까운 나무 = 진짜 모양, 그림 나무 = 해 쪽을 보는 판 (둘 다 같은 바람·거리 섞임)
     this.forest.nearMeshes.forEach((m, k) => {
@@ -496,8 +496,8 @@ export class World {
       m.bark.customDepthMaterial = v.barkDepth;
       m.leaf.customDepthMaterial = v.leafDepth;
     });
-    const impDepth = kit.impostorDepthMaterial(kit.uniforms, this.forest.impLod);
-    for (const m of this.forest.impMeshes) { m.castShadow = true; m.customDepthMaterial = impDepth; }
+    // 중간 모양·그림 나무는 그림자 상자(최대 75m)보다 멀어서 그림자를 안 그림
+    for (const m of this.forest.midMeshes) { m.bark.receiveShadow = m.leaf.receiveShadow = true; }
     this.scene.add(this.forest.group);
     // 가까운 풀 (가드레일 바깥부터)
     this.grass = new Grass(T, { roadClear: this.track.wallHalf + 0.4, grid: Q.grass.grid, cell: Q.grass.cell, forest: this.forestInfo, shared: this.shared });

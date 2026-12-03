@@ -130,7 +130,23 @@ function palmStrip(g, x0, W, Hh, seed, dead) {
   }
 }
 
-// 반환: { cards: 1024² (해송 2 + 사이프러스 2), palm: 1024² (왼쪽 초록 잎 띠, 오른쪽 마른 잎 띠) } 캔버스
+// 잎 덩어리 (중간 거리 나무용): 다발 여러 개를 둥글게 겹쳐 그린 한 장 → 적은 수의 카드로 같은 덮임 (겹쳐 그리는 양이 줄어 가벼움)
+function clump(g, x0, y0, S, seed, draw) {
+  const r = rng(seed);
+  const n = 16;
+  for (let k = 0; k < n; k++) {
+    const a = r() * Math.PI * 2, rr = Math.sqrt(r()) * S * 0.2;
+    const cx = x0 + S / 2 + Math.cos(a) * rr, cy = y0 + S / 2 + Math.sin(a) * rr;
+    const s = S * (0.45 + r() * 0.2);
+    g.save();
+    g.translate(cx, cy);
+    g.rotate(r() * Math.PI * 2);
+    draw(g, -s / 2, -s / 2, s, seed * 31 + k);
+    g.restore();
+  }
+}
+
+// 반환: { cards: 1024² (해송 2 + 사이프러스 2), palm: 1024² (왼쪽 초록 잎 띠, 오른쪽 마른 잎 띠), clumps: (왼쪽 해송 덩어리, 오른쪽 사이프러스 덩어리) } 캔버스
 export function drawLeafTextures(size = 1024) {
   const c1 = canvas(size, size), g1 = c1.getContext('2d');
   // 투명한 곳 색도 잎 평균색으로 (밉맵에서 가장자리가 까맣게 번지지 않게)
@@ -145,5 +161,8 @@ export function drawLeafTextures(size = 1024) {
   const c2 = canvas(size, size), g2 = c2.getContext('2d');
   palmStrip(g2, 2, size / 2 - 8, size, 505, false);
   palmStrip(g2, size / 2 + 2, size / 2 - 8, size, 606, true);
-  return { cards: c1, palm: c2 };
+  const c3 = canvas(size, size / 2), g3 = c3.getContext('2d');
+  clump(g3, 0, 0, size / 2, 707, pineTuft);
+  clump(g3, size / 2, 0, size / 2, 808, cypressSpray);
+  return { cards: c1, palm: c2, clumps: c3 };
 }
