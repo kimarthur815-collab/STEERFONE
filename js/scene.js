@@ -1,7 +1,15 @@
-// 회색 상자 화면: 산길·해안 코스(지형·바다·가드레일·다리·나무 상자) + 1인칭 운전석(핸들이 폰 따라 돎)
+// 게임 화면: 하늘·노을·바다·모래사장 배경(js/env) + 산길·해안 코스 + 1인칭 운전석(핸들이 폰 따라 돎)
+// 아직 회색 상자: 가드레일·나무 자리·차·운전석 (다음 단계들에서 하나씩 바꿈)
 // 물리 평면 (X, Y, 높이 Z) → three.js (x = X, y = Z, z = -Y), 차 앞 = 로컬 -z, 오른쪽 = +x
 import * as THREE from 'three';
 import { buildTerrain, baseHeight } from './terrain.js';
+import { Sky } from './env/sky.js';
+import { Ocean } from './env/ocean.js';
+import { makeGroundMaterial } from './env/ground.js';
+import { Post } from './env/post.js';
+import { lightAt, exposureFor, nightFor } from './env/daytime.js';
+import { pickQuality, DynRes } from './env/quality.js';
+import { makeLampUniforms, addLampPools, MAX_LAMPS } from './env/lamps.js';
 
 const PI = Math.PI;
 
@@ -216,55 +224,92 @@ export function buildRoad(tr, terrain, mat) {
     return group;
 }
 
+// 헤드라이트 (전부 임시값): 해가 +1°에서 −0.5°로 내려가는 동안 켜짐.
+// 길·땅은 빛 웅덩이(env/lamps.js)로 고르게, 앞차 같은 물체는 내 차의 약한 스포트라이트로
+export const LAMPS = {
+  on: [1, -0.5], // 해 높이(도): 켜지기 시작 → 다 켜짐
+  spot: 4, // 내 차 스포트라이트 세기 (해 세기 22 기준 단위)
+  angle: 0.6, // 비추는 폭 (rad, 반각)
+  range: 90, // 닿는 거리 (m)
+  head: 1.6, // AI 차 앞등 자체 밝기
+  tail: 0.5, // AI 차 뒷등 자체 밝기
+  dash: 0.05, // 밤에 계기판 불빛이 핸들·대시보드를 은은하게
+};
+
 export class World {
   constructor(canvas, track, { phone = false } = {}) {
     this.track = track;
-    const r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, phone ? 1.5 : 2));
+    this.Q = pickQuality();
+    const r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    this.baseDpr = Math.min(window.devicePixelRatio || 1, this.Q.dpr);
+    r.setPixelRatio(this.baseDpr);
     r.outputColorSpace = THREE.SRGBColorSpace;
+    r.toneMapping = THREE.ACESFilmicToneMapping;
+    r.toneMappingExposure = 1; // 노출은 후처리(번짐 전)에서
     this.renderer = r;
 
     const scene = new THREE.Scene();
-    const sky = new THREE.Color(0xc9d3dc);
-    scene.background = sky;
-    scene.fog = new THREE.Fog(sky, 350, 2200);
     this.scene = scene;
-
-    scene.add(new THREE.HemisphereLight(0xe8eef4, 0x5d6158, 1.6));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.6);
-    sun.position.set(-300, 500, 250);
-    scene.add(sun);
-
-    this.camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.05, 5000);
+    // 먼 산·바다까지 보이게 멀리, 대신 가까운 운전석은 따로 그림 (깊이 정밀도)
+    this.camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.8, 160000);
     this.hFov = 90; // 가로 시야각 (임시값)
+
+    // 하늘·해·구름 (조명용 큐브맵 포함)
+    const Q = this.Q;
+    this.shared = { uTime: { value: 0 } };
+    this.sky = new Sky(r, { envSize: Q.envSize, skySteps: Q.skySteps, cloudShadow: Q.cloudShadow, envStep: Q.envStep });
+    scene.add(this.sky.dome);
+    this.sun = new THREE.DirectionalLight(0xffffff, 1);
+    scene.add(this.sun, this.sun.target);
 
     this.terrain = buildTerrain(track);
     this._buildLand();
     this._buildTrack();
     this._buildTrees();
+    // 운전석은 따로 된 장면 (같은 해·하늘빛)
+    this.cockpitScene = new THREE.Scene();
+    this.cockpitSun = new THREE.DirectionalLight(0xffffff, 1);
+    this.cockpitScene.add(this.cockpitSun, this.cockpitSun.target);
     this._buildCar();
+    this.post = new Post(r, scene, this.camera, this.sky, {
+      samples: Q.samples, fxaa: Q.fxaa, overlay: { scene: this.cockpitScene, near: 0.03, far: 30 }, meterMinY: 0.3,
+    });
     this._buildNav();
+    this.dyn = new DynRes(Q, () => this.resize());
     this.opponents = [];
     this.head = { x: 0, y: 0, z: 0, roll: 0, pitch: 0 };
+    this.time = 0;
+    this.tod = 0.47; // 하루 중 때 (0 늦은 오후 ~ 0.5 해가 수평선 ~ 1 푸른 저녁)
+    this.lampAmt = 0;
+    this._v1 = new THREE.Vector3();
+    this._v2 = new THREE.Vector3();
     this.resize();
   }
 
-  // AI 차 (회색 상자: 차체 + 지붕 + 바퀴, 색만 살짝 다르게 — 임시)
+  // 하루 중 때 (0~1). jump: 크게 바뀌었으면 노출을 바로 맞춤
+  setTime(t, jump = false) {
+    if (this.debugTod != null) t = this.debugTod; // 자동 테스트·스크린샷용
+    this.tod = Math.max(0, Math.min(1, t));
+    if (jump) this.post.snap();
+  }
+
+  // AI 차 (회색 상자: 차체 + 지붕 + 바퀴, 색만 살짝 다르게 — 임시) + 앞등·뒷등
   setOpponents(n) {
     for (const g of this.opponents) this.scene.remove(g);
     this.opponents = [];
     const tints = [0x8a514b, 0x4d6189, 0x8a7f4b, 0x5c7d5a];
     const wheelGeo = new THREE.CylinderGeometry(0.33, 0.33, 0.24, 14);
     wheelGeo.rotateZ(PI / 2);
-    const wheelMat = new THREE.MeshLambertMaterial({ color: 0x1d1f22 });
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x1d1f22, roughness: 0.8 });
+    const lampGeo = new THREE.BoxGeometry(0.34, 0.12, 0.05);
     for (let k = 0; k < n; k++) {
       const g = new THREE.Group();
       g.rotation.order = 'YXZ';
-      const body = new THREE.MeshLambertMaterial({ color: tints[k % tints.length] });
+      const body = new THREE.MeshStandardMaterial({ color: tints[k % tints.length], roughness: 0.45, metalness: 0.1 });
       const b = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.62, 4.4), body);
       b.position.y = 0.6;
       g.add(b);
-      const cab = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.5, 2.1), new THREE.MeshLambertMaterial({ color: 0x2f3338 }));
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.5, 2.1), new THREE.MeshStandardMaterial({ color: 0x2f3338, roughness: 0.3 }));
       cab.position.set(0, 1.15, 0.25);
       g.add(cab);
       for (const [x, z] of [[-0.82, -1.35], [0.82, -1.35], [-0.82, 1.35], [0.82, 1.35]]) {
@@ -272,20 +317,36 @@ export class World {
         w.position.set(x, 0.33, z);
         g.add(w);
       }
+      // 앞등(흰빛)·뒷등(빨강): 해가 지면 빛남
+      const head = new THREE.MeshStandardMaterial({ color: 0x222222, emissive: 0xfff1dc, emissiveIntensity: 0 });
+      const tail = new THREE.MeshStandardMaterial({ color: 0x220606, emissive: 0xff1a0a, emissiveIntensity: 0 });
+      for (const x of [-0.62, 0.62]) {
+        const h = new THREE.Mesh(lampGeo, head);
+        h.position.set(x, 0.66, -2.21);
+        const tl = new THREE.Mesh(lampGeo, tail);
+        tl.position.set(x, 0.72, 2.21);
+        g.add(h, tl);
+      }
+      g.userData.lamps = { head, tail };
       this.scene.add(g);
       this.opponents.push(g);
     }
   }
 
-  // 차 안 내비게이션 화면 (대시보드 가운데, 운전자 쪽으로 돌려 둠)
+  _spot() {
+    const sp = new THREE.SpotLight(0xfff3e2, 0, LAMPS.range, LAMPS.angle, 0.65, 2);
+    return sp;
+  }
+
+  // 차 안 내비게이션 화면 (대시보드 가운데, 운전자 쪽으로 돌려 둠): 늘 같은 밝기
   _buildNav() {
     const c = document.createElement('canvas');
     c.width = 384; c.height = 240;
     this.navCanvas = c;
     this.navTex = new THREE.CanvasTexture(c);
     this.navTex.colorSpace = THREE.SRGBColorSpace;
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.175, 0.02), new THREE.MeshLambertMaterial({ color: 0x15171a }));
-    const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.25, 0.156), new THREE.MeshBasicMaterial({ map: this.navTex, toneMapped: false }));
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.175, 0.02), new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.5 }));
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.25, 0.156), this.post.displayMaterial(this.navTex, 0.8));
     screen.position.z = 0.0105;
     const g = new THREE.Group();
     g.add(frame, screen);
@@ -293,7 +354,7 @@ export class World {
     g.rotation.order = 'YXZ';
     g.rotation.y = -0.38; // 운전석(왼쪽) 쪽으로
     g.rotation.x = -0.18; // 살짝 뒤로 젖힘
-    this.car.add(g);
+    this.cockpit.add(g);
     // 코스 선 (4m마다), 다리 구간은 따로 (위에 그려서 위로 지나가는 게 보이게)
     const tr = this.track;
     this.navPts = [];
@@ -340,20 +401,27 @@ export class World {
     this.navTex.needsUpdate = true;
   }
 
-  // 지형 + 바다 (회색 상자)
+  // 땅(모래사장·덤불·바위 재질) + 먼 땅·산 + 바다
   _buildLand() {
-    this.scene.add(new THREE.Mesh(terrainGeometry(this.terrain), new THREE.MeshLambertMaterial({ vertexColors: true })));
-    const sea = new THREE.Mesh(new THREE.PlaneGeometry(12000, 12000), new THREE.MeshLambertMaterial({ color: 0x6f8ea3 }));
-    sea.rotation.x = -PI / 2;
-    sea.position.y = 0;
-    this.scene.add(sea);
+    const Q = this.Q;
+    this.lampU = makeLampUniforms();
+    this.groundMat = addLampPools(makeGroundMaterial(this.shared, { bump: Q.bump }), this.lampU);
+    this.scene.add(new THREE.Mesh(terrainGeometry(this.terrain), this.groundMat));
+    const [fine, mid, coarse] = Q.far;
+    const far = new THREE.Mesh(farTerrainGeometry(this.terrain, { fine, mid, coarse }), this.groundMat);
+    far.frustumCulled = false;
+    this.scene.add(far);
+    this.ocean = new Ocean(this.renderer, {
+      detailSize: Q.oceanDet, detailWaves: Q.oceanWaves, every: Q.oceanEvery, lace: Q.lace, fragWaves: Q.fragWaves, nearDeriv: Q.nearDeriv,
+    });
+    this.scene.add(this.ocean.mesh);
   }
 
   _buildTrack() {
-    this.scene.add(buildRoad(this.track, this.terrain, (o) => new THREE.MeshLambertMaterial(o)));
+    this.scene.add(buildRoad(this.track, this.terrain, (o) => addLampPools(new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, ...o }), this.lampU)));
   }
 
-  // 나무 자리 상자 (원뿔): 도로에서 떨어진 땅에만
+  // 나무 자리 상자 (원뿔): 도로에서 떨어진 땅에만 — 나무 단계에서 바꿈
   _buildTrees() {
     const T = this.terrain, r = rng(11);
     const items = [];
@@ -366,61 +434,70 @@ export class World {
     }
     const cone = new THREE.ConeGeometry(2.2, 8, 7);
     cone.translate(0, 4, 0);
-    const mesh = new THREE.InstancedMesh(cone, new THREE.MeshLambertMaterial(), items.length);
+    const mesh = new THREE.InstancedMesh(cone, new THREE.MeshStandardMaterial({ roughness: 0.9 }), items.length);
     const M = new THREE.Matrix4(), q = new THREE.Quaternion(), S = new THREE.Vector3(), P = new THREE.Vector3(), c = new THREE.Color();
     items.forEach(([x, y, z, s, shade], i) => {
       mesh.setMatrixAt(i, M.compose(P.set(x, z - 0.3, -y), q, S.set(s, s * (0.8 + shade * 0.5), s)));
-      mesh.setColorAt(i, c.setRGB(shade * 0.62, shade * 0.72, shade * 0.6));
+      mesh.setColorAt(i, c.setRGB(shade * 0.2, shade * 0.27, shade * 0.16));
     });
     this.scene.add(mesh);
   }
 
   _buildCar() {
+    // 바깥 세상 쪽: 카메라·내 헤드라이트만 (차 위치를 따라감)
     const car = new THREE.Group();
     car.rotation.order = 'YXZ'; // 방향(yaw) 다음 앞뒤 기울기(pitch)
     this.car = car;
     this.scene.add(car);
-    const dark = new THREE.MeshLambertMaterial({ color: 0x2b2e33 });
-    const mid = new THREE.MeshLambertMaterial({ color: 0x3c4046 });
-
-    // 운전자 눈 위치 (왼쪽 운전석) — 임시값
-    this.eye = new THREE.Vector3(-0.37, 1.1, 0.25);
+    this.eye = new THREE.Vector3(-0.37, 1.1, 0.25); // 운전자 눈 위치 (왼쪽 운전석) — 임시값
     this.cam = new THREE.Group();
     this.cam.position.copy(this.eye);
     car.add(this.cam);
     this.cam.add(this.camera);
+    this.headlight = this._spot();
+    this.headlight.position.set(0, 0.75, -2.2);
+    this.headlight.target.position.set(0, -1.1, -26);
+    car.add(this.headlight, this.headlight.target);
+
+    // 운전석 (따로 된 장면, 차와 같은 위치·방향)
+    const ck = new THREE.Group();
+    ck.rotation.order = 'YXZ';
+    this.cockpit = ck;
+    this.cockpitScene.add(ck);
+    const dark = new THREE.MeshStandardMaterial({ color: 0x2b2e33, roughness: 0.7 });
+    const mid = new THREE.MeshStandardMaterial({ color: 0x3c4046, roughness: 0.6 });
 
     // 대시보드·계기판 덮개
     const dash = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.22, 0.6), mid);
     dash.position.set(0, 0.69, -0.85);
-    car.add(dash);
+    ck.add(dash);
     const hood = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.08, 0.22), dark);
     hood.position.set(-0.37, 0.84, -0.66);
-    car.add(hood);
+    ck.add(hood);
     // 보닛 (앞유리 밖)
-    const bonnet = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.08, 1.6), new THREE.MeshLambertMaterial({ color: 0x55595f }));
+    const bonnet = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.08, 1.6), new THREE.MeshStandardMaterial({ color: 0x55595f, roughness: 0.35, metalness: 0.2 }));
     bonnet.position.set(0, 0.8, -2.0);
-    car.add(bonnet);
+    ck.add(bonnet);
     // 기둥·지붕·창틀
-    car.add(bar([-0.78, 0.82, -1.2], [-0.66, 1.38, -0.5], 0.06, dark));
-    car.add(bar([0.78, 0.82, -1.2], [0.66, 1.38, -0.5], 0.06, dark));
+    ck.add(bar([-0.78, 0.82, -1.2], [-0.66, 1.38, -0.5], 0.06, dark));
+    ck.add(bar([0.78, 0.82, -1.2], [0.66, 1.38, -0.5], 0.06, dark));
     const roof = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.05, 0.3), dark);
     roof.position.set(0, 1.4, -0.35);
-    car.add(roof);
-    car.add(bar([-0.82, 0.93, -1.1], [-0.82, 0.93, 0.8], 0.08, dark));
-    car.add(bar([0.82, 0.93, -1.1], [0.82, 0.93, 0.8], 0.08, dark));
+    ck.add(roof);
+    ck.add(bar([-0.82, 0.93, -1.1], [-0.82, 0.93, 0.8], 0.08, dark));
+    ck.add(bar([0.82, 0.93, -1.1], [0.82, 0.93, 0.8], 0.08, dark));
 
     // 핸들: 운전자를 향해 기울어진 판 + 그 안에서 폰 따라 도는 부분
     const tilt = new THREE.Group();
     tilt.position.set(-0.37, 0.82, -0.3);
     tilt.rotation.x = -0.38;
-    car.add(tilt);
+    ck.add(tilt);
     const spin = new THREE.Group();
     tilt.add(spin);
     this.wheel = spin;
-    const wm = new THREE.MeshLambertMaterial({ color: 0x1c1e22 });
+    const wm = new THREE.MeshStandardMaterial({ color: 0x1c1e22, roughness: 0.55 });
     spin.add(new THREE.Mesh(new THREE.TorusGeometry(0.185, 0.021, 12, 56), wm));
-    const top = new THREE.Mesh(new THREE.TorusGeometry(0.185, 0.023, 12, 8, 0.16), new THREE.MeshLambertMaterial({ color: 0xe8e8e4 }));
+    const top = new THREE.Mesh(new THREE.TorusGeometry(0.185, 0.023, 12, 8, 0.16), new THREE.MeshStandardMaterial({ color: 0xe8e8e4, roughness: 0.5 }));
     top.rotation.z = PI / 2 - 0.08; // 12시 표시
     spin.add(top);
     const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.05, 20), mid);
@@ -432,18 +509,25 @@ export class World {
       sp.rotation.z = a;
       spin.add(sp);
     }
-    const column = bar([-0.37, 0.74, -0.68], [-0.37, 0.8, -0.34], 0.06, dark);
-    car.add(column);
+    ck.add(bar([-0.37, 0.74, -0.68], [-0.37, 0.8, -0.34], 0.06, dark));
+    // 계기판 불빛 (해가 지면 켜짐)
+    this.dashGlow = new THREE.PointLight(0xffd9b0, 0, 2.5, 2);
+    this.dashGlow.position.set(-0.3, 0.92, -0.62);
+    ck.add(this.dashGlow);
   }
 
+  // 화면 크기·방향 + 해상도 자동 조절 단계
   resize() {
     const w = window.innerWidth, h = window.innerHeight;
+    this.renderer.setPixelRatio(this.baseDpr * (this.dyn ? this.dyn.scale : 1));
     this.renderer.setSize(w, h, false);
     const aspect = w / h;
     this.camera.aspect = aspect;
     const v = 2 * Math.atan(Math.tan((this.hFov * PI) / 360) / aspect) * (180 / PI);
     this.camera.fov = Math.min(68, Math.max(42, v));
     this.camera.updateProjectionMatrix();
+    const s = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    this.post.setSize(s.x, s.y);
   }
 
   // wheelDeg: 폰을 돌린 각도 그대로 (+ = 오른쪽), others: AI 차들
@@ -451,6 +535,8 @@ export class World {
     this.car.position.set(car.x, car.z, -car.y);
     this.car.rotation.y = car.heading - PI / 2;
     this.car.rotation.x = car.pitch;
+    this.cockpit.position.copy(this.car.position);
+    this.cockpit.rotation.copy(this.car.rotation);
     others.forEach((o, k) => {
       const g = this.opponents[k];
       if (!g) return;
@@ -471,7 +557,51 @@ export class World {
     this.cam.rotation.set(h.pitch, 0, h.roll);
   }
 
-  render() {
-    this.renderer.render(this.scene, this.camera);
+  // 하늘·해·바다·노출·헤드라이트를 지금 때에 맞추고 그림. ms: 실제 프레임 간격
+  render(dt = 1 / 60, ms = 16.7) {
+    this.time += dt;
+    this.dyn.frame(ms);
+    const light = lightAt(this.tod);
+    this.scene.updateMatrixWorld();
+    const camPos = this.camera.getWorldPosition(new THREE.Vector3());
+    this.shared.uTime.value = this.time;
+    this.sky.update(light, camPos, this.time);
+    this.scene.environment = this.sky.envMap;
+    this.cockpitScene.environment = this.sky.envMap;
+    const [dx, dy, dz] = light.dir;
+    for (const s of [this.sun, this.cockpitSun]) {
+      s.position.set(camPos.x + dx * 1000, camPos.y + dy * 1000, camPos.z + dz * 1000);
+      s.target.position.copy(camPos);
+      s.color.setRGB(...light.ground);
+      s.intensity = light.sun;
+    }
+    // 헤드라이트: 해가 지면 서서히
+    const [e0, e1] = LAMPS.on;
+    const x = Math.min(1, Math.max(0, (e0 - light.el) / (e0 - e1)));
+    const amt = (this.lampAmt = x * x * (3 - 2 * x));
+    this.headlight.intensity = LAMPS.spot * amt;
+    this.dashGlow.intensity = LAMPS.dash * amt;
+    // 빛 웅덩이: 내 차 + AI 차 (차 앞 끝 위치, 앞 방향)
+    const P = this.lampU.uLampP.value, D = this.lampU.uLampD.value;
+    const cars = [this.car, ...this.opponents];
+    for (let i = 0; i < MAX_LAMPS; i++) {
+      const g = cars[i];
+      if (!g) { P[i].w = 0; continue; }
+      const front = this._v1.set(0, 0.7, -2.2).applyMatrix4(g.matrixWorld);
+      const fwd = this._v2.set(0, 0, -1).transformDirection(g.matrixWorld);
+      fwd.y = 0;
+      fwd.normalize();
+      P[i].set(front.x, front.y, front.z, amt);
+      D[i].set(fwd.x, 0, fwd.z, 0);
+    }
+    for (const g of this.opponents) {
+      const L = g.userData;
+      L.lamps.head.emissiveIntensity = LAMPS.head * amt;
+      L.lamps.tail.emissiveIntensity = LAMPS.tail * amt;
+    }
+    this.ocean.update(this.time, this.camera, this.sky, light);
+    this.post.exposure = exposureFor(this.sky.illuminance(light.el), light.el);
+    this.post.night = nightFor(light.el);
+    this.post.render(dt);
   }
 }

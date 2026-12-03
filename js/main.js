@@ -24,6 +24,9 @@ const line = racingLine(track);
 const plan = speedPlan(track, line);
 const drivers = bots.map((c, k) => new Driver(c, track, line, plan, { seed: k + 1 }));
 const world = new World($('gl'), track, { phone: PHONE_DISPLAY });
+// 하루 중 때: 레이스는 내 진행에 맞춰 늦은 오후(0) → 중간에 노을(0.5) → 푸른 저녁(1). 자유 주행·메뉴는 노을 무렵 고정
+const FREE_TOD = 0.47; // (임시값: 해가 수평선에 막 닿는 무렵)
+let todMax = 0;
 window.addEventListener('resize', () => world.resize());
 placeAtStart();
 
@@ -58,6 +61,7 @@ function show(name) {
 function enterMenu() {
   race = null;
   world.setOpponents(0);
+  world.setTime(FREE_TOD, true);
   show('menu');
 }
 
@@ -66,6 +70,7 @@ function startGame() {
   if (menu.mode === 'free') {
     race = null;
     world.setOpponents(0);
+    world.setTime(FREE_TOD, true);
     placeAtStart();
     show('free');
     showTip(kbMode ? 'W = 가속 · S = 브레이크 · A·D = 조향 · R = 복귀' : '오른쪽 엄지 = 가속 · 왼쪽 엄지 = 브레이크', 5);
@@ -86,6 +91,8 @@ function startGame() {
   world.setOpponents(AI_COUNT);
   race = new Race(track, [player, ...bots], menu.laps);
   lightsT = 0; goT = 0; finishT = 0;
+  todMax = 0;
+  world.setTime(0, true);
   show('grid');
 }
 
@@ -234,8 +241,18 @@ function physics(dt) {
   if (racing || finished) race.update(dt);
 }
 
+// 지금 때 (레이스: 내가 간 거리 / 전체 거리, 뒤로 가도 시간은 되돌리지 않음)
+function timeOfDay() {
+  if (!race) return FREE_TOD;
+  if (screen === 'grid') return 0;
+  const p = race.progress(race.racer(player)) / (race.laps * track.length);
+  todMax = Math.max(todMax, Math.min(1, Math.max(0, p)));
+  return todMax;
+}
+
 function frame(now) {
-  const dt = Math.min(0.1, (now - last) / 1000);
+  const realMs = now - last;
+  const dt = Math.min(0.1, realMs / 1000);
   last = now;
   // 신호가 1.5초 넘게 안 오면 끊긴 걸로 봄 (빠른 채널은 끊김 알림이 늦을 수 있음)
   if (!paused && !kbMode && P1.link && now - P1.link.last > 1500) phoneLost();
@@ -265,12 +282,13 @@ function frame(now) {
   } else acc = 0;
 
   world.update(player, wheelDeg, dt, race ? bots : []);
+  world.setTime(timeOfDay());
   navT -= dt;
   if (navT <= 0) {
     world.drawNav(player, race ? bots.map((c, k) => ({ x: c.x, y: c.y, color: AI_COLORS[k] })) : []);
     navT = 1 / 15;
   }
-  world.render();
+  world.render(dt, realMs);
   hudT -= dt;
   if (hudT <= 0) { hud(); hudT = 1 / 20; }
   if (tipTimer > 0 && (tipTimer -= dt) <= 0) $('tip').classList.add('off');
@@ -326,4 +344,4 @@ show('lobby');
 requestAnimationFrame(frame);
 
 // 자동 테스트용 (게임에는 영향 없음)
-window.__sf = { car: player, bots, track, P1, KB, net, menu, get race() { return race; }, get mode() { return screen; }, get paused() { return paused; } };
+window.__sf = { car: player, bots, track, P1, KB, net, menu, world, get race() { return race; }, get mode() { return screen; }, get paused() { return paused; } };

@@ -1,0 +1,59 @@
+// 헤드라이트 빛 웅덩이: 차 앞 길·땅을 고르게 밝히는 게임식 빛 (실제 스포트라이트는 가까운 곳만 하얗게 날리고
+// 비스듬한 길은 거의 못 밝혀서). 내 차 + AI 차 최대 4대. 도로·땅 재질에 끼워 넣음
+import * as THREE from 'three';
+
+export const MAX_LAMPS = 4;
+
+// 재질들이 같이 쓰는 uniforms
+export function makeLampUniforms() {
+  return {
+    uLampP: { value: Array.from({ length: MAX_LAMPS }, () => new THREE.Vector4(0, 0, 0, 0)) }, // xyz 등 위치, w 켜진 정도
+    uLampD: { value: Array.from({ length: MAX_LAMPS }, () => new THREE.Vector4(0, 0, -1, 0)) }, // xz 앞 방향
+    uLampCol: { value: new THREE.Color(1.0, 0.82, 0.6).multiplyScalar(0.3) }, // 빛 색·세기: 푸른 저녁 색감 속에서도 따뜻한 흰빛으로 보이게 (임시값)
+  };
+}
+
+export const LAMP_GLSL = /* glsl */ `
+uniform vec4 uLampP[${MAX_LAMPS}];
+uniform vec4 uLampD[${MAX_LAMPS}];
+uniform vec3 uLampCol;
+vec3 lampPools(vec3 wp) {
+  vec3 E = vec3(0.0);
+  for (int i = 0; i < ${MAX_LAMPS}; i++) {
+    float a = uLampP[i].w;
+    if (a <= 0.0) continue;
+    vec3 v = wp - uLampP[i].xyz;
+    vec2 d = uLampD[i].xz;
+    float along = dot(v.xz, d);
+    vec2 side = v.xz - d * along;
+    float w = 1.6 + 0.3 * max(along, 0.0); // 멀수록 넓게 퍼짐
+    float lat = exp(-dot(side, side) / (w * w));
+    float fall = smoothstep(1.0, 6.0, along) * exp(-max(0.0, along - 10.0) / 26.0);
+    float low = 1.0 - smoothstep(1.0, 3.5, v.y); // 등보다 많이 높은 곳은 안 비춤
+    E += uLampCol * (a * lat * fall * low);
+  }
+  return E;
+}
+`;
+
+// MeshStandardMaterial에 빛 웅덩이를 더함 (이미 있는 onBeforeCompile과 함께)
+export function addLampPools(material, uniforms, key = 'lamp') {
+  const prev = material.onBeforeCompile;
+  material.onBeforeCompile = (sh, r) => {
+    if (prev) prev.call(material, sh, r);
+    Object.assign(sh.uniforms, uniforms);
+    const hasW = sh.vertexShader.includes('varying vec3 vWPos;');
+    if (!hasW) {
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
+        .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos;');
+    }
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>\n${LAMP_GLSL}`)
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse += lampPools(vWPos) * BRDF_Lambert(material.diffuseColor);');
+  };
+  const prevKey = material.customProgramCacheKey.bind(material);
+  material.customProgramCacheKey = () => `${prevKey()}-${key}`;
+  return material;
+}

@@ -62,12 +62,13 @@ void main() {
 // 2) 측광: 화면 밝기(로그)를 가운데 무겁게 작은 표(64×32)에 → 한 픽셀 셰이더가 전부 더해 평균 (밉맵에 기대지 않음)
 const METER_FRAG = /* glsl */ `
 uniform sampler2D tDiffuse;
+uniform float uMinY; // 이 아래(운전석 등)는 재지 않음
 varying vec2 vUv;
 void main() {
   vec3 c = texture2D(tDiffuse, vUv).rgb;
   float l = log2(max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 1e-7));
   vec2 d = (vUv - vec2(0.5, 0.45)) * vec2(1.6, 2.0);
-  float w = exp(-dot(d, d) * 1.4) + 0.15;
+  float w = (exp(-dot(d, d) * 1.4) + 0.15) * step(uMinY, vUv.y);
   gl_FragColor = vec4(w * l, w, w * min(exp2(l), 64.0), 1.0);
 }`;
 const ADAPT_FRAG = /* glsl */ `
@@ -94,7 +95,7 @@ class MeterPass extends Pass {
     const one = () => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
     this.adapt = [one(), one()];
     this.cur = 0;
-    this.meterQuad = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { tDiffuse: { value: null } }, vertexShader: QUAD_VERT, fragmentShader: METER_FRAG }));
+    this.meterQuad = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { tDiffuse: { value: null }, uMinY: { value: 0 } }, vertexShader: QUAD_VERT, fragmentShader: METER_FRAG }));
     this.adaptQuad = new FullScreenQuad(new THREE.ShaderMaterial({
       uniforms: { tMeter: { value: this.meter.texture }, tPrev: { value: null }, uK: { value: 0.1 }, uSnap: { value: 1 } },
       vertexShader: QUAD_VERT, fragmentShader: ADAPT_FRAG,
@@ -117,6 +118,45 @@ class MeterPass extends Pass {
     this.cur = next;
   }
 }
+
+// 가까운 것(운전석)을 따로 그리는 단계: 깊이만 지우고 같은 화면 위에, 카메라 범위를 가깝게 바꿔서
+// (먼 산·바다와 코앞의 핸들을 한 깊이 버퍼에 담으면 먼 곳 정밀도가 모자라 깜빡임)
+class OverlayPass extends Pass {
+  constructor(scene, camera, near, far) {
+    super();
+    Object.assign(this, { scene, camera, near, far });
+    this.needsSwap = false;
+  }
+  render(renderer, writeBuffer, readBuffer) {
+    const c = this.camera, n = c.near, f = c.far;
+    c.near = this.near;
+    c.far = this.far;
+    c.updateProjectionMatrix();
+    const auto = renderer.autoClear;
+    renderer.autoClear = false;
+    renderer.setRenderTarget(readBuffer);
+    renderer.clearDepth();
+    renderer.render(this.scene, c);
+    renderer.autoClear = auto;
+    c.near = n;
+    c.far = f;
+    c.updateProjectionMatrix();
+  }
+}
+
+// 화면 속 화면(내비 등): 노출·색감과 상관없이 늘 같은 밝기로 보이게 하는 재질
+const DISPLAY_FRAG = /* glsl */ `
+uniform sampler2D map, tAdapt;
+uniform float uExpE, uNight, uKey, uBright, uLevel;
+uniform vec2 uRange;
+varying vec2 vUv;
+void main() {
+  vec2 a = texture2D(tAdapt, vec2(0.5)).rg;
+  float want = min(uKey / exp2(a.x), uBright / exp2(a.y));
+  float e = uExpE * exp2(clamp(log2(want / uExpE), uRange.x, uRange.y * (1.0 - uNight)));
+  vec3 wb = mix(vec3(1.0), vec3(0.68, 0.9, 1.4), uNight);
+  gl_FragColor = vec4(texture2D(map, vUv).rgb * uLevel / (e * wb), 1.0);
+}`;
 
 // 3) 노출·색감
 const GRADE = {
@@ -153,7 +193,8 @@ void main() {
 
 export class Post {
   // samples: MSAA (PC), fxaa: 폰·태블릿은 MSAA 대신 FXAA (깊이 복사 문제·대역폭 줄이기)
-  constructor(renderer, scene, camera, sky, { samples = 4, fxaa = false } = {}) {
+  // overlay: { scene, near, far } 가까운 것(운전석)을 따로 그릴 때. meterMinY: 화면 아래 이만큼은 측광에서 뺌
+  constructor(renderer, scene, camera, sky, { samples = 4, fxaa = false, overlay = null, meterMinY = 0 } = {}) {
     this.renderer = renderer;
     this.camera = camera;
     this.sky = sky;
@@ -163,10 +204,12 @@ export class Post {
     });
     this.composer = new EffectComposer(renderer, rt);
     this.composer.addPass(new RenderPass(scene, camera));
+    if (overlay) this.composer.addPass(new OverlayPass(overlay.scene, camera, overlay.near, overlay.far));
     this.haze = new ShaderPass(HAZE);
     this.haze.uniforms.uSkyLut.value = sky.lut.texture;
     this.composer.addPass(this.haze);
     this.meter = new MeterPass();
+    this.meter.meterQuad.material.uniforms.uMinY.value = meterMinY;
     this.composer.addPass(this.meter);
     this.grade = new ShaderPass(GRADE);
     this.composer.addPass(this.grade);
@@ -184,6 +227,21 @@ export class Post {
 
   setSize(w, h) {
     this.composer.setSize(w, h);
+  }
+
+  // 늘 같은 밝기로 보이는 화면 재질 (level: 화면 밝기 0~1)
+  displayMaterial(map, level = 0.85) {
+    const g = this.grade.uniforms;
+    const m = new THREE.ShaderMaterial({
+      uniforms: {
+        map: { value: map }, tAdapt: { value: null }, uExpE: g.uExpE, uNight: g.uNight, uKey: g.uKey, uBright: g.uBright,
+        uRange: g.uRange, uLevel: { value: level },
+      },
+      vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: DISPLAY_FRAG,
+    });
+    m.onBeforeRender = () => { m.uniforms.tAdapt.value = this.meter.texture; };
+    return m;
   }
 
   // 카메라·시간이 확 바뀌었을 때: 적응 없이 바로 맞춤

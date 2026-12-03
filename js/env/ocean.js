@@ -346,7 +346,8 @@ export class Ocean {
   update(time, camera, sky, light) {
     const u = this.uniforms;
     u.uTime.value = time;
-    u.uCenter.value.set(camera.position.x, 0, camera.position.z);
+    const cp = camera.getWorldPosition(this._cp || (this._cp = new THREE.Vector3()));
+    u.uCenter.value.set(cp.x, 0, cp.z); // 카메라가 차에 붙어 있어도 세상 기준 위치로
     u.uEnv.value = sky.cubeRT.texture;
     u.uSkyLut.value = sky.lut.texture;
     u.uSunDir.value.set(...light.dir);

@@ -40,11 +40,11 @@ def main():
         b = p.chromium.launch(executable_path='/usr/bin/google-chrome', headless=True, args=[
             '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist',
             '--disable-features=WebRtcHideLocalIpsWithMdns'])
-        disp = b.new_context(viewport={'width': 1280, 'height': 720}).new_page()
+        disp = b.new_context(viewport={'width': 960, 'height': 540}).new_page()
         disp.on('console', lambda m: m.type == 'error' and errors.append(('display', m.text)))
         disp.on('pageerror', lambda e: errors.append(('display', str(e))))
-        disp.goto(f'{BASE}/index.html?peer={PEER}')
-        disp.wait_for_function("document.querySelector('#qr img')", timeout=15000)
+        disp.goto(f'{BASE}/index.html?peer={PEER}&q=low')
+        disp.wait_for_function("document.querySelector('#qr img')", timeout=60000)
         disp.screenshot(path=f'{OUT}/1-lobby.png')
         url = disp.evaluate('window.__sf.net.phoneUrl(0)')
         print('phone url', url)
@@ -65,38 +65,37 @@ def main():
         print('zero screen transform', rot)
         assert 'rotate(90deg)' in rot, rot
         ph.click('#zero')
-        disp.wait_for_function("window.__sf.mode === 'menu'", timeout=5000)
-        ph.wait_for_function("!document.getElementById('menuScreen').hidden", timeout=5000)
+        disp.wait_for_function("window.__sf.mode === 'menu'", timeout=20000)
+        ph.wait_for_function("!document.getElementById('menuScreen').hidden", timeout=20000)
         print('menu on both, hold', ph.evaluate('window.__phone.hold'))
         ph.screenshot(path=f'{OUT}/4-phone-menu.png')
         disp.screenshot(path=f'{OUT}/4-display-menu.png')
 
         # 메뉴: 폰에서 1바퀴, 게임 화면에서 AI 쉬움 → 양쪽 다 반영
         ph.click('#menuScreen button[data-k="laps"][data-v="1"]')
-        disp.wait_for_function("window.__sf.menu.laps === 1", timeout=3000)
+        disp.wait_for_function("window.__sf.menu.laps === 1", timeout=20000)
         disp.click('#menu button[data-k="level"][data-v="easy"]')
-        ph.wait_for_function("document.querySelector('#menuScreen button[data-k=level][data-v=easy]').classList.contains('on')", timeout=3000)
+        ph.wait_for_function("document.querySelector('#menuScreen button[data-k=level][data-v=easy]').classList.contains('on')", timeout=20000)
         print('menu synced: laps 1 (phone), easy (display)')
 
         # 폰에서 시작 → 빨간 불 + 숫자 → 다 꺼지면 출발
         ph.click('#mStart')
-        disp.wait_for_function("window.__sf.mode === 'grid'", timeout=3000)
+        disp.wait_for_function("window.__sf.mode === 'grid'", timeout=20000)
         start_pos = disp.evaluate('[window.__sf.car.x, window.__sf.car.y]')
         press(ph, '#gas')  # 신호 중에 밟아도 안 나감
-        time.sleep(2.3)
+        # (소프트웨어 렌더라 프레임이 느려서 게임 시간도 느림: 실제 시간 대신 화면 상태를 기다림)
+        disp.wait_for_function("document.querySelectorAll('.lamps i.on').length >= 3", timeout=60000)
         lamps = disp.evaluate("document.querySelectorAll('.lamps i.on').length")
         count = disp.evaluate("document.getElementById('count').textContent")
         disp.screenshot(path=f'{OUT}/5-lights.png')
         moved = disp.evaluate('Math.hypot(window.__sf.car.x - %f, window.__sf.car.y - %f)' % tuple(start_pos))
         print('lights on', lamps, 'count', count, 'moved during lights', round(moved, 3))
         assert 2 <= lamps <= 4 and int(count) == 6 - lamps and moved < 0.1
-        disp.wait_for_function("window.__sf.mode === 'race'", timeout=6000)
+        disp.wait_for_function("window.__sf.mode === 'race'", timeout=60000)
 
-        # 가속 3초 (신호 중부터 계속 누르고 있음)
-        t0 = time.time()
-        while time.time() - t0 < 3:
-            orient(ph, 0)
-            time.sleep(1 / 30)
+        # 가속 (신호 중부터 계속 누르고 있음): 시속 30km 넘을 때까지
+        orient(ph, 0)
+        disp.wait_for_function("window.__sf.car.kmh > 30 && window.__sf.bots.every((c) => c.kmh > 20)", timeout=120000)
         kmh = disp.evaluate('window.__sf.car.kmh')
         ai = disp.evaluate('window.__sf.bots.map((c) => c.kmh)')
         hud = disp.evaluate("[document.getElementById('rank').textContent, document.getElementById('lap').textContent + document.getElementById('lapOf').textContent]")
@@ -109,7 +108,7 @@ def main():
         # (2차선 산길이라 오래 꺾으면 가드레일·다른 차에 닿으니, 꺾기 시작한 직후의 회전 방향을 바로 봄)
         t0 = time.time()
         rmin = 0
-        while time.time() - t0 < 0.4:
+        while time.time() - t0 < 30 and rmin >= -0.1:
             orient(ph, 30)
             rmin = min(rmin, disp.evaluate('window.__sf.car.r'))
             time.sleep(1 / 30)
@@ -124,57 +123,59 @@ def main():
         press(ph, '#gas', False)
         orient(ph, 0)
         press(ph, '#brake')
-        time.sleep(1.2)
+        kb0 = disp.evaluate('window.__sf.car.kmh')
+        disp.wait_for_function(f"window.__sf.car.kmh < {kb0} - 5", timeout=60000)
         kmh2 = disp.evaluate('window.__sf.car.kmh')
-        print('after brake km/h', round(kmh2, 1))
-        assert kmh2 < kmh, (kmh, kmh2)
+        print('after brake km/h', round(kb0, 1), '→', round(kmh2, 1))
+        assert kmh2 < kb0, (kb0, kmh2)
         press(ph, '#brake', False)
 
         # 완주 → 결과 (게임 화면·폰 둘 다), 폰에서 다시 하기 → 다시 출발 신호
         disp.evaluate("(() => { const r = window.__sf.race.racer(window.__sf.car); r.finish = window.__sf.race.time; })()")
-        disp.wait_for_function("window.__sf.mode === 'finish'", timeout=4000)
-        ph.wait_for_function("!document.getElementById('finishScreen').hidden", timeout=4000)
+        disp.wait_for_function("window.__sf.mode === 'finish'", timeout=60000)
+        ph.wait_for_function("!document.getElementById('finishScreen').hidden", timeout=20000)
         rows = disp.evaluate("document.querySelectorAll('#results tr').length")
         print('finish rows', rows, ph.evaluate("document.getElementById('fRank').textContent"))
         assert rows == 4
         disp.screenshot(path=f'{OUT}/8-finish.png')
         ph.screenshot(path=f'{OUT}/8-phone-finish.png')
         ph.click('#fAgain')
-        disp.wait_for_function("window.__sf.mode === 'grid'", timeout=3000)
-        ph.wait_for_function("!document.getElementById('pad').hidden", timeout=3000)
+        disp.wait_for_function("window.__sf.mode === 'grid'", timeout=20000)
+        ph.wait_for_function("!document.getElementById('pad').hidden", timeout=20000)
         ph.click('#padMenu')
-        disp.wait_for_function("window.__sf.mode === 'menu'", timeout=3000)
+        disp.wait_for_function("window.__sf.mode === 'menu'", timeout=20000)
         print('again → grid, pad menu → menu ok')
 
         # 자유 주행 → 폰 연결 끊김 → 일시정지
-        ph.wait_for_function("!document.getElementById('menuScreen').hidden", timeout=3000)
+        ph.wait_for_function("!document.getElementById('menuScreen').hidden", timeout=20000)
         ph.click('#menuScreen button[data-k="mode"][data-v="free"]')
-        disp.wait_for_function("window.__sf.menu.mode === 'free'", timeout=3000)
+        disp.wait_for_function("window.__sf.menu.mode === 'free'", timeout=20000)
         ph.click('#mStart')
-        disp.wait_for_function("window.__sf.mode === 'free'", timeout=3000)
+        disp.wait_for_function("window.__sf.mode === 'free'", timeout=20000)
         ph.close()
-        disp.wait_for_function("window.__sf.paused === true", timeout=8000)
+        disp.wait_for_function("window.__sf.paused === true", timeout=20000)
         disp.screenshot(path=f'{OUT}/10-pause.png')
         print('free drive + pause on disconnect ok')
 
         # 키보드: 폰 없이 '키보드로 하기' → 메뉴에서 자유 주행 → W 가속, D 오른쪽, S 브레이크, Esc 메뉴
-        kb = b.new_context(viewport={'width': 1280, 'height': 720}).new_page()
+        disp.close()  # 소프트웨어 렌더가 두 화면을 같이 그리면 너무 느려서
+        kb = b.new_context(viewport={'width': 960, 'height': 540}).new_page()
         kb.on('console', lambda m: m.type == 'error' and errors.append(('keyboard', m.text)))
         kb.on('pageerror', lambda e: errors.append(('keyboard', str(e))))
-        kb.goto(f'{BASE}/index.html?peer={PEER}')
-        kb.wait_for_function("document.querySelector('#qr img')", timeout=15000)
+        kb.goto(f'{BASE}/index.html?peer={PEER}&q=low')
+        kb.wait_for_function("document.querySelector('#qr img')", timeout=60000)
         kb.click('#lobby .kb')
-        kb.wait_for_function("window.__sf.mode === 'menu'", timeout=3000)
+        kb.wait_for_function("window.__sf.mode === 'menu'", timeout=20000)
         kb.click('#menu button[data-k="mode"][data-v="free"]')
         kb.click('#startBtn')
         assert kb.evaluate('window.__sf.mode') == 'free'
         kb.keyboard.down('KeyW')
-        time.sleep(3)
+        kb.wait_for_function("window.__sf.car.kmh > 30", timeout=120000)
         k1 = kb.evaluate('window.__sf.car.kmh')
         kb.keyboard.down('KeyD')
         rk = 0
         t0 = time.time()
-        while time.time() - t0 < 0.8:
+        while time.time() - t0 < 30 and (rk >= -0.1 or kb.evaluate('window.__sf.KB.steer') < 0.9):
             rk = min(rk, kb.evaluate('window.__sf.car.r'))
             time.sleep(1 / 30)
         st = kb.evaluate('window.__sf.KB.steer')
@@ -182,11 +183,13 @@ def main():
         kb.keyboard.up('KeyD')
         kb.keyboard.up('KeyW')
         kb.keyboard.down('KeyS')
-        time.sleep(1)
+        kk = kb.evaluate('window.__sf.car.kmh')
+        # (오래 꺾으면 가드레일에 닿아 이미 느려졌을 수 있음: 5km/h 줄거나 거의 멈추면 됨)
+        kb.wait_for_function(f"window.__sf.car.kmh < Math.max({kk} - 5, 2)", timeout=60000)
         k2 = kb.evaluate('window.__sf.car.kmh')
         kb.keyboard.up('KeyS')
-        print('keyboard: km/h', round(k1, 1), 'steer', round(st, 2), 'yaw rate', round(rk, 3), 'after brake', round(k2, 1))
-        assert k1 > 30 and st > 0.9 and rk < -0.1 and k2 < k1
+        print('keyboard: km/h', round(k1, 1), 'steer', round(st, 2), 'yaw rate', round(rk, 3), 'brake', round(kk, 1), '→', round(k2, 1))
+        assert k1 > 30 and st > 0.9 and rk < -0.1 and k2 < max(kk, 2.5)
         kb.keyboard.press('Escape')
         assert kb.evaluate('window.__sf.mode') == 'menu'
         print('keyboard Esc → menu ok')
