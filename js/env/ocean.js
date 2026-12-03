@@ -3,7 +3,7 @@
 // 잔물결은 매 프레임 그리는 "물결 기울기 텍스처" 2장 (밉맵 평균으로 멀리 갈수록 반짝임이 넓게 퍼짐: LEAN 방식)
 import * as THREE from 'three';
 import { ATMO_GLSL } from './atmo.js';
-import { NOISE_GLSL } from './sky.js';
+import { NOISE_GLSL, SKYLUT_GLSL } from './sky.js';
 import { COAST_GLSL } from './coast.js';
 
 // 전부 임시값
@@ -31,11 +31,16 @@ const vec4 WAVES[NW] = vec4[NW](
   vec4(-128.0, 6.2, 0.017, 2.0)
 );
 // fp: 픽셀 하나가 덮는 크기(m). 너무 잘게 보이는 파도는 기울기 대신 거칠기(분산)로 넘김
+#ifndef NW_USE
+#define NW_USE NW
+#endif
 float seaWaves(vec2 p, float fp, out vec2 slope, out float var) {
   float h = 0.0;
   slope = vec2(0.0);
   var = 0.0;
-  for (int i = 0; i < NW; i++) {
+  // 폰: 작은 파도 몇 개는 계산하지 않고 거칠기로만 넘김
+  for (int i = NW_USE; i < NW; i++) { float ak = WAVES[i].z * 6.2831853 / WAVES[i].y; var += ak * ak * 0.9; }
+  for (int i = 0; i < NW_USE; i++) {
     vec4 w = WAVES[i];
     float a = radians(w.x), k = 6.2831853 / w.y;
     vec2 dir = vec2(cos(a), sin(a));
@@ -107,7 +112,10 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * vec4(xz.x, h - dc * dc / (2.0 * A_RE), xz.y, 1.0);
 }`;
 
-const FRAG = /* glsl */ `
+const frag = ({ waves = 8, lace = 2, nearDeriv = false } = {}) => /* glsl */ `
+#define NW_USE ${waves}
+#define LACE ${lace}
+#define NEAR_DERIV ${nearDeriv ? 1 : 0}
 ${ATMO_GLSL}
 ${NOISE_GLSL}
 ${COAST_GLSL}
@@ -117,6 +125,10 @@ uniform sampler2D uDet1, uDet2;
 uniform vec2 uDetL;
 uniform vec3 uSunDir, uSunColor;
 uniform float uPixAng;
+${SKYLUT_GLSL}
+// 잔물결 텍스처 풀기 (8비트에 담음: 기울기 ±DSR, 제곱 0~DSR²)
+const float DSR = 0.8;
+vec4 det(vec4 c) { return vec4((c.xy - 0.5) * (2.0 * DSR), c.zw * (DSR * DSR)); }
 varying vec3 vWorld;
 
 vec2 hash22(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.xx + p3.yz) * p3.zy); }
@@ -132,7 +144,12 @@ float worley(vec2 p) {
   }
   return d;
 }
+#if LACE >= 2
 float lace(vec2 p) { return smoothstep(0.08, 0.42, worley(p)) * 0.65 + smoothstep(0.1, 0.45, worley(p * 2.3 + 7.1)) * 0.35; }
+#else
+// 폰: 세포 노이즈 대신 값 노이즈 두 겹 (가벼움)
+float lace(vec2 p) { float n = vnoise(p * 1.6 + uTime * 0.15) * 0.6 + vnoise(p * 3.7 - uTime * 0.1) * 0.4; return smoothstep(0.32, 0.62, n); }
+#endif
 
 void main() {
   vec2 xz = vWorld.xz;
@@ -154,12 +171,22 @@ void main() {
   // 기울기: 먼바다 파도(식으로 바로) + 해변 파도(옆을 한 번 더 재서) + 잔물결 텍스처
   vec2 slope = slSea * deep;
   float var = varSea * deep * deep;
+#if NEAR_DERIV
+  // 폰: 해변 파도 기울기를 옆 픽셀과의 높이 차이로 (한 번만 계산)
+  {
+    vec2 dx = dFdx(xz), dy = dFdy(xz);
+    float dhx = dFdx(h), dhy = dFdy(h);
+    float det = dx.x * dy.y - dx.y * dy.x;
+    if (s < 130.0 && abs(det) > 1e-8) slope = vec2(dy.y * dhx - dx.y * dhy, -dy.x * dhx + dx.x * dhy) / det;
+  }
+#else
   if (s < 130.0) {
     float e = max(0.12, fp);
     float hx = nearHeight(xz + vec2(e, 0.0), hs + slSea.x * e), hz = nearHeight(xz + vec2(0.0, e), hs + slSea.y * e);
     slope = (vec2(hx, hz) - h) / e;
   }
-  vec4 d1 = texture2D(uDet1, xz / uDetL.x), d2 = texture2D(uDet2, xz / uDetL.y);
+#endif
+  vec4 d1 = det(texture2D(uDet1, xz / uDetL.x)), d2 = det(texture2D(uDet2, xz / uDetL.y));
   float calm = smoothstep(0.05, 1.5, depth); // 아주 얕은 물은 잔잔
   slope += (d1.xy + d2.xy) * calm;
   var += (max(d1.zw - d1.xy * d1.xy, 0.0).x + max(d1.zw - d1.xy * d1.xy, 0.0).y + max(d2.zw - d2.xy * d2.xy, 0.0).x + max(d2.zw - d2.xy * d2.xy, 0.0).y) * calm * calm;
@@ -173,8 +200,7 @@ void main() {
 
   vec3 R = reflect(-V, N);
   R.y = abs(R.y) + 0.005;
-  float lod = clamp(log2(1.0 + sqrt(a2) * 90.0), 0.0, 6.0);
-  vec3 refl = textureLod(uEnv, normalize(R), lod).rgb;
+  vec3 refl = textureLod(uEnv, normalize(R), 0.0).rgb; // 멀리서 흐려지는 건 잔물결 분산(거칠기)이 맡음
   // 해 반사 (반짝이는 해길): GGX
   vec3 Hh = normalize(V + L);
   float NdH = max(dot(N, Hh), 0.0), NdL = max(dot(N, L), 0.0);
@@ -186,7 +212,8 @@ void main() {
   vec3 spec = uSunColor * D * Fs * G / (4.0 * NdV) * step(0.0, L.y + 0.01);
   spec = min(spec, vec3(600.0));
   // 물 속 색: 깊으면 짙은 청록, 얕으면 모래가 비침
-  vec3 amb = textureLod(uEnv, vec3(0.0, 1.0, 0.0), 6.0).rgb * A_PI; // 하늘에서 오는 빛 (주변광)
+  // 하늘에서 오는 빛 (주변광): 하늘 표에서 위쪽·옆쪽을 섞어서
+  vec3 amb = (skyLut(vec3(0.0, 1.0, 0.0)) * 0.5 + skyLut(normalize(vec3(uSunDir.x, 0.3, uSunDir.z))) * 0.25 + skyLut(normalize(vec3(-uSunDir.x, 0.3, -uSunDir.z))) * 0.25) * A_PI;
   vec3 light = uSunColor * max(L.y, 0.0) + amb;
   vec3 body = light * vec3(0.0035, 0.022, 0.03);
   vec3 sand = vec3(0.5, 0.42, 0.31) * light / A_PI;
@@ -221,15 +248,15 @@ void main() {
   gl_FragColor = vec4(col, alpha);
 }`;
 
-// 잔물결 기울기 텍스처: 타일 안에서 이어지는(정수 파수) 물결 48개를 더해 (기울기x, 기울기z, 제곱x, 제곱z)
-const DETAIL_FRAG = /* glsl */ `
+// 잔물결 기울기 텍스처: 타일 안에서 이어지는(정수 파수) 물결 n개를 더해 (기울기x, 기울기z, 제곱x, 제곱z)
+const detailFrag = (n) => /* glsl */ `
 uniform float uTime, uL, uSeed, uAmp, uWind;
 varying vec2 vUv;
 float h11(float n) { return fract(sin(n * 12.9898 + uSeed * 78.233) * 43758.5453); }
 void main() {
   vec2 p = vUv * uL;
   vec2 s = vec2(0.0);
-  const int N = 48;
+  const int N = ${n};
   for (int i = 0; i < N; i++) {
     float fi = float(i);
     float r1 = h11(fi * 1.13 + 0.7), r2 = h11(fi * 2.71 + 3.1), r3 = h11(fi * 3.37 + 7.7);
@@ -242,15 +269,20 @@ void main() {
     float ph = dot(k, p) - sqrt(9.81 * kl) * uTime + r3 * 6.2831853;
     s += (k / kl) * cos(ph) * uAmp * (0.6 + 0.8 * h11(fi * 5.1 + 1.9));
   }
-  gl_FragColor = vec4(s, s * s);
+  // 8비트에 담기 (밉맵 평균이 그대로 평균 기울기·평균 제곱이 되게 1차식으로)
+  const float DSR = 0.8;
+  s = clamp(s, -DSR, DSR);
+  gl_FragColor = vec4(s / (2.0 * DSR) + 0.5, s * s / (DSR * DSR));
 }`;
 
 // 모래 재질도 물 끝(젖은 모래) 계산에 씀
 export const WATER_GLSL_FOR_GROUND = WATER_GLSL;
 
 export class Ocean {
-  constructor(renderer, { segments = 256, inner = 0.3, grow = 1.04, radius = 30000 } = {}) {
+  constructor(renderer, { segments = 256, inner = 0.3, grow = 1.04, radius = 30000, detailSize = 256, detailWaves = 48, every = 1, lace = 2, fragWaves = 8, nearDeriv = false } = {}) {
     this.renderer = renderer;
+    this.every = every; // 잔물결 텍스처를 몇 프레임마다 다시 그릴지 (폰은 2)
+    this._frame = 0;
     const rings = [0];
     for (let r = inner; r < radius; r *= grow) rings.push(r);
     const pos = [0, 0, 0];
@@ -275,16 +307,16 @@ export class Ocean {
 
     // 잔물결 텍스처 두 장
     this.det = OCEAN.detail.map((L, i) => {
-      const rt = new THREE.WebGLRenderTarget(256, 256, {
-        type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter,
+      const rt = new THREE.WebGLRenderTarget(detailSize, detailSize, {
+        type: THREE.UnsignedByteType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter,
         magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, depthBuffer: false,
       });
-      // 물결 48개의 기울기 분산 합이 slopeVar의 절반씩이 되게
-      const amp = Math.sqrt(OCEAN.slopeVar / 2 / (48 * 0.5 * (0.6 * 0.6 + 0.6 * 0.8 + 0.8 * 0.8 / 3)));
+      // 물결 n개의 기울기 분산 합이 slopeVar의 절반씩이 되게
+      const amp = Math.sqrt(OCEAN.slopeVar / 2 / (detailWaves * 0.5 * (0.6 * 0.6 + 0.6 * 0.8 + 0.8 * 0.8 / 3)));
       const mat = new THREE.ShaderMaterial({
         uniforms: { uTime: { value: 0 }, uL: { value: L }, uSeed: { value: 1.7 + i * 5.3 }, uAmp: { value: amp }, uWind: { value: OCEAN.wind } },
         vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-        fragmentShader: DETAIL_FRAG, depthTest: false, depthWrite: false,
+        fragmentShader: detailFrag(detailWaves), depthTest: false, depthWrite: false,
       });
       const scene = new THREE.Scene();
       const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
@@ -300,10 +332,11 @@ export class Ocean {
       uSunColor: { value: new THREE.Vector3(1, 1, 1) },
       uDet1: { value: this.det[0].rt.texture }, uDet2: { value: this.det[1].rt.texture },
       uDetL: { value: new THREE.Vector2(...OCEAN.detail) },
+      uSkyLut: { value: null },
       uPixAng: { value: 0.0012 },
     };
     this.material = new THREE.ShaderMaterial({
-      uniforms: this.uniforms, vertexShader: VERT, fragmentShader: FRAG, transparent: true,
+      uniforms: this.uniforms, vertexShader: VERT, fragmentShader: frag({ waves: fragWaves, lace, nearDeriv }), transparent: true,
     });
     this.mesh = new THREE.Mesh(g, this.material);
     this.mesh.frustumCulled = false;
@@ -315,18 +348,22 @@ export class Ocean {
     u.uTime.value = time;
     u.uCenter.value.set(camera.position.x, 0, camera.position.z);
     u.uEnv.value = sky.cubeRT.texture;
+    u.uSkyLut.value = sky.lut.texture;
     u.uSunDir.value.set(...light.dir);
     const g = light.ground;
     u.uSunColor.value.set(g[0], g[1], g[2]).multiplyScalar(light.sun);
     // 픽셀 하나의 각도 (화면 높이·시야각에서)
     const h = this.renderer.getDrawingBufferSize(new THREE.Vector2()).y;
     u.uPixAng.value = ((camera.fov * Math.PI) / 180) / Math.max(h, 1);
+    // 잔물결: 폰은 두 장을 번갈아 (한 프레임에 한 장)
     const r = this.renderer, prev = r.getRenderTarget();
-    for (const d of this.det) {
+    this._frame++;
+    this.det.forEach((d, i) => {
+      if (this.every > 1 && (this._frame + i) % this.every !== 0) return;
       d.mat.uniforms.uTime.value = time;
       r.setRenderTarget(d.rt);
       r.render(d.scene, this.quadCam);
-    }
+    });
     r.setRenderTarget(prev);
   }
 }

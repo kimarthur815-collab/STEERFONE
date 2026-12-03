@@ -108,8 +108,8 @@ void main() {
   gl_FragColor = vec4(L2 / (1.0 - F), 1.0);
 }`;
 
-// 3) 하늘 표: 지금 해 위치·카메라 높이에서 모든 방향의 하늘빛
-const VIEW_FRAG = /* glsl */ `
+// 3) 하늘 표: 지금 해 위치·카메라 높이에서 모든 방향의 하늘빛 (steps: 걸음 수, 품질에 따라)
+const viewFrag = (steps) => /* glsl */ `
 ${ATMO_GLSL}
 ${ATMO_LUT_GLSL}
 uniform vec3 uSunDir;
@@ -123,7 +123,7 @@ void main() {
   float a = atan(uSunDir.x, -uSunDir.z) + az;
   vec3 d = vec3(sin(a) * cos(el), sin(el), -cos(a) * cos(el));
   vec3 T;
-  vec3 L = aMarch(vec3(0.0, A_RE + uCamH, 0.0), d, uSunDir, 1e9, 40, T);
+  vec3 L = aMarch(vec3(0.0, A_RE + uCamH, 0.0), d, uSunDir, 1e9, ${steps}, T);
   gl_FragColor = vec4(L, 1.0);
 }`;
 
@@ -238,7 +238,7 @@ vec3 apTrans(float h0, float h1, float t) {
 }
 
 // 구름 한 층: 색과 불투명도. sky = 그 방향 하늘빛
-vec4 layer(vec3 d, float H, bool high, vec3 sky) {
+vec4 layer(vec3 d, float H, bool high, vec3 sky, vec3 amb) {
   float r0 = A_RE + uCamPos.y;
   float t = aRaySphere(r0, d.y, A_RE + H).y;
   if (t <= 0.0) return vec4(0.0);
@@ -259,13 +259,17 @@ vec4 layer(vec3 d, float H, bool high, vec3 sky) {
   float shadow = 1.0;
   if (!high) {
     float run = clamp(LOW_T * 0.001 / max(uSunDir.y + 0.08, 0.05), 0.4, 5.0);
+#if CLOUD_SHADOW >= 3
     float acc = lowDensity(q + sd * run * 0.15) * 0.5 + lowDensity(q + sd * run * 0.4) * 0.8 + lowDensity(q + sd * run) * 0.7;
+#elif CLOUD_SHADOW == 2
+    float acc = lowDensity(q + sd * run * 0.25) * 0.9 + lowDensity(q + sd * run * 0.8) * 1.1;
+#else
+    float acc = lowDensity(q + sd * run * 0.5) * 2.0;
+#endif
     shadow = exp(-acc * 1.6);
   }
   float phase = mix(hg(nu, 0.75), hg(nu, -0.15), 0.35) * 4.0 * A_PI;
   float powder = 1.0 - exp(-den * 4.0);
-  // 주변(하늘)빛: 위쪽 하늘과 지평선 하늘을 섞음
-  vec3 amb = skyLut(vec3(0.0, 1.0, 0.0)) * 0.55 + skyLut(normalize(vec3(-uSunDir.x, 0.25, -uSunDir.z))) * 0.25 + skyLut(normalize(vec3(uSunDir.x, 0.15, uSunDir.z))) * 0.2;
   vec3 col;
   float alpha;
   if (high) {
@@ -279,7 +283,7 @@ vec4 layer(vec3 d, float H, bool high, vec3 sky) {
   // 멀리 있는 구름은 공기에 묻힘
   vec3 T = apTrans(uCamPos.y, H, t);
   col = col * T + sky * (1.0 - T);
-  alpha *= smoothstep(0.0, 0.035, d.y);
+  // (수평선에서 구름을 0으로 지우지 않음: 지우면 그 틈으로 밝은 하늘이 가는 선처럼 보임 — 먼 구름은 공기가 흐리게 함)
   return vec4(col, alpha);
 }
 
@@ -304,9 +308,11 @@ void main() {
     }
   }
   vec3 sky = col;
-  vec4 hi = layer(dv, HIGH_H, true, sky);
+  // 구름이 받는 주변(하늘)빛: 위쪽 하늘과 지평선 하늘을 섞음 (한 번만 계산)
+  vec3 amb = skyLut(vec3(0.0, 1.0, 0.0)) * 0.55 + skyLut(normalize(vec3(-uSunDir.x, 0.25, -uSunDir.z))) * 0.25 + skyLut(normalize(vec3(uSunDir.x, 0.15, uSunDir.z))) * 0.2;
+  vec4 hi = layer(dv, HIGH_H, true, sky, amb);
   col = mix(col, hi.rgb, hi.a);
-  vec4 lo = layer(dv, LOW_H, false, sky);
+  vec4 lo = layer(dv, LOW_H, false, sky, amb);
   col = mix(col, lo.rgb, lo.a);
   if (below) {
     float c = -d.y;
@@ -331,8 +337,9 @@ const target = (w, h, o = {}) => new THREE.WebGLRenderTarget(w, h, {
 });
 
 export class Sky {
-  constructor(renderer, { envSize = 128 } = {}) {
+  constructor(renderer, { envSize = 128, skySteps = 40, cloudShadow = 3, envStep = 0.12 } = {}) {
     this.renderer = renderer;
+    this.envStep = envStep;
     const cam = (this.quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1));
     const run = (pass, rt) => {
       const prev = renderer.getRenderTarget();
@@ -355,7 +362,7 @@ export class Sky {
 
     // 매번 굽는 하늘 표
     this.lut = target(LUT.vW, LUT.vH);
-    this.viewPass = fullscreen(VIEW_FRAG, {
+    this.viewPass = fullscreen(viewFrag(skySteps), {
       uTrans: { value: this.trans.texture }, uMs: { value: this.ms.texture },
       uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uCamH: { value: 20 },
     });
@@ -373,7 +380,7 @@ export class Sky {
       uWind: { value: new THREE.Vector2(0.94, 0.34) },
     };
     const mat = (env) => new THREE.ShaderMaterial({
-      uniforms: { ...this.uniforms, uEnv: { value: env } },
+      uniforms: { ...this.uniforms, uEnv: { value: env } }, defines: { CLOUD_SHADOW: cloudShadow },
       vertexShader: DOME_VERT, fragmentShader: DOME_FRAG, side: THREE.BackSide, depthWrite: false,
     });
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(10, 96, 48), mat(0));
@@ -381,13 +388,15 @@ export class Sky {
     this.dome.renderOrder = -1000;
     this.envScene = new THREE.Scene();
     this.envScene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 64, 32), mat(1)));
+    // 밉맵 없이 (폰 GPU 중에 반정밀 실수 텍스처 밉맵을 제대로 못 만드는 것이 있음). 흐린 반사는 PMREM이 맡음
     this.cubeRT = new THREE.WebGLCubeRenderTarget(envSize, {
-      type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter,
+      type: THREE.HalfFloatType, generateMipmaps: false, minFilter: THREE.LinearFilter,
     });
     this.cubeCam = new THREE.CubeCamera(0.1, 100, this.cubeRT);
     this.pmrem = new THREE.PMREMGenerator(renderer);
     this.envMap = null;
     this._env = { el: -999, time: -999 };
+    this._view = { x: 9, y: 9, z: 9, h: -1 }; // 하늘 표를 마지막으로 구운 해 방향·카메라 높이
     this.setClouds(0.45);
   }
 
@@ -425,17 +434,23 @@ export class Sky {
     const [x, y, z] = light.dir;
     u.uSunDir.value.set(x, y, z);
     const vu = this.viewPass.mat.uniforms;
+    const camH = Math.max(2, camPos.y), v = this._view;
+    const viewDirty = forceEnv || Math.abs(x - v.x) + Math.abs(y - v.y) + Math.abs(z - v.z) > 2e-5 || Math.abs(camH - v.h) > 0.5;
     vu.uSunDir.value.set(x, y, z);
-    vu.uCamH.value = Math.max(2, camPos.y);
+    vu.uCamH.value = camH;
     const g = light.ground;
     u.uSunDisk.value.set(g[0], g[1], g[2]).multiplyScalar(2600); // 해 원반 밝기 (번짐 효과가 받쳐 줌)
     u.uCamPos.value.copy(camPos);
     u.uTime.value = time;
     this.dome.position.copy(camPos);
-    this._run(this.viewPass, this.lut);
+    // 하늘 표는 해나 카메라 높이가 바뀌었을 때만 다시 굽기
+    if (viewDirty) {
+      Object.assign(v, { x, y, z, h: camH });
+      this._run(this.viewPass, this.lut);
+    }
     // 조명용 큐브맵은 해가 움직였을 때만 다시 (비쌈)
     const e = this._env;
-    if (forceEnv || Math.abs(light.el - e.el) > 0.12 || Math.abs(time - e.time) > 8) {
+    if (forceEnv || Math.abs(light.el - e.el) > this.envStep || Math.abs(time - e.time) > 8) {
       e.el = light.el;
       e.time = time;
       this.cubeCam.position.set(0, 0, 0);

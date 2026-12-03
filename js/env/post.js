@@ -6,6 +6,7 @@ import { ShaderPass } from '../../vendor/addons/postprocessing/ShaderPass.js';
 import { Pass, FullScreenQuad } from '../../vendor/addons/postprocessing/Pass.js';
 import { UnrealBloomPass } from '../../vendor/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from '../../vendor/addons/postprocessing/OutputPass.js';
+import { FXAAPass } from '../../vendor/addons/postprocessing/FXAAPass.js';
 import { ATMO_GLSL } from './atmo.js';
 import { SKYLUT_GLSL } from './sky.js';
 
@@ -58,7 +59,7 @@ void main() {
 }`,
 };
 
-// 2) 측광: 화면 밝기(로그)를 가운데 무겁게 작은 표에 → 밉맵 맨 끝이 평균
+// 2) 측광: 화면 밝기(로그)를 가운데 무겁게 작은 표(64×32)에 → 한 픽셀 셰이더가 전부 더해 평균 (밉맵에 기대지 않음)
 const METER_FRAG = /* glsl */ `
 uniform sampler2D tDiffuse;
 varying vec2 vUv;
@@ -74,7 +75,9 @@ uniform sampler2D tMeter, tPrev;
 uniform float uK, uSnap;
 varying vec2 vUv;
 void main() {
-  vec4 m = textureLod(tMeter, vec2(0.5), 10.0);
+  vec4 m = vec4(0.0);
+  for (int y = 0; y < 32; y++) for (int x = 0; x < 64; x++) m += texelFetch(tMeter, ivec2(x, y), 0);
+  m /= 2048.0;
   // r: 로그 평균, g: 밝기 평균(로그로 저장)
   vec2 now = vec2(m.x / max(m.y, 1e-6), log2(max(m.z / max(m.y, 1e-6), 1e-7)));
   vec2 prev = texture2D(tPrev, vec2(0.5)).rg;
@@ -86,8 +89,7 @@ class MeterPass extends Pass {
     super();
     this.needsSwap = false;
     this.meter = new THREE.WebGLRenderTarget(64, 32, {
-      type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter,
-      magFilter: THREE.LinearFilter, depthBuffer: false,
+      type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false,
     });
     const one = () => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
     this.adapt = [one(), one()];
@@ -143,13 +145,15 @@ void main() {
     col = mix(col, rod * vec3(0.55, 0.82, 1.4), 0.3 * uNight);
   }
   float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
-  if (l > uClamp) col *= uClamp / l;
+  if (!(l < 1e20) || !(l >= 0.0)) col = vec3(0.0); // 기기에 따라 생길 수 있는 NaN·무한대는 검게 (번짐으로 퍼지지 않게)
+  else if (l > uClamp) col *= uClamp / l;
   gl_FragColor = vec4(col, 1.0);
 }`,
 };
 
 export class Post {
-  constructor(renderer, scene, camera, sky, { samples = 4 } = {}) {
+  // samples: MSAA (PC), fxaa: 폰·태블릿은 MSAA 대신 FXAA (깊이 복사 문제·대역폭 줄이기)
+  constructor(renderer, scene, camera, sky, { samples = 4, fxaa = false } = {}) {
     this.renderer = renderer;
     this.camera = camera;
     this.sky = sky;
@@ -170,6 +174,10 @@ export class Post {
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), s, r, th);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
+    if (fxaa) {
+      this.fxaa = new FXAAPass();
+      this.composer.addPass(this.fxaa);
+    }
     this.exposure = 1; // 시간대 노출 (daytime.exposureFor)
     this.night = 0;
   }

@@ -4,38 +4,70 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <title>STEERFONE 배경 미리보기</title>
 <style>
-  html, body { margin:0; height:100%; overflow:hidden; background:#000; color:#f1f1ee;
-    font:15px/1.4 -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif; -webkit-user-select:none; user-select:none; }
+  html, body { margin:0; height:100%; overflow:hidden; background:#000; color:#f1f1ee; overscroll-behavior:none;
+    font:15px/1.4 -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif; -webkit-user-select:none; user-select:none;
+    -webkit-tap-highlight-color:transparent; -webkit-text-size-adjust:100%; }
   #gl { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; }
-  #ui { position:fixed; left:50%; bottom:calc(12px + env(safe-area-inset-bottom)); transform:translateX(-50%); width:min(94vw, 720px);
+  #ui { position:fixed; left:50%; bottom:calc(10px + env(safe-area-inset-bottom)); transform:translateX(-50%);
+    width:min(calc(100vw - 20px - env(safe-area-inset-left) - env(safe-area-inset-right)), 760px); box-sizing:border-box;
     background:rgba(8,10,14,.55); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); border-radius:16px; padding:10px 14px; }
+  #ui.hide { display:none; }
   .row { display:flex; align-items:center; gap:10px; }
   .row + .row { margin-top:8px; }
   button { font:inherit; font-weight:700; color:#f1f1ee; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.18);
-    border-radius:10px; padding:8px 12px; cursor:pointer; white-space:nowrap; }
+    border-radius:10px; padding:8px 12px; cursor:pointer; white-space:nowrap; touch-action:manipulation; }
   button.on { background:#f1f1ee; color:#111; }
-  input[type=range] { flex:1; accent-color:#ffb066; }
-  #tlabel { min-width:76px; text-align:right; font-weight:800; }
+  input[type=range] { flex:1; min-width:60px; height:28px; margin:0; accent-color:#ffb066; touch-action:pan-x; }
+  #tlabel { min-width:72px; text-align:right; font-weight:800; }
+  .cams { display:flex; gap:8px; flex:1.6; }
   .cams button { flex:1; }
-  .lab { min-width:76px; font-weight:700; opacity:.85; }
-  #clabel { min-width:76px; text-align:right; font-weight:700; }
-  #ui.hide { display:none; }
-  #hint { position:fixed; left:12px; top:10px; font-size:12px; opacity:.75; text-shadow:0 1px 3px #000; }
-  #ver { position:fixed; right:12px; top:10px; font-size:12px; opacity:.6; }
+  .lab { font-weight:700; opacity:.85; white-space:nowrap; }
+  #clabel { min-width:40px; text-align:right; font-weight:700; }
+  #hint { position:fixed; left:calc(12px + env(safe-area-inset-left)); top:calc(8px + env(safe-area-inset-top)); font-size:12px; opacity:.75; text-shadow:0 1px 3px #000; }
+  #ver { position:fixed; right:calc(12px + env(safe-area-inset-right)); top:calc(8px + env(safe-area-inset-top)); font-size:12px; opacity:.6; text-align:right; text-shadow:0 1px 3px #000; }
+  #perf { display:block; font-size:11px; opacity:.85; }
+  #load { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; background:#07080b;
+    transition:opacity .6s; z-index:10; padding:24px; box-sizing:border-box; text-align:center; }
+  #load.done { opacity:0; pointer-events:none; }
+  #load .spin { width:34px; height:34px; border-radius:50%; border:3px solid rgba(255,176,102,.25); border-top-color:#ffb066; animation:spin 1s linear infinite; }
+  #load.err .spin { display:none; }
+  #load.err #loadMsg { color:#ffb4a0; }
+  #loadTitle { font-weight:800; letter-spacing:.08em; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  /* 폰 가로처럼 낮은 화면: 메뉴를 얇게 */
+  @media (max-height: 520px) {
+    body { font-size:13px; }
+    #ui { padding:6px 10px; border-radius:12px; bottom:calc(6px + env(safe-area-inset-bottom)); }
+    .row { gap:8px; }
+    .row + .row { margin-top:5px; }
+    button { padding:6px 9px; border-radius:8px; }
+    #tlabel { min-width:58px; }
+    #hint { font-size:11px; }
+  }
+  /* 좁은 세로 화면: 구름 막대를 아래 줄로 */
+  @media (max-width: 560px) {
+    .row.two { flex-wrap:wrap; }
+    .cams { flex-basis:100%; }
+  }
 </style>
-<script type="importmap" id="vmap">{"imports": {"three": "../vendor/three.module.min.js?v=a5edf0fe", "../js/ai.js": "../js/ai.js?v=a5edf0fe", "../js/car.js": "../js/car.js?v=a5edf0fe", "../js/device.js": "../js/device.js?v=a5edf0fe", "../js/env/atmo.js": "../js/env/atmo.js?v=a5edf0fe", "../js/env/coast.js": "../js/env/coast.js?v=a5edf0fe", "../js/env/daytime.js": "../js/env/daytime.js?v=a5edf0fe", "../js/env/ground.js": "../js/env/ground.js?v=a5edf0fe", "../js/env/ocean.js": "../js/env/ocean.js?v=a5edf0fe", "../js/env/post.js": "../js/env/post.js?v=a5edf0fe", "../js/env/sky.js": "../js/env/sky.js?v=a5edf0fe", "../js/main.js": "../js/main.js?v=a5edf0fe", "../js/net.js": "../js/net.js?v=a5edf0fe", "../js/phone.js": "../js/phone.js?v=a5edf0fe", "../js/preview-bg.js": "../js/preview-bg.js?v=a5edf0fe", "../js/race.js": "../js/race.js?v=a5edf0fe", "../js/scene.js": "../js/scene.js?v=a5edf0fe", "../js/steer.js": "../js/steer.js?v=a5edf0fe", "../js/terrain.js": "../js/terrain.js?v=a5edf0fe", "../js/track.js": "../js/track.js?v=a5edf0fe", "../js/version.js": "../js/version.js?v=a5edf0fe", "../vendor/qrcode.js": "../vendor/qrcode.js?v=a5edf0fe", "../vendor/addons/postprocessing/EffectComposer.js": "../vendor/addons/postprocessing/EffectComposer.js?v=a5edf0fe", "../vendor/addons/postprocessing/MaskPass.js": "../vendor/addons/postprocessing/MaskPass.js?v=a5edf0fe", "../vendor/addons/postprocessing/OutputPass.js": "../vendor/addons/postprocessing/OutputPass.js?v=a5edf0fe", "../vendor/addons/postprocessing/Pass.js": "../vendor/addons/postprocessing/Pass.js?v=a5edf0fe", "../vendor/addons/postprocessing/RenderPass.js": "../vendor/addons/postprocessing/RenderPass.js?v=a5edf0fe", "../vendor/addons/postprocessing/ShaderPass.js": "../vendor/addons/postprocessing/ShaderPass.js?v=a5edf0fe", "../vendor/addons/postprocessing/UnrealBloomPass.js": "../vendor/addons/postprocessing/UnrealBloomPass.js?v=a5edf0fe", "../vendor/addons/shaders/CopyShader.js": "../vendor/addons/shaders/CopyShader.js?v=a5edf0fe", "../vendor/addons/shaders/LuminosityHighPassShader.js": "../vendor/addons/shaders/LuminosityHighPassShader.js?v=a5edf0fe", "../vendor/addons/shaders/OutputShader.js": "../vendor/addons/shaders/OutputShader.js?v=a5edf0fe"}}</script>
-<script type="module" src="../js/preview-bg.js?v=a5edf0fe"></script>
+<script type="importmap" id="vmap">{"imports": {"three": "../vendor/three.module.min.js?v=5abd1299", "../js/ai.js": "../js/ai.js?v=5abd1299", "../js/car.js": "../js/car.js?v=5abd1299", "../js/device.js": "../js/device.js?v=5abd1299", "../js/env/atmo.js": "../js/env/atmo.js?v=5abd1299", "../js/env/coast.js": "../js/env/coast.js?v=5abd1299", "../js/env/daytime.js": "../js/env/daytime.js?v=5abd1299", "../js/env/ground.js": "../js/env/ground.js?v=5abd1299", "../js/env/ocean.js": "../js/env/ocean.js?v=5abd1299", "../js/env/post.js": "../js/env/post.js?v=5abd1299", "../js/env/quality.js": "../js/env/quality.js?v=5abd1299", "../js/env/sky.js": "../js/env/sky.js?v=5abd1299", "../js/main.js": "../js/main.js?v=5abd1299", "../js/net.js": "../js/net.js?v=5abd1299", "../js/phone.js": "../js/phone.js?v=5abd1299", "../js/preview-bg.js": "../js/preview-bg.js?v=5abd1299", "../js/race.js": "../js/race.js?v=5abd1299", "../js/scene.js": "../js/scene.js?v=5abd1299", "../js/steer.js": "../js/steer.js?v=5abd1299", "../js/terrain.js": "../js/terrain.js?v=5abd1299", "../js/track.js": "../js/track.js?v=5abd1299", "../js/version.js": "../js/version.js?v=5abd1299", "../vendor/qrcode.js": "../vendor/qrcode.js?v=5abd1299", "../vendor/addons/postprocessing/EffectComposer.js": "../vendor/addons/postprocessing/EffectComposer.js?v=5abd1299", "../vendor/addons/postprocessing/FXAAPass.js": "../vendor/addons/postprocessing/FXAAPass.js?v=5abd1299", "../vendor/addons/postprocessing/MaskPass.js": "../vendor/addons/postprocessing/MaskPass.js?v=5abd1299", "../vendor/addons/postprocessing/OutputPass.js": "../vendor/addons/postprocessing/OutputPass.js?v=5abd1299", "../vendor/addons/postprocessing/Pass.js": "../vendor/addons/postprocessing/Pass.js?v=5abd1299", "../vendor/addons/postprocessing/RenderPass.js": "../vendor/addons/postprocessing/RenderPass.js?v=5abd1299", "../vendor/addons/postprocessing/ShaderPass.js": "../vendor/addons/postprocessing/ShaderPass.js?v=5abd1299", "../vendor/addons/postprocessing/UnrealBloomPass.js": "../vendor/addons/postprocessing/UnrealBloomPass.js?v=5abd1299", "../vendor/addons/shaders/CopyShader.js": "../vendor/addons/shaders/CopyShader.js?v=5abd1299", "../vendor/addons/shaders/FXAAShader.js": "../vendor/addons/shaders/FXAAShader.js?v=5abd1299", "../vendor/addons/shaders/LuminosityHighPassShader.js": "../vendor/addons/shaders/LuminosityHighPassShader.js?v=5abd1299", "../vendor/addons/shaders/OutputShader.js": "../vendor/addons/shaders/OutputShader.js?v=5abd1299"}}</script>
+<script type="module" src="../js/preview-bg.js?v=5abd1299"></script>
 </head>
 <body>
 <canvas id="gl"></canvas>
 <div id="hint">배경 미리보기 · 끌면 둘러보기 · 톡 치면 메뉴 숨기기</div>
-<div id="ver"></div>
+<div id="ver"><span id="vtext"></span><span id="perf"></span></div>
 <div id="ui">
-  <div class="row"><button id="play">▶ 시간 흐름</button><input id="t" type="range" min="0" max="1000" value="400"><span id="tlabel"></span></div>
-  <div class="row"><span class="lab">구름</span><input id="cloud" type="range" min="0" max="100" value="45"><span id="clabel">45%</span></div>
-  <div class="row cams"><button data-cam="road" class="on">도로에서</button><button data-cam="beach">해변에서</button><button data-cam="high">언덕 위에서</button></div>
+  <div class="row"><button id="play">▶ 시간 흐름</button><input id="t" type="range" min="0" max="1000" value="400" aria-label="시간"><span id="tlabel"></span></div>
+  <div class="row two">
+    <div class="cams"><button data-cam="road" class="on">도로에서</button><button data-cam="beach">해변에서</button><button data-cam="high">언덕 위에서</button></div>
+    <span class="lab">구름</span><input id="cloud" type="range" min="0" max="100" value="45" aria-label="구름 양"><span id="clabel">45%</span>
+  </div>
 </div>
+<div id="load"><div id="loadTitle">STEERFONE</div><div class="spin"></div><div id="loadMsg">배경 준비 중…</div></div>
 </body>
 </html>

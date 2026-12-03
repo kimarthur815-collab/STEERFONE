@@ -7,8 +7,10 @@ import { ATMO_GLSL } from './atmo.js';
 // ocean.js의 파도 시간·물 끝 계산을 그대로 씀
 import { WATER_GLSL_FOR_GROUND } from './ocean.js';
 
-export function makeGroundMaterial(shared) {
+// bump: 3 = 옆을 두 번 더 재서 법선 (PC), 1 = 화면 미분으로 한 번만 (폰, 가벼움)
+export function makeGroundMaterial(shared, { bump = 3 } = {}) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0 });
+  m.customProgramCacheKey = () => `steerfone-ground-${bump}`;
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = shared.uTime;
     sh.vertexShader = sh.vertexShader
@@ -58,7 +60,8 @@ float landBump(vec2 p, float fw) {
   vec3 rockCol = mix(vec3(0.2, 0.18, 0.16), vec3(0.3, 0.27, 0.23), n3) * (0.85 + 0.25 * g1);
   // 덤불 덩어리 (어두운 얼룩) · 마른 풀 자리 (밝은 얼룩): 가까울수록 또렷
   float fwL = length(fwidth(xz));
-  float bush = smoothstep(0.52, 0.72, vnoise(xz * 0.31) * 0.65 + vnoise(xz * 1.3 + 2.0) * 0.35) * (1.0 - smoothstep(1.0, 6.0, fwL));
+  float bush = 0.0;
+  if (fwL < 6.0) bush = smoothstep(0.52, 0.72, vnoise(xz * 0.31) * 0.65 + vnoise(xz * 1.3 + 2.0) * 0.35) * (1.0 - smoothstep(1.0, 6.0, fwL));
   float dry = smoothstep(0.6, 0.85, vnoise(xz * 0.06 + 9.0)) * (1.0 - gRock);
   scrub = mix(scrub, vec3(0.2, 0.17, 0.1) * (0.85 + 0.3 * g1), dry * 0.7);
   scrub *= mix(1.0, 0.55, bush);
@@ -75,7 +78,7 @@ float landBump(vec2 p, float fw) {
 }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 roughnessFactor = mix(mix(0.95, 0.82, gRock), mix(0.9, 0.1, gWet), gSand);`)
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      .replace('#include <normal_fragment_maps>', bump >= 3 ? `#include <normal_fragment_maps>
 {
   vec2 xz = vWPos.xz;
   float fw = length(fwidth(xz));
@@ -90,6 +93,22 @@ roughnessFactor = mix(mix(0.95, 0.82, gRock), mix(0.9, 0.1, gWet), gSand);`)
     float b0 = landBump(xz, fw), bx = landBump(xz + vec2(e2, 0.0), fw), bz = landBump(xz + vec2(0.0, e2), fw);
     wn = normalize(wn + vec3(b0 - bx, 0.0, b0 - bz) / e2 * (1.0 - gSand) * (1.0 - smoothstep(2.0, 12.0, fw)));
   }
+  normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
+}` : `#include <normal_fragment_maps>
+{
+  // 굴곡 높이 b를 한 번만 재고, 화면에서 옆 픽셀과의 차이로 법선을 기울임 (Mikkelsen 2010)
+  vec2 xz = vWPos.xz;
+  float fw = length(fwidth(xz));
+  float b = 0.0;
+  if (gSand > 0.01) b += sandBump(xz, fw) * gSand * (1.0 - 0.8 * gWet);
+  if (gSand < 0.99) b += landBump(xz, fw) * (1.0 - gSand) * (1.0 - smoothstep(2.0, 12.0, fw));
+  vec3 wn = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
+  vec3 dpx = dFdx(vWPos), dpy = dFdy(vWPos);
+  float dbx = dFdx(b), dby = dFdy(b);
+  vec3 r1 = cross(dpy, wn), r2 = cross(wn, dpx);
+  float det = dot(dpx, r1);
+  vec3 g = sign(det) * (dbx * r1 + dby * r2);
+  wn = normalize(abs(det) * wn - g);
   normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
 }`);
   };
