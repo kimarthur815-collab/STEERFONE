@@ -23,6 +23,27 @@ h2 { margin:0 0 8px; font-size:22px; }
 .kb:hover { background:rgba(255,255,255,.06); }
 .kb small { display:block; font-weight:500; font-size:12px; color:var(--mut); margin-top:2px; }
 .phone-display .kb { display:none; }
+/* 폰 한 대 모드 버튼: 터치 기기에서만 */
+.solo { display:none; width:100%; margin:0 0 14px; font:inherit; font-size:20px; font-weight:800; color:#111; background:var(--ok);
+  border:0; border-radius:14px; padding:12px 16px; cursor:pointer; }
+.solo small { display:block; font-size:12px; font-weight:600; color:rgba(0,0,0,.62); margin-top:2px; }
+.touch .solo { display:block; }
+.or { display:none; margin:0 0 10px; font-size:13px; color:var(--mut); }
+.touch .or { display:block; }
+/* 낮은 화면(폰 가로): 첫 화면을 작게 */
+@media (max-height: 520px) {
+  .overlay { padding:10px; }
+  .card { padding:14px 20px; border-radius:16px; }
+  h1 { font-size:24px; }
+  .sub { margin:2px 0 10px; font-size:14px; }
+  #qr img, #qr2 img { width:min(30vh, 140px); }
+  #lobbyMsg { margin:8px 0 2px; font-size:15px; }
+  .url { display:none; }
+  .mrow { margin:6px 0; }
+  .mrow button { padding:7px 6px; }
+  .go { margin-top:10px; padding:10px; font-size:18px; }
+  #lobby .card { max-height:calc(100vh - 20px); overflow:auto; }
+}
 
 #hud { position:fixed; inset:0; pointer-events:none; z-index:3; }
 #conn { position:absolute; left:16px; top:12px; font-size:13px; color:var(--fg); text-shadow:0 1px 3px #000; opacity:.85; }
@@ -73,6 +94,18 @@ h2 { margin:0 0 8px; font-size:22px; }
 .hbox b { font-size:30px; font-weight:800; line-height:1; }
 .hbox span { font-size:16px; color:var(--mut); margin-left:2px; }
 #menuBtn { position:absolute; right:12px; top:28px; flex:none; pointer-events:auto; padding:6px 12px; font-size:13px; background:rgba(14,16,20,.5); }
+#soloBtns { position:absolute; right:12px; top:68px; display:flex; flex-direction:column; gap:8px; pointer-events:auto; }
+#soloBtns .ghost { flex:none; padding:7px 12px; font-size:13px; background:rgba(14,16,20,.5); }
+/* 폰 한 대 모드 페달: 화면 절반씩 (HUD 버튼 아래 층) */
+#soloPad { position:fixed; inset:0; z-index:2; display:flex; touch-action:none; }
+#soloPad .pedal { flex:1; position:relative; }
+#soloPad .pedal span { position:absolute; bottom:calc(14px + env(safe-area-inset-bottom)); padding:7px 16px; border-radius:12px;
+  font-size:13px; font-weight:800; color:rgba(241,241,238,.75); background:rgba(14,16,20,.35); border:1px solid rgba(241,241,238,.25); }
+#soloPad .brake span { left:calc(16px + env(safe-area-inset-left)); }
+#soloPad .gas span { right:calc(150px + env(safe-area-inset-right)); }
+#soloPad .pedal.on span { color:#111; background:rgba(241,241,238,.92); }
+#soloPad .gas.on span { background:var(--ok); }
+#soloPad .brake.on span { background:#ff8a7a; }
 
 /* 출발 신호: 빨간 불 5개 + 숫자 */
 #lights { position:fixed; left:50%; top:9%; transform:translateX(-50%); z-index:4; text-align:center; pointer-events:none; }

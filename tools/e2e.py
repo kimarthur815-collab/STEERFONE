@@ -28,6 +28,13 @@ def orient(page, turn, hold='left'):
     page.evaluate(f"window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', {{alpha: 0, beta: {b}, gamma: {g}}}))")
 
 
+def press_at(page, sel, fx, down=True, pid=11):
+    """요소 안 가로 fx(0~1) 자리를 누르기/떼기 (폰 한 대 모드 페달)"""
+    ev = 'pointerdown' if down else 'pointerup'
+    page.evaluate(f"""(() => {{ const el = document.querySelector('{sel}'); const r = el.getBoundingClientRect();
+      el.dispatchEvent(new PointerEvent('{ev}', {{ pointerId: {pid}, bubbles: true, clientX: r.x + r.width * {fx}, clientY: r.y + r.height * 0.6 }})); }})()""")
+
+
 def press(page, sel, down=True):
     ev = 'pointerdown' if down else 'pointerup'
     page.evaluate(f"""(() => {{ const el = document.querySelector('{sel}'); const r = el.getBoundingClientRect();
@@ -193,6 +200,48 @@ def main():
         kb.keyboard.press('Escape')
         assert kb.evaluate('window.__sf.mode') == 'menu'
         print('keyboard Esc → menu ok')
+        kb.close()
+
+        # 폰 한 대 모드: 폰 화면(가로)에서 '이 폰으로 하기' → 가운데 맞추기 → 자유 주행
+        #   → 오른쪽 절반 누르면 가속, 폰을 오른쪽으로 30° 돌리면 오른쪽으로 돌고 화면 속 세상은 수평(카메라가 같이 돎), 왼쪽 절반 브레이크
+        so = b.new_context(viewport={'width': 844, 'height': 390}, is_mobile=True, has_touch=True, device_scale_factor=2).new_page()
+        so.on('console', lambda m: m.type == 'error' and errors.append(('solo', m.text)))
+        so.on('pageerror', lambda e: errors.append(('solo', str(e))))
+        so.goto(f'{BASE}/index.html?peer={PEER}&q=low')
+        so.wait_for_function("document.querySelector('#qr img')", timeout=60000)
+        assert so.is_visible('#solo')
+        so.screenshot(path=f'{OUT}/12-solo-lobby.png')
+        so.click('#solo')
+        so.wait_for_function("!document.getElementById('soloZero').hidden", timeout=20000)
+        for _ in range(5):
+            orient(so, 0)
+            time.sleep(0.05)
+        so.click('#soloZeroBtn')
+        so.wait_for_function("window.__sf.mode === 'menu'", timeout=20000)
+        so.click('#menu button[data-k="mode"][data-v="free"]')
+        so.click('#startBtn')
+        so.wait_for_function("window.__sf.mode === 'free'", timeout=20000)
+        assert so.is_visible('#soloPad') and so.is_visible('#soloBtns')
+        press_at(so, '#soloPad', 0.8)  # 오른쪽 절반 = 가속
+        so.wait_for_function("window.__sf.SOLO.gas && !window.__sf.SOLO.brake && window.__sf.car.kmh > 25", timeout=120000)
+        orient(so, 30)
+        so.wait_for_function("window.__sf.SOLO.angle > 25", timeout=20000)
+        t0 = time.time()
+        rs = 0
+        while time.time() - t0 < 30 and rs >= -0.1:
+            orient(so, 30)
+            rs = min(rs, so.evaluate('window.__sf.car.r'))
+            time.sleep(1 / 30)
+        roll = so.evaluate('window.__sf.world.viewRoll')
+        so.screenshot(path=f'{OUT}/13-solo-turn.png')
+        press_at(so, '#soloPad', 0.8, down=False)
+        press_at(so, '#soloPad', 0.2, pid=12)  # 왼쪽 절반 = 브레이크
+        sk = so.evaluate('window.__sf.car.kmh')
+        so.wait_for_function(f"window.__sf.SOLO.brake && window.__sf.car.kmh < Math.max({sk} - 5, 2)", timeout=60000)
+        sk2 = so.evaluate('window.__sf.car.kmh')
+        press_at(so, '#soloPad', 0.2, down=False, pid=12)
+        print('solo: yaw rate', round(rs, 3), 'view roll', round(roll, 3), 'brake', round(sk, 1), '→', round(sk2, 1))
+        assert rs < -0.1 and abs(roll + 30 * D) < 0.06 and sk2 < max(sk, 2.5)
         b.close()
     real = [e for e in errors if 'favicon' not in e[1]]
     print('console errors:', real if real else 'none')

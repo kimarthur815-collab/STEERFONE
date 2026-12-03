@@ -278,6 +278,7 @@ export class World {
     this.dyn = new DynRes(Q, () => this.resize());
     this.opponents = [];
     this.head = { x: 0, y: 0, z: 0, roll: 0, pitch: 0 };
+    this.viewRoll = 0; // 폰 한 대 모드: 폰을 돌린 만큼 카메라를 같이 돌림 (rad)
     this.time = 0;
     this.tod = 0.47; // 하루 중 때 (0 늦은 오후 ~ 0.5 해가 수평선 ~ 1 푸른 저녁)
     this.lampAmt = 0;
@@ -554,7 +555,7 @@ export class World {
     h.roll += (lat * 0.0016 - h.roll) * k;
     h.pitch += (-lon * 0.0009 - h.pitch) * k;
     this.cam.position.set(this.eye.x + h.x, this.eye.y, this.eye.z + h.z);
-    this.cam.rotation.set(h.pitch, 0, h.roll);
+    this.cam.rotation.set(h.pitch, 0, h.roll + this.viewRoll);
   }
 
   // 하늘·해·바다·노출·헤드라이트를 지금 때에 맞추고 그림. ms: 실제 프레임 간격
