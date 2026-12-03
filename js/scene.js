@@ -13,6 +13,7 @@ import { makeLampUniforms, addLampPools, MAX_LAMPS } from './env/lamps.js';
 import { TreeKit } from './env/trees.js';
 import { Forest, plant, forestDensityTexture, FOREST } from './env/forest.js';
 import { Grass } from './env/grass.js';
+import { Props } from './env/props.js';
 
 const PI = Math.PI;
 
@@ -503,6 +504,10 @@ export class World {
     addLampPools(this.grass.material, this.lampU, 'lamp-grass');
     this.grass.mesh.receiveShadow = true;
     this.scene.add(this.grass.mesh);
+    // 3D 덤불·바위 (가까운 것만)
+    this.props = new Props(kit, T, this.track.wallHalf, { ...Q.props, leafDensity: QT.leafDensity || 1, a2c: Q.samples > 0, shadows: !!Q.shadow });
+    for (const m of this.props.materials) addLampPools(m, this.lampU, 'lamp-prop');
+    this.scene.add(this.props.group);
     this._frustum = new THREE.Frustum();
     this._pv = new THREE.Matrix4();
   }
@@ -698,6 +703,7 @@ export class World {
     this._pv.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
     this._frustum.setFromProjectionMatrix(this._pv);
     this.forest.update(camPos, this._frustum);
+    this.props.update(camPos, this._frustum);
     this.post.exposure = exposureFor(this.sky.illuminance(light.el), light.el);
     this.post.night = nightFor(light.el);
     this.post.render(dt);

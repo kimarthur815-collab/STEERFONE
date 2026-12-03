@@ -200,7 +200,7 @@ void main() {
 const DOME_FRAG = /* glsl */ `
 ${ATMO_GLSL}
 ${ATMO_LUT_GLSL}
-uniform vec3 uSunDir, uSunDisk, uCamPos;
+uniform vec3 uSunDir, uSunDisk, uCamPos, uGroundE;
 ${SKYLUT_GLSL}
 uniform sampler2D uNoise;
 uniform float uSunR, uTime, uLow, uHigh, uEnv;
@@ -321,10 +321,11 @@ void main() {
   vec4 lo = layer(dv, LOW_H, false, sky, amb);
   col = mix(col, lo.rgb, lo.a);
   if (below) {
-    float c = -d.y;
-    float F = 0.02 + 0.98 * pow(1.0 - c, 5.0);
-    vec3 deep = skyLut(vec3(0.0, 1.0, 0.0)) * vec3(0.03, 0.09, 0.11);
-    col = col * F + deep * (1.0 - F);
+    // 조명용 아래쪽 = 햇빛·하늘빛을 받은 땅(마른 풀빛) — 줄기·바위·차 옆면이 땅에서 튀는 따뜻한 빛을 받게
+    // (바다 반사는 위쪽만 씀)
+    vec3 Esky = skyLut(vec3(0.0, 1.0, 0.0)) * 2.8;
+    vec3 grd = vec3(0.2, 0.155, 0.085) * (uGroundE + Esky) / 3.14159;
+    col = mix(col, grd, smoothstep(0.0, 0.06, -d.y));
   }
   gl_FragColor = vec4(col, 1.0);
 }`;
@@ -379,6 +380,7 @@ export class Sky {
       uSkyLut: { value: this.lut.texture }, uNoise: { value: this.noise.texture },
       uSunDir: { value: new THREE.Vector3(0, 1, 0) },
       uSunDisk: { value: new THREE.Vector3() },
+      uGroundE: { value: new THREE.Vector3() },
       uSunR: { value: (0.5 * Math.PI) / 180 }, // 해 반지름 0.5° (실제의 약 2배, 임시값)
       uCamPos: { value: new THREE.Vector3() },
       uTime: { value: 0 },
@@ -451,6 +453,7 @@ export class Sky {
     vu.uCamH.value = camH;
     const g = light.ground;
     u.uSunDisk.value.set(g[0], g[1], g[2]).multiplyScalar(2600); // 해 원반 밝기 (번짐 효과가 받쳐 줌)
+    u.uGroundE.value.set(g[0], g[1], g[2]).multiplyScalar(light.sun * Math.max(0, y)); // 땅이 받는 햇빛
     u.uCamPos.value.copy(camPos);
     u.uTime.value = time;
     this.dome.position.copy(camPos);

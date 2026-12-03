@@ -408,6 +408,113 @@ function palm(seed) {
   return { bark: bark.arrays(), leaf: leaf.arrays(), leafTex: 'palm', radius: maxR, height: maxY + 0.2 };
 }
 
+// ---------- 덤불 (해안 관목): 낮은 둥근 덩어리, 짧은 줄기 몇 개 ----------
+function bush(seed) {
+  const r = rng(seed * 2654435 + 17);
+  const bark = new Buf(), leaf = new Buf();
+  const W = lerp(1.6, 3.4, r()), H = lerp(0.8, 1.8, r());
+  const sway = (y) => 0.035 * clamp(y / H, 0, 1.2) ** 2;
+  const ns = 3 + Math.floor(r() * 4);
+  for (let k = 0; k < ns; k++) {
+    const a = r() * 6.28;
+    const d = norm([Math.cos(a) * 0.6, 1, Math.sin(a) * 0.6]);
+    const pts = [[0, -0.2, 0]];
+    for (let i = 1; i <= 3; i++) pts.push(add(pts[i - 1], mul(norm(add(d, [(r() - 0.5) * 0.4, 0, (r() - 0.5) * 0.4])), H * 0.25)));
+    tube(bark, pts, [0.05, 0.04, 0.03, 0.015], { sides: 4, windAt: (i) => [sway(pts[i][1]), 0.01 * i, r(), 0], ao: () => 0.5, tint: [0.32, 0.25, 0.18], pattern: 0 });
+  }
+  const np = 3 + Math.floor(r() * 4);
+  let maxR = 0, maxY = H;
+  for (let p = 0; p < np; p++) {
+    const a = r() * 6.28, rr = r() * W * 0.22;
+    const rx = lerp(0.5, 0.75, r()) * W / 2, ry = Math.min(H * 0.55, rx * lerp(0.6, 0.85, r()));
+    const c = [Math.cos(a) * rr, Math.max(ry * 0.8, H - ry * 1.1), Math.sin(a) * rr];
+    const cnt = Math.round((22 * rx * rx + 8) * DENS);
+    for (let k = 0; k < cnt; k++) {
+      const u = norm([r() * 2 - 1, r() * 2 - 1 + 0.3, r() * 2 - 1]);
+      const rho = 0.4 + 0.6 * Math.sqrt(r());
+      const off = [u[0] * rx * rho, u[1] * ry * rho, u[2] * rx * rho];
+      const pos = add(c, off);
+      if (pos[1] < 0.05) continue;
+      const out = norm([off[0] / rx, off[1] / ry + 0.3, off[2] / rx]);
+      const face = norm(add(out, [(r() - 0.5) * 0.8, (r() - 0.5) * 0.8, (r() - 0.5) * 0.8]));
+      const g2 = norm(rot(norm(cross(face, perp(face))), face, r() * 6.28));
+      const sz = lerp(0.55, 0.85, r()) / Math.sqrt(DENS);
+      const ao = clamp(lerp(0.4, 1.0, rho) * lerp(0.6, 1.0, clamp(pos[1] / H, 0, 1)), 0.25, 1);
+      const t = lerp(0.85, 1.05, r());
+      card(leaf, add(pos, mul(g2, -sz * 0.5)), g2, face, sz, sz, norm(add(mul(out, 0.8), mul(face, 0.2))), ATLAS.cypress[k & 1], [t * 1.02, t * 0.96, t * 0.72], [sway(pos[1]), 0.02, r()], ao, 0.4);
+      maxR = Math.max(maxR, Math.hypot(pos[0], pos[2]) + sz);
+      maxY = Math.max(maxY, pos[1] + sz);
+    }
+  }
+  return { bark: bark.arrays(), leaf: leaf.arrays(), leafTex: 'cards', radius: maxR, height: maxY };
+}
+
+// ---------- 바위: 울퉁불퉁한 구를 납작하게, 아랫부분은 땅에 묻힘 (크기 1 기준) ----------
+function hash3(x, y, z) {
+  let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(z, 2147483647)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+function vnoise3(x, y, z) {
+  const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
+  const fx = x - ix, fy = y - iy, fz = z - iz;
+  const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy), w = fz * fz * (3 - 2 * fz);
+  const L = (a, b, t) => a + (b - a) * t;
+  const c = (i, j, k) => hash3(ix + i, iy + j, iz + k);
+  return L(L(L(c(0, 0, 0), c(1, 0, 0), u), L(c(0, 1, 0), c(1, 1, 0), u), v), L(L(c(0, 0, 1), c(1, 0, 1), u), L(c(0, 1, 1), c(1, 1, 1), u), v), w);
+}
+function rock(seed) {
+  const r = rng(seed * 92821 + 3);
+  // 정이십면체 → 3번 나눔
+  const t = (1 + Math.sqrt(5)) / 2;
+  let V = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]].map(norm);
+  let F = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
+  for (let it = 0; it < 3; it++) {
+    const mid = new Map(), NF = [];
+    const m = (a, b) => { const k = a < b ? `${a},${b}` : `${b},${a}`; if (!mid.has(k)) { V.push(norm(mul(add(V[a], V[b]), 0.5))); mid.set(k, V.length - 1); } return mid.get(k); };
+    for (const [a, b, c] of F) { const ab = m(a, b), bc = m(b, c), ca = m(c, a); NF.push([a, ab, ca], [b, bc, ab], [c, ca, bc], [ab, bc, ca]); }
+    F = NF;
+  }
+  const o = [r() * 50, r() * 50, r() * 50];
+  const flat = lerp(0.45, 0.8, r()), sx = lerp(0.8, 1.25, r());
+  // 깎인 면: 무작위 평면 몇 개로 잘라 모서리가 생기게
+  const cuts = [];
+  for (let k = 0; k < 6; k++) cuts.push([norm([r() * 2 - 1, r() * 1.6 - 0.3, r() * 2 - 1]), lerp(0.62, 0.86, r())]);
+  const P = V.map((d) => {
+    const n1 = vnoise3(d[0] * 1.4 + o[0], d[1] * 1.4 + o[1], d[2] * 1.4 + o[2]);
+    const n2 = vnoise3(d[0] * 3.5 + o[1], d[1] * 3.5 + o[2], d[2] * 3.5 + o[0]);
+    // 깎인 면 느낌: 큰 굴곡 + 잔굴곡, 위는 조금 평평
+    let k = 0.78 + 0.35 * n1 + 0.1 * n2;
+    let p = mul(d, k);
+    for (const [n, dd] of cuts) { const e = dot(p, n) - dd; if (e > 0) p = sub(p, mul(n, e * 0.92)); }
+    p = [p[0] * sx, p[1] * flat, p[2]];
+    if (p[1] < -0.15) p[1] = -0.15 + (p[1] + 0.15) * 0.35;
+    return p;
+  });
+  // 법선 (면 법선 평균)
+  const N = P.map(() => [0, 0, 0]);
+  for (const [a, b, c] of F) {
+    const n = cross(sub(P[b], P[a]), sub(P[c], P[a]));
+    for (const i of [a, b, c]) N[i] = add(N[i], n);
+  }
+  const buf = new Buf();
+  P.forEach((p, i) => {
+    const n = norm(N[i]);
+    const ao = clamp(0.55 + 0.45 * (p[1] + 0.15) / (0.95 * flat), 0.45, 1);
+    buf.vert(p, n, (Math.atan2(p[2], p[0]) / (2 * Math.PI)) * 6 + 3, p[1] * 3, [1, 1, 1], [0, 0, 0, 0], [ao, 1]);
+  });
+  for (const [a, b, c] of F) buf.idx.push(a, c, b);
+  return { bark: buf.arrays(), leaf: null, radius: 1.3, height: flat };
+}
+
+// 덤불·바위 (나무와 따로): kind 'bush' | 'rock'
+export function makeProp(kind, index, { leafDensity = 1 } = {}) {
+  DENS = leafDensity;
+  const t = (kind === 'bush' ? bush : rock)(index + 1);
+  DENS = 1;
+  return t;
+}
+
 const GEN = { pine, cypress, palm };
 // species: 'pine' | 'cypress' | 'palm', index: 0~ (같은 번호면 같은 모양)
 // leafDensity: 잎 카드 수 배율 (1 = 기본, 폰은 0.55 정도)

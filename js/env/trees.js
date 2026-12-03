@@ -47,6 +47,11 @@ float barkH(vec2 uv) {
   vec2 p = vec2(uv.x * 5.0, uv.y * 0.6);
   float n = vnoise(p + vec2(vnoise(p * vec2(0.3, 2.0)) * 1.5, 0.0)) * 0.7 + vnoise(p * vec2(2.3, 1.7)) * 0.3;
   return smoothstep(0.22, 0.78, n);
+#elif BARK == 3
+  // 바위: 큰 얼룩 + 잔결 + 갈라진 금
+  float n = vnoise(uv * 2.0) * 0.6 + vnoise(uv * 7.0) * 0.3 + vnoise(uv * 19.0) * 0.1;
+  float crack = smoothstep(0.0, 0.07, abs(vnoise(uv * vec2(1.3, 3.1) + 4.0) - 0.5));
+  return n * (0.45 + 0.55 * crack);
 #else
   float r = fract(uv.y / 0.09 + (vnoise(vec2(uv.x * 3.0, uv.y * 2.0)) - 0.5) * 0.25);
   float ring = smoothstep(0.0, 0.14, r) * (1.0 - smoothstep(0.72, 1.0, r) * 0.55);
@@ -59,6 +64,10 @@ vec3 barkAlbedo(float h, vec2 uv) {
   return mix(vec3(0.018, 0.016, 0.015), vec3(0.085, 0.074, 0.066) * v, h);
 #elif BARK == 1
   return mix(vec3(0.045, 0.034, 0.025), vec3(0.2, 0.18, 0.16) * v, h);
+#elif BARK == 3
+  vec3 base = mix(vec3(0.15, 0.12, 0.09), vec3(0.42, 0.35, 0.27), h) * v;
+  float lich = smoothstep(0.74, 0.82, vnoise(uv * 3.3 + 7.0)); // 바닷가 바위의 주황 지의류
+  return mix(base, vec3(0.4, 0.22, 0.05), lich * 0.55);
 #else
   return mix(vec3(0.08, 0.07, 0.055), vec3(0.26, 0.24, 0.2) * v, h);
 #endif
@@ -129,7 +138,7 @@ if (ign(gl_FragCoord.xy) >= vFade) discard;`);
 
 // 줄기·가지 재질 (나무 종류마다): 무늬 색 + 잔굴곡(화면 미분 범프)
 export function makeBarkMaterial(species, shared) {
-  const bark = SPECIES.indexOf(species);
+  const bark = species === 'rock' ? 3 : SPECIES.indexOf(species);
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0, vertexColors: true });
   m.defines = { BARK: bark };
   m.customProgramCacheKey = () => `tree-bark-${bark}`;
@@ -144,7 +153,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, barkAlbedo(gBarkH, vBUv), vMisc.y) * vM
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 {
   float fw = length(fwidth(vBUv));
-  float b = gBarkH * 0.018 * vMisc.y * (1.0 - smoothstep(0.08, 0.4, fw));
+  float b = gBarkH * (BARK == 3 ? 0.05 : 0.018) * vMisc.y * (1.0 - smoothstep(0.08, 0.4, fw));
   vec3 wn = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
   vec3 dpx = dFdx(vWPos), dpy = dFdy(vWPos);
   float dbx = dFdx(b), dby = dFdy(b);
@@ -199,7 +208,7 @@ reflectedLight.indirectSpecular *= vMisc.x;`);
 }
 
 // 그림자 패스용 깊이 재질: 같은 바람·거리 섞임·잎 알파 (안 그러면 그림자가 나무와 따로 놂)
-function makeTreeDepth(map, shared, key) {
+export function makeTreeDepth(map, shared, key) {
   const m = new THREE.MeshDepthMaterial({ map, alphaTest: map ? 0.5 : 0, side: map ? THREE.DoubleSide : THREE.FrontSide });
   m.customProgramCacheKey = () => `tree-depth-${key}`;
   m.onBeforeCompile = (sh) => {
@@ -212,7 +221,7 @@ diffuseColor.a *= 1.0 + mipOf(vMapUv, vec2(textureSize(map, 0))) * 0.3;`);
   return m;
 }
 
-function toGeometry(a) {
+export function toGeometry(a) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(a.position, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(a.normal, 3));
