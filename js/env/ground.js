@@ -7,12 +7,52 @@ import { ATMO_GLSL } from './atmo.js';
 // ocean.js의 파도 시간·물 끝 계산을 그대로 씀
 import { WATER_GLSL_FOR_GROUND } from './ocean.js';
 
+// 땅 덮개: 마른 풀(금빛) / 초록 풀 / 덤불 / 흙 / 바위 (선형 albedo). xz = 세계 (x, z), slope 0 평평 ~ 1, nrm 세계 법선,
+// fd 숲 덮임, h 높이, fw 픽셀 크기(m). rock·bush도 돌려줌
+export const LANDCOVER_GLSL = /* glsl */ `
+vec3 landCover(vec2 xz, float slope, vec3 nrm, float fd, float h, float fw, out float rock, out float bush) {
+  float n1 = vnoise(xz * 0.15), n2 = vnoise(xz * 0.011), n3 = vnoise(xz * 0.043), g1 = vnoise(xz * 3.1);
+  rock = smoothstep(0.42, 0.62, slope + (n1 - 0.5) * 0.16 + (n3 - 0.5) * 0.12);
+  rock = max(rock, smoothstep(480.0, 760.0, h + n2 * 140.0) * 0.75);
+  // 초록 정도: 숲 그늘 · 북쪽(-z)·동쪽 비탈(저녁 해 반대) · 낮은 곳 · 얼룩
+  float shadeSide = clamp(-nrm.z * 0.9 + nrm.x * 0.45, 0.0, 1.0) * smoothstep(0.03, 0.15, slope);
+  float green = 0.12 + fd * 0.55 + shadeSide * 0.5 + (n3 - 0.5) * 0.7 + (n1 - 0.5) * 0.45 + (1.0 - smoothstep(4.0, 16.0, h)) * 0.15;
+  green = smoothstep(0.3, 0.75, green);
+  vec3 dry = mix(vec3(0.27, 0.2, 0.09), vec3(0.4, 0.32, 0.17), n2 * 0.5 + n3 * 0.5) * (0.85 + 0.25 * g1);
+  vec3 grn = mix(vec3(0.06, 0.085, 0.035), vec3(0.12, 0.15, 0.06), n3) * (0.85 + 0.25 * g1);
+  vec3 col = mix(dry, grn, green);
+  // 덤불 (짙은 올리브 무리)
+  float b2 = fw < 2.0 ? vnoise(xz * 0.8 + 2.0) : 0.5; // 멀면 잔무늬 생략 (가벼움)
+  bush = smoothstep(0.56, 0.76, vnoise(xz * 0.19) * 0.65 + b2 * 0.35) * (1.0 - rock);
+  col = mix(col, vec3(0.03, 0.045, 0.022) * (0.8 + 0.4 * g1), bush * 0.85);
+  // 흙 (바위 둘레·드문드문)
+  float dirt = clamp(smoothstep(0.66, 0.82, vnoise(xz * 0.13 + 5.0)) * 0.55 + rock * 0.5, 0.0, 1.0);
+  col = mix(col, vec3(0.19, 0.14, 0.095) * (0.85 + 0.3 * g1), dirt * (1.0 - bush));
+  vec3 rockCol = mix(vec3(0.2, 0.185, 0.17), vec3(0.33, 0.3, 0.26), n3) * (0.8 + 0.3 * g1);
+  col = mix(col, rockCol, rock);
+  // 가까이: 풀잎 결 (가늘고 긴 밝고 어두운 줄), 멀면 평균색
+  float nearK = 1.0 - smoothstep(0.12, 0.5, fw);
+  if (nearK > 0.0) {
+    float streak = vnoise(xz * vec2(9.0, 2.2) + b2 * 3.0);
+    col *= mix(1.0, 0.72 + 0.56 * streak, nearK * (1.0 - rock) * (1.0 - bush) * 0.8);
+  }
+  return col;
+}
+`;
+
 // bump: 3 = 옆을 두 번 더 재서 법선 (PC), 1 = 화면 미분으로 한 번만 (폰, 가벼움)
-export function makeGroundMaterial(shared, { bump = 3 } = {}) {
+// forest(옵션): { tex: 숲 덮임 지도, cx, cy: 지도 가운데(물리 좌표), span: 지도 한 변(m), fade: [시작, 끝] 이보다 멀면 숲 색 }
+export function makeGroundMaterial(shared, { bump = 3, forest = null } = {}) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0 });
-  m.customProgramCacheKey = () => `steerfone-ground-${bump}`;
+  m.customProgramCacheKey = () => `steerfone-ground-${bump}-${forest ? 1 : 0}`;
+  if (forest) m.defines = { FOREST: 1 };
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = shared.uTime;
+    if (forest) {
+      sh.uniforms.tForest = { value: forest.tex };
+      sh.uniforms.uForest = { value: new THREE.Vector4(forest.cx, forest.cy, forest.span, 0) };
+      sh.uniforms.uForestFade = { value: new THREE.Vector2(...forest.fade) };
+    }
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNor;')
       .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
@@ -32,6 +72,11 @@ ${NOISE_GLSL}
 ${COAST_GLSL}
 ${WATER_GLSL_FOR_GROUND}
 float gWet; float gSand; float gRock;
+#ifdef FOREST
+uniform sampler2D tForest;
+uniform vec4 uForest;
+uniform vec2 uForestFade;
+#endif
 float sandBump(vec2 p, float fw) {
   // 바람에 쓸린 낮은 둔덕 + 불규칙한 잔물결 + 모래 알갱이. 멀어서 픽셀보다 잘아지면 흐리게 (깜빡임 방지)
   float mound = vnoise(p * 0.33) * 0.03 + vnoise(p * 0.9 + 3.7) * 0.012;
@@ -40,9 +85,13 @@ float sandBump(vec2 p, float fw) {
   float grain = vnoise(p * 24.0) * 0.0025 * (1.0 - smoothstep(0.01, 0.04, fw));
   return mound + rip + grain;
 }
+// 땅 덮개 색 (풀 grass.js도 같은 식으로 색을 맞춤)
+${LANDCOVER_GLSL}
 // 땅 잔굴곡 (덤불·돌 느낌)
 float landBump(vec2 p, float fw) {
-  return vnoise(p * 0.45) * 0.35 + vnoise(p * 1.7 + 5.1) * 0.12 * (1.0 - smoothstep(0.3, 1.2, fw));
+  // 풀밭은 잔잔한 둔덕 + 풀포기 (낮은 해에 얼룩지지 않게 작게)
+  return vnoise(p * 0.45) * 0.08 + vnoise(p * 1.7 + 5.1) * 0.045 * (1.0 - smoothstep(0.3, 1.2, fw))
+    + vnoise(p * 6.0) * 0.015 * (1.0 - smoothstep(0.05, 0.3, fw));
 }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
 {
@@ -51,21 +100,26 @@ float landBump(vec2 p, float fw) {
   float n1 = vnoise(xz * 0.15), g1 = vnoise(xz * 3.1), g2 = vnoise(xz * 0.37);
   gSand = (1.0 - smoothstep(2.7, 3.7, vWPos.y + (n1 - 0.5) * 0.9)) * (1.0 - smoothstep(38.0, 62.0, c));
   vec3 sandCol = vec3(0.56, 0.46, 0.34) * (0.9 + 0.12 * g1 + 0.1 * g2);
-  // 땅 (임시): 비탈은 바위, 나머지는 낮은 덤불·풀 빛. 나무·풀 종류는 나무 단계에서 정함
+  // 땅 덮개 (한여름 해안 언덕): 햇볕 드는 비탈은 금빛 마른 풀, 숲 그늘·북쪽 비탈은 초록이 섞임, 덤불·흙·바위
   float slope = 1.0 - normalize(vWNor).y;
-  float n2 = vnoise(xz * 0.011), n3 = vnoise(xz * 0.043);
-  gRock = smoothstep(0.3, 0.46, slope + (n1 - 0.5) * 0.14 + (n3 - 0.5) * 0.1) ;
-  gRock = max(gRock, smoothstep(420.0, 700.0, vWPos.y + n2 * 120.0) * 0.7);
-  vec3 scrub = mix(vec3(0.07, 0.09, 0.04), vec3(0.15, 0.14, 0.075), n2) * (0.75 + 0.35 * n3 + 0.15 * g1);
-  vec3 rockCol = mix(vec3(0.2, 0.18, 0.16), vec3(0.3, 0.27, 0.23), n3) * (0.85 + 0.25 * g1);
-  // 덤불 덩어리 (어두운 얼룩) · 마른 풀 자리 (밝은 얼룩): 가까울수록 또렷
+  float fd = 0.0, farK = 0.0;
+#ifdef FOREST
+  vec2 fuv = vec2(xz.x - uForest.x, -xz.y - uForest.y) / uForest.z + 0.5;
+  fd = texture2D(tForest, fuv).r;
+  farK = smoothstep(uForestFade.x, uForestFade.y, length(xz - cameraPosition.xz));
+#endif
   float fwL = length(fwidth(xz));
-  float bush = 0.0;
-  if (fwL < 6.0) bush = smoothstep(0.52, 0.72, vnoise(xz * 0.31) * 0.65 + vnoise(xz * 1.3 + 2.0) * 0.35) * (1.0 - smoothstep(1.0, 6.0, fwL));
-  float dry = smoothstep(0.6, 0.85, vnoise(xz * 0.06 + 9.0)) * (1.0 - gRock);
-  scrub = mix(scrub, vec3(0.2, 0.17, 0.1) * (0.85 + 0.3 * g1), dry * 0.7);
-  scrub *= mix(1.0, 0.55, bush);
-  vec3 landCol = mix(scrub, rockCol, gRock);
+  float bushK;
+  vec3 landCol = landCover(xz, slope, normalize(vWNor), fd, vWPos.y, fwL, gRock, bushK);
+#ifdef FOREST
+  {
+    // 멀리 있는 숲: 나무 그림이 끝나는 거리부터 땅을 숲 색(짙은 초록 얼룩)으로, 가까이는 숲 무리 아래가 살짝 그늘
+    float mott = vnoise(xz * 0.07) * 0.55 + vnoise(xz * 0.21 + 3.0) * 0.45;
+    vec3 canopy = mix(vec3(0.018, 0.03, 0.014), vec3(0.05, 0.07, 0.03), mott);
+    landCol = mix(landCol, canopy, fd * farK * 0.95 * (1.0 - gRock * 0.6));
+    landCol *= 1.0 - 0.15 * fd * (1.0 - farK);
+  }
+#endif
   // 젖은 모래: 파도가 닿는 곳 (물 끝 바로 뒤는 막 젖어 더 반짝임)
   float fresh;
   float tip = swashTip(xz, fresh);

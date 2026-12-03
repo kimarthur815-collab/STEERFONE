@@ -1,0 +1,246 @@
+// 숲: 나무 심기(자리별 종류·무리 지어 '보통'으로) + 거리별로 진짜 모양 / 그림(임포스터) / 땅 색으로 넘기기
+// 야자수 = 바닷가·모래사장 뒤, 사이프러스 = 바다가 보이는 비탈·언덕, 해송 = 산 쪽 비탈 (사용자 결정)
+import * as THREE from 'three';
+import { landDist } from './coast.js';
+import { TREE } from './trees.js';
+import { SPECIES } from './treegen.js';
+
+export const FOREST = {
+  cell: 7, // 후보 격자 (m)
+  spacing: { pine: 9, cypress: 15, palm: 19 }, // 무리 안에서 나무 사이 (m)
+  clear: { pine: 4, cypress: 7, palm: 2.5 }, // 가드레일 바깥으로 이만큼 떨어져서 (m)
+  cluster: 230, // 나무 무리 크기 (m)
+  thrCoast: 0.53, thrMount: 0.43, // 무리 문턱 (낮을수록 많이): 해안 → 산 쪽으로 갈수록 많게
+  maxSlope: 0.95, // 이보다 가파르면(약 44°) 바위만
+  scale: [0.8, 1.15],
+  texSize: 1024, texSpan: 24000, // 먼 숲 색 지도 (가운데 기준 24km 사각형)
+};
+
+// 결정적 노이즈 (JS 전용)
+function hash2(ix, iy) {
+  let h = (Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + 1013904223) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+function vnoise(x, y) {
+  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+  const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+  const a = hash2(ix, iy), b = hash2(ix + 1, iy), c = hash2(ix, iy + 1), d = hash2(ix + 1, iy + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+const fbm = (x, y) => vnoise(x, y) * 0.55 + vnoise(x * 2.03 + 5.1, y * 2.03 - 3.7) * 0.3 + vnoise(x * 4.1 - 2.2, y * 4.1 + 7.3) * 0.15;
+const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const band = (x, a, b, c, d) => sstep(a, b, x) * (1 - sstep(c, d, x));
+
+// 자리별 종류 무게 (c = 해안에서 안쪽 거리 m, h = 높이 m)
+export function speciesWeights(c, h) {
+  return {
+    palm: band(c, 16, 30, 90, 160) * (1 - sstep(18, 32, h)) * 0.8,
+    cypress: band(c, 55, 110, 430, 820),
+    pine: sstep(160, 420, c) * (1 - sstep(700, 950, h)),
+  };
+}
+// 무리 정도 (0~1): 이 자리에 나무 무리가 있을 확률
+export function clusterAt(x, y, c) {
+  const m = fbm(x / FOREST.cluster, y / FOREST.cluster);
+  const thr = FOREST.thrCoast + (FOREST.thrMount - FOREST.thrCoast) * sstep(150, 900, c);
+  return sstep(thr - 0.05, thr + 0.05, m);
+}
+
+// 나무 심기: 영역 [x0, x1] × [y0, y1] (물리 좌표). heightAt(x, y), roadDist(x, y) → 반환 { n, x, y, z, yaw, s, v, tint }
+export function plant({ x0, x1, y0, y1 }, heightAt, roadDist, wallHalf) {
+  const C = FOREST.cell;
+  const out = { x: [], y: [], z: [], yaw: [], s: [], v: [] };
+  const [wx, wz] = TREE.windDir;
+  const yawIn = Math.atan2(-wz, wx), yawSea = Math.atan2(wz, -wx);
+  for (let gy = Math.floor(y0 / C); gy <= Math.ceil(y1 / C); gy++) {
+    for (let gx = Math.floor(x0 / C); gx <= Math.ceil(x1 / C); gx++) {
+      const r1 = hash2(gx, gy), r2 = hash2(gx + 917, gy - 331), r3 = hash2(gx - 77, gy + 1201), r4 = hash2(gx + 3, gy + 5);
+      const x = (gx + r1) * C, y = (gy + r2) * C;
+      const c = landDist(x, y);
+      if (c < 16) continue;
+      const cl = clusterAt(x, y, c);
+      if (cl <= 0) continue;
+      const h = heightAt(x, y);
+      const w = speciesWeights(c, h);
+      const tot = w.palm + w.cypress + w.pine;
+      if (tot <= 0.02) continue;
+      // 종류 고르기 (무게 비율)
+      let pick = r3 * tot, sp = 'pine';
+      if ((pick -= w.palm) < 0) sp = 'palm';
+      else if ((pick -= w.cypress) < 0) sp = 'cypress';
+      // 무리 안 밀도: 격자 칸 / 나무 간격 넓이
+      const p = cl * Math.min(1, tot) * (C / FOREST.spacing[sp]) ** 2;
+      if (r4 > p) continue;
+      if (sp !== 'palm' && c < 50) continue; // 모래사장엔 야자수만
+      const e = 2;
+      const sl = Math.hypot(heightAt(x + e, y) - heightAt(x - e, y), heightAt(x, y + e) - heightAt(x, y - e)) / (2 * e);
+      if (sl > FOREST.maxSlope) continue;
+      if (roadDist(x, y) < wallHalf + FOREST.clear[sp] + r1 * 3) continue;
+      const k = SPECIES.indexOf(sp) * TREE.variants + Math.floor(hash2(gx * 7 + 1, gy * 13 - 5) * TREE.variants);
+      const base = sp === 'palm' ? yawSea : yawIn;
+      const spread = sp === 'palm' ? 1.2 : 0.7;
+      out.x.push(x); out.y.push(y); out.z.push(h);
+      out.yaw.push(base + (hash2(gx - 19, gy + 23) - 0.5) * spread);
+      out.s.push(FOREST.scale[0] + (FOREST.scale[1] - FOREST.scale[0]) * hash2(gx + 41, gy + 43));
+      out.v.push(k);
+    }
+  }
+  return { n: out.x.length, ...out };
+}
+
+// 먼 숲 색 지도 (R8): 나무 무리가 얼마나 덮었나 (땅 셰이더가 먼 곳에서 숲 색으로 칠함)
+export function forestDensityTexture(cx, cy) {
+  const N = FOREST.texSize, span = FOREST.texSpan;
+  const data = new Uint8Array(N * N);
+  for (let j = 0; j < N; j++) {
+    for (let i = 0; i < N; i++) {
+      const x = cx + ((i + 0.5) / N - 0.5) * span, y = cy + ((j + 0.5) / N - 0.5) * span;
+      const c = landDist(x, y);
+      if (c < 16) continue;
+      const w = speciesWeights(c, 0);
+      const tot = Math.min(1, w.palm * 0.5 + w.cypress * 0.8 + w.pine);
+      data[j * N + i] = Math.round(255 * clusterAt(x, y, c) * tot);
+    }
+  }
+  const t = new THREE.DataTexture(data, N, N, THREE.RedFormat, THREE.UnsignedByteType);
+  t.minFilter = THREE.LinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
+
+// ---------- 숲 (화면): 가까운 나무는 모양마다 인스턴스로 매 프레임 골라 넣고, 그림은 512m 덩어리로 늘 그려 둠(셰이더가 거리로 고름) ----------
+export class Forest {
+  // opts: { near: 진짜 모양 거리, band: 섞이는 폭, far: 그림 끝 거리, nearMax: 모양마다 최대 개수 }
+  constructor(kit, data, { near = 90, band = 18, far = 2000, farBand = 300, nearMax = 160 } = {}) {
+    this.kit = kit;
+    this.data = data;
+    this.near = near; this.band = band; this.far = far;
+    this.group = new THREE.Group();
+    const n = data.n;
+    // 나무마다 행렬·색 (한 번 계산)
+    this.mats = new Float32Array(n * 16);
+    this.cols = new Float32Array(n * 3);
+    const M = new THREE.Matrix4(), q = new THREE.Quaternion(), S = new THREE.Vector3(), P = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+    for (let i = 0; i < n; i++) {
+      q.setFromAxisAngle(UP, data.yaw[i]);
+      const s = data.s[i];
+      M.compose(P.set(data.x[i], data.z[i] - 0.25 * s, -data.y[i]), q, S.set(s, s, s));
+      M.toArray(this.mats, i * 16);
+      const h = (Math.sin(i * 12.9898) * 43758.5453) % 1;
+      const t = 0.9 + 0.2 * Math.abs(h);
+      this.cols.set([t, t * (0.97 + 0.06 * Math.abs(h)), t * 0.95], i * 3);
+    }
+    // 가까운 나무 찾기용 격자 (64m 칸)
+    this.G = 64;
+    this.grid = new Map();
+    for (let i = 0; i < n; i++) {
+      const key = `${Math.floor(data.x[i] / this.G)},${Math.floor(data.y[i] / this.G)}`;
+      let a = this.grid.get(key);
+      if (!a) this.grid.set(key, (a = []));
+      a.push(i);
+    }
+    // 가까운 나무: 모양마다 줄기·잎 InstancedMesh
+    this.nearMeshes = kit.variants.map((v) => {
+      const bark = new THREE.InstancedMesh(v.bark, v.barkMat, nearMax);
+      const leaf = new THREE.InstancedMesh(v.leaf, v.leafMat, nearMax);
+      for (const m of [bark, leaf]) {
+        m.count = 0;
+        m.frustumCulled = false;
+        m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(nearMax * 3), 3);
+        m.instanceColor.setUsage(THREE.DynamicDrawUsage);
+        this.group.add(m);
+      }
+      return { bark, leaf };
+    });
+    this.nearMax = nearMax;
+    kit.uniforms.uLod.value.set(near, band);
+    // 그림(임포스터): 512m 덩어리마다 하나 (화면 밖 덩어리는 three가 건너뜀)
+    this.impLod = { uImpLod: { value: new THREE.Vector4(near, band, far, farBand) } };
+    this.impMat = kit.impostorMaterial(kit.uniforms, this.impLod);
+    const impGeo = new THREE.PlaneGeometry(1, 1);
+    impGeo.translate(0, 0.5, 0);
+    const chunks = new Map();
+    const CH = 512;
+    for (let i = 0; i < n; i++) {
+      const key = `${Math.floor(data.x[i] / CH)},${Math.floor(data.y[i] / CH)}`;
+      let a = chunks.get(key);
+      if (!a) chunks.set(key, (a = []));
+      a.push(i);
+    }
+    this.impMeshes = [];
+    for (const list of chunks.values()) {
+      const g = impGeo.clone();
+      const vv = new Float32Array(list.length);
+      list.forEach((i, k) => { vv[k] = data.v[i]; });
+      g.setAttribute('aVar', new THREE.InstancedBufferAttribute(vv, 1));
+      const m = new THREE.InstancedMesh(g, this.impMat, list.length);
+      const cols = new Float32Array(list.length * 3);
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
+      list.forEach((i, k) => {
+        m.instanceMatrix.array.set(this.mats.subarray(i * 16, i * 16 + 16), k * 16);
+        cols.set(this.cols.subarray(i * 3, i * 3 + 3), k * 3);
+        minX = Math.min(minX, data.x[i]); maxX = Math.max(maxX, data.x[i]);
+        minY = Math.min(minY, data.y[i]); maxY = Math.max(maxY, data.y[i]);
+        minZ = Math.min(minZ, data.z[i]); maxZ = Math.max(maxZ, data.z[i]);
+      });
+      m.instanceColor = new THREE.InstancedBufferAttribute(cols, 3);
+      // 덩어리 경계 구 (나무 높이·폭 여유)
+      const c = new THREE.Vector3((minX + maxX) / 2, (minZ + maxZ) / 2 + 8, -(minY + maxY) / 2);
+      const rad = Math.hypot(maxX - minX, maxY - minY, maxZ - minZ + 16) / 2 + 20;
+      g.boundingSphere = new THREE.Sphere(c, rad);
+      m.boundingSphere = g.boundingSphere;
+      this.impMeshes.push(m);
+      this.group.add(m);
+    }
+  }
+
+  // 매 프레임: 카메라 근처 나무 중 화면 안(시야 절두체)에 드는 것만 모양별로 담음
+  update(camPos, frustum = null) {
+    const sph = this._sph || (this._sph = new THREE.Sphere());
+    const d = this.data, G = this.G, reach = this.near + 2;
+    const cx = camPos.x, cy = -camPos.z;
+    for (const m of this.nearMeshes) { m.bark.count = 0; m.leaf.count = 0; }
+    const g0x = Math.floor((cx - reach) / G), g1x = Math.floor((cx + reach) / G);
+    const g0y = Math.floor((cy - reach) / G), g1y = Math.floor((cy + reach) / G);
+    const r2 = reach * reach;
+    for (let gy = g0y; gy <= g1y; gy++) {
+      for (let gx = g0x; gx <= g1x; gx++) {
+        const list = this.grid.get(`${gx},${gy}`);
+        if (!list) continue;
+        for (const i of list) {
+          const dx = d.x[i] - cx, dy = d.y[i] - cy;
+          if (dx * dx + dy * dy > r2) continue;
+          const kv = this.kit.variants[d.v[i]];
+          if (frustum) {
+            sph.center.set(d.x[i], d.z[i] + kv.height * 0.45 * d.s[i], -d.y[i]);
+            sph.radius = Math.max(kv.radius, kv.height * 0.6) * d.s[i];
+            if (!frustum.intersectsSphere(sph)) continue;
+          }
+          const nm = this.nearMeshes[d.v[i]];
+          const k = nm.bark.count;
+          if (k >= this.nearMax) continue;
+          const src = this.mats.subarray(i * 16, i * 16 + 16), col = this.cols.subarray(i * 3, i * 3 + 3);
+          nm.bark.instanceMatrix.array.set(src, k * 16);
+          nm.leaf.instanceMatrix.array.set(src, k * 16);
+          nm.bark.instanceColor.array.set(col, k * 3);
+          nm.leaf.instanceColor.array.set(col, k * 3);
+          nm.bark.count = nm.leaf.count = k + 1;
+        }
+      }
+    }
+    for (const m of this.nearMeshes) {
+      for (const x of [m.bark, m.leaf]) {
+        if (!x.count) continue;
+        x.instanceMatrix.clearUpdateRanges();
+        x.instanceMatrix.addUpdateRange(0, x.count * 16);
+        x.instanceMatrix.needsUpdate = true;
+        x.instanceColor.clearUpdateRanges();
+        x.instanceColor.addUpdateRange(0, x.count * 3);
+        x.instanceColor.needsUpdate = true;
+      }
+    }
+  }
+}

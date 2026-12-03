@@ -10,6 +10,9 @@ import { Post } from './env/post.js';
 import { lightAt, exposureFor, nightFor } from './env/daytime.js';
 import { pickQuality, DynRes } from './env/quality.js';
 import { makeLampUniforms, addLampPools, MAX_LAMPS } from './env/lamps.js';
+import { TreeKit } from './env/trees.js';
+import { Forest, plant, forestDensityTexture, FOREST } from './env/forest.js';
+import { Grass } from './env/grass.js';
 
 const PI = Math.PI;
 
@@ -102,7 +105,7 @@ export function terrainGeometry(T) {
 }
 
 // 먼 땅: 자세한 지형 밖을 둘러싸는 큰 격자 (가까이 60m → 500m → 3km 간격). 자세한 지형과 겹치는 곳은 살짝 아래로
-export function farTerrainGeometry(T, { fine = 60, mid = 500, coarse = 3000, r1 = 5000, r2 = 35000, r3 = 150000 } = {}) {
+function farAxes(T, { fine = 60, mid = 500, coarse = 3000, r1 = 5000, r2 = 35000, r3 = 150000 } = {}) {
   const cx = T.x0 + ((T.nx - 1) * T.cell) / 2, cy = T.y0 + ((T.ny - 1) * T.cell) / 2;
   const axis = (c) => {
     const v = [];
@@ -113,7 +116,26 @@ export function farTerrainGeometry(T, { fine = 60, mid = 500, coarse = 3000, r1 
     for (let d = r2; d <= r3; d += coarse) v.push(c + d);
     return v;
   };
-  const xs = axis(cx), ys = axis(cy);
+  return [axis(cx), axis(cy)];
+}
+
+// 먼 땅 그물에서 (x, y) 높이: 그물과 똑같이 삼각형으로 보간 (나무를 먼 땅에 딱 붙여 심으려고)
+export function farHeight(T, opts) {
+  const [xs, ys] = farAxes(T, opts);
+  const find = (a, v) => { let lo = 0, hi = a.length - 2; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (a[m] <= v) lo = m; else hi = m - 1; } return lo; };
+  return (x, y) => {
+    const i = find(xs, x), j = find(ys, y);
+    const u = (x - xs[i]) / (xs[i + 1] - xs[i]), v = (y - ys[j]) / (ys[j + 1] - ys[j]);
+    const A = baseHeight(xs[i], ys[j]), B = baseHeight(xs[i + 1], ys[j]), Dd = baseHeight(xs[i], ys[j + 1]);
+    if (u + v <= 1) return A + (B - A) * u + (Dd - A) * v;
+    const E = baseHeight(xs[i + 1], ys[j + 1]);
+    return E + (Dd - E) * (1 - u) + (B - E) * (1 - v);
+  };
+}
+
+export function farTerrainGeometry(T, opts = {}) {
+  const [xs, ys] = farAxes(T, opts);
+  const fine = opts.fine ?? 60;
   const X1 = T.x0 + (T.nx - 1) * T.cell, Y1 = T.y0 + (T.ny - 1) * T.cell;
   const inside = (x, y, m) => x > T.x0 + m && x < X1 - m && y > T.y0 + m && y < Y1 - m;
   const nx = xs.length, ny = ys.length;
@@ -261,6 +283,19 @@ export class World {
     scene.add(this.sky.dome);
     this.sun = new THREE.DirectionalLight(0xffffff, 1);
     scene.add(this.sun, this.sun.target);
+    // 해 그림자: 카메라 앞쪽 range m 사각형 (폰은 끔). 셰이더가 다시 만들어지지 않게 켠 채로 두고 밤엔 세기만 0
+    if (Q.shadow) {
+      r.shadowMap.enabled = true;
+      r.shadowMap.type = THREE.PCFShadowMap;
+      const s = this.sun.shadow, R = Q.shadow.range;
+      this.sun.castShadow = true;
+      s.mapSize.set(Q.shadow.size, Q.shadow.size);
+      Object.assign(s.camera, { left: -R, right: R, top: R, bottom: -R, near: 1, far: 1600 });
+      s.camera.updateProjectionMatrix();
+      s.bias = -0.0003;
+      s.normalBias = 0.06;
+      s.radius = 2.5;
+    }
 
     this.terrain = buildTerrain(track);
     this._buildLand();
@@ -329,6 +364,7 @@ export class World {
         g.add(h, tl);
       }
       g.userData.lamps = { head, tail };
+      g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
       this.scene.add(g);
       this.opponents.push(g);
     }
@@ -406,11 +442,23 @@ export class World {
   _buildLand() {
     const Q = this.Q;
     this.lampU = makeLampUniforms();
-    this.groundMat = addLampPools(makeGroundMaterial(this.shared, { bump: Q.bump }), this.lampU);
-    this.scene.add(new THREE.Mesh(terrainGeometry(this.terrain), this.groundMat));
+    // 먼 숲 색 지도 (코스 가운데 기준)
+    const tr = this.track;
+    let bx0 = Infinity, bx1 = -Infinity, by0 = Infinity, by1 = -Infinity;
+    for (let i = 0; i < tr.count; i++) { bx0 = Math.min(bx0, tr.x[i]); bx1 = Math.max(bx1, tr.x[i]); by0 = Math.min(by0, tr.y[i]); by1 = Math.max(by1, tr.y[i]); }
+    this.bbox = [bx0, bx1, by0, by1];
+    FOREST.texSize = Q.trees.forestTex;
+    const fcx = (bx0 + bx1) / 2, fcy = (by0 + by1) / 2;
+    const forestTex = forestDensityTexture(fcx, fcy);
+    this.forestInfo = { tex: forestTex, cx: fcx, cy: fcy, span: FOREST.texSpan, fade: [Q.trees.far * 0.75, Q.trees.far] };
+    this.groundMat = addLampPools(makeGroundMaterial(this.shared, { bump: Q.bump, forest: this.forestInfo }), this.lampU);
+    const ground = new THREE.Mesh(terrainGeometry(this.terrain), this.groundMat);
+    ground.receiveShadow = true;
+    this.scene.add(ground);
     const [fine, mid, coarse] = Q.far;
     const far = new THREE.Mesh(farTerrainGeometry(this.terrain, { fine, mid, coarse }), this.groundMat);
     far.frustumCulled = false;
+    far.receiveShadow = true;
     this.scene.add(far);
     this.ocean = new Ocean(this.renderer, {
       detailSize: Q.oceanDet, detailWaves: Q.oceanWaves, every: Q.oceanEvery, lace: Q.lace, fragWaves: Q.fragWaves, nearDeriv: Q.nearDeriv,
@@ -419,30 +467,46 @@ export class World {
   }
 
   _buildTrack() {
-    this.scene.add(buildRoad(this.track, this.terrain, (o) => addLampPools(new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, ...o }), this.lampU)));
+    const road = buildRoad(this.track, this.terrain, (o) => addLampPools(new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, ...o }), this.lampU));
+    road.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    this.scene.add(road);
   }
 
   // 나무 자리 상자 (원뿔): 도로에서 떨어진 땅에만 — 나무 단계에서 바꿈
   _buildTrees() {
-    const T = this.terrain, r = rng(11);
-    const items = [];
-    const w = T.nx * T.cell, h = T.ny * T.cell;
-    for (let tries = 0; tries < 20000 && items.length < 1400; tries++) {
-      const x = T.x0 + r() * w, y = T.y0 + r() * h;
-      const z = T.heightAt(x, y);
-      if (z < 1.5 || T.roadDist(x, y) < this.track.wallHalf + 7) continue;
-      items.push([x, y, z, 0.7 + r() * 0.8, 0.55 + r() * 0.2]);
-    }
-    const cone = new THREE.ConeGeometry(2.2, 8, 7);
-    cone.translate(0, 4, 0);
-    const mesh = new THREE.InstancedMesh(cone, new THREE.MeshStandardMaterial({ roughness: 0.9 }), items.length);
-    const M = new THREE.Matrix4(), q = new THREE.Quaternion(), S = new THREE.Vector3(), P = new THREE.Vector3(), c = new THREE.Color();
-    items.forEach(([x, y, z, s, shade], i) => {
-      mesh.setMatrixAt(i, M.compose(P.set(x, z - 0.3, -y), q, S.set(s, s * (0.8 + shade * 0.5), s)));
-      mesh.setColorAt(i, c.setRGB(shade * 0.2, shade * 0.27, shade * 0.16));
+    const Q = this.Q, QT = Q.trees, T = this.terrain;
+    const kit = (this.treeKit = new TreeKit(this.renderer, { leafTex: QT.leafTex, impCell: QT.impCell, a2c: Q.samples > 0, impBlend: QT.impBlend !== false, leafDensity: QT.leafDensity || 1 }));
+    for (const m of [...Object.values(kit.bark), ...Object.values(kit.leaf)]) addLampPools(m, this.lampU);
+    const [fine, mid, coarse] = Q.far;
+    const fh = farHeight(T, { fine, mid, coarse });
+    const X1 = T.x0 + (T.nx - 1) * T.cell, Y1 = T.y0 + (T.ny - 1) * T.cell;
+    const inside = (x, y) => x >= T.x0 && x <= X1 && y >= T.y0 && y <= Y1;
+    const heightAt = (x, y) => (inside(x, y) ? T.heightAt(x, y) : fh(x, y));
+    const roadDist = (x, y) => (inside(x, y) ? T.roadDist(x, y) : Infinity);
+    const [bx0, bx1, by0, by1] = this.bbox, R = QT.far;
+    const data = plant({ x0: bx0 - R, x1: bx1 + R, y0: by0 - R, y1: by1 + R }, heightAt, roadDist, this.track.wallHalf);
+    this.forest = new Forest(kit, data, { near: QT.near, band: QT.band, far: QT.far, farBand: QT.farBand, nearMax: QT.nearMax });
+    addLampPools(this.forest.impMat, this.lampU, 'lamp-imp');
+    // 그림자: 가까운 나무 = 진짜 모양, 그림 나무 = 해 쪽을 보는 판 (둘 다 같은 바람·거리 섞임)
+    this.forest.nearMeshes.forEach((m, k) => {
+      const v = kit.variants[k];
+      m.bark.castShadow = m.leaf.castShadow = true;
+      m.bark.receiveShadow = m.leaf.receiveShadow = true;
+      m.bark.customDepthMaterial = v.barkDepth;
+      m.leaf.customDepthMaterial = v.leafDepth;
     });
-    this.scene.add(mesh);
+    const impDepth = kit.impostorDepthMaterial(kit.uniforms, this.forest.impLod);
+    for (const m of this.forest.impMeshes) { m.castShadow = true; m.customDepthMaterial = impDepth; }
+    this.scene.add(this.forest.group);
+    // 가까운 풀 (가드레일 바깥부터)
+    this.grass = new Grass(T, { roadClear: this.track.wallHalf + 0.4, grid: Q.grass.grid, cell: Q.grass.cell, forest: this.forestInfo, shared: this.shared });
+    addLampPools(this.grass.material, this.lampU, 'lamp-grass');
+    this.grass.mesh.receiveShadow = true;
+    this.scene.add(this.grass.mesh);
+    this._frustum = new THREE.Frustum();
+    this._pv = new THREE.Matrix4();
   }
+
 
   _buildCar() {
     // 바깥 세상 쪽: 카메라·내 헤드라이트만 (차 위치를 따라감)
@@ -560,6 +624,30 @@ export class World {
     this.cam.rotation.set(h.pitch, 0, h.roll + this.viewRoll);
   }
 
+  // 그림자 상자: 카메라 조금 앞을 가운데로, 그림자 지도 한 칸 단위로 맞춰서 (움직일 때 그림자 가장자리가 떨리지 않게)
+  _placeShadow(camPos, light) {
+    const s = this.sun.shadow, R = this.Q.shadow.range, S = this.Q.shadow.size;
+    const L = (this._sL || (this._sL = new THREE.Vector3())).set(...light.dir);
+    const fwd = this.camera.getWorldDirection(this._sF || (this._sF = new THREE.Vector3()));
+    fwd.y = 0;
+    if (fwd.lengthSq() > 1e-6) fwd.normalize();
+    const c = (this._sC || (this._sC = new THREE.Vector3())).copy(camPos).addScaledVector(fwd, R * 0.45);
+    const right = (this._sR || (this._sR = new THREE.Vector3())).crossVectors(new THREE.Vector3(0, 1, 0), L);
+    if (right.lengthSq() < 1e-6) right.set(1, 0, 0);
+    right.normalize();
+    const up = (this._sU || (this._sU = new THREE.Vector3())).crossVectors(L, right).normalize();
+    const texel = (2 * R) / S;
+    const cr = c.dot(right), cu = c.dot(up);
+    c.addScaledVector(right, Math.floor(cr / texel) * texel - cr).addScaledVector(up, Math.floor(cu / texel) * texel - cu);
+    this.sun.position.copy(c).addScaledVector(L, 800);
+    this.sun.target.position.copy(c);
+    this.sun.target.updateMatrixWorld();
+    // 해가 지면 그림자 세기 0 + 그림자 지도 갱신 멈춤
+    const k = Math.min(1, Math.max(0, (light.el + 1) / 3));
+    s.intensity = k;
+    this.renderer.shadowMap.autoUpdate = k > 0;
+  }
+
   // 하늘·해·바다·노출·헤드라이트를 지금 때에 맞추고 그림. ms: 실제 프레임 간격
   render(dt = 1 / 60, ms = 16.7) {
     this.time += dt;
@@ -578,6 +666,7 @@ export class World {
       s.color.setRGB(...light.ground);
       s.intensity = light.sun;
     }
+    if (this.Q.shadow) this._placeShadow(camPos, light);
     // 헤드라이트: 해가 지면 서서히
     const [e0, e1] = LAMPS.on;
     const x = Math.min(1, Math.max(0, (e0 - light.el) / (e0 - e1)));
@@ -603,6 +692,12 @@ export class World {
       L.lamps.tail.emissiveIntensity = LAMPS.tail * amt;
     }
     this.ocean.update(this.time, this.camera, this.sky, light);
+    // 나무: 바람 시간 + 가까운 나무 고르기 (화면 안만)
+    this.treeKit.uniforms.uTime.value = this.time;
+    this.treeKit.uniforms.uViewPos.value.copy(camPos);
+    this._pv.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
+    this._frustum.setFromProjectionMatrix(this._pv);
+    this.forest.update(camPos, this._frustum);
     this.post.exposure = exposureFor(this.sky.illuminance(light.el), light.el);
     this.post.night = nightFor(light.el);
     this.post.render(dt);

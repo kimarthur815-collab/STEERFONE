@@ -401,7 +401,7 @@ function timeOfDay() {
 }
 
 function frame(now) {
-  const realMs = now - last;
+  const realMs = Math.max(0, now - last); // (첫 프레임 시각이 앞설 때 음수가 되지 않게)
   const dt = Math.min(0.1, realMs / 1000);
   last = now;
   // 신호가 1.5초 넘게 안 오면 끊긴 걸로 봄 (빠른 채널은 끊김 알림이 늦을 수 있음)
