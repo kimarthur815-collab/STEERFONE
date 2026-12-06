@@ -11,7 +11,16 @@ export const OCEAN = {
   detail: [37, 8.3], // 잔물결 텍스처 두 장이 덮는 크기 (m)
   slopeVar: 0.026, // 잔물결 기울기 세기 (바람 약 4m/s 정도의 잔잔한 바다)
   wind: -72, // 잔물결 방향 (도, three x-z 평면)
+  sunSpec: 0.3, sunSpecMax: 25, // 해 반사 세기 배율 · 자르는 밝기 (v0.020: 1 · 600 → 반사길이가 하얗게 덜 번지게)
 };
+
+// 미리보기에서 값 바꿔 보기용: ?ocean={"sunSpec":0.2}
+if (typeof location !== 'undefined') {
+  try {
+    const q = new URLSearchParams(location.search).get('ocean');
+    if (q) Object.assign(OCEAN, JSON.parse(q));
+  } catch (e) { /* 무시 */ }
+}
 
 const WATER_GLSL = /* glsl */ `
 uniform float uTime;
@@ -133,6 +142,7 @@ uniform sampler2D uDet1, uDet2;
 uniform vec2 uDetL;
 uniform vec3 uSunDir, uSunColor;
 uniform float uPixAng;
+const float SUN_SPEC = ${OCEAN.sunSpec.toFixed(3)}, SUN_SPEC_MAX = ${OCEAN.sunSpecMax.toFixed(1)};
 ${SKYLUT_GLSL}
 // 잔물결 텍스처 풀기 (8비트에 담음: 기울기 ±DSR, 제곱 0~DSR²)
 const float DSR = 0.8;
@@ -221,7 +231,8 @@ void main() {
   float k = sqrt(a2) * 0.5;
   float G = NdL / (NdL * (1.0 - k) + k) * NdV / (NdV * (1.0 - k) + k);
   vec3 spec = uSunColor * D * Fs * G / (4.0 * NdV) * step(0.0, L.y + 0.01);
-  spec = min(spec, vec3(600.0));
+  // 해 반사길이 넓고 하얗게 번지지 않게 (사용자 요청 v0.020): 세기를 줄이고 아주 밝은 곳은 자름
+  spec = min(spec * SUN_SPEC, vec3(SUN_SPEC_MAX));
   // 물 속 색: 깊으면 짙은 청록, 얕으면 모래가 비침
   // 하늘에서 오는 빛 (주변광): 하늘 표에서 위쪽·옆쪽을 섞어서
   vec3 amb = (skyLut(vec3(0.0, 1.0, 0.0)) * 0.5 + skyLut(normalize(vec3(uSunDir.x, 0.3, uSunDir.z))) * 0.25 + skyLut(normalize(vec3(-uSunDir.x, 0.3, -uSunDir.z))) * 0.25) * A_PI;
