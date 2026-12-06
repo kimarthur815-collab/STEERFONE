@@ -103,7 +103,7 @@ if (Q.shadow) {
 // 1인칭: 내 차는 따로 된 장면(운전석)에 넣고 가까운 범위(2cm~30m)로 따로 그림 — 게임과 같은 방식 (먼 해안선 깊이 정밀도)
 const cockpitScene = new THREE.Scene();
 const cockpitSun = new THREE.DirectionalLight(0xffffff, 1);
-const cockpitFill = new THREE.AmbientLight(0xffffff, 0); // 실내로 튀어 들어오는 빛 (햇빛의 약 40%, 실내가 새까맣게 뭉개지지 않게)
+const cockpitFill = new THREE.AmbientLight(0xffffff, 0); // 실내로 튀어 들어오는 빛 (햇빛의 약 75%, 실내가 새까맣게 뭉개지지 않게 — 게임 화면용으로 밝힘)
 cockpitScene.add(cockpitSun, cockpitSun.target, cockpitFill);
 const post = new Post(renderer, scene, camera, sky, { samples: Q.samples, fxaa: Q.fxaa, overlay: { scene: cockpitScene, near: 0.02, far: 30 } });
 
@@ -387,7 +387,7 @@ function frame(now) {
     cockpitSun.color.copy(sun.color);
     cockpitSun.intensity = sun.intensity;
     cockpitFill.color.copy(sun.color);
-    cockpitFill.intensity = 0.4 * sun.intensity;
+    cockpitFill.intensity = 0.75 * sun.intensity;
   }
   if (ocean) ocean.update(time, camera, sky, light);
   if (fpOn) fp.renderMirror(renderer, scene); // 거울: 바깥 장면을 뒤로 한 장

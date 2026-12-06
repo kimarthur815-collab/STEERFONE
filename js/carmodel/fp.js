@@ -270,33 +270,34 @@ float segD(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; return length(
     for (let k = 0; k < segs; k++) {
       const t = (k + 0.5) / segs, on = t <= f;
       g.fillStyle = on ? (t < 0.7 ? '#2bd94a' : t < 0.87 ? '#ffc61a' : '#ff3030') : '#151b24';
-      g.fillRect(x0 + k * bw + 1.5, y0 + 8, bw - 3, 30);
+      g.fillRect(x0 + k * bw + 1.5, y0 + 6, bw - 3, 26);
     }
-    // 기어 (가운데 가장 크게, 변속할 때 파란 바탕)
-    if (flash) { g.fillStyle = '#1d4fd8'; g.fillRect(188, y0 + 50, 136, 186); }
-    g.fillStyle = '#ffffff';
-    g.textBaseline = 'alphabetic';
-    g.textAlign = 'center';
-    g.font = F(900, 188);
-    g.fillText(String(d.gear), W / 2, y0 + 228);
-    // 속도 (왼쪽, 크게) + km/h
-    g.textAlign = 'right';
-    g.font = F(800, 104);
-    g.fillText(String(Math.round(d.kmh)), 180, y0 + 172);
-    g.fillStyle = '#9fb0c2';
-    g.font = F(700, 28);
-    g.fillText('km/h', 180, y0 + 214);
-    // 랩 시간 (오른쪽) + 가장 빠른 바퀴
     const fmt = (ms) => { const s = ms / 1000, m = Math.floor(s / 60); return `${m}:${(s - m * 60).toFixed(1).padStart(4, '0')}`; };
+    g.textBaseline = 'alphabetic';
+    // 둘째 줄: 랩 시간(왼쪽) · 가장 빠른 바퀴(오른쪽)
     g.textAlign = 'left';
     g.fillStyle = '#ffffff';
-    g.font = F(800, 64);
-    g.fillText(fmt(d.lapMs), 330, y0 + 160);
+    g.font = F(800, 44);
+    g.fillText(fmt(d.lapMs), 22, y0 + 78);
     if (d.bestMs > 0) {
+      g.textAlign = 'right';
       g.fillStyle = '#c4a2ff';
-      g.font = F(700, 30);
-      g.fillText(fmt(d.bestMs), 332, y0 + 206);
+      g.font = F(700, 32);
+      g.fillText(`BEST ${fmt(d.bestMs)}`, W - 22, y0 + 76);
     }
+    // 아래 큰 줄: 속도 + km/h (왼쪽) · 기어 (오른쪽 가운데, 변속할 때 파란 바탕)
+    g.textAlign = 'right';
+    g.fillStyle = '#ffffff';
+    g.font = F(800, 104);
+    g.fillText(String(Math.round(d.kmh)), 228, y0 + 186);
+    g.fillStyle = '#9fb0c2';
+    g.font = F(700, 38);
+    g.fillText('km/h', 228, y0 + 228);
+    if (flash) { g.fillStyle = '#1d4fd8'; g.fillRect(314, y0 + 92, 128, 146); }
+    g.textAlign = 'center';
+    g.fillStyle = '#ffffff';
+    g.font = F(900, 168);
+    g.fillText(String(d.gear), 378, y0 + 228);
     this.tex.needsUpdate = true;
   }
 

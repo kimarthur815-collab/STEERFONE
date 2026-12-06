@@ -93,7 +93,7 @@ function hands(mb, hi) {
     const Rf = 0.019 + 0.0092;
     for (const [h, r] of [[0.031, 0.0097], [0.011, 0.0099], [-0.009, 0.0094], [-0.027, 0.0085]]) {
       const pt = (th, k) => v3.add(at(0, h, 0), v3.scale(v3.add(v3.scale(out, Math.cos(th)), v3.scale(front, Math.sin(th))), Rf * (1 - 0.05 * k)));
-      const joints = [-0.12, 1.15, 2.25, 3.2];
+      const joints = [-0.12, 0.95, 1.85, 2.6];
       for (let j = 0; j < 3; j++) {
         const pts = [];
         for (let k = 0; k <= 4; k++) { const th = joints[j] + ((joints[j + 1] - joints[j]) * k) / 4; pts.push(pt(th, j + k / 4)); }
@@ -103,7 +103,7 @@ function hands(mb, hi) {
       }
     }
     // 엄지: 두 마디 — 손바닥 위 안쪽에서 판 앞쪽으로
-    const t0 = at(0.004, 0.03, 0.03), t1 = at(-0.02, 0.041, 0.029), t2 = at(-0.04, 0.047, 0.022);
+    const t0 = at(0.004, 0.026, 0.03), t1 = at(-0.016, 0.03, 0.03), t2 = at(-0.031, 0.026, 0.026);
     limb(mb, P, t0, t1, 0.0125, 0.011, 10, 2, GLOVE);
     limb(mb, P, t1, t2, 0.0108, 0.0098, 10, 2, GLOVE);
   }
@@ -177,11 +177,33 @@ function rearMirror(mb) {
   ellPatch(mb, 'interior', P, CK.rearMirrorMount, [X, [0, 1, 0], [0, 0, 1]], [0.018, 0.006, 0.018], { nu: 10, nv: 4, col: BLACK }); // 유리에 붙는 받침
 }
 
+// 운전석 쪽 옆 창 그물 (레이스카 안전 그물): 유리 안쪽 4.5cm, 거울을 보는 선보다 뒤 (z 0.22~0.46)
+function windowNet(mb) {
+  const P = PART.interior;
+  const xg = (y) => -(0.69 - (y - 0.88) * 0.5625 - 0.045); // 유리 안쪽을 따라 (위로 갈수록 안으로)
+  const z0 = 0.22, z1 = 0.46, y0 = 0.9, y1 = 1.03, step = 0.05;
+  const inside = (z, y) => z >= z0 - 1e-6 && z <= z1 + 1e-6 && y >= y0 - 1e-6 && y <= y1 + 1e-6;
+  for (const dir of [1, -1]) {
+    for (let c = -0.3; c <= 0.6; c += step) {
+      // 선: y − y0 = dir·(z − c)
+      const pts = [];
+      for (let k = 0; k <= 12; k++) {
+        const z = z0 + ((z1 - z0) * k) / 12, y = y0 + dir * (z - c);
+        if (inside(z, y)) pts.push([xg(y), y, z]);
+      }
+      if (pts.length >= 2) tube(mb, 'interior', P, pts, 0.0032, 5, BLACK);
+    }
+  }
+  // 테두리 (위·아래·앞·뒤)
+  const frame = [[z0, y0], [z1, y0], [z1, y1], [z0, y1], [z0, y0]].map(([z, y]) => [xg(y), y, z]);
+  tube(mb, 'interior', P, smoothPath(frame, 1), 0.006, 6, BLACK);
+}
+
 export function addCabin(mb, lod) {
   if (lod < 1) return;
   const hi = lod >= 2;
   steeringWheel(mb, hi);
   hands(mb, hi);
   dash(mb, hi);
-  if (hi) rearMirror(mb);
+  if (hi) { rearMirror(mb); windowNet(mb); }
 }
