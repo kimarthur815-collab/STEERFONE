@@ -269,4 +269,4 @@
 - 테스트: `npm test` (핸들 각도·물리·코스·지형·레이스·AI·차끼리 충돌·차 모양)
 - 실제 브라우저로 끝까지 (연결→메뉴(폰·화면)→출발 신호→레이스→결과→다시 하기→자유 주행→끊김→키보드): `python3 -m http.server 8000` 과 `npx peerjs --port 9000 --host 127.0.0.1` 을 띄우고 `python3 tools/e2e.py`
 - 올리기 전: `js/version.js` 버전 올리기 → `python3 tools/stamp.py` (GitHub Pages 캐시 때문에 파일 주소에 버전값을 붙임. 미리보기 페이지도 같이)
-- 배경 미리보기 값 바꿔 보기: 주소 뒤에 `?atmo={"msScale":0.5}` (대기 상수), `?ocean={"sunSpec":0.3}` (바다 값: 해 반사 세기 `sunSpec` 0.3 · 자르는 밝기 `sunSpecMax` 25), `?tm=AgXToneMapping` (톤 매핑), `?nobloom=1`, `?q=low|mid|high` (그래픽 등급), `?fixres=1` (해상도 자동 조절 끄기)
+- 배경 미리보기 값 바꿔 보기: 주소 뒤에 `?atmo={"msScale":0.5}` (대기 상수), `?ocean={"sunSpec":0.3}` (바다 값: 해 반사 세기 `sunSpec` 0.3 · 자르는 밝기 `sunSpecMax` 25, 하늘 반사 세기 `reflK` 0.85 · 눌러 주는 밝기 `reflMax` 0.35), `?tm=AgXToneMapping` (톤 매핑), `?nobloom=1`, `?q=low|mid|high` (그래픽 등급), `?fixres=1` (해상도 자동 조절 끄기)
