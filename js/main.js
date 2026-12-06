@@ -30,6 +30,7 @@ const drivers = bots.map((c, k) => new Driver(c, track, line, plan, { seed: k + 
 const world = new World($('gl'), track, { phone: PHONE_DISPLAY });
 // 하루 중 때: 레이스는 내 진행에 맞춰 늦은 오후(0) → 중간에 노을(0.5) → 푸른 저녁(1). 자유 주행·메뉴는 노을 무렵 고정
 const FREE_TOD = 0.47; // (임시값: 해가 수평선에 막 닿는 무렵)
+const RACE_TOD_END = 0.5; // 레이스 끝 = 해가 수평선에 닿는 노을 (밤 없음, 사용자 결정 v0.017)
 let todMax = 0;
 window.addEventListener('resize', () => world.resize());
 placeAtStart();
@@ -439,7 +440,7 @@ function timeOfDay() {
   if (screen === 'grid') return 0;
   const p = race.progress(race.racer(player)) / (race.laps * track.length);
   todMax = Math.max(todMax, Math.min(1, Math.max(0, p)));
-  return todMax;
+  return todMax * RACE_TOD_END;
 }
 
 function frame(now) {
