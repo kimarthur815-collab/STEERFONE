@@ -202,6 +202,8 @@ export function makeCarMaterials(renderer, { level = 'high' } = {}) {
   mats.exhaust = new THREE.MeshStandardMaterial({ color: 0x9a8670, metalness: 1, roughness: 0.32 });
   mats.mirror = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0.02 });
   mats.interior = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65 });
+  // 운전자 헬멧: 차마다 바탕색 (helmetFor), 광택 코팅
+  mats.helmet = new THREE.MeshPhysicalMaterial({ color: 0xa8121c, roughness: 0.32, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05 });
 
   // 유리: 반사는 줄이지 않고 몸체 색만 투명도만큼 (미리 곱한 알파). 가장자리 4.5cm는 검은 세라믹 띠
   const glass = (alpha, frit, tint) => {
@@ -329,10 +331,17 @@ vec3 liveryAt(vec3 p, vec3 n) {
     m.userData = { numTex: tex, draw: c };
     return m;
   };
+  // 차마다 헬멧 (차 바탕색)
+  const helmetFor = (livery = {}) => {
+    const m = mats.helmet.clone();
+    m.color.set(livery.base || '#a8121c');
+    return m;
+  };
   return {
     get: (k) => mats[k] || (mats[k] = new THREE.MeshStandardMaterial({ color: 0xff00ff, roughness: 0.5 })),
     paintFor,
     glassFor,
+    helmetFor,
     textures: T,
   };
 }

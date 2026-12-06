@@ -82,9 +82,11 @@ export class CarModel extends THREE.Group {
     this.bones = Object.fromEntries(bones.map((b) => [b.name, b]));
     this.paint = kit.materials.paintFor(livery);
     this.glass = kit.materials.glassFor((livery && livery.number) || '7');
+    this.helmet = kit.materials.helmetFor(livery || {});
+    this.own = { paint: this.paint, glass: this.glass, helmet: this.helmet }; // 차마다 따로인 재질
     this.meshes = {};
     for (const [mat, geo] of Object.entries(kit.geos)) {
-      const m = mat === 'paint' ? this.paint : mat === 'glass' ? this.glass : kit.materials.get(mat);
+      const m = this.own[mat] || kit.materials.get(mat);
       const sm = new THREE.SkinnedMesh(geo, m);
       sm.bind(this.skeleton, new THREE.Matrix4());
       sm.castShadow = mat !== 'glass' && mat !== 'lens';
@@ -115,6 +117,7 @@ export class CarModel extends THREE.Group {
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.save(); g.translate(64, 68); g.scale(0.78, 1); g.fillText(String(livery.number || '7'), 0, 0); g.restore();
     this.glass.userData.numTex.needsUpdate = true;
+    this.helmet.color.set(livery.base || '#a8121c'); // 운전자 헬멧 = 차 바탕색
   }
 
   // 등 밝기 (0 꺼짐 ~ 1 켜짐)
@@ -146,7 +149,7 @@ export class CarModel extends THREE.Group {
       this.partsView = colors;
       for (const [mat, sm] of Object.entries(this.meshes)) {
         if (mat === 'glass' || mat === 'lens') { sm.visible = !colors; continue; }
-        sm.material = colors ? this.kit.materials.get('parts') : mat === 'paint' ? this.paint : mat === 'glass' ? this.glass : this.kit.materials.get(mat);
+        sm.material = colors ? this.kit.materials.get('parts') : this.own[mat] || this.kit.materials.get(mat);
       }
     }
   }

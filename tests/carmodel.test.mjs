@@ -52,6 +52,19 @@ for (const level of Object.keys(LEVELS)) {
   let tmin = Infinity;
   for (let i = 0; i < tire.count; i++) tmin = Math.min(tmin, tire.position[i * 3 + 1]);
   assert.ok(Math.abs(tmin) < 0.004, `${level}: 타이어 바닥 ${tmin}`);
+  // 운전자 (v0.019): 아주 먼 단계 말고는 헬멧이 있고, 지붕 안쪽(약 1.2m)에서 충분히 아래 · 왼쪽 운전석 · 실내 부품에 붙음
+  const helmet = groups.helmet;
+  if (LEVELS[level].detail >= 1) {
+    assert.ok(helmet && helmet.count > 0, `${level}: 헬멧 없음`);
+    let hy = -Infinity, hx0 = Infinity, hx1 = -Infinity;
+    for (let i = 0; i < helmet.count; i++) {
+      hy = Math.max(hy, helmet.position[i * 3 + 1]);
+      hx0 = Math.min(hx0, helmet.position[i * 3]); hx1 = Math.max(hx1, helmet.position[i * 3]);
+      assert.equal(helmet.part[i], PART.interior, `${level}: 헬멧 부품 번호`);
+    }
+    assert.ok(hy < 1.12, `${level}: 헬멧 꼭대기 ${hy}`);
+    assert.ok(hx0 > -0.62 && hx1 < -0.12, `${level}: 헬멧 가로 ${hx0}..${hx1}`);
+  } else assert.ok(!helmet, `${level}: 아주 먼 단계엔 운전자 없음`);
   console.log(`carmodel ${level}: ${stats.tris} 삼각형, ${Object.keys(groups).length} 재질`);
 }
 console.log('carmodel ok');
