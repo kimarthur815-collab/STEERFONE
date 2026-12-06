@@ -1,0 +1,142 @@
+// three.js 쪽: 만든 그물 → BufferGeometry, 재질, 차 한 대 (부품마다 뼈: 나중에 부서짐·바퀴 돌림)
+import * as THREE from 'three';
+import { buildCarMesh } from './car.js';
+import { PARTS } from './partlist.js';
+import { makeCarMaterials } from './materials.js';
+
+export function toGeometry(g) {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(g.position, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(g.normal, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(g.uv, 2));
+  geo.setAttribute('aCut', new THREE.BufferAttribute(g.cut, 1));
+  geo.setAttribute('aEdge', new THREE.BufferAttribute(g.edge, 1));
+  geo.setAttribute('color', new THREE.BufferAttribute(g.color, 3));
+  const n = g.count, si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
+  for (let i = 0; i < n; i++) { si[i * 4] = g.part[i]; sw[i * 4] = 1; }
+  geo.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4));
+  geo.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
+  geo.setIndex(new THREE.BufferAttribute(g.index, 1));
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+// 모든 차가 같이 쓰는 것: 등급별 그물 + 공용 재질·그림
+export class CarKit {
+  constructor(renderer, { level = 'high' } = {}) {
+    this.renderer = renderer;
+    const t0 = performance.now();
+    const mesh = buildCarMesh({ level });
+    this.buildMs = Math.round(performance.now() - t0);
+    this.stats = mesh.stats;
+    this.geos = {};
+    for (const [mat, g] of Object.entries(mesh.groups)) this.geos[mat] = toGeometry(g);
+    this.materials = makeCarMaterials(renderer, { level });
+    // 차 밑 그늘 판: 가운데 진하고 가장자리로 갈수록 옅게 (바퀴 자리 더 진하게)
+    const c = document.createElement('canvas');
+    c.width = 128; c.height = 256;
+    const g = c.getContext('2d');
+    const blob = (x, y, rx, ry, a) => {
+      g.save(); g.translate(x, y); g.scale(rx, ry);
+      const gr = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+      gr.addColorStop(0, `rgba(255,255,255,${a})`); gr.addColorStop(0.55, `rgba(255,255,255,${a * 0.75})`); gr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = gr; g.beginPath(); g.arc(0, 0, 1, 0, Math.PI * 2); g.fill(); g.restore();
+    };
+    g.fillStyle = '#000'; g.fillRect(0, 0, 128, 256); // alphaMap은 초록 값을 씀: 검은 바탕에 흰 그라데이션
+    blob(64, 128, 62, 124, 0.55);
+    for (const [x, y] of [[20, 70], [108, 70], [20, 200], [108, 200]]) blob(x, y, 22, 34, 0.5);
+    const tex = new THREE.CanvasTexture(c);
+    this.aoMat = new THREE.MeshBasicMaterial({ color: 0x000000, alphaMap: tex, transparent: true, depthWrite: false, opacity: 0.85 });
+    this.aoMat.alphaMap.colorSpace = THREE.NoColorSpace;
+    const geo = new THREE.PlaneGeometry(2.3, 5.0);
+    geo.rotateX(-Math.PI / 2);
+    geo.translate(0, 0.012, 0.05);
+    this.aoGeo = geo;
+  }
+
+  // 차 한 대: paint = { base: '#c8102e', ... }
+  create(opts = {}) {
+    return new CarModel(this, opts);
+  }
+}
+
+export class CarModel extends THREE.Group {
+  constructor(kit, { livery = null } = {}) {
+    super();
+    this.kit = kit;
+    this.rotation.order = 'YXZ';
+    // 뼈: 부품마다 하나, 기준점(pivot)에
+    const bones = PARTS.map((d) => { const b = new THREE.Bone(); b.name = d.name; return b; });
+    const root = new THREE.Bone();
+    root.name = 'root';
+    PARTS.forEach((d, i) => {
+      const b = bones[i];
+      const parent = d.parent ? bones[PARTS.findIndex((p) => p.name === d.parent)] : root;
+      const pp = d.parent ? PARTS.find((p) => p.name === d.parent).pivot : [0, 0, 0];
+      b.position.set(d.pivot[0] - pp[0], d.pivot[1] - pp[1], d.pivot[2] - pp[2]);
+      parent.add(b);
+    });
+    this.add(root);
+    this.updateMatrixWorld(true);
+    this.skeleton = new THREE.Skeleton(bones);
+    this.bones = Object.fromEntries(bones.map((b) => [b.name, b]));
+    this.paint = kit.materials.paintFor(livery);
+    this.meshes = {};
+    for (const [mat, geo] of Object.entries(kit.geos)) {
+      const m = mat === 'paint' ? this.paint : kit.materials.get(mat);
+      const sm = new THREE.SkinnedMesh(geo, m);
+      sm.bind(this.skeleton, new THREE.Matrix4());
+      sm.castShadow = mat !== 'glass' && mat !== 'lens';
+      sm.receiveShadow = true;
+      sm.frustumCulled = false;
+      sm.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.6, 0), 3.2);
+      this.add(sm);
+      this.meshes[mat] = sm;
+    }
+    this.lamps = { head: kit.materials.get('lampHead'), tail: kit.materials.get('lampTail') };
+    // 차 밑 그늘 (해 그림자와 별개로 늘 있는 부드러운 어둠: 바퀴·차체가 땅에 붙어 보이게)
+    const ao = new THREE.Mesh(kit.aoGeo, kit.aoMat);
+    ao.renderOrder = -1;
+    ao.frustumCulled = false;
+    this.add(ao);
+    this.ao = ao;
+    this.rest = Object.fromEntries(bones.map((b) => [b.name, b.position.clone()]));
+    this.partsView = false;
+  }
+
+  setLivery(livery) { this.paint.userData.redraw(livery); }
+
+  // 등 밝기 (0 꺼짐 ~ 1 켜짐)
+  setLamps(amt) {
+    this.lamps.head.emissiveIntensity = 2.5 + 2.5 * amt; // 주간등은 늘 켜짐
+    this.lamps.tail.emissiveIntensity = 1.2 + 3.0 * amt; // 미등은 늘 켜짐 (레이스), 해 지면 더 밝게 (빛 번짐)
+  }
+
+  // 바퀴 굴림 (rad, 누적), 앞바퀴 조향 (rad, + = 왼쪽)
+  setWheels(spin, steer = 0) {
+    for (const n of ['wheel_fr', 'wheel_fl', 'wheel_rr', 'wheel_rl']) this.bones[n].rotation.x = -spin;
+    this.bones.hub_fr.rotation.y = steer;
+    this.bones.hub_fl.rotation.y = steer;
+  }
+
+  // 부품 보기: k = 0 제자리 ~ 1 펼침 (부서짐 단위 확인용), colors: 부품마다 색
+  explode(k, colors = k > 0) {
+    for (const d of PARTS) {
+      const b = this.bones[d.name], r = this.rest[d.name];
+      if (d.parent) { b.position.copy(r); continue; }
+      const p = d.pivot;
+      if (d.name === 'body' || d.name === 'interior') { b.position.copy(r); continue; }
+      const off = new THREE.Vector3(p[0] * 0.75, Math.max(0, p[1] - 0.45) * 0.9, p[2] * 0.28);
+      if (d.name.startsWith('wheel') || d.name.startsWith('hub')) off.set(Math.sign(p[0]) * 0.55, 0, 0);
+      if (d.glass) off.multiplyScalar(1.4);
+      b.position.copy(r).addScaledVector(off, k);
+    }
+    if (colors !== this.partsView) {
+      this.partsView = colors;
+      for (const [mat, sm] of Object.entries(this.meshes)) {
+        if (mat === 'glass' || mat === 'lens') { sm.visible = !colors; continue; }
+        sm.material = colors ? this.kit.materials.get('parts') : mat === 'paint' ? this.paint : this.kit.materials.get(mat);
+      }
+    }
+  }
+}

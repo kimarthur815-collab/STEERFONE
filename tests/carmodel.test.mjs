@@ -1,0 +1,56 @@
+// 차 모양(그물) 시험: 숫자가 다 정상인지, 등급별 삼각형 수, 좌우 대칭, 부품 번호, 차 크기가 물리 충돌 상자와 맞는지
+import assert from 'node:assert/strict';
+import { buildCarMesh, LEVELS } from '../js/carmodel/car.js';
+import { PARTS, PART, mirrorPartId } from '../js/carmodel/partlist.js';
+import { CAR_DIM } from '../js/carmodel/layout.js';
+import { CAR } from '../js/car.js';
+
+// 치수가 물리와 같은지
+assert.equal(CAR_DIM.axleF, -CAR.a);
+assert.equal(CAR_DIM.axleR, CAR.b);
+assert.equal(CAR_DIM.wheelR, CAR.wheelRadius);
+assert.equal(CAR_DIM.zRear - CAR_DIM.zFront, CAR.halfLength * 2);
+
+// 부품: 거울 짝이 서로를 가리킴
+for (let i = 0; i < PARTS.length; i++) assert.equal(mirrorPartId(mirrorPartId(i)), i);
+assert.equal(PARTS[mirrorPartId(PART.door_r)].name, 'door_l');
+assert.equal(PARTS[mirrorPartId(PART.wheel_fr)].name, 'wheel_fl');
+assert.equal(PARTS[mirrorPartId(PART.hood)].name, 'hood');
+
+const budget = { high: 200000, mid: 100000, low: 65000, far: 25000 };
+for (const level of Object.keys(LEVELS)) {
+  const { groups, stats } = buildCarMesh({ level });
+  assert.ok(stats.tris < budget[level], `${level}: 삼각형 ${stats.tris} > ${budget[level]}`);
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity, sumX = 0, n = 0, mirrorW = 0;
+  for (const [mat, g] of Object.entries(groups)) {
+    for (const v of g.position) assert.ok(Number.isFinite(v), `${level} ${mat}: 숫자 아님`);
+    for (let i = 0; i < g.count; i++) {
+      const nl = Math.hypot(g.normal[i * 3], g.normal[i * 3 + 1], g.normal[i * 3 + 2]);
+      assert.ok(Math.abs(nl - 1) < 1e-3, `${level} ${mat}: 법선 길이 ${nl}`);
+      assert.ok(g.part[i] < PARTS.length, `${level} ${mat}: 부품 번호`);
+    }
+    for (const k of g.index) assert.ok(k < g.count, `${level} ${mat}: 삼각형 번호`);
+    if (mat === 'interior') continue; // 실내는 운전석이 왼쪽 (비대칭)
+    const mirrors = new Set([PART.mirror_r, PART.mirror_l]);
+    for (let i = 0; i < g.count; i++) {
+      const x = g.position[i * 3], y = g.position[i * 3 + 1], z = g.position[i * 3 + 2];
+      sumX += x; n++;
+      if (mirrors.has(g.part[i])) { mirrorW = Math.max(mirrorW, Math.abs(x)); continue; } // 거울은 몸통 밖으로 나옴
+      minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+      minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
+    }
+  }
+  // 좌우 대칭 (실내 빼고), 크기: 길이 4.5m 안팎(스플리터·날개 조금 더), 폭 ≤ 2m, 높이 1.19~1.3m (날개·안테나)
+  assert.ok(Math.abs(sumX / n) < 1e-3, `${level}: 좌우 대칭 아님 ${sumX / n}`);
+  assert.ok(minZ > -2.35 && maxZ < 2.32, `${level}: 길이 ${minZ}..${maxZ}`);
+  assert.ok(maxX - minX < 2.0, `${level}: 폭 ${maxX - minX}`);
+  assert.ok(mirrorW < 1.06, `${level}: 거울 끝 ${mirrorW}`);
+  assert.ok(minY >= 0 - 1e-6 && maxY < 1.32, `${level}: 높이 ${minY}..${maxY}`);
+  // 바퀴가 땅에 닿음 (타이어 아래 끝 = 0)
+  const tire = groups.tire;
+  let tmin = Infinity;
+  for (let i = 0; i < tire.count; i++) tmin = Math.min(tmin, tire.position[i * 3 + 1]);
+  assert.ok(Math.abs(tmin) < 0.004, `${level}: 타이어 바닥 ${tmin}`);
+  console.log(`carmodel ${level}: ${stats.tris} 삼각형, ${Object.keys(groups).length} 재질`);
+}
+console.log('carmodel ok');
