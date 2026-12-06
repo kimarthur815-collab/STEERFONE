@@ -133,16 +133,18 @@ function discTex() {
 function ledTex() {
   return canvasTex(64, 64, (g, w, h) => {
     g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
-    g.fillStyle = '#ff2a1a';
-    for (let x = 0; x < w; x += 8) g.fillRect(x + 1, 6, 6, 20); // 위 줄: 촘촘한 LED
-    g.fillStyle = '#7a1008';
-    g.fillRect(0, 40, w, 10); // 아래 줄: 은은한 띠
+    g.fillStyle = '#ffffff';
+    for (let x = 0; x < w; x += 6) g.fillRect(x + 1, 4, 5, 30); // 위 줄: 촘촘한 LED
+    g.fillStyle = '#5a5a5a';
+    g.fillRect(0, 40, w, 16); // 아래 줄: 은은한 띠
   }, { srgb: true });
 }
 
 export function makeCarMaterials(renderer, { level = 'high' } = {}) {
   const high = level === 'high';
   const T = { carbon: carbonTex(), honey: honeyTex(), honeyA: honeyAlpha(), tire: tireTex(), disc: discTex(), led: ledTex() };
+  T.blank = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+  T.blank.needsUpdate = true;
   T.banner = new THREE.CanvasTexture(drawBanner(512));
   T.banner.colorSpace = THREE.SRGBColorSpace;
   T.banner.anisotropy = 8;
@@ -177,10 +179,11 @@ export function makeCarMaterials(renderer, { level = 'high' } = {}) {
   mats.black = new THREE.MeshStandardMaterial({ color: 0x0b0b0c, roughness: 0.62 });
   mats.mesh = new THREE.MeshStandardMaterial({ map: T.honey, roughness: 0.55 });
   T.honey.repeat.set(12, 12);
-  mats.housing = new THREE.MeshStandardMaterial({ color: 0x202226, metalness: 0.7, roughness: 0.3 }); // 전조등 속: 짙은 회색
-  mats.projector = new THREE.MeshPhysicalMaterial({ color: 0x07080a, roughness: 0.04, metalness: 0.2, clearcoat: 1, clearcoatRoughness: 0.02 });
+  mats.housing = new THREE.MeshStandardMaterial({ color: 0x3a3e44, metalness: 0.75, roughness: 0.28 }); // 전조등 속: 짙은 은회색
+  mats.projector = new THREE.MeshPhysicalMaterial({ color: 0x1b2530, roughness: 0.03, metalness: 0.35, clearcoat: 1, clearcoatRoughness: 0.01 }); // 렌즈: 푸르스름한 유리 느낌
+  mats.chrome = new THREE.MeshStandardMaterial({ color: 0xe2e4e8, metalness: 1, roughness: 0.12 });
   mats.lampHead = new THREE.MeshStandardMaterial({ color: 0xe8ecf2, roughness: 0.25, emissive: 0xf2f6ff, emissiveIntensity: 2.5 }); // 주간등: 늘 켜짐
-  mats.lampTail = new THREE.MeshPhysicalMaterial({ color: 0x240404, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.02, emissive: 0xff2414, emissiveMap: T.led, emissiveIntensity: 1.2 }); // 짙은 빨강 렌즈 + LED 줄
+  mats.lampTail = new THREE.MeshPhysicalMaterial({ color: 0x240404, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.02, emissive: 0xff0a04, emissiveMap: T.led, emissiveIntensity: 4.5 }); // 짙은 빨강 렌즈 + LED 줄 (빛 번짐이 생길 만큼)
   T.led.repeat.set(1, 1);
   mats.lampTail.onBeforeCompile = (sh) => {
     hookVert(sh);
@@ -206,13 +209,15 @@ export function makeCarMaterials(renderer, { level = 'high' } = {}) {
     m.blending = THREE.CustomBlending;
     m.blendSrc = THREE.OneFactor;
     m.blendDst = THREE.OneMinusSrcAlphaFactor;
-    m.onBeforeCompile = (sh) => {
+    // 차마다 뒷유리 번호가 달라서 재질을 차마다 복제: this = 그 재질 (userData.numTex)
+    m.onBeforeCompile = function (sh) {
       hookVert(sh);
       sh.uniforms.uAlpha = { value: alpha };
       sh.uniforms.uFrit = { value: frit };
       sh.uniforms.tBanner = { value: T.banner };
+      sh.uniforms.tNum = { value: this.userData.numTex || T.blank };
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', `#include <common>\nuniform float uAlpha, uFrit;\nuniform sampler2D tBanner;`)
+        .replace('#include <common>', `#include <common>\nuniform float uAlpha, uFrit;\nuniform sampler2D tBanner, tNum;`)
         .replace('#include <map_fragment>', `#include <map_fragment>
   float fw = max(fwidth(vEdge), 1e-5);
   float fritK = 1.0 - smoothstep(uFrit - fw, uFrit + fw, vEdge);
@@ -221,6 +226,11 @@ export function makeCarMaterials(renderer, { level = 'high' } = {}) {
   if (abs(vPart - ${PART.windshield}.0) < 0.5 && vObjPos.z > 0.17) {
     fritK = 1.0;
     bannerA = texture2D(tBanner, vec2((0.62 - vObjPos.x) / 1.24, (vObjPos.z - 0.168) / 0.1)).a;
+  }
+  // 뒷유리 번호 (흰 글자, 뒤에서 보면 바로 읽힘)
+  if (abs(vPart - ${PART.rearwin}.0) < 0.5) {
+    vec2 nuv = vec2((vObjPos.x + 0.16) / 0.32, (1.34 - vObjPos.z) / 0.26);
+    if (nuv.x > 0.0 && nuv.x < 1.0 && nuv.y > 0.0 && nuv.y < 1.0) { bannerA = texture2D(tNum, nuv).a; fritK = max(fritK, bannerA); }
   }
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012), fritK);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.85), bannerA);`)
@@ -304,9 +314,25 @@ vec3 liveryAt(vec3 p, vec3 n) {
     return m;
   };
 
+  // 차마다 유리 (뒷유리 번호)
+  const glassFor = (number) => {
+    const c = document.createElement('canvas');
+    c.width = 128; c.height = 128;
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff';
+    g.font = '900 118px "Arial Black", Arial, Helvetica, sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.save(); g.translate(64, 68); g.scale(0.78, 1); g.fillText(String(number), 0, 0); g.restore();
+    const tex = new THREE.CanvasTexture(c);
+    tex.anisotropy = 4;
+    const m = glass(0.42, 0.045, 0x101418);
+    m.userData = { numTex: tex, draw: c };
+    return m;
+  };
   return {
     get: (k) => mats[k] || (mats[k] = new THREE.MeshStandardMaterial({ color: 0xff00ff, roughness: 0.5 })),
     paintFor,
+    glassFor,
     textures: T,
   };
 }

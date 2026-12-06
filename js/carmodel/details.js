@@ -30,6 +30,32 @@ export function topY(S, z, x) {
   return p[1];
 }
 
+// 몸통 구간 z에서 단면 t0~t1 사이 높이 y인 겉면 점·법선
+export function surfAtY(S, z, y, t0, t1) {
+  let lo = t0, hi = t1;
+  const p = [0, 0];
+  const dec = S.sec(z, t1, [0, 0])[1] < S.sec(z, t0, [0, 0])[1]; // t가 커지면 내려가는지
+  for (let i = 0; i < 40; i++) {
+    const m = (lo + hi) / 2;
+    S.sec(z, m, p);
+    if ((p[1] > y) === dec) lo = m; else hi = m;
+  }
+  const t = (lo + hi) / 2, w = 2 + (z - S.z1) / (S.z2 - S.z1);
+  return { p: S.point(t, w, [0, 0, 0]), n: S.normal(t, w, [0, 0, 0]) };
+}
+// 몸통 구간 z에서 가로 x인 윗면 점·법선
+export function surfAtX(S, z, x) {
+  let lo = 0, hi = 4.5;
+  const p = [0, 0];
+  for (let i = 0; i < 40; i++) {
+    const m = (lo + hi) / 2;
+    S.sec(z, m, p);
+    if (p[0] < x) lo = m; else hi = m;
+  }
+  const t = (lo + hi) / 2, w = 2 + (z - S.z1) / (S.z2 - S.z1);
+  return { p: S.point(t, w, [0, 0, 0]), n: S.normal(t, w, [0, 0, 0]) };
+}
+
 // ---------- 바퀴 ----------
 function wheel(mb, { c, R, W, front, lod }) {
   const ax = [1, 0, 0];
@@ -151,10 +177,10 @@ function halfParts(mb, S, lod) {
     lathe(mb, 'exhaust', PART.body, [[0.043, -0.1], [0.043, -0.004], [0.046, 0.0], [0.048, -0.004], [0.038, -0.004], [0.038, -0.07]], fr, sg);
     lathe(mb, 'black', PART.body, [[0.0, -0.06], [0.038, -0.06]], fr, sg, { flip: true });
   }
-  // 디퓨저 (오른쪽 반): 바닥에서 뒤로 갈수록 올라가는 경사판(약 15°) + 경사면을 따라가는 세로 지느러미
+  // 디퓨저 (오른쪽 반): 바닥에서 뒤로 갈수록 올라가는 검은 경사판(약 16°) + 바닥선부터 경사면까지 꽉 찬 세로 지느러미
   {
-    const z0 = 1.58, z1 = 2.25, y0 = D.floorY + 0.002, y1 = 0.27;
-    const yAt = (z) => y0 + (y1 - y0) * smooth(z0, z1, z) ** 0.9;
+    const z0 = 1.55, z1 = 2.24, y0 = D.floorY + 0.002, y1 = 0.285;
+    const yAt = (z) => y0 + (y1 - y0) * smooth(z0, z1, z) ** 0.85;
     const rows = [], nrm = [];
     for (let k = 0; k <= 12; k++) {
       const z = lerp(z0, z1, k / 12), y = yAt(z);
@@ -163,18 +189,14 @@ function halfParts(mb, S, lod) {
       rows.push([[0, y, z], [0.8, y, z]]);
       nrm.push([n, n]);
     }
-    emitGrid(mb, 'carbon', PART.diffuser, rows, nrm);
-    for (const x of [0.14, 0.32, 0.5, 0.645]) {
+    emitGrid(mb, 'black', PART.diffuser, rows, nrm);
+    for (const x of [0.17, 0.36, 0.53, 0.665]) {
       const wall = x > 0.6;
-      const zA = wall ? 1.62 : 1.78, zB = 2.235, dep = wall ? 0.1 : 0.07;
-      const top = [], bot = [];
-      for (let k = 0; k <= 10; k++) {
-        const z = lerp(zA, zB, k / 10), y = yAt(z);
-        const d = dep * Math.min(1, (z - zA) / 0.12); // 앞쪽은 뾰족하게 시작
-        top.push([z, y + 0.002]); bot.push([z, Math.max(y0 + 0.004, y - d)]);
-      }
-      const poly = [...top, ...bot.reverse()];
-      plate(mb, 'carbonMatte', PART.diffuser, poly, { o: [x + 0.004, 0, 0], u: [0, 0, 1], v: [0, 1, 0] }, 0.008, { uvScale: 4 });
+      const zA = wall ? 1.6 : 1.72, zB = 2.215;
+      const top = [];
+      for (let k = 0; k <= 10; k++) { const z = lerp(zA, zB, k / 10); top.push([z, yAt(z) + 0.002]); }
+      const poly = [...top, [zB, y0 + 0.003], [zA, y0 + 0.003]];
+      plate(mb, 'black', PART.diffuser, poly, { o: [x + 0.004, 0, 0], u: [0, 0, 1], v: [0, 1, 0] }, 0.008, { uvScale: 4 });
     }
   }
   // 뒷날개 (오른쪽 반): 거꾸로 된 날개꼴 두 장 (주 날개 + 뒤 위 보조 날개) + 얇은 끝판 + 거위목 받침
@@ -208,7 +230,7 @@ function halfParts(mb, S, lod) {
     // 보조 날개 뒷전 거니 플랩
     plate(mb, 'carbon', PART.wing, [[0, 0], [span, 0], [span, 0.016], [0, 0.016]], { o: [0, flap.te[1] - 0.002, flap.te[2] - 0.001], u: [1, 0, 0], v: [0, 1, 0.1] }, 0.003, { uvScale: 4 });
     // 끝판 (6mm): 두 장을 다 덮는 크기, 아래 앞쪽은 비스듬히 잘림
-    const ep = [[1.81, 1.05], [1.95, 1.0], [2.25, 1.01], [2.26, 1.25], [2.12, 1.27], [1.87, 1.21], [1.8, 1.12]];
+    const ep = [[1.84, 1.06], [1.96, 1.03], [2.26, 1.04], [2.28, 1.24], [2.15, 1.26], [1.89, 1.2], [1.83, 1.12]];
     plate(mb, 'carbonMatte', PART.wing, ep, { o: [span + 0.006, 0, 0], u: [0, 0, 1], v: [0, 1, 0] }, 0.006, { uvScale: 4 });
     // 거위목 받침 (1cm): 트렁크에서 뒤로 올라와 주 날개 윗면을 위에서 잡음
     const ytr = topY(S, 1.98, 0.3);
@@ -216,34 +238,27 @@ function halfParts(mb, S, lod) {
     const neck = [[1.92, ytr - 0.01], [2.06, ytr - 0.01], [2.05, ytr + 0.05], [2.02, top - 0.07], [2.0, top + 0.01], [1.97, top + 0.04], [1.93, top + 0.035], [1.915, top + 0.0], [1.95, top - 0.005], [1.965, top - 0.05], [1.97, ytr + 0.06]];
     plate(mb, 'carbonMatte', PART.wing, neck, { o: [0.32 + 0.005, 0, 0], u: [0, 0, 1], v: [0, 1, 0] }, 0.01, { uvScale: 4 });
   }
-  // 거울 (문 위 앞쪽): 날개 모양 납작한 받침 + 넓적한 물방울 머리 + 거울
+  // 보닛 핀 (보닛 앞 양쪽 모서리)
+  if (L >= 1) {
+    const { p, n } = surfAtX(S, -1.72, 0.42);
+    const fr = { c: p, ...basisFor(n) };
+    lathe(mb, 'chrome', PART.hood, [[0.0, 0.006], [0.016, 0.006], [0.02, 0.003], [0.021, 0.0]], fr, 14);
+    lathe(mb, 'black', PART.hood, [[0.0, 0.0065], [0.007, 0.0065]], fr, 10, { flip: true });
+  }
+  // 거울 (문 위 앞쪽): 폭 3.5cm 납작한 받침 + 각진 쐐기 모양 머리(22×9.5×12.5cm) + 뒤쪽 거울
   {
     const mz = -0.24;
     const base = [S.K.x4(mz) - 0.015, S.K.y4(mz) + 0.0, mz];
-    const pod = [base[0] + 0.15, base[1] + 0.1, mz - 0.03];
-    // 받침: 앞이 둥근 얇은 판 (문에서 비스듬히 위·바깥으로)
+    const pod = [base[0] + 0.16, base[1] + 0.1, mz - 0.03];
     const u = v3.norm(v3.sub(pod, base)), len = v3.len(v3.sub(pod, base));
-    const vv = v3.norm(v3.cross(u, [0, 0, 1])); // 받침 판의 두께 방향
-    const w = [0, 0, 1];
-    plate(mb, 'carbon', PART.mirror_r, [[0, -0.045], [len, -0.03], [len, 0.035], [0, 0.04]], { o: base, u, v: w }, 0.008, { uvScale: 4 });
-    const fr = { c: pod, ax: [0, 0, 1], u: [1, 0, 0], v: [0, 1, 0] };
-    const prof = [[0.0, -0.12], [0.02, -0.11], [0.038, -0.08], [0.048, -0.04], [0.05, 0.0], [0.049, 0.026], [0.045, 0.034], [0.0, 0.034]];
-    const SX = 2.2, SY = 0.95;
-    const start = mb.group('paint').pos.length / 3;
-    lathe(mb, 'paint', PART.mirror_r, prof, fr, L >= 2 ? 24 : 12);
-    const g = mb.group('paint');
-    for (let i = start; i < g.pos.length / 3; i++) {
-      const dx = g.pos[i * 3] - pod[0], dy = g.pos[i * 3 + 1] - pod[1];
-      g.pos[i * 3] = pod[0] + dx * SX; g.pos[i * 3 + 1] = pod[1] + dy * SY;
-      const nx = g.nrm[i * 3] / SX, ny = g.nrm[i * 3 + 1] / SY, nz = g.nrm[i * 3 + 2], l = Math.hypot(nx, ny, nz);
-      g.nrm[i * 3] = nx / l; g.nrm[i * 3 + 1] = ny / l; g.nrm[i * 3 + 2] = nz / l;
-    }
-    const mstart = mb.group('mirror').pos.length / 3;
-    lathe(mb, 'mirror', PART.mirror_r, [[0, 0.0355], [0.043, 0.0355]], { c: pod, ax: [0, 0, 1], u: [1, 0, 0], v: [0, 1, 0] }, 24, { flip: true });
-    const mg = mb.group('mirror');
-    for (let i = mstart; i < mg.pos.length / 3; i++) {
-      mg.pos[i * 3] = pod[0] + (mg.pos[i * 3] - pod[0]) * SX; mg.pos[i * 3 + 1] = pod[1] + (mg.pos[i * 3 + 1] - pod[1]) * SY;
-    }
+    plate(mb, 'carbon', PART.mirror_r, [[0, -0.02], [len, -0.015], [len, 0.018], [0, 0.022]], { o: base, u, v: [0, 0, 1] }, 0.01, { uvScale: 4 });
+    // 머리: 옆모양(z, y)을 x로 22cm 돌출 (앞은 둥글게 깎고 뒤는 평평)
+    const prof = [[-0.09, -0.004], [-0.082, 0.022], [-0.06, 0.04], [-0.02, 0.048], [0.035, 0.046], [0.035, -0.044], [-0.02, -0.045], [-0.065, -0.034], [-0.085, -0.02]];
+    plate(mb, 'paint', PART.mirror_r, prof, { o: [pod[0] + 0.11, pod[1], pod[2]], u: [0, 0, 1], v: [0, 1, 0] }, 0.22, { uvScale: 4 });
+    // 거울 (뒷면에 1cm 안쪽)
+    const zb = pod[2] + 0.0362;
+    const mi = [[pod[0] - 0.1, pod[1] - 0.035], [pod[0] + 0.1, pod[1] - 0.035], [pod[0] + 0.1, pod[1] + 0.037], [pod[0] - 0.1, pod[1] + 0.037]];
+    plate(mb, 'mirror', PART.mirror_r, mi, { o: [0, 0, zb], u: [1, 0, 0], v: [0, 1, 0] }, 0.001, { uvScale: 4, sides: false });
   }
   // 견인 고리 (빨간 끈 고리): 앞범퍼 아래 오른쪽
   if (L >= 1) {
@@ -310,6 +325,13 @@ function singleParts(mb, S, lod) {
   tube(mb, 'interior', P, [[0.34, 0.19, -0.2], [0.34, 0.19, 0.12]], 0.042, 12, red);
   // 지붕 안테나
   tube(mb, 'black', PART.body, [[0, 1.215, 0.62], [0, 1.31, 0.7]], 0.004, 6);
+  // 급유구 (오른쪽 C필러 쪽창: 알루미늄 테 + 검은 뚜껑)
+  {
+    const { p, n } = surfAtY(S, 1.02, 0.97, 2, 3);
+    const fr = { c: p, ...basisFor(n) };
+    lathe(mb, 'chrome', PART.qwin_r, [[0.036, -0.004], [0.036, 0.008], [0.032, 0.012], [0.026, 0.012]], fr, 20);
+    lathe(mb, 'black', PART.qwin_r, [[0.0, 0.016], [0.02, 0.015], [0.026, 0.01]], fr, 20);
+  }
   // 와이퍼 하나 (앞유리 아래, 가운데 조금 오른쪽 축에서 왼쪽으로 누움)
   {
     const z = -0.355, pts = [];
@@ -323,7 +345,7 @@ function singleParts(mb, S, lod) {
   box(mb, 'lampTail', PART.bumperR, [0, 0.37, tailZ(0, 0.37) - 0.004], [0.13, 0.05, 0.03]);
 }
 
-// 전조등 속: 렌즈 뒤 프로젝터 두 개 + 아래쪽 주간등 띠 (렌즈 영역 삼각형에서 위치를 잡음)
+// 전조등 속: 렌즈 뒤 프로젝터 두 개(7cm) + 아래쪽 주간등 띠(1.2cm) (렌즈 영역 삼각형에서 위치를 잡음)
 function headlightInside(mb, body, lod) {
   const fi = body.F.findIndex((f) => f.name === 'head');
   const list = body.regions.get(fi);
@@ -335,34 +357,34 @@ function headlightInside(mb, body, lod) {
   for (const k of ks) for (let q = 0; q < 3; q++) { c[q] += P[k * 3 + q]; n[q] += Nn[k * 3 + q]; }
   c = c.map((v) => v / ks.size); n = v3.norm(n);
   const depth = body.F[fi].pocket.depth;
-  // 긴 방향: x가 가장 작은 점 → 가장 큰 점
   let a = null, b = null;
   for (const k of ks) { const p = [P[k * 3], P[k * 3 + 1], P[k * 3 + 2]]; if (!a || p[0] < a[0]) a = p; if (!b || p[0] > b[0]) b = p; }
-  const along = v3.norm(v3.sub(b, a));
-  const segs = lod >= 2 ? 20 : 10;
-  for (const f of [-0.27, 0.07]) {
-    const pc = v3.add(v3.add(c, v3.scale(along, f * v3.len(v3.sub(b, a)))), v3.scale(n, -depth * 0.55));
+  const along = v3.norm(v3.sub(b, a)), span = v3.len(v3.sub(b, a));
+  const up = v3.norm(v3.cross(along, n)); // 렌즈 면 위쪽 (대략)
+  const upS = up[1] < 0 ? up.map((v) => -v) : up;
+  const segs = lod >= 2 ? 24 : 12;
+  for (const f of [-0.24, 0.1]) {
+    const pc = v3.add(v3.add(v3.add(c, v3.scale(along, f * span)), v3.scale(n, -depth * 0.45)), v3.scale(upS, 0.008));
     const fr = { c: pc, ...basisFor(n) };
-    lathe(mb, 'housing', PART.head_r, [[0.036, -0.02], [0.036, 0.012], [0.03, 0.016]], fr, segs, { smooth: false });
-    lathe(mb, 'projector', PART.head_r, [[0.0, 0.03], [0.012, 0.028], [0.022, 0.022], [0.028, 0.014], [0.03, 0.012]], fr, segs);
+    lathe(mb, 'housing', PART.head_r, [[0.042, -0.03], [0.042, 0.008], [0.036, 0.014]], fr, segs, { smooth: false });
+    lathe(mb, 'chrome', PART.head_r, [[0.036, 0.014], [0.034, 0.018]], fr, segs, { smooth: false });
+    lathe(mb, 'projector', PART.head_r, [[0.0, 0.034], [0.014, 0.032], [0.026, 0.026], [0.033, 0.018], [0.034, 0.016]], fr, segs);
   }
-  // 주간등 띠: 렌즈 아래 테두리를 따라 (안쪽으로 조금)
+  // 주간등 띠: 렌즈 아래쪽 테두리를 따라, 렌즈 면 1cm 뒤, 위로 1.5cm 들어와서 1.2cm 높이
   const cnt = new Map();
   const N = P.length / 3;
   const key = (u, v) => (u < v ? u * N + v : v * N + u);
   for (const [i, j, k] of list) for (const [u, v] of [[i, j], [j, k], [k, i]]) cnt.set(key(u, v), (cnt.get(key(u, v)) || 0) + 1);
   const bpts = [];
   for (const [i, j, k] of list) for (const [u, v] of [[i, j], [j, k], [k, i]]) if (cnt.get(key(u, v)) === 1) for (const w of [u, v]) bpts.push([P[w * 3], P[w * 3 + 1], P[w * 3 + 2]]);
-  const low = bpts.filter((p) => p[1] < c[1] - 0.005).sort((p, q) => p[0] - q[0]);
+  const low = bpts.filter((p) => v3.dot(v3.sub(p, c), upS) < -0.006).sort((p, q) => v3.dot(p, along) - v3.dot(q, along));
   const path = [];
-  for (const p of low) if (!path.length || p[0] - path[path.length - 1][0] > 0.012) path.push(p);
+  for (const p of low) if (!path.length || v3.dot(v3.sub(p, path[path.length - 1]), along) > 0.012) path.push(p);
   if (path.length < 3) return;
-  const up = v3.norm(v3.cross(n, along));
   const rows = [], nrm = [];
-  for (const p of path) {
-    const q = v3.add(v3.add(p, v3.scale(n, -0.022)), v3.scale(up, -0.014 * Math.sign(up[1] || 1)));
-    const q2 = v3.add(q, v3.scale(up, 0.009 * Math.sign(up[1] || 1)));
-    rows.push([q, q2]); nrm.push([n, n]);
+  for (const p of path.slice(1, -1)) {
+    const q = v3.add(v3.add(p, v3.scale(n, -0.01)), v3.scale(upS, 0.013));
+    rows.push([q, v3.add(q, v3.scale(upS, 0.012))]); nrm.push([n, n]);
   }
   emitGrid(mb, 'lampHead', PART.head_r, rows, nrm);
 }

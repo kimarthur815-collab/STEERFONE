@@ -310,6 +310,19 @@ export function buildBody({ h = 0.025, features = [], surface = null } = {}) {
       };
       for (const [a, b, c] of list) mb.tri(pk.back, bv(a), bv(b), bv(c));
     }
+    if (pk.back2) {
+      const vm = new Map(), d2 = pk.back2.depth;
+      const bv = (k) => {
+        let v = vm.get(k);
+        if (v === undefined) {
+          const p = [P[k * 3] - Nn[k * 3] * d2, P[k * 3 + 1] - Nn[k * 3 + 1] * d2, P[k * 3 + 2] - Nn[k * 3 + 2] * d2];
+          v = mb.vert(pk.back2.mat, p, [Nn[k * 3], Nn[k * 3 + 1], Nn[k * 3 + 2]], part);
+          vm.set(k, v);
+        }
+        return v;
+      };
+      for (const [a, b, c] of list) mb.tri(pk.back2.mat, bv(a), bv(b), bv(c));
+    }
     // 벽: 한 번만 쓰인 모서리 = 테두리 (가운데 선 위 모서리는 빼고)
     const cnt = new Map();
     const ek = (u, v) => (u < v ? u * N + v : v * N + u);

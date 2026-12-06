@@ -81,9 +81,10 @@ export class CarModel extends THREE.Group {
     this.skeleton = new THREE.Skeleton(bones);
     this.bones = Object.fromEntries(bones.map((b) => [b.name, b]));
     this.paint = kit.materials.paintFor(livery);
+    this.glass = kit.materials.glassFor((livery && livery.number) || '7');
     this.meshes = {};
     for (const [mat, geo] of Object.entries(kit.geos)) {
-      const m = mat === 'paint' ? this.paint : kit.materials.get(mat);
+      const m = mat === 'paint' ? this.paint : mat === 'glass' ? this.glass : kit.materials.get(mat);
       const sm = new THREE.SkinnedMesh(geo, m);
       sm.bind(this.skeleton, new THREE.Matrix4());
       sm.castShadow = mat !== 'glass' && mat !== 'lens';
@@ -104,12 +105,22 @@ export class CarModel extends THREE.Group {
     this.partsView = false;
   }
 
-  setLivery(livery) { this.paint.userData.redraw(livery); }
+  setLivery(livery) {
+    this.paint.userData.redraw(livery);
+    // 뒷유리 번호
+    const c = this.glass.userData.draw, g = c.getContext('2d');
+    g.clearRect(0, 0, c.width, c.height);
+    g.fillStyle = '#fff';
+    g.font = '900 118px "Arial Black", Arial, Helvetica, sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.save(); g.translate(64, 68); g.scale(0.78, 1); g.fillText(String(livery.number || '7'), 0, 0); g.restore();
+    this.glass.userData.numTex.needsUpdate = true;
+  }
 
   // 등 밝기 (0 꺼짐 ~ 1 켜짐)
   setLamps(amt) {
     this.lamps.head.emissiveIntensity = 2.5 + 2.5 * amt; // 주간등은 늘 켜짐
-    this.lamps.tail.emissiveIntensity = 1.2 + 3.0 * amt; // 미등은 늘 켜짐 (레이스), 해 지면 더 밝게 (빛 번짐)
+    this.lamps.tail.emissiveIntensity = 4.5 + 4.0 * amt; // 미등은 늘 켜짐 (레이스), 해 지면 더 밝게 (빛 번짐)
   }
 
   // 바퀴 굴림 (rad, 누적), 앞바퀴 조향 (rad, + = 왼쪽)
@@ -135,7 +146,7 @@ export class CarModel extends THREE.Group {
       this.partsView = colors;
       for (const [mat, sm] of Object.entries(this.meshes)) {
         if (mat === 'glass' || mat === 'lens') { sm.visible = !colors; continue; }
-        sm.material = colors ? this.kit.materials.get('parts') : mat === 'paint' ? this.paint : this.kit.materials.get(mat);
+        sm.material = colors ? this.kit.materials.get('parts') : mat === 'paint' ? this.paint : mat === 'glass' ? this.glass : this.kit.materials.get(mat);
       }
     }
   }

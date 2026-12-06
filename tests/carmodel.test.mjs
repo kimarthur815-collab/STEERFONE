@@ -31,10 +31,11 @@ for (const level of Object.keys(LEVELS)) {
     }
     for (const k of g.index) assert.ok(k < g.count, `${level} ${mat}: 삼각형 번호`);
     if (mat === 'interior') continue; // 실내는 운전석이 왼쪽 (비대칭)
+    const symm = ['paint', 'carbon', 'glass', 'tire', 'rim'].includes(mat); // 급유구·와이퍼 등 한쪽에만 있는 것 빼고
     const mirrors = new Set([PART.mirror_r, PART.mirror_l]);
     for (let i = 0; i < g.count; i++) {
       const x = g.position[i * 3], y = g.position[i * 3 + 1], z = g.position[i * 3 + 2];
-      sumX += x; n++;
+      if (symm) { sumX += x; n++; }
       if (mirrors.has(g.part[i])) { mirrorW = Math.max(mirrorW, Math.abs(x)); continue; } // 거울은 몸통 밖으로 나옴
       minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y);
       minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);

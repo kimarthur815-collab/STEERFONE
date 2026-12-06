@@ -73,6 +73,21 @@ export function drawLivery(livery = {}, { size = 2048 } = {}) {
       g.scale(1, 1);
       g.fillText(L.number, 0, 0);
       g.restore();
+      // 안전 표시 (국제 규정 모양): 빨간 원 + 흰 E (소화기), 파란 삼각형 + 흰 번개 (전원 차단)
+      {
+        const pz = (S * 0.25) / 1.25, r = 0.035 * pz;
+        const [ex, ey] = side(ti, -0.52, 0.735), [bx, by] = side(ti, -0.43, 0.745);
+        g.fillStyle = '#f2f2ee'; g.beginPath(); g.arc(ex, ey, r * 1.12, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#c4161c'; g.beginPath(); g.arc(ex, ey, r, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#ffffff'; g.font = `900 ${Math.round(r * 1.3)}px Arial, Helvetica, sans-serif`;
+        g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('E', ex, ey + r * 0.05);
+        const tr = r * 1.25;
+        g.fillStyle = '#f2f2ee'; g.beginPath(); g.moveTo(bx, by - tr * 1.12); g.lineTo(bx + tr * 1.1, by + tr * 0.7); g.lineTo(bx - tr * 1.1, by + tr * 0.7); g.closePath(); g.fill();
+        g.fillStyle = '#1554a8'; g.beginPath(); g.moveTo(bx, by - tr); g.lineTo(bx + tr * 0.95, by + tr * 0.6); g.lineTo(bx - tr * 0.95, by + tr * 0.6); g.closePath(); g.fill();
+        g.fillStyle = '#ffffff'; g.beginPath();
+        g.moveTo(bx + tr * 0.12, by - tr * 0.6); g.lineTo(bx - tr * 0.22, by + tr * 0.08); g.lineTo(bx + tr * 0.02, by + tr * 0.08);
+        g.lineTo(bx - tr * 0.12, by + tr * 0.5); g.lineTo(bx + tr * 0.24, by - tr * 0.12); g.lineTo(bx, by - tr * 0.12); g.closePath(); g.fill();
+      }
       // 뒤펜더에 작은 이름
       const [nx, ny] = side(ti, 1.55, 0.47);
       g.fillStyle = L.style === 'twotone' ? L.stripe : 'rgba(255,255,255,0.92)';

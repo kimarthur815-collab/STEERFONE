@@ -53,8 +53,9 @@ export function emitQuad(mb, mat, part, a, b, c, d, n = null, uv = null) {
 // 각 th0~th1을 seg 칸으로. smooth = true면 옆모양을 따라 법선을 부드럽게, 아니면 마디마다 각지게
 export function lathe(mb, mat, part, prof, frame, seg, { th0 = 0, th1 = Math.PI * 2, smooth = true, uv = null, col = null, flip = false } = {}) {
   const { c, ax, u, v } = frame; // u, v: 축에 수직인 두 방향 (θ = 0 → u)
-  const closed = th1 - th0 >= Math.PI * 2 - 1e-6;
-  const nj = closed ? seg : seg + 1;
+  // 닫힌 돌림체도 이음매에 정점을 한 줄 더 둠 (같은 자리, uv만 끝값): 텍스처가 이음매 한 칸에 몰리지 않게
+  const closed = false;
+  const nj = seg + 1;
   // 옆모양 접선 → (r, a) 평면 법선
   const pn = prof.map((p, i) => {
     const a = prof[Math.max(0, i - 1)], b = prof[Math.min(prof.length - 1, i + 1)];

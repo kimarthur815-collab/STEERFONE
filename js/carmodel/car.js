@@ -80,7 +80,7 @@ export function buildCarMesh({ level = 'high' } = {}) {
   // 통풍구 날개
   F.forEach((f, fi) => {
     if (!f.pocket || !f.pocket.slats || !L.detail) return;
-    const mat = f.name === 'gill' ? 'black' : 'paint';
+    const mat = f.pocket.slats.mat || (f.name === 'gill' ? 'black' : 'paint');
     addSlats(mb, body, fi, f.pocket.slats, mat, PART[f.pocket.part || 'body']);
   });
   // 부품들 (오른쪽 절반: 거울로 왼쪽까지)

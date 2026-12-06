@@ -28,8 +28,8 @@ export function makeFeatures(S) {
   // 옆에서 본 (z, y)
   const GILL = poly([[-0.79, 0.615], [-0.705, 0.615], [-0.665, 0.3], [-0.75, 0.3]], 0.02);
   // 뒤에서 본 (x, y)
-  const TAIL = poly([[0.05, 0.858], [0.8, 0.858], [0.872, 0.815], [0.878, 0.655], [0.8, 0.635], [0.742, 0.79], [0.05, 0.808]], 0.018);
-  const REARLOW = poly([[-0.05, 0.36], [0.6, 0.36], [0.645, 0.32], [0.645, 0.0], [-0.05, 0.0]], 0.03);
+  const TAIL = poly([[0.05, 0.868], [0.8, 0.868], [0.876, 0.82], [0.882, 0.64], [0.8, 0.62], [0.735, 0.785], [0.05, 0.792]], 0.018);
+  const REARLOW = poly([[-0.05, 0.33], [0.62, 0.33], [0.665, 0.29], [0.665, 0.0], [-0.05, 0.0]], 0.03);
   const REARCORNER = poly([[0.71, 0.45], [1.05, 0.47], [1.05, 0.0], [0.71, 0.0]], 0.04);
   const REARBLACK = poly([[-0.05, 0.5], [0.64, 0.5], [0.69, 0.47], [0.69, 0.0], [-0.05, 0.0]], 0.03);
 
@@ -40,15 +40,15 @@ export function makeFeatures(S) {
     { name: 'intake', kind: 'hole', gate: (q) => q.w < 1.95 && q.z < -1.75 && q.x > 0.45, sd: (q) => sdPoly(INTAKE, q.x, q.y),
       pocket: { depth: 0.07, wall: 'black', back: 'mesh', uv: 'front', part: 'bumperF' } },
     { name: 'hoodvent', kind: 'hole', gate: (q) => q.y > 0.55 && q.w > 1.5 && q.t < 3, sd: (q) => sdPoly(HOODVENT, q.x, q.z),
-      pocket: { depth: 0.06, wall: 'black', back: 'black', uv: 'top', part: 'hood', slats: { axis: 'z', n: 7, tilt: 0.55 } } },
+      pocket: { depth: 0.07, wall: 'black', back: 'black', uv: 'top', part: 'hood', slats: { axis: 'z', n: 7, tilt: 0.55, mat: 'black' } } },
     { name: 'fendervent', kind: 'hole', gate: (q) => q.y > 0.7 && q.x > 0.55 && q.t > 2.5 && q.t < 6, sd: (q) => sdPoly(FENDERVENT, q.x, q.z),
-      pocket: { depth: 0.034, wall: 'black', back: 'black', uv: 'top', slats: { axis: 'z', n: 8, tilt: 0.6 } } },
+      pocket: { depth: 0.034, wall: 'black', back: 'black', uv: 'top', slats: { axis: 'z', n: 8, tilt: 0.6, mat: 'black' } } },
     { name: 'gill', kind: 'hole', gate: (q) => q.x > 0.8 && mid(q) && q.t > 4.5 && q.t < 8, sd: (q) => sdPoly(GILL, q.z, q.y),
       pocket: { depth: 0.05, wall: 'black', back: 'black', uv: 'side', slats: { axis: 'y', n: 4, tilt: 0.5 } } },
     { name: 'rearlow', kind: 'hole', gate: (q) => q.w > 3.3 && q.z > 1.95, sd: (q) => sdPoly(REARLOW, q.x, q.y),
       pocket: { depth: 0.12, wall: 'black', back: null, uv: 'front', part: 'bumperR' } },
     { name: 'rearcorner', kind: 'hole', gate: (q) => q.w > 3.0 && q.z > 1.9 && q.t > 5.5, sd: (q) => sdPoly(REARCORNER, q.x, q.y),
-      pocket: { depth: 0.05, wall: 'black', back: 'meshCut', uv: 'front', part: 'bumperR' } },
+      pocket: { depth: 0.05, wall: 'black', back: 'meshCut', back2: { mat: 'black', depth: 0.1 }, uv: 'front', part: 'bumperR' } },
 
     // ---------- 유리 ----------
     { name: 'windshield', kind: 'mat', mat: 'glass', part: 'windshield', edge: true,
