@@ -11,8 +11,9 @@ export const OCEAN = {
   detail: [37, 8.3], // 잔물결 텍스처 두 장이 덮는 크기 (m)
   slopeVar: 0.026, // 잔물결 기울기 세기 (바람 약 4m/s 정도의 잔잔한 바다)
   wind: -72, // 잔물결 방향 (도, three x-z 평면)
-  reflK: 0.85, reflMax: 0.35, // 하늘 반사 세기 배율 · 이 밝기(선형) 넘는 반사는 눌러 줌 (v0.020: 해 둘레 하늘이 물결마다 하얗게 번쩍이던 것)
-  sunSpec: 0.3, sunSpecMax: 25, // 해 반사 세기 배율 · 자르는 밝기 (v0.020: 1 · 600 → 반사길이가 하얗게 덜 번지게)
+  // 바다 반사 조절값: 지금은 처음 그대로 (v0.020에 줄여 봤다가 사용자 결정으로 되돌림). 미리보기에서 ?ocean= 으로 바꿔 볼 수 있음
+  reflK: 1, reflMax: 1e6, // 하늘 반사 세기 배율 · 이 밝기(선형) 넘는 반사는 눌러 줌
+  sunSpec: 1, sunSpecMax: 600, // 해 반사 세기 배율 · 자르는 밝기
 };
 
 // 미리보기에서 값 바꿔 보기용: ?ocean={"sunSpec":0.2}
@@ -144,7 +145,7 @@ uniform vec2 uDetL;
 uniform vec3 uSunDir, uSunColor;
 uniform float uPixAng;
 const float SUN_SPEC = ${OCEAN.sunSpec.toFixed(3)}, SUN_SPEC_MAX = ${OCEAN.sunSpecMax.toFixed(1)};
-const float REFL_K = ${OCEAN.reflK.toFixed(3)}, REFL_MAX = ${OCEAN.reflMax.toFixed(3)};
+const float REFL_K = ${OCEAN.reflK.toFixed(3)}, REFL_MAX = ${OCEAN.reflMax.toFixed(1)};
 ${SKYLUT_GLSL}
 // 잔물결 텍스처 풀기 (8비트에 담음: 기울기 ±DSR, 제곱 0~DSR²)
 const float DSR = 0.8;
@@ -224,7 +225,7 @@ void main() {
   vec3 R = reflect(-V, N);
   R.y = abs(R.y) + 0.005;
   vec3 refl = textureLod(uEnv, normalize(R), 0.0).rgb; // 멀리서 흐려지는 건 잔물결 분산(거칠기)이 맡음
-  // 하늘 반사: 해 둘레 아주 밝은 하늘이 물결마다 하얗게 번쩍이지 않게 세기를 줄이고 밝은 곳은 눌러 줌 (사용자 요청 v0.020)
+  // 하늘 반사 세기 조절 (기본값은 처음 그대로)
   { float rl = dot(refl, vec3(0.2126, 0.7152, 0.0722)); refl *= REFL_K * min(1.0, REFL_MAX / max(rl, 1e-4)); }
   // 해 반사 (반짝이는 해길): GGX
   vec3 Hh = normalize(V + L);
@@ -235,7 +236,6 @@ void main() {
   float k = sqrt(a2) * 0.5;
   float G = NdL / (NdL * (1.0 - k) + k) * NdV / (NdV * (1.0 - k) + k);
   vec3 spec = uSunColor * D * Fs * G / (4.0 * NdV) * step(0.0, L.y + 0.01);
-  // 해 반사길이 넓고 하얗게 번지지 않게 (사용자 요청 v0.020): 세기를 줄이고 아주 밝은 곳은 자름
   spec = min(spec * SUN_SPEC, vec3(SUN_SPEC_MAX));
   // 물 속 색: 깊으면 짙은 청록, 얕으면 모래가 비침
   // 하늘에서 오는 빛 (주변광): 하늘 표에서 위쪽·옆쪽을 섞어서
