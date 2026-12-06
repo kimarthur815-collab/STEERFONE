@@ -8,8 +8,8 @@ import { v3, roundPoly } from './math.js';
 import { driverRig, ellPatch, limb } from './driver.js';
 
 // 정점 색 (선형)
-const SUEDE = [0.028, 0.028, 0.03];
-const BLACK = [0.008, 0.008, 0.009];
+const SUEDE = [0.036, 0.036, 0.039];
+const BLACK = [0.014, 0.014, 0.016];
 const GLOVE = [0.016, 0.016, 0.018];
 const CUFF = [0.045, 0.045, 0.05];
 const ACCENT = [0.55, 0.03, 0.025];
@@ -48,16 +48,16 @@ function steeringWheel(mb, hi) {
   }
   // 단추 6개 (화면 양옆) + 아래 작은 단추 4개 + 다이얼 2개
   const cap = [[0, 0.0048], [0.0058, 0.0046], [0.0074, 0.0032], [0.0078, 0]];
-  const buttons = [[-0.084, 0.036, 'red'], [-0.084, 0.012, 'yellow'], [-0.084, -0.012, 'blue'], [0.084, 0.036, 'green'], [0.084, 0.012, 'white'], [0.084, -0.012, 'orange']];
+  const buttons = [[-0.095, 0.036, 'red'], [-0.095, 0.012, 'yellow'], [-0.095, -0.012, 'blue'], [0.095, 0.036, 'green'], [0.095, 0.012, 'white'], [0.095, -0.012, 'orange']];
   for (const [a, b, c] of buttons) {
     knob(mb, 'interior', P, a, b, 0.006, [[0.0086, 0.0014], [0.0098, 0.0012], [0.0098, 0]], hi ? 14 : 8, BLACK); // 테
     knob(mb, 'interior', P, a, b, 0.006, cap, hi ? 14 : 8, BTN[c]);
   }
-  for (const [a, c] of [[-0.044, 'white'], [-0.015, 'white'], [0.015, 'red'], [0.044, 'white']]) knob(mb, 'interior', P, a, -0.05, 0.006, [[0, 0.0036], [0.0048, 0.0034], [0.006, 0]], hi ? 12 : 6, BTN[c]);
+  for (const [a, c] of [[-0.044, 'white'], [-0.015, 'white'], [0.015, 'red'], [0.044, 'white']]) knob(mb, 'interior', P, a, -0.056, 0.006, [[0, 0.0036], [0.0048, 0.0034], [0.006, 0]], hi ? 12 : 6, BTN[c]);
   for (const s of [-1, 1]) {
     // 다이얼: 금속 원통 + 위 흰 눈금
-    knob(mb, 'rim', P, s * 0.083, -0.052, 0.006, [[0, 0.011], [0.0105, 0.011], [0.0115, 0.0095], [0.0115, 0]], hi ? 18 : 10, null);
-    box(mb, 'interior', P, wheelPoint(s * 0.083, -0.046, 0.0175), [0.0018, 0.008, 0.0012], [X, Wu, Wb], BTN.white);
+    knob(mb, 'rim', P, s * 0.088, -0.054, 0.006, [[0, 0.011], [0.0105, 0.011], [0.0115, 0.0095], [0.0115, 0]], hi ? 18 : 10, null);
+    box(mb, 'interior', P, wheelPoint(s * 0.088, -0.048, 0.0175), [0.0018, 0.008, 0.0012], [X, Wu, Wb], BTN.white);
   }
   // 패들 (핸들 뒤, 끝이 손잡이 밖으로 보임)
   for (const s of [-1, 1]) {
@@ -68,34 +68,44 @@ function steeringWheel(mb, hi) {
   lathe(mb, 'rim', P, [[0.038, 0], [0.038, 0.012], [0.03, 0.017], [0.03, 0.034]], { c: wheelPoint(0, 0, -0.006), ...basisFor(v3.scale(Wb, -1)) }, hi ? 20 : 10);
 }
 
-// 장갑: 손잡이를 감싼 주먹 (손바닥은 바깥·운전자 쪽, 손가락이 앞을 돌아 안쪽에서 끝남, 엄지는 판 앞쪽 위) + 손목 띠
+// 장갑: 손잡이를 감싼 주먹 (손바닥은 바깥·운전자 쪽, 손가락 네 개가 앞을 돌아 안쪽에서 끝남, 엄지는 판 앞쪽 위)
+// 손등에 짙은 회색 덧댐(역광에서도 모양이 보이게), 손가락은 마디 셋, 손목엔 1.2cm 빨간 띠
+const GLOVE_BACK = [0.075, 0.08, 0.088];
 function hands(mb, hi) {
   const P = PART.steer;
   const R = driverRig();
   for (const { s, g, wr } of R.arms) {
     const out = v3.scale(X, s), front = v3.scale(Wb, -1);
     const at = (o, u, b) => v3.add(v3.add(v3.add(g, v3.scale(out, o)), v3.scale(Wu, u)), v3.scale(Wb, b));
-    // 손목 띠 (팔 쪽에서 주먹 쪽으로) + 빨간 줄
-    const c0 = v3.add(wr, v3.scale(v3.sub(wr, g), 0.3)), c1 = v3.lerp(wr, g, 0.5);
-    limb(mb, P, c0, c1, 0.037, 0.034, hi ? 12 : 8, 1, CUFF);
-    if (hi) limb(mb, P, v3.lerp(c0, c1, 0.12), v3.lerp(c0, c1, 0.26), 0.0385, 0.0385, 12, 1, ACCENT);
-    // 손바닥·손등 (손잡이 바깥·운전자 쪽을 덮음)
-    ellPatch(mb, 'interior', P, at(0.014, -0.002, 0.016), [out, Wu, Wb], [0.03, 0.05, 0.036], { nu: hi ? 14 : 8, nv: hi ? 8 : 5, col: GLOVE });
-    if (!hi) continue;
-    // 손가락 4개: 손잡이 둘레를 앞으로 돌아 안쪽까지 (검지가 위)
-    const Rf = 0.019 + 0.0092;
-    for (const [h, r] of [[0.031, 0.0097], [0.011, 0.0098], [-0.009, 0.0093], [-0.027, 0.0084]]) {
-      const pts = [];
-      for (let k = 0; k <= 8; k++) {
-        const th = (-0.15 + (k / 8) * 3.35); // 바깥(0) → 앞(π/2) → 안쪽(π) 조금 넘게
-        const dir = v3.add(v3.scale(out, Math.cos(th)), v3.scale(front, Math.sin(th)));
-        pts.push(v3.add(at(0, h, 0), v3.scale(dir, Rf * (1 - 0.06 * (k / 8)))));
-      }
-      tube(mb, 'interior', P, pts, r, 8, GLOVE);
-      ellPatch(mb, 'interior', P, pts[pts.length - 1], [out, Wu, Wb], [r, r, r], { nu: 8, nv: 4, col: GLOVE });
+    // 손목 (장갑 목): 팔 쪽에서 주먹 쪽으로 살짝 가늘어짐 + 얇은 빨간 띠
+    const c0 = v3.add(wr, v3.scale(v3.sub(wr, g), 0.35)), c1 = v3.lerp(wr, g, 0.5);
+    limb(mb, P, c0, c1, 0.036, 0.031, hi ? 16 : 8, hi ? 2 : 1, GLOVE);
+    if (hi) {
+      const a0 = v3.lerp(c0, c1, 0.22), a1 = v3.add(a0, v3.scale(v3.norm(v3.sub(c1, c0)), 0.012));
+      lathe(mb, 'interior', P, [[0.0352, 0], [0.0372, 0.0015], [0.0372, 0.0105], [0.0352, 0.012]], { c: a0, ...basisFor(v3.sub(a1, a0)) }, 18, { col: ACCENT });
     }
-    // 엄지: 손바닥 위 안쪽에서 판 앞쪽으로
-    limb(mb, P, at(0.004, 0.03, 0.03), at(-0.034, 0.046, 0.024), 0.012, 0.0102, 8, 2, GLOVE);
+    // 손바닥·손등 (손잡이 바깥·운전자 쪽을 덮음)
+    ellPatch(mb, 'interior', P, at(0.014, -0.002, 0.016), [out, Wu, Wb], [0.03, 0.05, 0.036], { nu: hi ? 20 : 8, nv: hi ? 10 : 5, col: GLOVE });
+    if (!hi) continue;
+    // 손등 덧댐: 바깥·운전자 쪽 반쪽만 살짝 띄워서
+    ellPatch(mb, 'interior', P, at(0.014, -0.002, 0.016), [out, Wu, Wb], [0.03, 0.05, 0.036], { nu: 12, nv: 6, th0: -2.1, th1: -0.35, phi: () => [0.55, 2.45], off: 0.0018, col: GLOVE_BACK });
+    // 손가락 4개: 마디 셋 (손잡이 둘레를 앞으로 돌아 안쪽까지, 검지가 위)
+    const Rf = 0.019 + 0.0092;
+    for (const [h, r] of [[0.031, 0.0097], [0.011, 0.0099], [-0.009, 0.0094], [-0.027, 0.0085]]) {
+      const pt = (th, k) => v3.add(at(0, h, 0), v3.scale(v3.add(v3.scale(out, Math.cos(th)), v3.scale(front, Math.sin(th))), Rf * (1 - 0.05 * k)));
+      const joints = [-0.12, 1.15, 2.25, 3.2];
+      for (let j = 0; j < 3; j++) {
+        const pts = [];
+        for (let k = 0; k <= 4; k++) { const th = joints[j] + ((joints[j + 1] - joints[j]) * k) / 4; pts.push(pt(th, j + k / 4)); }
+        const rr = r * (1 - 0.08 * j);
+        tube(mb, 'interior', P, pts, rr, 10, GLOVE);
+        ellPatch(mb, 'interior', P, pts[4], [out, Wu, Wb], [rr * 1.04, rr * 1.04, rr * 1.04], { nu: 10, nv: 5, col: j === 2 ? GLOVE : GLOVE_BACK }); // 마디 (끝은 검정)
+      }
+    }
+    // 엄지: 두 마디 — 손바닥 위 안쪽에서 판 앞쪽으로
+    const t0 = at(0.004, 0.03, 0.03), t1 = at(-0.02, 0.041, 0.029), t2 = at(-0.04, 0.047, 0.022);
+    limb(mb, P, t0, t1, 0.0125, 0.011, 10, 2, GLOVE);
+    limb(mb, P, t1, t2, 0.0108, 0.0098, 10, 2, GLOVE);
   }
 }
 
@@ -104,12 +114,13 @@ function dash(mb, hi) {
   const P = PART.interior;
   const nx = hi ? 24 : 12;
   // 단면 (z, y): 앞유리 밑 → 윗면 → 둥근 뒤 끝 → 아래로 (x에 따라 운전석 앞이 2cm 솟음)
-  const prof = [[-0.43, 0.705], [-0.36, 0.722], [-0.28, 0.733], [-0.235, 0.735], [-0.214, 0.726], [-0.206, 0.708], [-0.2, 0.66], [-0.19, 0.58]];
+  // 앞 끝은 앞유리 아랫단 밑(z −0.48)까지 와서 보닛 쪽 틈을 막음 (앞유리 안쪽에서 1cm 이상 아래)
+  const prof = [[-0.48, 0.728], [-0.42, 0.737], [-0.35, 0.744], [-0.28, 0.75], [-0.235, 0.752], [-0.214, 0.742], [-0.206, 0.722], [-0.2, 0.66], [-0.19, 0.58]];
   const hump = (x) => 0.022 * Math.exp(-(((x - CK.x) / 0.16) ** 2)) * 1;
   const rows = [], nrm = [];
   for (let i = 0; i <= nx; i++) {
     const x = -0.62 + (1.24 * i) / nx;
-    rows.push(prof.map(([z, y], k) => [x, y + (k > 0 && k < 6 ? hump(x) : k === 6 ? hump(x) * 0.5 : 0), z]));
+    rows.push(prof.map(([z, y], k) => [x, y + (z > -0.31 && k < 7 ? hump(x) * Math.min(1, (z + 0.31) / 0.05) : 0), z]));
   }
   for (let i = 0; i <= nx; i++) {
     nrm.push(rows[i].map((p, k) => {
@@ -117,8 +128,8 @@ function dash(mb, hi) {
       const t = v3.norm(v3.sub(b, a));
       const ax = v3.norm(v3.sub(rows[Math.min(nx, i + 1)][k], rows[Math.max(0, i - 1)][k]));
       let n = v3.norm(v3.cross(ax, t));
-      if (n[1] < 0 && k < 5) n = v3.scale(n, -1);
-      if (k >= 5 && n[2] < 0) n = v3.scale(n, -1);
+      if (n[1] < 0 && k < 6) n = v3.scale(n, -1);
+      if (k >= 6 && n[2] < 0) n = v3.scale(n, -1);
       return n;
     }));
   }

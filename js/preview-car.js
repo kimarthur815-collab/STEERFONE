@@ -103,7 +103,8 @@ if (Q.shadow) {
 // 1인칭: 내 차는 따로 된 장면(운전석)에 넣고 가까운 범위(2cm~30m)로 따로 그림 — 게임과 같은 방식 (먼 해안선 깊이 정밀도)
 const cockpitScene = new THREE.Scene();
 const cockpitSun = new THREE.DirectionalLight(0xffffff, 1);
-cockpitScene.add(cockpitSun, cockpitSun.target);
+const cockpitFill = new THREE.AmbientLight(0xffffff, 0); // 실내로 튀어 들어오는 빛 (햇빛의 약 40%, 실내가 새까맣게 뭉개지지 않게)
+cockpitScene.add(cockpitSun, cockpitSun.target, cockpitFill);
 const post = new Post(renderer, scene, camera, sky, { samples: Q.samples, fxaa: Q.fxaa, overlay: { scene: cockpitScene, near: 0.02, far: 30 } });
 
 // ---------- 차 ----------
@@ -166,7 +167,7 @@ function enterFP() {
   fpCar.visible = true;
   car.visible = false;
   post.meter.meterQuad.material.uniforms.uMinY.value = 0.3; // 화면 아래(운전석)는 밝기 재기에서 뺌 (게임과 같음)
-  look.yaw = 0; look.pitch = -0.1;
+  look.yaw = 0; look.pitch = -0.1; look.idle = 2;
 }
 function exitFP() {
   if (!fpOn) return;
@@ -217,12 +218,13 @@ const _e = new THREE.Euler(0, 0, 0, 'YXZ'), _q = new THREE.Quaternion();
 function placeCameraFP(dt) {
   // 손을 떼고 조금 지나면 고개가 앞으로 돌아옴
   look.idle += dt;
-  if (!drag && look.idle > 1.2) { const k = Math.min(1, dt * 1.6); look.yaw += -look.yaw * k; look.pitch += (-0.1 - look.pitch) * k; }
+  // 시야: 가로 90° (게임과 같음), 세로는 42~68°. 세로가 좁은 폰은 조금 더 내려다봄 (핸들 화면이 화면 아래에 걸리지 않게)
+  const v = look.fov || Math.min(68, Math.max(42, 2 * Math.atan(1 / camera.aspect) * (180 / Math.PI))); // look.fov: 확인용 확대
+  const s0 = Math.min(1, Math.max(0, (58 - v) / 14)), pitch0 = -0.1 - 0.075 * s0 * s0 * (3 - 2 * s0);
+  if (!drag && look.idle > 1.2) { const k = Math.min(1, dt * 1.6); look.yaw += -look.yaw * k; look.pitch += (pitch0 - look.pitch) * k; }
   fpCar.updateMatrixWorld();
   camera.position.copy(fp.eye).add(head).applyMatrix4(fpCar.matrixWorld);
   camera.quaternion.copy(fpCar.quaternion).multiply(_q.setFromEuler(_e.set(look.pitch, look.yaw, 0)));
-  // 시야: 가로 90° (게임과 같음), 세로는 42~68°
-  const v = look.fov || Math.min(68, Math.max(42, 2 * Math.atan(1 / camera.aspect) * (180 / Math.PI))); // look.fov: 확인용 확대
   if (camera.fov !== v || camera.near !== 0.6) { camera.fov = v; camera.near = 0.6; camera.updateProjectionMatrix(); }
 }
 
@@ -384,6 +386,8 @@ function frame(now) {
     cockpitSun.target.updateMatrixWorld();
     cockpitSun.color.copy(sun.color);
     cockpitSun.intensity = sun.intensity;
+    cockpitFill.color.copy(sun.color);
+    cockpitFill.intensity = 0.4 * sun.intensity;
   }
   if (ocean) ocean.update(time, camera, sky, light);
   if (fpOn) fp.renderMirror(renderer, scene); // 거울: 바깥 장면을 뒤로 한 장
