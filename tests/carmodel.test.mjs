@@ -17,7 +17,7 @@ assert.equal(PARTS[mirrorPartId(PART.door_r)].name, 'door_l');
 assert.equal(PARTS[mirrorPartId(PART.wheel_fr)].name, 'wheel_fl');
 assert.equal(PARTS[mirrorPartId(PART.hood)].name, 'hood');
 
-const budget = { high: 200000, mid: 100000, low: 65000, far: 25000 };
+const budget = { high: 200000, mid: 100000, low: 65000, far: 25000, fp: 80000 };
 for (const level of Object.keys(LEVELS)) {
   const { groups, stats } = buildCarMesh({ level });
   assert.ok(stats.tris < budget[level], `${level}: 삼각형 ${stats.tris} > ${budget[level]}`);
@@ -33,9 +33,10 @@ for (const level of Object.keys(LEVELS)) {
     if (mat === 'interior') continue; // 실내는 운전석이 왼쪽 (비대칭)
     const symm = ['paint', 'carbon', 'glass', 'tire', 'rim'].includes(mat); // 급유구·와이퍼 등 한쪽에만 있는 것 빼고
     const mirrors = new Set([PART.mirror_r, PART.mirror_l]);
+    const cockpit = new Set([PART.interior, PART.steer, PART.driver_head, PART.driver_arms]); // 운전석은 왼쪽 (비대칭)
     for (let i = 0; i < g.count; i++) {
       const x = g.position[i * 3], y = g.position[i * 3 + 1], z = g.position[i * 3 + 2];
-      if (symm) { sumX += x; n++; }
+      if (symm && !cockpit.has(g.part[i])) { sumX += x; n++; }
       if (mirrors.has(g.part[i])) { mirrorW = Math.max(mirrorW, Math.abs(x)); continue; } // 거울은 몸통 밖으로 나옴
       minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y);
       minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
@@ -60,11 +61,17 @@ for (const level of Object.keys(LEVELS)) {
     for (let i = 0; i < helmet.count; i++) {
       hy = Math.max(hy, helmet.position[i * 3 + 1]);
       hx0 = Math.min(hx0, helmet.position[i * 3]); hx1 = Math.max(hx1, helmet.position[i * 3]);
-      assert.equal(helmet.part[i], PART.interior, `${level}: 헬멧 부품 번호`);
+      assert.equal(helmet.part[i], PART.driver_head, `${level}: 헬멧 부품 번호 (1인칭에서 숨김)`);
     }
     assert.ok(hy < 1.12, `${level}: 헬멧 꼭대기 ${hy}`);
     assert.ok(hx0 > -0.62 && hx1 < -0.12, `${level}: 헬멧 가로 ${hx0}..${hx1}`);
   } else assert.ok(!helmet, `${level}: 아주 먼 단계엔 운전자 없음`);
+  // 핸들 (v0.021): 핸들·장갑은 steer 부품 (기둥 축으로 돎), 1인칭 단계는 실내를 자세히
+  if (LEVELS[level].detail >= 1) {
+    let nSteer = 0;
+    for (const g of Object.values(groups)) for (let i = 0; i < g.count; i++) if (g.part[i] === PART.steer) nSteer++;
+    assert.ok(nSteer > (LEVELS[level].detail >= 2 ? 3000 : 600), `${level}: 핸들 정점 ${nSteer}`);
+  }
   console.log(`carmodel ${level}: ${stats.tris} 삼각형, ${Object.keys(groups).length} 재질`);
 }
 console.log('carmodel ok');

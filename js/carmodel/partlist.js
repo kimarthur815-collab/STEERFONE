@@ -1,6 +1,8 @@
 // 부품 목록: 나중에 부서짐(찌그러짐·떨어짐·유리 깨짐)을 넣을 때 따로 움직일 단위. 번호 = 뼈 번호
 // 이름 끝 _r / _l (또는 바퀴 _fr·_fl·_rr·_rl): 오른쪽·왼쪽 짝 (거울로 만들 때 서로 바뀜)
 // pivot: 돌거나 떨어질 때 기준점 (차 좌표, 오른쪽 것만 — 왼쪽은 x를 뒤집음), parent: 바퀴 돌림·조향용 뼈 계층
+import { COCKPIT } from './layout.js';
+
 export const PART_DEFS = [
   { name: 'body', pivot: [0, 0.5, 0] }, // 몸통 (찌그러짐만)
   { name: 'bumperF', pivot: [0, 0.35, -2.0], detach: true },
@@ -21,6 +23,10 @@ export const PART_DEFS = [
   { name: 'diffuser', pivot: [0, 0.2, 2.0], detach: true },
   { name: 'skirt_r', pivot: [0.92, 0.1, 0.2], detach: true },
   { name: 'interior', pivot: [0, 0.5, 0.1] },
+  // 운전석 (v0.021): 핸들은 기둥 축으로 돎(장갑도 같이), 1인칭에선 운전자 머리·팔을 숨기고 움직이는 팔로 바꿈
+  { name: 'steer', pivot: COCKPIT.wheel, parent: 'interior' },
+  { name: 'driver_head', pivot: [COCKPIT.x, 0.9, 0.56], parent: 'interior' },
+  { name: 'driver_arms', pivot: [COCKPIT.x, 0.74, 0.48], parent: 'interior' },
   { name: 'hub_fr', pivot: [0.8, 0.33, -1.2] }, // 조향 (바퀴 돌림은 안 받음: 브레이크 캘리퍼)
   { name: 'wheel_fr', pivot: [0.8, 0.33, -1.2], parent: 'hub_fr', detach: true },
   { name: 'wheel_rr', pivot: [0.8, 0.33, 1.4], detach: true },

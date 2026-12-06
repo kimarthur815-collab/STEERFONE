@@ -142,6 +142,7 @@ function ledTex() {
 
 export function makeCarMaterials(renderer, { level = 'high' } = {}) {
   const high = level === 'high';
+  const inside = high || level === 'fp'; // 차 안에서 볼 수 있음 → 몸통 안쪽 면도 그림
   const T = { carbon: carbonTex(), honey: honeyTex(), honeyA: honeyAlpha(), tire: tireTex(), disc: discTex(), led: ledTex() };
   T.blank = new THREE.DataTexture(new Uint8Array(4), 1, 1);
   T.blank.needsUpdate = true;
@@ -267,7 +268,7 @@ export function makeCarMaterials(renderer, { level = 'high' } = {}) {
     const tex = new THREE.CanvasTexture(atlas.canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 8;
-    const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.3, metalness: 0.0, clearcoat: 1, clearcoatRoughness: 0.025, side: high ? THREE.DoubleSide : THREE.FrontSide });
+    const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.3, metalness: 0.0, clearcoat: 1, clearcoatRoughness: 0.025, side: inside ? THREE.DoubleSide : THREE.FrontSide });
     m.userData.livery = atlas;
     m.onBeforeCompile = (sh) => {
       hookVert(sh);
@@ -317,7 +318,8 @@ vec3 liveryAt(vec3 p, vec3 n) {
   };
 
   // 차마다 유리 (뒷유리 번호)
-  const glassFor = (number) => {
+  // alpha: 유리 몸체 진하기 (밖에서 보면 0.42 = 짙은 유리, 1인칭 내 차는 0.12 = 안에서 밖이 잘 보이게)
+  const glassFor = (number, alpha = 0.42) => {
     const c = document.createElement('canvas');
     c.width = 128; c.height = 128;
     const g = c.getContext('2d');
@@ -327,7 +329,7 @@ vec3 liveryAt(vec3 p, vec3 n) {
     g.save(); g.translate(64, 68); g.scale(0.78, 1); g.fillText(String(number), 0, 0); g.restore();
     const tex = new THREE.CanvasTexture(c);
     tex.anisotropy = 4;
-    const m = glass(0.42, 0.045, 0x101418);
+    const m = glass(alpha, 0.045, 0x101418);
     m.userData = { numTex: tex, draw: c };
     return m;
   };

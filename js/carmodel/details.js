@@ -3,6 +3,7 @@
 import { PART } from './partlist.js';
 import { CAR_DIM as D, COCKPIT as CK, noseZ, tailZ } from './layout.js';
 import { addDriver } from './driver.js';
+import { addCabin } from './cabin.js';
 import { lathe, basisFor, box, plate, tube, emitGrid, emitQuad, smoothPath } from './geom.js';
 import { v3, lerp, clamp, smooth } from './math.js';
 
@@ -276,8 +277,8 @@ function singleParts(mb, S, lod) {
   // 바닥·앞 벽·대시보드 (몸통 안쪽에만)
   box(mb, 'interior', P, [0, 0.11, 0.25], [1.3, 0.02, 1.3], undefined, dark);
   box(mb, 'interior', P, [0, 0.47, -0.45], [1.1, 0.42, 0.03], undefined, dark);
-  box(mb, 'interior', P, [0, 0.69, -0.31], [1.04, 0.08, 0.16], undefined, carbon);
-  box(mb, 'interior', P, [-0.33, 0.745, -0.27], [0.28, 0.04, 0.1], undefined, carbon);
+  // 대시보드·핸들·장갑·스위치·백미러는 cabin.js (v0.021)
+  addCabin(mb, lod);
   // 운전석 (왼쪽): 탄소 버킷 시트 — 뒤가 기울어진 U자 껍데기 (안쪽 = 검은 쿠션)
   const sx = CK.x;
   const up = v3.norm(CK.seatUp);
@@ -302,13 +303,6 @@ function singleParts(mb, S, lod) {
   emitGrid(mb, 'interior', P, rowsI, nI, { col: pad });
   box(mb, 'interior', P, [sx, 0.19, base[2] - 0.27], [0.44, 0.07, 0.48], undefined, carbon);
   box(mb, 'interior', P, [sx, 0.235, base[2] - 0.26], [0.34, 0.04, 0.4], undefined, pad);
-  // 핸들 (사각 레이스 핸들: 손잡이 둘 + 가운데 화면) + 기둥
-  const ht = [[1, 0, 0], v3.norm(CK.wheelUp), v3.norm(CK.wheelBack)];
-  const hw = CK.wheel;
-  box(mb, 'interior', P, hw, [0.22, 0.12, 0.035], ht, dark);
-  for (const s2 of [-1, 1]) box(mb, 'interior', P, v3.add(hw, [s2 * CK.grip, 0, 0]), [0.045, 0.17, 0.045], ht, pad);
-  box(mb, 'interior', P, v3.add(hw, v3.scale(ht[2], 0.019)), [0.1, 0.06, 0.006], ht, [0.12, 0.25, 0.3]); // 핸들 화면 (운전자 쪽)
-  box(mb, 'interior', P, v3.add(hw, v3.scale(ht[2], -0.16)), [0.05, 0.05, 0.29], ht, dark); // 기둥: 대시보드 속으로
   // 롤케이지 (짙은 회색 관): 유리·몸통 안쪽으로 충분히 떨어지게
   const tr = (pts) => tube(mb, 'interior', P, pts, 0.019, 8, cage);
   const hoopZ = 0.7;
