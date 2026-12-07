@@ -1,1 +1,1 @@
-export const VERSION = '0.025';
+export const VERSION = '0.026';

@@ -47,6 +47,13 @@ export const CAR = {
   steerLimitSlip: 3, // 한계에서 앞·뒤 미끄럼 각 차이 (도)
   steerRate: 6, // 앞바퀴 도는 속도 한계 (rad/s)
   lowSpeed: 3, // 이보다 느리면 타이어 계산을 부드럽게 (m/s)
+  // v0.025 브레이크 손맛 (사용자 결정: ABS 없음 — 내 차만, AI는 ABS): 페달이 0.3초에 걸쳐 들어가고, 앞바퀴에 걸린 힘이
+  // 앞 접지(속도·다운포스·앞으로 쏠린 무게)보다 크면 앞바퀴가 잠김 → 미끄러지며 덜 서고(85%) 핸들이 거의 안 먹음(25%).
+  // 꽉 밟으면 시속 약 95km 밑에서 잠김 → 빠를 땐 꽉, 느려지면 떼었다 밟기. 뒷바퀴는 안 잠기게 나눔 (스핀 방지)
+  // (빠를 땐 ABS 차보다 세게 섬: 시속 200→0 약 99m, ABS 차 약 119m)
+  brakeManual: 22000, brakeFrontManual: 0.7, brakeRamp: 3.4, cgHeight: 0.4, lockFriction: 0.85, lockLat: 0.25,
+  // 슬립스트림 (사용자 결정: 현실처럼 약하게): 앞차 바로 뒤(3~30m, 옆 1.6m 안)에서 공기 저항이 최대 7% 줄어듦 → 최고 속도 약 +4km/h
+  draftDrag: 0.07,
   wallBounce: 0.25, wallFriction: 0.35,
   wallSpin: 0.35, // 벽에 부딪혔을 때 차가 도는 정도 (1 = 실제대로, 작을수록 벽을 따라 미끄러짐)
 };
@@ -84,6 +91,10 @@ export class Car {
     this.surface = 0; this.hint = -1; this.trackD = 0; this.trackS = 0;
     this.accLong = 0; this.accLat = 0; // 몸으로 느끼는 가속도 (m/s², 카메라 흔들림용)
     this.hit = 0; // 이번 스텝 벽에 부딪힌 세기 (m/s)
+    this.abs = this.abs !== false; // ABS (내 차는 false: 잠김 있음)
+    this.brakeIn = 0; // ABS 없을 때 실제 페달 (0.3초에 걸쳐 들어감)
+    this.lockF = false; // 앞바퀴 잠김 (진동·표시용)
+    this.draft = 0; // 슬립스트림 세기 0~1 (draftAll이 정함)
   }
 
   get speed() { return Math.hypot(this.u, this.v); }
@@ -201,9 +212,24 @@ export class Car {
     }
     const sgnU = this.u > 0.05 ? 1 : this.u < -0.05 ? -1 : 0;
     const eb = -sgnU * (1 - throttle) * p.engineBrake * clamp(rpmWheels / p.redline, 0, 1);
-    const brakeF = -sgnU * brake * p.brakeForce;
-    const brakeFf = brakeF * p.brakeFront, brakeFr = brakeF - brakeFf;
-    const resist = -p.drag * this.u * Math.abs(this.u) - p.rolling * this.u - (off ? p.offDrag * clamp(this.u / 3, -1, 1) : 0)
+    let brakeFf, brakeFr;
+    this.lockF = false;
+    if (this.abs) {
+      brakeFf = -sgnU * brake * p.brakeForce * p.brakeFront;
+      brakeFr = -sgnU * brake * p.brakeForce * (1 - p.brakeFront);
+    } else {
+      // ABS 없음: 페달이 서서히 들어가고(떼면 바로), 앞바퀴는 접지를 넘으면 잠김, 뒷바퀴는 접지 안에서만
+      this.brakeIn += clamp(brake - this.brakeIn, -dt * 12, dt * p.brakeRamp);
+      const dN = clamp((m * -this.accLong * p.cgHeight) / L, -0.3 * m * G, 0.4 * m * G); // 서면 앞으로 쏠림
+      const capFx = mu * Math.max(0, Nf + dN), capRx = mu * p.rearGrip * Math.max(0, Nr - dN);
+      const want = this.brakeIn * p.brakeManual;
+      let bf = want * p.brakeFrontManual;
+      const br = Math.min(want - bf, capRx * 0.95);
+      if (sp > 1 && bf > capFx) { this.lockF = true; bf = capFx * p.lockFriction; }
+      brakeFf = -sgnU * bf; brakeFr = -sgnU * br;
+    }
+    const brakeF = brakeFf + brakeFr;
+    const resist = -p.drag * (1 - p.draftDrag * this.draft) * this.u * Math.abs(this.u) - p.rolling * this.u - (off ? p.offDrag * clamp(this.u / 3, -1, 1) : 0)
       - (m * G * grade) / Math.sqrt(1 + grade * grade); // 오르막이면 뒤로, 내리막이면 앞으로
 
     // --- 타이어 옆 힘 ---
@@ -214,7 +240,7 @@ export class Car {
     const vr = this.v - p.b * this.r;
     const alphaR = Math.atan2(vr, Math.max(Math.abs(this.u), p.lowSpeed));
     const fc = p.frictionCircle;
-    const capFlat = capF * Math.sqrt(Math.max(0, 1 - fc * (brakeFf / capF) ** 2));
+    const capFlat = capF * Math.sqrt(Math.max(0, 1 - fc * Math.min(1, (brakeFf / capF) ** 2))) * (this.lockF ? p.lockLat : 1); // 잠기면 핸들이 거의 안 먹음
     const fxR = drive + brakeFr + eb;
     const capRlat = capR * Math.sqrt(Math.max(0, 1 - fc * Math.min(1, (fxR / capR) ** 2)));
     const Fyf = -tire(alphaF, capFlat, p.peakSlipFront, p.tireShape);
@@ -316,6 +342,23 @@ export function phoneToSteer(deg, map = STEER_MAP) {
   const a = Math.abs(deg);
   if (a <= map.deadDeg) return 0;
   return Math.sign(deg) * clamp((a - map.deadDeg) / (map.fullLockDeg - map.deadDeg), 0, 1);
+}
+
+// 슬립스트림: 차마다 바로 앞(3~30m, 옆 1.6m 안, 같은 쪽을 봄)의 차가 공기를 갈라 주는 정도 0~1 (가까울수록, 줄 맞을수록 셈)
+export function draftAll(cars) {
+  for (const c of cars) {
+    let best = 0;
+    const ch = Math.cos(c.heading), sh = Math.sin(c.heading);
+    if (c.speed > 15) {
+      for (const o of cars) {
+        if (o === c || Math.abs(o.z - c.z) > 3) continue;
+        const dx = o.x - c.x, dy = o.y - c.y, along = dx * ch + dy * sh, side = Math.abs(-dx * sh + dy * ch);
+        if (along < 3 || along > 30 || side > 1.6 || Math.cos(o.heading - c.heading) < 0.9) continue;
+        best = Math.max(best, (1 - side / 1.6) * (along < 8 ? 1 : 1 - (along - 8) / 22));
+      }
+    }
+    c.draft += (best - c.draft) * 0.05; // 공기 흐름이 바로 바뀌진 않음 (스텝마다 조금씩)
+  }
 }
 
 // 폰 핸들 손맛 (v0.025): 가운데는 섬세하게(기울기 0.55), 끝으로 갈수록 빠르게(1.45) + 빠를수록 끝까지 꺾이는 양을 줄임

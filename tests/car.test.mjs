@@ -1,6 +1,6 @@
 // 자동차 물리 테스트 (값은 임시라 범위로만 확인): node tests/car.test.mjs
 import assert from 'node:assert/strict';
-import { Car, phoneToSteer, steerFeel } from '../js/car.js';
+import { Car, phoneToSteer, steerFeel, draftAll } from '../js/car.js';
 import { Track } from '../js/track.js';
 
 const dt = 1 / 240;
@@ -168,3 +168,24 @@ assert.ok(Math.abs(steerFeel(1, 240) - 0.7) < 1e-9 && steerFeel(1, 165) < 1 && s
 assert.ok(phoneToSteer(45) > 0.45 && phoneToSteer(45) < 0.5);
 
 console.log('car ok');
+
+// v0.025 브레이크 (ABS 없음): 시속 200에서 꽉 밟으면 처음엔 안 잠기고, 느려지면 앞바퀴 잠김 → 잠기면 덜 돎
+{
+  const c = new Car(); c.abs = false; c.reset(0, 0, 0); c.u = 200 / 3.6; c.gear = 5;
+  let lockAt = null;
+  for (let i = 0; i < 240 * 8 && c.speed > 0.5; i++) { c.step(1 / 240, { steer: 0, gas: 0, brake: 1 }); if (c.lockF && lockAt === null) lockAt = c.kmh; }
+  assert.ok(lockAt !== null && lockAt < 130 && lockAt > 50, `잠기는 속도 ${lockAt}`);
+  const a = new Car(); a.abs = false; a.reset(0, 0, 0); a.u = 80 / 3.6;
+  const b = new Car(); b.reset(0, 0, 0); b.u = 80 / 3.6;
+  for (let i = 0; i < 240; i++) { a.step(1 / 240, { steer: 1, gas: 0, brake: 1 }); b.step(1 / 240, { steer: 1, gas: 0, brake: 1 }); }
+  assert.ok(Math.abs(a.heading) < Math.abs(b.heading) * 0.7, '잠기면 핸들이 덜 먹음');
+}
+// 슬립스트림: 바로 뒤 차만 세짐, 옆으로 비키면 0
+{
+  const lead = new Car(), tail = new Car(), side = new Car();
+  lead.reset(6, 0, 0); tail.reset(0, 0, 0); side.reset(0, 5, 0);
+  for (const c of [lead, tail, side]) c.u = 40;
+  for (let i = 0; i < 200; i++) draftAll([lead, tail, side]);
+  assert.ok(tail.draft > 0.5 && lead.draft < 0.01 && side.draft < 0.01, `slipstream ${tail.draft} ${lead.draft} ${side.draft}`);
+}
+console.log('car brake·draft ok');

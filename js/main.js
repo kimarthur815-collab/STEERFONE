@@ -2,7 +2,7 @@
 // QR로 폰 연결(또는 키보드) → 메뉴(레이스/자유 주행, 바퀴 수, AI 실력) → 출발 신호 → 레이스 → 결과
 import { DisplayNet } from './net.js';
 import { Track } from './track.js';
-import { Car, phoneToSteer, steerFeel, STEER_MAP, collideCars } from './car.js';
+import { Car, phoneToSteer, steerFeel, STEER_MAP, collideCars, draftAll } from './car.js';
 import { World, LIVERIES } from './scene.js';
 import { Race, gridSpot } from './race.js';
 import { racingLine, speedPlan, Driver } from './ai.js';
@@ -21,6 +21,7 @@ autoFullscreen('landscape');
 
 const track = new Track();
 const player = new Car();
+player.abs = false; // 브레이크 손맛 (사용자 결정: ABS 없음 — 꽉 밟으면 앞바퀴 잠김). AI 차는 ABS
 const AI_COUNT = 3;
 const AI_COLORS = LIVERIES.slice(1, 1 + AI_COUNT).map((l) => l.base); // 내비 점·결과 표 (AI 차 색과 같음: 파랑·노랑·흰색)
 const bots = Array.from({ length: AI_COUNT }, () => new Car());
@@ -465,6 +466,7 @@ function physics(dt) {
     drivers[k].watchdog(dt);
   });
   const all = [player, ...bots];
+  draftAll(all); // 슬립스트림 (다음 스텝 공기 저항)
   for (let a = 0; a < all.length; a++) for (let b = a + 1; b < all.length; b++) collideCars(all[a], all[b]);
   if (racing || finished) race.update(dt);
   hitMax = Math.max(hitMax, player.hit);
@@ -481,6 +483,7 @@ function feel(now, offroad, hit) {
   const kmh = player.kmh;
   if (hit > 1.2 && now - VIB.wall > 160) { buzz(Math.min(140, 30 + hit * 12)); VIB.wall = now; return; } // 벽
   if (offroad && kmh > 20 && now - VIB.road > 130) { buzz(22); VIB.road = now; return; } // 길 밖 (갓길·흙)
+  if (player.lockF && kmh > 10 && now - VIB.slip > 70) { buzz(18); VIB.slip = now; return; } // 앞바퀴 잠김: 드르륵
   const slip = Math.abs(player.v) > 2.5 && kmh > 30;
   if (slip && now - VIB.slip > 110) { buzz(10); VIB.slip = now; return; } // 옆으로 미끄러짐
   if (player.gearLabel !== VIB.gear) { if (VIB.gear && kmh > 5) buzz(8); VIB.gear = player.gearLabel; } // 변속
