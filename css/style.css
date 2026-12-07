@@ -142,12 +142,17 @@ button:focus-visible { outline:.18rem solid var(--acc); outline-offset:.15rem; }
 .tRow.me { background:var(--me); color:var(--me-ink); }
 .tRow.me .tPos { background:var(--me-pos); color:#fff; }
 .tRow.me .tNum { color:inherit; opacity:.6; }
+.tRow.ret { opacity:.6; }
+.tRow.ret .tGap, #results .rTime.ret { font:800 .8rem var(--f-ui); color:var(--brk); }
+.tRow.me.ret .tGap, #results tr.me .rTime.ret { color:inherit; }
 #freeHud .tRow { grid-template-columns:1fr auto; padding-left:.9rem; }
 #freeHud .tName { font-size:.85rem; font-weight:700; color:var(--mute); }
 #freeHud .tGap { font-size:1.15rem; }
 
 /* 속도·기어·회전수·페달 (오른쪽 아래) */
-#meter { position:absolute; right:1.2rem; bottom:1rem; display:grid; grid-template-columns:auto 1fr auto; grid-template-rows:auto auto; column-gap:.75rem;
+/* 오른쪽 아래 묶음: 손상 판 위, 속도판 아래 */
+#rb { position:absolute; right:1.2rem; bottom:1rem; display:flex; flex-direction:column; align-items:flex-end; gap:.35rem; }
+#meter { position:relative; display:grid; grid-template-columns:auto 1fr auto; grid-template-rows:auto auto; column-gap:.75rem;
   align-items:center; width:16.5rem; padding:.75rem 1.2rem .75rem 1.5rem; background:var(--pn); clip-path:var(--clip); color:var(--ink); }
 .mt-pedals { display:flex; gap:.24rem; height:3.7rem; }
 .mt-pedals i { position:relative; display:block; width:.42rem; background:var(--line); }
@@ -162,6 +167,40 @@ button:focus-visible { outline:.18rem solid var(--acc); outline-offset:.15rem; }
 #rpm i { position:absolute; left:0; top:0; bottom:0; width:0; background:linear-gradient(90deg, var(--gas) 0 58%, #f6c21c 58% 82%, var(--brk) 82%); background-size:13.8rem 100%; }
 #rpm::after { content:''; position:absolute; inset:0; background:repeating-linear-gradient(90deg, transparent 0 calc(13.8rem / 22 - .14rem), var(--gap) calc(13.8rem / 22 - .14rem) calc(13.8rem / 22)); }
 #rpm.red i { background:#3b8cff; }
+
+/* 차 손상 (v0.034): 위에서 본 차 + 남은 내구도 */
+#dmgBox { display:flex; align-items:center; gap:.7rem; height:5.1rem; padding:.35rem 1.3rem .35rem 1.6rem; background:var(--pn); clip-path:var(--clip);
+  border-top:.25rem solid var(--acc); color:var(--ink); }
+#dmgCar { height:4.3rem; width:auto; overflow:visible; }
+#dmgCar .d-z { fill:none; stroke-width:3.4; stroke-linecap:round; }
+#dmgCar .d-cabin { fill:rgba(255,255,255,.09); }
+#dmgCar .d-glass { fill:rgba(160,185,210,.28); }
+#dmgCar .d-engine { stroke:none; }
+#dmgCar .d-wheel { fill:#c9ccd2; }
+#dmgCar .d-mirror { fill:#c9ccd2; }
+#dmgCar .d-wing { fill:#c9ccd2; }
+#dmgCar .z0 { stroke:#dfe2e7; fill:#dfe2e7; }
+#dmgCar .d-engine.z0 { fill:rgba(223,226,231,.28); }
+#dmgCar .z1 { stroke:#ffcf1a; fill:#ffcf1a; }
+#dmgCar .z2 { stroke:#ff8a1a; fill:#ff8a1a; }
+#dmgCar .z3 { stroke:var(--brk); fill:var(--brk); }
+#dmgCar .gone { fill:none !important; stroke:rgba(255,255,255,.4); stroke-width:.7; stroke-dasharray:1.2 1.2; }
+#dmgCar .d-engine.dead { animation:dmgBlink .6s steps(2) infinite; }
+@keyframes dmgBlink { 50% { opacity:.25; } }
+.dmg-num { display:flex; flex-direction:column; align-items:flex-end; min-width:4.6rem; }
+.dmg-num small { font:700 .74rem var(--f-ui); color:var(--mute); }
+.dmg-num span { display:flex; align-items:baseline; transform:skewX(var(--slant)); }
+.dmg-num b { font:900 2.7rem/.95 var(--f-num); font-variant-numeric:tabular-nums; }
+.dmg-num i { margin-left:.12rem; font:800 1.1rem var(--f-num); font-style:normal; color:var(--mute); }
+#dmgBox.low .dmg-num b { color:var(--brk); }
+#dmgBox.hit { animation:dmgHit .5s ease-out; }
+@keyframes dmgHit { 0% { background:var(--acc); } 100% { background:var(--pn); } }
+/* 리타이어 (가운데 위) */
+#retire { position:absolute; left:50%; top:30%; transform:translate(-50%, -50%); display:flex; flex-direction:column; align-items:center; gap:.3rem;
+  padding:.8rem 3.2rem .75rem; background:var(--solid); border-top:.35rem solid var(--acc); clip-path:var(--clip); color:#fff; }
+#retire b { font:900 2.5rem/1 var(--f-ui); letter-spacing:.3em; margin-right:-.3em; }
+#retire span { font:700 .9rem var(--f-ui); color:var(--mute); }
+@media (prefers-reduced-motion: reduce) { #dmgBox.hit, #dmgCar .d-engine.dead { animation:none; } }
 
 /* 알림 (중계 화면의 레이스 컨트롤 메시지 자리: 왼쪽 아래) */
 #tip { position:absolute; left:1.1rem; bottom:1rem; max-width:min(46vw, 34rem); padding:.62rem 1.4rem .62rem 1rem; background:var(--pn); color:var(--ink);

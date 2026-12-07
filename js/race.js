@@ -18,7 +18,7 @@ export class Race {
     this.track = track;
     this.laps = laps;
     this.time = 0;
-    this.racers = cars.map((car, k) => ({ car, k, cross: 0, seen: 0, lastS: car.trackS, finish: null }));
+    this.racers = cars.map((car, k) => ({ car, k, cross: 0, seen: 0, lastS: car.trackS, finish: null, ret: null, retProg: 0 }));
   }
 
   // 출발 뒤 매 물리 스텝마다
@@ -26,7 +26,9 @@ export class Race {
     this.time += dt;
     const L = this.track.length;
     for (const r of this.racers) {
-      if (r.finish !== null || r.car.remote) continue; // 온라인 남의 차는 그 기기가 센 바퀴·완주를 받아서 씀
+      // 리타이어 (v0.034: 내구도 0): 그때 간 거리로 맨 뒤에 줄 세움
+      if (r.ret === null && r.finish === null && r.car.dmg && r.car.dmg.dead) { r.ret = this.time; r.retProg = this.progress(r); }
+      if (r.finish !== null || r.ret !== null || r.car.remote) continue; // 온라인 남의 차는 그 기기가 센 바퀴·완주를 받아서 씀
       const s = r.car.trackS, last = r.lastS;
       r.lastS = s;
       r.seen |= 1 << Math.min(2, Math.floor((s / L) * 3)); // 세 구간 중 어디를 지났나
@@ -47,13 +49,14 @@ export class Race {
     return (r.cross - 1) * this.track.length + r.car.trackS;
   }
 
+  // 완주한 차(빠른 순) → 달리는 차(멀리 간 순) → 리타이어한 차(멀리 갔던 순)
   standings() {
+    const grp = (r) => (r.finish !== null ? 0 : r.ret !== null ? 2 : 1);
     return this.racers.slice().sort((a, b) => {
-      if (a.finish !== null || b.finish !== null) {
-        if (a.finish === null) return 1;
-        if (b.finish === null) return -1;
-        return a.finish - b.finish;
-      }
+      const ga = grp(a), gb = grp(b);
+      if (ga !== gb) return ga - gb;
+      if (ga === 0) return a.finish - b.finish;
+      if (ga === 2) return b.retProg - a.retProg;
       return this.progress(b) - this.progress(a);
     });
   }

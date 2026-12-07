@@ -410,7 +410,7 @@ void main() {
     const prev = renderer.getRenderTarget(), auto = renderer.shadowMap.autoUpdate, ac = renderer.autoClear;
     renderer.shadowMap.autoUpdate = false; // 그림자 지도는 이미 이번 프레임 것
     // 옆 거울(+ v0.021 실내 거울): 뒤 그림은 폰이면 몇 프레임에 한 번 (그 그림을 찍은 카메라 방향을 같이 넘김)
-    if (this.frame % this.every === 0) {
+    if (this.frame % this.every === 0 && !this.skipSide) { // (v0.034: 옆 거울이 둘 다 떨어졌으면 안 그림)
       u.uRearView.value.copy(this.rearCam.matrixWorldInverse);
       renderer.setRenderTarget(this.rt);
       renderer.render(scene, this.rearCam);

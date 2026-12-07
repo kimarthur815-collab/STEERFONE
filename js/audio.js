@@ -103,7 +103,8 @@ class Sfx {
     const fadeIn = clamp((s.startT - 1.0) / 1.5, 0, 1);
     const thr = this._thr = (this._thr ?? 0) + (s.throttle - (this._thr ?? 0)) * 0.15;
     const r = clamp(s.rpm / s.redline, 0, 1.05);
-    this._set('engine-loop', (E.idle + (E.full - E.idle) * (0.55 * thr + 0.45 * r)) * fadeIn, clamp(s.rpm / E.rate0, E.rateMin, E.rateMax), 0.04);
+    // (v0.034 리타이어: 엔진이 꺼지면 엔진 소리만 0.5초에 걸쳐 끔 — 소리 자체는 그대로)
+    this._set('engine-loop', s.engineOff ? 0 : (E.idle + (E.full - E.idle) * (0.55 * thr + 0.45 * r)) * fadeIn, clamp(s.rpm / E.rate0, E.rateMin, E.rateMax), s.engineOff ? 0.5 : 0.04);
     if (this.engineLp) this.engineLp.frequency.setTargetAtTime(E.lpIdle + (E.lpFull - E.lpIdle) * clamp(0.6 * thr + 0.5 * r, 0, 1), this.ctx.currentTime, 0.05);
     // 타이어: 미끄러지는 만큼
     this._set('tire-loop', MIX.tire * clamp(s.slip, 0, 1), 0.92 + 0.16 * clamp(s.slip, 0, 1), 0.05);

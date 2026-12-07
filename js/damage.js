@@ -1,0 +1,241 @@
+// 차 손상 (v0.034). 사용자 결정: 부딪히면 내구도가 닳고 0이면 리타이어 · 부서질수록 속도·가속이 떨어짐 ·
+// 리어 윙·스플리터가 떨어지면 코너에서 덜 붙음 · 범퍼·스플리터·스커트·윙·미러·램프·보닛·트렁크·문·바퀴가 떨어짐 ·
+// R(복귀)을 누르면 조금 수리 · 찌그러짐·유리 금·연기·불꽃 · 화면엔 부위별 차 그림 + 남은 %
+// 순수 JS (테스트 가능): 물리가 hit()·scrape()·fall()을 부르고, 그림(scene)은 fx 줄, 온라인은 net 줄을 읽어 감
+import { PART, PARTS } from './carmodel/partlist.js';
+
+// 임시값 ("너가 알아서"라고 한 것 포함 — README '임의로 정한 것')
+export const DMG = {
+  bigKmh: 150, bigHits: 3, // 정면으로 시속 150km 큰 사고 3번이면 리타이어
+  minV: 3, // 이보다 약하게(m/s, 약 11km/h) 부딪히면 안 닳음
+  carK: 0.6, // 차끼리: 서로 다가온 속도의 이만큼을 벽에 박은 셈 (둘이 충격을 나눠 가짐)
+  breakK: 0.8, // 가드레일을 뚫으면 덜 막혀서 이만큼만
+  fall: 15, // 가드레일을 뚫고 맵 밖으로 떨어지면 (%)
+  scrape: 0.5, // 벽에 대고 긁는 동안 1초에 (%, 시속 100km 기준, 빠를수록 더)
+  scrapeMinV: 4, // 이보다 느리게(m/s) 미끄러지면 안 긁힘
+  spread: 0.3, // 부딪힌 부위 옆 부위도 이만큼 같이
+  repair: 15, repairEvery: 10, // R 한 번에 15%, 10초에 한 번만 (그 사이 R은 복귀만)
+  power: 0.35, drag: 0.5, // 내구도 0에 가까울수록 엔진 힘 −35%, 공기 저항 +50% (그 사이는 비례)
+  wingDf: 0.35, splitDf: 0.55, // 리어 윙이 떨어지면 뒤 다운포스 35%만, 스플리터가 떨어지면 앞 55%만 (덜렁거리면 75%·85%)
+  dentMin: 1.5, dentY: 0.55, dentMax: 0.12, // 찌그러짐: 이만큼(%) 넘게 닳는 사고부터, 높이 0.55m, 가장 깊게 12cm
+  crackMin: 5, crackMax: 5, // 앞유리 금: 앞·옆을 이만큼(%) 넘게 박으면, 최대 5군데
+  wheelOnDeath: 10, // 리타이어시킨 사고가 이만큼(%) 넘게 세면 그쪽 바퀴가 빠짐
+  smoke: [50, 25], // 내구도 50% 밑 옅은 연기, 25% 밑 짙은 연기 (리타이어 = 검은 연기)
+};
+
+// 부위 (위에서 본 차, 앞부터 시계 방향): 앞 · 앞오른쪽 · 오른옆 · 뒤오른쪽 · 뒤 · 뒤왼쪽 · 왼옆 · 앞왼쪽
+export const ZONES = ['F', 'FR', 'SR', 'BR', 'B', 'BL', 'SL', 'FL'];
+const F = 0, FR = 1, SR = 2, BR = 3, B = 4, BL = 5, SL = 6, FL = 7;
+
+// 떨어지는 부품: 부위 손상(%)을 가중치로 더한 값이 loose를 넘으면 덜렁, off를 넘으면 떨어짐 (loose 없으면 바로 떨어짐)
+// with: 같이 없어지는 것 (문이 떨어지면 문 유리)
+export const RULES = [
+  { part: 'splitter', z: [[F, 1], [FL, 0.6], [FR, 0.6]], loose: 8, off: 16 },
+  { part: 'bumperF', z: [[F, 1], [FL, 0.7], [FR, 0.7]], loose: 12, off: 26 },
+  { part: 'hood', z: [[F, 1], [FL, 0.4], [FR, 0.4]], loose: 16, off: 32 },
+  { part: 'head_l', z: [[FL, 1], [F, 0.5]], off: 10 },
+  { part: 'head_r', z: [[FR, 1], [F, 0.5]], off: 10 },
+  { part: 'mirror_l', z: [[SL, 1], [FL, 0.5]], off: 6 },
+  { part: 'mirror_r', z: [[SR, 1], [FR, 0.5]], off: 6 },
+  { part: 'door_l', z: [[SL, 1], [FL, 0.3], [BL, 0.3]], loose: 14, off: 28, with: ['win_l'] },
+  { part: 'door_r', z: [[SR, 1], [FR, 0.3], [BR, 0.3]], loose: 14, off: 28, with: ['win_r'] },
+  { part: 'skirt_l', z: [[SL, 1], [FL, 0.4], [BL, 0.4]], loose: 8, off: 16 },
+  { part: 'skirt_r', z: [[SR, 1], [FR, 0.4], [BR, 0.4]], loose: 8, off: 16 },
+  { part: 'bumperR', z: [[B, 1], [BL, 0.7], [BR, 0.7]], loose: 12, off: 26 },
+  { part: 'diffuser', z: [[B, 1], [BL, 0.6], [BR, 0.6]], loose: 8, off: 16 },
+  { part: 'trunk', z: [[B, 1], [BL, 0.4], [BR, 0.4]], loose: 16, off: 32 },
+  { part: 'wing', z: [[B, 1], [BL, 0.5], [BR, 0.5]], loose: 14, off: 24 },
+  { part: 'tail_l', z: [[BL, 1], [B, 0.5]], off: 10 },
+  { part: 'tail_r', z: [[BR, 1], [B, 0.5]], off: 10 },
+  { part: 'wheel_fl', z: [[FL, 1]], off: 45 },
+  { part: 'wheel_fr', z: [[FR, 1]], off: 45 },
+  { part: 'wheel_rl', z: [[BL, 1]], off: 45 },
+  { part: 'wheel_rr', z: [[BR, 1]], off: 45 },
+].map((r) => ({ ...r, id: PART[r.part], loose: r.loose ?? r.off, with: (r.with || []).map((n) => PART[n]) }));
+export const OK = 0, LOOSE = 1, OFF = 2;
+
+// 어느 부위: (lx, ly) 닿은 곳 (차 기준 m: 앞 +, 왼쪽 +), (nx, ny) 차에서 부딪힌 쪽 (단위 벡터)
+export function zoneOf(lx, ly, nx, ny, hl = 2.25, hw = 0.95) {
+  if (Math.abs(nx) >= 0.7) { // 앞이나 뒤로 박음: 닿은 곳이 옆으로 치우쳤으면 모서리
+    const front = nx > 0, off = ly / hw;
+    if (off > 0.55) return front ? FL : BL;
+    if (off < -0.55) return front ? FR : BR;
+    return front ? F : B;
+  }
+  const left = ny > 0, f = lx / hl; // 옆으로 박음: 앞뒤 어디쯤인지
+  if (f > 0.5) return left ? FL : FR;
+  if (f < -0.5) return left ? BL : BR;
+  return left ? SL : SR;
+}
+
+const DENT_N = 8;
+
+export class Damage {
+  constructor() {
+    this.fx = []; // 그림 쪽이 읽어 감: ['0'] 처음으로 · ['p', 부품, 상태] · ['D', 찌그러짐…] · ['C', 금…] · ['x'] 리타이어 · ['h', lx, ly, 세기, 부위] 부딪힘
+    this.net = []; // 온라인으로 보낼 것 (내 기기가 모는 차만: 'p', 'D', 'C', 'x')
+    this.ver = 0;
+    this.reset();
+  }
+
+  reset() {
+    this.hp = 100;
+    this.dead = false;
+    this.zone = new Float32Array(8);
+    this.parts = new Uint8Array(PARTS.length);
+    this.dents = []; // { x, y, z: 차 모양 좌표 (오른쪽 +x, 위 +y, 앞 −z), r: 반지름, dx, dy, dz: 안으로 미는 방향, d: 깊이 }
+    this.cracks = []; // { x, z: 앞유리 위 자리 (차 모양 좌표), s: 크기, seed }
+    this.repairT = -1e9;
+    this.fx.length = 0;
+    this.net.length = 0;
+    this.fx.push(['0']);
+    this.ver++;
+  }
+
+  // 물리에 쓰는 값
+  get power() { return 1 - DMG.power * (1 - this.hp / 100); }
+  get dragK() { return 1 + DMG.drag * (1 - this.hp / 100); }
+  get aeroF() { const s = this.parts[PART.splitter]; return s === OFF ? DMG.splitDf : s === LOOSE ? 0.85 : 1; }
+  get aeroR() { const s = this.parts[PART.wing]; return s === OFF ? DMG.wingDf : s === LOOSE ? 0.75 : 1; }
+  // 연기: 0 없음 · 1 옅음 · 2 짙음 · 3 검음(리타이어)
+  get smoke() { return this.dead ? 3 : this.hp < DMG.smoke[1] ? 2 : this.hp < DMG.smoke[0] ? 1 : 0; }
+
+  _ev(e) { this.fx.push(e); this.net.push(e); this.ver++; }
+
+  // 부딪힘: v = 벽에 박은 셈 치는 속도 (m/s), 닿은 곳·방향은 zoneOf와 같음. 닳은 양(%)을 돌려줌
+  hit(v, lx, ly, nx, ny, rnd = Math.random) {
+    if (this.dead || v <= DMG.minV) return 0;
+    const vb = DMG.bigKmh / 3.6;
+    const amt = (100 / DMG.bigHits) * 1.0001 * ((v - DMG.minV) / (vb - DMG.minV)) ** 2;
+    const zone = zoneOf(lx, ly, nx, ny);
+    const wasDead = this.dead;
+    this._wear(amt, zone);
+    this.fx.push(['h', lx, ly, amt, zone]);
+    if (amt >= DMG.dentMin) this._dent(lx, ly, nx, ny, amt);
+    if (amt >= DMG.crackMin && ([F, FL, FR, SL, SR].includes(zone) || amt >= 15)) this._crack(zone, amt, rnd);
+    this._parts();
+    if (!wasDead && this.dead && amt >= DMG.wheelOnDeath) this._wheelOff(zone, lx, ly);
+    return amt;
+  }
+
+  // 벽에 대고 긁힘 (물리 스텝마다): v = 벽을 따라 미끄러지는 속도 (m/s)
+  scrape(dt, v, lx, ly, nx, ny) {
+    if (this.dead || v < DMG.scrapeMinV) return 0;
+    const amt = DMG.scrape * dt * (v / 27.8);
+    this._wear(amt, zoneOf(lx, ly, nx, ny));
+    this._parts();
+    return amt;
+  }
+
+  // 가드레일을 뚫고 맵 밖으로 떨어짐: 사방이 조금씩
+  fall(rnd = Math.random) {
+    if (this.dead) return 0;
+    const amt = Math.min(DMG.fall, this.hp);
+    this.hp -= amt;
+    for (let z = 0; z < 8; z++) this.zone[z] += amt * 0.3;
+    if (this.cracks.length < DMG.crackMax) this._crack(F, amt, rnd);
+    this._parts();
+    if (this.hp <= 0) { this.hp = 0; this.dead = true; this._ev(['x']); }
+    this.ver++;
+    return amt;
+  }
+
+  _wear(amt, zone) {
+    this.hp = Math.max(0, this.hp - amt);
+    this.zone[zone] += amt;
+    this.zone[(zone + 1) % 8] += amt * DMG.spread;
+    this.zone[(zone + 7) % 8] += amt * DMG.spread;
+    if (this.hp <= 0 && !this.dead) { this.dead = true; this._ev(['x']); }
+    this.ver++;
+  }
+
+  _level(r) { let s = 0; for (const [z, w] of r.z) s += this.zone[z] * w; return s; }
+
+  // 손상이 쌓인 만큼 부품을 덜렁·떨어지게 (한 번 떨어진 건 그대로)
+  _parts() {
+    for (const r of RULES) {
+      const st = this.parts[r.id];
+      if (st === OFF) continue;
+      const lv = this._level(r);
+      const want = lv >= r.off ? OFF : lv >= r.loose ? LOOSE : OK;
+      if (want <= st) continue;
+      this.parts[r.id] = want;
+      this._ev(['p', r.id, want]);
+      if (want === OFF) for (const w of r.with) if (this.parts[w] !== OFF) { this.parts[w] = OFF; this._ev(['p', w, OFF]); }
+    }
+  }
+
+  _wheelOff(zone, lx, ly) {
+    const name = { [FL]: 'wheel_fl', [FR]: 'wheel_fr', [BL]: 'wheel_rl', [BR]: 'wheel_rr' }[zone]
+      || (zone === F ? (ly > 0 ? 'wheel_fl' : 'wheel_fr') : zone === B ? (ly > 0 ? 'wheel_rl' : 'wheel_rr')
+        : zone === SL ? (lx > 0 ? 'wheel_fl' : 'wheel_rl') : (lx > 0 ? 'wheel_fr' : 'wheel_rr'));
+    const id = PART[name];
+    if (this.parts[id] !== OFF) { this.parts[id] = OFF; this._ev(['p', id, OFF]); }
+  }
+
+  // 찌그러짐: 닿은 곳(차 모양 좌표)을 안쪽으로. 가까운 자리면 합쳐서 더 깊게
+  _dent(lx, ly, nx, ny, amt) {
+    const nd = { x: -ly, y: DMG.dentY, z: -lx, r: 0.3 + 0.35 * Math.min(1, amt / 30), dx: ny, dy: -0.12, dz: nx, d: Math.min(DMG.dentMax, 0.016 * amt ** 0.65) };
+    const l = Math.hypot(nd.dx, nd.dy, nd.dz) || 1;
+    nd.dx /= l; nd.dy /= l; nd.dz /= l;
+    let best = null, bd = Infinity;
+    for (const d of this.dents) { const dd = Math.hypot(d.x - nd.x, d.y - nd.y, d.z - nd.z); if (dd < bd) { bd = dd; best = d; } }
+    if (best && (bd < 0.6 * Math.max(best.r, nd.r) || this.dents.length >= DENT_N)) {
+      const w = nd.d / (best.d + nd.d);
+      best.x += (nd.x - best.x) * w; best.y += (nd.y - best.y) * w; best.z += (nd.z - best.z) * w;
+      best.dx += (nd.dx - best.dx) * w; best.dy += (nd.dy - best.dy) * w; best.dz += (nd.dz - best.dz) * w;
+      const k = Math.hypot(best.dx, best.dy, best.dz) || 1;
+      best.dx /= k; best.dy /= k; best.dz /= k;
+      best.r = Math.max(best.r, nd.r);
+      best.d = Math.min(DMG.dentMax, Math.hypot(best.d, nd.d));
+    } else this.dents.push(nd);
+    this._ev(['D', ...this.dents.flatMap((d) => [d.x, d.y, d.z, d.r, d.dx, d.dy, d.dz, d.d].map(r3))]);
+  }
+
+  // 앞유리 금: 박은 쪽에 가깝게
+  _crack(zone, amt, rnd) {
+    if (this.cracks.length >= DMG.crackMax) return;
+    const side = zone === FL || zone === SL || zone === BL ? -1 : zone === FR || zone === SR || zone === BR ? 1 : rnd() < 0.5 ? -1 : 1;
+    const x = side * (0.12 + rnd() * 0.28), z = -0.28 + rnd() * 0.3;
+    this.cracks.push({ x, z, s: Math.min(0.34, 0.1 + 0.008 * amt), seed: rnd() });
+    this._ev(['C', ...this.cracks.flatMap((c) => [c.x, c.z, c.s, c.seed].map(r3))]);
+  }
+
+  // R(복귀): 조금 수리 (t: 초). 고친 양(%)을 돌려줌. 0 = 고칠 것 없음·리타이어, 음수 = 아직 못 고침(남은 초)
+  repair(t) {
+    if (this.dead || this.hp >= 100) return 0;
+    if (t - this.repairT < DMG.repairEvery) return -(DMG.repairEvery - (t - this.repairT));
+    this.repairT = t;
+    const lost = 100 - this.hp, add = Math.min(DMG.repair, lost), k = 1 - add / lost;
+    this.hp += add;
+    for (let z = 0; z < 8; z++) this.zone[z] *= k;
+    // 덜렁거리던 건 다시 고정 (떨어진 건 그대로), 찌그러짐은 그만큼 펴짐
+    for (const r of RULES) if (this.parts[r.id] === LOOSE && this._level(r) < r.loose) { this.parts[r.id] = OK; this._ev(['p', r.id, OK]); }
+    if (this.dents.length) {
+      for (const d of this.dents) d.d *= k;
+      this._ev(['D', ...this.dents.flatMap((d) => [d.x, d.y, d.z, d.r, d.dx, d.dy, d.dz, d.d].map(r3))]);
+    }
+    this.ver++;
+    return add;
+  }
+
+  // 온라인: 남이 보낸 것을 그대로 (그 차는 그 기기가 계산)
+  apply(e) {
+    if (!Array.isArray(e)) return;
+    if (e[0] === 'p') this.parts[e[1]] = e[2];
+    else if (e[0] === 'D') { this.dents = []; for (let i = 1; i + 7 < e.length; i += 8) this.dents.push({ x: e[i], y: e[i + 1], z: e[i + 2], r: e[i + 3], dx: e[i + 4], dy: e[i + 5], dz: e[i + 6], d: e[i + 7] }); }
+    else if (e[0] === 'C') { this.cracks = []; for (let i = 1; i + 3 < e.length; i += 4) this.cracks.push({ x: e[i], z: e[i + 1], s: e[i + 2], seed: e[i + 3] }); }
+    else if (e[0] === 'x') { this.dead = true; this.hp = 0; }
+    else return;
+    this.fx.push(e);
+    this.ver++;
+  }
+  setHp(h) { if (h !== this.hp && !this.dead) { this.hp = h; this.ver++; } }
+}
+const r3 = (v) => Math.round(v * 1000) / 1000;
+
+// 불꽃 (물리가 넣고 그림이 꺼내 감): 게임 좌표 (x, y 바닥, z 높이), 튀는 속도, 세기 0~1, 누구 차
+export const FX = { sparks: [], max: 64 };
+export function spark(car, x, y, z, vx, vy, k) {
+  if (FX.sparks.length < FX.max) FX.sparks.push({ car, x, y, z, vx, vy, k });
+}

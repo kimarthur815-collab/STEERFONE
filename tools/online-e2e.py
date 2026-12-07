@@ -90,9 +90,19 @@ def main():
         print('stopped: guest real vs host proxy', round(d(gpos, hview), 3), 'm; host real vs guest proxy', round(d(hpos, gview), 3), 'm')
         dbg = guest.evaluate("(() => { const s = window.__sf, c = s.others.find((c) => c.meta.id === 'p0'); return { c: [c.x, c.y, c.u], t: [c.net.x, c.net.y], me: [s.car.x, s.car.y], near: s.others.concat([s.car]).map((o) => Math.hypot(o.x - c.x, o.y - c.y).toFixed(2)) }; })()")
         print('guest p0 proxy debug', dbg, 'host real', hpos, host.evaluate("window.__sf.car.kmh"))
+        dbg2 = host.evaluate("(() => { const s = window.__sf, c = s.others.find((c) => c.meta.id === 'p1'); return { c: [c.x, c.y, c.u], t: c.net && [c.net.x, c.net.y], near: s.others.concat([s.car]).map((o) => o.meta.id + ':' + Math.hypot(o.x - c.x, o.y - c.y).toFixed(2)) }; })()")
+        print('host p1 proxy debug', dbg2, 'guest real', gpos)
         assert d(gpos, hview) < 0.5 and d(hpos, gview) < 0.5
         fps = [pg.evaluate("new Promise((r) => { let n = 0; const t0 = performance.now(); const f = () => { n++; if (performance.now() - t0 < 1000) requestAnimationFrame(f); else r(n); }; requestAnimationFrame(f); })") for pg in pages]
         print('test fps', fps)
+        # 손상 (v0.034): 방장 차·친구 차가 부서지면 상대 화면에도 (부품·내구도)
+        host.evaluate("window.__sf.car.dmg.hit(150/3.6, 2.25, 0, 1, 0)")
+        guest.evaluate("window.__sf.car.dmg.hit(120/3.6, -2.25, 0.3, -1, 0)")
+        guest.wait_for_function("(() => { const c = window.__sf.others.find((c) => c.meta.id === 'p0'); return c.dmg.parts.join() === %s && Math.abs(c.dmg.hp - %f) < 0.2; })()"
+                                % (repr(','.join(map(str, host.evaluate("[...window.__sf.car.dmg.parts]")))), host.evaluate("window.__sf.car.dmg.hp")), timeout=20000)
+        host.wait_for_function("(() => { const c = window.__sf.others.find((c) => c.meta.id === 'p1'); return c.dmg.parts.join() === %s && c.dmg.dents.length === %d; })()"
+                               % (repr(','.join(map(str, guest.evaluate("[...window.__sf.car.dmg.parts]")))), guest.evaluate("window.__sf.car.dmg.dents.length")), timeout=20000)
+        print('damage synced both ways: host hp', round(host.evaluate("window.__sf.car.dmg.hp"), 1), 'guest hp', round(guest.evaluate("window.__sf.car.dmg.hp"), 1))
         tower = guest.evaluate("document.getElementById('tRows').innerText")
         print('guest tower:', tower.replace('\n', ' | '))
 

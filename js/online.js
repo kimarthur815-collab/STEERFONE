@@ -19,7 +19,8 @@ const r2 = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 
 export function packCar(c, race) {
   const rc = race && race.racer(c);
   return [r2(c.x), r2(c.y), r2(c.z), r3(c.heading), r3(c.pitch), r3(c.roll || 0), r2(c.u), r2(c.v), r3(c.r), r3(c.delta), c.gear, Math.round(c.rpm),
-    (c.out ? 1 : 0) | (c.lockF ? 2 : 0), rc ? rc.cross : 0, rc && rc.finish !== null ? r3(rc.finish) : -1];
+    (c.out ? 1 : 0) | (c.lockF ? 2 : 0), rc ? rc.cross : 0, rc && rc.finish !== null ? r3(rc.finish) : -1,
+    c.dmg ? Math.round(c.dmg.hp * 10) / 10 : 100, c.dmg && c.dmg.dead ? 1 : 0]; // v0.034 내구도·리타이어
 }
 // 받은 상태를 남의 차(대리)에 넣음. lag = 보낸 뒤 지난 시간 추정(초) — 그만큼 앞으로 밀어 둠
 export function applyCar(c, a, lag = 0.05) {
@@ -31,6 +32,7 @@ export function applyCar(c, a, lag = 0.05) {
   c.lockF = !!(a[12] & 2);
   c.out = a[12] & 1 ? (c.out || { t: 0 }) : null;
   t.cross = a[13]; t.finish = a[14] >= 0 ? a[14] : null;
+  if (c.dmg && a.length > 16) { c.dmg.setHp(a[15]); if (a[16] && !c.dmg.dead) c.dmg.apply(['x']); }
   // 너무 멀면(복귀·처음) 바로 옮김
   if (!t.seen || Math.hypot(t.x - c.x, t.y - c.y) > 8) { c.x = t.x; c.y = t.y; c.z = t.z; c.heading = t.heading; c.pitch = t.pitch; c.roll = t.roll; }
   t.seen = true;
@@ -126,6 +128,11 @@ export class Online extends Emitter {
       else if (d.t === 'ping') this._send(conn, { t: 'pong', t0: d.t0 });
       else if (d.t === 'fin') this.emit('fin', L.slot, d);
       else if (d.t === 'bye') lost();
+      else if (d.t === 'dmg' && Array.isArray(d.e)) { // 친구 차 손상 (v0.034): 받고, 다른 친구들에게 전함
+        const m = { t: 'dmg', id: `p${L.slot}`, e: d.e };
+        this.emit('dmg', m.id, m.e);
+        for (const L2 of this.links.values()) if (L2 !== L) this._send(L2.ctl, m);
+      }
     });
     const lost = () => {
       const L = [...this.links.values()].find((l) => l.ctl === conn);
@@ -253,6 +260,12 @@ export class Online extends Emitter {
         this._send(L.st, ['w', this.seq, out]);
       }
     }
+  }
+
+  // 손상 (v0.034): 내 기기가 모는 차(id)가 부서진 것 — 친구는 방장에게, 방장은 다들에게 (순서 지키는 채널)
+  sendDmg(id, e) {
+    if (this.role === 'guest' && this.host) this._send(this.host.ctl, { t: 'dmg', id, e });
+    else if (this.role === 'host') for (const L of this.links.values()) this._send(L.ctl, { t: 'dmg', id, e });
   }
 
   // 친구: 내가 완주했다고 방장에게 (방장이 결과를 모아 다시 알림)

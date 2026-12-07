@@ -119,6 +119,7 @@ export class Driver {
       if (Math.abs(o.trackD - myD) > 2.6) continue;
       const room = t.roadHalf - 1.2;
       wantSide = (o.trackD > 0 ? -room : room) - this.line[i];
+      if (o.dmg && o.dmg.dead) continue; // 리타이어해서 길가에 선 차: 비켜 가기만 (따라 서지 않음)
       if (ahead < 9 && o.u < v) follow = Math.min(follow, o.u - 0.5);
     }
     this.side += clamp(wantSide - this.side, -0.05, 0.05);
@@ -150,17 +151,34 @@ export class Driver {
     return out;
   }
 
-  // 오래 멈춰 있거나 거꾸로 가면 도로로 복귀 (경주 중에만)
-  watchdog(dt) {
+  // 오래 멈춰 있거나 거꾸로 가면 도로로 복귀 (경주 중에만). 복귀하면 R처럼 조금 수리 (t: 초)
+  // (리타이어한 차는 안 함: parkInput으로 길가에 섬)
+  watchdog(dt, t = 0) {
     const c = this.car;
-    if (c.out) { this.stuckT = 0; this.backT = 0; return false; } // 맵 밖: 차가 알아서 복귀함
+    if (c.out || (c.dmg && c.dmg.dead)) { this.stuckT = 0; this.backT = 0; return false; } // 맵 밖: 차가 알아서 복귀함
     this.stuckT = Math.abs(c.u) < 1 ? this.stuckT + dt : 0;
     this.backT = c.vAlong < -1 ? this.backT + dt : 0;
     if (this.stuckT > 2.5 || this.backT > 2) {
       c.resetToTrack(this.track);
+      if (c.dmg) c.dmg.repair(t);
       this.stuckT = 0; this.backT = 0; this.side = 0;
       return true;
     }
     return false;
   }
+}
+
+// 리타이어한 차 (v0.034): 엔진은 꺼졌고, 가까운 길가로 붙으며 서서히 섬 (다른 차가 비켜 가게)
+export function parkInput(c, track, out = {}) {
+  const q = track.closest(c.x, c.y, c.hint, c.z);
+  const side = (q.d >= 0 ? 1 : -1) * (track.roadHalf - 0.9); // 가까운 쪽 길가 (+ = 왼쪽)
+  const N = track.count, j = (q.i + Math.round((6 + Math.max(0, c.u) * 0.5) / track.seg)) % N;
+  const tx = track.x[j] - track.ty[j] * side, ty = track.y[j] + track.tx[j] * side;
+  const dx = tx - c.x, dy = ty - c.y, ch = Math.cos(c.heading), sh = Math.sin(c.heading);
+  const lx = dx * ch + dy * sh, ly = -dx * sh + dy * ch, L = c.p.a + c.p.b;
+  out.steer = c.u > 0.5 ? c.steerFor(Math.atan((2 * L * ly) / (lx * lx + ly * ly || 1))) : 0;
+  out.gas = 0;
+  out.brake = c.u > 0.3 ? 0.35 : 1;
+  out.hold = true;
+  return out;
 }

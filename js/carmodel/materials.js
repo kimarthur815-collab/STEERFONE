@@ -17,9 +17,13 @@ function canvasTex(w, h, draw, { repeat = true, srgb = true, aniso = 8 } = {}) {
 }
 
 // 정점 셰이더: 뼈 움직이기 전(제자리) 위치·법선을 넘김 → 도색·탄소 무늬가 차에 붙어 있게
+// (v0.034: 떨어져 나간 조각은 뼈 없는 그물 → 부품 번호를 aPart로)
 const VERT_PARS = /* glsl */ `
 attribute float aCut;
 attribute float aEdge;
+#ifndef USE_SKINNING
+attribute float aPart;
+#endif
 varying vec3 vObjPos;
 varying vec3 vObjN;
 varying float vCut;
@@ -30,7 +34,11 @@ vObjPos = position;
 vObjN = normal;
 vCut = aCut;
 vEdge = aEdge;
-vPart = skinIndex.x;`;
+#ifdef USE_SKINNING
+vPart = skinIndex.x;
+#else
+vPart = aPart;
+#endif`;
 const FRAG_PARS = /* glsl */ `
 varying vec3 vObjPos;
 varying vec3 vObjN;
@@ -44,6 +52,73 @@ function hookVert(sh) {
     .replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERT_MAIN}`);
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${FRAG_PARS}`);
 }
+
+// 찌그러짐 (v0.034): 박은 자리(최대 8곳)를 안쪽으로 밀고 법선도 그만큼 기울임 + 구김 결. 뼈 움직이기 전 좌표라 부품과 같이 움직임
+export const DENT_N = 8;
+const DENT_VERT = /* glsl */ `
+uniform vec4 uDentP[${DENT_N}];
+uniform vec4 uDentD[${DENT_N}];
+uniform int uDentN;
+varying float vDent;
+vec3 dentAt(vec3 p, inout vec3 nrm, out float wsum) {
+  vec3 disp = vec3(0.0);
+  wsum = 0.0;
+  for (int i = 0; i < ${DENT_N}; i++) {
+    if (i >= uDentN) break;
+    vec3 d = p - uDentP[i].xyz;
+    float R = uDentP[i].w;
+    float q = dot(d, d) / (R * R);
+    if (q >= 1.0) continue;
+    float f = 1.0 - q, w = f * f;
+    vec3 D = uDentD[i].xyz;
+    float depth = uDentD[i].w;
+    float cr = 0.78 + 0.22 * sin(dot(p, vec3(31.0, 17.0, 23.0)) + float(i) * 1.7) * sin(dot(p, vec3(-13.0, 29.0, 19.0)));
+    disp += D * (depth * w * cr);
+    vec3 g = (-4.0 * f / (R * R)) * depth * cr * d; // 미는 양의 기울기
+    vec3 gt = g - dot(g, nrm) * nrm;
+    nrm = normalize(nrm - dot(D, nrm) * gt);
+    wsum += w * depth / 0.12;
+  }
+  float k = min(wsum, 1.0) * 0.5; // 구김: 법선만 잘게 흔듦
+  nrm = normalize(nrm + k * vec3(sin(p.y * 47.0 + p.z * 13.0), sin(p.z * 41.0 + p.x * 19.0), sin(p.x * 37.0 + p.y * 23.0)));
+  return disp;
+}`;
+// 앞유리 금 (v0.034): 박힌 자리에서 거미줄처럼 (방사선 + 끊긴 고리), 최대 5곳
+export const CRACK_N = 5;
+const CRACK_FRAG = /* glsl */ `
+uniform vec4 uCrack[${CRACK_N}];
+uniform int uCrackN;
+float crH(float n) { return fract(sin(n * 127.1) * 43758.5453); }
+float crackOne(vec2 p, vec4 c) {
+  vec2 d = p - vec2(c.x, c.y * 1.18);
+  float r = length(d), S = c.z;
+  if (r > S * 1.05) return 0.0;
+  float a = atan(d.y, d.x);
+  float n = 9.0 + floor(c.w * 5.0);
+  float u = a / 6.2831853 * n + c.w * 3.7;
+  float k = floor(u + 0.5);
+  float jit = (crH(k + c.w * 17.0) - 0.5) * 0.5;
+  float wig = 0.12 * sin(r * 55.0 + k * 2.3) + 0.06 * sin(r * 130.0 + k * 5.1);
+  float du = abs(u - k - jit - wig * (r / S));
+  float dist = du * 6.2831853 * r / n;
+  float len = S * (0.45 + 0.55 * crH(k * 3.1 + c.w * 9.0));
+  float w = mix(0.0011, 0.00045, r / S);
+  float px = fwidth(r) * 0.8 + 1e-5;
+  float m = (1.0 - smoothstep(w, w + px, dist)) * step(r, len);
+  for (int j = 0; j < 3; j++) {
+    float rj = S * (0.16 + 0.24 * float(j)) * (1.0 + 0.1 * sin(a * 3.0 + c.w * 11.0 + float(j)));
+    float on = step(0.45, crH(k * 7.3 + float(j) * 13.1 + c.w * 5.0));
+    m = max(m, on * (1.0 - smoothstep(w * 0.9, w * 0.9 + px, abs(r - rj))));
+  }
+  m = max(m, 1.0 - smoothstep(S * 0.035, S * 0.05, r)); // 박힌 자리: 하얗게 부서짐
+  m = max(m, (1.0 - smoothstep(0.0, S * 0.14, r)) * 0.45);
+  return m;
+}
+float crackAt(vec2 p) {
+  float m = 0.0;
+  for (int i = 0; i < ${CRACK_N}; i++) { if (i >= uCrackN) break; m = max(m, crackOne(p, uCrack[i])); }
+  return clamp(m, 0.0, 1.0);
+}`;
 
 // 세 방향 투영으로 그림 읽기 (uv 없이 차 좌표로)
 const TRIPLANAR = /* glsl */ `
@@ -223,6 +298,7 @@ export function makeCarMaterials(renderer, { level = 'high' } = {}) {
     mats.decal = new THREE.MeshStandardMaterial({ map: t, color: 0xdedede, roughness: 0.5, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   }
 
+  const NO_CRACK = { uCrack: { value: Array.from({ length: CRACK_N }, () => new THREE.Vector4()) }, uCrackN: { value: 0 } };
   // 유리: 반사는 줄이지 않고 몸체 색만 투명도만큼 (미리 곱한 알파). 가장자리 4.5cm는 검은 세라믹 띠
   // fp: 1인칭 내 차 유리 — 안에서도 보이게 양면, 해 쪽을 보면 먼지·자국이 은은하게 빛남
   const glass = (alpha, frit, tint, fp = false) => {
@@ -238,8 +314,10 @@ export function makeCarMaterials(renderer, { level = 'high' } = {}) {
       sh.uniforms.uFrit = { value: frit };
       sh.uniforms.tBanner = { value: T.banner };
       sh.uniforms.tNum = { value: this.userData.numTex || T.blank };
+      sh.uniforms.uCrack = this.userData.uCrack || NO_CRACK.uCrack;
+      sh.uniforms.uCrackN = this.userData.uCrackN || NO_CRACK.uCrackN;
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', `#include <common>\nuniform float uAlpha, uFrit;\nuniform sampler2D tBanner, tNum;`)
+        .replace('#include <common>', `#include <common>\nuniform float uAlpha, uFrit;\nuniform sampler2D tBanner, tNum;\n${CRACK_FRAG}`)
         .replace('#include <map_fragment>', `#include <map_fragment>
   float fw = max(fwidth(vEdge), 1e-5);
   float fritK = 1.0 - smoothstep(uFrit - fw, uFrit + fw, vEdge);
@@ -255,7 +333,8 @@ export function makeCarMaterials(renderer, { level = 'high' } = {}) {
     if (nuv.x > 0.0 && nuv.x < 1.0 && nuv.y > 0.0 && nuv.y < 1.0) { bannerA = texture2D(tNum, nuv).a; fritK = max(fritK, bannerA); }
   }
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012), fritK);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.85), bannerA);`)
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.85), bannerA);
+  float crackK = abs(vPart - ${PART.windshield}.0) < 0.5 ? crackAt(vec2(vObjPos.x, vObjPos.z * 1.18)) * (1.0 - fritK) : 0.0;`)
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
   roughnessFactor = mix(roughnessFactor, 0.42, fritK);`)
         .replace('#include <opaque_fragment>', `
@@ -269,7 +348,18 @@ export function makeCarMaterials(renderer, { level = 'high' } = {}) {
     float dn = 0.6 + 0.4 * sin(vObjPos.x * 41.0 + sin(vObjPos.z * 23.0) * 2.0) * sin(vObjPos.y * 37.0 + vObjPos.x * 13.0);
     gl_FragColor.rgb += directionalLights[0].color * (0.004 + 0.045 * pow(sg, 14.0) * dn + 0.01 * pow(sg, 3.0)) * (1.0 - fritK);
   }
-  #endif`);
+  #endif
+  if (crackK > 0.0) {
+    // 금 간 선: 빛을 흩어서 하얗게 (해를 마주 보면 더 밝게)
+    vec3 crL = vec3(0.05, 0.055, 0.06);
+    #if NUM_DIR_LIGHTS > 0
+    {
+      vec3 sc = directionalLights[0].color, lum = vec3(dot(sc, vec3(0.2126, 0.7152, 0.0722)));
+      crL += mix(lum, sc, 0.35) * (0.05 + 0.3 * pow(max(dot(normalize(-vViewPosition), directionalLights[0].direction), 0.0), 3.0));
+    }
+    #endif
+    gl_FragColor = mix(gl_FragColor, vec4(crL * 0.75, 0.75), crackK);
+  }`);
     };
     m.customProgramCacheKey = () => 'glass' + alpha + frit + (fp ? 'fp' : '');
     return m;
@@ -297,14 +387,34 @@ export function makeCarMaterials(renderer, { level = 'high' } = {}) {
     tex.anisotropy = 8;
     const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.3, metalness: 0.0, clearcoat: 1, clearcoatRoughness: 0.025, side: inside ? THREE.DoubleSide : THREE.FrontSide });
     m.userData.livery = atlas;
+    // 찌그러짐 값 (v0.034, 차마다): 그림 쪽(DamageLook)이 채움
+    m.userData.uDentP = { value: Array.from({ length: DENT_N }, () => new THREE.Vector4()) };
+    m.userData.uDentD = { value: Array.from({ length: DENT_N }, () => new THREE.Vector4()) };
+    m.userData.uDentN = { value: 0 };
     m.onBeforeCompile = (sh) => {
       hookVert(sh);
+      sh.uniforms.uDentP = m.userData.uDentP; sh.uniforms.uDentD = m.userData.uDentD; sh.uniforms.uDentN = m.userData.uDentN;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', `#include <common>\n${DENT_VERT}`)
+        .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+#ifdef USE_SKINNING
+  float dentW;
+  vec3 dentDisp = dentAt(position, objectNormal, dentW);
+  vDent = dentW;
+#else
+  vDent = 0.0;
+#endif`)
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+#ifdef USE_SKINNING
+  transformed += dentDisp;
+#endif`);
       sh.uniforms.tLivery = { value: tex };
       sh.uniforms.uTiles = { value: atlas.tiles.map((t) => new THREE.Vector4(...t)) };
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>
 uniform sampler2D tLivery;
 uniform vec4 uTiles[6];
+varying float vDent;
 // 차 좌표 → 그림 판 (오른쪽·왼쪽 옆, 위, 앞, 뒤)
 vec2 tileUV(vec4 t, vec2 p) { return t.xy + clamp(p, 0.0, 1.0) * t.zw; }
 vec3 liveryAt(vec3 p, vec3 n) {
@@ -326,9 +436,13 @@ vec3 liveryAt(vec3 p, vec3 n) {
   float bev = (1.0 - smoothstep(hg, hg + 0.004, cd)) * (1.0 - smoothstep(0.002, 0.012, px));
   diffuseColor.rgb *= (1.0 - 0.97 * cov) * (1.0 - 0.3 * bev);
   float gapK = cov;
+  // 찌그러진 자리: 칠이 긁혀 벗겨짐 (결 따라 짙은 바탕)
+  float scuff = smoothstep(0.08, 0.45, vDent) * (0.5 + 0.5 * sin(vObjPos.x * 90.0 + vObjPos.y * 140.0 + sin(vObjPos.z * 60.0) * 2.0));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.055, 0.055, 0.06), scuff * 0.8);
   if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.05); // 몸통 안쪽 (문 안쪽·천장): 칠한 금속처럼 어두운 회색`)
         .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
-  material.clearcoat *= (1.0 - gapK) * (gl_FrontFacing ? 1.0 : 0.0);
+  material.clearcoat *= (1.0 - gapK) * (1.0 - scuff) * (gl_FrontFacing ? 1.0 : 0.0);
+  material.roughness = mix(material.roughness, 0.7, scuff);
   material.specularColorBlended *= (1.0 - gapK);
   material.specularF90 *= (1.0 - gapK);`);
     };
@@ -357,7 +471,7 @@ vec3 liveryAt(vec3 p, vec3 n) {
     const tex = new THREE.CanvasTexture(c);
     tex.anisotropy = 4;
     const m = glass(alpha, 0.045, 0x101418, alpha < 0.2);
-    m.userData = { numTex: tex, draw: c };
+    m.userData = { numTex: tex, draw: c, uCrack: { value: Array.from({ length: CRACK_N }, () => new THREE.Vector4()) }, uCrackN: { value: 0 } };
     return m;
   };
   // 차마다 헬멧 (차 바탕색)

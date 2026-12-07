@@ -1,0 +1,602 @@
+// 부서짐 그림 (v0.034): 차마다 덜렁·떨어진 부품(뼈)·찌그러짐·유리 금, 떨어져 나간 조각(굴러가다 섬, 지나가는 차에 차임),
+// 연기(내구도가 낮을수록 짙게, 리타이어는 검게)·불꽃(긁히거나 박을 때)·잔해 부스러기
+// 내 차 가까이(10m)는 운전석 장면에 그림: 운전석은 따로 그려서 덮으니, 보닛 위 연기·조각이 보닛에 가려지지 않게
+import * as THREE from 'three';
+import { PART, PARTS } from '../carmodel/partlist.js';
+import { DENT_N, CRACK_N } from '../carmodel/materials.js';
+import { RULES, OK, LOOSE, OFF, FX } from '../damage.js';
+
+const PI = Math.PI;
+const rand = (a, b) => a + Math.random() * (b - a);
+
+// ---------- 차 한 대의 부서진 모습 (같은 차의 여러 등급 모양에 똑같이) ----------
+// 덜렁: 경첩(기준점)을 축으로 base만큼 벌어지고, 빠를수록 lift만큼 더(바람), 흔들림 amp (f Hz 정도)
+const SWING = {
+  hood: { ax: 'x', base: 0.07, lift: 0.2, amp: 0.05, f: 9 }, // 경첩이 앞유리 쪽: 앞이 들림
+  trunk: { ax: 'x', base: -0.1, lift: -0.12, amp: 0.05, f: 8 },
+  door_r: { ax: 'y', base: 0.16, lift: -0.1, amp: 0.06, f: 6 }, // 앞 경첩: 빠르면 바람이 도로 닫음
+  door_l: { ax: 'y', base: -0.16, lift: 0.1, amp: 0.06, f: 6 },
+  bumperF: { ax: 'z', base: 0.07, amp: 0.025, f: 11, drop: 0.035, side: true },
+  bumperR: { ax: 'z', base: 0.07, amp: 0.025, f: 10, drop: 0.035, side: true },
+  wing: { ax: 'z', base: 0.12, amp: 0.05, f: 13, side: true },
+  splitter: { ax: 'x', base: -0.035, amp: 0.02, f: 15, drop: 0.035 },
+  diffuser: { ax: 'x', base: 0.05, amp: 0.02, f: 14, drop: 0.03 },
+  skirt_r: { ax: 'z', base: 0.03, amp: 0.015, f: 12, drop: 0.04 },
+  skirt_l: { ax: 'z', base: -0.03, amp: 0.015, f: 12, drop: 0.04 },
+};
+const LOOK_PARTS = [...new Set([...RULES.map((r) => r.id), ...RULES.flatMap((r) => r.with)])];
+
+export class DamageLook {
+  // models: 같은 차의 등급별 모양 (CarModel) — 칠·유리 재질은 같이 씀
+  constructor(models) {
+    this.models = models;
+    this.paint = models[0].paint;
+    this.glass = models[0].glass;
+    this.ver = -1;
+    this.state = new Uint8Array(PARTS.length);
+    this.phase = Math.random() * 10;
+    this.color = [0.5, 0.5, 0.5]; // 차 바탕색 (부스러기 색, scene이 도색을 바꿀 때 넣음)
+    this.side = 1;
+  }
+
+  reset() {
+    this.state.fill(0);
+    for (const m of this.models) for (const id of LOOK_PARTS) { const b = m.bones[PARTS[id].name]; b.scale.setScalar(1); b.position.copy(m.rest[PARTS[id].name]); if (SWING[PARTS[id].name]) b.rotation.set(0, 0, 0); }
+    if (this.paint.userData.uDentN) this.paint.userData.uDentN.value = 0;
+    if (this.glass.userData.uCrackN) this.glass.userData.uCrackN.value = 0;
+    this.ver = -1;
+  }
+
+  // 손상 값이 바뀌었으면: 떨어진 부품 숨김, 찌그러짐·금 값
+  sync(dmg) {
+    if (dmg.ver === this.ver) return;
+    this.ver = dmg.ver;
+    for (const id of LOOK_PARTS) {
+      const st = dmg.parts[id];
+      if (st === this.state[id]) continue;
+      this.state[id] = st;
+      const name = PARTS[id].name;
+      for (const m of this.models) {
+        const b = m.bones[name];
+        b.scale.setScalar(st === OFF ? 1e-4 : 1);
+        if (st !== LOOSE && SWING[name]) { b.rotation.set(0, 0, 0); b.position.copy(m.rest[name]); }
+      }
+    }
+    // 덜렁이는 범퍼·윙이 처지는 쪽: 많이 찌그러진 쪽
+    let sx = 0;
+    for (const d of dmg.dents) sx += d.x * d.d;
+    this.side = sx < 0 ? -1 : 1;
+    const U = this.paint.userData;
+    if (U.uDentN) {
+      const n = Math.min(DENT_N, dmg.dents.length);
+      for (let i = 0; i < n; i++) {
+        const d = dmg.dents[i];
+        U.uDentP.value[i].set(d.x, d.y, d.z, d.r);
+        U.uDentD.value[i].set(d.dx, d.dy, d.dz, d.d);
+      }
+      U.uDentN.value = n;
+    }
+    const G = this.glass.userData;
+    if (G.uCrackN) {
+      const n = Math.min(CRACK_N, dmg.cracks.length);
+      for (let i = 0; i < n; i++) { const c = dmg.cracks[i]; G.uCrack.value[i].set(c.x, c.z, c.s, c.seed); }
+      G.uCrackN.value = n;
+    }
+  }
+
+  // 덜렁이는 부품: 빠를수록 더 벌어지고 흔들림
+  animate(dt, kmh, t) {
+    const fast = Math.min(1, (kmh / 200) ** 2), shake = Math.min(1, 0.25 + kmh / 40);
+    for (const id of LOOK_PARTS) {
+      if (this.state[id] !== LOOSE) continue;
+      const name = PARTS[id].name, sw = SWING[name];
+      if (!sw) continue;
+      const sg = sw.side ? this.side : 1;
+      const a = sg * (sw.base + (sw.lift || 0) * fast) + sw.amp * shake * Math.sin(t * sw.f + this.phase + id) * (0.6 + 0.4 * Math.sin(t * 2.3 + id));
+      for (const m of this.models) {
+        const b = m.bones[name];
+        b.rotation[sw.ax] = a;
+        if (sw.drop) b.position.y = m.rest[name].y - sw.drop * (0.7 + 0.3 * Math.sin(t * sw.f * 0.7 + id));
+      }
+    }
+  }
+}
+
+// ---------- 떨어진 조각: 부품 그물을 잘라 와서 따로 날림 ----------
+// 조각 그물은 차 좌표 그대로 (도색이 그대로 붙어 있게) → 그리는 행렬 = 자리 c · 방향 q · (−기준점)
+const _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
+const ATTRS = ['position', 'normal', 'uv', 'aCut', 'aEdge', 'color'];
+
+function cutPart(geo, id) {
+  const si = geo.attributes.skinIndex, idx = geo.index.array;
+  const map = new Map(), tri = [];
+  for (let t = 0; t < idx.length; t += 3) {
+    const a = idx[t], b = idx[t + 1], c = idx[t + 2];
+    if (si.getX(a) !== id || si.getX(b) !== id || si.getX(c) !== id) continue;
+    for (const v of [a, b, c]) { if (!map.has(v)) map.set(v, map.size); tri.push(map.get(v)); }
+  }
+  if (!tri.length) return null;
+  const g = new THREE.BufferGeometry();
+  for (const name of ATTRS) {
+    const src = geo.attributes[name];
+    if (!src) continue;
+    const n = src.itemSize, out = new src.array.constructor(map.size * n);
+    for (const [v, k] of map) for (let j = 0; j < n; j++) out[k * n + j] = src.array[v * n + j];
+    g.setAttribute(name, new THREE.BufferAttribute(out, n));
+  }
+  g.setAttribute('aPart', new THREE.BufferAttribute(new Float32Array(map.size).fill(id), 1));
+  g.setIndex(tri);
+  g.computeBoundingSphere();
+  g.computeBoundingBox();
+  return g;
+}
+
+class Debris {
+  constructor(max = 14) {
+    this.max = max;
+    this.list = [];
+    this.cache = new Map(); // kit → Map(부품 → [{ mat, geo }])
+  }
+
+  parts(kit, id) {
+    let k = this.cache.get(kit);
+    if (!k) this.cache.set(kit, (k = new Map()));
+    if (!k.has(id)) {
+      let list = [];
+      for (const [mat, geo] of Object.entries(kit.geos)) { const g = cutPart(geo, id); if (g) list.push({ mat, geo: g }); }
+      // 아주 작은 재질 묶음(전체 삼각형의 8% 밑: 볼트·장식 띠 등)은 뺌 → 조각 하나 그리는 횟수를 줄임
+      const tri = (e) => e.geo.index.count / 3, all = list.reduce((a, e) => a + tri(e), 0);
+      list = list.filter((e) => tri(e) >= all * 0.08);
+      k.set(id, list);
+    }
+    return k.get(id);
+  }
+
+  // model: 떨어지는 차 모양 (CarModel, 지금 자세), kit: 그물을 잘라 올 등급, vel: 차 속도 (화면 좌표)
+  spawn(model, kit, id, vel, scene) {
+    const parts = this.parts(kit, id);
+    if (!parts.length) return null;
+    const name = PARTS[id].name, bone = model.bones[name], pv = model.rest[name] ? PARTS[id].pivot : [0, 0, 0];
+    model.updateMatrixWorld(true);
+    bone.matrixWorld.decompose(_p, _q, _s);
+    const group = new THREE.Group();
+    group.matrixAutoUpdate = false;
+    const box = new THREE.Box3();
+    for (const { mat, geo } of parts) {
+      const m = mat === 'paint' ? model.paint : mat === 'glass' ? model.glass : mat === 'helmet' ? model.helmet : model.kit.materials.get(mat);
+      const mesh = new THREE.Mesh(geo, m);
+      mesh.receiveShadow = true; // (그림자는 안 드리움: 조각이 작아 티가 안 나고 그리는 횟수만 늘어서)
+      group.add(mesh);
+      box.union(geo.boundingBox);
+    }
+    const pivot = new THREE.Vector3(...pv);
+    const center = box.getCenter(new THREE.Vector3()).sub(pivot), ext = box.getSize(new THREE.Vector3()).multiplyScalar(0.5);
+    const thin = ext.x <= ext.y && ext.x <= ext.z ? 0 : ext.y <= ext.z ? 1 : 2; // 가장 얇은 축: 이 축이 위를 보게 눕힘
+    const out = _v.copy(_p).sub(model.getWorldPosition(_v2)); out.y = 0;
+    if (out.lengthSq() < 1e-4) out.set(rand(-1, 1), 0, rand(-1, 1));
+    out.normalize();
+    const wheel = name.startsWith('wheel');
+    const d = {
+      group, pivot, center, ext, thin, wheel, rest: false, age: 0, scene: null,
+      c: _p.clone(), q: _q.clone(),
+      v: vel.clone().multiplyScalar(wheel ? 0.92 : rand(0.55, 0.85)).addScaledVector(out, rand(1.5, 3.5)).add(new THREE.Vector3(0, rand(1.5, 4), 0)),
+      w: new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize().multiplyScalar(rand(4, 11)),
+    };
+    if (wheel) { d.w.crossVectors(_up, vel).divideScalar(0.33); d.axle = new THREE.Vector3(1, 0, 0); } // 굴러감 (바퀴 축 = 조각의 x)
+    this._pose(d);
+    this.list.push(d);
+    this.place(d, scene);
+    while (this.list.length > this.max) this.remove(this.list[0]);
+    return d;
+  }
+
+  _pose(d) {
+    _m.compose(d.c, d.q, _s.set(1, 1, 1));
+    d.group.matrix.copy(_m).multiply(new THREE.Matrix4().makeTranslation(-d.pivot.x, -d.pivot.y, -d.pivot.z));
+    d.group.matrixWorldNeedsUpdate = true;
+  }
+
+  place(d, scene) {
+    if (d.scene === scene) return;
+    if (d.scene) d.scene.remove(d.group);
+    scene.add(d.group);
+    d.scene = scene;
+  }
+
+  remove(d) {
+    if (d.scene) d.scene.remove(d.group);
+    this.list.splice(this.list.indexOf(d), 1);
+  }
+
+  clear() { while (this.list.length) this.remove(this.list[0]); }
+
+  // ground(x, z, y) = 그 자리 바닥 높이 (화면 좌표), wall(d) = 가드레일 안으로 되돌림, cars: [{ p: 위치, v: 속도 }] 지나가며 참
+  update(dt, ground, wall, cars, near) {
+    for (const d of this.list) {
+      d.age += dt;
+      if (d.rest) {
+        for (const c of cars) {
+          if (c.v.lengthSq() < 9) continue;
+          const dx = d.c.x - c.p.x, dz = d.c.z - c.p.z;
+          if (dx * dx + dz * dz > 3.2 || Math.abs(d.c.y - c.p.y) > 1.5) continue;
+          d.rest = false;
+          d.v.copy(c.v).multiplyScalar(rand(0.5, 0.8)).add(_v.set(dx, 0, dz).normalize().multiplyScalar(2)).setY(rand(1, 2.5));
+          d.w.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(8);
+          break;
+        }
+        if (d.rest) continue;
+      }
+      d.v.y -= 9.81 * dt;
+      d.v.multiplyScalar(Math.exp(-dt * 0.15)); // 공기 저항
+      d.c.addScaledVector(d.v, dt);
+      const wl = d.w.length();
+      if (wl > 1e-5) d.q.premultiply(_q.setFromAxisAngle(_v.copy(d.w).divideScalar(wl), wl * dt)).normalize();
+      // 바닥: 기울어진 상자의 가장 낮은 점
+      const g = ground(d.c.x, d.c.z, d.c.y);
+      _m.makeRotationFromQuaternion(d.q);
+      const e = _m.elements; // 열 = 조각의 x·y·z 축 (세계)
+      const cy = d.c.y + e[1] * d.center.x + e[5] * d.center.y + e[9] * d.center.z;
+      // 바퀴는 둥글게: 축이 누운 만큼 반지름, 선 만큼 폭의 반
+      const ey = d.wheel ? Math.abs(e[1]) * d.ext.x + Math.sqrt(Math.max(0, 1 - e[1] * e[1])) * 0.33
+        : Math.abs(e[1]) * d.ext.x + Math.abs(e[5]) * d.ext.y + Math.abs(e[9]) * d.ext.z;
+      const low = cy - ey;
+      if (low < g) {
+        d.c.y += g - low;
+        if (d.v.y < -1.5) d.v.y *= -0.32; else d.v.y = 0;
+        const f = Math.exp(-dt * (d.wheel ? 0.8 : 3.5));
+        d.v.x *= f; d.v.z *= f;
+        if (!d.wheel) {
+          d.w.multiplyScalar(Math.exp(-dt * 4));
+          // 납작하게 눕기: 가장 얇은 축을 위·아래로
+          const ax = _v.set(e[d.thin * 4], e[d.thin * 4 + 1], e[d.thin * 4 + 2]);
+          const tgt = _v2.set(0, ax.y >= 0 ? 1 : -1, 0);
+          const axis = ax.clone().cross(tgt), s = axis.length();
+          if (s > 1e-4) d.q.premultiply(_q.setFromAxisAngle(axis.divideScalar(s), Math.asin(Math.min(1, s)) * Math.min(1, dt * 5))).normalize();
+        } else d.w.multiplyScalar(Math.exp(-dt * 0.6));
+        const flat = d.wheel || Math.abs(e[d.thin * 4 + 1]) > 0.9;
+        if (flat && d.v.lengthSq() < 0.06 && d.w.lengthSq() < 0.15) { d.rest = true; d.v.set(0, 0, 0); d.w.set(0, 0, 0); }
+      }
+      wall(d);
+      this._pose(d);
+    }
+    for (const d of this.list) near(d);
+  }
+
+  // 멀리(150m 넘게) 있는 조각은 안 그림
+  cull(me) { for (const d of this.list) d.group.visible = d.c.distanceToSquared(me) < 150 * 150; }
+}
+
+// ---------- 입자: 연기·불꽃·부스러기 (화면을 보는 네모를 한꺼번에 그림) ----------
+const PV = /* glsl */ `
+attribute vec3 iPos;
+attribute vec3 iVel;
+attribute vec4 iCol;
+attribute vec4 iData; // 지난 비율, 크기, 돌림, 씨앗
+varying vec2 vUv;
+varying vec4 vCol;
+varying vec4 vData;
+varying vec3 vNv;
+uniform vec3 uCamVel;
+void main() {
+  vec4 mv = modelViewMatrix * vec4(iPos, 1.0);
+  vec2 q = position.xy;
+  float size = iData.y;
+#ifdef SPARK
+  vec3 vv = (viewMatrix * vec4(iVel - uCamVel, 0.0)).xyz;
+  vec2 dir = vv.xy;
+  float L = length(dir);
+  dir = L > 1e-4 ? dir / L : vec2(1.0, 0.0);
+  float len = max(size * 4.0, L * 0.045); // 움직이는 만큼 늘어진 줄 (카메라 기준 속도)
+  mv.xy += dir * (q.x * len) + vec2(-dir.y, dir.x) * (q.y * size);
+#else
+  float c = cos(iData.z), s = sin(iData.z);
+  mv.xy += mat2(c, s, -s, c) * q * size;
+#endif
+  gl_Position = projectionMatrix * mv;
+  vUv = q + 0.5;
+  vCol = iCol;
+  vData = iData;
+}`;
+const PF = /* glsl */ `
+varying vec2 vUv;
+varying vec4 vCol;
+varying vec4 vData;
+uniform vec3 uSun, uAmb, uSunV;
+#define RECIPROCAL_PI 0.3183098861837907
+float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
+void main() {
+  vec2 p = vUv * 2.0 - 1.0;
+  float r = length(p);
+#ifdef SPARK
+  float a = (1.0 - abs(p.y)) * (1.0 - smoothstep(0.4, 1.0, abs(p.x)));
+  gl_FragColor = vec4(vCol.rgb * a * vCol.a, 1.0);
+#elif defined(CHIP)
+  // 부스러기: 각진 작은 조각 (씨앗마다 모양 다르게)
+  float k = h21(vec2(vData.w * 13.0, 1.7));
+  float shape = max(abs(p.x * (0.8 + 0.4 * k) + p.y * 0.3), abs(p.y * (1.1 - 0.3 * k) - p.x * 0.2));
+  if (shape > 0.8) discard;
+  vec3 n = normalize(vec3(p * 0.6, 1.0));
+  float l = 0.45 + 0.55 * max(dot(n, uSunV), 0.0);
+  gl_FragColor = vec4(vCol.rgb * (uAmb + uSun * l) * RECIPROCAL_PI, 1.0);
+#else
+  // 연기: 둥근 덩어리 + 가장자리 잘게 (빛 받는 쪽이 밝게)
+  float sd = vData.w * 17.0;
+  float nz = vn(p * 2.2 + sd) * 0.6 + vn(p * 4.7 - sd) * 0.4;
+  float a = smoothstep(1.0, 0.25, r + (nz - 0.5) * 0.55);
+  float life = vData.x;
+  a *= smoothstep(0.0, 0.08, life) * (1.0 - life) * vCol.a;
+  if (a < 0.003) discard;
+  vec3 n = normalize(vec3(p, sqrt(max(0.0, 1.0 - r * r)) + 0.2));
+  float l = 0.35 + 0.65 * max(dot(n, uSunV), 0.0);
+  gl_FragColor = vec4(vCol.rgb * (uAmb + uSun * l * 0.8) * RECIPROCAL_PI, a); // 확산면처럼 (빛 ÷ π)
+#endif
+}`;
+
+class Particles {
+  // mode: 'smoke' | 'spark' | 'chip'
+  constructor(max, mode, uni) {
+    this.max = max; this.mode = mode; this.n = 0;
+    this.P = new Float32Array(max * 3); this.V = new Float32Array(max * 3);
+    this.A = new Float32Array(max * 4); // 나이, 수명, 크기0, 크기1
+    this.C = new Float32Array(max * 4); this.R = new Float32Array(max * 3); // 돌림, 돌림 속도, 씨앗
+    this.G = new Float32Array(max * 2); // 중력 배율, 바닥 높이
+    const geo = new THREE.InstancedBufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0]), 3));
+    geo.setIndex([0, 1, 2, 0, 2, 3]);
+    this.iPos = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    this.iVel = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    this.iCol = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage);
+    this.iData = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('iPos', this.iPos); geo.setAttribute('iVel', this.iVel); geo.setAttribute('iCol', this.iCol); geo.setAttribute('iData', this.iData);
+    geo.instanceCount = 0;
+    const defines = mode === 'spark' ? { SPARK: '' } : mode === 'chip' ? { CHIP: '' } : {};
+    const mat = new THREE.ShaderMaterial({
+      vertexShader: PV, fragmentShader: PF, uniforms: uni, defines,
+      transparent: mode !== 'chip', depthWrite: mode !== 'smoke', // 불꽃도 깊이를 씀 (뒤 하늘 깊이로 안개가 끼어 파래 보이지 않게)
+      blending: mode === 'spark' ? THREE.AdditiveBlending : THREE.NormalBlending,
+    });
+    this.mesh = new THREE.Mesh(geo, mat);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = mode === 'smoke' ? 2 : 3;
+    this.mesh.visible = false;
+  }
+
+  emit(x, y, z, vx, vy, vz, life, s0, s1, r, g, b, a, grav = 1, floor = -1e9) {
+    if (this.n >= this.max) return;
+    const i = this.n++;
+    this.P.set([x, y, z], i * 3); this.V.set([vx, vy, vz], i * 3);
+    this.A.set([0, life, s0, s1], i * 4); this.C.set([r, g, b, a], i * 4);
+    this.R.set([Math.random() * 6.28, rand(-2, 2), Math.random()], i * 3);
+    this.G.set([grav, floor], i * 2);
+  }
+
+  clear() { this.n = 0; this.mesh.visible = false; }
+
+  update(dt) {
+    const { P, V, A, C, R, G } = this;
+    const drag = this.mode === 'smoke' ? Math.exp(-dt * 1.6) : this.mode === 'spark' ? Math.exp(-dt * 1.2) : Math.exp(-dt * 0.3);
+    for (let i = 0; i < this.n; i++) {
+      const a4 = i * 4;
+      A[a4] += dt;
+      if (A[a4] >= A[a4 + 1]) { // 끝: 마지막 것을 이 자리로
+        const j = --this.n;
+        if (i !== j) {
+          P.copyWithin(i * 3, j * 3, j * 3 + 3); V.copyWithin(i * 3, j * 3, j * 3 + 3);
+          A.copyWithin(a4, j * 4, j * 4 + 4); C.copyWithin(a4, j * 4, j * 4 + 4);
+          R.copyWithin(i * 3, j * 3, j * 3 + 3); G.copyWithin(i * 2, j * 2, j * 2 + 2);
+        }
+        i--;
+        continue;
+      }
+      const p3 = i * 3;
+      V[p3 + 1] -= 9.81 * G[i * 2] * dt;
+      V[p3] *= drag; V[p3 + 1] *= drag; V[p3 + 2] *= drag;
+      if (this.mode === 'smoke') V[p3 + 1] += 0.35 * dt; // 데워진 연기는 떠오름
+      P[p3] += V[p3] * dt; P[p3 + 1] += V[p3 + 1] * dt; P[p3 + 2] += V[p3 + 2] * dt;
+      if (P[p3 + 1] < G[i * 2 + 1]) { P[p3 + 1] = G[i * 2 + 1]; V[p3 + 1] *= -0.25; V[p3] *= 0.5; V[p3 + 2] *= 0.5; R[p3 + 1] *= 0.5; }
+      R[p3] += R[p3 + 1] * dt;
+    }
+    const n = this.n;
+    this.mesh.visible = n > 0;
+    if (!n) return;
+    const ip = this.iPos.array, iv = this.iVel.array, ic = this.iCol.array, id = this.iData.array;
+    ip.set(P.subarray(0, n * 3)); iv.set(V.subarray(0, n * 3));
+    for (let i = 0; i < n; i++) {
+      const a4 = i * 4, t = A[a4] / A[a4 + 1];
+      id[a4] = t; id[a4 + 1] = A[a4 + 2] + (A[a4 + 3] - A[a4 + 2]) * Math.sqrt(t); id[a4 + 2] = R[i * 3]; id[a4 + 3] = R[i * 3 + 2];
+      ic[a4] = C[a4]; ic[a4 + 1] = C[a4 + 1]; ic[a4 + 2] = C[a4 + 2];
+      ic[a4 + 3] = this.mode === 'spark' ? C[a4 + 3] * (1 - t) * (1 - t) : this.mode === 'chip' ? 1 : C[a4 + 3];
+    }
+    for (const at of [this.iPos, this.iVel, this.iCol, this.iData]) { at.clearUpdateRanges(); at.addUpdateRange(0, n * at.itemSize); at.needsUpdate = true; }
+    this.mesh.geometry.instanceCount = n;
+  }
+}
+
+// ---------- 모두 묶음 (scene.js가 씀) ----------
+export class Wreck {
+  // main / cockpit: 바깥 장면·운전석 장면, kit: 조각 그물을 잘라 올 차 등급, track: 바닥·가드레일
+  constructor({ main, cockpit, kit, track }) {
+    this.main = main; this.cockpit = cockpit; this.kit = kit; this.track = track;
+    this.uni = { uSun: { value: new THREE.Vector3(1, 1, 1) }, uAmb: { value: new THREE.Vector3(0.3, 0.3, 0.3) }, uSunV: { value: new THREE.Vector3(0, 1, 0) }, uCamVel: { value: new THREE.Vector3() } };
+    const mk = (max, mode, sc) => { const p = new Particles(max, mode, this.uni); sc.add(p.mesh); return p; };
+    this.fx = {
+      main: { smoke: mk(520, 'smoke', main), spark: mk(320, 'spark', main), chip: mk(260, 'chip', main) },
+      near: { smoke: mk(200, 'smoke', cockpit), spark: mk(220, 'spark', cockpit), chip: mk(160, 'chip', cockpit) },
+    };
+    this.debris = new Debris();
+    this.cars = []; // 이번 프레임 차들 (부스러기 차기·연기)
+    this.me = new THREE.Vector3(); // 내 차 자리 (가까운 건 운전석 장면에)
+    this.meVel = new THREE.Vector3();
+    this._q = {};
+    this.t = 0;
+  }
+
+  // 처음 부서질 때 멈칫하지 않게: 조각(뼈 없는 그물, 그림자 포함)·입자 셰이더를 불러온 뒤 미리 만들어 둠
+  // (실제 그리는 길(후처리 그림판)로 몇 프레임 그려야 같은 셰이더가 만들어짐 → 크기 0인 삼각형을 잠깐 넣어 둠)
+  warm(paint, frames = 4) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0]), 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(6), 2));
+    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(9), 3));
+    for (const n of ['aCut', 'aEdge', 'aPart']) g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(3), 1));
+    const mats = Object.keys(this.kit.geos).filter((k) => k !== 'paint' && k !== 'glass' && k !== 'helmet').map((k) => this.kit.materials.get(k));
+    mats.push(paint);
+    const groups = [];
+    for (const sc of [this.main, this.cockpit]) {
+      const grp = new THREE.Group();
+      for (const m of mats) { const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.receiveShadow = true; grp.add(mesh); }
+      sc.add(grp);
+      groups.push([sc, grp]);
+    }
+    const parts = [...Object.values(this.fx.main), ...Object.values(this.fx.near)];
+    for (const p of parts) if (!p.n) { p.mesh.visible = true; p.mesh.geometry.instanceCount = 1; }
+    this._warm = { frames, done: () => {
+      for (const [sc, grp] of groups) sc.remove(grp);
+      for (const p of parts) { p.mesh.visible = p.n > 0; p.mesh.geometry.instanceCount = p.n; }
+      g.dispose();
+    } };
+  }
+
+  clear() {
+    this.debris.clear();
+    for (const set of Object.values(this.fx)) for (const p of Object.values(set)) p.clear();
+    FX.sparks.length = 0;
+  }
+
+  // 게임 좌표 (x 동, y 북, z 높이) → 화면 좌표
+  _w(x, y, z, out) { return out.set(x, z, -y); }
+
+  // 바닥 높이 (화면 좌표): 도로 위(가드레일 안)는 도로, 밖은 땅 (바다는 조금 잠김)
+  ground(x, z, y) {
+    const tr = this.track, q = tr.closest(x, -z, this._hint ?? -1, y, this._q);
+    this._hint = q.i;
+    if (Math.abs(q.d) <= tr.wallHalf + 0.3 && y > q.z - 1.5) return q.z;
+    const g = tr.groundAt ? tr.groundAt(x, -z) : q.z;
+    return g < 0 ? Math.max(g, -1.3) : g;
+  }
+
+  _set(sc) { return sc === 'near' ? this.fx.near : this.fx.main; }
+  _near(p) { return p.distanceToSquared(this.me) < 100; } // 내 차 10m 안
+
+  // 차 한 대 (매 프레임): look = DamageLook, model = 조각을 떼어 낼 모양, v = 그 차 보이는 상태 (dmg, x, y, z, heading, u, v …), mine = 내 차
+  car(look, model, v, dt, mine = false) {
+    const dmg = v.dmg;
+    if (!dmg || !look) return;
+    const ch = Math.cos(v.heading), sh = Math.sin(v.heading);
+    const vel = new THREE.Vector3((v.u || 0) * ch - (v.v || 0) * sh, 0, -((v.u || 0) * sh + (v.v || 0) * ch));
+    const pos = this._w(v.x, v.y, v.z, new THREE.Vector3());
+    if (mine) { this.me.copy(pos); this.meVel.copy(vel); }
+    this.cars.push({ p: pos, v: vel });
+    // 새로 생긴 일: 떨어진 부품 → 조각, 부딪힘 → 부스러기
+    if (dmg.fx.length) {
+      for (const e of dmg.fx) {
+        if (e[0] === '0') { look.reset(); continue; }
+        if (e[0] === 'p' && e[2] === OFF && look.state[e[1]] !== OFF) this._detach(look, model, e[1], vel, v);
+        if (e[0] === 'h' && e[3] >= 2) this._chips(look, v, e[1], e[2], e[3], vel);
+      }
+      dmg.fx.length = 0;
+    }
+    look.sync(dmg);
+    look.animate(dt, Math.hypot(v.u || 0, v.v || 0) * 3.6, this.t);
+    // 연기: 보닛 앞쪽에서 (빠를수록 촘촘히)
+    const lvl = dmg.smoke;
+    if (lvl > 0 && !v.gone && pos.distanceToSquared(this.me) < 250 * 250) {
+      const sp = vel.length();
+      const rate = [0, 7, 14, 24][lvl] + Math.min(40, sp * 0.9);
+      look._acc = (look._acc || 0) + rate * dt;
+      const fx = this._set(mine ? 'near' : (pos.distanceToSquared(this.me) < 100 ? 'near' : 'main')).smoke;
+      const src = _v.set(0, 0.8, mine ? -1.55 : -1.3).applyAxisAngle(_up, v.heading - PI / 2);
+      const pitchY = Math.sin(v.pitch || 0) * 1.3;
+      // 내 차 연기는 앞이 안 보일 만큼 짙지 않게 (45%)
+      const grey = [0, 0.62, 0.38, 0.08][lvl], alpha = [0, 0.22, 0.36, 0.55][lvl] * (mine ? 0.45 : 1), big = lvl === 3 ? 1.5 : 1;
+      while (look._acc >= 1) {
+        look._acc -= 1;
+        const j = Math.random();
+        fx.emit(pos.x + src.x + vel.x * dt * j, pos.y + src.y + pitchY, pos.z + src.z + vel.z * dt * j,
+          vel.x * 0.12 + rand(-0.4, 0.4), rand(0.5, 1.2), vel.z * 0.12 + rand(-0.4, 0.4),
+          rand(1.6, 2.6) * (lvl === 3 ? 1.4 : 1), 0.3 * big, rand(1.6, 2.4) * big, grey, grey, grey * 1.02, alpha, 0);
+      }
+    }
+  }
+
+  // 부품이 떨어짐: 조각 + 부스러기 (유리·등은 유리 조각)
+  _detach(look, model, id, vel, v) {
+    const name = PARTS[id].name, glass = /^win_|^qwin_/.test(name);
+    const bone = model.bones[name];
+    model.updateMatrixWorld(true);
+    const at = new THREE.Vector3().setFromMatrixPosition(bone.matrixWorld);
+    const sc = this._near(at) ? 'near' : 'main';
+    if (!glass) this.debris.spawn(model, this.kit, id, vel, sc === 'near' ? this.cockpit : this.main);
+    const fx = this._set(sc).chip;
+    const lamp = /^head_|^tail_/.test(name), red = /^tail_/.test(name);
+    const n = glass ? 26 : lamp ? 16 : 10;
+    const col = look.color;
+    for (let i = 0; i < n; i++) {
+      const g = glass || (lamp && i % 2 === 0);
+      const c = g ? (red ? [0.6, 0.05, 0.04] : [0.75, 0.8, 0.85]) : i % 3 === 0 ? [0.03, 0.03, 0.035] : col;
+      const sz = g ? rand(0.015, 0.04) : rand(0.03, 0.08);
+      fx.emit(at.x + rand(-0.3, 0.3), at.y + rand(-0.1, 0.2), at.z + rand(-0.3, 0.3),
+        vel.x * rand(0.5, 0.9) + rand(-3, 3), rand(1, 4), vel.z * rand(0.5, 0.9) + rand(-3, 3),
+        rand(1.2, 2.2), sz, sz, c[0], c[1], c[2], 1, 1, v.z + 0.01);
+    }
+  }
+
+  // 부딪힌 자리 부스러기 (lx, ly: 차 기준 닿은 곳)
+  _chips(look, v, lx, ly, amt, vel) {
+    const ch = Math.cos(v.heading), sh = Math.sin(v.heading);
+    const p = this._w(v.x + lx * ch - ly * sh, v.y + lx * sh + ly * ch, v.z + 0.45, new THREE.Vector3());
+    const fx = this._set(this._near(p) ? 'near' : 'main').chip;
+    const col = look.color;
+    const n = Math.min(18, Math.round(3 + amt * 0.6));
+    for (let i = 0; i < n; i++) {
+      const c = i % 3 === 0 ? [0.03, 0.03, 0.035] : col;
+      const sz = rand(0.02, 0.06);
+      fx.emit(p.x, p.y + rand(-0.15, 0.2), p.z, vel.x * rand(0.4, 0.9) + rand(-3, 3), rand(1, 3.5), vel.z * rand(0.4, 0.9) + rand(-3, 3),
+        rand(0.9, 1.8), sz, sz, c[0], c[1], c[2], 1, 1, v.z + 0.01);
+    }
+  }
+
+  // 매 프레임 끝: 불꽃 꺼내 오기, 조각·입자 움직이기
+  update(dt) {
+    this.t += dt;
+    if (this._warm && --this._warm.frames <= 0) { this._warm.done(); this._warm = null; }
+    for (const s of FX.sparks) {
+      const p = this._w(s.x, s.y, s.z, new THREE.Vector3());
+      const fx = this._set(this._near(p) ? 'near' : 'main').spark;
+      const n = Math.round(3 + s.k * 10);
+      for (let i = 0; i < n; i++) {
+        const hot = Math.random(); // 뜨거울수록 노랗게
+        fx.emit(p.x, p.y, p.z, s.vx * rand(0.55, 0.92) + rand(-3, 3), rand(0.6, 3.5), -s.vy * rand(0.55, 0.92) + rand(-3, 3),
+          rand(0.25, 0.6), rand(0.025, 0.045), 0.01, 4.5 + 3 * hot, 1.3 + 1.6 * hot, 0.2 + 0.35 * hot, 1, 1, p.y - 0.3);
+      }
+    }
+    FX.sparks.length = 0;
+    const tr = this.track, R = tr.rails;
+    this.debris.update(dt, (x, z, y) => this.ground(x, z, y), (d) => {
+      // 가드레일 안쪽에서 굴러가다 가드레일에 막힘 (뚫린 자리는 그냥 나감)
+      const q = tr.closest(d.c.x, -d.c.z, this._hint ?? -1, d.c.y, this._q);
+      const lim = tr.wallHalf - 0.25;
+      if (Math.abs(q.d) < lim || d.c.y > q.z + 1.0 || (R && R.broken[q.d >= 0 ? 0 : 1][R.panelAt(q.s)])) return;
+      if (Math.abs(q.d) > tr.wallHalf + 1) return; // 이미 밖
+      const sg = Math.sign(q.d), nx = q.nx * sg, nz = -q.ny * sg; // 바깥쪽 (화면 좌표)
+      const over = Math.abs(q.d) - lim;
+      d.c.x -= nx * over; d.c.z -= nz * over;
+      const vn = d.v.x * nx + d.v.z * nz;
+      if (vn > 0) { d.v.x -= nx * vn * 1.3; d.v.z -= nz * vn * 1.3; }
+    }, this.cars, (d) => this.debris.place(d, this._near(d.c) ? this.cockpit : this.main));
+    this.debris.cull(this.me);
+    if (!this._warm) for (const set of Object.values(this.fx)) for (const p of Object.values(set)) p.update(dt);
+    this.uni.uCamVel.value.copy(this.meVel);
+    this.cars.length = 0;
+  }
+
+  // 빛 (매 프레임): 햇빛 (색 × 세기), 하늘빛, 해 방향 (화면 좌표) → 카메라 기준
+  setLight(sun, amb, dir, camera) {
+    this.uni.uSun.value.copy(sun);
+    this.uni.uAmb.value.copy(amb);
+    this.uni.uSunV.value.copy(dir).transformDirection(camera.matrixWorldInverse);
+  }
+}

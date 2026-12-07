@@ -4,6 +4,8 @@
 // - 오르막·내리막: 도로 높이를 따라가고 경사만큼 중력이 앞뒤로 작용
 // 평면 좌표(X 동쪽, Y 북쪽), heading은 반시계 +. 차 기준: u = 앞 속도, v = 왼쪽 속도, r = 반시계 회전 속도
 
+import { Damage, DMG, spark } from './damage.js';
+
 const D2R = Math.PI / 180;
 const G = 9.81;
 
@@ -75,6 +77,7 @@ function tire(alpha, cap, peak, shape) {
 export class Car {
   constructor(params = CAR) {
     this.p = params;
+    this.dmg = new Damage(); // 손상 (v0.034): 복귀·맵 밖 복귀(reset)로는 안 없어짐 — 새 판에 dmg.reset()
     this.reset(0, 0, 0);
   }
 
@@ -129,7 +132,7 @@ export class Car {
   // 지금 속도에서 앞바퀴가 꺾일 수 있는 최대 각 (rad): 저속은 maxSteer, 빠르면 타이어 한계로 도는 각
   maxSteerAngle(mu = this.p.mu) {
     const p = this.p, sp = Math.abs(this.u), L = p.a + p.b;
-    const aMax = mu * (G + (p.downforce * this.u * this.u) / p.mass);
+    const aMax = mu * (G + (p.downforce * this.aero() * this.u * this.u) / p.mass);
     const limit = sp > 0.5 ? Math.atan((L * aMax) / (sp * sp)) + p.steerLimitSlip * D2R : Infinity;
     return Math.min(p.maxSteer * D2R, limit);
   }
@@ -137,6 +140,12 @@ export class Car {
   // 원하는 앞바퀴 각(rad, + = 왼쪽)을 내려면 줘야 할 조향 입력 (-1..1, + = 오른쪽) — AI용
   steerFor(delta) {
     return clamp(-delta / this.maxSteerAngle(), -1, 1);
+  }
+
+  // 손상으로 줄어든 다운포스 (1 = 멀쩡): 앞(스플리터)·뒤(리어 윙) 몫을 합친 것
+  aero() {
+    const d = this.dmg, f = this.p.downforceFront;
+    return d ? f * d.aeroF + (1 - f) * d.aeroR : 1;
   }
 
   // 도로 가운데로 다시 놓기 (복귀): 지금 위치에서 가장 가까운 중심선, 코스 방향, 멈춘 채
@@ -152,6 +161,10 @@ export class Car {
     const p = this.p;
     const m = p.mass, L = p.a + p.b;
     const sp = Math.abs(this.u);
+    this._dt = dt;
+    // 손상 (v0.034): 엔진 힘·공기 저항·앞뒤 다운포스. 리타이어면 엔진이 꺼짐
+    const dg = this.dmg, dead = !!(dg && dg.dead);
+    const pw = dg ? dg.power : 1, dragK = dg ? dg.dragK : 1, aF = dg ? dg.aeroF : 1, aR = dg ? dg.aeroR : 1;
 
     // --- 노면·높이 ---
     const ch0 = Math.cos(this.heading), sh0 = Math.sin(this.heading);
@@ -167,7 +180,9 @@ export class Car {
     this.pitch = Math.atan(grade);
     const off = this.surface === 1;
     const mu = p.mu * (off ? p.offGrip : 1);
-    const df = p.downforce * this.u * this.u; // 다운포스 (N)
+    const df0 = p.downforce * this.u * this.u; // 다운포스 (N, 멀쩡할 때)
+    const dfF = df0 * p.downforceFront * aF, dfR = df0 * (1 - p.downforceFront) * aR; // 앞·뒤 (윙·스플리터가 떨어지면 줄어듦)
+    const df = dfF + dfR;
     const aMax = mu * (G + df / m); // 이 속도에서 옆으로 버틸 수 있는 가속도
 
     // --- 조향: 폰 끝까지 = 이 속도에서 타이어 한계로 도는 각 ---
@@ -176,7 +191,7 @@ export class Car {
     this.delta += clamp(target - this.delta, -dmax, dmax);
 
     // --- 페달 의미 (자동 후진일 땐 브레이크 = 뒤로 가속, 가속 = 브레이크. 수동 R은 가속 = 뒤로) ---
-    let throttle = clamp(+inp.gas || 0, 0, 1), brake = clamp(+inp.brake || 0, 0, 1);
+    let throttle = dead ? 0 : clamp(+inp.gas || 0, 0, 1), brake = clamp(+inp.brake || 0, 0, 1);
     if (this.manual) {
       // 단은 shift()로만 바뀜
     } else if (this.gear >= 1) {
@@ -203,14 +218,14 @@ export class Car {
     const limiter = rpmWheels >= p.redline;
     const dir = this.gear === -1 ? -1 : 1;
     // 굴리는 힘 (뒷바퀴)
-    const Nf = (m * G * p.b) / L + df * p.downforceFront, Nr = (m * G * p.a) / L + df * (1 - p.downforceFront);
+    const Nf = (m * G * p.b) / L + dfF, Nr = (m * G * p.a) / L + dfR;
     const capR = mu * p.rearGrip * Nr, capF = mu * Nf;
     // 뒤가 미끄러지는 각 (아케이드 보조에 씀)
     const beta = sp > 2 ? Math.atan2(this.v, Math.abs(this.u)) : 0;
     const slipOver = Math.max(0, Math.abs(beta) - p.assistSlip * D2R);
     let drive = 0;
     if (throttle > 0 && this.shiftT <= 0 && !limiter) {
-      drive = (throttle * torqueCurve(p, rpmEff) * ratio * p.finalDrive * p.efficiency) / p.wheelRadius;
+      drive = (throttle * pw * torqueCurve(p, rpmEff) * ratio * p.finalDrive * p.efficiency) / p.wheelRadius;
       drive = Math.min(drive, p.tractionShare * capR) * dir;
       if (p.assist > 0) drive *= clamp(1 - slipOver / (10 * D2R), 0.3, 1); // 미끄러지면 힘 줄임
     }
@@ -233,7 +248,7 @@ export class Car {
       brakeFf = -sgnU * bf; brakeFr = -sgnU * br;
     }
     const brakeF = brakeFf + brakeFr;
-    const resist = -p.drag * (1 - p.draftDrag * this.draft) * this.u * Math.abs(this.u) - p.rolling * this.u - (off ? p.offDrag * clamp(this.u / 3, -1, 1) : 0)
+    const resist = -p.drag * dragK * (1 - p.draftDrag * this.draft) * this.u * Math.abs(this.u) - p.rolling * this.u - (off ? p.offDrag * clamp(this.u / 3, -1, 1) : 0)
       - (m * G * grade) / Math.sqrt(1 + grade * grade); // 오르막이면 뒤로, 내리막이면 앞으로
 
     // --- 타이어 옆 힘 ---
@@ -286,8 +301,8 @@ export class Car {
     this.heading += this.r * dt;
 
     // --- 엔진 회전수 (화면 표시용) ---
-    const shown = this.gear >= 1 ? Math.max(rpmWheels, throttle > 0.05 ? Math.min(launch, rpmWheels + 2500) : p.idleRpm) : rpmWheels;
-    this.rpm += (Math.min(shown, p.redline + 100) - this.rpm) * Math.min(1, dt * 14);
+    const shown = dead ? 0 : this.gear >= 1 ? Math.max(rpmWheels, throttle > 0.05 ? Math.min(launch, rpmWheels + 2500) : p.idleRpm) : rpmWheels;
+    this.rpm += (Math.min(shown, p.redline + 100) - this.rpm) * Math.min(1, dt * (dead ? 3 : 14));
 
     this.hit = 0;
     this.railHit = null; // 이번 스텝 가드레일: 'dent' | 'break' (소리용)
@@ -304,6 +319,7 @@ export class Car {
 
   // 맵 밖으로: 그 속도 그대로 날아가며 떨어지고 구름. outTime초 뒤 뚫은 자리 도로 가운데로 복귀
   goOut(s) {
+    if (this.dmg && !this.remote) this.dmg.fall(); // 낭떠러지로 떨어지며 구름 (v0.034)
     const ch = Math.cos(this.heading), sh = Math.sin(this.heading), sp = this.speed;
     const side = Math.sign(this.trackD) || 1;
     this.out = { t: 0, s, vx: this.u * ch - this.v * sh, vy: this.u * sh + this.v * ch, vz: 0.6 + sp * 0.03, rollRate: side * (0.6 + sp * 0.035), pitchRate: -0.25 - sp * 0.01 };
@@ -372,6 +388,12 @@ export class Car {
     let w = this.r;
     const cvx = vx - w * ry, cvy = vy + w * rx; // 귀퉁이 속도
     const vn = cvx * nx + cvy * ny;
+    // 손상·불꽃 (v0.034): 닿은 곳·부딪힌 쪽을 차 기준으로
+    const dg = this.remote ? null : this.dmg, dt = this._dt || 1 / 240;
+    const lx = rx * ch + ry * sh, ly = -rx * sh + ry * ch, nlx = nx * ch + ny * sh, nly = -nx * sh + ny * ch;
+    const vtAbs = Math.abs(cvx * -ny + cvy * nx); // 벽을 따라 미끄러지는 속도
+    if (dg) dg.scrape(dt, vtAbs, lx, ly, nlx, nly);
+    if (vtAbs > 6 && (this._spk = (this._spk || 0) + dt) > 1 / 45) { this._spk = 0; spark(this.x + rx, this.y + ry, this.z + 0.25, vx, vy, Math.min(1, vtAbs / 40)); }
     let bounce = p.wallBounce;
     // 방금 뚫은 쪽(0.5초 안)은 찢어진 판이 이어서 뜯겨 나감 (비스듬히 박아도 차가 다 빠져나가게)
     const tearing = R && vn > 0 && this.breach && this.breach.side === wSide && this.breach.t > 0;
@@ -382,6 +404,8 @@ export class Car {
       if (tearing) { R.breakPanel(wSide, R.panelAt(wS), info); res = 'break'; } else res = R.hit(wSide, wS, vn, csp, info);
       if (res) this.railHit = res;
       if (res === 'break') {
+        if (dg && !tearing) dg.hit(vn * DMG.breakK, lx, ly, nlx, nly);
+        if (!tearing) spark(this.x + rx, this.y + ry, this.z + 0.35, vx, vy, 1);
         for (let c = 0; c < nNear; c++) if (near[c * 2] === wSide) R.breakPanel(wSide, R.panelAt(near[c * 2 + 1]), info);
         // 판이 잠깐 버티다 뚫림: 바깥 방향 속도 일부를 판이 먹고 그대로 지나감 (이어서 뜯길 땐 조금만)
         const lose = vn * R.p.absorb * (tearing ? 0.25 : 1);
@@ -398,6 +422,8 @@ export class Car {
     }
     this.x -= nx * pen; this.y -= ny * pen;
     if (vn > 0) {
+      if (dg) dg.hit(vn, lx, ly, nlx, nly);
+      if (vn > 2.5) spark(this.x + rx, this.y + ry, this.z + 0.3, vx, vy, Math.min(1, vn / 15));
       const m = p.mass, I = p.yawInertia;
       const rn = rx * ny - ry * nx;
       const k = p.wallSpin;
@@ -508,5 +534,10 @@ export function collideCars(a, b) {
   bw += (k * (rbx * iy - rby * ix)) / I;
   a.u = avx * ca + avy * sa; a.v = -avx * sa + avy * ca; a.r = aw;
   b.u = bvx * cb + bvy * sb; b.v = -bvx * sb + bvy * cb; b.r = bw;
+  // 손상 (v0.034): 둘 다 (온라인 남의 차는 그 기기가 계산), 닿은 곳에 불꽃
+  const veff = -vn * DMG.carK;
+  if (a.dmg && !a.remote) a.dmg.hit(veff, rax * ca + ray * sa, -rax * sa + ray * ca, nx * ca + ny * sa, -nx * sa + ny * ca);
+  if (b.dmg && !b.remote) b.dmg.hit(veff, rbx * cb + rby * sb, -rbx * sb + rby * cb, -nx * cb - ny * sb, nx * sb - ny * cb);
+  if (-vn > 3) spark(px, py, (a.z + b.z) / 2 + 0.4, (avx + bvx) / 2, (avy + bvy) / 2, Math.min(1, -vn / 12));
   return -vn;
 }

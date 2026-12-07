@@ -19,6 +19,9 @@ import { LEVELS as CAR_LEVELS } from './carmodel/car.js';
 import { FirstPerson } from './carmodel/fp.js';
 import { COCKPIT, NAV_SCREEN } from './carmodel/layout.js';
 import { RailView } from './env/railview.js';
+import { Wreck, DamageLook } from './env/wreck.js';
+import { PART } from './carmodel/partlist.js';
+import { OFF } from './damage.js';
 
 // 차 색·번호 (사용자 결정 v0.018~: 모두 같은 차, 색만 다르게, 투톤): 0 = 내 차, 1~ = AI 차
 export const LIVERIES = [
@@ -392,8 +395,14 @@ export class World {
     this.lampAmt = 0;
     this._v1 = new THREE.Vector3();
     this._v2 = new THREE.Vector3();
+    // 부서짐 (v0.034): 조각·연기·불꽃 (조각 그물은 지금 등급의 차에서 잘라 옴)
+    this.wreck = new Wreck({ main: this.scene, cockpit: this.cockpitScene, kit: this.kit, track: this.track });
+    setTimeout(() => this.wreck.warm(this.fpCar.paint), 1500); // 첫 화면이 뜬 뒤
     this.resize();
   }
+
+  // 새 판: 길에 떨어진 조각·연기 치움 (차 모습은 각 차 손상이 처음으로 돌아갈 때 같이)
+  clearWreck() { this.wreck.clear(); }
 
   // 하루 중 때 (0~1). jump: 크게 바뀌었으면 노출을 바로 맞춤
   setTime(t, jump = false) {
@@ -413,6 +422,10 @@ export class World {
       for (const kit of kits) models.push(kit.create({ livery: lv, share: models[0] || null }));
       const g = new CarLOD(models, kits.map((kt) => kt.level));
       g.setLivery(lv); g.userData.lv = lv;
+      // v0.034: 부서진 모습 (보닛 등이 떨어지면 몸통 안쪽이 보이니 칠은 양면)
+      models[0].paint.side = THREE.DoubleSide;
+      g.userData.look = new DamageLook(models);
+      g.userData.look.color = new THREE.Color(lv.base).toArray();
       g.setDistances(this._lodDists());
       g.userData.spin = 0;
       this.scene.add(g);
@@ -421,7 +434,7 @@ export class World {
     this._oppPool.forEach((g, k) => { g.visible = k < n; });
     this.opponents = this._oppPool.slice(0, n);
     // 색·번호 (v0.033 온라인: 사람·AI마다 자리 색) — 주면 그걸로, 안 주면 처음 정한 대로
-    if (liveries) this.opponents.forEach((g, k) => { if (liveries[k] && g.userData.lv !== liveries[k]) { g.setLivery(liveries[k]); g.userData.lv = liveries[k]; } });
+    if (liveries) this.opponents.forEach((g, k) => { if (liveries[k] && g.userData.lv !== liveries[k]) { g.setLivery(liveries[k]); g.userData.lv = liveries[k]; g.userData.look.color = new THREE.Color(liveries[k].base).toArray(); } });
   }
 
   // 내 차 색·번호 (v0.033 온라인: 방 자리마다 다른 색)
@@ -429,6 +442,7 @@ export class World {
     if (!lv || lv === this._myLv) return;
     this._myLv = lv;
     this.fpCar.setLivery(lv);
+    this.myLook.color = new THREE.Color(lv.base).toArray();
   }
 
   // 이 등급 아래 단계 모양들 (재질은 같이 씀): 높음 → 중간·낮음·먼, 중간 → 낮음·먼, 낮음 → 먼
@@ -714,6 +728,8 @@ export class World {
     this.fpCar = me;
     this.cockpit = me;
     this._myLv = LIVERIES[0];
+    this.myLook = new DamageLook([me]); // v0.034 내 차 부서진 모습
+    this.myLook.color = new THREE.Color(LIVERIES[0].base).toArray();
     // 실내 채움 빛 (햇빛의 75%, 실내가 새까맣게 뭉개지지 않게) + 차 둘레만 촘촘한 해 그림자 (폰도 켬)
     this.cockpitFill = new THREE.AmbientLight(0xffffff, 0);
     this.cockpitScene.add(this.cockpitFill);
@@ -797,6 +813,12 @@ export class World {
       g.userData.spin += ((o.u || 0) / 0.33) * dt;
       g.setWheels(g.userData.spin, o.delta || 0);
     });
+    // 부서짐 (v0.034): 내 차 먼저 (가까운 건 운전석 장면에 그리는 기준), 그다음 남의 차
+    this.wreck.car(this.myLook, this.fpCar, car, dt, true);
+    others.forEach((o, k) => { const g = this.opponents[k]; if (g) this.wreck.car(g.userData.look, g.models[0], o, dt, false); });
+    this.wreck.update(dt);
+    // 옆 거울이 둘 다 떨어지면 거울 그림은 안 그림
+    this.fp.skipSide = this.myLook.state[PART.mirror_l] === OFF && this.myLook.state[PART.mirror_r] === OFF;
     this._rails(dt);
     this.fp.update(dt, { steerDeg: Math.max(-180, Math.min(180, wheelDeg)), ...(dash || {}), others: this.opponents });
     // 몸이 쏠리는 느낌: 옆·앞뒤 가속도에 따라 머리가 살짝 움직임 (임시값)
@@ -861,6 +883,12 @@ export class World {
     cs.target.updateMatrixWorld();
     this.cockpitFill.color.setRGB(...light.ground);
     this.cockpitFill.intensity = 0.75 * light.sun;
+    // 연기·부스러기 빛: 햇빛 + 하늘빛 (대략)
+    const W = this._wl || (this._wl = { sun: new THREE.Vector3(), amb: new THREE.Vector3(), dir: new THREE.Vector3() });
+    W.sun.set(...light.ground).multiplyScalar(light.sun);
+    W.amb.set(0.62, 0.72, 0.95).multiplyScalar(0.3 * light.sun).lerp(W.sun.clone().multiplyScalar(0.3), 0.5); // 하늘빛 ≈ 햇빛의 30%, 푸르게
+    W.dir.set(dx, dy, dz);
+    this.wreck.setLight(W.sun, W.amb, W.dir, this.camera);
     if (this.Q.shadow) this._placeShadow(camPos, light);
     // 헤드라이트: 해가 지면 서서히
     const [e0, e1] = LAMPS.on;
