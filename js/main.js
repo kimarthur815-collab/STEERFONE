@@ -2,6 +2,7 @@
 // QR로 폰 연결(또는 키보드) → 메뉴(레이스/자유 주행, 바퀴 수, AI 실력) → 출발 신호 → 레이스 → 결과
 import { DisplayNet } from './net.js';
 import { Track } from './track.js';
+import { Rails } from './rails.js';
 import { Car, phoneToSteer, steerFeel, STEER_MAP, collideCars, draftAll } from './car.js';
 import { World, LIVERIES } from './scene.js';
 import { Race, gridSpot } from './race.js';
@@ -20,6 +21,7 @@ if (TOUCH || /[?&]touch\b/.test(location.search)) document.body.classList.add('t
 autoFullscreen('landscape');
 
 const track = new Track();
+track.rails = new Rails(track); // 가드레일 (v0.027: 세게 박으면 찌그러지고 뚫림, 이번 판 동안 남음)
 const player = new Car();
 player.abs = false; // 브레이크 손맛 (사용자 결정: ABS 없음 — 꽉 밟으면 앞바퀴 잠김). AI 차는 ABS
 const AI_COUNT = 3;
@@ -29,6 +31,7 @@ const line = racingLine(track);
 const plan = speedPlan(track, line);
 const drivers = bots.map((c, k) => new Driver(c, track, line, plan, { seed: k + 1 }));
 const world = new World($('gl'), track, { phone: PHONE_DISPLAY });
+track.groundAt = (x, y) => world.terrain.heightAt(x, y); // 맵 밖으로 날아간 차가 떨어질 땅
 // 하루 중 때: 레이스는 내 진행에 맞춰 늦은 오후(0) → 중간에 노을(0.5) → 푸른 저녁(1). 자유 주행·메뉴는 노을 무렵 고정
 const FREE_TOD = 0.47; // (임시값: 해가 수평선에 막 닿는 무렵)
 const RACE_TOD_END = 0.5; // 레이스 끝 = 해가 수평선에 닿는 노을 (밤 없음, 사용자 결정 v0.017)
@@ -107,6 +110,7 @@ function enterMenu() {
 
 function startGame() {
   wrongT = 0;
+  track.rails.reset(); // 새 판: 가드레일 다시 멀쩡하게
   if (menu.mode === 'free') {
     race = null;
     world.setOpponents(0);
@@ -410,7 +414,7 @@ const driving = () => ['grid', 'race', 'free', 'finish'].includes(screen);
 
 // 그리기용 차 상태: 물리(1/240초)와 화면 주사율(60·90·120Hz, 들쭉날쭉)이 안 맞으면 프레임마다 움직인 양이
 // 들쭉날쭉해서 덜컥여 보이니, 마지막 두 물리 상태 사이를 남은 시간만큼 섞어서 그림
-const LERP_KEYS = ['x', 'y', 'z', 'heading', 'pitch'];
+const LERP_KEYS = ['x', 'y', 'z', 'heading', 'pitch', 'roll'];
 const prevState = new Map(), viewState = new Map();
 function savePrev() {
   for (let i = -1; i < bots.length; i++) {
@@ -427,7 +431,7 @@ function viewOf(c, a) {
   v.accLat = c.accLat; v.accLong = c.accLong; v.u = c.u; v.delta = c.delta;
   const p = prevState.get(c);
   if (!p || a >= 1 || Math.abs(c.x - p.x) + Math.abs(c.y - p.y) > 5) { for (const k of LERP_KEYS) v[k] = c[k]; return v; } // 순간 이동(복귀 등)은 섞지 않음
-  v.x = p.x + (c.x - p.x) * a; v.y = p.y + (c.y - p.y) * a; v.z = p.z + (c.z - p.z) * a; v.pitch = p.pitch + (c.pitch - p.pitch) * a;
+  v.x = p.x + (c.x - p.x) * a; v.y = p.y + (c.y - p.y) * a; v.z = p.z + (c.z - p.z) * a; v.pitch = p.pitch + (c.pitch - p.pitch) * a; v.roll = p.roll + (c.roll - p.roll) * a;
   let dh = c.heading - p.heading;
   dh -= Math.round(dh / (2 * Math.PI)) * 2 * Math.PI;
   v.heading = p.heading + dh * a;
@@ -449,6 +453,7 @@ function lapTick(dt) {
 
 // 이번 화면 프레임 동안 벽에 부딪힌 가장 큰 세기 (m/s): 화면 흔들림·진동용
 let hitMax = 0;
+let fadeV = 0, fadeShown = 0, wasOut = false;
 function physics(dt) {
   if (screen === 'free') {
     player.step(dt, input, track);
@@ -542,6 +547,10 @@ function frame(now) {
   const alpha = driving() && !paused ? acc / STEP : 1;
   botViews.length = 0;
   if (race) for (const c of bots) botViews.push(viewOf(c, alpha));
+  // 가드레일 뚫고 맵 밖: 복귀 직전 0.6초 어두워지고, 복귀 뒤 0.4초 밝아짐
+  if (player.out) { fadeV = Math.max(fadeV, Math.min(1, (player.out.t - (track.rails.p.outTime - 0.6)) / 0.6)); wasOut = true; }
+  else { if (wasOut) { wasOut = false; showTip('도로로 복귀', 1.5); } fadeV = Math.max(0, fadeV - dt / 0.4); }
+  if (fadeV !== fadeShown) { $('fade').style.opacity = fadeV.toFixed(3); fadeShown = fadeV; }
   const offroad = Math.abs(player.trackD) > track.roadHalf;
   feel(now, offroad, hitMax);
   world.update(viewOf(player, alpha), wheelDeg, dt, botViews, { kmh: player.kmh, rpm: player.rpm, gear: player.gearLabel, lapMs: lapClock.t * 1000, bestMs: lapClock.best * 1000, offroad, hit: hitMax, driving: driving() && !paused });

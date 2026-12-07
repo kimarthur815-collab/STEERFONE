@@ -17,6 +17,7 @@ import { Props } from './env/props.js';
 import { CarKit } from './carmodel/kit.js';
 import { FirstPerson } from './carmodel/fp.js';
 import { COCKPIT } from './carmodel/layout.js';
+import { RailView } from './env/railview.js';
 
 // 차 색·번호 (사용자 결정 v0.018~: 모두 같은 차, 색만 다르게, 투톤): 0 = 내 차, 1~ = AI 차
 export const LIVERIES = [
@@ -202,15 +203,10 @@ export function buildRoad(tr, terrain, mat) {
   group.add(new THREE.Mesh(ribbon(tr, R, W + 0.3, 0.02, 0.02, 10), mShoulder));
   group.add(new THREE.Mesh(ribbon(tr, -W - 0.3, -R, 0.02, 0.02, 10), mShoulder));
 
-  // 가드레일: 높이 0.75m, 위쪽 띠 + 4m마다 기둥 (속도감). 캔버스 가로 = 높이, 세로 = 길이
-  const rail = canvasTex(64, 128, (g, w, h) => {
-    g.fillStyle = '#8f9399'; g.fillRect(0, 0, w, h);
-    g.fillStyle = '#c4c7cb'; g.fillRect(w * 0.45, 0, w * 0.5, h);
-    g.fillStyle = '#5c6066'; g.fillRect(0, 0, w, 6);
-  });
-  const mRail = mat({ map: rail, side: THREE.DoubleSide });
-  group.add(new THREE.Mesh(ribbon(tr, W, W, 0, 0.75, 4), mRail));
-  group.add(new THREE.Mesh(ribbon(tr, -W, -W, 0, 0.75, 4), mRail));
+  // 가드레일 (v0.027): 철제 W자 판 + 둥근 강관 기둥 — 찌그러지고 뚫림 (tr.rails 상태가 있을 때, env/railview.js)
+  const rails = new RailView(tr, mat, tr.rails || null);
+  group.add(rails.group);
+  group.userData.railView = rails;
 
   // 다리: 상판 두께 1.4m (옆면 + 밑면) + 기둥
   const isBridge = (i) => tr.bridge[i] === 1;
@@ -454,6 +450,7 @@ export class World {
     const road = buildRoad(this.track, this.terrain, (o) => addLampPools(new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, ...o }), this.lampU));
     road.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     this.scene.add(road);
+    this.railView = road.userData.railView;
     this._buildRoadside();
   }
 
@@ -462,7 +459,7 @@ export class World {
   _buildRoadside() {
     const tr = this.track, N = tr.count, W = tr.wallHalf, step = Math.max(1, Math.round(20 / tr.seg));
     const lamp = (m) => addLampPools(m, this.lampU);
-    const post = new THREE.BoxGeometry(0.1, 1.05, 0.08); post.translate(0, 0.525, 0);
+    const post = new THREE.BoxGeometry(0.1, 1.45, 0.08); post.translate(0, 0.325, 0); // 땅이 갓길보다 30cm 낮아서 아래로 길게
     const band = new THREE.BoxGeometry(0.104, 0.18, 0.084); band.translate(0, 0.83, 0);
     const refl = new THREE.BoxGeometry(0.06, 0.1, 0.09); refl.translate(0, 0.83, 0);
     const mPost = lamp(new THREE.MeshStandardMaterial({ color: 0xe9e8e2, roughness: 0.55 }));
@@ -476,9 +473,10 @@ export class World {
       q.setFromAxisAngle(up, Math.atan2(ty, tx) - PI / 2 + yawExtra);
       return m4.compose(pos, q, one).clone();
     };
+    const spotAt = []; // 가드레일이 뚫리면 그 자리 것도 치움 { side 0 왼쪽·1 오른쪽, s }
     for (let i = 0; i < N; i += step) {
       if (tr.bridge[i]) continue;
-      for (const side of [1, -1]) spots.push(place(i, side * (W + 0.28)));
+      for (const side of [1, -1]) { spots.push(place(i, side * (W + 0.55))); spotAt.push({ side: side > 0 ? 0 : 1, s: tr.s[i] }); } // 가드레일 기둥 바깥 (v0.027)
     }
     const inst = (geo, mat, list) => {
       const m = new THREE.InstancedMesh(geo, mat, list.length);
@@ -487,8 +485,8 @@ export class World {
       this.scene.add(m);
       return m;
     };
-    inst(post, mPost, spots); inst(band, mBand, spots); inst(refl, mRefl, spots);
-    this.roadside = { refl: mRefl };
+    const dl = [inst(post, mPost, spots), inst(band, mBand, spots), inst(refl, mRefl, spots)];
+    this.roadside = { refl: mRefl, groups: [{ meshes: dl, at: spotAt, mats: spots }] };
     // 굽이 화살표 판: 굽은 정도 = 앞뒤 접선 각 변화 / 거리
     const k = (i) => { const a = (i - 3 + N) % N, b = (i + 3) % N; return (tr.tx[a] * tr.ty[b] - tr.ty[a] * tr.tx[b]) / (6 * tr.seg); };
     const tex = canvasTex(128, 128, (g, w, h) => {
@@ -499,28 +497,54 @@ export class World {
     }, false);
     const board = new THREE.PlaneGeometry(0.7, 0.7); board.translate(0, 1.15, 0);
     const back = new THREE.BoxGeometry(0.72, 0.72, 0.02); back.translate(0, 1.15, -0.012);
-    const pole = new THREE.BoxGeometry(0.07, 1.5, 0.07); pole.translate(0, 0.75, -0.04);
+    const pole = new THREE.BoxGeometry(0.07, 1.9, 0.07); pole.translate(0, 0.55, -0.04);
     const mBoard = lamp(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.08 }));
     const mDark = lamp(new THREE.MeshStandardMaterial({ color: 0x2a2c30, roughness: 0.6, metalness: 0.3 }));
-    const right = [], left = [], poles = [];
+    const right = [], left = [], poles = [], atR = [], atL = [], atP = [];
     const st2 = Math.max(1, Math.round(12 / tr.seg));
     for (let i = 0; i < N; i += st2) {
       const c = k(i);
       if (Math.abs(c) < 1 / 150 || tr.bridge[i]) continue;
       // 왼쪽으로 굽으면(c > 0) 바깥 = 오른쪽. 판 앞면(+z)은 진행 방향 뒤쪽 = 다가오는 차를 봄
-      const d = c > 0 ? -(W + 0.6) : W + 0.6;
-      const mtx = place(i, d);
+      const d = c > 0 ? -(W + 1.0) : W + 1.0; // 가드레일 기둥 바깥 (v0.027)
+      const mtx = place(i, d), at = { side: d > 0 ? 0 : 1, s: tr.s[i] };
       (c > 0 ? left : right).push(mtx);
-      poles.push(mtx);
+      (c > 0 ? atL : atR).push(at);
+      poles.push(mtx); atP.push(at);
     }
     if (poles.length) {
       // 화살표는 오른쪽(>)을 그림: 오른쪽으로 굽는 곳은 그대로, 왼쪽으로 굽는 곳은 판을 좌우로 뒤집음
       const flip = new THREE.Matrix4().makeScale(-1, 1, 1);
-      inst(board, mBoard, right);
-      const mL = inst(board.clone(), mBoard, left.map((x) => x.clone().multiply(flip)));
+      const mR = inst(board, mBoard, right);
+      const leftM = left.map((x) => x.clone().multiply(flip));
+      const mL = inst(board.clone(), mBoard, leftM);
       mL.material = mBoard.clone(); mL.material.side = THREE.DoubleSide;
-      inst(back, mDark, poles); inst(pole, mDark, poles);
+      const pm = [inst(back, mDark, poles), inst(pole, mDark, poles)];
+      this.roadside.groups.push({ meshes: [mR], at: atR, mats: right }, { meshes: [mL], at: atL, mats: leftM }, { meshes: pm, at: atP, mats: poles });
     }
+  }
+
+  // 가드레일 상태 바뀜 → 판 모양·날아가는 조각, 뚫린 자리 길가 물건(유도봉·화살표 판)은 치우고 새 판이면 되돌림
+  _rails(dt) {
+    const R = this.track.rails, V = this.railView;
+    if (!R || !V) return;
+    while (R.events.length) {
+      const e = R.events.shift();
+      V.apply(e);
+      if (!this.roadside) continue;
+      const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+      for (const gr of this.roadside.groups) {
+        let dirty = false;
+        gr.at.forEach((a, i) => {
+          if (e.t === 'reset') { for (const m of gr.meshes) m.setMatrixAt(i, gr.mats[i]); dirty = true; return; }
+          if (e.t !== 'break' || a.side !== e.side) return;
+          let ds = Math.abs(a.s - (e.k + 0.5) * R.len); ds = Math.min(ds, this.track.length - ds);
+          if (ds < R.len * 0.9) { for (const m of gr.meshes) m.setMatrixAt(i, zero); dirty = true; }
+        });
+        if (dirty) for (const m of gr.meshes) m.instanceMatrix.needsUpdate = true;
+      }
+    }
+    V.update(dt, (x, y) => this.terrain.heightAt(x, y));
   }
 
   // 나무 자리 상자 (원뿔): 도로에서 떨어진 땅에만 — 나무 단계에서 바꿈
@@ -658,16 +682,18 @@ export class World {
     this.car.position.set(car.x, car.z + 0.03, -car.y); // 차 그림과 같은 높이 (눈이 3cm 낮아지지 않게)
     this.car.rotation.y = car.heading - PI / 2;
     this.car.rotation.x = car.pitch;
+    this.car.rotation.z = car.roll || 0; // 맵 밖으로 날아가며 구름
     this.fpCar.position.set(car.x, car.z + 0.03, -car.y);
     this.fpCar.quaternion.copy(this.car.quaternion);
     others.forEach((o, k) => {
       const g = this.opponents[k];
       if (!g) return;
       g.position.set(o.x, o.z + 0.03, -o.y);
-      g.rotation.set(o.pitch, o.heading - PI / 2, 0);
+      g.rotation.set(o.pitch, o.heading - PI / 2, o.roll || 0);
       g.userData.spin += ((o.u || 0) / 0.33) * dt;
       g.setWheels(g.userData.spin, o.delta || 0);
     });
+    this._rails(dt);
     this.fp.update(dt, { steerDeg: Math.max(-180, Math.min(180, wheelDeg)), ...(dash || {}), others: this.opponents });
     // 몸이 쏠리는 느낌: 옆·앞뒤 가속도에 따라 머리가 살짝 움직임 (임시값)
     const k = 1 - Math.exp(-dt * 6);

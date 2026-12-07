@@ -151,6 +151,7 @@ export class Driver {
   // 오래 멈춰 있거나 거꾸로 가면 도로로 복귀 (경주 중에만)
   watchdog(dt) {
     const c = this.car;
+    if (c.out) { this.stuckT = 0; this.backT = 0; return false; } // 맵 밖: 차가 알아서 복귀함
     this.stuckT = Math.abs(c.u) < 1 ? this.stuckT + dt : 0;
     this.backT = c.vAlong < -1 ? this.backT + dt : 0;
     if (this.stuckT > 2.5 || this.backT > 2) {

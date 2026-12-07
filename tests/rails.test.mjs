@@ -1,0 +1,54 @@
+// 가드레일 (v0.027): 정면 시속 100km 밑은 그냥 튕김, 100~150 찌그러짐, 150 넘으면 뚫고 맵 밖 → 3초 뒤 도로로 복귀
+import assert from 'node:assert/strict';
+import { Track } from '../js/track.js';
+import { Car, collideCars } from '../js/car.js';
+import { Rails } from '../js/rails.js';
+
+const tr = new Track();
+tr.rails = new Rails(tr);
+tr.groundAt = () => -5; // 낭떠러지
+const crash = (kmh, deg, i = 300) => {
+  tr.rails.reset();
+  const c = new Car();
+  c.reset(tr.x[i], tr.y[i], Math.atan2(tr.ty[i], tr.tx[i]) + (deg * Math.PI) / 180, tr.z[i]);
+  c.hint = i; c.u = kmh / 3.6; c.gear = 5;
+  const log = { out: null, back: null };
+  for (let k = 0; k < 240 * 5; k++) {
+    c.step(1 / 240, { steer: 0, gas: 0, brake: 0 }, tr);
+    if (c.out && log.out === null) log.out = k / 240;
+    if (log.out !== null && !c.out && log.back === null) log.back = k / 240;
+  }
+  const ev = tr.rails.events.filter((e) => e.t !== 'reset').map((e) => e.t);
+  return { c, ev, ...log };
+};
+
+// 시속 90 정면: 아무 일 없음
+{ const r = crash(90, 90); assert.deepEqual(r.ev, []); assert.equal(r.out, null); }
+// 시속 120 정면: 찌그러지기만 (안 뚫림, 길에 남음)
+{ const r = crash(120, 90); assert.ok(r.ev.includes('dent') && !r.ev.includes('break'), r.ev.join()); assert.equal(r.out, null); assert.ok(Math.abs(tr.closest(r.c.x, r.c.y).d) < tr.wallHalf); }
+// 시속 160 정면: 뚫고 맵 밖 → 3초 뒤 도로 가운데, 멈춘 채
+{
+  const r = crash(160, 90);
+  assert.ok(r.ev.includes('break'));
+  assert.ok(r.out !== null && r.out < 0.5, `out ${r.out}`);
+  assert.ok(Math.abs(r.back - r.out - 3) < 0.05, `back ${r.back}`);
+  assert.ok(Math.abs(tr.closest(r.c.x, r.c.y).d) < 0.5 && r.c.speed < 1 && r.c.roll === 0);
+}
+// 비스듬히 시속 250 (40°): 바깥 방향 약 160 → 뚫고 나감. 25°(약 105)는 안 뚫림
+{ assert.ok(crash(250, 40).out !== null); assert.equal(crash(250, 25).out, null); }
+// 뚫린 자리는 안 막음 (천천히 지나가도 밖으로)
+{
+  tr.rails.reset();
+  const i = 300, k = tr.rails.panelAt(tr.s[i]);
+  for (const j of [k - 1, k, k + 1]) tr.rails.breakPanel(0, j);
+  const c = new Car();
+  c.reset(tr.x[i], tr.y[i], Math.atan2(tr.ty[i], tr.tx[i]) + Math.PI / 2, tr.z[i]); c.hint = i; c.u = 8;
+  let out = false;
+  for (let n = 0; n < 240 * 3 && !out; n++) { c.step(1 / 240, { steer: 0, gas: 0.3, brake: 0 }, tr); out = !!c.out; }
+  assert.ok(out, '뚫린 자리로 나감');
+}
+// 맵 밖 차는 다른 차와 안 부딪힘
+{ const a = new Car(), b = new Car(); a.reset(0, 0, 0); b.reset(1, 0, 0); a.out = { t: 0 }; assert.equal(collideCars(a, b), 0); }
+// 새 판이면 다시 멀쩡
+{ tr.rails.reset(); assert.equal(tr.rails.broken[0].reduce((x, y) => x + y, 0), 0); assert.equal(tr.rails.offsetAt(0, 100), 0); }
+console.log('rails ok');

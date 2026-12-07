@@ -95,6 +95,9 @@ export class Car {
     this.brakeIn = 0; // ABS 없을 때 실제 페달 (0.3초에 걸쳐 들어감)
     this.lockF = false; // 앞바퀴 잠김 (진동·표시용)
     this.draft = 0; // 슬립스트림 세기 0~1 (draftAll이 정함)
+    this.roll = 0; // 옆으로 기운 각 (rad, 맵 밖으로 날아갈 때만)
+    this.breach = null; // 방금 가드레일을 뚫음 { side, t: 남은 초 }
+    this.out = null; // 가드레일을 뚫고 맵 밖: { t: 지난 시간, s: 뚫은 코스 위치, vx, vy, vz, rollRate, pitchRate }
   }
 
   get speed() { return Math.hypot(this.u, this.v); }
@@ -145,6 +148,7 @@ export class Car {
 
   // inp: { steer: -1..1 (+ = 오른쪽), gas: 0~1, brake: 0~1, hold: 출발 전·완주 뒤처럼 브레이크로 세워만 둠(후진 안 함) }
   step(dt, inp, track) {
+    if (this.out) { this.fly(dt, track); return; }
     const p = this.p;
     const m = p.mass, L = p.a + p.b;
     const sp = Math.abs(this.u);
@@ -286,36 +290,114 @@ export class Car {
     this.rpm += (Math.min(shown, p.redline + 100) - this.rpm) * Math.min(1, dt * 14);
 
     this.hit = 0;
-    if (track) this.collide(track);
+    if (this.breach && (this.breach.t -= dt) <= 0) this.breach = null;
+    if (track) {
+      this.collide(track);
+      // 가드레일 뚫린 자리로 차 가운데가 빠져나가면 맵 밖 (멀쩡한 가드레일에선 가운데가 여기까지 못 감)
+      if (track.rails) {
+        const q = track.closest(this.x, this.y, this.hint, this.z);
+        if (Math.abs(q.d) > track.wallHalf + 0.6) this.goOut(q.s);
+      }
+    }
+  }
+
+  // 맵 밖으로: 그 속도 그대로 날아가며 떨어지고 구름. outTime초 뒤 뚫은 자리 도로 가운데로 복귀
+  goOut(s) {
+    const ch = Math.cos(this.heading), sh = Math.sin(this.heading), sp = this.speed;
+    const side = Math.sign(this.trackD) || 1;
+    this.out = { t: 0, s, vx: this.u * ch - this.v * sh, vy: this.u * sh + this.v * ch, vz: 0.6 + sp * 0.03, rollRate: side * (0.6 + sp * 0.035), pitchRate: -0.25 - sp * 0.01 };
+    this.lockF = false; this.draft = 0;
+  }
+
+  fly(dt, track) {
+    const o = this.out, R = track && track.rails;
+    o.t += dt;
+    if (o.t >= (R ? R.p.outTime : 3)) { this.respawn(track); return; }
+    o.vz -= G * dt;
+    this.x += o.vx * dt; this.y += o.vy * dt; this.z += o.vz * dt;
+    this.heading += this.r * dt; this.roll += o.rollRate * dt; this.pitch += o.pitchRate * dt;
+    const g = track && track.groundAt ? track.groundAt(this.x, this.y) : -Infinity;
+    const floor = g < 0 ? Math.max(g, -1.3) : g; // 바다면 물에 잠김
+    if (g < 0 && this.z < 0) { const f = Math.exp(-dt * 2.5); o.vx *= f; o.vy *= f; o.vz = Math.max(o.vz, -1.2); o.rollRate *= f; o.pitchRate *= f; this.r *= f; }
+    if (this.z <= floor) {
+      if (floor - this.z > 1) { o.vx *= 0.25; o.vy *= 0.25; } // 비탈에 처박힘
+      this.z = floor;
+      if (o.vz < -3) { o.rollRate += Math.sign(o.rollRate || 1) * Math.min(3, -o.vz * 0.4); o.vz *= -0.3; } else o.vz = 0; // 쿵: 튀며 더 구름
+      const f = Math.exp(-dt * 2.2); // 땅에서 미끄러지며 섬
+      o.vx *= f; o.vy *= f; this.r *= f; o.rollRate *= f; o.pitchRate *= f;
+      // 바퀴나 지붕 쪽으로 내려앉음
+      const near = Math.round(this.roll / Math.PI) * Math.PI;
+      if (Math.abs(o.rollRate) < 2) this.roll += (near - this.roll) * Math.min(1, dt * 3);
+      this.pitch *= Math.exp(-dt * 2);
+    }
+    const ch = Math.cos(this.heading), sh = Math.sin(this.heading);
+    this.u = o.vx * ch + o.vy * sh; this.v = -o.vx * sh + o.vy * ch;
+    this.accLong = 0; this.accLat = 0; this.hit = 0;
+    this.rpm += (this.p.idleRpm - this.rpm) * Math.min(1, dt * 3);
+  }
+
+  // 뚫은 자리(코스 위치 s)의 도로 가운데, 코스 방향, 멈춘 채
+  respawn(track) {
+    const N = track.count, i = ((Math.round(this.out.s / track.seg) % N) + N) % N;
+    this.reset(track.x[i], track.y[i], Math.atan2(track.ty[i], track.tx[i]), track.z[i]); // 수동 변속 설정은 reset이 지킴
+    this.hint = i; this.trackS = track.s[i]; this.trackD = 0;
   }
 
   // 벽 충돌: 차 네 귀퉁이가 벽을 넘으면 밀어내고 튕김 (회전도 반영)
+  // 가드레일(track.rails)이 있으면: 뚫린 자리는 안 막고, 찌그러진 만큼 바깥에서 막고, 세게 박으면 찌그러지거나 뚫림
   collide(track) {
-    const p = this.p, W = track.wallHalf;
+    const p = this.p, W = track.wallHalf, R = track.rails || null;
     const ch = Math.cos(this.heading), sh = Math.sin(this.heading);
     let worst = null;
+    const near = []; // 가드레일 가까이 있는 귀퉁이 (뚫릴 때 차 폭이 걸친 판을 같이 뚫음)
     for (const [lx, ly] of [[p.halfLength, p.halfWidth], [p.halfLength, -p.halfWidth], [-p.halfLength, p.halfWidth], [-p.halfLength, -p.halfWidth]]) {
       const rx = lx * ch - ly * sh, ry = lx * sh + ly * ch;
       const q = track.closest(this.x + rx, this.y + ry, this.hint);
-      const pen = Math.abs(q.d) - W;
+      const side = q.d >= 0 ? 0 : 1;
+      if (R && Math.abs(q.d) > W - 0.6) near.push({ side, s: q.s });
+      if (R && R.broken[side][R.panelAt(q.s)]) continue; // 뚫린 자리: 막는 게 없음
+      const pen = Math.abs(q.d) - (R ? W + R.offsetAt(side, q.s) : W);
       if (pen > 0 && (!worst || pen > worst.pen)) {
         const s = Math.sign(q.d);
-        worst = { pen, rx, ry, nx: q.nx * s, ny: q.ny * s }; // n = 벽 바깥쪽
+        worst = { pen, rx, ry, nx: q.nx * s, ny: q.ny * s, side, s: q.s, ad: Math.abs(q.d) }; // n = 벽 바깥쪽
       }
     }
     if (!worst) return;
-    const { pen, rx, ry, nx, ny } = worst;
-    this.x -= nx * pen; this.y -= ny * pen;
+    let { pen } = worst;
+    const { rx, ry, nx, ny } = worst;
     // 세계 좌표 속도
     let vx = this.u * ch - this.v * sh, vy = this.u * sh + this.v * ch;
     let w = this.r;
     const cvx = vx - w * ry, cvy = vy + w * rx; // 귀퉁이 속도
     const vn = cvx * nx + cvy * ny;
+    let bounce = p.wallBounce;
+    if (R && vn > 0) {
+      // 방금 뚫은 쪽(0.5초 안)은 찢어진 판이 이어서 뜯겨 나감 (비스듬히 박아도 차가 다 빠져나가게)
+      const tearing = this.breach && this.breach.side === worst.side && this.breach.t > 0;
+      const info = { x: this.x + rx, y: this.y + ry, z: this.z, vx, vy, nx, ny };
+      let res;
+      if (tearing) { R.breakPanel(worst.side, R.panelAt(worst.s), info); res = 'break'; } else res = R.hit(worst.side, worst.s, vn, info);
+      if (res === 'break') {
+        for (const c of near) if (c.side === worst.side) R.breakPanel(c.side, R.panelAt(c.s), info);
+        // 판이 잠깐 버티다 뚫림: 바깥 방향 속도 일부를 판이 먹고 그대로 지나감 (이어서 뜯길 땐 조금만)
+        const lose = vn * R.p.absorb * (tearing ? 0.25 : 1);
+        if (!tearing) this.breach = { side: worst.side, t: 0.5 };
+        vx -= nx * lose; vy -= ny * lose;
+        this.u = vx * ch + vy * sh; this.v = -vx * sh + vy * ch;
+        this.hit = vn;
+        return;
+      }
+      if (res === 'dent') {
+        bounce *= R.p.dentBounce;
+        pen = Math.max(0, worst.ad - (W + R.offsetAt(worst.side, worst.s))); // 찌그러진 만큼 덜 밀어냄
+      }
+    }
+    this.x -= nx * pen; this.y -= ny * pen;
     if (vn > 0) {
       const m = p.mass, I = p.yawInertia;
       const rn = rx * ny - ry * nx;
       const k = p.wallSpin;
-      const j = (-(1 + p.wallBounce) * vn) / (1 / m + (k * rn * rn) / I);
+      const j = (-(1 + bounce) * vn) / (1 / m + (k * rn * rn) / I);
       // 벽을 따라 긁히는 마찰
       const tx = -ny, ty = nx;
       const vt = cvx * tx + cvy * ty;
@@ -349,9 +431,9 @@ export function draftAll(cars) {
   for (const c of cars) {
     let best = 0;
     const ch = Math.cos(c.heading), sh = Math.sin(c.heading);
-    if (c.speed > 15) {
+    if (c.speed > 15 && !c.out) {
       for (const o of cars) {
-        if (o === c || Math.abs(o.z - c.z) > 3) continue;
+        if (o === c || o.out || Math.abs(o.z - c.z) > 3) continue;
         const dx = o.x - c.x, dy = o.y - c.y, along = dx * ch + dy * sh, side = Math.abs(-dx * sh + dy * ch);
         if (along < 3 || along > 30 || side > 1.6 || Math.cos(o.heading - c.heading) < 0.9) continue;
         best = Math.max(best, (1 - side / 1.6) * (along < 8 ? 1 : 1 - (along - 8) / 22));
@@ -373,7 +455,7 @@ export function steerFeel(x, kmh, f = STEER_FEEL) {
 // 차끼리 충돌: 두 직사각형(위에서 본 차)이 겹치면 밀어내고 튕김 (회전도 반영, 벽처럼 덜 돌게)
 // 다리 위·아래처럼 높이가 다르면 무시. 부딪힌 세기(m/s)를 돌려줌
 export function collideCars(a, b) {
-  if (Math.abs(a.z - b.z) > 3) return 0;
+  if (a.out || b.out || Math.abs(a.z - b.z) > 3) return 0;
   const hl = a.p.halfLength, hw = a.p.halfWidth;
   const dx = b.x - a.x, dy = b.y - a.y;
   if (dx * dx + dy * dy > 4 * (hl * hl + hw * hw)) return 0;

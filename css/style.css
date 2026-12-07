@@ -140,3 +140,6 @@ h2 { margin:0 0 8px; font-size:22px; }
   #menu .mrow button { padding:5px 4px; font-size:14px; }
   #menu .go { margin-top:6px; padding:8px; font-size:17px; }
 }
+
+/* 가드레일 뚫고 맵 밖 → 복귀할 때 잠깐 어두워짐 (v0.027) */
+#fade { position:fixed; inset:0; background:#000; opacity:0; pointer-events:none; z-index:5; }

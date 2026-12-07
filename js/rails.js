@@ -1,0 +1,71 @@
+// 가드레일 상태 (v0.027): 철제 W자 판이 양쪽에 한 장씩(약 4m) 이어짐 — 물리·화면·테스트가 같이 씀 (순수 JS)
+// 사용자 결정: 정면으로 시속 100km에 박으면 찌그러지고 150km면 뚫고 나감, 이번 판 동안 부서진 채로 남음, AI 차도 부숨
+// 세기 = 차 귀퉁이가 가드레일 쪽으로 다가가는 속도 (비스듬히 박으면 그만큼 덜 셈)
+// side 0 = 진행 방향 왼쪽(d +), 1 = 오른쪽(d −)
+export const RAIL = {
+  panel: 4, // 판 한 장 길이 (m, 코스 길이에 맞게 살짝 조정)
+  dentKmh: 100, breakKmh: 150, // 사용자 결정
+  dentMin: 0.12, dentMax: 0.55, // 찌그러진 깊이 (m): 100km에 12cm → 150km 가까이 55cm, 여러 번 박아도 55cm까지 (임시값)
+  brokenBend: 0.6, // 뚫린 판 옆 판 끝이 바깥으로 휜 정도 (m, 임시값)
+  neighbor: 0.25, // 뚫릴 때 옆 판도 같이 밀림 (m, 임시값)
+  absorb: 0.4, // 뚫고 나갈 때 판이 먹는 속도 (바깥 방향 속도의 40%, 임시값)
+  dentBounce: 0.35, // 찌그러질 땐 덜 튕김 (판이 힘을 먹음, 임시값)
+  outTime: 3, // 맵 밖으로 나가고 몇 초 뒤 트랙 위로 복귀 (사용자 결정 '몇 초' → 3초, 임시값)
+};
+
+export class Rails {
+  constructor(track, p = RAIL) {
+    this.track = track;
+    this.p = p;
+    this.n = Math.max(4, Math.round(track.length / p.panel));
+    this.len = track.length / this.n;
+    this.dent = [new Float32Array(this.n), new Float32Array(this.n)];
+    this.broken = [new Uint8Array(this.n), new Uint8Array(this.n)];
+    this.events = []; // 화면이 가져감: { t: 'dent' | 'break' | 'reset', side, k, ... }
+  }
+
+  // 새 판 (레이스·자유 주행 시작)
+  reset() {
+    for (let s = 0; s < 2; s++) { this.dent[s].fill(0); this.broken[s].fill(0); }
+    this.events.length = 0;
+    this.events.push({ t: 'reset' });
+  }
+
+  wrap(k) { return ((k % this.n) + this.n) % this.n; }
+  panelAt(s) { return this.wrap(Math.floor(s / this.len)); }
+
+  // 코스 위치 s에서 가드레일이 바깥으로 밀려난 깊이 (m). 판 가운데 값 사이를 부드럽게 이음 (찌그러짐이 옆 판으로 번짐)
+  offsetAt(side, s) {
+    const x = s / this.len - 0.5, k0 = Math.floor(x), f = x - k0, t = f * f * (3 - 2 * f);
+    const v = (k) => { k = this.wrap(k); return this.broken[side][k] ? this.p.brokenBend : this.dent[side][k]; };
+    const a = v(k0), b = v(k0 + 1);
+    return a + (b - a) * t;
+  }
+
+  // 판 하나 뚫림 (옆 판은 같이 밀려 찌그러짐)
+  breakPanel(side, k, info = {}) {
+    k = this.wrap(k);
+    if (this.broken[side][k]) return;
+    this.broken[side][k] = 1;
+    for (const j of [k - 1, k + 1]) {
+      const jj = this.wrap(j);
+      if (!this.broken[side][jj]) this.dent[side][jj] = Math.min(this.p.dentMax, this.dent[side][jj] + this.p.neighbor);
+    }
+    this.events.push({ t: 'break', side, k, ...info });
+  }
+
+  // 차가 박음: vn = 가드레일 쪽으로 다가가던 속도 (m/s). info = 부서진 판이 날아갈 방향 등 (화면용)
+  // 돌려줌: 'break' 뚫림, 'dent' 찌그러짐, null 그냥 튕김
+  hit(side, s, vn, info = {}) {
+    const p = this.p, k = this.panelAt(s), kmh = vn * 3.6;
+    if (this.broken[side][k]) return null;
+    if (kmh >= p.breakKmh) { this.breakPanel(side, k, info); return 'break'; }
+    if (kmh >= p.dentKmh) {
+      const a = p.dentMin + (p.dentMax - p.dentMin) * Math.min(1, (kmh - p.dentKmh) / (p.breakKmh - p.dentKmh));
+      this.dent[side][k] = Math.min(p.dentMax, this.dent[side][k] + a);
+      this.events.push({ t: 'dent', side, k });
+      return 'dent';
+    }
+    return null;
+  }
+}
