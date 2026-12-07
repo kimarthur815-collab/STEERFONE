@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { PART } from './partlist.js';
 import { drawLivery, drawBanner } from './livery.js';
+import { ATLAS, drawLabels } from './labels.js';
 
 function canvasTex(w, h, draw, { repeat = true, srgb = true, aniso = 8 } = {}) {
   const c = document.createElement('canvas');
@@ -142,6 +143,7 @@ function ledTex() {
 
 export function makeCarMaterials(renderer, { level = 'high' } = {}) {
   const high = level === 'high';
+  const inside = high || level === 'fp'; // 차 안에서 볼 수 있음 → 몸통 안쪽 면도 그림
   const T = { carbon: carbonTex(), honey: honeyTex(), honeyA: honeyAlpha(), tire: tireTex(), disc: discTex(), led: ledTex() };
   T.blank = new THREE.DataTexture(new Uint8Array(4), 1, 1);
   T.blank.needsUpdate = true;
@@ -204,10 +206,28 @@ export function makeCarMaterials(renderer, { level = 'high' } = {}) {
   mats.interior = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65 });
   // 운전자 헬멧: 차마다 바탕색 (helmetFor), 광택 코팅
   mats.helmet = new THREE.MeshPhysicalMaterial({ color: 0xa8121c, roughness: 0.32, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05 });
+  // v0.022 핸들 후보: 스웨이드(비스듬히 보면 보송한 빛 — sheen), 고무 손잡이, 밝은 알루미늄, 광택 단추, 흰 인쇄 글씨
+  // 실내라 하늘 반사(환경 그림)는 약하게: 검은 스웨이드·고무가 하늘빛에 희끗하게 뜨지 않게
+  mats.suede = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.95, sheen: 1, sheenRoughness: 0.45, sheenColor: 0x1a1a1d, envMapIntensity: 0.3 });
+  mats.rubber = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, envMapIntensity: 0.3 });
+  mats.alu = new THREE.MeshStandardMaterial({ color: 0xb7bbc2, metalness: 1, roughness: 0.3 });
+  mats.btn = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.28, clearcoat: 0.6, clearcoatRoughness: 0.12 });
+  {
+    const c = document.createElement('canvas');
+    c.width = ATLAS.w; c.height = ATLAS.h;
+    drawLabels(c.getContext('2d'));
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    T.labels = t;
+    mats.decal = new THREE.MeshStandardMaterial({ map: t, color: 0xdedede, roughness: 0.5, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  }
 
   // 유리: 반사는 줄이지 않고 몸체 색만 투명도만큼 (미리 곱한 알파). 가장자리 4.5cm는 검은 세라믹 띠
-  const glass = (alpha, frit, tint) => {
-    const m = new THREE.MeshPhysicalMaterial({ color: tint, roughness: 0.03, metalness: 0, transparent: true, depthWrite: false });
+  // fp: 1인칭 내 차 유리 — 안에서도 보이게 양면, 해 쪽을 보면 먼지·자국이 은은하게 빛남
+  const glass = (alpha, frit, tint, fp = false) => {
+    const m = new THREE.MeshPhysicalMaterial({ color: tint, roughness: 0.03, metalness: 0, transparent: true, depthWrite: false, side: fp ? THREE.DoubleSide : THREE.FrontSide });
+    if (fp) m.defines = { FP_GLASS: '' };
     m.blending = THREE.CustomBlending;
     m.blendSrc = THREE.OneFactor;
     m.blendDst = THREE.OneMinusSrcAlphaFactor;
@@ -241,9 +261,17 @@ export function makeCarMaterials(renderer, { level = 'high' } = {}) {
         .replace('#include <opaque_fragment>', `
   float a = mix(uAlpha, 1.0, fritK);
   // 검은 세라믹 띠는 유리보다 덜 반사 (거친 무광)
-  gl_FragColor = vec4(totalDiffuse * a + (outgoingLight - totalDiffuse) * mix(1.0, 0.28, fritK), a);`);
+  gl_FragColor = vec4(totalDiffuse * a + (outgoingLight - totalDiffuse) * mix(1.0, 0.28, fritK), a);
+  #if defined( FP_GLASS ) && NUM_DIR_LIGHTS > 0
+  {
+    vec3 Vv = normalize(-vViewPosition);
+    float sg = max(dot(Vv, directionalLights[0].direction), 0.0);
+    float dn = 0.6 + 0.4 * sin(vObjPos.x * 41.0 + sin(vObjPos.z * 23.0) * 2.0) * sin(vObjPos.y * 37.0 + vObjPos.x * 13.0);
+    gl_FragColor.rgb += directionalLights[0].color * (0.004 + 0.045 * pow(sg, 14.0) * dn + 0.01 * pow(sg, 3.0)) * (1.0 - fritK);
+  }
+  #endif`);
     };
-    m.customProgramCacheKey = () => 'glass' + alpha + frit;
+    m.customProgramCacheKey = () => 'glass' + alpha + frit + (fp ? 'fp' : '');
     return m;
   };
   mats.glass = glass(0.42, 0.045, 0x101418);
@@ -267,7 +295,7 @@ export function makeCarMaterials(renderer, { level = 'high' } = {}) {
     const tex = new THREE.CanvasTexture(atlas.canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 8;
-    const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.3, metalness: 0.0, clearcoat: 1, clearcoatRoughness: 0.025, side: high ? THREE.DoubleSide : THREE.FrontSide });
+    const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.3, metalness: 0.0, clearcoat: 1, clearcoatRoughness: 0.025, side: inside ? THREE.DoubleSide : THREE.FrontSide });
     m.userData.livery = atlas;
     m.onBeforeCompile = (sh) => {
       hookVert(sh);
@@ -298,7 +326,7 @@ vec3 liveryAt(vec3 p, vec3 n) {
   float bev = (1.0 - smoothstep(hg, hg + 0.004, cd)) * (1.0 - smoothstep(0.002, 0.012, px));
   diffuseColor.rgb *= (1.0 - 0.97 * cov) * (1.0 - 0.3 * bev);
   float gapK = cov;
-  if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.015);`)
+  if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.05); // 몸통 안쪽 (문 안쪽·천장): 칠한 금속처럼 어두운 회색`)
         .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
   material.clearcoat *= (1.0 - gapK) * (gl_FrontFacing ? 1.0 : 0.0);
   material.specularColorBlended *= (1.0 - gapK);
@@ -317,7 +345,8 @@ vec3 liveryAt(vec3 p, vec3 n) {
   };
 
   // 차마다 유리 (뒷유리 번호)
-  const glassFor = (number) => {
+  // alpha: 유리 몸체 진하기 (밖에서 보면 0.42 = 짙은 유리, 1인칭 내 차는 0.12 = 안에서 밖이 잘 보이게)
+  const glassFor = (number, alpha = 0.42) => {
     const c = document.createElement('canvas');
     c.width = 128; c.height = 128;
     const g = c.getContext('2d');
@@ -327,7 +356,7 @@ vec3 liveryAt(vec3 p, vec3 n) {
     g.save(); g.translate(64, 68); g.scale(0.78, 1); g.fillText(String(number), 0, 0); g.restore();
     const tex = new THREE.CanvasTexture(c);
     tex.anisotropy = 4;
-    const m = glass(0.42, 0.045, 0x101418);
+    const m = glass(alpha, 0.045, 0x101418, alpha < 0.2);
     m.userData = { numTex: tex, draw: c };
     return m;
   };

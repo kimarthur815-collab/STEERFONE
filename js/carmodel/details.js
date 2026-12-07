@@ -3,6 +3,7 @@
 import { PART } from './partlist.js';
 import { CAR_DIM as D, COCKPIT as CK, noseZ, tailZ } from './layout.js';
 import { addDriver } from './driver.js';
+import { addCabin } from './cabin.js';
 import { lathe, basisFor, box, plate, tube, emitGrid, emitQuad, smoothPath } from './geom.js';
 import { v3, lerp, clamp, smooth } from './math.js';
 
@@ -248,9 +249,9 @@ function halfParts(mb, S, lod) {
   }
   // 거울 (문 위 앞쪽): 폭 3.5cm 납작한 받침 + 각진 쐐기 모양 머리(22×9.5×12.5cm) + 뒤쪽 거울
   {
-    const mz = -0.24;
+    const mz = -0.17; // v0.021: 7cm 뒤로 (1인칭에서 앞기둥에 덜 가리게)
     const base = [S.K.x4(mz) - 0.015, S.K.y4(mz) + 0.0, mz];
-    const pod = [base[0] + 0.16, base[1] + 0.1, mz - 0.03];
+    const pod = [base[0] + 0.16, base[1] + 0.09, mz - 0.03];
     const u = v3.norm(v3.sub(pod, base)), len = v3.len(v3.sub(pod, base));
     plate(mb, 'carbon', PART.mirror_r, [[0, -0.02], [len, -0.015], [len, 0.018], [0, 0.022]], { o: base, u, v: [0, 0, 1] }, 0.01, { uvScale: 4 });
     // 머리: 옆모양(z, y)을 x로 22cm 돌출 (앞은 둥글게 깎고 뒤는 평평)
@@ -276,8 +277,8 @@ function singleParts(mb, S, lod) {
   // 바닥·앞 벽·대시보드 (몸통 안쪽에만)
   box(mb, 'interior', P, [0, 0.11, 0.25], [1.3, 0.02, 1.3], undefined, dark);
   box(mb, 'interior', P, [0, 0.47, -0.45], [1.1, 0.42, 0.03], undefined, dark);
-  box(mb, 'interior', P, [0, 0.69, -0.31], [1.04, 0.08, 0.16], undefined, carbon);
-  box(mb, 'interior', P, [-0.33, 0.745, -0.27], [0.28, 0.04, 0.1], undefined, carbon);
+  // 대시보드·핸들·장갑·스위치·백미러는 cabin.js (v0.021)
+  addCabin(mb, lod);
   // 운전석 (왼쪽): 탄소 버킷 시트 — 뒤가 기울어진 U자 껍데기 (안쪽 = 검은 쿠션)
   const sx = CK.x;
   const up = v3.norm(CK.seatUp);
@@ -302,26 +303,20 @@ function singleParts(mb, S, lod) {
   emitGrid(mb, 'interior', P, rowsI, nI, { col: pad });
   box(mb, 'interior', P, [sx, 0.19, base[2] - 0.27], [0.44, 0.07, 0.48], undefined, carbon);
   box(mb, 'interior', P, [sx, 0.235, base[2] - 0.26], [0.34, 0.04, 0.4], undefined, pad);
-  // 핸들 (사각 레이스 핸들: 손잡이 둘 + 가운데 화면) + 기둥
-  const ht = [[1, 0, 0], v3.norm(CK.wheelUp), v3.norm(CK.wheelBack)];
-  const hw = CK.wheel;
-  box(mb, 'interior', P, hw, [0.22, 0.12, 0.035], ht, dark);
-  for (const s2 of [-1, 1]) box(mb, 'interior', P, v3.add(hw, [s2 * CK.grip, 0, 0]), [0.045, 0.17, 0.045], ht, pad);
-  box(mb, 'interior', P, v3.add(hw, v3.scale(ht[2], 0.019)), [0.1, 0.06, 0.006], ht, [0.12, 0.25, 0.3]); // 핸들 화면 (운전자 쪽)
-  box(mb, 'interior', P, v3.add(hw, v3.scale(ht[2], -0.16)), [0.05, 0.05, 0.29], ht, dark); // 기둥: 대시보드 속으로
   // 롤케이지 (짙은 회색 관): 유리·몸통 안쪽으로 충분히 떨어지게
   const tr = (pts) => tube(mb, 'interior', P, pts, 0.019, 8, cage);
   const hoopZ = 0.7;
   for (const s2 of [-1, 1]) {
     tr(smoothPath([[s2 * 0.64, 0.13, hoopZ], [s2 * 0.6, 0.8, hoopZ], [s2 * 0.45, 1.11, hoopZ - 0.02]], 5)); // 주 고리 옆
-    tr(smoothPath([[s2 * 0.58, 0.66, -0.36], [s2 * 0.53, 0.9, -0.1], [s2 * 0.46, 1.05, 0.25], [s2 * 0.44, 1.11, hoopZ - 0.04]], 6)); // A필러 → 지붕
+    tr(smoothPath([[s2 * 0.585, 0.7, -0.4], [s2 * 0.56, 0.86, -0.08], [s2 * 0.515, 1.045, 0.22], [s2 * 0.445, 1.11, hoopZ - 0.04]], 6)); // A필러 → 지붕 (v0.021: 차 앞기둥 안쪽을 따라 붙임)
     tr([[s2 * 0.64, 0.27, -0.34], [s2 * 0.64, 0.74, hoopZ - 0.04]]); // 문 쪽 X
     tr([[s2 * 0.62, 0.7, -0.32], [s2 * 0.64, 0.28, hoopZ - 0.04]]);
     tr(smoothPath([[s2 * 0.44, 1.1, hoopZ], [s2 * 0.5, 0.85, 1.1], [s2 * 0.55, 0.55, 1.45]], 5)); // 뒤 받침
   }
   tr([[-0.45, 1.11, hoopZ - 0.02], [0.45, 1.11, hoopZ - 0.02]]);
   tr([[-0.6, 0.8, hoopZ], [0.62, 0.15, hoopZ + 0.01]]); // 대각선
-  tr([[-0.46, 1.05, 0.25], [0.46, 1.05, 0.25]]);
+  // 앞 가로대 (v0.023 사용자 결정: 11cm 뒤·1.6cm 위로 — 1인칭 화면 위를 가리던 띠가 사라짐)
+  tr([[-0.493, 1.066, 0.36], [0.493, 1.066, 0.36]]);
   // 소화기 (조수석 바닥)
   tube(mb, 'interior', P, [[0.34, 0.19, -0.2], [0.34, 0.19, 0.12]], 0.042, 12, red);
   // 지붕 안테나

@@ -1,4 +1,4 @@
-// 차 한 벌 그물 (모든 차가 같이 씀): 몸통 + 부품들. level: 'high' | 'mid' | 'low' | 'far'
+// 차 한 벌 그물 (모든 차가 같이 씀): 몸통 + 부품들. level: 'high' | 'mid' | 'low' | 'far' | 'fp'
 import { buildBody } from './body.js';
 import { BodySurface } from './surface.js';
 import { MeshBuilder } from './mesh.js';
@@ -11,6 +11,7 @@ export const LEVELS = {
   mid: { h: 0.04, detail: 1 },
   low: { h: 0.055, detail: 1 },
   far: { h: 0.11, detail: 0 },
+  fp: { h: 0.055, detail: 2 }, // 1인칭 내 차 (폰·태블릿): 겉은 낮은 단계, 실내는 자세히
 };
 
 // 통풍구 날개(루버): 구멍 안을 가로지르는 얇은 판 n장. axis = 판이 늘어선 방향 ('z' 앞뒤, 'y' 위아래)

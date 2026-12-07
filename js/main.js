@@ -3,7 +3,7 @@
 import { DisplayNet } from './net.js';
 import { Track } from './track.js';
 import { Car, phoneToSteer, STEER_MAP, collideCars } from './car.js';
-import { World } from './scene.js';
+import { World, LIVERIES } from './scene.js';
 import { Race, gridSpot } from './race.js';
 import { racingLine, speedPlan, Driver } from './ai.js';
 import { PHONE_DISPLAY, autoFullscreen, goFullscreen } from './device.js';
@@ -22,7 +22,7 @@ autoFullscreen('landscape');
 const track = new Track();
 const player = new Car();
 const AI_COUNT = 3;
-const AI_COLORS = ['#c76c63', '#7189c4', '#c9b467']; // 내비 점·결과 표 (AI 차 색과 맞춤)
+const AI_COLORS = LIVERIES.slice(1, 1 + AI_COUNT).map((l) => l.base); // 내비 점·결과 표 (AI 차 색과 같음: 파랑·노랑·흰색)
 const bots = Array.from({ length: AI_COUNT }, () => new Car());
 const line = racingLine(track);
 const plan = speedPlan(track, line);
@@ -99,6 +99,7 @@ function startGame() {
     world.setOpponents(0);
     world.setTime(FREE_TOD, true);
     placeAtStart();
+    lapReset(true);
     show('free');
     const sh = manual() ? (SOLO.on ? ' · 위쪽 ▲▼ = 변속' : kbMode ? ' · E·Q = 변속' : ' · ▲▼ = 변속') : '';
     showTip((SOLO.on ? '폰을 돌려 조향 · 오른쪽 누르면 가속 · 왼쪽 누르면 브레이크' : kbMode ? 'W = 가속 · S = 브레이크 · A·D = 조향 · R = 복귀' : '오른쪽 엄지 = 가속 · 왼쪽 엄지 = 브레이크') + sh, 5);
@@ -121,6 +122,7 @@ function startGame() {
   lightsT = 0; goT = 0; finishT = 0;
   todMax = 0;
   world.setTime(0, true);
+  lapReset();
   show('grid');
 }
 
@@ -405,7 +407,7 @@ const botViews = [];
 function viewOf(c, a) {
   let v = viewState.get(c);
   if (!v) viewState.set(c, (v = {}));
-  v.accLat = c.accLat; v.accLong = c.accLong;
+  v.accLat = c.accLat; v.accLong = c.accLong; v.u = c.u; v.delta = c.delta;
   const p = prevState.get(c);
   if (!p || a >= 1 || Math.abs(c.x - p.x) + Math.abs(c.y - p.y) > 5) { for (const k of LERP_KEYS) v[k] = c[k]; return v; } // 순간 이동(복귀 등)은 섞지 않음
   v.x = p.x + (c.x - p.x) * a; v.y = p.y + (c.y - p.y) * a; v.z = p.z + (c.z - p.z) * a; v.pitch = p.pitch + (c.pitch - p.pitch) * a;
@@ -415,9 +417,23 @@ function viewOf(c, a) {
   return v;
 }
 
+// 핸들 화면 랩 시간: 출발선을 앞으로 지날 때마다 새 바퀴 (처음 지나기 전은 0), 가장 빠른 바퀴
+const lapClock = { t: 0, best: 0, on: false, lastS: 0 };
+function lapReset(on = false) { lapClock.t = 0; lapClock.best = 0; lapClock.on = on; lapClock.lastS = player.trackS; } // on: 바로 재기 시작 (자유 주행)
+function lapTick(dt) {
+  const L = track.length, s = player.trackS;
+  if (lapClock.lastS > L * 0.8 && s < L * 0.2) {
+    if (lapClock.on && lapClock.t > 20) lapClock.best = lapClock.best ? Math.min(lapClock.best, lapClock.t) : lapClock.t; // 출발 직후 선을 넘는 짧은 조각은 빼고
+    lapClock.on = true;
+    lapClock.t = 0;
+  } else if (lapClock.on) lapClock.t += dt;
+  lapClock.lastS = s;
+}
+
 function physics(dt) {
   if (screen === 'free') {
     player.step(dt, input, track);
+    lapTick(dt);
     return;
   }
   const racing = screen === 'race', finished = screen === 'finish';
@@ -432,6 +448,7 @@ function physics(dt) {
   const all = [player, ...bots];
   for (let a = 0; a < all.length; a++) for (let b = a + 1; b < all.length; b++) collideCars(all[a], all[b]);
   if (racing || finished) race.update(dt);
+  if (racing) lapTick(dt);
 }
 
 // 지금 때 (레이스: 내가 간 거리 / 전체 거리, 뒤로 가도 시간은 되돌리지 않음)
@@ -487,7 +504,7 @@ function frame(now) {
   const alpha = driving() && !paused ? acc / STEP : 1;
   botViews.length = 0;
   if (race) for (const c of bots) botViews.push(viewOf(c, alpha));
-  world.update(viewOf(player, alpha), wheelDeg, dt, botViews);
+  world.update(viewOf(player, alpha), wheelDeg, dt, botViews, { kmh: player.kmh, rpm: player.rpm, gear: player.gearLabel, lapMs: lapClock.t * 1000, bestMs: lapClock.best * 1000 });
   world.setTime(timeOfDay());
   navT -= dt;
   if (navT <= 0) {

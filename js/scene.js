@@ -14,6 +14,15 @@ import { TreeKit } from './env/trees.js';
 import { Forest, plant, forestDensityTexture, FOREST } from './env/forest.js';
 import { Grass } from './env/grass.js';
 import { Props } from './env/props.js';
+import { CarKit } from './carmodel/kit.js';
+import { FirstPerson } from './carmodel/fp.js';
+import { COCKPIT } from './carmodel/layout.js';
+
+// 차 색·번호 (사용자 결정 v0.018~: 모두 같은 차, 색만 다르게, 투톤): 0 = 내 차, 1~ = AI 차
+export const LIVERIES = [
+  { base: '#a8121c', number: '7' }, { base: '#1f4fa6', number: '23' }, { base: '#f0b20c', number: '14' },
+  { base: '#ecebe6', number: '1' }, { base: '#16171a', number: '8' }, { base: '#0f5b3e', number: '5' },
+].map((l) => ({ ...l, style: 'twotone' }));
 
 const PI = Math.PI;
 
@@ -310,6 +319,9 @@ export class World {
     this.post = new Post(r, scene, this.camera, this.sky, {
       samples: Q.samples, fxaa: Q.fxaa, overlay: { scene: this.cockpitScene, near: 0.03, far: 30 }, meterMinY: 0.3,
     });
+    // 1인칭 (v0.023): 핸들 화면·움직이는 팔·옆 거울·후방 카메라 화면 (차 미리보기와 같은 것)
+    this.fp = new FirstPerson(this.fpCar, { displayMaterial: (tex, level) => this.post.displayMaterial(tex, level), tier: Q.name, post: this.post });
+    this.fp.setEnabled(true);
     this._buildNav();
     this.dyn = new DynRes(Q, () => this.resize());
     this.opponents = [];
@@ -330,45 +342,19 @@ export class World {
     if (jump) this.post.snap();
   }
 
-  // AI 차 (회색 상자: 차체 + 지붕 + 바퀴, 색만 살짝 다르게 — 임시) + 앞등·뒷등
+  // AI 차 (v0.023: 새 차, 색·번호만 다르게 — LIVERIES 1번부터). 한 번 만들어 두고 n대만 보임
   setOpponents(n) {
-    for (const g of this.opponents) this.scene.remove(g);
-    this.opponents = [];
-    const tints = [0x8a514b, 0x4d6189, 0x8a7f4b, 0x5c7d5a];
-    const wheelGeo = new THREE.CylinderGeometry(0.33, 0.33, 0.24, 14);
-    wheelGeo.rotateZ(PI / 2);
-    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x1d1f22, roughness: 0.8 });
-    const lampGeo = new THREE.BoxGeometry(0.34, 0.12, 0.05);
-    for (let k = 0; k < n; k++) {
-      const g = new THREE.Group();
-      g.rotation.order = 'YXZ';
-      const body = new THREE.MeshStandardMaterial({ color: tints[k % tints.length], roughness: 0.45, metalness: 0.1 });
-      const b = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.62, 4.4), body);
-      b.position.y = 0.6;
-      g.add(b);
-      const cab = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.5, 2.1), new THREE.MeshStandardMaterial({ color: 0x2f3338, roughness: 0.3 }));
-      cab.position.set(0, 1.15, 0.25);
-      g.add(cab);
-      for (const [x, z] of [[-0.82, -1.35], [0.82, -1.35], [-0.82, 1.35], [0.82, 1.35]]) {
-        const w = new THREE.Mesh(wheelGeo, wheelMat);
-        w.position.set(x, 0.33, z);
-        g.add(w);
-      }
-      // 앞등(흰빛)·뒷등(빨강): 해가 지면 빛남
-      const head = new THREE.MeshStandardMaterial({ color: 0x222222, emissive: 0xfff1dc, emissiveIntensity: 0 });
-      const tail = new THREE.MeshStandardMaterial({ color: 0x220606, emissive: 0xff1a0a, emissiveIntensity: 0 });
-      for (const x of [-0.62, 0.62]) {
-        const h = new THREE.Mesh(lampGeo, head);
-        h.position.set(x, 0.66, -2.21);
-        const tl = new THREE.Mesh(lampGeo, tail);
-        tl.position.set(x, 0.72, 2.21);
-        g.add(h, tl);
-      }
-      g.userData.lamps = { head, tail };
-      g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    this._oppPool = this._oppPool || [];
+    while (this._oppPool.length < n) {
+      const k = this._oppPool.length, lv = LIVERIES[1 + (k % (LIVERIES.length - 1))];
+      const g = this.kit.create({ livery: lv });
+      g.setLivery(lv);
+      g.userData.spin = 0;
       this.scene.add(g);
-      this.opponents.push(g);
+      this._oppPool.push(g);
     }
+    this._oppPool.forEach((g, k) => { g.visible = k < n; });
+    this.opponents = this._oppPool.slice(0, n);
   }
 
   _spot() {
@@ -379,20 +365,17 @@ export class World {
   // 차 안 내비게이션 화면 (대시보드 가운데, 운전자 쪽으로 돌려 둠): 늘 같은 밝기
   _buildNav() {
     const c = document.createElement('canvas');
-    c.width = 384; c.height = 240;
+    c.width = 384; c.height = 213;
     this.navCanvas = c;
     this.navTex = new THREE.CanvasTexture(c);
     this.navTex.colorSpace = THREE.SRGBColorSpace;
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.175, 0.02), new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.5 }));
-    const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.25, 0.156), this.post.displayMaterial(this.navTex, 0.8));
-    screen.position.z = 0.0105;
-    const g = new THREE.Group();
-    g.add(frame, screen);
-    g.position.set(0.02, 0.93, -0.66);
-    g.rotation.order = 'YXZ';
-    g.rotation.y = -0.38; // 운전석(왼쪽) 쪽으로
-    g.rotation.x = -0.18; // 살짝 뒤로 젖힘
-    this.cockpit.add(g);
+    // 대시보드 가운데 화면 자리 (cabin.js dash: 가운데 [0.03, 0.748, −0.24], 운전석 쪽으로 돌림, 유리 14.8×8.2cm)
+    const n = new THREE.Vector3(-0.3, 0.55, 1).normalize(), u = new THREE.Vector3(0, 1, 0).cross(n).normalize(), v = n.clone().cross(u);
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.148, 0.082), this.post.displayMaterial(this.navTex, 0.8));
+    screen.matrixAutoUpdate = false;
+    screen.matrix.makeBasis(u, v, n).setPosition(new THREE.Vector3(0.03, 0.748, -0.24).addScaledVector(n, 0.0012));
+    screen.frustumCulled = false;
+    this.cockpit.add(screen);
     // 코스 선 (4m마다), 다리 구간은 따로 (위에 그려서 위로 지나가는 게 보이게)
     const tr = this.track;
     this.navPts = [];
@@ -510,6 +493,7 @@ export class World {
     this.scene.add(this.props.group);
     this._frustum = new THREE.Frustum();
     this._pv = new THREE.Matrix4();
+    this._pv2 = new THREE.Matrix4();
   }
 
 
@@ -519,7 +503,7 @@ export class World {
     car.rotation.order = 'YXZ'; // 방향(yaw) 다음 앞뒤 기울기(pitch)
     this.car = car;
     this.scene.add(car);
-    this.eye = new THREE.Vector3(-0.37, 1.1, 0.25); // 운전자 눈 위치 (왼쪽 운전석) — 임시값
+    this.eye = new THREE.Vector3(...COCKPIT.eye); // 운전자 눈 (헬멧 안, 차 미리보기 1인칭과 같음)
     this.cam = new THREE.Group();
     this.cam.position.copy(this.eye);
     car.add(this.cam);
@@ -529,61 +513,31 @@ export class World {
     this.headlight.target.position.set(0, -1.1, -26);
     car.add(this.headlight, this.headlight.target);
 
-    // 운전석 (따로 된 장면, 차와 같은 위치·방향)
-    const ck = new THREE.Group();
-    ck.rotation.order = 'YXZ';
-    this.cockpit = ck;
-    this.cockpitScene.add(ck);
-    const dark = new THREE.MeshStandardMaterial({ color: 0x2b2e33, roughness: 0.7 });
-    const mid = new THREE.MeshStandardMaterial({ color: 0x3c4046, roughness: 0.6 });
-
-    // 대시보드·계기판 덮개
-    const dash = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.22, 0.6), mid);
-    dash.position.set(0, 0.69, -0.85);
-    ck.add(dash);
-    const hood = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.08, 0.22), dark);
-    hood.position.set(-0.37, 0.84, -0.66);
-    ck.add(hood);
-    // 보닛 (앞유리 밖)
-    const bonnet = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.08, 1.6), new THREE.MeshStandardMaterial({ color: 0x55595f, roughness: 0.35, metalness: 0.2 }));
-    bonnet.position.set(0, 0.8, -2.0);
-    ck.add(bonnet);
-    // 기둥·지붕·창틀
-    ck.add(bar([-0.78, 0.82, -1.2], [-0.66, 1.38, -0.5], 0.06, dark));
-    ck.add(bar([0.78, 0.82, -1.2], [0.66, 1.38, -0.5], 0.06, dark));
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.05, 0.3), dark);
-    roof.position.set(0, 1.4, -0.35);
-    ck.add(roof);
-    ck.add(bar([-0.82, 0.93, -1.1], [-0.82, 0.93, 0.8], 0.08, dark));
-    ck.add(bar([0.82, 0.93, -1.1], [0.82, 0.93, 0.8], 0.08, dark));
-
-    // 핸들: 운전자를 향해 기울어진 판 + 그 안에서 폰 따라 도는 부분
-    const tilt = new THREE.Group();
-    tilt.position.set(-0.37, 0.82, -0.3);
-    tilt.rotation.x = -0.38;
-    ck.add(tilt);
-    const spin = new THREE.Group();
-    tilt.add(spin);
-    this.wheel = spin;
-    const wm = new THREE.MeshStandardMaterial({ color: 0x1c1e22, roughness: 0.55 });
-    spin.add(new THREE.Mesh(new THREE.TorusGeometry(0.185, 0.021, 12, 56), wm));
-    const top = new THREE.Mesh(new THREE.TorusGeometry(0.185, 0.023, 12, 8, 0.16), new THREE.MeshStandardMaterial({ color: 0xe8e8e4, roughness: 0.5 }));
-    top.rotation.z = PI / 2 - 0.08; // 12시 표시
-    spin.add(top);
-    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.05, 20), mid);
-    hub.rotation.x = PI / 2;
-    spin.add(hub);
-    for (const a of [0, PI, -PI / 2]) { // 3시·9시·6시 살
-      const sp = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.03, 0.02), wm);
-      sp.position.set(Math.cos(a) * 0.11, Math.sin(a) * 0.11, 0);
-      sp.rotation.z = a;
-      spin.add(sp);
-    }
-    ck.add(bar([-0.37, 0.74, -0.68], [-0.37, 0.8, -0.34], 0.06, dark));
+    // 운전석 = 새 차 (v0.023, 따로 된 장면에 가까운 범위로 그림): AI 차 그물·재질은 kit, 내 차는 PC면 같이·폰은 1인칭 단계
+    const Q = this.Q, r = this.renderer;
+    this.kit = new CarKit(r, { level: Q.name });
+    const fk = Q.name === 'high' ? this.kit : new CarKit(r, { level: 'fp' });
+    const me = fk.create({ livery: LIVERIES[0], fp: true });
+    me.setLivery(LIVERIES[0]);
+    this.cockpitScene.add(me);
+    this.fpCar = me;
+    this.cockpit = me;
+    // 실내 채움 빛 (햇빛의 75%, 실내가 새까맣게 뭉개지지 않게) + 차 둘레만 촘촘한 해 그림자 (폰도 켬)
+    this.cockpitFill = new THREE.AmbientLight(0xffffff, 0);
+    this.cockpitScene.add(this.cockpitFill);
+    r.shadowMap.enabled = true;
+    r.shadowMap.type = THREE.PCFShadowMap;
+    this.cockpitSun.castShadow = true;
+    const sh = this.cockpitSun.shadow, R = 2.6, size = Q.name === 'high' ? 2048 : 1024;
+    sh.mapSize.set(size, size);
+    Object.assign(sh.camera, { left: -R, right: R, top: R, bottom: -R, near: 0.5, far: 30 });
+    sh.camera.updateProjectionMatrix();
+    sh.bias = -0.0003;
+    sh.normalBias = 0.015;
     // 계기판 불빛 (해가 지면 켜짐)
     this.dashGlow = new THREE.PointLight(0xffd9b0, 0, 2.5, 2);
-    this.dashGlow.position.set(-0.3, 0.92, -0.62);
-    ck.add(this.dashGlow);
+    this.dashGlow.position.set(-0.25, 0.86, -0.12);
+    me.add(this.dashGlow);
   }
 
   // 화면 크기·방향 + 해상도 자동 조절 단계
@@ -596,27 +550,32 @@ export class World {
     const v = 2 * Math.atan(Math.tan((this.hFov * PI) / 360) / aspect) * (180 / PI);
     this.camera.fov = Math.min(68, Math.max(42, v));
     this.camera.updateProjectionMatrix();
+    // 앞을 볼 때 살짝 내려다봄: 세로가 좁은 폰은 조금 더 (핸들 화면이 화면 아래에 걸리지 않게, 미리보기 1인칭과 같음)
+    const s0 = Math.min(1, Math.max(0, (58 - this.camera.fov) / 14));
+    this.pitch0 = -0.1 - 0.075 * s0 * s0 * (3 - 2 * s0);
     const s = this.renderer.getDrawingBufferSize(new THREE.Vector2());
     if (this._buf && this._buf.x === s.x && this._buf.y === s.y) return; // 크기가 그대로면 다시 만들지 않음
     this._buf = s;
     this.post.setSize(s.x, s.y);
   }
 
-  // wheelDeg: 폰을 돌린 각도 그대로 (+ = 오른쪽), others: AI 차들
-  update(car, wheelDeg, dt, others = []) {
+  // wheelDeg: 폰을 돌린 각도 그대로 (+ = 오른쪽), others: AI 차들 (보이는 모습: x, y, z, heading, pitch, u, delta)
+  // dash: 핸들 화면 { kmh, rpm, gear, lapMs, bestMs }
+  update(car, wheelDeg, dt, others = [], dash = null) {
     this.car.position.set(car.x, car.z, -car.y);
     this.car.rotation.y = car.heading - PI / 2;
     this.car.rotation.x = car.pitch;
-    this.cockpit.position.copy(this.car.position);
-    this.cockpit.rotation.copy(this.car.rotation);
+    this.fpCar.position.set(car.x, car.z + 0.03, -car.y);
+    this.fpCar.quaternion.copy(this.car.quaternion);
     others.forEach((o, k) => {
       const g = this.opponents[k];
       if (!g) return;
-      g.position.set(o.x, o.z, -o.y);
-      g.rotation.y = o.heading - PI / 2;
-      g.rotation.x = o.pitch;
+      g.position.set(o.x, o.z + 0.03, -o.y);
+      g.rotation.set(o.pitch, o.heading - PI / 2, 0);
+      g.userData.spin += ((o.u || 0) / 0.33) * dt;
+      g.setWheels(g.userData.spin, o.delta || 0);
     });
-    this.wheel.rotation.z = -THREE.MathUtils.degToRad(Math.max(-180, Math.min(180, wheelDeg)));
+    this.fp.update(dt, { steerDeg: Math.max(-180, Math.min(180, wheelDeg)), ...(dash || {}), others: this.opponents });
     // 몸이 쏠리는 느낌: 옆·앞뒤 가속도에 따라 머리가 살짝 움직임 (임시값)
     const k = 1 - Math.exp(-dt * 6);
     const lat = Math.max(-14, Math.min(14, car.accLat)), lon = Math.max(-14, Math.min(14, car.accLong));
@@ -626,7 +585,7 @@ export class World {
     h.roll += (lat * 0.0016 - h.roll) * k;
     h.pitch += (-lon * 0.0009 - h.pitch) * k;
     this.cam.position.set(this.eye.x + h.x, this.eye.y, this.eye.z + h.z);
-    this.cam.rotation.set(h.pitch, 0, h.roll + this.viewRoll);
+    this.cam.rotation.set(h.pitch + (this.pitch0 || -0.1), 0, h.roll + this.viewRoll);
   }
 
   // 그림자 상자: 카메라 조금 앞을 가운데로, 그림자 지도 한 칸 단위로 맞춰서 (움직일 때 그림자 가장자리가 떨리지 않게)
@@ -671,6 +630,13 @@ export class World {
       s.color.setRGB(...light.ground);
       s.intensity = light.sun;
     }
+    // 운전석 해: 그림자 상자(±2.6m)가 차 둘레에 오게 가까이
+    const cp = this.car.position, cs = this.cockpitSun;
+    cs.position.set(cp.x + dx * 12, cp.y + dy * 12, cp.z + dz * 12);
+    cs.target.position.copy(cp);
+    cs.target.updateMatrixWorld();
+    this.cockpitFill.color.setRGB(...light.ground);
+    this.cockpitFill.intensity = 0.75 * light.sun;
     if (this.Q.shadow) this._placeShadow(camPos, light);
     // 헤드라이트: 해가 지면 서서히
     const [e0, e1] = LAMPS.on;
@@ -691,19 +657,22 @@ export class World {
       P[i].set(front.x, front.y, front.z, amt);
       D[i].set(fwd.x, 0, fwd.z, 0);
     }
-    for (const g of this.opponents) {
-      const L = g.userData;
-      L.lamps.head.emissiveIntensity = LAMPS.head * amt;
-      L.lamps.tail.emissiveIntensity = LAMPS.tail * amt;
-    }
+    for (const g of this.opponents) g.setLamps(amt);
+    this.fpCar.setLamps(amt);
     this.ocean.update(this.time, this.camera, this.sky, light);
     // 나무: 바람 시간 + 가까운 나무 고르기 (화면 안만)
     this.treeKit.uniforms.uTime.value = this.time;
     this.treeKit.uniforms.uViewPos.value.copy(camPos);
     this._pv.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
     this._frustum.setFromProjectionMatrix(this._pv);
-    this.forest.update(camPos, this._frustum);
-    this.props.update(camPos, this._frustum);
+    // 거울·후방 카메라에도 나무·덤불이 보이게: 앞 화면 + 뒤 두 카메라 시야 중 하나에 들면 그림
+    this.fpCar.updateMatrixWorld(true);
+    const rear = this._rearF || (this._rearF = [new THREE.Frustum(), new THREE.Frustum()]);
+    [this.fp.rearCam, this.fp.camB].forEach((c, i) => rear[i].setFromProjectionMatrix(this._pv2.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)));
+    const F = this._anyF || (this._anyF = { intersectsSphere: (sp) => this._frustum.intersectsSphere(sp) || rear[0].intersectsSphere(sp) || rear[1].intersectsSphere(sp) });
+    this.forest.update(camPos, F);
+    this.props.update(camPos, F);
+    this.fp.renderMirror(this.renderer, this.scene, { cockpit: this.cockpitScene }); // 옆 거울·후방 카메라
     this.post.exposure = exposureFor(this.sky.illuminance(light.el), light.el);
     this.post.night = nightFor(light.el);
     this.post.render(dt);
