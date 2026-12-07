@@ -9,10 +9,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%2212%22 fill=%22none%22 stroke=%22%23f1f1ee%22 stroke-width=%224%22/%3E%3Cpath d=%22M4 16h24M16 16v12%22 stroke=%22%23f1f1ee%22 stroke-width=%224%22/%3E%3C/svg%3E">
 <title>STEERFONE</title>
-<link rel="stylesheet" href="css/style.css?v=05571466">
-<script src="vendor/peerjs.min.js?v=05571466"></script>
-<script type="importmap" id="vmap">{"imports": {"three": "./vendor/three.module.min.js?v=05571466", "./js/ai.js": "./js/ai.js?v=05571466", "./js/audio.js": "./js/audio.js?v=05571466", "./js/car.js": "./js/car.js?v=05571466", "./js/carmodel/body.js": "./js/carmodel/body.js?v=05571466", "./js/carmodel/cabin.js": "./js/carmodel/cabin.js?v=05571466", "./js/carmodel/car.js": "./js/carmodel/car.js?v=05571466", "./js/carmodel/details.js": "./js/carmodel/details.js?v=05571466", "./js/carmodel/driver.js": "./js/carmodel/driver.js?v=05571466", "./js/carmodel/features.js": "./js/carmodel/features.js?v=05571466", "./js/carmodel/fp.js": "./js/carmodel/fp.js?v=05571466", "./js/carmodel/geom.js": "./js/carmodel/geom.js?v=05571466", "./js/carmodel/kit.js": "./js/carmodel/kit.js?v=05571466", "./js/carmodel/labels.js": "./js/carmodel/labels.js?v=05571466", "./js/carmodel/layout.js": "./js/carmodel/layout.js?v=05571466", "./js/carmodel/livery.js": "./js/carmodel/livery.js?v=05571466", "./js/carmodel/materials.js": "./js/carmodel/materials.js?v=05571466", "./js/carmodel/math.js": "./js/carmodel/math.js?v=05571466", "./js/carmodel/mesh.js": "./js/carmodel/mesh.js?v=05571466", "./js/carmodel/partlist.js": "./js/carmodel/partlist.js?v=05571466", "./js/carmodel/shapes.js": "./js/carmodel/shapes.js?v=05571466", "./js/carmodel/surface.js": "./js/carmodel/surface.js?v=05571466", "./js/device.js": "./js/device.js?v=05571466", "./js/env/atmo.js": "./js/env/atmo.js?v=05571466", "./js/env/coast.js": "./js/env/coast.js?v=05571466", "./js/env/daytime.js": "./js/env/daytime.js?v=05571466", "./js/env/forest.js": "./js/env/forest.js?v=05571466", "./js/env/grass.js": "./js/env/grass.js?v=05571466", "./js/env/ground.js": "./js/env/ground.js?v=05571466", "./js/env/lamps.js": "./js/env/lamps.js?v=05571466", "./js/env/ocean.js": "./js/env/ocean.js?v=05571466", "./js/env/post.js": "./js/env/post.js?v=05571466", "./js/env/props.js": "./js/env/props.js?v=05571466", "./js/env/quality.js": "./js/env/quality.js?v=05571466", "./js/env/railview.js": "./js/env/railview.js?v=05571466", "./js/env/sky.js": "./js/env/sky.js?v=05571466", "./js/env/treegen.js": "./js/env/treegen.js?v=05571466", "./js/env/trees.js": "./js/env/trees.js?v=05571466", "./js/env/treetex.js": "./js/env/treetex.js?v=05571466", "./js/main.js": "./js/main.js?v=05571466", "./js/net.js": "./js/net.js?v=05571466", "./js/phone.js": "./js/phone.js?v=05571466", "./js/preview-bg.js": "./js/preview-bg.js?v=05571466", "./js/preview-car.js": "./js/preview-car.js?v=05571466", "./js/preview-trees.js": "./js/preview-trees.js?v=05571466", "./js/race.js": "./js/race.js?v=05571466", "./js/rails.js": "./js/rails.js?v=05571466", "./js/scene.js": "./js/scene.js?v=05571466", "./js/steer.js": "./js/steer.js?v=05571466", "./js/terrain.js": "./js/terrain.js?v=05571466", "./js/track.js": "./js/track.js?v=05571466", "./js/version.js": "./js/version.js?v=05571466", "./vendor/qrcode.js": "./vendor/qrcode.js?v=05571466", "./vendor/addons/extras/PMREMGenerator.js": "./vendor/addons/extras/PMREMGenerator.js?v=05571466", "./vendor/addons/postprocessing/EffectComposer.js": "./vendor/addons/postprocessing/EffectComposer.js?v=05571466", "./vendor/addons/postprocessing/FXAAPass.js": "./vendor/addons/postprocessing/FXAAPass.js?v=05571466", "./vendor/addons/postprocessing/MaskPass.js": "./vendor/addons/postprocessing/MaskPass.js?v=05571466", "./vendor/addons/postprocessing/OutputPass.js": "./vendor/addons/postprocessing/OutputPass.js?v=05571466", "./vendor/addons/postprocessing/Pass.js": "./vendor/addons/postprocessing/Pass.js?v=05571466", "./vendor/addons/postprocessing/RenderPass.js": "./vendor/addons/postprocessing/RenderPass.js?v=05571466", "./vendor/addons/postprocessing/ShaderPass.js": "./vendor/addons/postprocessing/ShaderPass.js?v=05571466", "./vendor/addons/postprocessing/UnrealBloomPass.js": "./vendor/addons/postprocessing/UnrealBloomPass.js?v=05571466", "./vendor/addons/shaders/CopyShader.js": "./vendor/addons/shaders/CopyShader.js?v=05571466", "./vendor/addons/shaders/FXAAShader.js": "./vendor/addons/shaders/FXAAShader.js?v=05571466", "./vendor/addons/shaders/LuminosityHighPassShader.js": "./vendor/addons/shaders/LuminosityHighPassShader.js?v=05571466", "./vendor/addons/shaders/OutputShader.js": "./vendor/addons/shaders/OutputShader.js?v=05571466"}}</script>
-<script type="module" src="js/main.js?v=05571466"></script>
+<link rel="stylesheet" href="fonts/pretendard/pretendardvariable-dynamic-subset.css">
+<link rel="stylesheet" href="fonts/saira/saira-condensed.css">
+<link rel="stylesheet" href="css/style.css?v=36697be0">
+<script src="vendor/peerjs.min.js?v=36697be0"></script>
+<script type="importmap" id="vmap">{"imports": {"three": "./vendor/three.module.min.js?v=36697be0", "./js/ai.js": "./js/ai.js?v=36697be0", "./js/audio.js": "./js/audio.js?v=36697be0", "./js/car.js": "./js/car.js?v=36697be0", "./js/carmodel/body.js": "./js/carmodel/body.js?v=36697be0", "./js/carmodel/cabin.js": "./js/carmodel/cabin.js?v=36697be0", "./js/carmodel/car.js": "./js/carmodel/car.js?v=36697be0", "./js/carmodel/details.js": "./js/carmodel/details.js?v=36697be0", "./js/carmodel/driver.js": "./js/carmodel/driver.js?v=36697be0", "./js/carmodel/features.js": "./js/carmodel/features.js?v=36697be0", "./js/carmodel/fp.js": "./js/carmodel/fp.js?v=36697be0", "./js/carmodel/geom.js": "./js/carmodel/geom.js?v=36697be0", "./js/carmodel/kit.js": "./js/carmodel/kit.js?v=36697be0", "./js/carmodel/labels.js": "./js/carmodel/labels.js?v=36697be0", "./js/carmodel/layout.js": "./js/carmodel/layout.js?v=36697be0", "./js/carmodel/livery.js": "./js/carmodel/livery.js?v=36697be0", "./js/carmodel/materials.js": "./js/carmodel/materials.js?v=36697be0", "./js/carmodel/math.js": "./js/carmodel/math.js?v=36697be0", "./js/carmodel/mesh.js": "./js/carmodel/mesh.js?v=36697be0", "./js/carmodel/partlist.js": "./js/carmodel/partlist.js?v=36697be0", "./js/carmodel/shapes.js": "./js/carmodel/shapes.js?v=36697be0", "./js/carmodel/surface.js": "./js/carmodel/surface.js?v=36697be0", "./js/device.js": "./js/device.js?v=36697be0", "./js/env/atmo.js": "./js/env/atmo.js?v=36697be0", "./js/env/coast.js": "./js/env/coast.js?v=36697be0", "./js/env/daytime.js": "./js/env/daytime.js?v=36697be0", "./js/env/forest.js": "./js/env/forest.js?v=36697be0", "./js/env/grass.js": "./js/env/grass.js?v=36697be0", "./js/env/ground.js": "./js/env/ground.js?v=36697be0", "./js/env/lamps.js": "./js/env/lamps.js?v=36697be0", "./js/env/ocean.js": "./js/env/ocean.js?v=36697be0", "./js/env/post.js": "./js/env/post.js?v=36697be0", "./js/env/props.js": "./js/env/props.js?v=36697be0", "./js/env/quality.js": "./js/env/quality.js?v=36697be0", "./js/env/railview.js": "./js/env/railview.js?v=36697be0", "./js/env/sky.js": "./js/env/sky.js?v=36697be0", "./js/env/treegen.js": "./js/env/treegen.js?v=36697be0", "./js/env/trees.js": "./js/env/trees.js?v=36697be0", "./js/env/treetex.js": "./js/env/treetex.js?v=36697be0", "./js/main.js": "./js/main.js?v=36697be0", "./js/net.js": "./js/net.js?v=36697be0", "./js/phone.js": "./js/phone.js?v=36697be0", "./js/preview-bg.js": "./js/preview-bg.js?v=36697be0", "./js/preview-car.js": "./js/preview-car.js?v=36697be0", "./js/preview-trees.js": "./js/preview-trees.js?v=36697be0", "./js/race.js": "./js/race.js?v=36697be0", "./js/rails.js": "./js/rails.js?v=36697be0", "./js/scene.js": "./js/scene.js?v=36697be0", "./js/steer.js": "./js/steer.js?v=36697be0", "./js/terrain.js": "./js/terrain.js?v=36697be0", "./js/track.js": "./js/track.js?v=36697be0", "./js/version.js": "./js/version.js?v=36697be0", "./vendor/qrcode.js": "./vendor/qrcode.js?v=36697be0", "./vendor/addons/extras/PMREMGenerator.js": "./vendor/addons/extras/PMREMGenerator.js?v=36697be0", "./vendor/addons/postprocessing/EffectComposer.js": "./vendor/addons/postprocessing/EffectComposer.js?v=36697be0", "./vendor/addons/postprocessing/FXAAPass.js": "./vendor/addons/postprocessing/FXAAPass.js?v=36697be0", "./vendor/addons/postprocessing/MaskPass.js": "./vendor/addons/postprocessing/MaskPass.js?v=36697be0", "./vendor/addons/postprocessing/OutputPass.js": "./vendor/addons/postprocessing/OutputPass.js?v=36697be0", "./vendor/addons/postprocessing/Pass.js": "./vendor/addons/postprocessing/Pass.js?v=36697be0", "./vendor/addons/postprocessing/RenderPass.js": "./vendor/addons/postprocessing/RenderPass.js?v=36697be0", "./vendor/addons/postprocessing/ShaderPass.js": "./vendor/addons/postprocessing/ShaderPass.js?v=36697be0", "./vendor/addons/postprocessing/UnrealBloomPass.js": "./vendor/addons/postprocessing/UnrealBloomPass.js?v=36697be0", "./vendor/addons/shaders/CopyShader.js": "./vendor/addons/shaders/CopyShader.js?v=36697be0", "./vendor/addons/shaders/FXAAShader.js": "./vendor/addons/shaders/FXAAShader.js?v=36697be0", "./vendor/addons/shaders/LuminosityHighPassShader.js": "./vendor/addons/shaders/LuminosityHighPassShader.js?v=36697be0", "./vendor/addons/shaders/OutputShader.js": "./vendor/addons/shaders/OutputShader.js?v=36697be0"}}</script>
+<script type="module" src="js/main.js?v=36697be0"></script>
 </head>
 <body>
 <canvas id="gl"></canvas>
@@ -20,25 +22,32 @@
 
 <div id="hud" hidden>
   <div id="conn"></div>
-  <div id="raceHud" hidden>
-    <div class="hbox"><small>순위</small><b id="rank">1</b><span id="rankOf">/4</span></div>
-    <div class="hbox"><small>바퀴</small><b id="lap">1</b><span id="lapOf">/3</span></div>
+  <!-- 레이스: 중계 타이밍 탑 (바퀴 + 순위표, 앞차와 시간 차) -->
+  <div id="raceHud" class="tower" hidden>
+    <div class="tw-head"><span class="tw-tag">LAP</span><span class="tw-lap"><b id="lap">1</b><span id="lapOf">/3</span></span><span class="tw-rank"><b id="rank">1</b><span id="rankOf">/4</span></span></div>
+    <ol id="tRows"></ol>
+  </div>
+  <!-- 자유 주행: 랩 시간 -->
+  <div id="freeHud" class="tower" hidden>
+    <div class="tw-head"><span class="tw-tag">LAP</span><span class="tw-title">자유 주행</span></div>
+    <ol><li class="tRow"><span class="tName">이번 바퀴</span><span class="tGap" id="lapNow">-</span></li><li class="tRow best"><span class="tName">가장 빠른 바퀴</span><span class="tGap" id="lapBest">-</span></li></ol>
   </div>
   <div id="meter">
-    <div id="gear">1</div>
+    <div class="mt-pedals"><i id="thr"><b></b></i><i id="brk"><b></b></i></div>
     <div id="speedBox"><div id="speed">0</div><div class="unit">km/h</div></div>
+    <div id="gear">1</div>
     <div id="rpm"><i></i></div>
   </div>
-  <div id="tip"></div>
-  <div id="wrong" hidden>역주행</div>
-  <button id="menuBtn" class="ghost">메뉴 <small>Esc</small></button>
-  <div id="soloBtns" hidden><button id="soloReset" class="ghost">복귀</button><button id="soloRezero" class="ghost">가운데</button></div>
+  <div id="tip" class="off"></div>
+  <div id="wrong" hidden><span>역주행</span></div>
+  <button id="menuBtn" class="chip">메뉴 <small>Esc</small></button>
+  <div id="soloBtns" hidden><button id="soloReset" class="chip">복귀</button><button id="soloRezero" class="chip">가운데</button></div>
 </div>
 
 <!-- 폰 한 대 모드: 화면 오른쪽 절반 = 가속, 왼쪽 절반 = 브레이크 -->
 <div id="soloPad" hidden><div class="pedal brake"><span>브레이크</span></div><div class="pedal gas"><span>가속</span></div></div>
 <!-- 수동 변속 (폰 한 대 모드): 엄지 위쪽, 왼쪽 = 내림 · 오른쪽 = 올림 -->
-<div id="soloShift" hidden><button id="soloDown" class="shiftBtn down">▼</button><button id="soloUp" class="shiftBtn up">▲</button></div>
+<div id="soloShift" hidden><button id="soloDown" class="shiftBtn down" aria-label="기어 내림"></button><button id="soloUp" class="shiftBtn up" aria-label="기어 올림"></button></div>
 
 <div id="lights" hidden>
   <div class="lamps"><i></i><i></i><i></i><i></i><i></i></div>
@@ -46,22 +55,25 @@
 </div>
 
 <section id="lobby" class="overlay">
-  <div class="card">
-    <h1>STEERFONE</h1>
-    <p class="sub">폰을 핸들처럼 쓰는 레이싱 게임</p>
-    <button id="solo" class="solo">이 폰으로 하기<small>폰을 핸들처럼 돌려 조향 · 오른쪽 누르면 가속 · 왼쪽 누르면 브레이크</small></button>
-    <p class="or touch-only">또는 다른 폰을 핸들로: 그 폰 카메라로 QR을 찍으세요</p>
-    <div id="qr"></div>
-    <p id="lobbyMsg">연결 준비 중…</p>
-    <p id="url" class="url"></p>
-    <button class="kb">키보드로 하기<small>W 가속 · S 브레이크 · A/D 조향 · R 복귀</small></button>
+  <div class="card lobby">
+    <div class="lb-main">
+      <h1 class="mark">STEERFONE</h1>
+      <p class="sub">폰을 핸들처럼 쓰는 레이싱 게임</p>
+      <button id="solo" class="solo">이 폰으로 하기<small>폰을 돌려 조향 · 오른쪽 누르면 가속 · 왼쪽 누르면 브레이크</small></button>
+      <button class="kb">키보드로 하기<small>W 가속 · S 브레이크 · A/D 조향 · R 복귀</small></button>
+    </div>
+    <div class="lb-qr">
+      <p class="or">다른 폰을 핸들로</p>
+      <div id="qr"></div>
+      <p id="lobbyMsg">연결 준비 중…</p>
+      <p id="url" class="url"></p>
+    </div>
   </div>
 </section>
 
 <section id="menu" class="overlay" hidden>
   <div class="card wide">
-    <h1>STEERFONE</h1>
-    <p class="sub">8자 고가 · 산길·해안</p>
+    <div class="cd-head"><span class="mark small">STEERFONE</span><span class="cd-title">8자 고가 · 산길·해안</span></div>
     <div class="mrow"><span>모드</span><button data-k="mode" data-v="race">레이스</button><button data-k="mode" data-v="free">자유 주행</button></div>
     <div class="mrow race-only"><span>바퀴</span><button data-k="laps" data-v="1">1</button><button data-k="laps" data-v="3">3</button><button data-k="laps" data-v="5">5</button></div>
     <div class="mrow race-only"><span>AI 실력</span><button data-k="level" data-v="easy">쉬움</button><button data-k="level" data-v="normal">보통</button><button data-k="level" data-v="hard">어려움</button></div>
@@ -75,7 +87,7 @@
 
 <section id="finish" class="overlay" hidden>
   <div class="card wide">
-    <h2 id="finishTitle">완주</h2>
+    <div class="cd-head flag"><span class="cd-title" id="finishTitle">완주</span></div>
     <table id="results"></table>
     <div class="btns"><button id="againBtn" class="go">다시 하기</button><button id="finMenuBtn" class="ghost big">메뉴</button></div>
   </div>
@@ -83,7 +95,7 @@
 
 <section id="pause" class="overlay" hidden>
   <div class="card">
-    <h2>폰 연결이 끊겼어요</h2>
+    <div class="cd-head warn"><span class="cd-title">폰 연결이 끊겼어요</span></div>
     <p>폰에서 다시 연결하는 중이에요. 안 되면 아래 QR을 다시 찍으세요.</p>
     <div id="qr2"></div>
     <button class="kb">키보드로 하기<small>W 가속 · S 브레이크 · A/D 조향 · R 복귀</small></button>
@@ -92,7 +104,7 @@
 
 <section id="soloZero" class="overlay" hidden>
   <div class="card">
-    <h2>가운데 맞추기</h2>
+    <div class="cd-head"><span class="cd-title">가운데 맞추기</span></div>
     <p>폰을 가로로 두 손에 편하게 쥐고,<br>핸들을 똑바로 한 자세에서 눌러 주세요.</p>
     <button id="soloZeroBtn" class="go">가운데 맞추기</button>
     <p id="soloHint" class="hint">폰을 돌리면 조향, 45° 돌리면 끝까지 꺾여요</p>
@@ -102,13 +114,13 @@
 <!-- 그래픽을 바꿔 다시 불러온 뒤 (폰 한 대 모드): 한 번 눌러 이어서 하기 (전체화면·센서는 누름이 있어야 켜짐) -->
 <section id="resumeSolo" class="overlay" hidden>
   <div class="card">
-    <h2>그래픽을 바꿨어요</h2>
+    <div class="cd-head"><span class="cd-title">그래픽을 바꿨어요</span></div>
     <p>눌러서 이어서 하세요. 핸들 가운데는 그대로예요.</p>
     <button id="resumeSoloBtn" class="go">이어서 하기</button>
   </div>
 </section>
 
-<div id="rotate" class="overlay"><div class="card"><h2>가로로 돌려 주세요</h2></div></div>
+<div id="rotate" class="overlay"><div class="card"><div class="cd-head"><span class="cd-title">가로로 돌려 주세요</span></div></div></div>
 <div id="ver"></div>
 </body>
 </html>

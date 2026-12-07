@@ -99,6 +99,7 @@ function show(name) {
   $('finish').hidden = name !== 'finish';
   $('hud').hidden = !['grid', 'race', 'free', 'finish'].includes(name);
   $('raceHud').hidden = !['grid', 'race', 'finish'].includes(name);
+  $('freeHud').hidden = name !== 'free';
   $('lights').hidden = name !== 'grid' && !(name === 'race' && goT > 0);
   $('soloPad').hidden = !(SOLO.on && ['grid', 'race', 'free'].includes(name));
   $('soloBtns').hidden = !(SOLO.on && ['race', 'free'].includes(name));
@@ -144,6 +145,7 @@ function startGame() {
   drivers.forEach((d) => { d.setLevel(menu.level); d.side = 0; d.stuckT = d.backT = 0; });
   world.setOpponents(AI_COUNT);
   race = new Race(track, [player, ...bots], menu.laps);
+  GAP.log.clear(); drawTower.last = '';
   lightsT = 0; goT = 0; finishT = 0;
   todMax = 0;
   world.setTime(0, true);
@@ -493,7 +495,7 @@ function physics(dt) {
       }
     }
   }
-  if (racing || finished) race.update(dt);
+  if (racing || finished) { race.update(dt); gapLog(); }
   hitMax = Math.max(hitMax, player.hit);
   railSound();
   if (racing) lapTick(dt);
@@ -660,11 +662,19 @@ function hud() {
   const x = Math.min(1, player.rpm / player.p.redline);
   $('rpm').firstElementChild.style.width = `${(x * 100).toFixed(1)}%`;
   $('rpm').classList.toggle('red', player.rpm > player.p.shiftUpRpm);
+  // 페달 (v0.032 중계 화면처럼 가속·브레이크 막대)
+  const gasOn = ['race', 'free'].includes(screen) ? input.gas : 0, brkOn = input.brake;
+  $('thr').firstElementChild.style.height = `${gasOn * 100}%`;
+  $('brk').firstElementChild.style.height = `${brkOn * 100}%`;
   if (race) {
     $('rank').textContent = race.rankOf(player);
     $('rankOf').textContent = `/${race.racers.length}`;
     $('lap').textContent = race.lapOf(player);
     $('lapOf').textContent = `/${race.laps}`;
+    drawTower();
+  } else {
+    $('lapNow').textContent = lapClock.on ? fmt2(lapClock.t) : '-';
+    $('lapBest').textContent = lapClock.best ? fmt2(lapClock.best) : '-';
   }
   const l = P1.link && !paused ? P1.link : null;
   const tNow = performance.now();
@@ -677,13 +687,50 @@ function hud() {
 }
 
 const fmt = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
+const fmt2 = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`; // 랩 시간 (0.01초)
+const fmtGap = (g) => (g < 60 ? `+${g.toFixed(1)}` : `+${fmt(g)}`);
+// 차 이름·번호·색 (결과·순위표): 내 차 = LIVERIES 0번, AI = 1번부터
+const who = (car) => {
+  const k = bots.indexOf(car), lv = LIVERIES[k + 1] || LIVERIES[0];
+  return car === player ? { name: '나', num: LIVERIES[0].number, color: LIVERIES[0].base } : { name: `AI ${k + 1}`, num: lv.number, color: lv.base };
+};
+
+// 앞차와 시간 차 (v0.032 중계 순위표): 차마다 10m 지날 때마다 시각을 적어 두고, 내가 지금 있는 자리를 앞차가 언제 지났는지로 셈
+const GAP = { step: 10, log: new Map() };
+function gapLog() {
+  if (!race) return;
+  for (const r of race.racers) {
+    let g = GAP.log.get(r);
+    if (!g) GAP.log.set(r, (g = { t: new Float64Array(Math.ceil(((race.laps + 1) * track.length + 100) / GAP.step)), last: -1 }));
+    const b = Math.floor((race.progress(r) + 60) / GAP.step);
+    if (b >= g.t.length) continue;
+    while (g.last < b) g.t[++g.last] = race.time;
+  }
+}
+function gapTo(r, ahead) {
+  if (r.finish !== null && ahead.finish !== null) return r.finish - ahead.finish;
+  const g = GAP.log.get(ahead), b = Math.floor((race.progress(r) + 60) / GAP.step);
+  if (!g || b < 0 || b > g.last) return null;
+  return Math.max(0, race.time - g.t[b]);
+}
+
+// 순위표: 순위·팀 색·이름·번호·앞차와 차이 (선두는 '선두', 완주하면 '완주')
+function drawTower() {
+  const st = race.standings();
+  const html = st.map((r, k) => {
+    const w = who(r.car), gap = k === 0 ? null : gapTo(r, st[k - 1]);
+    const right = r.finish !== null && k === 0 ? '완주' : k === 0 ? '선두' : gap === null ? '' : fmtGap(gap);
+    return `<li class="tRow${r.car === player ? ' me' : ''}"><span class="tPos">${k + 1}</span><span class="tCol" style="--c:${w.color}"></span><span class="tName">${w.name}</span><span class="tNum">${w.num}</span><span class="tGap">${right}</span></li>`;
+  }).join('');
+  if (html !== drawTower.last) { $('tRows').innerHTML = html; drawTower.last = html; }
+}
+
 function drawResults() {
-  const rows = race.standings().map((r, k) => {
-    const me = r.car === player;
-    const name = me ? '나' : `AI ${bots.indexOf(r.car) + 1}`;
-    const dot = me ? '#f1f1ee' : AI_COLORS[bots.indexOf(r.car)];
-    const time = r.finish !== null ? fmt(r.finish) : '달리는 중';
-    return `<tr class="${me ? 'me' : ''}"><td>${k + 1}위</td><td><i style="background:${dot}"></i>${name}</td><td>${time}</td></tr>`;
+  const st = race.standings();
+  const rows = st.map((r, k) => {
+    const w = who(r.car), me = r.car === player;
+    const time = r.finish === null ? '달리는 중' : k === 0 ? fmt(r.finish) : `+${(r.finish - st[0].finish).toFixed(1)}`;
+    return `<tr class="${me ? 'me' : ''}"><td class="rPos">${k + 1}</td><td class="rCol"><i style="--c:${w.color}"></i></td><td class="rName">${w.name}<small>${w.num}</small></td><td class="rTime">${time}</td></tr>`;
   });
   $('results').innerHTML = rows.join('');
   $('finishTitle').textContent = `${race.rankOf(player)}위로 완주`;
