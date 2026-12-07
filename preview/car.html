@@ -25,8 +25,6 @@
   .sw.on { border-color:#fff; box-shadow:0 0 0 2px rgba(255,255,255,.5); }
   input[type=range] { flex:1; min-width:80px; height:28px; margin:0; accent-color:#ffb066; touch-action:pan-x; }
   #tlabel { min-width:64px; text-align:right; font-weight:800; }
-  #cabinRow { display:none; }
-  body.fp #cabinRow { display:flex; }
   .lab { font-weight:700; opacity:.85; white-space:nowrap; }
   #hint { position:fixed; left:calc(12px + env(safe-area-inset-left)); top:calc(8px + env(safe-area-inset-top)); font-size:12px; opacity:.75; text-shadow:0 1px 3px #000; }
   #ver { position:fixed; right:calc(12px + env(safe-area-inset-right)); top:calc(8px + env(safe-area-inset-top)); font-size:12px; opacity:.6; text-align:right; text-shadow:0 1px 3px #000; }
@@ -60,8 +58,6 @@
 <div id="ver"><span id="vtext"></span><span id="perf"></span></div>
 <div id="ui">
   <div class="row" id="views"><button data-view="34f">앞 비스듬히</button><button data-view="side">옆</button><button data-view="34r">뒤 비스듬히</button><button data-view="front">앞</button><button data-view="rear">뒤</button><button data-view="fp">1인칭</button><button data-view="chase">게임 속 뒤차 눈</button><button data-view="wheel">바퀴</button><button id="spin">⟳ 돌리기</button></div>
-  <div class="row" id="cabinRow"><span class="lab">핸들</span><button data-wheel="now">지금</button><button data-wheel="a">A 사각</button><button data-wheel="b">B 둥근</button>
-    <span class="lab" style="margin-left:6px">룸미러</span><button data-mirror="now">지금</button><button data-mirror="a">A 넓은 거울</button><button data-mirror="b">B 카메라 화면</button></div>
   <div class="row" id="paints"><span class="lab">색</span>
     <button class="sw" data-c="a8121c" data-n="7" style="background:#a8121c" aria-label="빨강"></button>
     <button class="sw" data-c="1f4fa6" data-n="23" style="background:#1f4fa6" aria-label="파랑"></button>

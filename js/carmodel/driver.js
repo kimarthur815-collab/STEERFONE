@@ -3,7 +3,7 @@
 // 왼쪽 운전석(layout.js COCKPIT)에 등을 붙이고 앉아 핸들 손잡이를 잡은 자세. 실내 부품(PART.interior)에 붙음
 // → 부서짐(부품 나눔) 때 실내와 같이 움직임. 재질: helmet(차마다), projector(바이저), rim(버클: 짙은 금속), 나머지 interior(정점 색)
 import { PART } from './partlist.js';
-import { COCKPIT as CK, WHEELS } from './layout.js';
+import { COCKPIT as CK, WHEEL } from './layout.js';
 import { lathe, basisFor, box, tube, emitGrid, smoothPath } from './geom.js';
 import { v3, smooth } from './math.js';
 
@@ -84,8 +84,8 @@ function ik(a, c, L1, L2, pole) {
 
 // 운전자 몸 틀 (순수 계산): 등받이를 따라 붙은 척추·몸통 단면·어깨·손목. 1인칭(fp.js)도 같은 값을 씀
 const EX = 2.5; // 몸통 단면 각진 정도 (2 = 타원)
-// W: 핸들 후보 (layout.js WHEELS — 손잡이 자리가 다름)
-export function driverRig(W = WHEELS.now) {
+// W: 핸들 (layout.js WHEEL — 손 쥐는 자리)
+export function driverRig(W = WHEEL) {
   const X = [1, 0, 0];
   const U = v3.norm(CK.seatUp), F = v3.norm([0, U[2], -U[1]]); // 등받이 위쪽 · 앞쪽
   const B = (s) => v3.add(CK.seatBase, v3.scale(U, s)); // 등받이 축
@@ -112,11 +112,11 @@ export function driverRig(W = WHEELS.now) {
 }
 export { ik };
 
-export function addDriver(mb, lod, style = null) {
+export function addDriver(mb, lod) {
   if (lod < 1) return;
   const hi = lod >= 2;
   const P = PART.interior, PH = PART.driver_head, PA = PART.driver_arms;
-  const R = driverRig(style ? style.W : WHEELS.now);
+  const R = driverRig();
   const { X, U, F, w, d, spine, front } = R;
 
   // ---- 몸통: 등을 시트에 붙인 납작한 원통 (가로 반폭 w, 앞뒤 반두께 d), 단면은 조금 각진 타원

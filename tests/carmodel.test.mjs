@@ -17,7 +17,7 @@ assert.equal(PARTS[mirrorPartId(PART.door_r)].name, 'door_l');
 assert.equal(PARTS[mirrorPartId(PART.wheel_fr)].name, 'wheel_fl');
 assert.equal(PARTS[mirrorPartId(PART.hood)].name, 'hood');
 
-const budget = { high: 200000, mid: 100000, low: 65000, far: 25000, fp: 80000 };
+const budget = { high: 200000, mid: 100000, low: 65000, far: 25000, fp: 90000 };
 for (const level of Object.keys(LEVELS)) {
   const { groups, stats } = buildCarMesh({ level });
   assert.ok(stats.tris < budget[level], `${level}: 삼각형 ${stats.tris} > ${budget[level]}`);
@@ -70,28 +70,11 @@ for (const level of Object.keys(LEVELS)) {
   if (LEVELS[level].detail >= 1) {
     let nSteer = 0;
     for (const g of Object.values(groups)) for (let i = 0; i < g.count; i++) if (g.part[i] === PART.steer) nSteer++;
-    assert.ok(nSteer > (LEVELS[level].detail >= 2 ? 3000 : 600), `${level}: 핸들 정점 ${nSteer}`);
+    assert.ok(nSteer > (LEVELS[level].detail >= 2 ? 6000 : 1000), `${level}: 핸들 정점 ${nSteer}`);
+    // v0.023 둥근 테 핸들: 스웨이드 테 + 글씨 (자세한 단계)
+    assert.ok(groups.suede && groups.suede.count > 500, `${level}: 핸들 테`);
+    if (LEVELS[level].detail >= 2) assert.ok(groups.decal && groups.decal.count >= 32, `${level}: 핸들 글씨`);
   }
   console.log(`carmodel ${level}: ${stats.tris} 삼각형, ${Object.keys(groups).length} 재질`);
-}
-// v0.022 운전석 후보 (핸들 A·B, 룸미러 A·B): 1인칭 단계로 만들어지고, 숫자 정상, 핸들 부품, 글씨 그림, 삼각형 한도
-for (const [wheel, mirror] of [['a', 'a'], ['b', 'b'], ['a', 'b'], ['b', 'a']]) {
-  for (const level of ['fp', 'high', 'mid']) {
-    const { groups, stats } = buildCarMesh({ level, style: { wheel, mirror } });
-    const lim = { fp: 92000, high: 200000, mid: 100000 }[level];
-    assert.ok(stats.tris < lim, `후보 ${wheel}${mirror} ${level}: 삼각형 ${stats.tris} > ${lim}`);
-    let nSteer = 0;
-    for (const [mat, g] of Object.entries(groups)) {
-      for (const v of g.position) assert.ok(Number.isFinite(v), `후보 ${wheel}${mirror} ${level} ${mat}: 숫자 아님`);
-      for (let i = 0; i < g.count; i++) {
-        const nl = Math.hypot(g.normal[i * 3], g.normal[i * 3 + 1], g.normal[i * 3 + 2]);
-        assert.ok(Math.abs(nl - 1) < 1e-3, `후보 ${wheel}${mirror} ${level} ${mat}: 법선 길이 ${nl}`);
-        if (g.part[i] === PART.steer) nSteer++;
-      }
-    }
-    assert.ok(nSteer > (LEVELS[level].detail >= 2 ? 6000 : 1000), `후보 ${wheel}${mirror} ${level}: 핸들 정점 ${nSteer}`);
-    if (LEVELS[level].detail >= 2) assert.ok(groups.decal && groups.decal.count >= 32, `후보 ${wheel}${mirror} ${level}: 핸들 글씨`);
-    if (level === 'fp') console.log(`carmodel 후보 핸들 ${wheel} 룸미러 ${mirror} fp: ${stats.tris} 삼각형`);
-  }
 }
 console.log('carmodel ok');

@@ -1,7 +1,7 @@
 // 차 미리보기: GT3 느낌 레이스카를 해안 도로 위(또는 단순한 바닥 위)에 세워 두고 돌려 봄
 // 주소: ?env=studio (단순 바닥) · ?q=low|mid|high · ?view=34f|34r|side|front|rear|top|low|chase|wheel|fp · ?fov=6 (거의 정사영)
 // fp = 1인칭 (v0.021): 운전석에 앉아 해안 코스를 스스로 달림 (게임과 같은 차 물리) — 핸들 화면·움직이는 팔·거울 확인용
-// v0.022 후보: ?wheel=now|a|b · ?mirror=now|a|b (1인칭 메뉴 버튼으로도 바꿈). 1인칭에선 파랑 23번이 뒤에서 따라옴 (거울·화면 확인용)
+// 1인칭에선 파랑 23번이 뒤에서 따라옴 (거울·후방 카메라 화면 확인용, 미리보기 전용)
 import * as THREE from 'three';
 import { Track } from './track.js';
 import { buildTerrain } from './terrain.js';
@@ -121,11 +121,9 @@ const parkPos = carPos.clone();
 
 // ---------- 1인칭 (v0.021) ----------
 // 내 차 한 대를 운전석 장면에 따로 두고, 게임과 같은 차 물리로 코스를 스스로 달림 (핸들·기어·회전수가 진짜처럼 움직임)
-let fpOn = false, fpCar = null, fp = null, fpKit = null, fpMats = null, fpPhys = null, fpPlan = null, fpSteer = 0, spinW = 0;
+let fpOn = false, fpCar = null, fp = null, fpPhys = null, fpPlan = null, fpSteer = 0, spinW = 0;
 const look = { yaw: 0, pitch: -0.1, idle: 0 }, head = new THREE.Vector3();
 const lap = { ms: 0, best: 0, lastS: 0, full: false };
-// v0.022 운전석 후보 (핸들·룸미러): 바꾸면 1인칭 차만 다시 만듦 (달리던 물리는 그대로)
-let cabin = { wheel: ARGS.get('wheel') || 'now', mirror: ARGS.get('mirror') || 'now' };
 // 뒤따라오는 차 (파랑 23번): 내 차 13m 뒤를 지키며 좌우로 천천히 오감 — 거울·후방 화면 확인용 (미리보기 전용)
 let fol = null, folPhys = null, folSpin = 0, folT = 0;
 // 코스 속도 계획: 굽은 정도 → 그 자리에서 낼 수 있는 속도, 뒤에서부터 제동 거리만큼 낮춤
@@ -143,43 +141,6 @@ function planSpeeds() {
   for (let pass = 0; pass < 2; pass++) for (let i = N - 1; i >= 0; i--) { const nx = v[(i + 1) % N]; v[i] = Math.min(v[i], Math.sqrt(nx * nx + 2 * 8.5 * track.seg)); }
   return v;
 }
-// 1인칭 차 그물: 기본(지금) 핸들·거울이고 PC면 바깥 차와 같이 씀, 후보면 재질만 같이 쓰고 그물을 새로
-function makeFpKit() {
-  const level = Q.name === 'high' ? 'high' : 'fp';
-  if (level === 'high' && cabin.wheel === 'now' && cabin.mirror === 'now') return kit;
-  const k = new CarKit(renderer, { level, style: cabin, materials: level === 'high' ? kit.materials : fpMats });
-  if (level !== 'high') fpMats = k.materials;
-  return k;
-}
-function buildFpCar() {
-  fpKit = makeFpKit();
-  fpCar = fpKit.create({ livery, fp: true });
-  fpCar.setLivery(livery);
-  cockpitScene.add(fpCar);
-  fp = new FirstPerson(fpCar, { displayMaterial: (tex, level) => post.displayMaterial(tex, level), tier: Q.name, post });
-}
-function paintCabinUi() {
-  for (const b of document.querySelectorAll('[data-wheel]')) b.classList.toggle('on', b.dataset.wheel === cabin.wheel);
-  for (const b of document.querySelectorAll('[data-mirror]')) b.classList.toggle('on', b.dataset.mirror === cabin.mirror);
-}
-function setCabin(next) {
-  cabin = { ...cabin, ...next };
-  paintCabinUi();
-  if (!fpCar) return;
-  const old = { car: fpCar, fp, kit: fpKit };
-  buildFpCar();
-  fpCar.position.copy(old.car.position);
-  fpCar.quaternion.copy(old.car.quaternion);
-  fpCar.visible = old.car.visible;
-  fp.setEnabled(fpOn);
-  cockpitScene.remove(old.car);
-  old.fp.dispose();
-  old.car.dispose();
-  if (old.kit !== kit) old.kit.disposeGeos();
-}
-for (const b of document.querySelectorAll('[data-wheel]')) b.onclick = () => setCabin({ wheel: b.dataset.wheel });
-for (const b of document.querySelectorAll('[data-mirror]')) b.onclick = () => setCabin({ mirror: b.dataset.mirror });
-paintCabinUi();
 // 코스 따라 달리기 (순수 추종 + 속도 계획): vK 속도 배율, off 옆으로 비킬 거리(m, + = 왼쪽)
 function drive(c, dt, vK = 1, off = 0) {
   const N = track.count;
@@ -200,7 +161,11 @@ function drive(c, dt, vK = 1, off = 0) {
 }
 function enterFP() {
   if (!fpCar) {
-    buildFpCar();
+    const fk = Q.name === 'high' ? kit : new CarKit(renderer, { level: 'fp' });
+    fpCar = fk.create({ livery, fp: true });
+    fpCar.setLivery(livery);
+    cockpitScene.add(fpCar);
+    fp = new FirstPerson(fpCar, { displayMaterial: (tex, level) => post.displayMaterial(tex, level), tier: Q.name, post });
     if (track) {
       fpPhys = new Car();
       fpPhys.reset(track.x[startI], track.y[startI], Math.atan2(track.ty[startI], track.tx[startI]), track.z[startI]);
@@ -459,7 +424,7 @@ function frame(now) {
     cockpitFill.intensity = 0.75 * sun.intensity;
   }
   if (ocean) ocean.update(time, camera, sky, light);
-  if (fpOn) fp.renderMirror(renderer, scene, { cockpit: cockpitScene, camera }); // 거울: 바깥 장면을 뒤로 한 장 (후보 A·B는 내 차까지)
+  if (fpOn) fp.renderMirror(renderer, scene, { cockpit: cockpitScene }); // 거울·후방 카메라
   post.exposure = exposureFor(sky.illuminance(light.el), light.el);
   post.night = nightFor(light.el);
   post.render(dt);
@@ -491,7 +456,7 @@ window.__car = {
   Q, kit, car, renderer, scene, camera, post, THREE, setView,
   setLivery: (lv) => { livery = { ...livery, ...lv }; applyLivery(); },
   get fp() { return fp; }, get fpCar() { return fpCar; }, get fpPhys() { return fpPhys; }, look, cockpitScene,
-  setCabin, get cabin() { return cabin; }, get fol() { return fol; }, get folPhys() { return folPhys; }, setFolT: (v) => { folT = v; },
+  get fol() { return fol; }, get folPhys() { return folPhys; }, setFolT: (v) => { folT = v; },
   parts: (on) => { partsOn = on; partsK = on ? 1 : 0; },
   lamps: (on) => { lampsOn = on; },
   setT: (v) => { t = v; $('t').value = String(Math.round(v * 1000)); post.snap(); },

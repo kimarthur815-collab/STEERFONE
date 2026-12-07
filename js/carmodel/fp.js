@@ -1,19 +1,19 @@
-// 1인칭 (내 차 한 대, v0.021): 핸들 화면(속도·기어·회전수 막대·변속 불빛·랩 타임) · 핸들 따라 움직이는 팔 · 거울에 뒤가 비침
-// 게임에 넣을 때도 그대로 씀:
-//   const fp = new FirstPerson(car, { displayMaterial: (tex, level) => post.displayMaterial(tex, level), tier: Q.name });
-//   fp.setEnabled(true); 매 프레임 fp.update(dt, { steerDeg, kmh, rpm, gear, lapMs, bestMs }); 그리기 전에 fp.renderMirror(renderer, 바깥 장면)
-// 거울: 차 지붕 쪽에서 뒤를 넓게(가로 약 100°) 한 장 그리고, 거울 세 개가 저마다 반사 방향으로 그 그림을 읽음 (그리기 한 번)
+// 1인칭 (내 차 한 대, v0.021~): 핸들 화면(속도·기어·회전수 막대·변속 불빛·랩 타임) · 핸들 따라 움직이는 팔 · 옆 거울 · 후방 카메라 화면
+// 쓰는 법:
+//   const fp = new FirstPerson(car, { displayMaterial: (tex, level) => post.displayMaterial(tex, level), tier: Q.name, post });
+//   fp.setEnabled(true); 매 프레임 fp.update(dt, { steerDeg, kmh, rpm, gear, lapMs, bestMs, others: [다른 차 Object3D…] })
+//   그리기 전에 fp.renderMirror(renderer, 바깥 장면, { cockpit: 운전석 장면 })
+// 옆 거울: 차 지붕 쪽에서 뒤를 넓게 한 장 그리고, 두 거울이 저마다 반사 방향으로 읽음. 룸미러 자리는 후방 카메라 화면 (v0.023)
 import * as THREE from 'three';
-import { COCKPIT as CK, cabinStyle } from './layout.js';
+import { COCKPIT as CK, WHEEL, REAR_SCREEN } from './layout.js';
 import { PART } from './partlist.js';
 import { driverRig, ik } from './driver.js';
-import { wheelPoint, mirrorFrame, pill } from './cabin.js';
+import { wheelPoint, rearScreenFrame } from './cabin.js';
 import { CAR } from '../car.js';
 
 const MIRROR = { high: { w: 768, h: 224, every: 1 }, mid: { w: 512, h: 150, every: 2 }, low: { w: 384, h: 112, every: 3 } };
-// v0.022 룸미러 후보: A 진짜 거울 그림판, B 후방 카메라 그림판 (폰은 작게·가끔)
-const MIRROR_A = { high: { w: 1024, h: 256, every: 1 }, mid: { w: 640, h: 160, every: 2 }, low: { w: 512, h: 128, every: 3 } };
-const CAM_B = { high: { w: 900, h: 304, every: 1 }, mid: { w: 600, h: 202, every: 2 }, low: { w: 450, h: 152, every: 3 } };
+// 후방 카메라 그림판 (v0.023 룸미러 자리, 폰은 작게·가끔)
+const CAM = { high: { w: 900, h: 304, every: 1 }, mid: { w: 600, h: 202, every: 2 }, low: { w: 450, h: 152, every: 3 } };
 const SCREEN_V = 240 / 288; // 캔버스 아래 240px = 화면, 위 48px = 변속 불빛 줄
 
 // 소매 한 마디 (아래 0 → 위 L, 반지름 r0 → r1): 둥근 끝 + 천 주름(반지름이 살짝 출렁) + 정점 색
@@ -53,8 +53,7 @@ export class FirstPerson {
   constructor(car, { displayMaterial, tier = 'high', post = null }) {
     this.car = car;
     this.enabled = false;
-    const st = (this.style = car.kit.style || cabinStyle());
-    const W = st.W;
+    const W = WHEEL;
     this.post = post;
     this.eye = new THREE.Vector3(...CK.eye);
     const X = new THREE.Vector3(1, 0, 0), Wu = new THREE.Vector3(...CK.wheelUp).normalize(), Wb = new THREE.Vector3(...CK.wheelBack).normalize();
@@ -111,8 +110,8 @@ export class FirstPerson {
     this.rearCam.rotation.set(-0.045, Math.PI, 0); // 뒤를 보고 살짝 아래로
     car.add(this.rearCam);
     const tanV = Math.tan((this.rearCam.fov * Math.PI) / 360);
-    this.mirrors = this._findMirrors(st.mirror === 'now');
-    const V3 = () => [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    this.mirrors = this._findMirrors();
+    const V3 = () => [new THREE.Vector3(), new THREE.Vector3()];
     const u = {
       tRear: { value: this.rt.texture }, uRearView: { value: new THREE.Matrix4() }, uTan: { value: new THREE.Vector2(tanV * this.rearCam.aspect, tanV) },
       uMC: { value: V3() }, uMN: { value: V3() }, uMR: { value: V3() }, uMU: { value: V3() }, uMI: { value: V3() },
@@ -132,9 +131,9 @@ export class FirstPerson {
 uniform sampler2D tRear;
 uniform mat4 uRearView;
 uniform vec2 uTan;
-uniform vec3 uMC[3], uMN[3], uMR[3], uMU[3], uMI[3];
-uniform vec2 uMH[3];
-uniform float uMK[3];
+uniform vec3 uMC[2], uMN[2], uMR[2], uMU[2], uMI[2];
+uniform vec2 uMH[2];
+uniform float uMK[2];
 uniform vec3 uPaint;
 varying vec3 vMirWP;
 varying vec3 vMirN;
@@ -143,7 +142,7 @@ float segD(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; return length(
 {
   // 어느 거울인지 (가장 가까운 가운데): 0 왼쪽 · 1 오른쪽 · 2 실내
   int mi = 0; float bd = 1e9;
-  for (int i = 0; i < 3; i++) { float dd = distance(vMirWP, uMC[i]); if (dd < bd) { bd = dd; mi = i; } }
+  for (int i = 0; i < 2; i++) { float dd = distance(vMirWP, uMC[i]); if (dd < bd) { bd = dd; mi = i; } }
   vec3 off = vMirWP - uMC[mi];
   float ox = dot(off, uMR[mi]), oy = dot(off, uMU[mi]);
   vec2 q = vec2(ox, oy) / uMH[mi]; // 거울 안 좌표 (-1~1)
@@ -158,48 +157,32 @@ float segD(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; return length(
   float inside = step(0.0, -rc.z) * (1.0 - smoothstep(0.97, 1.03, edge));
   vec3 c = texture2D(tRear, clamp(uv, 0.003, 0.997)).rgb * 0.66; // 반사율 약 66%
   c = mix(vec3(0.02), c, inside);
-  if (mi == 2) {
-    // 실내 백미러: 뒷유리 틀(둥근 사각) 안으로 바깥이 보이고, 둘레는 어두운 실내 · 롤케이지 관 · 날개 그림자
-    vec2 w = abs(q - vec2(0.0, 0.06)) - vec2(0.62, 0.42);
-    float win = 1.0 - smoothstep(-0.02, 0.05, length(max(w, 0.0)) + min(max(w.x, w.y), 0.0) - 0.22);
-    float cage = 1.0 - smoothstep(0.035, 0.06, min(min(segD(q, vec2(-0.6, -0.9), vec2(-0.53, 0.6)), segD(q, vec2(0.6, -0.9), vec2(0.53, 0.6))), segD(q, vec2(-0.53, 0.56), vec2(0.53, 0.56))));
-    float wing = (1.0 - smoothstep(0.03, 0.05, abs(q.y - 0.2))) * (1.0 - smoothstep(0.66, 0.7, abs(q.x)));
-    c = mix(vec3(0.018, 0.017, 0.016), c, win);
-    c = mix(c, vec3(0.035, 0.036, 0.04), max(cage, wing * 0.9));
-  } else {
     // 옆 거울: 안쪽 약 16%에 내 차 옆구리 (도장 색, 위가 조금 밝게)
     float inner = dot(off, uMI[mi]) / uMH[mi].x;
     float flank = smoothstep(0.6, 0.7, inner);
     vec3 body = uPaint * (0.22 + 0.3 * smoothstep(-1.0, 1.0, q.y)) + vec3(0.04) * smoothstep(0.85, 0.95, inner);
     c = mix(c, body, flank);
-  }
   diffuseColor.rgb = c;
 }`);
     };
     mm.customProgramCacheKey = () => 'fp-mirror';
     this.mirrorMat = mm;
-    // 거울 계산용 (매 프레임 새로 만들지 않게)
-    Object.assign(this, { _t: new THREE.Vector3(), _z: new THREE.Vector3(), _x: new THREE.Vector3(), _y: new THREE.Vector3(), _p: new THREE.Vector3(), _nn: new THREE.Vector3(), _r: new THREE.Vector3(),
-      _camL: new THREE.Matrix4(), _rot: new THREE.Matrix4(), _plane: new THREE.Plane(), _clip: new THREE.Vector4(), _q4: new THREE.Vector4() });
-    if (st.mirror === 'a') this._initMirrorA(st.M, tier);
-    if (st.mirror === 'b') this._initCamB(st.M, tier);
+    this._initRearCam(REAR_SCREEN, tier);
   }
 
   // 그물에서 거울 셋 찾기: 왼쪽(mirror_l)·오른쪽(mirror_r)·실내(interior) 부품의 거울 면 → 가운데, 맞춘 방향, 크기, 볼록 정도
-  // inside: 실내 백미러도 같은 그림판으로 (v0.021 'now'). 후보 A·B는 따로 그림 → 셋째 자리는 멀리 치움
-  _findMirrors(inside = true) {
+  // 옆 거울 둘 (실내는 후방 카메라 화면)
+  _findMirrors() {
     const g = this.car.kit.geos.mirror, P = g.attributes.position, S = g.attributes.skinIndex;
     const E = new THREE.Vector3(...CK.eye);
     const defs = [
       { part: PART.mirror_l, target: [-0.2, -0.025, 1], inward: [1, 0, 0], k: 1 / 0.6 },
       { part: PART.mirror_r, target: [0.2, -0.025, 1], inward: [-1, 0, 0], k: 1 / 0.6 },
-      { part: PART.interior, target: [0, -0.045, 1], inward: [0, 0, 0], k: 1 / 1.6 },
     ];
     return defs.map((d) => {
       const c = new THREE.Vector3(), v = new THREE.Vector3(), list = [];
       for (let i = 0; i < P.count; i++) if (S.getX(i) === d.part) { v.fromBufferAttribute(P, i); c.add(v); list.push(v.clone()); }
       if (list.length) c.divideScalar(list.length);
-      if (d.part === PART.interior && !inside) { c.set(0, -100, 0); list.length = 0; }
       const dEye = c.clone().sub(E).normalize();
       const n = new THREE.Vector3(...d.target).normalize().sub(dEye).normalize(); // 이 방향이 반사돼 보이게 맞춘 거울
       const r = new THREE.Vector3(0, 1, 0).cross(n).normalize(), up = n.clone().cross(r);
@@ -212,61 +195,10 @@ float segD(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; return length(
     });
   }
 
-  // ---- 룸미러 A: 넓은 볼록 거울. 운전자 눈을 거울면으로 뒤집은 자리에서 거울 너머를 그림 (바깥 + 내 차 실내)
-  // 거울면에 맞춘 비스듬한 가까운 면(oblique near)으로 거울 앞쪽 물건은 잘라 냄. 볼록: 가장자리로 갈수록 넓게 (법선을 기울임)
-  _initMirrorA(M, tier) {
-    const R = MIRROR_A[tier] || MIRROR_A.high, f = mirrorFrame(M);
-    this.mA = { C: new THREE.Vector3(...f.C), n: new THREE.Vector3(...f.n), u: new THREE.Vector3(...f.u), v: new THREE.Vector3(...f.v), W: M.size[0], H: M.size[1], k: M.curv, every: R.every };
-    this.rtA = new THREE.WebGLRenderTarget(R.w, R.h, { type: THREE.HalfFloatType, depthBuffer: true });
-    this.camA = new THREE.PerspectiveCamera();
-    this.camA.matrixAutoUpdate = false;
-    this.camA.matrixWorldAutoUpdate = false;
-    const uA = (this.uA = {
-      tMir: { value: this.rtA.texture }, uTexMat: { value: new THREE.Matrix4() }, uEyeV: { value: new THREE.Vector3() }, uEyeL: { value: new THREE.Vector3() },
-      uC: { value: this.mA.C }, uN: { value: this.mA.n }, uU: { value: this.mA.u }, uV: { value: this.mA.v }, uLocal: { value: new THREE.Matrix4() },
-      uK: { value: M.curv }, uRefl: { value: M.refl }, uHalf: { value: new THREE.Vector2(M.size[0] / 2, M.size[1] / 2) },
-    });
-    const mat = new THREE.ShaderMaterial({
-      uniforms: uA,
-      vertexShader: 'uniform mat4 uLocal; varying vec3 vLP; void main() { vLP = (uLocal * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: /* glsl */ `
-uniform sampler2D tMir;
-uniform mat4 uTexMat;
-uniform vec3 uEyeL, uEyeV, uC, uN, uU, uV;
-uniform float uK, uRefl;
-uniform vec2 uHalf;
-varying vec3 vLP;
-void main() {
-  // 전부 차 좌표 (그림판을 몇 프레임에 한 번 그려도 내 차 실내는 거울에 붙어 있게)
-  vec3 off = vLP - uC;
-  float ox = dot(off, uU), oy = dot(off, uV);
-  vec3 N = normalize(uN + uU * (ox * uK) + uV * (oy * uK));
-  vec3 R = reflect(normalize(vLP - uEyeL), N);
-  vec4 q = uTexMat * vec4(uEyeV + R, 1.0);
-  vec2 uv = q.xy / q.w;
-  vec3 c = texture2D(tMir, clamp(uv, 0.002, 0.998)).rgb;
-  // 은 거울 약 80% + 살짝 푸른 눈부심 방지 + 가장자리 1mm 어둡게 (유리 모서리)
-  vec2 e = abs(vec2(ox, oy)) / uHalf;
-  float edge = smoothstep(0.985, 1.0, max(e.x, e.y * 0.9 + e.x * 0.1));
-  gl_FragColor = vec4(c * uRefl * vec3(0.93, 0.97, 1.0) * (1.0 - 0.6 * edge), 1.0);
-}`,
-    });
-    const P2 = pill(M.size[0] + 0.0005, M.size[1] + 0.0005, 8).map(([x, y]) => new THREE.Vector2(x, y));
-    const geo = new THREE.ShapeGeometry(new THREE.Shape(P2));
-    const m = new THREE.Mesh(geo, mat);
-    m.matrixAutoUpdate = false;
-    m.matrix.makeBasis(this.mA.u, this.mA.v, this.mA.n).setPosition(this.mA.C.clone().addScaledVector(this.mA.n, 0.0009));
-    uA.uLocal.value.copy(m.matrix);
-    m.frustumCulled = false;
-    m.visible = false;
-    this.car.add(m);
-    this.mirrorMeshA = m;
-  }
-
-  // ---- 룸미러 B: 뒤 데크 카메라 → 넓은 화면. 거울처럼 좌우를 뒤집고, 노출은 눈과 같이 맞춘 뒤 화면 밝기로
+  // ---- 룸미러 자리 = 후방 카메라 화면 (v0.023): 뒤 데크 카메라 → 넓은 화면. 거울처럼 좌우를 뒤집고, 노출은 눈과 같이 맞춘 뒤 화면 밝기로
   // 다가오는 차: 둘레에 모서리 표시 (가까울수록 빨강), 옆에 붙으면 그쪽 끝 띠가 깜빡임
-  _initCamB(M, tier) {
-    const R = CAM_B[tier] || CAM_B.high, f = mirrorFrame(M);
+  _initRearCam(M, tier) {
+    const R = CAM[tier] || CAM.high, f = rearScreenFrame(M);
     this.mB = { C: new THREE.Vector3(...f.C), n: new THREE.Vector3(...f.n), u: new THREE.Vector3(...f.u), v: new THREE.Vector3(...f.v), every: R.every, frame: 0 };
     this.rtB = new THREE.WebGLRenderTarget(R.w, R.h, { type: THREE.HalfFloatType, depthBuffer: true });
     const aspect = M.size[0] / M.size[1];
@@ -349,7 +281,6 @@ void main() {
     for (const a of this.arms) a.up.visible = a.fo.visible = on;
     this.display.visible = on;
     this._warm = 0;
-    if (this.mirrorMeshA) this.mirrorMeshA.visible = on;
     if (this.camScreen) this.camScreen.visible = on;
     if (on) car.own.mirror = this.mirrorMat; else delete car.own.mirror;
     if (car.meshes.mirror) car.meshes.mirror.material = on ? this.mirrorMat : car.kit.materials.get('mirror');
@@ -450,8 +381,8 @@ void main() {
   }
 
   // 거울 그림: 바깥 장면(내 차는 운전석 장면에 따로 있어 안 보임)을 뒤로 그림. 폰은 몇 프레임에 한 번
-  // cockpit: 운전석 장면 (후보 A·B는 내 차도 같이 그림), camera: 지금 눈 (후보 A: 거울에 비친 눈 자리)
-  renderMirror(renderer, scene, { cockpit = null, camera = null } = {}) {
+  // cockpit: 운전석 장면 (후방 카메라엔 내 차 뒤 데크·날개도 같이 그림)
+  renderMirror(renderer, scene, { cockpit = null } = {}) {
     if (!this.enabled) return;
     // 켠 뒤 처음 두 프레임은 건너뜀: 그림자 지도가 아직 없을 때 그리면 그림자 받는 재질이 엉뚱한 그림을 읽음
     if ((this._warm = (this._warm || 0) + 1) < 3) return;
@@ -467,8 +398,7 @@ void main() {
     });
     u.uPaint.value.copy(this.car.helmet.color); // 헬멧 색 = 차 바탕색
     const inv = (this._inv || (this._inv = new THREE.Matrix4())).copy(M).invert();
-    if (this.mA && camera) this.uA.uEyeL.value.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inv);
-    if (this.mB) this._marks(inv);
+    this._marks(inv);
     this.frame++;
     const prev = renderer.getRenderTarget(), auto = renderer.shadowMap.autoUpdate, ac = renderer.autoClear;
     renderer.shadowMap.autoUpdate = false; // 그림자 지도는 이미 이번 프레임 것
@@ -478,64 +408,14 @@ void main() {
       renderer.setRenderTarget(this.rt);
       renderer.render(scene, this.rearCam);
     }
-    if (this.mA && camera && this.frame % this.mA.every === 0) this._renderA(renderer, scene, cockpit);
-    if (this.mB && this.frame % this.mB.every === 0) this._renderB(renderer, scene, cockpit);
+    if (this.frame % this.mB.every === 0) this._renderRearCam(renderer, scene, cockpit);
     renderer.setRenderTarget(prev);
     renderer.autoClear = ac;
     renderer.shadowMap.autoUpdate = auto;
   }
 
-  // 룸미러 A 그림: 눈을 거울면으로 뒤집은 자리(차 좌표) → 거울 네 귀·변 가운데의 반사 방향이 다 들어가게 시야를 맞춤
-  _renderA(renderer, scene, cockpit) {
-    const A = this.mA, car = this.car, M = car.matrixWorld, cam = this.camA, uA = this.uA;
-    const eyeL = uA.uEyeL.value;
-    const evL = uA.uEyeV.value.copy(eyeL).addScaledVector(A.n, -2 * this._t.copy(eyeL).sub(A.C).dot(A.n));
-    const z = this._z.copy(evL).sub(A.C).normalize(), x = this._x.crossVectors(A.v, z).normalize(), y = this._y.crossVectors(z, x);
-    const camL = this._camL.makeBasis(x, y, z).setPosition(evL);
-    cam.matrixWorld.multiplyMatrices(M, camL);
-    cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
-    const rotInv = this._rot.copy(camL).invert();
-    let l = Infinity, r = -Infinity, b = Infinity, t = -Infinity;
-    for (const [sx, sy] of [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]]) {
-      const ox = (sx * A.W) / 2, oy = (sy * A.H) / 2;
-      const P = this._p.copy(A.C).addScaledVector(A.u, ox).addScaledVector(A.v, oy);
-      const N = this._nn.copy(A.n).addScaledVector(A.u, ox * A.k).addScaledVector(A.v, oy * A.k).normalize();
-      const R = this._r.copy(P).sub(eyeL).normalize().reflect(N).transformDirection(rotInv);
-      const px = R.x / -R.z, py = R.y / -R.z;
-      l = Math.min(l, px); r = Math.max(r, px); b = Math.min(b, py); t = Math.max(t, py);
-    }
-    const mx = (r - l) * 0.03, my = (t - b) * 0.05, near = 0.05;
-    const pm = cam.projectionMatrix;
-    pm.makePerspective((l - mx) * near, (r + mx) * near, (t + my) * near, (b - my) * near, near, 4000);
-    // 가까운 면 = 거울면 (거울 앞쪽 — 앞유리·대시보드 — 은 안 그림)
-    const plane = this._plane.setFromNormalAndCoplanarPoint(this._t.copy(A.n).transformDirection(M), this._p.copy(A.C).applyMatrix4(M)).applyMatrix4(cam.matrixWorldInverse);
-    const clip = this._clip.set(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant), q = this._q4, e = pm.elements;
-    q.set((Math.sign(clip.x) + e[8]) / e[0], (Math.sign(clip.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]);
-    clip.multiplyScalar(2 / clip.dot(q));
-    e[2] = clip.x; e[6] = clip.y; e[10] = clip.z + 1; e[14] = clip.w;
-    cam.projectionMatrixInverse.copy(pm).invert();
-    // 차 좌표 점 → 그림판 uv
-    uA.uTexMat.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(pm).multiply(cam.matrixWorldInverse).multiply(M);
-    renderer.setRenderTarget(this.rtA);
-    renderer.autoClear = false;
-    renderer.clear(true, true, true);
-    renderer.render(scene, cam);
-    if (cockpit) {
-      // 내 차 실내 (거울에는 내 헬멧도 비칠 수 있게 머리를 잠깐 보임)
-      renderer.clearDepth();
-      // 유리는 빼고 (안에서 비스듬히 본 뒷유리가 하늘을 하얗게 비춰 뒤가 가려짐 — 실제 거울로는 거의 투명하게 보임)
-      // 내 헬멧도 안 비춤: 거울이 눈 가까이 오른쪽에 있어 헬멧이 바로 뒤차를 가림 (진짜 차는 거울이 가운데라 안 보임)
-      const glass = car.meshes.glass;
-      this.mirrorMeshA.visible = false;
-      if (glass) glass.visible = false;
-      renderer.render(cockpit, cam);
-      this.mirrorMeshA.visible = true;
-      if (glass) glass.visible = true;
-    }
-  }
-
-  // 룸미러 B 그림: 뒤 데크 카메라 (바깥은 0.5m~, 내 차는 3cm~30m로 따로)
-  _renderB(renderer, scene, cockpit) {
+  // 후방 카메라 그림: 뒤 데크 카메라 (바깥은 0.5m~, 내 차는 3cm~30m로 따로)
+  _renderRearCam(renderer, scene, cockpit) {
     const cam = this.camB;
     renderer.setRenderTarget(this.rtB);
     renderer.autoClear = false;
@@ -551,7 +431,7 @@ void main() {
     }
   }
 
-  // B 화면 표시: 뒤 60m 안의 차는 화면에서 차를 감싸는 모서리 (10m 안 빨강, 25m 안 주황, 그 밖 초록), 옆에 붙으면 끝 띠 깜빡
+  // 화면 표시: 뒤 60m 안의 차는 화면에서 차를 감싸는 모서리 (10m 안 빨강, 25m 안 주황, 그 밖 초록), 옆에 붙으면 끝 띠 깜빡
   _marks(inv) {
     const uB = this.uB, cam = this.camB, others = this.others || [];
     cam.near = 0.5; cam.far = 4000; cam.updateProjectionMatrix();
@@ -583,9 +463,9 @@ void main() {
   }
 
   dispose() {
-    for (const t of [this.rt, this.rtA, this.rtB]) if (t) t.dispose();
+    for (const t of [this.rt, this.rtB]) if (t) t.dispose();
     this.tex.dispose();
-    for (const m of [this.screen, this.led, this.mirrorMeshA, this.camScreen]) if (m) { m.geometry.dispose(); m.material.dispose(); m.removeFromParent(); }
+    for (const m of [this.screen, this.led, this.camScreen]) if (m) { m.geometry.dispose(); m.material.dispose(); m.removeFromParent(); }
     for (const a of this.arms) { a.up.geometry.dispose(); a.fo.geometry.dispose(); a.up.removeFromParent(); a.fo.removeFromParent(); }
     if (this.arms[0]) this.arms[0].up.material.dispose();
     this.mirrorMat.dispose();

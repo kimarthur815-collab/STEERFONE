@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { buildCarMesh } from './car.js';
 import { PARTS } from './partlist.js';
 import { makeCarMaterials } from './materials.js';
-import { COCKPIT, cabinStyle } from './layout.js';
+import { COCKPIT } from './layout.js';
 
 export function toGeometry(g) {
   const geo = new THREE.BufferGeometry();
@@ -24,13 +24,12 @@ export function toGeometry(g) {
 
 // 모든 차가 같이 쓰는 것: 등급별 그물 + 공용 재질·그림
 export class CarKit {
-  // style: 운전석 후보 { wheel, mirror } (layout.js WHEELS·MIRRORS), materials: 다른 kit의 재질을 같이 씀 (후보만 바꿔 다시 만들 때)
-  constructor(renderer, { level = 'high', style = null, materials = null } = {}) {
+  // materials: 다른 kit의 재질을 같이 씀 (없으면 새로)
+  constructor(renderer, { level = 'high', materials = null } = {}) {
     this.renderer = renderer;
     this.level = level;
-    this.style = cabinStyle(style || {});
     const t0 = performance.now();
-    const mesh = buildCarMesh({ level, style: this.style });
+    const mesh = buildCarMesh({ level });
     this.buildMs = Math.round(performance.now() - t0);
     this.stats = mesh.stats;
     this.geos = {};
