@@ -105,4 +105,4 @@ export const COCKPIT = {
 export const WHEEL = { rimR: 0.152, grip: 0.152, gripC: 0.016, gripR: 0.0152, screen: { c: [0, 0.006], w: 0.104, h: 0.05 }, leds: { c: [0, 0.0445], w: 0.112, h: 0.0095 }, face: 0.013 };
 // 룸미러 자리 = 후방 카메라 화면 (차 좌표): c 가운데(화면은 눈을 바로 봄), size 가로·세로, roof 지붕에서 내려오는 팔이 붙는 곳 (지붕 안쪽 1.195m 바로 밑)
 //   cam: 뒤 데크(날개 밑) 작은 통의 렌즈 자리, 아래로 2°, 가로 시야 78°
-export const REAR_SCREEN = { c: [-0.12, 1.012, 0.12], size: [0.21, 0.07], roof: [-0.12, 1.188, 0.38], cam: { pos: [0, 1.0, 1.757], pitch: -0.035, hfov: 78 } };
+export const REAR_SCREEN = { c: [-0.12, 1.012, 0.12], size: [0.19, 0.0634], roof: [-0.12, 1.188, 0.38], cam: { pos: [0, 1.0, 1.757], pitch: -0.035, hfov: 78 } };

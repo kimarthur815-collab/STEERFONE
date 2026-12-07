@@ -60,6 +60,18 @@ if (resume && resume.menu) {
   if (['easy', 'normal', 'hard'].includes(m.level)) menu.level = m.level;
 }
 player.manual = manual();
+// 배경 음악 (v0.024, 사용자가 준 "Sunstruck Drive" — 앞뒤 빈 소리 자르고 소리 크기 맞춤): 첫 터치·클릭·키 뒤부터 계속 반복
+// 메뉴 '음악'으로 켜고 끔 (이 기기에 기억). 브라우저는 사용자가 한 번 건드리기 전엔 소리를 못 냄
+const bgm = new Audio('audio/sunstruck-drive.mp3');
+bgm.loop = true;
+bgm.preload = 'auto';
+bgm.volume = 0.55;
+try { menu.music = localStorage.getItem('steerfone.music') === 'off' ? 'off' : 'on'; } catch (e) { menu.music = 'on'; }
+function musicSync() {
+  if (menu.music === 'on' && document.visibilityState === 'visible') { if (bgm.paused) bgm.play().catch(() => { /* 아직 건드리기 전 */ }); } else bgm.pause();
+}
+for (const ev of ['pointerdown', 'keydown', 'touchend']) window.addEventListener(ev, musicSync, { passive: true });
+document.addEventListener('visibilitychange', musicSync);
 let race = null, lightsT = 0, goT = 0, finishT = 0;
 let tipTimer = 0, wrongT = 0;
 
@@ -134,6 +146,10 @@ function setMenu(key, value) {
   else if (key === 'gfx' && ['auto', 'low', 'mid', 'high'].includes(value)) {
     if (value !== menu.gfx) changeGfx(value);
     return;
+  } else if (key === 'music' && ['on', 'off'].includes(value)) {
+    menu.music = value;
+    try { localStorage.setItem('steerfone.music', value); } catch (e) { /* */ }
+    musicSync();
   } else if (key === 'gearbox' && ['auto', 'manual'].includes(value)) {
     menu.gearbox = value;
     player.manual = manual();
