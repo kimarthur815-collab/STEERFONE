@@ -247,13 +247,21 @@ export function rearScreenFrame(M = REAR_SCREEN) {
   return { C, n, u, v };
 }
 // 받침: 화면 위 뒤쪽 공 이음(알루미늄) → 짧은 대 + 빨간 고리 → 앞유리에 붙은 받침
-function mirrorStalk(mb, P, C, n, u, v, H, mount, hi) {
-  const top = v3.add(v3.add(C, v3.scale(v, H / 2 + 0.003)), v3.scale(n, -0.014));
-  ellPatch(mb, 'alu', P, top, [u, v, n], [0.0085, 0.0085, 0.0085], { nu: hi ? 14 : 8, nv: hi ? 7 : 4 });
-  tube(mb, 'carbonMatte', P, [top, mount], 0.0062, 10);
-  const mid = v3.lerp(top, mount, 0.45), d = v3.norm(v3.sub(mount, top));
-  lathe(mb, 'nut', P, [[0.0072, 0], [0.0076, 0.001], [0.0076, 0.007], [0.0072, 0.008]], { c: mid, ...basisFor(d) }, 14);
-  ellPatch(mb, 'interior', P, mount, [X, [0, 1, 0], [0, 0, 1]], [0.022, 0.006, 0.026], { nu: 12, nv: 4, col: BLACK });
+// 받침 (v0.023 사용자 결정: 지붕에서 내려오는 탄소 팔): 화면 위 뒤쪽 공 이음(알루미늄) → 납작한 탄소 팔 → 지붕 안쪽 받침판
+// (투명한 앞유리에 붙이면 1인칭에서 화면이 공중에 떠 보여서, 앞유리 틀 뒤 지붕까지 이어 매닮)
+function roofArm(mb, P, C, n, u, v, H, roof, hi) {
+  const top = v3.add(v3.add(C, v3.scale(v, H / 2 + 0.003)), v3.scale(n, -0.013));
+  ellPatch(mb, 'alu', P, top, [u, v, n], [0.009, 0.009, 0.009], { nu: hi ? 14 : 8, nv: hi ? 7 : 4 });
+  // 팔: 화면에서 위로 곧게 오르다 지붕 쪽으로 살짝 휨 (단면 1.8×1.1cm 타원)
+  const mid = v3.add(v3.lerp(top, roof, 0.55), [0, 0.012, -0.02]);
+  const path = smoothPath([top, mid, roof], hi ? 8 : 4);
+  if (v3.len(v3.sub(path[path.length - 1], roof)) > 1e-4) path.push(roof);
+  loft(mb, 'carbon', P, path, [1, 0, 0], (t, th) => [0.0055 * Math.cos(th), 0.009 * Math.sin(th)], { nTh: hi ? 14 : 8, caps: false });
+  const d = v3.norm(v3.sub(roof, mid)), ring = v3.lerp(mid, roof, 0.35);
+  lathe(mb, 'nut', P, [[0.0105, 0], [0.011, 0.001], [0.011, 0.008], [0.0105, 0.009]], { c: ring, ...basisFor(d) }, 16);
+  // 지붕 받침판 (무광 탄소) + 나사 둘
+  ellPatch(mb, 'carbonMatte', P, v3.add(roof, [0, 0.004, 0]), [X, [0, 1, 0], [0, 0, 1]], [0.026, 0.007, 0.034], { nu: 14, nv: 5 });
+  if (hi) for (const s2 of [-1, 1]) ellPatch(mb, 'alu', P, v3.add(roof, [0, -0.0025, s2 * 0.02]), [X, [0, 1, 0], [0, 0, 1]], [0.0025, 0.0012, 0.0025], { nu: 8, nv: 3 });
 }
 // 화면: 무광 몸통 + 광택 테 + 어두운 화면 유리 (1인칭에선 fp.js가 카메라 그림을 띄움) + 위 햇빛 가림
 function rearScreen(mb, M, hi) {
@@ -263,7 +271,7 @@ function rearScreen(mb, M, hi) {
   plate(mb, 'projector', P, rrect(0, 0, Wd + 0.002, H + 0.002, 0.0025), { o: v3.add(C, v3.scale(n, -0.0006)), u, v }, 0.0006, { sides: false });
   const hood = { o: v3.add(C, v3.scale(v, H / 2 + 0.0106)), u, v: n }; // 판 법선 = u × n = 아래
   slab(mb, 'carbonMatte', P, roundPoly([[-Wd / 2 - 0.01, -0.004], [Wd / 2 + 0.01, -0.004], [Wd / 2 + 0.005, 0.018], [-Wd / 2 - 0.005, 0.018]], 0.004, 2), hood, 0, 0.0022, { bf: 0.0008, bb: 0.0008, seg: 1 });
-  mirrorStalk(mb, P, C, n, u, v, H, M.mount, hi);
+  roofArm(mb, P, C, n, u, v, H, M.roof, hi);
 }
 // 카메라: 뒤 데크(날개 밑) 가운데 작은 통 + 뒤를 보는 렌즈 (트렁크 부품)
 function camPod(mb, M, hi) {

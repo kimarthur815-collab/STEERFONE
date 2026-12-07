@@ -505,6 +505,7 @@ export class World {
     this.scene.add(car);
     this.eye = new THREE.Vector3(...COCKPIT.eye); // 운전자 눈 (헬멧 안, 차 미리보기 1인칭과 같음)
     this.cam = new THREE.Group();
+    this.cam.rotation.order = 'YXZ'; // 고개(좌우) → 내려다봄 → 기울기
     this.cam.position.copy(this.eye);
     car.add(this.cam);
     this.cam.add(this.camera);
@@ -585,7 +586,7 @@ export class World {
     h.roll += (lat * 0.0016 - h.roll) * k;
     h.pitch += (-lon * 0.0009 - h.pitch) * k;
     this.cam.position.set(this.eye.x + h.x, this.eye.y, this.eye.z + h.z);
-    this.cam.rotation.set(h.pitch + (this.pitch0 || -0.1), 0, h.roll + this.viewRoll);
+    this.cam.rotation.set(h.pitch + (this.pitch0 || -0.1), COCKPIT.yaw, h.roll + this.viewRoll);
   }
 
   // 그림자 상자: 카메라 조금 앞을 가운데로, 그림자 지도 한 칸 단위로 맞춰서 (움직일 때 그림자 가장자리가 떨리지 않게)

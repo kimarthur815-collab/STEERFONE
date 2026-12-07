@@ -15,6 +15,7 @@ import { pickQuality, DynRes } from './env/quality.js';
 import { CarKit } from './carmodel/kit.js';
 import { FirstPerson } from './carmodel/fp.js';
 import { Car, CAR } from './car.js';
+import { COCKPIT } from './carmodel/layout.js';
 import { VERSION } from './version.js';
 
 const $ = (id) => document.getElementById(id);
@@ -198,7 +199,7 @@ function enterFP() {
   car.visible = false;
   document.body.classList.add('fp');
   post.meter.meterQuad.material.uniforms.uMinY.value = 0.3; // 화면 아래(운전석)는 밝기 재기에서 뺌 (게임과 같음)
-  look.yaw = 0; look.pitch = -0.1; look.idle = 2;
+  look.yaw = COCKPIT.yaw; look.pitch = -0.1; look.idle = 2;
 }
 function exitFP() {
   if (!fpOn) return;
@@ -255,7 +256,7 @@ function placeCameraFP(dt) {
   // 시야: 가로 90° (게임과 같음), 세로는 42~68°. 세로가 좁은 폰은 조금 더 내려다봄 (핸들 화면이 화면 아래에 걸리지 않게)
   const v = look.fov || Math.min(68, Math.max(42, 2 * Math.atan(1 / camera.aspect) * (180 / Math.PI))); // look.fov: 확인용 확대
   const s0 = Math.min(1, Math.max(0, (58 - v) / 14)), pitch0 = -0.1 - 0.075 * s0 * s0 * (3 - 2 * s0);
-  if (!drag && look.idle > 1.2) { const k = Math.min(1, dt * 1.6); look.yaw += -look.yaw * k; look.pitch += (pitch0 - look.pitch) * k; }
+  if (!drag && look.idle > 1.2) { const k = Math.min(1, dt * 1.6); look.yaw += (COCKPIT.yaw - look.yaw) * k; look.pitch += (pitch0 - look.pitch) * k; }
   fpCar.updateMatrixWorld();
   camera.position.copy(fp.eye).add(head).applyMatrix4(fpCar.matrixWorld);
   camera.quaternion.copy(fpCar.quaternion).multiply(_q.setFromEuler(_e.set(look.pitch, look.yaw, 0)));
