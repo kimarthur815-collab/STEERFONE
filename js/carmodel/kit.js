@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { buildCarMesh } from './car.js';
 import { PARTS } from './partlist.js';
 import { makeCarMaterials } from './materials.js';
-import { COCKPIT } from './layout.js';
+import { COCKPIT, cabinStyle } from './layout.js';
 
 export function toGeometry(g) {
   const geo = new THREE.BufferGeometry();
@@ -24,15 +24,18 @@ export function toGeometry(g) {
 
 // 모든 차가 같이 쓰는 것: 등급별 그물 + 공용 재질·그림
 export class CarKit {
-  constructor(renderer, { level = 'high' } = {}) {
+  // style: 운전석 후보 { wheel, mirror } (layout.js WHEELS·MIRRORS), materials: 다른 kit의 재질을 같이 씀 (후보만 바꿔 다시 만들 때)
+  constructor(renderer, { level = 'high', style = null, materials = null } = {}) {
     this.renderer = renderer;
+    this.level = level;
+    this.style = cabinStyle(style || {});
     const t0 = performance.now();
-    const mesh = buildCarMesh({ level });
+    const mesh = buildCarMesh({ level, style: this.style });
     this.buildMs = Math.round(performance.now() - t0);
     this.stats = mesh.stats;
     this.geos = {};
     for (const [mat, g] of Object.entries(mesh.groups)) this.geos[mat] = toGeometry(g);
-    this.materials = makeCarMaterials(renderer, { level });
+    this.materials = materials || makeCarMaterials(renderer, { level });
     // 차 밑 그늘 판: 가운데 진하고 가장자리로 갈수록 옅게 (바퀴 자리 더 진하게)
     const c = document.createElement('canvas');
     c.width = 128; c.height = 256;
@@ -53,6 +56,12 @@ export class CarKit {
     geo.rotateX(-Math.PI / 2);
     geo.translate(0, 0.012, 0.05);
     this.aoGeo = geo;
+  }
+
+  // 그물만 버림 (재질은 같이 쓰는 kit이 있을 수 있어 그대로)
+  disposeGeos() {
+    for (const g of Object.values(this.geos)) g.dispose();
+    this.aoGeo.dispose();
   }
 
   // 차 한 대: paint = { base: '#c8102e', ... }
@@ -93,7 +102,7 @@ export class CarModel extends THREE.Group {
       const m = this.own[mat] || kit.materials.get(mat);
       const sm = new THREE.SkinnedMesh(geo, m);
       sm.bind(this.skeleton, new THREE.Matrix4());
-      sm.castShadow = mat !== 'glass' && mat !== 'lens';
+      sm.castShadow = mat !== 'glass' && mat !== 'lens' && mat !== 'decal';
       sm.receiveShadow = true;
       sm.frustumCulled = false;
       sm.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.6, 0), 3.2);
@@ -122,6 +131,16 @@ export class CarModel extends THREE.Group {
     g.save(); g.translate(64, 68); g.scale(0.78, 1); g.fillText(String(livery.number || '7'), 0, 0); g.restore();
     this.glass.userData.numTex.needsUpdate = true;
     this.helmet.color.set(livery.base || '#a8121c'); // 운전자 헬멧 = 차 바탕색
+  }
+
+  // 이 차만의 재질·그림 버림 (공용 그물·재질은 kit에 남음)
+  dispose() {
+    this.paint.userData.tex.dispose();
+    this.paint.dispose();
+    this.glass.userData.numTex.dispose();
+    this.glass.dispose();
+    this.helmet.dispose();
+    this.removeFromParent();
   }
 
   // 등 밝기 (0 꺼짐 ~ 1 켜짐)

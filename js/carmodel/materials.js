@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { PART } from './partlist.js';
 import { drawLivery, drawBanner } from './livery.js';
+import { ATLAS, drawLabels } from './labels.js';
 
 function canvasTex(w, h, draw, { repeat = true, srgb = true, aniso = 8 } = {}) {
   const c = document.createElement('canvas');
@@ -205,6 +206,22 @@ export function makeCarMaterials(renderer, { level = 'high' } = {}) {
   mats.interior = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65 });
   // 운전자 헬멧: 차마다 바탕색 (helmetFor), 광택 코팅
   mats.helmet = new THREE.MeshPhysicalMaterial({ color: 0xa8121c, roughness: 0.32, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05 });
+  // v0.022 핸들 후보: 스웨이드(비스듬히 보면 보송한 빛 — sheen), 고무 손잡이, 밝은 알루미늄, 광택 단추, 흰 인쇄 글씨
+  // 실내라 하늘 반사(환경 그림)는 약하게: 검은 스웨이드·고무가 하늘빛에 희끗하게 뜨지 않게
+  mats.suede = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.95, sheen: 1, sheenRoughness: 0.45, sheenColor: 0x1a1a1d, envMapIntensity: 0.3 });
+  mats.rubber = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, envMapIntensity: 0.3 });
+  mats.alu = new THREE.MeshStandardMaterial({ color: 0xb7bbc2, metalness: 1, roughness: 0.3 });
+  mats.btn = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.28, clearcoat: 0.6, clearcoatRoughness: 0.12 });
+  {
+    const c = document.createElement('canvas');
+    c.width = ATLAS.w; c.height = ATLAS.h;
+    drawLabels(c.getContext('2d'));
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    T.labels = t;
+    mats.decal = new THREE.MeshStandardMaterial({ map: t, color: 0xdedede, roughness: 0.5, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  }
 
   // 유리: 반사는 줄이지 않고 몸체 색만 투명도만큼 (미리 곱한 알파). 가장자리 4.5cm는 검은 세라믹 띠
   // fp: 1인칭 내 차 유리 — 안에서도 보이게 양면, 해 쪽을 보면 먼지·자국이 은은하게 빛남

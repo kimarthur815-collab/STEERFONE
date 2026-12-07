@@ -270,7 +270,7 @@ function halfParts(mb, S, lod) {
 }
 
 // ---------- 한 벌뿐인 것 ----------
-function singleParts(mb, S, lod) {
+function singleParts(mb, S, lod, style) {
   if (lod < 1) return;
   const P = PART.interior;
   const cage = [0.13, 0.135, 0.14], dark = [0.03, 0.031, 0.034], carbon = [0.05, 0.05, 0.055], pad = [0.02, 0.02, 0.022], red = [0.6, 0.05, 0.04];
@@ -278,7 +278,7 @@ function singleParts(mb, S, lod) {
   box(mb, 'interior', P, [0, 0.11, 0.25], [1.3, 0.02, 1.3], undefined, dark);
   box(mb, 'interior', P, [0, 0.47, -0.45], [1.1, 0.42, 0.03], undefined, dark);
   // 대시보드·핸들·장갑·스위치·백미러는 cabin.js (v0.021)
-  addCabin(mb, lod);
+  addCabin(mb, lod, style);
   // 운전석 (왼쪽): 탄소 버킷 시트 — 뒤가 기울어진 U자 껍데기 (안쪽 = 검은 쿠션)
   const sx = CK.x;
   const up = v3.norm(CK.seatUp);
@@ -315,7 +315,9 @@ function singleParts(mb, S, lod) {
   }
   tr([[-0.45, 1.11, hoopZ - 0.02], [0.45, 1.11, hoopZ - 0.02]]);
   tr([[-0.6, 0.8, hoopZ], [0.62, 0.15, hoopZ + 0.01]]); // 대각선
-  tr([[-0.505, 1.05, 0.25], [0.505, 1.05, 0.25]]);
+  // 앞 가로대: 룸미러 후보 A(진짜 거울)일 때는 11cm 뒤·지붕 쪽으로 (거울 바로 뒤를 막지 않게, 1인칭 화면 위 띠도 사라짐)
+  if (style && style.mirror === 'a') tr([[-0.493, 1.066, 0.36], [0.493, 1.066, 0.36]]);
+  else tr([[-0.505, 1.05, 0.25], [0.505, 1.05, 0.25]]);
   // 소화기 (조수석 바닥)
   tube(mb, 'interior', P, [[0.34, 0.19, -0.2], [0.34, 0.19, 0.12]], 0.042, 12, red);
   // 지붕 안테나
@@ -339,7 +341,7 @@ function singleParts(mb, S, lod) {
   // 빗길 등 (뒤 가운데, 디퓨저 위)
   box(mb, 'lampTail', PART.bumperR, [0, 0.37, tailZ(0, 0.37) - 0.004], [0.13, 0.05, 0.03]);
   // 운전자 (사용자 결정 v0.019: 단순하지만 너무 거칠지 않게)
-  addDriver(mb, lod);
+  addDriver(mb, lod, style);
 }
 
 // 전조등 속: 렌즈 뒤 프로젝터 두 개(7cm) + 아래쪽 주간등 띠(1.2cm) (렌즈 영역 삼각형에서 위치를 잡음)
@@ -386,8 +388,8 @@ function headlightInside(mb, body, lod) {
   emitGrid(mb, 'lampHead', PART.head_r, rows, nrm);
 }
 
-export function addDetails(mb, { S, level, L, half, body }) {
+export function addDetails(mb, { S, level, L, half, body, style }) {
   const lod = L.detail;
   if (half) { halfParts(mb, S, lod); if (body && lod >= 1) headlightInside(mb, body, lod); }
-  else singleParts(mb, S, lod);
+  else singleParts(mb, S, lod, style);
 }

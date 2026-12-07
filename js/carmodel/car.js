@@ -5,6 +5,7 @@ import { MeshBuilder } from './mesh.js';
 import { makeFeatures } from './features.js';
 import { PART } from './partlist.js';
 import { addDetails } from './details.js';
+import { cabinStyle } from './layout.js';
 
 export const LEVELS = {
   high: { h: 0.028, detail: 2 },
@@ -70,8 +71,9 @@ function addSlats(mb, body, fi, cfg, mat, part) {
   }
 }
 
-export function buildCarMesh({ level = 'high' } = {}) {
+export function buildCarMesh({ level = 'high', style = null } = {}) {
   const L = LEVELS[level] || LEVELS.high;
+  style = style && style.W ? style : cabinStyle(style || {}); // 운전석 후보 (v0.022)
   const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
   const S = new BodySurface();
   const F = makeFeatures(S);
@@ -85,10 +87,10 @@ export function buildCarMesh({ level = 'high' } = {}) {
     addSlats(mb, body, fi, f.pocket.slats, mat, PART[f.pocket.part || 'body']);
   });
   // 부품들 (오른쪽 절반: 거울로 왼쪽까지)
-  addDetails(mb, { S, level, L, half: true, body });
+  addDetails(mb, { S, level, L, half: true, body, style });
   mb.mirrorX();
   // 가운데 하나뿐인 부품 (거울 안 함)
-  addDetails(mb, { S, level, L, half: false });
+  addDetails(mb, { S, level, L, half: false, style });
   const groups = mb.build();
   const stats = { tris: 0, verts: 0, ms: 0 };
   for (const g of Object.values(groups)) { stats.tris += g.index.length / 3; stats.verts += g.count; }

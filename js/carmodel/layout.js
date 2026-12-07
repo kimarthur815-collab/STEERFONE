@@ -101,3 +101,30 @@ export const COCKPIT = {
   rearMirrorSize: [0.2, 0.05],
   rearMirrorMount: [-0.12, 1.05, 0.072], // 앞유리에 붙는 곳
 };
+
+// ---------- v0.022 후보 (사용자 요청: "룸미러가 살짝 아쉽고 핸들도 너무 대충 — 후보 두 개씩 보여줘") ----------
+// now = v0.021 그대로, a·b = 후보. 사용자가 고르면 하나만 남기고 나머지는 지움
+// 핸들 (핸들 면 좌표: a 오른쪽 · b 위 · c 운전자 쪽, m)
+//   grip·gripC = 손잡이(테) 가운데 가로 위치·c, gripR = 손잡이 굵기(반지름), screen·leds = 화면·변속 불빛, face = 화면을 띄울 c
+export const WHEELS = {
+  now: { grip: COCKPIT.grip, gripC: 0.018, gripR: 0.019, screen: COCKPIT.screen, leds: COCKPIT.leds, face: 0.0112 },
+  // A 사각 GT3: 탄소 몸체(모서리 깎음) + 손가락 틈 + 고무 손잡이, 큰 화면, 버튼 6 · 작은 버튼 2 · 다이얼 4 · 엄지 휠 2, 패들 4
+  a: { grip: 0.141, gripC: 0.012, gripR: 0.0195, screen: { c: [0, 0.023], w: 0.124, h: 0.06 }, leds: { c: [0, 0.0738], w: 0.148, h: 0.0105 }, face: 0.0093 },
+  // B 둥근 테: 지름 약 33cm D자 스웨이드 테(아래 납작) + 탄소 살 3개 + 가운데 상자(화면·버튼·다이얼)
+  b: { grip: 0.152, gripC: 0.016, gripR: 0.0152, rimR: 0.152, screen: { c: [0, 0.006], w: 0.104, h: 0.05 }, leds: { c: [0, 0.0445], w: 0.112, h: 0.0095 }, face: 0.0123 },
+};
+// 실내 거울 (차 좌표): c 가운데, size 가로·세로, mount 앞유리에 붙는 곳
+export const MIRRORS = {
+  now: { c: COCKPIT.rearMirror, size: COCKPIT.rearMirrorSize, mount: COCKPIT.rearMirrorMount },
+  // A 넓은 볼록 거울: 운전자 눈을 거울면으로 뒤집은 카메라로 바깥 + 내 차 실내(케이지·뒷유리·날개)까지 실제로 비침
+  //   aim: 거울 가운데가 비추는 방향 (바로 뒤 살짝 아래 — 뒤차가 가운데, 위 끝에 롤케이지 가로대가 조금)
+  //   높이: 롤케이지 앞 가로대(뒤로 옮김) 밑으로 뒤가 보이게 눈보다 3cm 위
+  a: { c: [-0.19, 1.0, 0.1], size: [0.245, 0.062], mount: [-0.19, 1.064, 0.112], curv: 1 / 1.3, refl: 0.8, aim: [0.04, -0.045, 1] },
+  // B 후방 카메라 화면: 뒤 데크(날개 밑) 카메라 → 넓은 화면 (거울처럼 좌우 뒤집음, 다가오는 차 표시)
+  //   화면은 눈을 바로 봄 (aim: 'eye'), 카메라는 데크 위 작은 통의 렌즈 자리
+  b: { c: [-0.19, 1.018, 0.1], size: [0.21, 0.07], mount: [-0.19, 1.068, 0.104], aim: 'eye', cam: { pos: [0, 1.0, 1.757], pitch: -0.035, hfov: 78 } },
+};
+export function cabinStyle(s = {}) {
+  const w = s.wheel in WHEELS ? s.wheel : 'now', m = s.mirror in MIRRORS ? s.mirror : 'now';
+  return { wheel: w, mirror: m, W: WHEELS[w], M: MIRRORS[m] };
+}
