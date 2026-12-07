@@ -563,7 +563,7 @@ export class World {
   // wheelDeg: 폰을 돌린 각도 그대로 (+ = 오른쪽), others: AI 차들 (보이는 모습: x, y, z, heading, pitch, u, delta)
   // dash: 핸들 화면 { kmh, rpm, gear, lapMs, bestMs }
   update(car, wheelDeg, dt, others = [], dash = null) {
-    this.car.position.set(car.x, car.z, -car.y);
+    this.car.position.set(car.x, car.z + 0.03, -car.y); // 차 그림과 같은 높이 (눈이 3cm 낮아지지 않게)
     this.car.rotation.y = car.heading - PI / 2;
     this.car.rotation.x = car.pitch;
     this.fpCar.position.set(car.x, car.z + 0.03, -car.y);
