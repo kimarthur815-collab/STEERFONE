@@ -1,4 +1,4 @@
-// 가드레일 (v0.028): 정면 시속 65km 밑은 그냥 튕김, 65~100 찌그러짐, 100 넘으면 뚫고 맵 밖 → 3초 뒤 도로로 복귀
+// 가드레일 (v0.031): 박을 때 차 속도로 — 시속 100km 밑은 그냥 튕김, 100~150 찌그러짐, 150 넘으면 뚫고 맵 밖 → 3초 뒤 도로로 복귀. 10° 밑으로 스치면 그대로
 import assert from 'node:assert/strict';
 import { Track } from '../js/track.js';
 import { Car, collideCars } from '../js/car.js';
@@ -22,20 +22,28 @@ const crash = (kmh, deg, i = 300) => {
   return { c, ev, ...log };
 };
 
-// 시속 60 정면: 아무 일 없음
-{ const r = crash(60, 90); assert.deepEqual(r.ev, []); assert.equal(r.out, null); }
-// 시속 85 정면: 찌그러지기만 (안 뚫림, 길에 남음)
-{ const r = crash(85, 90); assert.ok(r.ev.includes('dent') && !r.ev.includes('break'), r.ev.join()); assert.equal(r.out, null); assert.ok(Math.abs(tr.closest(r.c.x, r.c.y).d) < tr.wallHalf); }
-// 시속 120 정면: 뚫고 맵 밖 → 3초 뒤 도로 가운데, 멈춘 채
+// 시속 90 정면: 아무 일 없음
+{ const r = crash(90, 90); assert.deepEqual(r.ev, []); assert.equal(r.out, null); }
+// 시속 125 정면: 찌그러지기만 (안 뚫림, 길에 남음)
+{ const r = crash(125, 90); assert.ok(r.ev.includes('dent') && !r.ev.includes('break'), r.ev.join()); assert.equal(r.out, null); assert.ok(Math.abs(tr.closest(r.c.x, r.c.y).d) < tr.wallHalf); }
+// 시속 170 정면: 뚫고 맵 밖 → 3초 뒤 도로 가운데, 멈춘 채
 {
-  const r = crash(120, 90);
+  const r = crash(170, 90);
   assert.ok(r.ev.includes('break'));
   assert.ok(r.out !== null && r.out < 0.5, `out ${r.out}`);
   assert.ok(Math.abs(r.back - r.out - 3) < 0.05, `back ${r.back}`);
   assert.ok(Math.abs(tr.closest(r.c.x, r.c.y).d) < 0.5 && r.c.speed < 1 && r.c.roll === 0);
 }
-// 비스듬히: 시속 200·30°는 뚫고 나감, 시속 200·20°는 안 뚫림, 10°로 스치면 아무 일 없음
-{ assert.ok(crash(200, 30).out !== null); assert.equal(crash(200, 20).out, null); assert.deepEqual(crash(260, 10).ev, []); }
+// 비스듬히도 차 속도로: 시속 200·15°도 뚫고 나감, 시속 130·20°는 찌그러지기만
+{ assert.ok(crash(200, 15).out !== null); const r = crash(130, 20); assert.ok(r.out === null && r.ev.includes('dent'), r.ev.join()); }
+// 10° 밑으로 스치면 그대로 (벽 3m 옆에서 5°로 시속 250)
+{
+  tr.rails.reset();
+  const i = 300, c = new Car();
+  c.reset(tr.x[i] - tr.ty[i] * 3, tr.y[i] + tr.tx[i] * 3, Math.atan2(tr.ty[i], tr.tx[i]) + (5 * Math.PI) / 180, tr.z[i]); c.hint = i; c.u = 250 / 3.6; c.gear = 5;
+  for (let k = 0; k < 240 * 2; k++) c.step(1 / 240, { steer: 0, gas: 1, brake: 0 }, tr);
+  assert.deepEqual(tr.rails.events.filter((e) => e.t !== 'reset'), []);
+}
 // 뚫린 자리는 안 막음 (천천히 지나가도 밖으로)
 {
   tr.rails.reset();

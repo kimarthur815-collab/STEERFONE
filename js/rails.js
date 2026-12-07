@@ -1,11 +1,12 @@
 // 가드레일 상태 (v0.027): 철제 W자 판이 양쪽에 한 장씩(약 4m) 이어짐 — 물리·화면·테스트가 같이 씀 (순수 JS)
-// 사용자 결정: 정면으로 시속 100km면 뚫고 나감 (v0.028, 처음엔 150km였는데 더 잘 뚫리게), 이번 판 동안 부서진 채로 남음, AI 차도 부숨
-// 세기 = 차 귀퉁이가 가드레일 쪽으로 다가가는 속도 (비스듬히 박으면 그만큼 덜 셈)
+// 사용자 결정: 이번 판 동안 부서진 채로 남음, AI 차도 부숨. 세기 (v0.031 사용자 결정: 각도 거의 무시, 차 속도로):
+//   박을 때 차(귀퉁이) 속도 — 단 10° 밑으로 스치면 안 셈. 시속 100km 찌그러짐 · 150km 뚫림 (처음 정한 100·150 그대로)
+//   (v0.027~0.028엔 가드레일 쪽으로 다가가는 속도만 세서 비스듬히 박으면 잘 안 뚫렸음)
 // side 0 = 진행 방향 왼쪽(d +), 1 = 오른쪽(d −)
 export const RAIL = {
   panel: 4, // 판 한 장 길이 (m, 코스 길이에 맞게 살짝 조정)
-  dentKmh: 65, breakKmh: 100, // 뚫림 100 = 사용자 결정, 찌그러짐 65 = 예전 비율(100:150) 그대로 (임시값)
-  dentMin: 0.12, dentMax: 0.55, // 찌그러진 깊이 (m): 65km에 12cm → 100km 가까이 55cm, 여러 번 박아도 55cm까지 (임시값)
+  dentKmh: 100, breakKmh: 150, minAngle: 10, // 사용자 결정 (각도는 도)
+  dentMin: 0.12, dentMax: 0.55, // 찌그러진 깊이 (m): 100km에 12cm → 150km 가까이 55cm, 여러 번 박아도 55cm까지 (임시값)
   brokenBend: 0.6, // 뚫린 판 옆 판 끝이 바깥으로 휜 정도 (m, 임시값)
   neighbor: 0.25, // 뚫릴 때 옆 판도 같이 밀림 (m, 임시값)
   absorb: 0.4, // 뚫고 나갈 때 판이 먹는 속도 (바깥 방향 속도의 40%, 임시값)
@@ -54,10 +55,13 @@ export class Rails {
     this.events.push({ t: 'break', side, k, ...info });
   }
 
-  // 차가 박음: vn = 가드레일 쪽으로 다가가던 속도 (m/s). info = 부서진 판이 날아갈 방향 등 (화면용)
+  // 박은 세기 (km/h): 차 속도 sp, 가드레일 쪽으로 다가가던 속도 vn (m/s) — 10° 밑으로 스치면 0
+  severity(vn, sp) { return sp > 0 && vn >= sp * Math.sin((this.p.minAngle * Math.PI) / 180) ? sp * 3.6 : 0; }
+
+  // 차가 박음: vn = 가드레일 쪽으로 다가가던 속도, sp = 차(귀퉁이) 속도 (m/s). info = 부서진 판이 날아갈 방향 등 (화면용)
   // 돌려줌: 'break' 뚫림, 'dent' 찌그러짐, null 그냥 튕김
-  hit(side, s, vn, info = {}) {
-    const p = this.p, k = this.panelAt(s), kmh = vn * 3.6;
+  hit(side, s, vn, sp, info = {}) {
+    const p = this.p, k = this.panelAt(s), kmh = this.severity(vn, sp);
     if (this.broken[side][k]) return null;
     if (kmh >= p.breakKmh) { this.breakPanel(side, k, info); return 'break'; }
     if (kmh >= p.dentKmh) {

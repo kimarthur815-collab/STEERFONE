@@ -290,6 +290,7 @@ export class Car {
     this.rpm += (Math.min(shown, p.redline + 100) - this.rpm) * Math.min(1, dt * 14);
 
     this.hit = 0;
+    this.railHit = null; // 이번 스텝 가드레일: 'dent' | 'break' (소리용)
     if (this.breach && (this.breach.t -= dt) <= 0) this.breach = null;
     if (track) {
       this.collide(track);
@@ -374,10 +375,12 @@ export class Car {
     let bounce = p.wallBounce;
     // 방금 뚫은 쪽(0.5초 안)은 찢어진 판이 이어서 뜯겨 나감 (비스듬히 박아도 차가 다 빠져나가게)
     const tearing = R && vn > 0 && this.breach && this.breach.side === wSide && this.breach.t > 0;
-    if (R && vn > 0 && (tearing || vn * 3.6 >= R.p.dentKmh)) { // 그보다 약하면 가드레일은 그대로 (그냥 튕김)
+    const csp = Math.hypot(cvx, cvy); // 귀퉁이 속도
+    if (R && vn > 0 && (tearing || R.severity(vn, csp) >= R.p.dentKmh)) { // 그보다 약하면 가드레일은 그대로 (그냥 튕김)
       const info = { x: this.x + rx, y: this.y + ry, z: this.z, vx, vy, nx, ny };
       let res;
-      if (tearing) { R.breakPanel(wSide, R.panelAt(wS), info); res = 'break'; } else res = R.hit(wSide, wS, vn, info);
+      if (tearing) { R.breakPanel(wSide, R.panelAt(wS), info); res = 'break'; } else res = R.hit(wSide, wS, vn, csp, info);
+      if (res) this.railHit = res;
       if (res === 'break') {
         for (let c = 0; c < nNear; c++) if (near[c * 2] === wSide) R.breakPanel(wSide, R.panelAt(near[c * 2 + 1]), info);
         // 판이 잠깐 버티다 뚫림: 바깥 방향 속도 일부를 판이 먹고 그대로 지나감 (이어서 뜯길 땐 조금만)

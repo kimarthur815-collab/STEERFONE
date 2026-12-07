@@ -1,9 +1,9 @@
 // 효과음 (v0.030): 사용자가 보내 준 소리를 다듬어(audio/sfx, 다듬는 법은 README) Web Audio로 틂
 // 반복 소리(엔진·타이어·바람)는 앞뒤로 0.25초씩 이어 붙여 둔 파일 → 그 사이(LOOP)만 돌림 (mp3 앞 지연이 있어도 이음매 없음)
 // 브라우저는 사용자가 한 번 누르거나 키를 쳐야 소리를 낼 수 있음 → unlock()을 그때 부름
-const FILES = ['engine-start', 'engine-loop', 'tire-loop', 'wind-loop', 'crash', 'start-beep', 'start-go', 'finish', 'pass-by'];
+const FILES = ['engine-start', 'engine-loop', 'tire-loop', 'wind-loop', 'scrape-loop', 'offroad-loop', 'crash', 'start-beep', 'start-go', 'finish', 'pass-by', 'shift', 'ui-click'];
 const PAD = 0.25;
-const LOOP = { 'engine-loop': 8.0, 'tire-loop': 0.5, 'wind-loop': 1.9 }; // 반복 몸통 길이 (초)
+const LOOP = { 'engine-loop': 8.0, 'tire-loop': 0.5, 'wind-loop': 1.9, 'scrape-loop': 1.2, 'offroad-loop': 1.6 }; // 반복 몸통 길이 (초)
 export const PASS_PEAK = 1.15; // 지나가는 소리가 가장 클 때 (초, 파일 처음부터)
 
 // 섞는 크기 (임시값 — 들어 보고 바꿀 것)
@@ -12,6 +12,8 @@ export const MIX = {
   engine: { idle: 0.22, full: 0.62, rate0: 5200, rateMin: 0.5, rateMax: 1.5, lpIdle: 1400, lpFull: 9000 }, // 재생 속도 = 회전수 / rate0
   start: 0.75, // 시동 부릉
   tire: 0.5, wind: 0.42, crash: 0.9, beep: 0.6, go: 0.7, finish: 0.65, lap: 0.4, pass: 0.65,
+  // v0.031: 벽·가드레일은 받은 충돌 소리로, 긁힘·길 밖·변속·버튼은 직접 만든 소리 (tools/audio-synth.py)
+  wall: 0.8, railBreak: 1.0, scrape: 0.45, offroad: 0.5, shift: 0.45, ui: 0.35,
 };
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -89,7 +91,7 @@ class Sfx {
     src.start();
   }
 
-  // 매 프레임: 내 차 상태로 반복 소리 맞춤. s = { active, rpm, redline, throttle, kmh, slip(0~1), startT(시동 뒤 초) }
+  // 매 프레임: 내 차 상태로 반복 소리 맞춤. s = { active, rpm, redline, throttle, kmh, slip·scrape·offroad(0~1), startT(시동 뒤 초) }
   update(s) {
     if (!this.ctx || !this.loops) return;
     const E = MIX.engine;
@@ -108,6 +110,9 @@ class Sfx {
     // 바람: 빠를수록 크고 높게
     const v = clamp(s.kmh / 250, 0, 1.2);
     this._set('wind-loop', MIX.wind * Math.pow(v, 1.6), 0.8 + 0.45 * v, 0.2);
+    // 벽에 붙어 긁힘 (빠를수록 높게), 길 밖 덜컹 (빠를수록 크고 빠르게)
+    this._set('scrape-loop', MIX.scrape * clamp(s.scrape || 0, 0, 1), 0.85 + 0.3 * clamp(s.kmh / 200, 0, 1), 0.03);
+    this._set('offroad-loop', MIX.offroad * clamp(s.offroad || 0, 0, 1), 0.7 + 0.6 * clamp(s.kmh / 150, 0, 1), 0.08);
   }
 }
 
