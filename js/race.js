@@ -26,7 +26,7 @@ export class Race {
     this.time += dt;
     const L = this.track.length;
     for (const r of this.racers) {
-      if (r.finish !== null) continue;
+      if (r.finish !== null || r.car.remote) continue; // 온라인 남의 차는 그 기기가 센 바퀴·완주를 받아서 씀
       const s = r.car.trackS, last = r.lastS;
       r.lastS = s;
       r.seen |= 1 << Math.min(2, Math.floor((s / L) * 3)); // 세 구간 중 어디를 지났나

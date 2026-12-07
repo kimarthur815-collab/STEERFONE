@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+"""온라인 방 테스트: 게임 화면 두 개(방장·친구)를 띄워 방 만들기 → 코드로 들어가기 → 같이 출발 → 서로 차가 보이는지.
+준비: 이 폴더에서 `python3 -m http.server 8000`, 다른 곳에서 `npx peerjs --port 9000 --host 127.0.0.1`
+실행: python3 tools/online-e2e.py [출력 폴더]
+"""
+import sys, time
+from playwright.sync_api import sync_playwright
+
+OUT = sys.argv[1] if len(sys.argv) > 1 else '/tmp'
+URL = 'http://127.0.0.1:8000/index.html?peer=127.0.0.1:9000&q=low'
+
+
+def main():
+    errors = []
+    with sync_playwright() as p:
+        b = p.chromium.launch(executable_path='/usr/bin/google-chrome', headless=True, args=[
+            '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist',
+            '--disable-features=WebRtcHideLocalIpsWithMdns', '--autoplay-policy=no-user-gesture-required'])
+        pages = []
+        for name in ('host', 'guest'):
+            pg = b.new_context(viewport={'width': 960, 'height': 540}).new_page()
+            pg.on('console', lambda m, n=name: m.type == 'error' and errors.append((n, m.text)))
+            pg.on('pageerror', lambda e, n=name: errors.append((n, str(e))))
+            pg.goto(URL, wait_until='domcontentloaded', timeout=120000)
+            pg.wait_for_function("window.__sf && window.__sf.net.peer", timeout=60000)
+            pg.click('.kb >> nth=0')
+            pg.wait_for_function("window.__sf.mode === 'menu'", timeout=20000)
+            pg.click('#menu button[data-k="mode"][data-v="online"]')
+            pages.append(pg)
+        host, guest = pages
+
+        host.click('#onCreate')
+        code = host.evaluate("window.__sf.online.code")
+        print('room code', code)
+        guest.fill('#onCode', code)
+        guest.click('#onJoin')
+        host.wait_for_function("window.__sf.online.players.length === 2", timeout=30000)
+        guest.wait_for_function("window.__sf.online.role === 'guest' && window.__sf.online.slot === 1", timeout=30000)
+        # 방장이 바퀴 1, AI 채움 → 친구 메뉴에 반영, 친구는 못 바꿈
+        host.click('#menu button[data-k="laps"][data-v="1"]')
+        guest.wait_for_function("window.__sf.menu.laps === 1", timeout=10000)
+        assert guest.evaluate("document.getElementById('startBtn').disabled")
+        host.screenshot(path=f'{OUT}/on-1-host-room.png')
+        guest.screenshot(path=f'{OUT}/on-1-guest-room.png')
+
+        host.click('#startBtn')
+        for pg in pages:
+            pg.wait_for_function("window.__sf.mode === 'grid'", timeout=30000)
+        ids = [pg.evaluate("window.__sf.others.map((c) => c.meta.id + (c.remote ? '*' : ''))") for pg in pages]
+        print('others host', ids[0], 'guest', ids[1])
+        assert sorted(ids[0]) == ['a0*', 'a1*', 'p1*'] or 'p1*' in ids[0], ids
+        assert 'p0*' in ids[1] and all(i.endswith('*') for i in ids[1]), ids
+        # 같은 출발 자리: 방장의 p1 자리 ≈ 친구 자기 차
+        for pg in pages:
+            pg.wait_for_function("window.__sf.mode === 'race'", timeout=90000)
+        for pg in pages:
+            pg.keyboard.down('w')
+        t0 = time.time()
+        while time.time() - t0 < 60:
+            h = host.evaluate("window.__sf.car.kmh"); g = guest.evaluate("window.__sf.car.kmh")
+            if h > 40 and g > 40: break
+            time.sleep(0.3)
+        time.sleep(1)
+        # 친구 차: 친구 화면의 실제 위치 vs 방장 화면의 대리 차
+        gpos = guest.evaluate("[window.__sf.car.x, window.__sf.car.y]")
+        hview = host.evaluate("(() => { const c = window.__sf.others.find((c) => c.meta.id === 'p1'); return [c.x, c.y]; })()")
+        hpos = host.evaluate("[window.__sf.car.x, window.__sf.car.y]")
+        gview = guest.evaluate("(() => { const c = window.__sf.others.find((c) => c.meta.id === 'p0'); return [c.x, c.y]; })()")
+        ai_h = host.evaluate("(() => { const c = window.__sf.others.find((c) => c.meta.id === 'a0'); return [c.x, c.y]; })()")
+        ai_g = guest.evaluate("(() => { const c = window.__sf.others.find((c) => c.meta.id === 'a0'); return [c.x, c.y]; })()")
+        d = lambda a, b_: ((a[0] - b_[0]) ** 2 + (a[1] - b_[1]) ** 2) ** .5
+        print('guest real vs host proxy', round(d(gpos, hview), 2), 'm; host real vs guest proxy', round(d(hpos, gview), 2), 'm; AI a0 host vs guest', round(d(ai_h, ai_g), 2), 'm')
+        # (소프트웨어 렌더라 프레임이 느리고 두 화면을 따로 읽어서, 달리는 중 차이는 참고만) → 멈춘 뒤 비교
+        assert d(gpos, hview) < 15 and d(hpos, gview) < 15
+        host.screenshot(path=f'{OUT}/on-2-host-race.png')
+        guest.screenshot(path=f'{OUT}/on-2-guest-race.png')
+        for pg in pages:
+            pg.keyboard.up('w'); pg.keyboard.down('s')
+        left = list(pages); t0 = time.time()
+        while left and time.time() - t0 < 90:
+            for pg in list(left):
+                if pg.evaluate("Math.abs(window.__sf.car.kmh)") < 3: pg.keyboard.up('s'); left.remove(pg)
+            time.sleep(0.1)
+        time.sleep(4)
+        print('speeds after stop', [pg.evaluate("[window.__sf.car.u, window.__sf.car.gear, window.__sf.car.kmh]") for pg in pages])
+        gpos = guest.evaluate("[window.__sf.car.x, window.__sf.car.y]")
+        hview = host.evaluate("(() => { const c = window.__sf.others.find((c) => c.meta.id === 'p1'); return [c.x, c.y]; })()")
+        hpos = host.evaluate("[window.__sf.car.x, window.__sf.car.y]")
+        gview = guest.evaluate("(() => { const c = window.__sf.others.find((c) => c.meta.id === 'p0'); return [c.x, c.y]; })()")
+        print('stopped: guest real vs host proxy', round(d(gpos, hview), 3), 'm; host real vs guest proxy', round(d(hpos, gview), 3), 'm')
+        dbg = guest.evaluate("(() => { const s = window.__sf, c = s.others.find((c) => c.meta.id === 'p0'); return { c: [c.x, c.y, c.u], t: [c.net.x, c.net.y], me: [s.car.x, s.car.y], near: s.others.concat([s.car]).map((o) => Math.hypot(o.x - c.x, o.y - c.y).toFixed(2)) }; })()")
+        print('guest p0 proxy debug', dbg, 'host real', hpos, host.evaluate("window.__sf.car.kmh"))
+        assert d(gpos, hview) < 0.5 and d(hpos, gview) < 0.5
+        fps = [pg.evaluate("new Promise((r) => { let n = 0; const t0 = performance.now(); const f = () => { n++; if (performance.now() - t0 < 1000) requestAnimationFrame(f); else r(n); }; requestAnimationFrame(f); })") for pg in pages]
+        print('test fps', fps)
+        tower = guest.evaluate("document.getElementById('tRows').innerText")
+        print('guest tower:', tower.replace('\n', ' | '))
+
+        # 친구가 나가면 방장 화면에서 '나감'
+        guest.close()
+        host.wait_for_function("window.__sf.others.find((c) => c.meta.id === 'p1').gone", timeout=20000)
+        print('guest left → host marks gone')
+        host.keyboard.press('Escape')
+        host.wait_for_function("window.__sf.mode === 'menu'", timeout=10000)
+        host.wait_for_function("window.__sf.online.players.length === 1", timeout=15000)
+        print('host back to room, players 1')
+        host.screenshot(path=f'{OUT}/on-3-host-after.png')
+        b.close()
+    bad = [e for e in errors if 'favicon' not in e[1] and 'AudioContext' not in e[1]]
+    print('errors', bad)
+    assert not bad
+
+
+main()

@@ -1,0 +1,271 @@
+// 온라인 (v0.033, 사용자 결정: 친구끼리 방 코드로 · 한 방에 4명까지 · 빈자리 AI는 방장이 고름 · 사람 차끼리도 부딪힘)
+// 방장 = 방 코드를 알려 주는 게임 화면 (폰 연결에 쓰는 그 PeerJS 방 그대로). 친구 게임 화면이 그 코드로 붙음
+// 방장이 가운데서 전해 줌: 친구마다 자기 차 상태를 방장에게 보내고(초당 30번), 방장은 다른 사람·AI 차를 모아 친구마다 보냄
+// 내 차는 늘 내 기기가 물리로 몰고, 남의 차는 받은 상태 + 그 사이엔 받은 속도로 앞으로 밀어 줌(부딪히면 내 차만 튕김 — 상대도 자기 쪽에서 똑같이)
+/* global peerjs */
+import { PREFIX, peerOptions } from './net.js';
+
+export const MAX_PLAYERS = 4;
+const RATE = 1 / 30; // 상태 보내는 간격 (초)
+
+class Emitter {
+  constructor() { this._h = {}; }
+  on(ev, fn) { (this._h[ev] ||= []).push(fn); return this; }
+  emit(ev, ...a) { for (const fn of this._h[ev] || []) fn(...a); }
+}
+
+// ---------- 차 상태 묶음 (배열: 짧게) ----------
+const r2 = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 1000;
+export function packCar(c, race) {
+  const rc = race && race.racer(c);
+  return [r2(c.x), r2(c.y), r2(c.z), r3(c.heading), r3(c.pitch), r3(c.roll || 0), r2(c.u), r2(c.v), r3(c.r), r3(c.delta), c.gear, Math.round(c.rpm),
+    (c.out ? 1 : 0) | (c.lockF ? 2 : 0), rc ? rc.cross : 0, rc && rc.finish !== null ? r3(rc.finish) : -1];
+}
+// 받은 상태를 남의 차(대리)에 넣음. lag = 보낸 뒤 지난 시간 추정(초) — 그만큼 앞으로 밀어 둠
+export function applyCar(c, a, lag = 0.05) {
+  const t = c.net || (c.net = {});
+  const ch = Math.cos(a[3]), sh = Math.sin(a[3]);
+  t.x = a[0] + (a[6] * ch - a[7] * sh) * lag; t.y = a[1] + (a[6] * sh + a[7] * ch) * lag; t.z = a[2];
+  t.heading = a[3] + a[8] * lag; t.pitch = a[4]; t.roll = a[5];
+  c.u = a[6]; c.v = a[7]; c.r = a[8]; c.delta = a[9]; c.gear = a[10]; c.rpm = a[11];
+  c.lockF = !!(a[12] & 2);
+  c.out = a[12] & 1 ? (c.out || { t: 0 }) : null;
+  t.cross = a[13]; t.finish = a[14] >= 0 ? a[14] : null;
+  // 너무 멀면(복귀·처음) 바로 옮김
+  if (!t.seen || Math.hypot(t.x - c.x, t.y - c.y) > 8) { c.x = t.x; c.y = t.y; c.z = t.z; c.heading = t.heading; c.pitch = t.pitch; c.roll = t.roll; }
+  t.seen = true;
+}
+// 물리 스텝마다 남의 차: 받은 속도로 앞으로 + 받은 자리로 조금씩 당김 (부딪혀 밀려도 곧 제자리로)
+export function proxyStep(c, dt, track) {
+  const t = c.net;
+  if (!t || !t.seen) return;
+  const ch = Math.cos(c.heading), sh = Math.sin(c.heading);
+  c.x += (c.u * ch - c.v * sh) * dt; c.y += (c.u * sh + c.v * ch) * dt; c.heading += c.r * dt;
+  const th = Math.cos(t.heading), ts = Math.sin(t.heading);
+  t.x += (c.u * th - c.v * ts) * dt; t.y += (c.u * ts + c.v * th) * dt; t.heading += c.r * dt;
+  const k = 1 - Math.exp(-dt * 8);
+  c.x += (t.x - c.x) * k; c.y += (t.y - c.y) * k; c.z += (t.z - c.z) * k;
+  let dh = t.heading - c.heading; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+  c.heading += dh * k; c.pitch += (t.pitch - c.pitch) * k; c.roll += (t.roll - c.roll) * k;
+  if (track && !c.out) {
+    const q = track.closest(c.x, c.y, c.hint, c.z, c._qs || (c._qs = {}));
+    c.hint = q.i; c.trackD = q.d; c.trackS = q.s;
+  }
+  c.hit = 0; c.railHit = null;
+}
+
+// ---------- 방 ----------
+// 방장: DisplayNet의 Peer에 'racer'로 들어오는 연결을 받음. 친구: 자기 Peer로 방장에게 붙음
+export class Online extends Emitter {
+  constructor(net, version) {
+    super();
+    this.net = net;
+    this.ver = version;
+    this.role = null; // 'host' | 'guest' | null
+    this.slot = 0; // 내 자리 (방장 0)
+    this.players = []; // [{ slot, name }]
+    this.set = { laps: 3, ai: true, level: 'normal' }; // 방장이 정함
+    this.links = new Map(); // 방장: slot → { ctl, st, rtt, last }
+    this.host = null; // 친구: { ctl, st, rtt }
+    this.seq = 0;
+    this.sendT = 0;
+    net.on('racer', (conn) => this._incoming(conn));
+  }
+
+  get inRoom() { return this.role !== null; }
+  get code() { return this.role === 'guest' ? this.hostCode : this.net.code; }
+
+  // 방 만들기: 내 방 코드 그대로 (친구는 이 코드로 들어옴)
+  create() {
+    this.leave(true);
+    this.role = 'host';
+    this.slot = 0;
+    this.players = [{ slot: 0 }];
+    this._roomChanged();
+  }
+
+  // 방장 쪽: 친구 연결 (ctl = 순서 지키는 채널, st = 빠른 채널)
+  _incoming(conn) {
+    const m = conn.metadata || {};
+    if (this.role !== 'host') { conn.on('open', () => { conn.send({ t: 'deny', why: '방이 아니에요 (방장이 방을 닫았어요)' }); setTimeout(() => conn.close(), 300); }); return; }
+    if (m.ch === 'st') {
+      const attach = () => { const L = [...this.links.values()].find((l) => l.peer === conn.peer); if (L) L.st = conn; return L; };
+      conn.on('open', attach);
+      conn.on('data', (d) => {
+        const L = [...this.links.values()].find((l) => l.peer === conn.peer) || null;
+        if (L && L.st !== conn) L.st = conn;
+        if (!L || !Array.isArray(d) || d[0] !== 's' || d[1] <= L.seq) return;
+        L.seq = d[1]; L.last = performance.now();
+        this.emit('state', L.slot, d[2], L.rtt / 2000 + RATE);
+      });
+      return;
+    }
+    conn.on('open', () => {
+      if (m.ver !== this.ver) { conn.send({ t: 'deny', why: `게임 버전이 달라요 (방장 v${this.ver}, 내 v${m.ver}). 둘 다 새로고침해 주세요` }); setTimeout(() => conn.close(), 300); return; }
+      if (this.racing) { conn.send({ t: 'deny', why: '레이스 중이에요. 끝나면 다시 들어와 주세요' }); setTimeout(() => conn.close(), 300); return; }
+      const used = new Set(this.players.map((p) => p.slot));
+      let slot = 1;
+      while (used.has(slot)) slot++;
+      if (slot >= MAX_PLAYERS) { conn.send({ t: 'deny', why: '방이 꽉 찼어요 (4명)' }); setTimeout(() => conn.close(), 300); return; }
+      const L = { slot, peer: conn.peer, ctl: conn, st: null, rtt: 80, last: performance.now(), seq: -1 };
+      this.links.set(slot, L);
+      this.players.push({ slot });
+      L.timer = setInterval(() => {
+        // 창을 그냥 닫으면 연결 끊김 알림이 한참 늦게 와서: 6초 동안 아무 소식 없으면 나간 걸로
+        if (performance.now() - L.last > 6000) { try { L.ctl.close(); } catch (e) { /* */ } lost(); return; }
+        this._send(L.ctl, { t: 'ping', t0: performance.now() });
+      }, 1000);
+      this._roomChanged();
+      this.emit('joined', slot);
+    });
+    conn.on('data', (d) => {
+      const L = [...this.links.values()].find((l) => l.ctl === conn);
+      if (!L || !d) return;
+      L.last = performance.now();
+      if (d.t === 'pong') L.rtt = L.rtt * 0.7 + (performance.now() - d.t0) * 0.3;
+      else if (d.t === 'ping') this._send(conn, { t: 'pong', t0: d.t0 });
+      else if (d.t === 'fin') this.emit('fin', L.slot, d);
+      else if (d.t === 'bye') lost();
+    });
+    const lost = () => {
+      const L = [...this.links.values()].find((l) => l.ctl === conn);
+      if (!L) return;
+      clearInterval(L.timer);
+      this.links.delete(L.slot);
+      this.players = this.players.filter((p) => p.slot !== L.slot);
+      this._roomChanged();
+      this.emit('left', L.slot);
+    };
+    conn.on('close', lost);
+    conn.on('error', lost);
+  }
+
+  // 친구 쪽: 코드로 들어가기
+  join(code) {
+    code = String(code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (code.length < 4) return Promise.reject(new Error('방 코드를 확인해 주세요'));
+    if (code === this.net.code) return Promise.reject(new Error('내 방 코드예요. 친구의 코드를 넣어 주세요'));
+    this.leave(true);
+    const peer = this.net.peer;
+    if (!peer) return Promise.reject(new Error('아직 연결 준비 중이에요'));
+    return new Promise((resolve, reject) => {
+      const ctl = peer.connect(PREFIX + code, { reliable: true, serialization: 'json', metadata: { role: 'racer', ch: 'ctl', ver: this.ver } });
+      let done = false;
+      const fail = (why) => { if (done) return; done = true; try { ctl.close(); } catch (e) { /* */ } reject(new Error(why)); };
+      const timer = setTimeout(() => fail('방을 찾을 수 없어요. 코드를 확인해 주세요'), 9000);
+      const onErr = (e) => { if (e && e.type === 'peer-unavailable') fail('방을 찾을 수 없어요. 코드를 확인해 주세요'); };
+      peer.on('error', onErr);
+      ctl.on('open', () => {
+        const st = peer.connect(PREFIX + code, { reliable: false, serialization: 'json', metadata: { role: 'racer', ch: 'st' } });
+        this.host = { ctl, st, rtt: 80 };
+        this.hostCode = code;
+        st.on('data', (d) => {
+          if (Array.isArray(d) && d[0] === 'w' && d[1] > (this.hostSeq ?? -1)) { this.hostSeq = d[1]; this.hostLast = performance.now(); this.emit('world', d[2], this.host.rtt / 2000 + RATE); }
+        });
+        this.pingTimer = setInterval(() => this._send(ctl, { t: 'ping', t0: performance.now() }), 1000);
+      });
+      ctl.on('data', (d) => {
+        if (!d) return;
+        if (d.t === 'deny') { clearTimeout(timer); fail(d.why); return; }
+        if (d.t === 'room') {
+          if (!done) { done = true; clearTimeout(timer); this.role = 'guest'; resolve(); }
+          this.slot = d.you; this.players = d.players; this.set = d.set;
+          this.emit('room');
+        } else if (d.t === 'ping') this._send(ctl, { t: 'pong', t0: d.t0 });
+        else if (d.t === 'pong') this.host.rtt = this.host.rtt * 0.7 + (performance.now() - d.t0) * 0.3;
+        else this.emit('ctl', d);
+      });
+      const closed = () => {
+        clearTimeout(timer);
+        if (!done) { fail('방에 들어갈 수 없어요'); return; }
+        if (this.role !== 'guest' || this.host.ctl !== ctl) return;
+        this._reset();
+        this.emit('closed', '방장과 연결이 끊겼어요');
+      };
+      ctl.on('close', closed);
+      ctl.on('error', closed);
+    });
+  }
+
+  // 방 나가기 (quiet: 알림 없이)
+  leave(quiet = false) {
+    const was = this.role;
+    if (was === 'host') {
+      for (const L of this.links.values()) { this._send(L.ctl, { t: 'bye' }); clearInterval(L.timer); setTimeout(() => { try { L.ctl.close(); if (L.st) L.st.close(); } catch (e) { /* */ } }, 200); }
+    } else if (was === 'guest' && this.host) {
+      const h = this.host;
+      this._send(h.ctl, { t: 'bye' }); // 방장이 바로 알게
+      setTimeout(() => { try { h.ctl.close(); h.st.close(); } catch (e) { /* */ } }, 50);
+    }
+    this._reset();
+    if (was && !quiet) this.emit('room');
+  }
+
+  _reset() {
+    clearInterval(this.pingTimer);
+    this.links.clear();
+    this.host = null;
+    this.role = null;
+    this.racing = false;
+    this.players = [];
+    this.slot = 0;
+    this.hostSeq = -1;
+  }
+
+  // 방장: 설정 바꿈 → 다들에게
+  setOption(key, value) {
+    if (this.role !== 'host') return;
+    this.set[key] = value;
+    this._roomChanged();
+  }
+
+  _roomChanged() {
+    if (this.role === 'host') for (const L of this.links.values()) this._send(L.ctl, { t: 'room', you: L.slot, players: this.players, set: this.set });
+    this.emit('room');
+  }
+
+  // 방장: 출발 (차 목록·출발 자리) → 다들에게, 나도 같은 걸로 시작
+  start(msg) {
+    if (this.role !== 'host') return;
+    this.racing = true;
+    for (const L of this.links.values()) this._send(L.ctl, msg);
+  }
+  // 방장: 레이스 끝내고 방으로 (메뉴 누름)
+  toRoom() {
+    if (this.role !== 'host') return;
+    this.racing = false;
+    for (const L of this.links.values()) this._send(L.ctl, { t: 'lobby' });
+  }
+
+  // 매 화면 프레임: 상태 보내기 (초당 30번). mine = 내 차 묶음, cars = (방장) { id: 묶음 } 다른 차 전부
+  tick(dt, mine, cars) {
+    this.sendT -= dt;
+    if (this.sendT > 0) return;
+    this.sendT = RATE;
+    this.seq++;
+    if (this.role === 'guest' && this.host && this.host.st) this._send(this.host.st, ['s', this.seq, mine]);
+    else if (this.role === 'host') {
+      for (const L of this.links.values()) {
+        if (!L.st) continue;
+        const out = {};
+        for (const id in cars) if (id !== `p${L.slot}`) out[id] = cars[id];
+        out.p0 = mine;
+        this._send(L.st, ['w', this.seq, out]);
+      }
+    }
+  }
+
+  // 친구: 내가 완주했다고 방장에게 (방장이 결과를 모아 다시 알림)
+  finished(time) { if (this.role === 'guest' && this.host) this._send(this.host.ctl, { t: 'fin', time }); }
+
+  // 방 주소 (친구에게 보낼 링크: 열면 바로 이 방으로)
+  link() {
+    const u = new URL('index.html', location.href);
+    const q = new URLSearchParams(location.search).get('peer');
+    if (q) u.searchParams.set('peer', q);
+    u.searchParams.set('join', this.code || this.net.code);
+    return u.href;
+  }
+
+  _send(conn, msg) { if (conn && conn.open) try { conn.send(msg); } catch (e) { /* 끊김 */ } }
+}

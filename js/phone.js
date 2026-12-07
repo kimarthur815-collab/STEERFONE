@@ -160,7 +160,8 @@ function applyUi() {
   $('shDown').hidden = !man;
   if (sc === 'menu' && ui.menu) {
     for (const b of document.querySelectorAll('#menuScreen .mrow button')) b.classList.toggle('on', String(ui.menu[b.dataset.k]) === b.dataset.v);
-    for (const r of document.querySelectorAll('#menuScreen .race-only')) r.hidden = ui.menu.mode !== 'race';
+    for (const r of document.querySelectorAll('#menuScreen .race-only')) r.hidden = ui.menu.mode === 'free';
+    for (const r of document.querySelectorAll('#menuScreen .online-note')) r.hidden = ui.menu.mode !== 'online'; // 온라인 방은 게임 화면에서
   }
   if (sc === 'finish' && ui.result) {
     const { rank, of, time } = ui.result;

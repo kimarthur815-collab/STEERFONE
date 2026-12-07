@@ -404,7 +404,7 @@ export class World {
 
   // AI 차 (v0.023: 새 차, 색·번호만 다르게 — LIVERIES 1번부터). 한 번 만들어 두고 n대만 보임
   // v0.029: 차마다 등급별 모양을 두고 그릴 때마다 카메라 거리로 하나만 그림 (CarLOD) — 그물 한 칸이 1.5픽셀 밑일 때만 단순하게
-  setOpponents(n) {
+  setOpponents(n, liveries = null) {
     this._oppPool = this._oppPool || [];
     while (this._oppPool.length < n) {
       const k = this._oppPool.length, lv = LIVERIES[1 + (k % (LIVERIES.length - 1))];
@@ -412,7 +412,7 @@ export class World {
       const models = [];
       for (const kit of kits) models.push(kit.create({ livery: lv, share: models[0] || null }));
       const g = new CarLOD(models, kits.map((kt) => kt.level));
-      g.setLivery(lv);
+      g.setLivery(lv); g.userData.lv = lv;
       g.setDistances(this._lodDists());
       g.userData.spin = 0;
       this.scene.add(g);
@@ -420,6 +420,15 @@ export class World {
     }
     this._oppPool.forEach((g, k) => { g.visible = k < n; });
     this.opponents = this._oppPool.slice(0, n);
+    // 색·번호 (v0.033 온라인: 사람·AI마다 자리 색) — 주면 그걸로, 안 주면 처음 정한 대로
+    if (liveries) this.opponents.forEach((g, k) => { if (liveries[k] && g.userData.lv !== liveries[k]) { g.setLivery(liveries[k]); g.userData.lv = liveries[k]; } });
+  }
+
+  // 내 차 색·번호 (v0.033 온라인: 방 자리마다 다른 색)
+  setPlayerLivery(lv) {
+    if (!lv || lv === this._myLv) return;
+    this._myLv = lv;
+    this.fpCar.setLivery(lv);
   }
 
   // 이 등급 아래 단계 모양들 (재질은 같이 씀): 높음 → 중간·낮음·먼, 중간 → 낮음·먼, 낮음 → 먼
@@ -704,6 +713,7 @@ export class World {
     this.cockpitScene.add(me);
     this.fpCar = me;
     this.cockpit = me;
+    this._myLv = LIVERIES[0];
     // 실내 채움 빛 (햇빛의 75%, 실내가 새까맣게 뭉개지지 않게) + 차 둘레만 촘촘한 해 그림자 (폰도 켬)
     this.cockpitFill = new THREE.AmbientLight(0xffffff, 0);
     this.cockpitScene.add(this.cockpitFill);

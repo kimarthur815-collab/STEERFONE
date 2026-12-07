@@ -1,6 +1,7 @@
 // 게임 화면 (PC·노트북·TV·폰·태블릿, 가로만)
 // QR로 폰 연결(또는 키보드) → 메뉴(레이스/자유 주행, 바퀴 수, AI 실력) → 출발 신호 → 레이스 → 결과
 import { DisplayNet } from './net.js';
+import { Online, packCar, applyCar, proxyStep, MAX_PLAYERS } from './online.js';
 import { Track } from './track.js';
 import { Rails } from './rails.js';
 import { sfx, MIX, PASS_PEAK } from './audio.js';
@@ -27,8 +28,17 @@ const player = new Car();
 player.abs = false; // 브레이크 손맛 (사용자 결정: ABS 없음 — 꽉 밟으면 앞바퀴 잠김). AI 차는 ABS
 const AI_COUNT = 3;
 const AI_COLORS = LIVERIES.slice(1, 1 + AI_COUNT).map((l) => l.base); // 내비 점·결과 표 (AI 차 색과 같음: 파랑·노랑·흰색)
-const bots = Array.from({ length: AI_COUNT }, () => new Car());
-const allCars = [player, ...bots]; // 물리 스텝마다 새로 만들지 않게 (v0.029)
+const bots = Array.from({ length: AI_COUNT }, () => new Car()); // 남의 차 자리 3개 (오프라인 AI, 온라인은 사람·AI)
+// 이번 판에 나온 남의 차 (오프라인 = AI 셋, 온라인 = 방 사람 + 빈자리 AI). 차마다 meta = { id, name, lv(색·번호) },
+// remote = 다른 기기가 모는 차(받은 상태로 움직임), 아니면 이 기기가 AI로 몲
+const others = [...bots];
+const allCars = [player, ...bots]; // 물리 스텝마다 새로 만들지 않게 (v0.029) — 판마다 다시 채움
+player.meta = { id: 'p0', name: '나', lv: LIVERIES[0] };
+bots.forEach((c, k) => { c.meta = { id: `a${k}`, name: `AI ${k + 1}`, lv: LIVERIES[k + 1] }; });
+function setOthers(list) {
+  others.length = 0; others.push(...list);
+  allCars.length = 0; allCars.push(player, ...others);
+}
 const line = racingLine(track);
 const plan = speedPlan(track, line);
 const drivers = bots.map((c, k) => new Driver(c, track, line, plan, { seed: k + 1 }));
@@ -49,7 +59,7 @@ let kbMode = false; // '키보드로 하기'로 시작했으면 폰이 없어도
 // 폰 한 대 모드: 이 폰이 화면이자 핸들. 폰을 돌린 각도(가운데 기준)로 조향, 화면 오른쪽 절반 가속·왼쪽 절반 브레이크
 const SOLO = { on: false, up: null, zero: null, angle: 0, flat: false, gas: false, brake: false };
 const SOLO_FULL_DEG = 45; // 폰을 이만큼 돌리면 끝까지 꺾임 (사용자 결정)
-const menu = { mode: 'race', laps: 3, level: 'normal', gearbox: 'auto' }; // 처음 고른 값 (임시)
+const menu = { mode: 'race', laps: 3, level: 'normal', gearbox: 'auto', aifill: 'on' }; // 처음 고른 값 (임시)
 // 변속(자동/수동)은 고른 걸 다음에도 기억
 try { if (localStorage.getItem('steerfone.gearbox') === 'manual') menu.gearbox = 'manual'; } catch (e) { /* 저장 안 되는 브라우저 */ }
 const manual = () => menu.gearbox === 'manual';
@@ -109,19 +119,25 @@ function show(name) {
 }
 
 function enterMenu() {
+  if (onlineNet && onlineNet.role === 'host' && race && race.online) onlineNet.toRoom(); // 방장이 메뉴로 → 다들 방으로
   race = null;
+  setOthers([]);
   world.setOpponents(0);
   world.setTime(FREE_TOD, true);
   show('menu');
+  if (pendingJoin && net.peer) { const c = pendingJoin; pendingJoin = null; menu.mode = 'online'; drawMenu(); doJoin(c); }
 }
 
 function startGame() {
+  if (menu.mode === 'online' && onlineNet.role !== 'host') return; // 온라인: 방장만 시작
   wrongT = 0;
   SND.startT = 0; SND.beepN = 0; SND.fin = false; SND.pass.clear(); SND.brk = 0; SND.wallT = 0; SND.gear = '';
   sfx.play('engine-start', MIX.start); // 시동
   track.rails.reset(); // 새 판: 가드레일 다시 멀쩡하게
   if (menu.mode === 'free') {
     race = null;
+    setOthers([]);
+    world.setPlayerLivery(LIVERIES[0]);
     world.setOpponents(0);
     world.setTime(FREE_TOD, true);
     placeAtStart();
@@ -131,20 +147,52 @@ function startGame() {
     showTip((SOLO.on ? '폰을 돌려 조향 · 오른쪽 누르면 가속 · 왼쪽 누르면 브레이크' : kbMode ? 'W = 가속 · S = 브레이크 · A·D = 조향 · R = 복귀' : '오른쪽 엄지 = 가속 · 왼쪽 엄지 = 브레이크') + sh, 5);
     return;
   }
+  if (menu.mode === 'online') { onlineStart(); return; }
   // 레이스: 내 자리는 무작위, 나머지 자리는 AI
   const mySlot = Math.floor(Math.random() * (AI_COUNT + 1));
   const slots = [...Array(AI_COUNT + 1).keys()].filter((k) => k !== mySlot);
+  beginRace({
+    laps: menu.laps, level: menu.level,
+    cars: [{ id: 'me', grid: mySlot, lv: 0 }, ...bots.map((c, k) => ({ id: `a${k}`, grid: slots[k], lv: k + 1 }))],
+  }, 'me');
+}
+
+// 레이스 시작 (오프라인·온라인 같이): msg.cars = [{ id, grid(출발 자리), lv(LIVERIES 번호) }], myId = 그중 내 차
+// 온라인 id: 사람 p0~p3(방 자리), AI a0~a2 — AI는 방장 기기가 몰고 다른 기기에선 받은 상태로
+function beginRace(msg, myId) {
+  wrongT = 0;
+  SND.startT = 0; SND.beepN = 0; SND.fin = false; SND.pass.clear(); SND.brk = 0; SND.wallT = 0; SND.gear = '';
+  track.rails.reset();
   const put = (car, slot) => {
     const g = gridSpot(track, slot);
     car.reset(g.x, g.y, g.heading, g.z);
     car.hint = g.hint;
     car.step(0, { steer: 0, gas: 0, brake: 0 }, track); // 높이·코스 위치 맞추기
   };
-  put(player, mySlot);
-  bots.forEach((c, k) => put(c, slots[k]));
-  drivers.forEach((d) => { d.setLevel(menu.level); d.side = 0; d.stuckT = d.backT = 0; });
-  world.setOpponents(AI_COUNT);
-  race = new Race(track, [player, ...bots], menu.laps);
+  const online = msg.online, host = online && onlineNet.role === 'host';
+  const list = [];
+  let k = 0;
+  for (const e of msg.cars) {
+    if (e.id === myId) {
+      put(player, e.grid);
+      player.meta = { id: e.id, name: '나', lv: LIVERIES[e.lv] };
+      continue;
+    }
+    const c = bots[k++];
+    if (!c) break;
+    put(c, e.grid);
+    const ai = e.id[0] === 'a';
+    c.remote = online && !(ai && host); // 방장 기기가 아닌 곳의 AI, 그리고 다른 사람 차
+    c.net = null; c.gone = false;
+    c.meta = { id: e.id, name: ai ? `AI ${+e.id.slice(1) + 1}` : `P${+e.id.slice(1) + 1}`, lv: LIVERIES[e.lv] };
+    list.push(c);
+  }
+  setOthers(list);
+  drivers.forEach((d) => { d.setLevel(msg.level); d.side = 0; d.stuckT = d.backT = 0; });
+  world.setOpponents(others.length, others.map((c) => c.meta.lv));
+  world.setPlayerLivery(player.meta.lv);
+  race = new Race(track, [player, ...others], msg.laps);
+  race.online = !!online;
   GAP.log.clear(); drawTower.last = '';
   lightsT = 0; goT = 0; finishT = 0;
   todMax = 0;
@@ -155,9 +203,11 @@ function startGame() {
 
 // ---------- 메뉴 (게임 화면에서 마우스·터치로, 폰에서도) ----------
 function setMenu(key, value) {
-  if (key === 'mode' && ['race', 'free'].includes(value)) menu.mode = value;
-  else if (key === 'laps' && [1, 3, 5].includes(+value)) menu.laps = +value;
-  else if (key === 'level' && ['easy', 'normal', 'hard'].includes(value)) menu.level = value;
+  const guest = menu.mode === 'online' && onlineNet.role === 'guest'; // 온라인 친구는 바퀴·AI를 방장이 정함
+  if (key === 'mode' && ['race', 'free', 'online'].includes(value)) menu.mode = value;
+  else if (key === 'laps' && [1, 3, 5].includes(+value)) { if (guest) return; menu.laps = +value; onlineNet.setOption('laps', menu.laps); }
+  else if (key === 'level' && ['easy', 'normal', 'hard'].includes(value)) { if (guest) return; menu.level = value; onlineNet.setOption('level', value); }
+  else if (key === 'aifill' && ['on', 'off'].includes(value)) { if (guest) return; menu.aifill = value; onlineNet.setOption('ai', value === 'on'); }
   else if (key === 'gfx' && ['auto', 'low', 'mid', 'high'].includes(value)) {
     if (value !== menu.gfx) changeGfx(value);
     return;
@@ -191,7 +241,8 @@ function drawMenu() {
   const autoBtn = document.querySelector('#menu button[data-k="gfx"][data-v="auto"]');
   if (autoBtn) autoBtn.innerHTML = `자동 <small>${GFX_NAME[autoTier()]}</small>`;
   for (const b of document.querySelectorAll('#menu .mrow button')) b.classList.toggle('on', String(menu[b.dataset.k]) === b.dataset.v);
-  for (const r of document.querySelectorAll('#menu .race-only')) r.hidden = menu.mode !== 'race';
+  for (const r of document.querySelectorAll('#menu .race-only')) r.hidden = menu.mode === 'free';
+  drawOnline();
 }
 for (const b of document.querySelectorAll('#menu .mrow button')) b.onclick = () => setMenu(b.dataset.k, b.dataset.v);
 $('startBtn').onclick = () => startGame();
@@ -288,6 +339,92 @@ net.on('event', (slot, ev) => {
   else if (ev.kind === 'again' && screen === 'finish') startGame();
   else if (ev.kind === 'menu' && driving()) enterMenu();
 });
+
+// ---------- 온라인 (v0.033): 방 만들기·코드로 들어가기, 방장이 출발 신호, 상태 주고받기 ----------
+const onlineNet = new Online(net, VERSION);
+let pendingJoin = new URLSearchParams(location.search).get('join'); // 친구가 보낸 링크로 열었으면 메뉴에 들어가자마자 그 방으로
+const onMsg = (t, cls = '') => { $('onMsg').textContent = t; $('onMsg').className = `hint online-only ${cls}`; };
+function doJoin(code) {
+  onMsg('방 찾는 중…');
+  onlineNet.join(code).then(() => onMsg('들어갔어요. 방장이 시작하길 기다려요', 'ok')).catch((e) => onMsg(e.message, 'err'));
+}
+function onlineStart() {
+  if (onlineNet.role !== 'host') return;
+  const people = onlineNet.players.map((p) => p.slot).sort((a, b) => a - b);
+  const cars = people.map((sl) => ({ id: `p${sl}`, lv: sl }));
+  if (menu.aifill === 'on') {
+    const free = [0, 1, 2, 3, 4, 5].filter((l) => !people.includes(l));
+    for (let a = 0; cars.length < MAX_PLAYERS; a++) cars.push({ id: `a${a}`, lv: free[a] });
+  }
+  const grid = [...cars.keys()].sort(() => Math.random() - 0.5);
+  cars.forEach((e, i) => { e.grid = grid[i]; });
+  const msg = { t: 'start', online: true, laps: menu.laps, level: menu.level, cars };
+  onlineNet.start(msg);
+  beginRace(msg, 'p0');
+}
+const carById = (id) => others.find((c) => c.meta.id === id);
+onlineNet.on('state', (slot, pkt, lag) => { // 방장: 친구 차 상태
+  const c = race && race.online ? carById(`p${slot}`) : null;
+  if (c && c.remote) { applyCar(c, pkt, lag); c.relay = pkt; c.netT = performance.now(); if (c.gone) c.gone = false; }
+});
+onlineNet.on('world', (cars, lag) => { // 친구: 방장이 모아 보낸 다른 차들
+  if (!race || !race.online) return;
+  for (const id in cars) {
+    if (id === `p${onlineNet.slot}`) continue;
+    const c = carById(id);
+    if (c && c.remote) { applyCar(c, cars[id], lag); c.netT = performance.now(); if (c.gone) c.gone = false; }
+  }
+});
+onlineNet.on('ctl', (d) => {
+  if (d.t === 'start') { menu.mode = 'online'; menu.laps = d.laps; menu.level = d.level; sfx.play('engine-start', MIX.start); beginRace(d, `p${onlineNet.slot}`); }
+  else if (d.t === 'lobby') { if (race && race.online) { enterMenu(); onMsg('방장이 방으로 돌아왔어요'); } }
+  else if (d.t === 'bye') { onlineNet.leave(true); if (race && race.online) enterMenu(); drawMenu(); onMsg('방장이 방을 닫았어요', 'err'); showTip('방장이 방을 닫았어요', 3); }
+});
+onlineNet.on('closed', (why) => { if (race && race.online) enterMenu(); drawMenu(); onMsg(why, 'err'); showTip(why, 3); });
+onlineNet.on('room', () => {
+  if (onlineNet.role === 'guest') { menu.laps = onlineNet.set.laps; menu.level = onlineNet.set.level; menu.aifill = onlineNet.set.ai ? 'on' : 'off'; }
+  if (screen === 'menu') drawMenu();
+  sendUi();
+});
+onlineNet.on('left', (slot) => { const c = race && race.online ? carById(`p${slot}`) : null; if (c) goneCar(c); });
+// 나간 차·소식이 끊긴 차: 멀리 치워서 안 보이고 안 부딪히게 (순위표엔 '나감')
+function goneCar(c) { c.gone = true; c.net = null; c.x = c.y = 1e5; c.u = c.v = c.r = 0; }
+function onlineTick(dt) {
+  if (!onlineNet.inRoom || !race || !race.online) return;
+  const now = performance.now();
+  for (const c of others) if (c.remote && !c.gone && c.netT && now - c.netT > 3000) goneCar(c);
+  const cars = {};
+  if (onlineNet.role === 'host') for (const c of others) { if (c.gone) continue; if (!c.remote) cars[c.meta.id] = packCar(c, race); else if (c.relay) cars[c.meta.id] = c.relay; }
+  onlineNet.tick(dt, packCar(player, race), cars);
+}
+// 메뉴의 온라인 칸
+function drawOnline() {
+  const on = menu.mode === 'online', R = onlineNet.role;
+  for (const el of document.querySelectorAll('#menu .online-only')) el.hidden = !on;
+  if (!on) { $('startBtn').disabled = false; $('startBtn').textContent = '시작'; return; }
+  $('onJoinRow').hidden = !!R;
+  $('onRoom').hidden = !R;
+  $('onCodeShow').textContent = onlineNet.code || '-';
+  const mine = onlineNet.slot;
+  $('onPlayers').innerHTML = [0, 1, 2, 3].map((sl) => {
+    const p = onlineNet.players.find((x) => x.slot === sl), lv = LIVERIES[sl];
+    return p ? `<i class="pl${sl === mine ? ' me' : ''}" style="--c:${lv.base}">${sl === mine ? '나' : `P${sl + 1}`}${sl === 0 ? '<small>방장</small>' : ''}</i>` : `<i class="pl empty">${menu.aifill === 'on' ? 'AI' : '빈자리'}</i>`;
+  }).join('');
+  for (const b of document.querySelectorAll('#menu .race-only button, #menu .host-set button')) b.disabled = R === 'guest';
+  const st = $('startBtn');
+  st.disabled = R !== 'host';
+  st.textContent = R === 'host' ? '시작' : R === 'guest' ? '방장이 시작하길 기다려요' : '방을 만들거나 들어가 주세요';
+}
+$('onCreate').onclick = () => { onlineNet.create(); onMsg('친구에게 방 코드나 링크를 알려 주세요', 'ok'); drawMenu(); };
+$('onJoin').onclick = () => doJoin($('onCode').value);
+$('onCode').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') doJoin($('onCode').value); });
+$('onCode').addEventListener('input', () => { $('onCode').value = $('onCode').value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6); });
+$('onCopy').onclick = () => {
+  const url = onlineNet.link();
+  (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => onMsg('방 링크를 복사했어요. 친구에게 보내 주세요', 'ok')).catch(() => onMsg(url));
+};
+window.addEventListener('pagehide', () => { if (onlineNet.inRoom) onlineNet.leave(); }); // 창 닫을 때 방장·친구에게 바로 알림
+$('onLeave').onclick = () => { onlineNet.leave(); onMsg('방에서 나왔어요'); drawMenu(); };
 
 // 폰에 지금 화면을 알려 줌 (바뀔 때 + 1초마다)
 function sendUi() {
@@ -478,12 +615,18 @@ function physics(dt) {
   const racing = screen === 'race', finished = screen === 'finish';
   player.step(dt, racing ? input : held, track); // 출발 전·완주 뒤엔 브레이크
   const myProg = race.progress(race.racer(player));
-  bots.forEach((c, k) => {
-    if (!racing && !finished) { c.step(dt, held, track); return; }
+  for (const c of others) {
+    if (c.remote) { // 온라인 남의 차: 받은 상태로 + 그 기기가 센 바퀴·완주
+      proxyStep(c, dt, track);
+      if (c.net && c.net.seen) { const r = race.racer(c); r.cross = c.net.cross; if (c.net.finish !== null) r.finish = c.net.finish; }
+      continue;
+    }
+    const k = bots.indexOf(c);
+    if (!racing && !finished) { c.step(dt, held, track); continue; }
     const gap = myProg - race.progress(race.racer(c));
     c.step(dt, drivers[k].control(gap, allCars), track);
     drivers[k].watchdog(dt);
-  });
+  }
   const all = allCars;
   draftAll(all); // 슬립스트림 (다음 스텝 공기 저항)
   for (let a = 0; a < all.length; a++) {
@@ -557,7 +700,8 @@ function sounds(now, dt, offroad, hit) {
   // 옆 차 지나감: 내 차 기준 앞뒤 거리가 0이 될 때(바로 옆)에 소리가 가장 크게 — 그만큼 미리 틂
   if (!race || dt <= 0) return;
   const ch = Math.cos(player.heading), sh = Math.sin(player.heading);
-  for (const c of bots) {
+  for (const c of others) {
+    if (c.gone) continue;
     const dx = c.x - player.x, dy = c.y - player.y;
     const along = dx * ch + dy * sh, lat = -dx * sh + dy * ch;
     const st = SND.pass.get(c) || { a: along, at: -1e9 };
@@ -618,9 +762,10 @@ function frame(now) {
     if (goT > 0 && (goT -= dt) <= 0) $('lights').hidden = true;
   } else acc = 0;
 
+  onlineTick(dt);
   const alpha = driving() && !paused ? acc / STEP : 1;
   botViews.length = 0;
-  if (race) for (const c of bots) botViews.push(viewOf(c, alpha));
+  if (race) for (const c of others) botViews.push(viewOf(c, alpha));
   // 가드레일 뚫고 맵 밖: 복귀 직전 0.6초 어두워지고, 복귀 뒤 0.4초 밝아짐
   if (player.out) { fadeV = Math.max(fadeV, Math.min(1, (player.out.t - (track.rails.p.outTime - 0.6)) / 0.6)); wasOut = true; }
   else { if (wasOut) { wasOut = false; showTip('도로로 복귀', 1.5); } fadeV = Math.max(0, fadeV - dt / 0.4); }
@@ -633,7 +778,7 @@ function frame(now) {
   world.setTime(timeOfDay());
   navT -= dt;
   if (navT <= 0) {
-    world.drawNav(player, race ? bots.map((c, k) => ({ x: c.x, y: c.y, color: AI_COLORS[k] })) : []);
+    world.drawNav(player, race ? others.filter((c) => !c.gone).map((c) => ({ x: c.x, y: c.y, color: c.meta.lv.base })) : []);
     navT = 1 / 10;
   }
   world.render(dt, realMs);
@@ -690,10 +835,7 @@ const fmt = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')
 const fmt2 = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`; // 랩 시간 (0.01초)
 const fmtGap = (g) => (g < 60 ? `+${g.toFixed(1)}` : `+${fmt(g)}`);
 // 차 이름·번호·색 (결과·순위표): 내 차 = LIVERIES 0번, AI = 1번부터
-const who = (car) => {
-  const k = bots.indexOf(car), lv = LIVERIES[k + 1] || LIVERIES[0];
-  return car === player ? { name: '나', num: LIVERIES[0].number, color: LIVERIES[0].base } : { name: `AI ${k + 1}`, num: lv.number, color: lv.base };
-};
+const who = (car) => ({ name: car === player ? '나' : car.meta.name, num: car.meta.lv.number, color: car.meta.lv.base, gone: !!car.gone });
 
 // 앞차와 시간 차 (v0.032 중계 순위표): 차마다 10m 지날 때마다 시각을 적어 두고, 내가 지금 있는 자리를 앞차가 언제 지났는지로 셈
 const GAP = { step: 10, log: new Map() };
@@ -719,7 +861,7 @@ function drawTower() {
   const st = race.standings();
   const html = st.map((r, k) => {
     const w = who(r.car), gap = k === 0 ? null : gapTo(r, st[k - 1]);
-    const right = r.finish !== null && k === 0 ? '완주' : k === 0 ? '선두' : gap === null ? '' : fmtGap(gap);
+    const right = w.gone ? '나감' : r.finish !== null && k === 0 ? '완주' : k === 0 ? '선두' : gap === null ? '' : fmtGap(gap);
     return `<li class="tRow${r.car === player ? ' me' : ''}"><span class="tPos">${k + 1}</span><span class="tCol" style="--c:${w.color}"></span><span class="tName">${w.name}</span><span class="tNum">${w.num}</span><span class="tGap">${right}</span></li>`;
   }).join('');
   if (html !== drawTower.last) { $('tRows').innerHTML = html; drawTower.last = html; }
@@ -729,10 +871,13 @@ function drawResults() {
   const st = race.standings();
   const rows = st.map((r, k) => {
     const w = who(r.car), me = r.car === player;
-    const time = r.finish === null ? '달리는 중' : k === 0 ? fmt(r.finish) : `+${(r.finish - st[0].finish).toFixed(1)}`;
+    const time = w.gone && r.finish === null ? '나감' : r.finish === null ? '달리는 중' : k === 0 ? fmt(r.finish) : `+${(r.finish - st[0].finish).toFixed(1)}`;
     return `<tr class="${me ? 'me' : ''}"><td class="rPos">${k + 1}</td><td class="rCol"><i style="--c:${w.color}"></i></td><td class="rName">${w.name}<small>${w.num}</small></td><td class="rTime">${time}</td></tr>`;
   });
   $('results').innerHTML = rows.join('');
+  const guest = race.online && onlineNet.role === 'guest';
+  $('againBtn').disabled = guest;
+  $('againBtn').textContent = guest ? '방장 기다리는 중' : '다시 하기';
   $('finishTitle').textContent = `${race.rankOf(player)}위로 완주`;
 }
 
@@ -744,4 +889,4 @@ else if (resume && resume.input === 'solo') { $('lobby').hidden = true; $('resum
 else if (resume && resume.input === 'phone') lobbyMsg('그래픽을 바꿨어요 — 핸들 폰이 다시 연결되는 중…');
 
 // 자동 테스트용 (게임에는 영향 없음)
-window.__sf = { car: player, bots, track, P1, KB, SOLO, net, menu, world, sfx, get race() { return race; }, get mode() { return screen; }, get paused() { return paused; } };
+window.__sf = { car: player, bots, track, get online() { return onlineNet; }, get others() { return others; }, P1, KB, SOLO, net, menu, world, sfx, get race() { return race; }, get mode() { return screen; }, get paused() { return paused; } };

@@ -90,6 +90,7 @@ export class DisplayNet extends Emitter {
       p.on('connection', (conn) => {
         const m = conn.metadata || {};
         if (m.role === 'phone') this._addPhone(conn, m.slot === 1 ? 1 : 0);
+        else if (m.role === 'racer') this.emit('racer', conn); // 온라인: 친구 게임 화면 (online.js)
         else conn.close();
       });
     });

@@ -86,6 +86,24 @@ button:focus-visible { outline:.18rem solid var(--acc); outline-offset:.15rem; }
 .mrow button.on { background:var(--me); color:var(--me-ink); }
 .mrow button small { font:600 .7rem var(--f-ui); opacity:.65; }
 
+/* 온라인 (v0.033): 코드 넣는 칸 · 방 코드 · 자리 넷 */
+#onCode { flex:1.3; min-width:0; border:0; padding:.6rem .8rem; clip-path:var(--clip); background:#0b0c0f; color:var(--ink);
+  font:800 1.05rem/1.2 var(--f-num); letter-spacing:.18em; text-transform:uppercase; -webkit-user-select:text; user-select:text; }
+#onCode::placeholder { font:600 .85rem var(--f-ui); letter-spacing:0; color:var(--mute); }
+#onCode:focus-visible { outline:.15rem solid var(--acc); }
+.code { flex:1.2; font:900 1.7rem/1 var(--f-num); letter-spacing:.14em; transform:skewX(var(--slant)); }
+.slots { flex:1; display:flex; gap:.3rem; }
+.slots .pl { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; height:2.4rem; clip-path:var(--clip);
+  background:var(--pn2); border-bottom:.22rem solid var(--c); font:800 .95rem/1 var(--f-ui); font-style:normal; }
+.slots .pl small { margin-top:.15rem; font:600 .62rem var(--f-ui); color:var(--mute); }
+.slots .pl.me { background:var(--me); color:var(--me-ink); }
+.slots .pl.me small { color:inherit; opacity:.75; }
+.slots .pl.empty { border-bottom-color:transparent; color:var(--mute); font-weight:600; font-size:.85rem; }
+#onMsg { min-height:1.2em; }
+#onMsg.ok { color:var(--gas); }
+#onMsg.err { color:var(--brk); }
+.mrow button:disabled, .go:disabled { opacity:.45; cursor:default; }
+
 /* 결과: 순위 칸 · 팀 색 · 이름·번호 · 기록 */
 #results { width:100%; border-collapse:separate; border-spacing:0 .22rem; margin:.2rem 0 .3rem; }
 #results td { background:var(--pn2); padding:0; height:2.5rem; }
