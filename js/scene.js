@@ -454,6 +454,73 @@ export class World {
     const road = buildRoad(this.track, this.terrain, (o) => addLampPools(new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, ...o }), this.lampU));
     road.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     this.scene.add(road);
+    this._buildRoadside();
+  }
+
+  // 길가 (v0.025, 속도감: 가까이 휙휙 지나가는 것): 가드레일 바로 바깥 시선 유도봉(흰 기둥 + 검은 띠 + 빛 반사판) 20m마다 양쪽,
+  // 급한 굽이(반지름 150m 밑) 바깥쪽엔 빨강·흰 화살표 판 12m마다 (돌아가는 쪽을 가리킴). 다리 위는 뺌
+  _buildRoadside() {
+    const tr = this.track, N = tr.count, W = tr.wallHalf, step = Math.max(1, Math.round(20 / tr.seg));
+    const lamp = (m) => addLampPools(m, this.lampU);
+    const post = new THREE.BoxGeometry(0.1, 1.05, 0.08); post.translate(0, 0.525, 0);
+    const band = new THREE.BoxGeometry(0.104, 0.18, 0.084); band.translate(0, 0.83, 0);
+    const refl = new THREE.BoxGeometry(0.06, 0.1, 0.09); refl.translate(0, 0.83, 0);
+    const mPost = lamp(new THREE.MeshStandardMaterial({ color: 0xe9e8e2, roughness: 0.55 }));
+    const mBand = lamp(new THREE.MeshStandardMaterial({ color: 0x111214, roughness: 0.6 }));
+    const mRefl = new THREE.MeshStandardMaterial({ color: 0x3a1a04, emissive: 0xff7a10, emissiveIntensity: 0.6, roughness: 0.3 });
+    const spots = [];
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), pos = new THREE.Vector3();
+    const place = (i, d, yawExtra = 0) => {
+      const tx = tr.tx[i], ty = tr.ty[i], nx = -ty, ny = tx; // 왼쪽 (+d)
+      pos.set(tr.x[i] + nx * d, tr.z[i], -(tr.y[i] + ny * d));
+      q.setFromAxisAngle(up, Math.atan2(ty, tx) - PI / 2 + yawExtra);
+      return m4.compose(pos, q, one).clone();
+    };
+    for (let i = 0; i < N; i += step) {
+      if (tr.bridge[i]) continue;
+      for (const side of [1, -1]) spots.push(place(i, side * (W + 0.28)));
+    }
+    const inst = (geo, mat, list) => {
+      const m = new THREE.InstancedMesh(geo, mat, list.length);
+      list.forEach((x, k) => m.setMatrixAt(k, x));
+      m.castShadow = true; m.receiveShadow = true;
+      this.scene.add(m);
+      return m;
+    };
+    inst(post, mPost, spots); inst(band, mBand, spots); inst(refl, mRefl, spots);
+    this.roadside = { refl: mRefl };
+    // 굽이 화살표 판: 굽은 정도 = 앞뒤 접선 각 변화 / 거리
+    const k = (i) => { const a = (i - 3 + N) % N, b = (i + 3) % N; return (tr.tx[a] * tr.ty[b] - tr.ty[a] * tr.tx[b]) / (6 * tr.seg); };
+    const tex = canvasTex(128, 128, (g, w, h) => {
+      g.fillStyle = '#c4141a'; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#f4f2ec';
+      g.beginPath(); g.moveTo(34, 14); g.lineTo(96, 64); g.lineTo(34, 114); g.lineTo(54, 114); g.lineTo(18 + 98, 64); g.lineTo(54, 14); g.closePath(); g.fill();
+      g.strokeStyle = '#f4f2ec'; g.lineWidth = 6; g.strokeRect(3, 3, w - 6, h - 6);
+    }, false);
+    const board = new THREE.PlaneGeometry(0.7, 0.7); board.translate(0, 1.15, 0);
+    const back = new THREE.BoxGeometry(0.72, 0.72, 0.02); back.translate(0, 1.15, -0.012);
+    const pole = new THREE.BoxGeometry(0.07, 1.5, 0.07); pole.translate(0, 0.75, -0.04);
+    const mBoard = lamp(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.08 }));
+    const mDark = lamp(new THREE.MeshStandardMaterial({ color: 0x2a2c30, roughness: 0.6, metalness: 0.3 }));
+    const right = [], left = [], poles = [];
+    const st2 = Math.max(1, Math.round(12 / tr.seg));
+    for (let i = 0; i < N; i += st2) {
+      const c = k(i);
+      if (Math.abs(c) < 1 / 150 || tr.bridge[i]) continue;
+      // 왼쪽으로 굽으면(c > 0) 바깥 = 오른쪽. 판 앞면(+z)은 진행 방향 뒤쪽 = 다가오는 차를 봄
+      const d = c > 0 ? -(W + 0.6) : W + 0.6;
+      const mtx = place(i, d);
+      (c > 0 ? left : right).push(mtx);
+      poles.push(mtx);
+    }
+    if (poles.length) {
+      // 화살표는 오른쪽(>)을 그림: 오른쪽으로 굽는 곳은 그대로, 왼쪽으로 굽는 곳은 판을 좌우로 뒤집음
+      const flip = new THREE.Matrix4().makeScale(-1, 1, 1);
+      inst(board, mBoard, right);
+      const mL = inst(board.clone(), mBoard, left.map((x) => x.clone().multiply(flip)));
+      mL.material = mBoard.clone(); mL.material.side = THREE.DoubleSide;
+      inst(back, mDark, poles); inst(pole, mDark, poles);
+    }
   }
 
   // 나무 자리 상자 (원뿔): 도로에서 떨어진 땅에만 — 나무 단계에서 바꿈
@@ -548,9 +615,8 @@ export class World {
     this.renderer.setSize(w, h, false);
     const aspect = w / h;
     this.camera.aspect = aspect;
-    const v = 2 * Math.atan(Math.tan((this.hFov * PI) / 360) / aspect) * (180 / PI);
-    this.camera.fov = Math.min(68, Math.max(42, v));
-    this.camera.updateProjectionMatrix();
+    this._applyFov(this.hFov);
+    this.post.haze.uniforms.uAspect.value = aspect;
     // 앞을 볼 때 살짝 내려다봄: 세로가 좁은 폰은 조금 더 (핸들 화면이 화면 아래에 걸리지 않게, 미리보기 1인칭과 같음)
     const s0 = Math.min(1, Math.max(0, (58 - this.camera.fov) / 14));
     this.pitch0 = -0.1 - 0.075 * s0 * s0 * (3 - 2 * s0);
@@ -558,6 +624,32 @@ export class World {
     if (this._buf && this._buf.x === s.x && this._buf.y === s.y) return; // 크기가 그대로면 다시 만들지 않음
     this._buf = s;
     this.post.setSize(s.x, s.y);
+  }
+
+  // 가로 시야각 h(도) → 세로 시야각 (42~70°)
+  _applyFov(h) {
+    const v = 2 * Math.atan(Math.tan((h * PI) / 360) / this.camera.aspect) * (180 / PI);
+    this.camera.fov = Math.min(70, Math.max(42, v));
+    this.camera.updateProjectionMatrix();
+  }
+
+  // 속도감 (v0.025, 사용자 요청 "속도감·몰입감"): 시속 80km부터 250km까지 s = 0→1
+  //   시야: 가로 90° → 98° (서서히), 떨림: 빠를수록 잘게 + 길 밖(갓길·흙)에선 덜컹 + 벽에 부딪히면 한 번 크게, 화면 가장자리 바깥 세상 흐림
+  _speedFeel(dt, dash) {
+    const kmh = dash ? dash.kmh : 0, on = dash && dash.driving;
+    const target = on ? Math.min(1, Math.max(0, (kmh - 80) / 170)) : 0;
+    this._spd = (this._spd || 0) + (target - (this._spd || 0)) * (1 - Math.exp(-dt * 2.5));
+    const h = this.hFov + 8 * this._spd;
+    if (Math.abs(h - (this._hNow || 0)) > 0.04) { this._hNow = h; this._applyFov(h); }
+    this.post.haze.uniforms.uBlur.value = on ? Math.pow(this._spd, 1.3) : 0;
+    if (dash && dash.hit > 1) this._kick = Math.max(this._kick || 0, Math.min(0.03, dash.hit * 0.005));
+    this._kick = (this._kick || 0) * Math.exp(-dt * 9);
+    const ride = on ? Math.min(1, kmh / 40) * (0.00035 + 0.0013 * this._spd) : 0;
+    const rough = on && dash.offroad ? 0.0055 * Math.min(1, kmh / 50) : 0;
+    const a = ride + rough + this._kick, t = this.time;
+    const n1 = Math.sin(t * 37.3) * 0.6 + Math.sin(t * 71.9 + 1.3) * 0.4, n2 = Math.sin(t * 43.1 + 2.1) * 0.6 + Math.sin(t * 89.7) * 0.4;
+    const n3 = Math.sin(t * 29.7 + 0.7) * 0.5 + Math.sin(t * 57.3 + 2.9) * 0.5;
+    return { y: a * n1, x: a * 0.6 * n2, pitch: a * 1.4 * n3, roll: a * 0.9 * n2 };
   }
 
   // wheelDeg: 폰을 돌린 각도 그대로 (+ = 오른쪽), others: AI 차들 (보이는 모습: x, y, z, heading, pitch, u, delta)
@@ -585,8 +677,9 @@ export class World {
     h.z += (lon * 0.0025 - h.z) * k; // 가속하면 뒤로
     h.roll += (lat * 0.0016 - h.roll) * k;
     h.pitch += (-lon * 0.0009 - h.pitch) * k;
-    this.cam.position.set(this.eye.x + h.x, this.eye.y, this.eye.z + h.z);
-    this.cam.rotation.set(h.pitch + (this.pitch0 || -0.1), COCKPIT.yaw, h.roll + this.viewRoll);
+    const sh = this._speedFeel(dt, dash);
+    this.cam.position.set(this.eye.x + h.x + sh.x, this.eye.y + sh.y, this.eye.z + h.z);
+    this.cam.rotation.set(h.pitch + (this.pitch0 || -0.1) + sh.pitch, COCKPIT.yaw, h.roll + this.viewRoll + sh.roll);
   }
 
   // 그림자 상자: 카메라 조금 앞을 가운데로, 그림자 지도 한 칸 단위로 맞춰서 (움직일 때 그림자 가장자리가 떨리지 않게)

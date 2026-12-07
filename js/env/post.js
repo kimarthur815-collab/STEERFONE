@@ -32,6 +32,7 @@ const HAZE = {
     uSunDir: { value: new THREE.Vector3(0, 1, 0) },
     uInvProj: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() },
     uCamY: { value: 10 },
+    uBlur: { value: 0 }, uBlurC: { value: new THREE.Vector2(0.5, 0.58) }, uAspect: { value: 16 / 9 },
   },
   vertexShader: QUAD_VERT,
   fragmentShader: /* glsl */ `
@@ -40,7 +41,8 @@ uniform vec3 uSunDir;
 ${SKYLUT_GLSL}
 uniform sampler2D tDiffuse, tDepth;
 uniform mat4 uInvProj, uCamWorld;
-uniform float uCamY;
+uniform float uCamY, uBlur, uAspect;
+uniform vec2 uBlurC;
 varying vec2 vUv;
 void main() {
   vec3 col = texture2D(tDiffuse, vUv).rgb;
@@ -57,6 +59,20 @@ void main() {
     vec3 T = exp(-(A_BR * fR + vec3(A_BME * fM)) * dist);
     vec3 air = skyLut(normalize(vec3(dir.x, max(dir.y, 0.0), dir.z)));
     col = col * T + air * (1.0 - T);
+  }
+  // 속도 흐림 (v0.025): 빠를수록 화면 가장자리의 바깥 세상만 한가운데 쪽으로 번짐 (운전석은 또렷하게)
+  // 운전석을 따로 그리면서 깊이를 지워서, 바깥 세상 = 깊이 1, 운전석 = 1보다 작음
+  if (uBlur > 0.001 && z >= 0.999999) {
+    vec2 d = vUv - uBlurC;
+    float e = smoothstep(0.18, 0.62, length(d * vec2(uAspect, 1.0)));
+    vec2 st = -d * uBlur * e * 0.05;
+    vec3 acc = col; float wsum = 1.0;
+    for (int i = 1; i <= 8; i++) {
+      vec2 q = vUv + st * float(i) / 8.0;
+      float w = step(0.999999, texture2D(tDepth, q).x);
+      acc += texture2D(tDiffuse, q).rgb * w; wsum += w;
+    }
+    col = acc / wsum;
   }
   gl_FragColor = vec4(col, 1.0);
 }`,

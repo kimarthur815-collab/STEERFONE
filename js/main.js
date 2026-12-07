@@ -2,7 +2,7 @@
 // QR로 폰 연결(또는 키보드) → 메뉴(레이스/자유 주행, 바퀴 수, AI 실력) → 출발 신호 → 레이스 → 결과
 import { DisplayNet } from './net.js';
 import { Track } from './track.js';
-import { Car, phoneToSteer, STEER_MAP, collideCars } from './car.js';
+import { Car, phoneToSteer, steerFeel, STEER_MAP, collideCars } from './car.js';
 import { World, LIVERIES } from './scene.js';
 import { Race, gridSpot } from './race.js';
 import { racingLine, speedPlan, Driver } from './ai.js';
@@ -446,9 +446,12 @@ function lapTick(dt) {
   lapClock.lastS = s;
 }
 
+// 이번 화면 프레임 동안 벽에 부딪힌 가장 큰 세기 (m/s): 화면 흔들림·진동용
+let hitMax = 0;
 function physics(dt) {
   if (screen === 'free') {
     player.step(dt, input, track);
+    hitMax = Math.max(hitMax, player.hit);
     lapTick(dt);
     return;
   }
@@ -464,7 +467,23 @@ function physics(dt) {
   const all = [player, ...bots];
   for (let a = 0; a < all.length; a++) for (let b = a + 1; b < all.length; b++) collideCars(all[a], all[b]);
   if (racing || finished) race.update(dt);
+  hitMax = Math.max(hitMax, player.hit);
   if (racing) lapTick(dt);
+}
+
+// 폰 진동 (v0.025): 이 폰으로 하면 바로, 다른 폰이 핸들이면 그 폰에 보냄 (아이폰 사파리는 진동을 못 씀)
+const VIB = { wall: 0, road: 0, slip: 0, gear: '' };
+function buzz(p) {
+  if (SOLO.on) { if (navigator.vibrate) navigator.vibrate(p); } else if (P1.link && !kbMode) net.send(0, { t: 'vib', p });
+}
+function feel(now, offroad, hit) {
+  if (!['race', 'free'].includes(screen) || paused) { VIB.gear = player.gearLabel; return; }
+  const kmh = player.kmh;
+  if (hit > 1.2 && now - VIB.wall > 160) { buzz(Math.min(140, 30 + hit * 12)); VIB.wall = now; return; } // 벽
+  if (offroad && kmh > 20 && now - VIB.road > 130) { buzz(22); VIB.road = now; return; } // 길 밖 (갓길·흙)
+  const slip = Math.abs(player.v) > 2.5 && kmh > 30;
+  if (slip && now - VIB.slip > 110) { buzz(10); VIB.slip = now; return; } // 옆으로 미끄러짐
+  if (player.gearLabel !== VIB.gear) { if (VIB.gear && kmh > 5) buzz(8); VIB.gear = player.gearLabel; } // 변속
 }
 
 // 지금 때 (레이스: 내가 간 거리 / 전체 거리, 뒤로 가도 시간은 되돌리지 않음)
@@ -492,10 +511,10 @@ function frame(now) {
     input.steer = KB.steer;
   } else if (SOLO.on) {
     wheelDeg = soloViewAngle(now); // 화면 속 핸들은 폰과 똑같이 돎
-    input.steer = phoneToSteer(SOLO.angle * (STEER_MAP.fullLockDeg / SOLO_FULL_DEG));
+    input.steer = steerFeel(phoneToSteer(SOLO.angle * (STEER_MAP.fullLockDeg / SOLO_FULL_DEG)), player.kmh);
   } else {
     wheelDeg = P1.angle;
-    input.steer = phoneToSteer(P1.angle);
+    input.steer = steerFeel(phoneToSteer(P1.angle), player.kmh);
   }
   input.gas = P1.gas || KB.w || SOLO.gas ? 1 : 0;
   input.brake = P1.brake || KB.s || SOLO.brake ? 1 : 0;
@@ -520,7 +539,10 @@ function frame(now) {
   const alpha = driving() && !paused ? acc / STEP : 1;
   botViews.length = 0;
   if (race) for (const c of bots) botViews.push(viewOf(c, alpha));
-  world.update(viewOf(player, alpha), wheelDeg, dt, botViews, { kmh: player.kmh, rpm: player.rpm, gear: player.gearLabel, lapMs: lapClock.t * 1000, bestMs: lapClock.best * 1000 });
+  const offroad = Math.abs(player.trackD) > track.roadHalf;
+  feel(now, offroad, hitMax);
+  world.update(viewOf(player, alpha), wheelDeg, dt, botViews, { kmh: player.kmh, rpm: player.rpm, gear: player.gearLabel, lapMs: lapClock.t * 1000, bestMs: lapClock.best * 1000, offroad, hit: hitMax, driving: driving() && !paused });
+  hitMax = 0;
   world.setTime(timeOfDay());
   navT -= dt;
   if (navT <= 0) {

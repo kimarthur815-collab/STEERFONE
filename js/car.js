@@ -318,6 +318,15 @@ export function phoneToSteer(deg, map = STEER_MAP) {
   return Math.sign(deg) * clamp((a - map.deadDeg) / (map.fullLockDeg - map.deadDeg), 0, 1);
 }
 
+// 폰 핸들 손맛 (v0.025): 가운데는 섬세하게(기울기 0.55), 끝으로 갈수록 빠르게(1.45) + 빠를수록 끝까지 꺾이는 양을 줄임
+// (시속 90km부터 240km까지 100% → 70%: 고속에서 손이 조금만 떨려도 휙 돌지 않게). x: phoneToSteer 결과 −1..1
+export const STEER_FEEL = { center: 0.55, fastFrom: 90, fastTo: 240, fastLock: 0.7 };
+export function steerFeel(x, kmh, f = STEER_FEEL) {
+  const a = Math.abs(x);
+  const k = 1 - (1 - f.fastLock) * clamp((kmh - f.fastFrom) / (f.fastTo - f.fastFrom), 0, 1);
+  return Math.sign(x) * a * (f.center + (1 - f.center) * a) * k;
+}
+
 // 차끼리 충돌: 두 직사각형(위에서 본 차)이 겹치면 밀어내고 튕김 (회전도 반영, 벽처럼 덜 돌게)
 // 다리 위·아래처럼 높이가 다르면 무시. 부딪힌 세기(m/s)를 돌려줌
 export function collideCars(a, b) {

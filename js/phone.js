@@ -107,6 +107,7 @@ $('go').onclick = async () => {
   net.on('close', () => setStatus('연결이 끊겼어요. 다시 연결하는 중…', false));
   net.on('msg', (d) => {
     if (d.t === 'ui') { ui = d; applyUi(); }
+    else if (d.t === 'vib' && navigator.vibrate) navigator.vibrate(d.p); // 게임 화면이 보낸 진동 (벽·길 밖·미끄러짐·변속)
   });
   net.on('ping', (d) => {
     if (d.rtt) $('status2').textContent = `연결됨 · ${slot + 1}P · 지연 약 ${Math.round(d.rtt / 2)}ms`;

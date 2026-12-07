@@ -1,6 +1,6 @@
 // 자동차 물리 테스트 (값은 임시라 범위로만 확인): node tests/car.test.mjs
 import assert from 'node:assert/strict';
-import { Car, phoneToSteer } from '../js/car.js';
+import { Car, phoneToSteer, steerFeel } from '../js/car.js';
 import { Track } from '../js/track.js';
 
 const dt = 1 / 240;
@@ -159,6 +159,12 @@ assert.equal(phoneToSteer(0), 0);
 assert.equal(phoneToSteer(1), 0); // 가운데 흔들림 무시
 assert.equal(phoneToSteer(90), 1);
 assert.equal(phoneToSteer(-200), -1);
+// 손맛 (v0.025): 끝은 그대로, 가운데는 덜 민감, 좌우 대칭, 고속에선 끝까지 덜 꺾임
+assert.equal(steerFeel(1, 0), 1);
+assert.equal(steerFeel(0, 0), 0);
+assert.ok(steerFeel(0.2, 0) < 0.2 * 0.7);
+assert.equal(steerFeel(-0.5, 50), -steerFeel(0.5, 50));
+assert.ok(Math.abs(steerFeel(1, 240) - 0.7) < 1e-9 && steerFeel(1, 165) < 1 && steerFeel(1, 165) > 0.7);
 assert.ok(phoneToSteer(45) > 0.45 && phoneToSteer(45) < 0.5);
 
 console.log('car ok');
