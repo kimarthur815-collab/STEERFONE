@@ -3,6 +3,7 @@
 import { DisplayNet } from './net.js';
 import { Track } from './track.js';
 import { Rails } from './rails.js';
+import { sfx, MIX, PASS_PEAK } from './audio.js';
 import { Car, phoneToSteer, steerFeel, STEER_MAP, collideCars, draftAll } from './car.js';
 import { World, LIVERIES } from './scene.js';
 import { Race, gridSpot } from './race.js';
@@ -75,8 +76,10 @@ try { menu.music = localStorage.getItem('steerfone.music') === 'off' ? 'off' : '
 function musicSync() {
   if (menu.music === 'on' && document.visibilityState === 'visible') { if (bgm.paused) bgm.play().catch(() => { /* 아직 건드리기 전 */ }); } else bgm.pause();
 }
-for (const ev of ['pointerdown', 'keydown', 'touchend']) window.addEventListener(ev, musicSync, { passive: true });
-document.addEventListener('visibilitychange', musicSync);
+for (const ev of ['pointerdown', 'keydown', 'touchend']) window.addEventListener(ev, () => { musicSync(); sfx.unlock(); }, { passive: true });
+document.addEventListener('visibilitychange', () => { musicSync(); sfx.visible(document.visibilityState === 'visible'); });
+// 효과음 (v0.030): 시동 뒤 초, 출발 신호 삐 몇 번, 완주음 틀었나, 이번 프레임 차끼리 부딪힌 세기, 옆 차 지나가는 소리 (차마다 지난 앞뒤 거리·마지막 튼 때)
+const SND = { startT: 99, beepN: 0, fin: false, crash: 0, crashAt: 0, pass: new Map() };
 let race = null, lightsT = 0, goT = 0, finishT = 0;
 let tipTimer = 0, wrongT = 0;
 
@@ -111,6 +114,8 @@ function enterMenu() {
 
 function startGame() {
   wrongT = 0;
+  SND.startT = 0; SND.beepN = 0; SND.fin = false; SND.pass.clear();
+  sfx.play('engine-start', MIX.start); // 시동
   track.rails.reset(); // 새 판: 가드레일 다시 멀쩡하게
   if (menu.mode === 'free') {
     race = null;
@@ -445,7 +450,10 @@ function lapReset(on = false) { lapClock.t = 0; lapClock.best = 0; lapClock.on =
 function lapTick(dt) {
   const L = track.length, s = player.trackS;
   if (lapClock.lastS > L * 0.8 && s < L * 0.2) {
-    if (lapClock.on && lapClock.t > 20) lapClock.best = lapClock.best ? Math.min(lapClock.best, lapClock.t) : lapClock.t; // 출발 직후 선을 넘는 짧은 조각은 빼고
+    if (lapClock.on && lapClock.t > 20) {
+      lapClock.best = lapClock.best ? Math.min(lapClock.best, lapClock.t) : lapClock.t; // 출발 직후 선을 넘는 짧은 조각은 빼고
+      if (!(race && race.racer(player).finish !== null)) sfx.play('finish', MIX.lap); // 한 바퀴 (마지막 바퀴는 완주음)
+    }
     lapClock.on = true;
     lapClock.t = 0;
   } else if (lapClock.on) lapClock.t += dt;
@@ -473,7 +481,15 @@ function physics(dt) {
   });
   const all = allCars;
   draftAll(all); // 슬립스트림 (다음 스텝 공기 저항)
-  for (let a = 0; a < all.length; a++) for (let b = a + 1; b < all.length; b++) collideCars(all[a], all[b]);
+  for (let a = 0; a < all.length; a++) {
+    for (let b = a + 1; b < all.length; b++) {
+      const hit = collideCars(all[a], all[b]);
+      if (hit > 1.5) { // 부딪힌 세기 (m/s). 내 차가 아니면 멀수록 작게
+        const near = a === 0 ? 1 : 1 / (1 + Math.hypot(all[a].x - player.x, all[a].y - player.y) / 15);
+        SND.crash = Math.max(SND.crash, hit * near);
+      }
+    }
+  }
   if (racing || finished) race.update(dt);
   hitMax = Math.max(hitMax, player.hit);
   if (racing) lapTick(dt);
@@ -502,6 +518,36 @@ function timeOfDay() {
   const p = race.progress(race.racer(player)) / (race.laps * track.length);
   todMax = Math.max(todMax, Math.min(1, Math.max(0, p)));
   return todMax * RACE_TOD_END;
+}
+
+// 효과음 (v0.030): 엔진·타이어·바람은 계속 맞추고, 차끼리 충돌·옆 차 지나감은 그때그때
+function sounds(now, dt, offroad) {
+  const active = ['grid', 'race', 'free', 'finish'].includes(screen) && !paused;
+  if (active) SND.startT += dt;
+  const kmh = player.kmh;
+  const slip = player.out || offroad || kmh < 15 ? 0 : player.lockF ? 0.8 : Math.max(0, Math.min(1, (Math.abs(player.v) - 1.5) / 4));
+  sfx.update({ active, rpm: player.rpm, redline: player.p.redline, throttle: ['race', 'free'].includes(screen) ? input.gas : 0, kmh, slip, startT: SND.startT });
+  if (!active) { SND.crash = 0; return; }
+  if (SND.crash > 0 && now - SND.crashAt > 250) { sfx.play('crash', MIX.crash * Math.min(1, 0.25 + SND.crash / 8), 0.9 + Math.random() * 0.2); SND.crashAt = now; }
+  SND.crash = 0;
+  // 옆 차 지나감: 내 차 기준 앞뒤 거리가 0이 될 때(바로 옆)에 소리가 가장 크게 — 그만큼 미리 틂
+  if (!race || dt <= 0) return;
+  const ch = Math.cos(player.heading), sh = Math.sin(player.heading);
+  for (const c of bots) {
+    const dx = c.x - player.x, dy = c.y - player.y;
+    const along = dx * ch + dy * sh, lat = -dx * sh + dy * ch;
+    const st = SND.pass.get(c) || { a: along, at: -1e9 };
+    const rel = (along - st.a) / dt; // 앞뒤 거리가 바뀌는 빠르기 (m/s)
+    st.a = along;
+    SND.pass.set(c, st);
+    if (c.out || player.out || Math.abs(lat) > 7 || Math.abs(c.z - player.z) > 3 || Math.abs(rel) < 4 || Math.abs(rel) > 120 || now - st.at < 3000) continue;
+    const tMeet = along / -rel;
+    if (tMeet > 0 && tMeet < PASS_PEAK) {
+      st.at = now;
+      const k = Math.min(1, Math.abs(rel) / 30);
+      sfx.play('pass-by', MIX.pass * (0.35 + 0.65 * k) * (1 - Math.abs(lat) / 10), 0.9 + 0.2 * k, lat > 0 ? -0.6 : 0.6); // 왼쪽 차면 왼쪽 귀
+    }
+  }
 }
 
 function frame(now) {
@@ -535,9 +581,12 @@ function frame(now) {
     while (acc >= STEP) { savePrev(); physics(STEP); acc -= STEP; }
     if (screen === 'grid') {
       lightsT += dt;
-      if (lightsT >= 5) { goT = 1; show('race'); }
+      const n = Math.min(5, Math.floor(lightsT) + 1);
+      if (n > SND.beepN && lightsT < 5) { SND.beepN = n; sfx.play('start-beep', MIX.beep); } // 빨간 불 하나마다 삐
+      if (lightsT >= 5) { goT = 1; show('race'); sfx.play('start-go', MIX.go); }
     }
     if (screen === 'race' && race.racer(player).finish !== null) {
+      if (!SND.fin) { SND.fin = true; sfx.play('finish', MIX.finish); } // 완주
       finishT += dt;
       if (finishT > 1.2) { show('finish'); drawResults(); }
     }
@@ -554,6 +603,7 @@ function frame(now) {
   if (fadeV !== fadeShown) { $('fade').style.opacity = fadeV.toFixed(3); fadeShown = fadeV; }
   const offroad = Math.abs(player.trackD) > track.roadHalf;
   feel(now, offroad, hitMax);
+  sounds(now, dt, offroad);
   world.update(viewOf(player, alpha), wheelDeg, dt, botViews, { kmh: player.kmh, rpm: player.rpm, gear: player.gearLabel, lapMs: lapClock.t * 1000, bestMs: lapClock.best * 1000, offroad, hit: hitMax, driving: driving() && !paused });
   hitMax = 0;
   world.setTime(timeOfDay());
@@ -625,4 +675,4 @@ else if (resume && resume.input === 'solo') { $('lobby').hidden = true; $('resum
 else if (resume && resume.input === 'phone') lobbyMsg('그래픽을 바꿨어요 — 핸들 폰이 다시 연결되는 중…');
 
 // 자동 테스트용 (게임에는 영향 없음)
-window.__sf = { car: player, bots, track, P1, KB, SOLO, net, menu, world, get race() { return race; }, get mode() { return screen; }, get paused() { return paused; } };
+window.__sf = { car: player, bots, track, P1, KB, SOLO, net, menu, world, sfx, get race() { return race; }, get mode() { return screen; }, get paused() { return paused; } };
