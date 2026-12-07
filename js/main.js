@@ -27,6 +27,7 @@ player.abs = false; // 브레이크 손맛 (사용자 결정: ABS 없음 — 꽉
 const AI_COUNT = 3;
 const AI_COLORS = LIVERIES.slice(1, 1 + AI_COUNT).map((l) => l.base); // 내비 점·결과 표 (AI 차 색과 같음: 파랑·노랑·흰색)
 const bots = Array.from({ length: AI_COUNT }, () => new Car());
+const allCars = [player, ...bots]; // 물리 스텝마다 새로 만들지 않게 (v0.029)
 const line = racingLine(track);
 const plan = speedPlan(track, line);
 const drivers = bots.map((c, k) => new Driver(c, track, line, plan, { seed: k + 1 }));
@@ -421,7 +422,7 @@ function savePrev() {
     const c = i < 0 ? player : bots[i];
     let p = prevState.get(c);
     if (!p) prevState.set(c, (p = {}));
-    for (const k of LERP_KEYS) p[k] = c[k];
+    p.x = c.x; p.y = c.y; p.z = c.z; p.heading = c.heading; p.pitch = c.pitch; p.roll = c.roll; // LERP_KEYS (하나씩 써야 새 물건이 안 생김)
   }
 }
 const botViews = [];
@@ -467,10 +468,10 @@ function physics(dt) {
   bots.forEach((c, k) => {
     if (!racing && !finished) { c.step(dt, held, track); return; }
     const gap = myProg - race.progress(race.racer(c));
-    c.step(dt, drivers[k].control(gap, [player, ...bots]), track);
+    c.step(dt, drivers[k].control(gap, allCars), track);
     drivers[k].watchdog(dt);
   });
-  const all = [player, ...bots];
+  const all = allCars;
   draftAll(all); // 슬립스트림 (다음 스텝 공기 저항)
   for (let a = 0; a < all.length; a++) for (let b = a + 1; b < all.length; b++) collideCars(all[a], all[b]);
   if (racing || finished) race.update(dt);

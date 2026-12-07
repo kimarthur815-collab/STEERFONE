@@ -118,9 +118,11 @@ class NearSet {
           const ms = this.meshes[d.v[i]];
           const k = ms[0].count;
           if (k >= this.nearMax) continue;
-          for (const m of ms) {
-            m.instanceMatrix.array.set(this.mats.subarray(i * 16, i * 16 + 16), k * 16);
-            m.instanceColor.array.set(this.cols.subarray(i * 3, i * 3 + 3), k * 3);
+          const M = this.mats, C = this.cols;
+          for (const m of ms) { // (v0.029: subarray 없이 바로 복사 — 매 프레임 새 물건이 안 생기게)
+            const A = m.instanceMatrix.array, B = m.instanceColor.array;
+            for (let e = 0; e < 16; e++) A[k * 16 + e] = M[i * 16 + e];
+            B[k * 3] = C[i * 3]; B[k * 3 + 1] = C[i * 3 + 1]; B[k * 3 + 2] = C[i * 3 + 2];
             m.count = k + 1;
           }
         }

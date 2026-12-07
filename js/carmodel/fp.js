@@ -382,6 +382,13 @@ void main() {
 
   // 거울 그림: 바깥 장면(내 차는 운전석 장면에 따로 있어 안 보임)을 뒤로 그림. 폰은 몇 프레임에 한 번
   // cockpit: 운전석 장면 (후방 카메라엔 내 차 뒤 데크·날개도 같이 그림)
+  // 다음 renderMirror가 뭐라도 그리나 (그릴 때만 거울용 나무를 따로 고름 — scene.js)
+  willRender() {
+    if (!this.enabled || (this._warm || 0) + 1 < 3) return false;
+    const f = this.frame + 1;
+    return f % this.every === 0 || f % this.mB.every === 0;
+  }
+
   renderMirror(renderer, scene, { cockpit = null } = {}) {
     if (!this.enabled) return;
     // 켠 뒤 처음 두 프레임은 건너뜀: 그림자 지도가 아직 없을 때 그리면 그림자 받는 재질이 엉뚱한 그림을 읽음
@@ -428,6 +435,7 @@ void main() {
       this.camScreen.visible = false; // 자기 그림판을 읽는 화면은 그리지 않음
       renderer.render(cockpit, cam);
       this.camScreen.visible = true;
+      cam.near = 0.5; cam.far = 4000; cam.updateProjectionMatrix(); // 바깥 시야로 되돌림 (다음 프레임 나무·땅 고르기가 이 시야를 씀)
     }
   }
 

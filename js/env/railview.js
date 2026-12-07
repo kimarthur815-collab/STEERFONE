@@ -1,12 +1,16 @@
 // 가드레일 모습 (v0.027, 사용자 결정: 철제 W자 판 + 기둥): 아연도금 W자 판(높이 31cm·깊이 8.3cm, 가운데 높이 60cm)이
 // 판마다 따로 이어지고, 2m마다 둥근 강관 기둥(지름 14cm) + 판과 기둥 사이 받침. 찌그러지면 판이 바깥으로 휘고 기둥이 눕고,
 // 뚫리면 판이 휘어진 채 날아가 땅에 떨어져 이번 판 동안 남음. rails(상태)가 없으면(미리보기) 멀쩡한 모습만
+// v0.029 최적화 (모습은 그대로): 판은 코스 약 192m, 기둥은 약 96m 덩어리(양쪽 같이)로 나눠서 화면(·거울·그림자) 밖 덩어리는 안 그림,
+//   기둥·받침·뚜껑을 한 그물로 합침 (그리기 1번), 땅속·뚜껑 밑처럼 안 보이는 면은 뺌, 아주 멀어 0.5픽셀도 안 되는 기둥은 안 그림,
+//   찌그러질 땐 그 둘레 덩어리만 다시 계산
 import * as THREE from 'three';
 
 export const RAIL_LOOK = {
   hMid: 0.6, hBeam: 0.31, depth: 0.083, // W자 판 (m)
   block: 0.15, postR: 0.07, postTop: 0.78, postBury: 0.35, // 받침 깊이·기둥 (m)
   prof: 13, rows: 5, // 판 단면 점 수, 판 한 장 길이 방향 줄 수
+  beamChunk: 48, postChunk: 24, // 덩어리 하나 = 양쪽 판 48장씩(약 192m) / 기둥은 판 24장 몫씩(약 96m)
 };
 const L = RAIL_LOOK;
 
@@ -42,6 +46,31 @@ function steelTex() {
   return t;
 }
 
+// 기둥 하나 (기둥 쪽 x = 바깥, y = 위): 관(옆면만 — 아래 끝은 땅속) + 뚜껑(옆·윗면 — 밑면은 안 보임) + 받침. 한 그물로
+function postGeometry() {
+  const pipe = new THREE.CylinderGeometry(L.postR, L.postR, L.postTop + L.postBury, 10, 1, true);
+  pipe.translate(0, (L.postTop - L.postBury) / 2, 0);
+  const capR = L.postR * 1.08;
+  const capSide = new THREE.CylinderGeometry(capR, capR, 0.03, 10, 1, true);
+  capSide.translate(0, L.postTop + 0.015, 0);
+  const capTop = new THREE.CircleGeometry(capR, 10);
+  capTop.rotateX(-Math.PI / 2);
+  capTop.translate(0, L.postTop + 0.03, 0);
+  const block = new THREE.BoxGeometry(L.block, 0.3, 0.1);
+  block.translate(-L.postR - L.block / 2, L.hMid, 0);
+  const parts = [pipe, capSide, capTop, block].map((g) => g.toNonIndexed());
+  const out = new THREE.BufferGeometry();
+  for (const name of ['position', 'normal', 'uv']) {
+    const size = parts[0].attributes[name].itemSize;
+    const arr = new Float32Array(parts.reduce((n, g) => n + g.attributes[name].array.length, 0));
+    let o = 0;
+    for (const g of parts) { arr.set(g.attributes[name].array, o); o += g.attributes[name].array.length; }
+    out.setAttribute(name, new THREE.BufferAttribute(arr, size));
+  }
+  for (const g of [pipe, capSide, capTop, block, ...parts]) g.dispose();
+  return out;
+}
+
 export class RailView {
   // mat(옵션) → 재질 (게임·미리보기가 줌), rails: 상태 (없으면 멀쩡한 채로)
   constructor(track, mat, rails = null) {
@@ -55,8 +84,12 @@ export class RailView {
     this.mPost = mat({ color: 0xa9aeb3, metalness: 0.5, roughness: 0.5 });
     this.debris = [];
     this._frames();
-    this.beams = [0, 1].map((side) => this._beam(side));
-    this._posts();
+    this._uvs();
+    this.postGeo = postGeometry();
+    this._m4 = new THREE.Matrix4();
+    this._X = new THREE.Vector3(); this._Y = new THREE.Vector3(); this._Z = new THREE.Vector3();
+    this.beams = Array.from({ length: Math.ceil(this.n / L.beamChunk) }, (_, c) => this._beamChunk(c));
+    this.posts = Array.from({ length: Math.ceil(this.n / L.postChunk) }, (_, c) => this._postChunk(c));
   }
 
   // 코스 위치 s의 중심·접선 (표본 사이 보간)
@@ -81,45 +114,68 @@ export class RailView {
     }
   }
 
-  _beam(side) {
-    const R = L.rows, P = L.prof, nv = this.n * R * P;
-    const pos = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), idx = [];
-    for (let k = 0; k < this.n; k++) {
-      for (let j = 0; j < R; j++) {
-        for (let q = 0; q < P; q++) {
-          const v = (k * R + j) * P + q;
-          uv[v * 2] = j / (R - 1); uv[v * 2 + 1] = q / (P - 1);
-          if (j < R - 1 && q < P - 1) {
-            const a = v, b = v + P, c = v + 1, d = v + P + 1;
-            idx.push(a, b, c, c, b, d);
-          }
-        }
+  // 판 한 장의 uv·삼각형 (덩어리마다 같은 모양 반복)
+  _uvs() {
+    const R = L.rows, P = L.prof;
+    this.panelUv = new Float32Array(R * P * 2);
+    this.panelIdx = [];
+    for (let j = 0; j < R; j++) {
+      for (let q = 0; q < P; q++) {
+        const v = j * P + q;
+        this.panelUv[v * 2] = j / (R - 1); this.panelUv[v * 2 + 1] = q / (P - 1);
+        if (j < R - 1 && q < P - 1) this.panelIdx.push(v, v + P, v + 1, v + 1, v + P, v + P + 1);
       }
+    }
+  }
+
+  _beamOf(k) { return this.beams[Math.floor(k / L.beamChunk)]; }
+  _postOf(k) { return this.posts[Math.floor(k / L.postChunk)]; }
+
+  // 판 덩어리 하나: 양쪽 판 그물 (판 k0 ~ k1−1). 점은 [왼쪽 판들, 오른쪽 판들] 순서
+  _beamChunk(c) {
+    const k0 = c * L.beamChunk, k1 = Math.min(this.n, k0 + L.beamChunk), np = k1 - k0, PV = L.rows * L.prof, nq = 2 * np;
+    const pos = new Float32Array(nq * PV * 3), uv = new Float32Array(nq * PV * 2), idx = new Uint16Array(nq * this.panelIdx.length);
+    for (let j = 0; j < nq; j++) {
+      uv.set(this.panelUv, j * PV * 2);
+      for (let q = 0; q < this.panelIdx.length; q++) idx[j * this.panelIdx.length + q] = this.panelIdx[q] + j * PV;
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    g.setIndex(idx);
-    const m = new THREE.Mesh(g, this.mat);
-    m.frustumCulled = false;
-    this.group.add(m);
-    const b = { side, g, m };
-    for (let k = 0; k < this.n; k++) this._panel(b, k);
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
+    const ch = { k0, k1, np, g };
+    for (const side of [0, 1]) for (let k = k0; k < k1; k++) this._panel(ch, side, k);
     g.computeVertexNormals();
     g.computeBoundingSphere();
-    return b;
+    g.boundingSphere.radius += 1.2; // 찌그러져도(최대 60cm) 경계 안
+    ch.mesh = new THREE.Mesh(g, this.mat);
+    this.group.add(ch.mesh);
+    return ch;
+  }
+
+  // 기둥 덩어리 하나: 양쪽 기둥 (판 k0 ~ k1−1 몫, 판마다 2개)
+  _postChunk(c) {
+    const k0 = c * L.postChunk, k1 = Math.min(this.n, k0 + L.postChunk), np = k1 - k0;
+    const ch = { k0, k1, np };
+    ch.mesh = new THREE.InstancedMesh(this.postGeo, this.mPost, 2 * np * 2);
+    for (const side of [0, 1]) for (let k = k0; k < k1; k++) this._postAt(ch, side, k);
+    ch.mesh.instanceMatrix.needsUpdate = true;
+    ch.mesh.computeBoundingSphere();
+    ch.mesh.boundingSphere.radius += 1.2; // 기둥이 누워도 경계 안
+    this.group.add(ch.mesh);
+    return ch;
   }
 
   _off(side, s) { return this.rails ? this.rails.offsetAt(side, s) : 0; }
 
-  // 판 k의 점 위치 (찌그러짐 반영). 뚫린 판은 한 점으로 모아 안 보이게
-  _panel(b, k, out = b.g.attributes.position.array) {
-    const R = L.rows, P = L.prof, sg = b.side === 0 ? 1 : -1, F = this.rowF;
-    const gone = this.rails && this.rails.broken[b.side][k];
+  // 판 k의 점 위치 (찌그러짐 반영) → out[at..]. 뚫린 판은 한 점(땅 밑)으로 모아 안 보이게. intact: 뚫렸어도 멀쩡한 모양으로
+  _panel(ch, side, k, out = ch.g.attributes.position.array, at = (side * ch.np + k - ch.k0) * L.rows * L.prof, intact = false) {
+    const R = L.rows, P = L.prof, sg = side === 0 ? 1 : -1, F = this.rowF;
+    const gone = !intact && this.rails && this.rails.broken[side][k];
     for (let j = 0; j < R; j++) {
-      const r = k * R + j, o = r * 5, off = gone ? 0 : this._off(b.side, this.rowS[r]);
+      const r = k * R + j, o = r * 5, off = gone ? 0 : this._off(side, this.rowS[r]);
       for (let q = 0; q < P; q++) {
-        const v = (r * P + q) * 3, t = q / (P - 1);
+        const v = (at + j * P + q) * 3, t = q / (P - 1);
         if (gone) { out[v] = F[k * R * 5]; out[v + 1] = F[k * R * 5 + 2] - 2; out[v + 2] = -F[k * R * 5 + 1]; continue; }
         const d = sg * (this.W + L.depth - bump(t) + off);
         out[v] = F[o] + F[o + 3] * d;
@@ -129,61 +185,50 @@ export class RailView {
     }
   }
 
-  // 기둥 + 받침: 판마다 두 개 (이음 자리, 가운데). 기둥 쪽 x = 바깥, y = 위
-  _posts() {
-    const cnt = this.n * 2 * 2;
-    const post = new THREE.CylinderGeometry(L.postR, L.postR, L.postTop + L.postBury, 10, 1, false);
-    post.translate(0, (L.postTop - L.postBury) / 2, 0);
-    const block = new THREE.BoxGeometry(L.block, 0.3, 0.1);
-    block.translate(-L.postR - L.block / 2, L.hMid, 0);
-    const cap = new THREE.CylinderGeometry(L.postR * 1.08, L.postR * 1.08, 0.03, 10);
-    cap.translate(0, L.postTop + 0.015, 0);
-    this.posts = [post, block, cap].map((geo) => {
-      const m = new THREE.InstancedMesh(geo, this.mPost, cnt);
-      m.frustumCulled = false;
-      this.group.add(m);
-      return m;
-    });
-    this._m4 = new THREE.Matrix4();
-    for (let side = 0; side < 2; side++) for (let k = 0; k < this.n; k++) this._postAt(side, k);
-    for (const m of this.posts) m.instanceMatrix.needsUpdate = true;
-  }
-
-  // 기둥 하나씩: 판 k의 이음 기둥(2k)·가운데 기둥(2k+1). 밀린 만큼 바깥으로 누움, 뚫린 판 가운데 기둥은 거의 쓰러짐
-  _postAt(side, k) {
+  // 기둥 둘: 판 k의 이음 기둥·가운데 기둥. 밀린 만큼 바깥으로 누움, 뚫린 판 가운데 기둥은 거의 쓰러짐
+  _postAt(ch, side, k) {
     const sg = side === 0 ? 1 : -1, R = this.rails;
+    const X = this._X, Y = this._Y, Z = this._Z;
     for (const h of [0, 1]) {
       const s = (k + h * 0.5) * this.len, f = this._at(s);
       const off = this._off(side, s);
       const tilt = h === 1 && R && R.broken[side][k] ? 1.35 : Math.atan2(off, L.hMid);
-      const X = new THREE.Vector3(-f.ty * sg, 0, -f.tx * sg); // 바깥 (화면 좌표: z = −y)
-      const Y = new THREE.Vector3(0, 1, 0);
-      const X2 = X.clone().multiplyScalar(Math.cos(tilt)).addScaledVector(Y, -Math.sin(tilt));
-      const Y2 = Y.clone().multiplyScalar(Math.cos(tilt)).addScaledVector(X, Math.sin(tilt));
-      const Z = new THREE.Vector3().crossVectors(X2, Y2);
+      const c = Math.cos(tilt), sn = Math.sin(tilt);
+      const ox = -f.ty * sg, oz = -f.tx * sg; // 바깥 (화면 좌표: z = −y)
+      X.set(ox * c, -sn, oz * c);
+      Y.set(ox * sn, c, oz * sn);
+      Z.crossVectors(X, Y);
       const d = sg * (this.W + L.depth + L.block + L.postR);
-      this._m4.makeBasis(X2, Y2, Z).setPosition(f.x - f.ty * d, f.z, -(f.y + f.tx * d));
-      const id = (side * this.n + k) * 2 + h;
-      for (const m of this.posts) m.setMatrixAt(id, this._m4);
+      this._m4.makeBasis(X, Y, Z).setPosition(f.x - f.ty * d, f.z, -(f.y + f.tx * d));
+      ch.mesh.setMatrixAt((side * ch.np + k - ch.k0) * 2 + h, this._m4);
     }
   }
 
-  // 상태가 바뀐 판 둘레 다시 그림
+  // 판 k 둘레(k−2 ~ k+2)만 다시: 그 판들이 든 덩어리의 점·기둥·법선
   _refresh(side, k) {
-    const b = this.beams[side];
-    for (let j = k - 2; j <= k + 2; j++) { const jj = this.rails.wrap(j); this._panel(b, jj); this._postAt(side, jj); }
-    b.g.attributes.position.needsUpdate = true;
-    b.g.computeVertexNormals();
-    for (const m of this.posts) m.instanceMatrix.needsUpdate = true;
+    const bt = new Set(), pt = new Set();
+    for (let j = k - 2; j <= k + 2; j++) {
+      const jj = this.rails.wrap(j), b = this._beamOf(jj), p = this._postOf(jj);
+      this._panel(b, side, jj); this._postAt(p, side, jj);
+      bt.add(b); pt.add(p);
+    }
+    for (const b of bt) { b.g.attributes.position.needsUpdate = true; b.g.computeVertexNormals(); }
+    for (const p of pt) p.mesh.instanceMatrix.needsUpdate = true;
   }
 
-  // rails.events 하나 반영. 돌려줌: 화면이 길가 물건도 치울 수 있게 같은 이벤트
+  // rails.events 하나 반영
   apply(e) {
     if (!this.rails) return;
     if (e.t === 'reset') {
-      for (const b of this.beams) { for (let k = 0; k < this.n; k++) this._panel(b, k); b.g.attributes.position.needsUpdate = true; b.g.computeVertexNormals(); }
-      for (let side = 0; side < 2; side++) for (let k = 0; k < this.n; k++) this._postAt(side, k);
-      for (const m of this.posts) m.instanceMatrix.needsUpdate = true;
+      for (const b of this.beams) {
+        for (const side of [0, 1]) for (let k = b.k0; k < b.k1; k++) this._panel(b, side, k);
+        b.g.attributes.position.needsUpdate = true;
+        b.g.computeVertexNormals();
+      }
+      for (const p of this.posts) {
+        for (const side of [0, 1]) for (let k = p.k0; k < p.k1; k++) this._postAt(p, side, k);
+        p.mesh.instanceMatrix.needsUpdate = true;
+      }
       for (const d of this.debris) { this.group.remove(d.m); d.m.geometry.dispose(); }
       this.debris.length = 0;
       return;
@@ -192,16 +237,19 @@ export class RailView {
     this._refresh(e.side, e.k);
   }
 
+  // 아주 먼 기둥 덩어리는 안 그림 (maxDist m 밖: 기둥 지름이 0.5픽셀도 안 되는 거리 — scene이 화면 크기로 정함)
+  cull(camPos, maxDist) {
+    for (const p of this.posts) {
+      const bs = p.mesh.boundingSphere;
+      p.mesh.visible = camPos.distanceTo(bs.center) - bs.radius < maxDist;
+    }
+  }
+
   // 뚫린 판: 휘어진 판 조각이 차 속도로 날아감
   _fly(e) {
-    const b = this.beams[e.side], R = L.rows, P = L.prof, k = e.k;
-    const tmp = new Float32Array(R * P * 3), all = new Float32Array(b.g.attributes.position.array.length);
-    // 부서지기 직전(멀쩡하다 치고) 모양을 따로 계산
-    const was = this.rails.broken[e.side][k];
-    this.rails.broken[e.side][k] = 0;
-    this._panel(b, k, all);
-    this.rails.broken[e.side][k] = was;
-    tmp.set(all.subarray(k * R * P * 3, (k + 1) * R * P * 3));
+    const ch = this._beamOf(e.k), R = L.rows, P = L.prof, k = e.k, PV = R * P;
+    const tmp = new Float32Array(PV * 3);
+    this._panel(ch, e.side, k, tmp, 0, true); // 부서지기 직전(멀쩡하다 치고) 모양
     const c = new THREE.Vector3();
     for (let i = 0; i < tmp.length; i += 3) c.x += tmp[i], c.y += tmp[i + 1], c.z += tmp[i + 2];
     c.multiplyScalar(3 / tmp.length);
@@ -216,10 +264,8 @@ export class RailView {
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(tmp, 3));
-    g.setAttribute('uv', new THREE.BufferAttribute(b.g.attributes.uv.array.slice(k * R * P * 2, (k + 1) * R * P * 2), 2));
-    const idx = [];
-    for (let j = 0; j < R - 1; j++) for (let q = 0; q < P - 1; q++) { const a = j * P + q; idx.push(a, a + P, a + 1, a + 1, a + P, a + P + 1); }
-    g.setIndex(idx);
+    g.setAttribute('uv', new THREE.BufferAttribute(this.panelUv.slice(), 2));
+    g.setIndex(this.panelIdx);
     g.computeVertexNormals();
     const m = new THREE.Mesh(g, this.mat);
     m.castShadow = true; m.receiveShadow = true;

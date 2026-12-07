@@ -145,7 +145,9 @@ export class Driver {
     if (err > 1) gas = 1;
     else if (err > -0.5) gas = clamp(0.4 + err * 0.6, 0, 1);
     else if (err < -1.2) brake = clamp(-err / 4, 0.2, 1);
-    return { steer, gas, brake };
+    const out = this._out || (this._out = { steer: 0, gas: 0, brake: 0 }); // 스텝마다 새로 만들지 않게 (v0.029)
+    out.steer = steer; out.gas = gas; out.brake = brake;
+    return out;
   }
 
   // 오래 멈춰 있거나 거꾸로 가면 도로로 복귀 (경주 중에만)

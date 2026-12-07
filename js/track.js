@@ -32,6 +32,21 @@ function crPoint(p0, p1, p2, p3, u) {
   return lerp(b1, b2, t1, t2);
 }
 
+// closest() 안에서 쓰는 자리 (가장 가까운 거리², 표본 번호, 두 표본 사이 위치) — 새 물건을 만들지 않게 (v0.029)
+const BEST = new Float64Array(3);
+function segTest(t, i, x, y, z) {
+  const i2 = (i + 1) % t.count;
+  const ax = t.x[i], ay = t.y[i];
+  const ex = t.x[i2] - ax, ey = t.y[i2] - ay;
+  const L2 = ex * ex + ey * ey || 1;
+  let k = ((x - ax) * ex + (y - ay) * ey) / L2;
+  k = k < 0 ? 0 : k > 1 ? 1 : k;
+  const px = ax + ex * k - x, py = ay + ey * k - y;
+  let d2 = px * px + py * py;
+  if (z !== null) { const dz = t.z[i] + (t.z[i2] - t.z[i]) * k - z; d2 += 4 * dz * dz; }
+  if (d2 < BEST[0]) { BEST[0] = d2; BEST[1] = i; BEST[2] = k; }
+}
+
 export class Track {
   constructor(def = TRACK, step = 1) {
     this.roadHalf = def.roadHalf;
@@ -95,24 +110,13 @@ export class Track {
   // d = 옆으로 떨어진 거리(+ = 진행 방향 왼쪽), s = 출발선부터 거리
   // hint: 지난번 i (근처만 찾아서 빠름). 없거나 너무 멀면 전체에서 찾음
   // z: 지금 높이를 주면 다리 위/아래처럼 겹친 곳에서 높이가 맞는 쪽을 고름
-  closest(x, y, hint = -1, z = null) {
+  // out: 결과를 담을 물건 (v0.029: 물리가 1초에 수천 번 부르니 새로 만들지 않게 — 없으면 새로)
+  closest(x, y, hint = -1, z = null, out = null) {
     const N = this.count;
-    let best = -1, bestD2 = Infinity, bestK = 0;
-    const test = (i) => {
-      const i2 = (i + 1) % N;
-      const ax = this.x[i], ay = this.y[i];
-      const ex = this.x[i2] - ax, ey = this.y[i2] - ay;
-      const L2 = ex * ex + ey * ey || 1;
-      let k = ((x - ax) * ex + (y - ay) * ey) / L2;
-      k = k < 0 ? 0 : k > 1 ? 1 : k;
-      const px = ax + ex * k - x, py = ay + ey * k - y;
-      let d2 = px * px + py * py;
-      if (z !== null) { const dz = this.z[i] + (this.z[i2] - this.z[i]) * k - z; d2 += 4 * dz * dz; }
-      if (d2 < bestD2) { bestD2 = d2; best = i; bestK = k; }
-    };
-    if (hint >= 0) for (let o = -40; o <= 40; o++) test((hint + o + N) % N);
-    if (hint < 0 || bestD2 > (this.wallHalf * 2) ** 2) for (let i = 0; i < N; i++) test(i);
-    const i = best, i2 = (i + 1) % N;
+    BEST[0] = Infinity; BEST[1] = -1; BEST[2] = 0;
+    if (hint >= 0) for (let o = -40; o <= 40; o++) segTest(this, (hint + o + N) % N, x, y, z);
+    if (hint < 0 || BEST[0] > (this.wallHalf * 2) ** 2) for (let i = 0; i < N; i++) segTest(this, i, x, y, z);
+    const i = BEST[1], bestK = BEST[2], i2 = (i + 1) % N;
     // 접선은 두 표본 사이를 보간
     let tx = this.tx[i] + (this.tx[i2] - this.tx[i]) * bestK;
     let ty = this.ty[i] + (this.ty[i2] - this.ty[i]) * bestK;
@@ -121,10 +125,12 @@ export class Track {
     const cx = this.x[i] + (this.x[i2] - this.x[i]) * bestK;
     const cy = this.y[i] + (this.y[i2] - this.y[i]) * bestK;
     const nx = -ty, ny = tx; // 왼쪽 방향
-    const d = (x - cx) * nx + (y - cy) * ny;
-    const cz = this.z[i] + (this.z[i2] - this.z[i]) * bestK;
-    const gz = this.gz[i] + (this.gz[i2] - this.gz[i]) * bestK;
-    return { i, s: this.s[i] + this.seg * bestK, d, cx, cy, z: cz, gz, tx, ty, nx, ny };
+    const r = out || {};
+    r.i = i; r.s = this.s[i] + this.seg * bestK; r.d = (x - cx) * nx + (y - cy) * ny;
+    r.cx = cx; r.cy = cy; r.z = this.z[i] + (this.z[i2] - this.z[i]) * bestK;
+    r.gz = this.gz[i] + (this.gz[i2] - this.gz[i]) * bestK;
+    r.tx = tx; r.ty = ty; r.nx = nx; r.ny = ny;
+    return r;
   }
 
   // 노면: 0 = 도로, 1 = 도로 밖(벽 안쪽)

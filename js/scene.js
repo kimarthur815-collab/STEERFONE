@@ -15,8 +15,9 @@ import { Forest, plant, forestDensityTexture, FOREST } from './env/forest.js';
 import { Grass } from './env/grass.js';
 import { Props } from './env/props.js';
 import { CarKit } from './carmodel/kit.js';
+import { LEVELS as CAR_LEVELS } from './carmodel/car.js';
 import { FirstPerson } from './carmodel/fp.js';
-import { COCKPIT } from './carmodel/layout.js';
+import { COCKPIT, NAV_SCREEN } from './carmodel/layout.js';
 import { RailView } from './env/railview.js';
 
 // 차 색·번호 (사용자 결정 v0.018~: 모두 같은 차, 색만 다르게, 투톤): 0 = 내 차, 1~ = AI 차
@@ -113,6 +114,54 @@ export function terrainGeometry(T) {
   g.setIndex(idx);
   g.computeVertexNormals();
   return g;
+}
+
+// 큰 땅 그물을 덩어리로 나눔 (v0.029): keyOf(가운데 x, z) → 덩어리 번호. 점·법선·색은 같이 쓰고(한 번만 올림) 삼각형 목록만 따로.
+// 덩어리마다 상자(지구가 둥근 만큼 내려가는 높이까지 넉넉히)를 둬서 화면·거울 시야에 드는지 직접 판단 (넓고 납작한 땅은 구보다 상자가 정확)
+// 삼각형·점은 그대로라 모습도 그대로. center: 코스 가운데 (화면 x, z) — 카메라는 늘 이 둘레 1.5km 안
+function splitGeometry(g, keyOf, center) {
+  const src = g.index.array, P = g.attributes.position.array, lists = new Map();
+  for (let t = 0; t < src.length; t += 3) {
+    const a = src[t] * 3, b = src[t + 1] * 3, c = src[t + 2] * 3;
+    const key = keyOf((P[a] + P[b] + P[c]) / 3, (P[a + 2] + P[b + 2] + P[c + 2]) / 3);
+    let l = lists.get(key);
+    if (!l) lists.set(key, (l = []));
+    l.push(src[t], src[t + 1], src[t + 2]);
+  }
+  const big = P.length / 3 > 65535;
+  return [...lists.values()].map((l) => {
+    const t = new THREE.BufferGeometry();
+    for (const name of Object.keys(g.attributes)) t.setAttribute(name, g.attributes[name]);
+    t.setIndex(new THREE.BufferAttribute(big ? new Uint32Array(l) : new Uint16Array(l), 1));
+    const bb = new THREE.Box3(), v = new THREE.Vector3();
+    let far = 0;
+    for (const i of l) { bb.expandByPoint(v.fromArray(P, i * 3)); far = Math.max(far, Math.hypot(v.x - center[0], v.z - center[1])); }
+    bb.min.y -= (far + 1500) ** 2 / 12720000 + 1; // 땅 재질이 멀리 있는 점을 (거리² / 2R)만큼 내림
+    t.boundingBox = bb;
+    t.boundingSphere = bb.getBoundingSphere(new THREE.Sphere());
+    return t;
+  });
+}
+
+// 땅 덩어리 묶음: 그릴 때마다 시야(들)와 상자로 보일 덩어리만 켬 (cull)
+class TileGroup extends THREE.Group {
+  addTiles(geos, mat) {
+    for (const g of geos) {
+      const m = new THREE.Mesh(g, mat);
+      m.receiveShadow = true;
+      m.frustumCulled = false; // 아래 cull이 상자로 정함
+      this.add(m);
+    }
+    return this;
+  }
+  cull(frustums) {
+    for (const m of this.children) {
+      const box = m.geometry.boundingBox;
+      let on = false;
+      for (const f of frustums) if (f.intersectsBox(box)) { on = true; break; }
+      m.visible = on;
+    }
+  }
 }
 
 // 먼 땅: 자세한 지형 밖을 둘러싸는 큰 격자 (가까이 60m → 500m → 3km 간격). 자세한 지형과 겹치는 곳은 살짝 아래로
@@ -264,6 +313,21 @@ export const LAMPS = {
   dash: 0.05, // 밤에 계기판 불빛이 핸들·대시보드를 은은하게
 };
 
+// AI 차 한 대 = 등급별 모양 (v0.029): three.js LOD가 그릴 때마다(앞 화면·거울·후방 카메라 따로) 카메라 거리로 하나만 보이게 함
+class CarLOD extends THREE.LOD {
+  constructor(models, levels) {
+    super();
+    this.rotation.order = 'YXZ'; // 방향(yaw) 다음 앞뒤 기울기(pitch)
+    this.models = models;
+    this.levelNames = levels;
+    models.forEach((m) => this.addLevel(m, 0, 0.06));
+  }
+  setDistances(ds) { this.levels.forEach((l, i) => { l.distance = ds[i]; }); }
+  setLivery(lv) { this.models[0].setLivery(lv); } // 칠·유리·헬멧은 같이 씀
+  setWheels(spin, steer) { for (const m of this.models) m.setWheels(spin, steer); }
+  setLamps(a) { this.models[0].setLamps(a); } // 등 재질도 같이 씀
+}
+
 export class World {
   constructor(canvas, track, { phone = false } = {}) {
     this.track = track;
@@ -339,18 +403,38 @@ export class World {
   }
 
   // AI 차 (v0.023: 새 차, 색·번호만 다르게 — LIVERIES 1번부터). 한 번 만들어 두고 n대만 보임
+  // v0.029: 차마다 등급별 모양을 두고 그릴 때마다 카메라 거리로 하나만 그림 (CarLOD) — 그물 한 칸이 1.5픽셀 밑일 때만 단순하게
   setOpponents(n) {
     this._oppPool = this._oppPool || [];
     while (this._oppPool.length < n) {
       const k = this._oppPool.length, lv = LIVERIES[1 + (k % (LIVERIES.length - 1))];
-      const g = this.kit.create({ livery: lv });
+      const kits = this._lodKits || (this._lodKits = this._makeLodKits());
+      const models = [];
+      for (const kit of kits) models.push(kit.create({ livery: lv, share: models[0] || null }));
+      const g = new CarLOD(models, kits.map((kt) => kt.level));
       g.setLivery(lv);
+      g.setDistances(this._lodDists());
       g.userData.spin = 0;
       this.scene.add(g);
       this._oppPool.push(g);
     }
     this._oppPool.forEach((g, k) => { g.visible = k < n; });
     this.opponents = this._oppPool.slice(0, n);
+  }
+
+  // 이 등급 아래 단계 모양들 (재질은 같이 씀): 높음 → 중간·낮음·먼, 중간 → 낮음·먼, 낮음 → 먼
+  _makeLodKits() {
+    const order = ['high', 'mid', 'low', 'far'], from = order.indexOf(this.kit.level);
+    const kits = [this.kit];
+    for (const lv of order.slice(from + 1)) kits.push(new CarKit(this.renderer, { level: lv, materials: this.kit.materials }));
+    return kits;
+  }
+
+  // 등급마다 바뀌는 거리 (m): 그물 한 칸(LEVELS h)이 화면에서 1.5픽셀 밑이 되는 거리, '먼' 모양은 차 길이가 40픽셀 밑일 때
+  // (화면 세로 픽셀·기본 시야로 계산 — 빨라서 시야가 넓어지면 더 작게 보이니 늘 이 거리보다 덜 자세해 보일 일은 없음)
+  _lodDists() {
+    const k = this._lodK || 1000;
+    return (this._lodKits || [this.kit]).map((kt, i) => (i === 0 ? 0 : kt.level === 'far' ? (k * 4.5) / 40 : (k * CAR_LEVELS[kt.level].h) / 1.5));
   }
 
   _spot() {
@@ -365,11 +449,12 @@ export class World {
     this.navCanvas = c;
     this.navTex = new THREE.CanvasTexture(c);
     this.navTex.colorSpace = THREE.SRGBColorSpace;
-    // 대시보드 가운데 화면 자리 (cabin.js dash: 가운데 [0.03, 0.748, −0.24], 운전석 쪽으로 돌림, 유리 14.8×8.2cm)
-    const n = new THREE.Vector3(-0.3, 0.55, 1).normalize(), u = new THREE.Vector3(0, 1, 0).cross(n).normalize(), v = n.clone().cross(u);
-    const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.148, 0.082), this.post.displayMaterial(this.navTex, 0.8));
+    // 대시보드 가운데 화면 자리 (layout NAV_SCREEN = cabin.js dash의 테·유리와 같은 곳, 운전석 쪽으로 돌림)
+    const N = NAV_SCREEN;
+    const n = new THREE.Vector3(...N.n).normalize(), u = new THREE.Vector3(0, 1, 0).cross(n).normalize(), v = n.clone().cross(u);
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(N.size[0], N.size[1]), this.post.displayMaterial(this.navTex, 0.8));
     screen.matrixAutoUpdate = false;
-    screen.matrix.makeBasis(u, v, n).setPosition(new THREE.Vector3(0.03, 0.748, -0.24).addScaledVector(n, 0.0012));
+    screen.matrix.makeBasis(u, v, n).setPosition(new THREE.Vector3(...N.c).addScaledVector(n, 0.0012));
     screen.frustumCulled = false;
     this.cockpit.add(screen);
     // 코스 선 (4m마다), 다리 구간은 따로 (위에 그려서 위로 지나가는 게 보이게)
@@ -387,17 +472,14 @@ export class World {
     const c = this.navCanvas, g = c.getContext('2d'), W = c.width, H = c.height;
     const cx = W / 2, cy = H * 0.7, scale = (H * 0.7) / 230; // 앞쪽 약 230m가 보임
     const ch = Math.cos(car.heading), sh = Math.sin(car.heading);
-    const P = (x, y) => {
-      const dx = x - car.x, dy = y - car.y;
-      const f = dx * ch + dy * sh, l = -dx * sh + dy * ch;
-      return [cx - l * scale, cy - f * scale];
-    };
+    const sxOf = (x, y) => cx - (-(x - car.x) * sh + (y - car.y) * ch) * scale; // 차 기준 왼쪽(l) → 화면 x
+    const syOf = (x, y) => cy - ((x - car.x) * ch + (y - car.y) * sh) * scale; // 앞(f) → 화면 y
     g.fillStyle = '#10141a';
     g.fillRect(0, 0, W, H);
     g.lineCap = g.lineJoin = 'round';
     const path = (pts, close) => {
       g.beginPath();
-      pts.forEach(([x, y], k) => { const [sx, sy] = P(x, y); if (k) g.lineTo(sx, sy); else g.moveTo(sx, sy); });
+      for (let k = 0; k < pts.length; k++) { const x = pts[k][0], y = pts[k][1]; if (k) g.lineTo(sxOf(x, y), syOf(x, y)); else g.moveTo(sxOf(x, y), syOf(x, y)); }
       if (close) g.closePath();
     };
     path(this.navPts, true);
@@ -409,9 +491,8 @@ export class World {
       g.strokeStyle = '#c9d0d8'; g.lineWidth = 7; g.stroke();
     }
     for (const o of others) {
-      const [sx, sy] = P(o.x, o.y);
       g.fillStyle = o.color;
-      g.beginPath(); g.arc(sx, sy, 7, 0, PI * 2); g.fill();
+      g.beginPath(); g.arc(sxOf(o.x, o.y), syOf(o.x, o.y), 7, 0, PI * 2); g.fill();
     }
     g.fillStyle = '#ffffff';
     g.beginPath(); g.moveTo(cx, cy - 13); g.lineTo(cx + 9, cy + 9); g.lineTo(cx, cy + 4); g.lineTo(cx - 9, cy + 9); g.closePath(); g.fill();
@@ -432,14 +513,22 @@ export class World {
     const forestTex = forestDensityTexture(fcx, fcy);
     this.forestInfo = { tex: forestTex, cx: fcx, cy: fcy, span: FOREST.texSpan, fade: [Q.trees.far * 0.75, Q.trees.far] };
     this.groundMat = addLampPools(makeGroundMaterial(this.shared, { bump: Q.bump, forest: this.forestInfo }), this.lampU);
-    const ground = new THREE.Mesh(terrainGeometry(this.terrain), this.groundMat);
-    ground.receiveShadow = true;
-    this.scene.add(ground);
+    // 땅 (v0.029: 덩어리로 나눠 화면·거울 밖 덩어리는 안 그림 — 점·법선은 같이 써서 모습은 그대로)
+    //   자세한 땅(코스 둘레): 4×4 칸, 먼 땅: 코스 가운데 3km 안은 3×3 칸 + 그 밖은 방향별 8조각(폰은 4조각)
+    const T = this.terrain, X1 = T.x0 + (T.nx - 1) * T.cell, Y1 = T.y0 + (T.ny - 1) * T.cell;
+    const center = [(T.x0 + X1) / 2, -(T.y0 + Y1) / 2];
+    const grid = (x0, z0, x1, z1, k) => (x, z) => Math.min(k - 1, Math.max(0, Math.floor(((x - x0) / (x1 - x0)) * k))) + k * Math.min(k - 1, Math.max(0, Math.floor(((z - z0) / (z1 - z0)) * k)));
+    this.ground = new TileGroup().addTiles(splitGeometry(terrainGeometry(T), grid(T.x0, -Y1, X1, -T.y0, 4), center), this.groundMat);
+    this.scene.add(this.ground);
     const [fine, mid, coarse] = Q.far;
-    const far = new THREE.Mesh(farTerrainGeometry(this.terrain, { fine, mid, coarse }), this.groundMat);
-    far.frustumCulled = false;
-    far.receiveShadow = true;
-    this.scene.add(far);
+    const R0 = 3000, nS = Q.name === 'low' ? 4 : 8, inner = grid(center[0] - R0, center[1] - R0, center[0] + R0, center[1] + R0, 3);
+    const farKey = (x, z) => {
+      const dx = x - center[0], dz = z - center[1];
+      if (Math.abs(dx) < R0 && Math.abs(dz) < R0) return inner(x, z);
+      return 100 + (Math.floor(((Math.atan2(dz, dx) + PI) / (2 * PI)) * nS) % nS);
+    };
+    this.farGround = new TileGroup().addTiles(splitGeometry(farTerrainGeometry(T, { fine, mid, coarse }), farKey, center), this.groundMat);
+    this.scene.add(this.farGround);
     this.ocean = new Ocean(this.renderer, {
       detailSize: Q.oceanDet, detailWaves: Q.oceanWaves, every: Q.oceanEvery, lace: Q.lace, fragWaves: Q.fragWaves, nearDeriv: Q.nearDeriv,
     });
@@ -608,6 +697,7 @@ export class World {
     // 운전석 = 새 차 (v0.023, 따로 된 장면에 가까운 범위로 그림): AI 차 그물·재질은 kit, 내 차는 PC면 같이·폰은 1인칭 단계
     const Q = this.Q, r = this.renderer;
     this.kit = new CarKit(r, { level: Q.name });
+    this._lodKits = this._makeLodKits(); // AI 차 먼 모양들 (불러올 때 미리 — 레이스 시작할 때 멈칫하지 않게)
     const fk = Q.name === 'high' ? this.kit : new CarKit(r, { level: 'fp' });
     const me = fk.create({ livery: LIVERIES[0], fp: true });
     me.setLivery(LIVERIES[0]);
@@ -640,6 +730,10 @@ export class World {
     const aspect = w / h;
     this.camera.aspect = aspect;
     this._applyFov(this.hFov);
+    // 1m 앞 1m가 화면 몇 픽셀인지 (해상도 자동 조절 전 원래 크기 기준): 멀리 단순한 모양으로 바꾸는 거리에 씀 (v0.029)
+    this._lodK = (h * this.baseDpr) / (2 * Math.tan((this.camera.fov * PI) / 360));
+    this._postCull = (this._lodK * 0.14) / 0.5; // 가드레일 기둥(지름 14cm)이 0.5픽셀 밑이 되는 거리
+    for (const g of this._oppPool || []) g.setDistances(this._lodDists());
     this.post.haze.uniforms.uAspect.value = aspect;
     // 앞을 볼 때 살짝 내려다봄: 세로가 좁은 폰은 조금 더 (핸들 화면이 화면 아래에 걸리지 않게, 미리보기 1인칭과 같음)
     const s0 = Math.min(1, Math.max(0, (58 - this.camera.fov) / 14));
@@ -790,9 +884,17 @@ export class World {
     const rear = this._rearF || (this._rearF = [new THREE.Frustum(), new THREE.Frustum()]);
     [this.fp.rearCam, this.fp.camB].forEach((c, i) => rear[i].setFromProjectionMatrix(this._pv2.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)));
     const F = this._anyF || (this._anyF = { intersectsSphere: (sp) => this._frustum.intersectsSphere(sp) || rear[0].intersectsSphere(sp) || rear[1].intersectsSphere(sp) });
-    this.forest.update(camPos, F);
+    const RF = this._rearAny || (this._rearAny = { intersectsSphere: (sp) => rear[0].intersectsSphere(sp) || rear[1].intersectsSphere(sp) });
+    // 나무 (v0.029): 한 번 고르고, 거울을 그리는 프레임엔 거울에 보이는 것만 담아 거울을 그린 뒤, 앞 화면용으로 다시 담음
+    this.forest.select(camPos, this._frustum, RF);
+    if (this.fp.willRender()) this.forest.layout('rear');
     this.props.update(camPos, F);
+    if (this.railView) this.railView.cull(camPos, this._postCull || Infinity); // 아주 먼 가드레일 기둥 (0.5픽셀 밑)
+    const mir = this._mirF || (this._mirF = [rear[0], rear[1]]), mainF = this._mainF || (this._mainF = [this._frustum]);
+    this.ground.cull(mir); this.farGround.cull(mir); // 땅 덩어리: 거울에 보이는 것만
     this.fp.renderMirror(this.renderer, this.scene, { cockpit: this.cockpitScene }); // 옆 거울·후방 카메라
+    this.ground.cull(mainF); this.farGround.cull(mainF); // 앞 화면에 보이는 것만
+    this.forest.layout('main');
     this.post.exposure = exposureFor(this.sky.illuminance(light.el), light.el);
     this.post.night = nightFor(light.el);
     this.post.render(dt);

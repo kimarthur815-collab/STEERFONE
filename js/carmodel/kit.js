@@ -73,7 +73,8 @@ const STEER_AXIS = new THREE.Vector3(...COCKPIT.wheelBack).normalize(); // 운�
 
 export class CarModel extends THREE.Group {
   // fp: 1인칭 내 차 (유리를 옅게 — 안에서 밖이 잘 보이게)
-  constructor(kit, { livery = null, fp = false } = {}) {
+  // share: 같은 차의 다른 등급 모양 (v0.029 멀리 있으면 단순한 모양) — 칠·유리·헬멧 재질을 같이 씀
+  constructor(kit, { livery = null, fp = false, share = null } = {}) {
     super();
     this.kit = kit;
     this.rotation.order = 'YXZ';
@@ -92,9 +93,10 @@ export class CarModel extends THREE.Group {
     this.updateMatrixWorld(true);
     this.skeleton = new THREE.Skeleton(bones);
     this.bones = Object.fromEntries(bones.map((b) => [b.name, b]));
-    this.paint = kit.materials.paintFor(livery);
-    this.glass = kit.materials.glassFor((livery && livery.number) || '7', fp ? 0.12 : 0.42);
-    this.helmet = kit.materials.helmetFor(livery || {});
+    this.shared = !!share;
+    this.paint = share ? share.paint : kit.materials.paintFor(livery);
+    this.glass = share ? share.glass : kit.materials.glassFor((livery && livery.number) || '7', fp ? 0.12 : 0.42);
+    this.helmet = share ? share.helmet : kit.materials.helmetFor(livery || {});
     this.own = { paint: this.paint, glass: this.glass, helmet: this.helmet }; // 차마다 따로인 재질
     this.meshes = {};
     for (const [mat, geo] of Object.entries(kit.geos)) {
@@ -103,7 +105,8 @@ export class CarModel extends THREE.Group {
       sm.bind(this.skeleton, new THREE.Matrix4());
       sm.castShadow = mat !== 'glass' && mat !== 'lens' && mat !== 'decal';
       sm.receiveShadow = true;
-      sm.frustumCulled = false;
+      // v0.029: 화면(·거울·그림자) 밖이면 안 그림 — 차 전체를 감싸는 구로 판단 (예전엔 늘 그려서 뒤에 있는 AI 차도 그렸음)
+      sm.frustumCulled = true;
       sm.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.6, 0), 3.2);
       this.add(sm);
       this.meshes[mat] = sm;
@@ -112,7 +115,6 @@ export class CarModel extends THREE.Group {
     // 차 밑 그늘 (해 그림자와 별개로 늘 있는 부드러운 어둠: 바퀴·차체가 땅에 붙어 보이게)
     const ao = new THREE.Mesh(kit.aoGeo, kit.aoMat);
     ao.renderOrder = -1;
-    ao.frustumCulled = false;
     this.add(ao);
     this.ao = ao;
     this.rest = Object.fromEntries(bones.map((b) => [b.name, b.position.clone()]));
@@ -132,8 +134,9 @@ export class CarModel extends THREE.Group {
     this.helmet.color.set(livery.base || '#a8121c'); // 운전자 헬멧 = 차 바탕색
   }
 
-  // 이 차만의 재질·그림 버림 (공용 그물·재질은 kit에 남음)
+  // 이 차만의 재질·그림 버림 (공용 그물·재질은 kit에 남음, 다른 등급과 같이 쓰는 재질은 처음 모양이 버림)
   dispose() {
+    if (this.shared) { this.removeFromParent(); return; }
     this.paint.userData.tex.dispose();
     this.paint.dispose();
     this.glass.userData.numTex.dispose();

@@ -157,7 +157,7 @@ export class Car {
     const ch0 = Math.cos(this.heading), sh0 = Math.sin(this.heading);
     let grade = 0;
     if (track) {
-      const q = track.closest(this.x, this.y, this.hint, this.z);
+      const q = track.closest(this.x, this.y, this.hint, this.z, this._qs || (this._qs = {}));
       this.hint = q.i; this.trackD = q.d; this.trackS = q.s;
       this.surface = track.surface(q.d);
       this.z = q.z;
@@ -295,7 +295,7 @@ export class Car {
       this.collide(track);
       // 가드레일 뚫린 자리로 차 가운데가 빠져나가면 맵 밖 (멀쩡한 가드레일에선 가운데가 여기까지 못 감)
       if (track.rails) {
-        const q = track.closest(this.x, this.y, this.hint, this.z);
+        const q = track.closest(this.x, this.y, this.hint, this.z, this._qs || (this._qs = {}));
         if (Math.abs(q.d) > track.wallHalf + 0.6) this.goOut(q.s);
       }
     }
@@ -348,40 +348,41 @@ export class Car {
   collide(track) {
     const p = this.p, W = track.wallHalf, R = track.rails || null;
     const ch = Math.cos(this.heading), sh = Math.sin(this.heading);
-    let worst = null;
-    const near = []; // 가드레일 가까이 있는 귀퉁이 (뚫릴 때 차 폭이 걸친 판을 같이 뚫음)
-    for (const [lx, ly] of [[p.halfLength, p.halfWidth], [p.halfLength, -p.halfWidth], [-p.halfLength, p.halfWidth], [-p.halfLength, -p.halfWidth]]) {
-      const rx = lx * ch - ly * sh, ry = lx * sh + ly * ch;
-      const q = track.closest(this.x + rx, this.y + ry, this.hint);
+    // (v0.029: 1초에 수백 번 불리니 새 물건을 만들지 않게 — 귀퉁이·결과 자리를 차마다 하나씩 두고 다시 씀)
+    const q = this._qc || (this._qc = {}), near = this._near || (this._near = new Float64Array(8)); // 가드레일 가까운 귀퉁이 [쪽, s] ×4
+    let nNear = 0, found = false, pen = 0, rx = 0, ry = 0, nx = 0, ny = 0, wSide = 0, wS = 0, wAd = 0;
+    for (let c = 0; c < 4; c++) {
+      const lx = c < 2 ? p.halfLength : -p.halfLength, ly = c % 2 === 0 ? p.halfWidth : -p.halfWidth;
+      const cx = lx * ch - ly * sh, cy = lx * sh + ly * ch;
+      track.closest(this.x + cx, this.y + cy, this.hint, null, q);
       const side = q.d >= 0 ? 0 : 1;
-      if (R && Math.abs(q.d) > W - 0.6) near.push({ side, s: q.s });
+      if (R && Math.abs(q.d) > W - 0.6) { near[nNear * 2] = side; near[nNear * 2 + 1] = q.s; nNear++; } // 뚫릴 때 차 폭이 걸친 판을 같이 뚫음
       if (R && R.broken[side][R.panelAt(q.s)]) continue; // 뚫린 자리: 막는 게 없음
-      const pen = Math.abs(q.d) - (R ? W + R.offsetAt(side, q.s) : W);
-      if (pen > 0 && (!worst || pen > worst.pen)) {
-        const s = Math.sign(q.d);
-        worst = { pen, rx, ry, nx: q.nx * s, ny: q.ny * s, side, s: q.s, ad: Math.abs(q.d) }; // n = 벽 바깥쪽
+      const pc = Math.abs(q.d) - (R ? W + R.offsetAt(side, q.s) : W);
+      if (pc > 0 && (!found || pc > pen)) {
+        const sg = Math.sign(q.d);
+        found = true; pen = pc; rx = cx; ry = cy; nx = q.nx * sg; ny = q.ny * sg; // n = 벽 바깥쪽
+        wSide = side; wS = q.s; wAd = Math.abs(q.d);
       }
     }
-    if (!worst) return;
-    let { pen } = worst;
-    const { rx, ry, nx, ny } = worst;
+    if (!found) return;
     // 세계 좌표 속도
     let vx = this.u * ch - this.v * sh, vy = this.u * sh + this.v * ch;
     let w = this.r;
     const cvx = vx - w * ry, cvy = vy + w * rx; // 귀퉁이 속도
     const vn = cvx * nx + cvy * ny;
     let bounce = p.wallBounce;
-    if (R && vn > 0) {
-      // 방금 뚫은 쪽(0.5초 안)은 찢어진 판이 이어서 뜯겨 나감 (비스듬히 박아도 차가 다 빠져나가게)
-      const tearing = this.breach && this.breach.side === worst.side && this.breach.t > 0;
+    // 방금 뚫은 쪽(0.5초 안)은 찢어진 판이 이어서 뜯겨 나감 (비스듬히 박아도 차가 다 빠져나가게)
+    const tearing = R && vn > 0 && this.breach && this.breach.side === wSide && this.breach.t > 0;
+    if (R && vn > 0 && (tearing || vn * 3.6 >= R.p.dentKmh)) { // 그보다 약하면 가드레일은 그대로 (그냥 튕김)
       const info = { x: this.x + rx, y: this.y + ry, z: this.z, vx, vy, nx, ny };
       let res;
-      if (tearing) { R.breakPanel(worst.side, R.panelAt(worst.s), info); res = 'break'; } else res = R.hit(worst.side, worst.s, vn, info);
+      if (tearing) { R.breakPanel(wSide, R.panelAt(wS), info); res = 'break'; } else res = R.hit(wSide, wS, vn, info);
       if (res === 'break') {
-        for (const c of near) if (c.side === worst.side) R.breakPanel(c.side, R.panelAt(c.s), info);
+        for (let c = 0; c < nNear; c++) if (near[c * 2] === wSide) R.breakPanel(wSide, R.panelAt(near[c * 2 + 1]), info);
         // 판이 잠깐 버티다 뚫림: 바깥 방향 속도 일부를 판이 먹고 그대로 지나감 (이어서 뜯길 땐 조금만)
         const lose = vn * R.p.absorb * (tearing ? 0.25 : 1);
-        if (!tearing) this.breach = { side: worst.side, t: 0.5 };
+        if (!tearing) this.breach = { side: wSide, t: 0.5 };
         vx -= nx * lose; vy -= ny * lose;
         this.u = vx * ch + vy * sh; this.v = -vx * sh + vy * ch;
         this.hit = vn;
@@ -389,7 +390,7 @@ export class Car {
       }
       if (res === 'dent') {
         bounce *= R.p.dentBounce;
-        pen = Math.max(0, worst.ad - (W + R.offsetAt(worst.side, worst.s))); // 찌그러진 만큼 덜 밀어냄
+        pen = Math.max(0, wAd - (W + R.offsetAt(wSide, wS))); // 찌그러진 만큼 덜 밀어냄
       }
     }
     this.x -= nx * pen; this.y -= ny * pen;

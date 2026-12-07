@@ -3,7 +3,7 @@
 // v0.023 사용자 결정 (후보 두 개씩 중): 핸들 = 둥근 테(D자 스웨이드), 룸미러 = 후방 카메라 화면
 // 핸들·장갑은 PART.steer (기둥 축으로 같이 돎), 나머지는 실내(PART.interior). 실제 회사 핸들을 베끼지 않음
 import { PART } from './partlist.js';
-import { COCKPIT as CK, WHEEL, REAR_SCREEN } from './layout.js';
+import { COCKPIT as CK, WHEEL, REAR_SCREEN, NAV_SCREEN } from './layout.js';
 import { lathe, basisFor, box, plate, tube, emitGrid, emitFan, smoothPath } from './geom.js';
 import { v3, roundPoly } from './math.js';
 import { driverRig, ellPatch, limb } from './driver.js';
@@ -114,12 +114,12 @@ function dash(mb, hi) {
       box(mb, 'interior', P, [x, 0.639, -0.169], [0.007, 0.007, 0.008], undefined, BTN[c]);
     });
   }
-  // 가운데 작은 화면 자리 (나중에 게임 내비를 띄울 곳): 운전석 쪽으로 돌린 검은 테 + 유리
+  // 가운데 작은 화면 (게임 내비가 뜨는 곳, layout NAV_SCREEN): 운전석 쪽으로 돌린 검은 테 + 유리
   {
-    const c = [0.03, 0.748, -0.24], n = v3.norm([-0.3, 0.55, 1]);
+    const N = NAV_SCREEN, c = N.c, n = v3.norm(N.n);
     const u = v3.norm(v3.cross([0, 1, 0], n)), v = v3.cross(n, u);
-    box(mb, 'interior', P, v3.add(c, v3.scale(n, -0.013)), [0.165, 0.098, 0.026], [u, v, n], BLACK);
-    plate(mb, 'projector', P, rrect(0, 0, 0.148, 0.082, 0.005), { o: c, u, v }, 0.0006, { sides: false });
+    box(mb, 'interior', P, v3.add(c, v3.scale(n, -N.frame[2] / 2)), N.frame, [u, v, n], BLACK);
+    plate(mb, 'projector', P, rrect(0, 0, N.size[0], N.size[1], 0.005), { o: c, u, v }, 0.0006, { sides: false });
   }
   // 핸들 기둥 (대시보드 속으로)
   lathe(mb, 'interior', P, [[0.028, 0], [0.028, 0.29]], { c: wheelPoint(0, 0, -0.04), ...basisFor(v3.scale(Wb, -1)) }, hi ? 16 : 8, { col: [0.03, 0.031, 0.034] });

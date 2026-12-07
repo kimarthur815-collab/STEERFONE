@@ -165,6 +165,13 @@ export class Forest {
         this.group.add(pre);
       }
       bark.renderOrder = order - 1; leaf.renderOrder = order;
+      // 화면 패스는 그 화면에 보이는 나무만(nDraw), 그림자 패스는 고른 나무 다(nAll) — layout()이 정함
+      for (const m of [bark, leaf, pre]) {
+        if (!m.isInstancedMesh) continue;
+        m.userData.nDraw = 0; m.userData.nAll = 0;
+        m.onBeforeRender = () => { m.count = m.userData.nDraw; };
+        m.onBeforeShadow = () => { m.count = m.userData.nAll; };
+      }
       return { bark, leaf, pre, max };
     };
     this.nearMeshes = kit.variants.map((v) => meshes(v.bark, v.barkMat, v.leaf, v.leafMat, v.leafPre, nearMax, -6));
@@ -213,27 +220,24 @@ export class Forest {
   }
 
   // 매 프레임: 카메라 근처 나무 중 화면 안(시야 절두체)에 드는 것만, 거리에 따라 자세한/중간 모양으로 나눠 담음 (섞이는 폭에선 둘 다)
+  // frustum 하나만 주면 예전처럼 그 안에 드는 것을 다 담음
   update(camPos, frustum = null) {
+    this.select(camPos, frustum, null);
+    this.layout('main');
+  }
+
+  // v0.029 최적화 (모습 그대로): 고르기는 한 번, 담기는 패스마다
+  //   main: 앞 화면 안 나무를 먼저 담고(앞 화면은 그것만 그림) 거울에만 보이는 나무는 뒤에 담음(그림자는 다 그림 — 예전과 같은 그림자)
+  //   rear: 거울·후방 카메라에 보이는 나무만 (거울 그리기 전에)
+  // 고르기: 앞 화면(main) 또는 거울 시야(rear) 안에 드는 나무 + 어느 쪽에 드는지
+  select(camPos, main = null, rear = null) {
     const sph = this._sph || (this._sph = new THREE.Sphere());
     const d = this.data, G = this.G, reach = this.mid + 2;
     const cx = camPos.x, cy = -camPos.z;
-    const nearIn = this.near + 1, midFrom = this.near - this.band - 1;
-    for (const m of this.nearMeshes) m.bark.count = m.leaf.count = m.pre.count = 0;
-    for (const m of this.midMeshes) m.bark.count = m.leaf.count = m.pre.count = 0;
-    const put = (set, i) => {
-      const k = set.bark.count;
-      if (k >= set.max) return;
-      const src = this.mats.subarray(i * 16, i * 16 + 16), col = this.cols.subarray(i * 3, i * 3 + 3);
-      set.bark.instanceMatrix.array.set(src, k * 16);
-      set.leaf.instanceMatrix.array.set(src, k * 16);
-      set.bark.instanceColor.array.set(col, k * 3);
-      set.leaf.instanceColor.array.set(col, k * 3);
-      set.bark.count = set.leaf.count = set.pre.count = k + 1;
-    };
     const g0x = Math.floor((cx - reach) / G), g1x = Math.floor((cx + reach) / G);
     const g0y = Math.floor((cy - reach) / G), g1y = Math.floor((cy + reach) / G);
     const r2 = reach * reach;
-    const cand = this._cand || (this._cand = []);
+    const cand = this._cand || (this._cand = []); // [거리², 나무 번호, 어디 보임(1 앞·2 거울)] 셋씩
     cand.length = 0;
     for (let gy = g0y; gy <= g1y; gy++) {
       for (let gx = g0x; gx <= g1x; gx++) {
@@ -242,33 +246,60 @@ export class Forest {
         for (const i of list) {
           const dx = d.x[i] - cx, dy = d.y[i] - cy, dd = dx * dx + dy * dy;
           if (dd > r2) continue;
-          const kv = this.kit.variants[d.v[i]];
-          if (frustum) {
+          let seen = 3;
+          if (main || rear) {
+            const kv = this.kit.variants[d.v[i]];
             sph.center.set(d.x[i], d.z[i] + kv.height * 0.45 * d.s[i], -d.y[i]);
             sph.radius = Math.max(kv.radius, kv.height * 0.6) * d.s[i];
-            if (!frustum.intersectsSphere(sph)) continue;
+            seen = (main && main.intersectsSphere(sph) ? 1 : 0) | (rear && rear.intersectsSphere(sph) ? 2 : 0);
+            if (!seen) continue;
           }
-          cand.push(dd, i);
+          cand.push(dd, i, seen);
         }
       }
     }
     // 가까운 것부터 그리면(앞에서 뒤로) 가려진 잎을 그래픽 카드가 일찍 건너뜀
     const order = this._order || (this._order = []);
     order.length = 0;
-    for (let k = 0; k < cand.length; k += 2) order.push(k);
+    for (let k = 0; k < cand.length; k += 3) order.push(k);
     order.sort((a, b) => cand[a] - cand[b]);
-    for (const k of order) {
-      const i = cand[k + 1], dist = Math.sqrt(cand[k]);
-      if (dist < nearIn) put(this.nearMeshes[d.v[i]], i);
-      if (dist > midFrom) put(this.midMeshes[d.v[i]], i);
-    }
     // 그림 나무 덩어리: 다 3D로 보이는 가까운 덩어리·그림 끝보다 먼 덩어리는 아예 안 그림 (정점 계산 절약)
     for (const m of this.impMeshes) {
       const bs = m.boundingSphere;
       const dc = Math.hypot(bs.center.x - camPos.x, bs.center.z - camPos.z);
       m.visible = dc + bs.radius > this.mid - 60 && dc - bs.radius < this.far;
     }
-    for (const set of [...this.nearMeshes, ...this.midMeshes]) {
+  }
+
+  // 고른 나무를 인스턴스로 담음. mode 'main': 앞 화면에 보이는 것 먼저(nDraw개) + 거울에만 보이는 것(그림자용, nAll개까지)
+  // 'rear': 거울에 보이는 것만. 그릴 때 그림자 패스는 nAll개, 화면 패스는 nDraw개
+  layout(mode = 'main') {
+    const d = this.data, cand = this._cand || [], order = this._order || [];
+    const nearIn = this.near + 1, midFrom = this.near - this.band - 1;
+    const sets = this._sets || (this._sets = [...this.nearMeshes, ...this.midMeshes]);
+    for (const set of sets) { set.n = 0; set.nDraw = 0; }
+    const put = (set, i) => {
+      const k = set.n;
+      if (k >= set.max) return;
+      const M = this.mats, C = this.cols, A = set.bark.instanceMatrix.array, B = set.leaf.instanceMatrix.array;
+      const AC = set.bark.instanceColor.array, BC = set.leaf.instanceColor.array; // (subarray 없이 바로 복사 — 새 물건이 안 생기게)
+      for (let e = 0; e < 16; e++) { const v = M[i * 16 + e]; A[k * 16 + e] = v; B[k * 16 + e] = v; }
+      for (let e = 0; e < 3; e++) { const v = C[i * 3 + e]; AC[k * 3 + e] = v; BC[k * 3 + e] = v; }
+      set.n = k + 1;
+    };
+    const pass = (want) => {
+      for (const k of order) {
+        if (!(cand[k + 2] & want)) continue;
+        if (want === 2 && mode === 'main' && cand[k + 2] & 1) continue; // 앞 화면 것은 이미 담음
+        const i = cand[k + 1], dist = Math.sqrt(cand[k]);
+        if (dist < nearIn) put(this.nearMeshes[d.v[i]], i);
+        if (dist > midFrom) put(this.midMeshes[d.v[i]], i);
+      }
+    };
+    if (mode === 'rear') { pass(2); for (const set of sets) set.nDraw = set.n; }
+    else { pass(1); for (const set of sets) set.nDraw = set.n; pass(2); }
+    for (const set of sets) {
+      for (const x of [set.bark, set.leaf, set.pre]) { x.count = set.n; if (x.userData) { x.userData.nDraw = set.nDraw; x.userData.nAll = set.n; } }
       for (const x of [set.bark, set.leaf]) {
         if (!x.count) continue;
         x.instanceMatrix.clearUpdateRanges();
