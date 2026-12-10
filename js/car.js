@@ -66,6 +66,10 @@ export const CAR = {
   // 자세 보조를 거의 끄고(10%), 뒷바퀴로 힘을 더 줄 수 있고(115%), 역핸들을 더 꺾을 수 있음(28°)
   hbLock: 0.8, hbLat: 0.45, driftHold: 1.0, driftAssist: 0.1, driftTraction: 1.15, driftSteer: 28, hbMinSpeed: 3,
   driftMax: 38, driftStab: 70000, // 드리프트 각이 이보다 커지면(도) 넘은 만큼 되돌리는 힘 (N·m/rad) — 끝없이 돌아 스핀하지 않게
+  // v0.040 사용자 결정 "돌린 방향 유지 (게임 느낌)": 사이드를 놓은 뒤 hbExit초 동안 차가 돌린 쪽을 계속 보고 (도는 빠르기가 초당 hbHold로
+  // 핸들이 원하는 만큼 — 돈 쪽으로 꺾었을 때만, 아니면 0 — 으로 맞춰지고, 되돌리는 자세 보조는 끔) 가는 방향도 차 방향으로 빨리 따라감
+  // (옆으로 미끄러지는 각이 초당 hbAlign로 줄어듦). 마지막 0.3초는 서서히 끝남
+  hbExit: 1.0, hbAlign: 4, hbHold: 7, hbHoldBack: 30,
 };
 
 const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
@@ -106,7 +110,7 @@ export class Car {
     this.abs = this.abs !== false; // ABS (내 차는 false: 잠김 있음)
     this.brakeIn = 0; // ABS 없을 때 실제 페달 (0.3초에 걸쳐 들어감)
     this.lockF = false; // 앞바퀴 잠김 (진동·표시용)
-    this.hb = false; this.driftT = 0; this.hbRev = 0; // 사이드브레이크 (v0.039)
+    this.hb = false; this.driftT = 0; this.hbRev = 0; this.hbExitT = 0; this.hbDir = 0; // 사이드브레이크 (v0.039), 놓은 뒤 방향 유지 (v0.040)
     this.draft = 0; // 슬립스트림 세기 0~1 (draftAll이 정함)
     this.roll = 0; // 옆으로 기운 각 (rad, 맵 밖으로 날아갈 때만)
     this.breach = null; // 방금 가드레일을 뚫음 { side, t: 남은 초 }
@@ -205,6 +209,8 @@ export class Car {
       this.hbPulled = (this.hbPulled || 0) + 1;
       if (sp > p.hbMinSpeed) this.kickL = (this.kickL || 0) - Math.min(2.2, sp * 0.07);
     }
+    if (!hbOn && this.hb && sp > p.hbMinSpeed && Math.abs(this.r) > 0.15) { this.hbExitT = p.hbExit; this.hbDir = Math.sign(this.r); } // 놓음: 돈 쪽 기억 (v0.040)
+    if (hbOn) this.hbExitT = 0;
     this.hb = hbOn;
     if (hb) this.driftT = p.driftHold;
     else if (this.driftT > 0) {
@@ -306,6 +312,8 @@ export class Car {
       const over = this.r - rDes;
       if (Math.sign(over) === Math.sign(this.r)) Mesc = -p.assist * (1 - (1 - p.driftAssist) * drift) * over * p.yawInertia;
     }
+    const exitK = this.hbExitT > 0 ? Math.min(1, this.hbExitT / 0.3) : 0; // (v0.040 사이드 놓은 뒤: 돌린 방향 유지)
+    if (exitK > 0 && Mesc * this.hbDir < 0) Mesc *= 1 - exitK; // 원래 방향으로 되돌리는 자세 보조는 끔 (역핸들을 꺾고 있어도)
     if (drift > 0 && !hb && sp > 3) { // 드리프트 각 한도: 넘은 만큼 되돌림
       const lim = p.driftMax * D2R;
       if (beta < -lim) Mesc += p.driftStab * drift * (beta + lim);
@@ -328,6 +336,15 @@ export class Car {
     if (holding && Math.abs(this.u) < 0.05) { this.u = 0; }
     // 거의 멈췄을 때 미세하게 떠는 것 정리
     if (sp < 0.3 && throttle < 0.05) { this.v *= 0.9; this.r *= 0.9; }
+    // 사이드 놓은 뒤 (v0.040 "돌린 방향 유지"): 되돌아 도는 회전 줄이고, 가는 방향을 차 방향으로 돌림 (빠르기는 그대로)
+    if (exitK > 0) {
+      this.hbExitT -= dt;
+      // 회전: 핸들이 돈 쪽으로 꺾여 있으면 그만큼만 돌고(보통 코너처럼), 아니면 멈춤 — 원래 방향으로 되돌아 돌지도, 계속 돌아 스핀하지도 않게
+      const rMax = aMax / Math.max(Math.abs(this.u), 1), rDes = clamp((this.u * Math.tan(this.delta)) / L, -rMax, rMax), want = rDes * this.hbDir > 0 ? rDes : 0;
+      this.r = want + (this.r - want) * Math.exp(-(this.r * this.hbDir < 0 ? p.hbHoldBack : p.hbHold) * exitK * dt); // 되돌아 도는 건 세게 막음
+      const spd = Math.hypot(this.u, this.v);
+      if (spd > 2 && this.u > 0) { const b = Math.atan2(this.v, this.u) * Math.exp(-p.hbAlign * exitK * dt); this.u = spd * Math.cos(b); this.v = spd * Math.sin(b); }
+    }
 
     this.accLong = du - this.v * this.r;
     this.accLat = dv + this.u * this.r;
@@ -451,9 +468,14 @@ export class Car {
     }
     if (hbOn) { this.hbRev = throttle; throttle = 0; brake = 0; }
     const ratio = this.ratio(), rpmWheels = (sp / p.wheelRadius) * (60 / (2 * Math.PI)) * ratio * p.finalDrive;
+    // (v0.040) 자동 변속은 엔진 회전수로: 모래·흙에서 바퀴가 헛돌면 차는 느려도 엔진은 높게 돎 → 실제 자동처럼 올림
+    // (예전엔 차 속도로만 봐서 모래에서 회전수 막대가 끝까지 차도 1단에 머물렀음). 바꾼 뒤 1초는 반대로 안 바꿈 (1↔2단 왔다 갔다 막기)
+    const spin = tb.wc ? Math.max(tb.wc[2].slip, tb.wc[3].slip) : 0;
+    const rpmEng = throttle > 0.3 && spin > 0.15 ? Math.min(p.redline, rpmWheels + 4000 * spin) : rpmWheels;
+    this.shiftHold = Math.max(0, (this.shiftHold || 0) - dt);
     if (!this.manual && this.gear >= 1 && this.shiftT <= 0) {
-      if (rpmWheels > p.shiftUpRpm && this.gear < p.gears.length) { this.gear++; this.shiftT = p.shiftTime; }
-      else if (rpmWheels < p.shiftDownRpm && this.gear > 1) { this.gear--; this.shiftT = p.shiftTime; }
+      if (rpmEng > p.shiftUpRpm && this.gear < p.gears.length && (this.shiftHold <= 0 || this.lastShift > 0)) { this.gear++; this.shiftT = p.shiftTime; this.shiftHold = 1; this.lastShift = 1; }
+      else if (rpmEng < p.shiftDownRpm && this.gear > 1 && (this.shiftHold <= 0 || this.lastShift < 0)) { this.gear--; this.shiftT = p.shiftTime; this.shiftHold = 1; this.lastShift = -1; }
     }
     this.shiftT = Math.max(0, this.shiftT - dt);
     const launch = (this.gear === 1 || this.gear === -1) && throttle > 0.05 ? p.launchRpm : p.idleRpm;
@@ -463,7 +485,6 @@ export class Car {
     const sgnU = this.u > 0.05 ? 1 : this.u < -0.05 ? -1 : 0;
     drive += -sgnU * (1 - throttle) * p.engineBrake * clamp(rpmWheels / p.redline, 0, 1); // 엔진 브레이크
     // 회전수 (헛돌면 높게: 모래에서 바퀴가 미끄러지는 만큼)
-    const spin = tb.wc ? Math.max(tb.wc[2].slip, tb.wc[3].slip) : 0;
     let shown = dead ? 0 : this.gear >= 1 ? Math.max(rpmWheels, throttle > 0.05 ? Math.min(launch, rpmWheels + 2500) : p.idleRpm) : rpmWheels;
     if (throttle > 0.3 && spin > 0.2) shown = Math.max(shown, Math.min(p.redline * 0.95, rpmWheels + 4000 * spin));
     if (hbOn && !dead) shown = Math.max(rpmWheels * 0.6, (this.hbRev || 0) > 0.05 ? p.redline * 0.88 : p.idleRpm);

@@ -212,4 +212,20 @@ console.log('car ok');
   for (let i = 0; i < 240; i++) s.step(1 / 240, { steer: 0, gas: 1, brake: 1 }, null);
   assert.ok(Math.abs(s.u) < 0.05 && s.rpm > s.p.shiftUpRpm * 0.8, `서서 둘 다 ${s.u} ${s.rpm}`);
 }
+// v0.040 사용자 결정 "돌린 방향 유지": 사이드로 돌리고 놓으면 역핸들을 꺾어도 원래 방향으로 크게 되돌아 돌지 않고, 가는 방향이 차 방향을 따라감
+{
+  const turn = (cs) => {
+    const c = new Car(); c.reset(0, 0, 0, 0); c.u = 60 / 3.6; c.gear = 2;
+    let hRel = null;
+    for (let i = 0; i < 3 * 240; i++) {
+      const t = i / 240, inp = t < 0.25 ? { steer: -1, gas: 0.3, brake: 0 } : t < 0.75 ? { steer: -1, gas: 1, brake: 1 } : t < 1.35 ? { steer: cs, gas: 1, brake: 0 } : { steer: 0, gas: 1, brake: 0 };
+      c.step(1 / 240, inp, null);
+      if (hRel === null && t >= 0.75) hRel = c.heading;
+    }
+    return { hRel: hRel * 57.3, h: c.heading * 57.3, beta: Math.abs(Math.atan2(c.v, c.u)) * 57.3, hold: c.hbExitT };
+  };
+  const a = turn(1), b = turn(0);
+  assert.ok(a.h > a.hRel - 12, `역핸들 꺾어도 덜 되돌아감 ${a.hRel.toFixed(0)}° → ${a.h.toFixed(0)}°`);
+  assert.ok(Math.abs(b.h - b.hRel) < 25 && b.beta < 3, `핸들 가운데: 그 방향 그대로 ${b.hRel.toFixed(0)}° → ${b.h.toFixed(0)}°, 미끄러짐 ${b.beta.toFixed(1)}°`);
+}
 console.log('car brake·draft·sidebrake ok');
