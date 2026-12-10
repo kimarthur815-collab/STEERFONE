@@ -118,4 +118,20 @@ const offAt = (i, d, yaw, kmh = 0, auto = false) => {
   at(L - 1, 80); at(3, 80); // 결승선 둘레(가드레일 + 20m) 밖에서 넘음 → 안 셈
   assert.equal(r.cross, 2, '멀리서 넘은 건 안 셈');
 }
+// 7) (v0.041) 맵 밖 자동 변속: 평평한 모래에서 바퀴가 헛돌아 엔진이 끝까지 돌면 2단으로 (예전엔 시속 71km까지 1단에 머묾), 1↔2단 왔다 갔다 없음
+{
+  const sand = { wallHalf: 6, groundAt: () => 0, ground: {
+    near: (x, y) => ({ d: 100, px: x, py: y, nx: 0, ny: 1, tx: 1, ty: 0, z: -50, gz: 0, s: 0, i: 0 }),
+    at: (x, y, q, out) => { out.h = 0; out.kind = KIND.sand; out.d = Infinity; out.rz = 0; return out; },
+  } };
+  const c = new Car(); c.autoReturn = false; c.reset(0, 0, 0, 0); c.goOut(0, sand, false);
+  let up = null, flips = 0, last = c.gear;
+  for (let k = 0; k < 240 * 8; k++) {
+    c.fly(dt, sand, { steer: 0, gas: 1, brake: 0 });
+    if (c.gear !== last) { flips++; last = c.gear; }
+    if (up === null && c.gear >= 2) up = c.kmh;
+  }
+  assert.ok(up !== null && up < 60, `모래에서 2단 ${up && up.toFixed(0)}km`);
+  assert.ok(flips <= 2, `왔다 갔다 없음 ${flips}`);
+}
 console.log('offmap ok');
