@@ -1,8 +1,9 @@
 // 바퀴 자국 (v0.039 사이드브레이크·드리프트, 사용자 요청 "도로에선 바퀴자국"): 미끄러지는 바퀴가 지나간 도로 위에 검은 줄
 // 차·바퀴마다 줄을 이어 그림 (0.3m마다 한 칸). 칸 수가 다 차면 가장 오래된 칸부터 덮어씀. 한 메시 · 투명 · 깊이 안 씀
+// (v0.043 급브레이크 자국으로 네 바퀴가 다 그려서 칸 3000 → 6000, 바뀐 칸만 그래픽 카드로 보냄)
 import * as THREE from 'three';
 
-export const SKID = { max: 3000, step: 0.3, width: 0.26, lift: 0.05, gap: 2.5 }; // 칸 수, 칸 길이(m), 폭, 차 바닥 높이 위 (도로 판이 +0.03), 이보다 떨어지면 새 줄
+export const SKID = { max: 6000, step: 0.3, width: 0.26, lift: 0.05, gap: 2.5 }; // 칸 수, 칸 길이(m), 폭, 차 바닥 높이 위 (도로 판이 +0.03), 이보다 떨어지면 새 줄
 
 export class Skids {
   constructor(scene) {
@@ -29,6 +30,7 @@ export class Skids {
     this.next = 0; this.used = 0;
     this.last = new Map(); // 줄 이름 → { x, y, z, lx, lz, rx, rz } (마지막 점과 그 점의 왼·오른 끝)
     this.dirty = false;
+    this.ranges = []; // 이번 프레임에 쓴 칸 [처음, 개수]
   }
 
   // 줄 key가 (x, y, z) (three 좌표, y = 도로 높이)를 지남. s = 짙기 0..1. 미끄러지지 않으면 cut(key)
@@ -45,6 +47,8 @@ export class Skids {
     p.set([l0[0], y0, l0[1], l0[2], y0, l0[3], l1[0], y1, l1[1], l1[2], y1, l1[3]], i * 12);
     const a0 = 0.55 * L.s, a1 = 0.55 * s, k = 0.035; // 거의 검은 고무색
     c.set([k, k, k, a0, k, k, k, a0, k, k, k, a1, k, k, k, a1], i * 16);
+    const r = this.ranges[this.ranges.length - 1];
+    if (r && r[0] + r[1] === i) r[1]++; else this.ranges.push([i, 1]);
     this.next = (i + 1) % SKID.max;
     this.used = Math.min(SKID.max, this.used + 1);
     this.last.set(key, { x, y, z, l: l1, s });
@@ -56,10 +60,12 @@ export class Skids {
   update() {
     if (!this.dirty) return;
     this.dirty = false;
-    this.g.attributes.position.needsUpdate = true;
-    this.g.attributes.color.needsUpdate = true;
+    const P = this.g.attributes.position, C = this.g.attributes.color;
+    for (const [a, n] of this.ranges) { P.addUpdateRange(a * 12, n * 12); C.addUpdateRange(a * 16, n * 16); }
+    this.ranges.length = 0;
+    P.needsUpdate = true; C.needsUpdate = true;
     this.g.setDrawRange(0, this.used * 6);
   }
 
-  clear() { this.next = 0; this.used = 0; this.last.clear(); this.g.setDrawRange(0, 0); }
+  clear() { this.next = 0; this.used = 0; this.last.clear(); this.ranges.length = 0; this.g.setDrawRange(0, 0); }
 }

@@ -70,6 +70,9 @@ export const CAR = {
   // 핸들이 원하는 만큼 — 돈 쪽으로 꺾었을 때만, 아니면 0 — 으로 맞춰지고, 되돌리는 자세 보조는 끔) 가는 방향도 차 방향으로 빨리 따라감
   // (옆으로 미끄러지는 각이 초당 hbAlign로 줄어듦). 마지막 0.3초는 서서히 끝남
   hbExit: 1.0, hbAlign: 4, hbHold: 7, hbHoldBack: 30,
+  // v0.043 사용자 요청 "급 브레이크해도 사이드 브레이크처럼 자국남게": 발 브레이크로 skidBrakeG(g)보다 세게 서면 네 바퀴에 자국
+  // (skidBrakeSpan g 더 세면 가장 진하게, 초속 skidBrakeSpeed m 밑에선 안 남음). ABS 차 꽉 = 약 1.17g, 내 차(ABS 없음) 꽉 = 약 1.4~1.6g
+  skidBrakeG: 0.8, skidBrakeSpan: 0.4, skidBrakeSpeed: 6,
 };
 
 const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
@@ -110,6 +113,7 @@ export class Car {
     this.abs = this.abs !== false; // ABS (내 차는 false: 잠김 있음)
     this.brakeIn = 0; // ABS 없을 때 실제 페달 (0.3초에 걸쳐 들어감)
     this.lockF = false; // 앞바퀴 잠김 (진동·표시용)
+    this.brkSkid = 0; // 급브레이크 자국 세기 (v0.043)
     this.hb = false; this.driftT = 0; this.hbRev = 0; this.hbExitT = 0; this.hbDir = 0; // 사이드브레이크 (v0.039), 놓은 뒤 방향 유지 (v0.040)
     this.draft = 0; // 슬립스트림 세기 0~1 (draftAll이 정함)
     this.roll = 0; // 옆으로 기운 각 (rad, 맵 밖으로 날아갈 때만)
@@ -287,6 +291,8 @@ export class Car {
     }
     if (hb) brakeFr = -sgnU * capR * p.hbLock; // 사이드: 뒷바퀴 잠김 (미끄러지는 마찰)
     const brakeF = brakeFf + brakeFr;
+    // 급브레이크 자국 세기 0..1 (화면: 네 바퀴 자국 — 앞바퀴가 잠기면 더 진하게·연기는 따로)
+    this.brkSkid = hb || sp < p.skidBrakeSpeed ? 0 : clamp((Math.abs(brakeF) / (m * G) - p.skidBrakeG) / p.skidBrakeSpan, 0, 1);
     const resist = -p.drag * dragK * (1 - p.draftDrag * this.draft) * this.u * Math.abs(this.u) - p.rolling * this.u - (off ? p.offDrag * clamp(this.u / 3, -1, 1) : 0)
       - (m * G * grade) / Math.sqrt(1 + grade * grade); // 오르막이면 뒤로, 내리막이면 앞으로
 
@@ -390,7 +396,7 @@ export class Car {
     }
     this.tumble = new Tumble(this, [vx, vy, crash ? 0.3 + sp * 0.015 : 0], crash ? [trip, -0.1 - sp * 0.004, 0] : [0, 0, 0]);
     this.out = { t: 0, s, hitCd: 0, dmgSum: 0, upright: !crash, kind: 1, stuckT: 0 };
-    this.lockF = false; this.draft = 0;
+    this.lockF = false; this.draft = 0; this.brkSkid = 0;
   }
 
   // 맵 밖 (3D 강체). AI(autoReturn): 적어도 outTime초 뒤 구르기가 끝나면(늦어도 +3초) 0.6초 어두워지며 뚫은 자리로 복귀
@@ -449,14 +455,16 @@ export class Car {
   // 맵 밖 운전 (v0.040): 2D 물리와 같은 핸들·페달·변속 → 강체 바퀴에 줄 힘
   _offControl(dt, inp, tb) {
     const p = this.p, dg = this.dmg, dead = !!(dg && dg.dead), pw = dg ? dg.power : 1, dragK = dg ? dg.dragK : 1;
-    const sp = Math.abs(this.u), mu = TUMBLE.mu[tb.kind ?? 1] * (dg ? dg.grip : 1);
-    const steerMax = this.maxSteerAngle(mu);
+    const sp = Math.abs(this.u);
+    // (v0.043 사용자 질문 "맵 밖에서 커브 불편": 예전엔 핸들 끝 각도를 그 땅 접지에 맞춰 줄여서(풀 70%·모래 60%) 같은 만큼 돌려도 덜 돌았음
+    //  → 도로와 같은 각도: 살짝 돌릴 땐 도로처럼 돌고, 끝까지 돌리면 접지가 모자라 바깥으로 밀림)
+    const steerMax = this.maxSteerAngle(p.mu * (dg ? dg.grip : 1));
     const target = -clamp(inp.steer || 0, -1, 1) * steerMax, dmax = p.steerRate * dt;
     this.delta += clamp(target - this.delta, -dmax, dmax);
     const rawGas = clamp(+inp.gas || 0, 0, 1), rawBrk = clamp(+inp.brake || 0, 0, 1);
     const hbOn = !dead && !inp.hold && rawGas > 0.5 && rawBrk > 0.5;
     if (hbOn && !this.hb) this.hbPulled = (this.hbPulled || 0) + 1;
-    this.hb = hbOn; this.driftT = 0; this.lockF = false; this.skid = 0;
+    this.hb = hbOn; this.driftT = 0; this.lockF = false; this.skid = 0; this.brkSkid = 0;
     let throttle = dead ? 0 : rawGas, brake = rawBrk;
     this.inGas = throttle; this.inBrk = brake;
     if (!this.manual) {

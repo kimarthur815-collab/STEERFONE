@@ -784,9 +784,11 @@ function viewOf(c, a) {
   if (!v) viewState.set(c, (v = {}));
   v.accLat = c.accLat; v.accLong = c.accLong; v.u = c.u; v.v = c.v; v.delta = c.delta; v.dmg = c.dmg; v.gone = !!c.gone;
   // (v0.040) out = 맵 밖에서 구르는 중(바로 서 있지 않음), offmap = 맵 밖 (바로 서서 달려도), wc = 바퀴마다 닿은 땅 (모래·물 튐)
-  v.out = !!c.out && !c.out.upright; v.offmap = !!c.out; v.wc = c.out ? c.out.wc || null : null; v.inGas = c.inGas || 0; v.hint = c.hint;
+  v.out = !!c.out && !c.out.upright; v.offmap = !!c.out; v.wc = c.out ? c.out.wc || null : null; v.inGas = c.inGas || 0; v.hint = c.hint; v.d = c.trackD;
   // (v0.039) 사이드브레이크·앞바퀴 잠김·길 밖·드리프트 (타이어 연기·바퀴 자국·카메라) — 온라인 다른 사람은 페달로
   v.hb = c.remote ? (c.inGas || 0) > 0.5 && (c.inBrk || 0) > 0.5 : !!c.hb; v.lockF = !!c.lockF; v.off = c.surface === 1; v.drift = (c.driftT || 0) > 0;
+  // (v0.043) 급브레이크 자국 세기 — 온라인 다른 사람은 페달로 (브레이크 꽉, 가속 안 함, 앞으로 초속 6m 넘게)
+  v.brk = c.remote ? ((c.inBrk || 0) > 0.7 && (c.inGas || 0) < 0.5 && (c.gear || 1) >= 1 && c.u > 6 ? Math.min(1, (c.inBrk - 0.7) / 0.3 + 0.5) : 0) : c.brkSkid || 0;
   const p = prevState.get(c);
   if (!p || a >= 1 || Math.abs(c.x - p.x) + Math.abs(c.y - p.y) > 5) { for (const k of LERP_KEYS) v[k] = c[k]; return v; } // 순간 이동(복귀 등)은 섞지 않음
   const wrap = (d) => d - Math.round(d / (2 * Math.PI)) * 2 * Math.PI;

@@ -41,7 +41,8 @@ const offAt = (i, d, yaw, kmh = 0, auto = false) => {
   assert.ok(c.out && c.kmh > 40, `풀밭 가속 ${c.kmh.toFixed(0)}`);
   const h0 = c.heading;
   run(c, 1, { steer: -1, gas: 0.5, brake: 0 });
-  assert.ok(Math.abs(c.heading - h0) > 0.4, `조향 ${(c.heading - h0).toFixed(2)}`);
+  assert.ok(Math.abs(c.heading - h0) > 0.3, `조향 ${(c.heading - h0).toFixed(2)}`); // (v0.043: 풀 접지 한계로 도는 만큼 — 예전엔 뒤가 빠지며 더 돌았음)
+  assert.ok(Math.abs(Math.atan2(c.v, Math.abs(c.u))) < 0.15, `끝까지 돌려도 뒤가 안 빠짐 ${(Math.atan2(c.v, Math.abs(c.u)) * 57.3).toFixed(0)}°`);
   run(c, 6, { steer: 0, gas: 0, brake: 1, hold: true }); // (hold: 멈춘 뒤 후진으로 안 바뀜)
   assert.ok(c.out && c.out.upright && c.kmh < 3, `세움 ${c.kmh.toFixed(1)}`);
   const a = offAt(1400, 20, 0, 10, true);
@@ -133,5 +134,29 @@ const offAt = (i, d, yaw, kmh = 0, auto = false) => {
   }
   assert.ok(up !== null && up < 60, `모래에서 2단 ${up && up.toFixed(0)}km`);
   assert.ok(flips <= 2, `왔다 갔다 없음 ${flips}`);
+}
+// v0.043 사용자 질문 "모래밭이나 맵 밖에서 약간 커브 불편": 살짝 돌리면 풀·모래도 도로와 거의 같게 돌고,
+// 끝까지 돌리면 접지 한계만큼만 (도로보다 덜) 돌되 뒤가 빠져 돌지 않음
+{
+  const flat = (kind) => ({ wallHalf: 6, groundAt: () => 0, ground: {
+    near: (x, y) => ({ d: 100, px: x, py: y, nx: 0, ny: 1, tx: 1, ty: 0, z: -50, gz: 0, s: 0, i: 0 }),
+    at: (x, y, q, out) => { out.h = 0; out.kind = kind; out.d = Infinity; out.rz = 0; return out; } } });
+  const yaw = (kind, steer) => {
+    const c = new Car(); c.autoReturn = false; c.reset(0, 0, 0, 0); c.u = 50 / 3.6; c.gear = 2;
+    const g = kind === null ? null : flat(kind);
+    if (g) { c.goOut(0, g, false); c.tumble.v = [50 / 3.6, 0, 0]; }
+    let r = 0, b = 0;
+    for (let i = 0; i < 1.5 * 240; i++) {
+      const inp = { steer, gas: 0.3, brake: 0 };
+      if (g) c.fly(1 / 240, g, inp); else c.step(1 / 240, inp, null);
+      if (i > 240) { r = Math.max(r, Math.abs(c.r)); b = Math.max(b, Math.abs(Math.atan2(c.v, Math.abs(c.u)))); }
+    }
+    return { r: r * 57.3, b: b * 57.3 };
+  };
+  const road = yaw(null, -0.3), grass = yaw(KIND.grass, -0.3), sand = yaw(KIND.sand, -0.3);
+  assert.ok(grass.r > road.r * 0.85 && sand.r > road.r * 0.85, `살짝: 도로 ${road.r.toFixed(0)}°/s 풀 ${grass.r.toFixed(0)} 모래 ${sand.r.toFixed(0)}`);
+  const fr = yaw(null, -1), fg = yaw(KIND.grass, -1), fs = yaw(KIND.sand, -1);
+  assert.ok(fg.r < fr.r && fs.r < fg.r && fs.r > 12, `끝까지: 도로 ${fr.r.toFixed(0)} 풀 ${fg.r.toFixed(0)} 모래 ${fs.r.toFixed(0)}`);
+  assert.ok(fg.b < 8 && fs.b < 8, `안 돎 ${fg.b.toFixed(1)}° ${fs.b.toFixed(1)}°`);
 }
 console.log('offmap ok');

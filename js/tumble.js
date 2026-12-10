@@ -8,14 +8,17 @@ export const TUMBLE = {
   inertia: [560, 2200, 2400], // 몸 축 관성 (앞뒤 축으로 구름·옆 축으로 앞뒤 뒤집힘·위 축으로 돎, kg·m²) — 4.5×1.9×1.2m 상자 1350kg
   cg: 0.4, // 무게중심 높이 (바퀴 바닥에서, 물리 CAR.cgHeight)
   wheelK: 70000, wheelC: 6000, // 바퀴(서스펜션) 하나: 스프링 N/m · 댐퍼 N·s/m
-  plow: 0.12, plowMax: 1.6, plowFrom: 5, // 흙·풀·모래에서 옆으로 초속 5m 넘게 미끄러지면 바퀴가 파고들어 마찰이 커짐 (1m/s마다 +0.12, 최대 +1.6) → 걸려 넘어감
+  plow: 0.14, plowMax: 1.6, plowFrom: 5, // 흙·풀·모래에서 옆으로 초속 5m 넘게 미끄러지면 바퀴가 파고들어 마찰이 커짐 (1m/s마다 +0.14, 최대 +1.6) → 걸려 넘어감
   body: [0.45, 0.55, 0.6, 0.4], // 몸통이 땅에 끌릴 때 마찰 (도로·풀·모래·물속)
   bounce: 0.22, bounceMin: 2, // 몸통이 땅에 부딪혀 튀는 정도 (초속 2m 밑은 안 튐 — 바닥에서 떨지 않게)
   drag: 0.45, spinDrag: 0.15, // 공기 (½ρC·A, 1/s) — 운전 중엔 차 값(CAR.drag)
   buoy: 2.0, waterLin: 40, waterQuad: 8, // 물: 점마다 잠긴 만큼(0.5m에 다) 뜨는 힘 (다 잠기면 무게의 2배 → 약 0.75m 깊이부터 뜸), 물 저항 N·s/m + N·s²/m²
   hitMin: 4, hitK: 1.25, hitCap: 15, // 몸통이 초속 4m 넘게 땅에 부딪히면 그 자리 손상 (벽에 박은 세기로 치면 ×1.25), 한 번 맵 밖에 있는 동안 모두 합쳐 15%까지
   // v0.040 맵 밖 운전 (사용자 요청 "맵 나가도 어디 부딫히는거만 아니면 관찮게", 지름길): 바퀴마다 핸들·엔진·브레이크·사이드
-  tireC: 55000, // 옆 미끄럼 강성 (N/rad, 바퀴 하나)
+  // (v0.043 사용자 질문 "맵 밖에서 커브 불편" → 도로 물리와 같은 타이어 모양·자세 보조: 미끄럼 각 peak에서 가장 세고 넘으면 조금 빠짐)
+  peak: [0.12, 0.11], shape: 1.2, // 앞·뒤 타이어 힘이 최대가 되는 미끄럼 각 (rad), 모양 (CAR와 같음)
+  assist: 6, assistSlip: 4, // 자세 보조 (CAR와 같음): 뒤가 4° 넘게 미끄러지며 핸들보다 더 돌면 되돌림 (1/s)
+  circle: 0.25, // 운전 중 가속·제동이 옆 접지를 줄이는 정도 (CAR.frictionCircle과 같음 — 예전엔 원 전체라 가속하면 뒤가 쉽게 빠졌음)
   mu: [1.35, 0.8, 0.62, 0.55], // 접지 (도로·풀·모래·물속 모래)
   rollRes: [0.015, 0.035, 0.11, 0.08], // 굴림 저항 (바퀴 무게 비율) — 모래는 푹푹 빠져 무거움
   rail: [0.05, 0.25, -0.1, 0.85], // 가드레일: 안쪽 면 W−0.05, 바깥 면 W+0.25 (m), 높이 도로 위 −0.1 ~ 0.85m
@@ -159,11 +162,31 @@ export class Tumble {
         Fx -= Math.sign(vl) * Math.min((ctl.brake * (rear ? 0.35 : 0.65)) / 2, 30000 * Math.abs(vl));
         if (ctl.hb && rear) { Fx = -Math.sign(vl) * Math.min(cap * 0.8, 30000 * Math.abs(vl)); capY = cap * 0.45; }
       }
-      let Fy = -T.tireC * Math.atan2(vy, Math.max(Math.abs(vl), 3));
-      const e2 = (Fx / cap) ** 2 + (Fy / capY) ** 2;
-      if (e2 > 1) { const k = 1 / Math.sqrt(e2); Fx *= k; Fy *= k; w.slip = 1 - k; } // 한계 넘음: 헛돎·미끄러짐 (모래 튐 세기)
+      // 운전 중엔 미끄러운 땅일수록 최대 힘이 작은 각에서 나옴 (접지 비율만큼, 반까지) → 살짝 돌릴 땐 도로처럼 돌고 한계만 낮음
+      const pk = T.peak[i < 2 ? 0 : 1] * (ctl ? Math.max(0.5, Math.min(1, T.mu[kind] / T.mu[0])) : 1);
+      const al = Math.atan2(vy, Math.max(Math.abs(vl), 3)), B = Math.tan(Math.PI / (2 * T.shape)) / pk;
+      let Fy;
+      if (ctl) { // 운전 중: 도로 물리처럼 — 구르는 힘은 접지까지(넘으면 헛돎), 옆 접지는 그만큼 조금만 줄어듦
+        const ux = Math.min(1, Math.abs(Fx) / cap);
+        Fy = -capY * Math.sqrt(Math.max(0, 1 - T.circle * ux * ux)) * Math.sin(T.shape * Math.atan(B * al));
+        if (Math.abs(Fx) > cap) { w.slip = 1 - cap / Math.abs(Fx); Fx = Math.sign(Fx) * cap; }
+        const ov = Math.abs(al) / pk; if (ov > 1.5) w.slip = Math.max(w.slip, Math.min(1, (ov - 1.5) / 3)); // 옆으로 크게 미끄러짐 (모래 튐 세기)
+      } else {
+        Fy = -capY * Math.sin(T.shape * Math.atan(B * al));
+        const e2 = (Fx / cap) ** 2 + (Fy / capY) ** 2;
+        if (e2 > 1) { const k = 1 / Math.sqrt(e2); Fx *= k; Fy *= k; w.slip = 1 - k; } // 한계 넘음: 헛돎·미끄러짐 (모래 튐 세기)
+      }
       const f = add(add(scl(n, Fn), d, Fx), lat, Fy);
       F = add(F, f); tau = add(tau, cross(Pi.r, f));
+    }
+    // 자세 보조 (도로 물리와 같게): 운전 중 바로 서서 바퀴가 닿아 있고, 사이드가 아닐 때 — 뒤가 미끄러지며 핸들이 원하는 것보다 더 돌면 되돌림
+    if (ctl && !ctl.hb && this.wheelsOn >= 3 && upDot > 0.8) {
+      const fw = norm(add(A[0], n, -dot(A[0], n))), lt = cross(n, fw), vf = dot(this.v, fw), vlat = dot(this.v, lt), sp2 = Math.hypot(vf, vlat);
+      const beta = sp2 > 2 ? Math.atan2(vlat, Math.abs(vf)) : 0, rN = dot(this.w, n);
+      if (Math.abs(beta) > (T.assistSlip * Math.PI) / 180 && sp2 > 2) {
+        const mu = T.mu[this.kind ?? 1], rMax = (mu * 9.81) / Math.max(sp2, 1), rDes = Math.max(-rMax, Math.min(rMax, (vf * Math.tan(ctl.delta || 0)) / 2.6)), over = rN - rDes;
+        if (Math.sign(over) === Math.sign(rN)) tau = add(tau, n, -T.assist * over * I[2]);
+      }
     }
     // 물 (바다 위, 물 위 0): 잠긴 점마다 뜨는 힘 + 물 저항 (얕으면 바퀴만 잠겨 느려지고, 깊으면 떠서 멈춤)
     this.sub = 0;

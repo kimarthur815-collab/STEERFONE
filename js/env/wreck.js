@@ -9,6 +9,9 @@ import { Skids } from './skids.js';
 
 const PI = Math.PI;
 const rand = (a, b) => a + Math.random() * (b - a);
+// 바퀴 효과 세기 (v0.043): brakeMark = 급브레이크 자국 짙기 (사이드·잠김 = 1), …Sp = 이 속도(m/s)면 (거의) 가장 많이,
+// 나머지 = 바퀴 하나가 1초에 내는 알갱이·먼지 수 (가장 많을 때). 모래·흙·물 = 맵 밖, gravel = 갓길(흙길)
+const TIRE = { brakeMark: 0.55, sandSp: 14, sand: 110, sandDust: 16, dirtSp: 16, dirt: 60, dirtDust: 13, waterSp: 8, water: 130, gravelSp: 18, gravel: 40, gravelDust: 11 };
 
 // ---------- 차 한 대의 부서진 모습 (같은 차의 여러 등급 모양에 똑같이) ----------
 // 덜렁: 경첩(기준점)을 축으로 base만큼 벌어지고, 빠를수록 lift만큼 더(바람), 흔들림 amp (f Hz 정도)
@@ -318,10 +321,11 @@ void main() {
   float a = (1.0 - abs(p.y)) * (1.0 - smoothstep(0.4, 1.0, abs(p.x)));
   gl_FragColor = vec4(vCol.rgb * a * vCol.a, 1.0);
 #elif defined(DROP)
-  // 물방울 (v0.040 바다에서 물보라): 움직이는 쪽으로 늘어난 반투명 알갱이, 해를 받아 살짝 반짝
-  float a = (1.0 - abs(p.y)) * (1.0 - smoothstep(0.3, 1.0, abs(p.x))) * vCol.a;
+  // 물방울 (v0.040 바다에서 물보라): 움직이는 쪽으로 조금 늘어난 둥근 반투명 알갱이, 해를 받아 살짝 반짝
+  // (v0.043 물보라를 늘리며 가까이 오면 네모로 보여서 둥글게)
+  float a = (1.0 - smoothstep(0.25, 1.0, r)) * vCol.a;
   if (a < 0.01) discard;
-  gl_FragColor = vec4(vCol.rgb * (uAmb + uSun * 1.1) * RECIPROCAL_PI + 0.03, a);
+  gl_FragColor = vec4(vCol.rgb * (uAmb + uSun * 1.1) * RECIPROCAL_PI + 0.03 + 0.06 * (1.0 - r), a);
 #elif defined(CHIP)
   // 부스러기: 각진 작은 조각 (씨앗마다 모양 다르게)
   float k = h21(vec2(vData.w * 13.0, 1.7));
@@ -375,11 +379,11 @@ class Particles {
 
   emit(x, y, z, vx, vy, vz, life, s0, s1, r, g, b, a, grav = 1, floor = -1e9) {
     if (this.n >= this.max) return;
-    const i = this.n++;
-    this.P.set([x, y, z], i * 3); this.V.set([vx, vy, vz], i * 3);
-    this.A.set([0, life, s0, s1], i * 4); this.C.set([r, g, b, a], i * 4);
-    this.R.set([Math.random() * 6.28, rand(-2, 2), Math.random()], i * 3);
-    this.G.set([grav, floor], i * 2);
+    const i = this.n++, i3 = i * 3, i4 = i * 4, { P, V, A, C, R, G } = this; // (새 배열 없이 — 모래·물은 1초에 수백 개)
+    P[i3] = x; P[i3 + 1] = y; P[i3 + 2] = z; V[i3] = vx; V[i3 + 1] = vy; V[i3 + 2] = vz;
+    A[i4] = 0; A[i4 + 1] = life; A[i4 + 2] = s0; A[i4 + 3] = s1; C[i4] = r; C[i4 + 1] = g; C[i4 + 2] = b; C[i4 + 3] = a;
+    R[i3] = Math.random() * 6.28; R[i3 + 1] = rand(-2, 2); R[i3 + 2] = Math.random();
+    G[i * 2] = grav; G[i * 2 + 1] = floor;
   }
 
   clear() { this.n = 0; this.mesh.visible = false; }
@@ -432,7 +436,7 @@ export class Wreck {
     this.uni = { uSun: { value: new THREE.Vector3(1, 1, 1) }, uAmb: { value: new THREE.Vector3(0.3, 0.3, 0.3) }, uSunV: { value: new THREE.Vector3(0, 1, 0) }, uCamVel: { value: new THREE.Vector3() } };
     const mk = (max, mode, sc) => { const p = new Particles(max, mode, this.uni); sc.add(p.mesh); return p; };
     this.fx = {
-      main: { smoke: mk(800, 'smoke', main), spark: mk(700, 'spark', main), chip: mk(260, 'chip', main), dirt: mk(700, 'chip', main), drop: mk(900, 'drop', main) }, // (v0.040 dirt 모래·흙 알갱이, drop 물방울)
+      main: { smoke: mk(1300, 'smoke', main), spark: mk(700, 'spark', main), chip: mk(260, 'chip', main), dirt: mk(1800, 'chip', main), drop: mk(2200, 'drop', main) }, // (v0.040 dirt 모래·흙 알갱이, drop 물방울 — v0.043 더 많이)
       near: { smoke: mk(200, 'smoke', cockpit), spark: mk(16, 'spark', cockpit), chip: mk(160, 'chip', cockpit) }, // (불꽃은 늘 바깥 장면)
     };
     this.debris = new Debris();
@@ -481,23 +485,27 @@ export class Wreck {
   }
 
   // 타이어 연기·바퀴 자국 (v0.039 사이드브레이크·드리프트): 뒷바퀴가 미끄러지는 만큼 (사이드로 잠기면 차 속도 그대로, 드리프트면 옆으로 가는 빠르기),
-  // 앞바퀴는 ABS 없이 잠겼을 때. 자국은 도로 위에서만 (흙·모래 길은 다음에)
+  // 앞바퀴는 ABS 없이 잠겼을 때. (v0.043 사용자 요청 "급 브레이크해도 사이드 브레이크처럼 자국남게") 세게 밟으면 네 바퀴 모두 곧은 자국
+  // (v.brk — 연기는 잠긴 앞바퀴만). 자국은 도로 위 바퀴만: 갓길(흙길)에 걸친 바퀴는 자국 대신 자갈·먼지 (_shoulder)
   _tires(look, v, pos, vel, dt) {
     if (v.offmap) { for (const k of look._skidKeys || []) this.skids.cut(k); return; } // 맵 밖은 _offFx (모래·흙·물)
     const sp = Math.hypot(v.u || 0, v.v || 0), lat = Math.abs(v.v || 0);
     const rear = v.out || v.gone || sp < 3 ? 0 : v.hb ? Math.min(1, sp / 18) : Math.max(0, Math.min(1, (lat - 2.5) / 6));
     const front = !v.out && v.lockF && sp > 4 ? Math.min(1, sp / 25) * 0.7 : 0;
+    const bk = v.out || v.gone || sp < 3 ? 0 : (v.brk || 0) * TIRE.brakeMark;
     const ch = Math.cos(v.heading), sh = Math.sin(v.heading);
     const wheel = (lx, ly) => [v.x + lx * ch - ly * sh, v.y + lx * sh + ly * ch]; // 차 기준 앞 lx·왼쪽 ly → 게임 좌표
     const keys = look._skidKeys || (look._skidKeys = ['rl', 'rr', 'fl', 'fr'].map((k) => ({ k })));
-    const W = [[-1.4, 0.8, rear], [-1.4, -0.8, rear], [1.2, 0.8, front], [1.2, -0.8, front]];
-    const onRoad = !v.off;
+    const mR = Math.max(rear, bk), mF = Math.max(front, bk);
+    const W = [[-1.4, 0.8, mR], [-1.4, -0.8, mR], [1.2, 0.8, mF], [1.2, -0.8, mF]];
     for (let i = 0; i < 4; i++) {
       const [lx, ly, s] = W[i], key = keys[i];
+      const dw = this._wheelD(v, lx, ly, ch, sh), onRoad = dw === null ? !v.off : Math.abs(dw) <= this.track.roadHalf + 0.1;
       if (s <= 0.05 || !onRoad) { this.skids.cut(key); continue; }
       const [wx, wy] = wheel(lx, ly);
       this.skids.add(key, wx, v.z, -wy, Math.min(1, 0.35 + s), sp * dt * 2 + 0.5);
     }
+    this._shoulder(look, v, pos, vel, dt, ch, sh, sp, Math.max(rear, front, bk));
     // 연기: 미끄러지는 뒷바퀴(·잠긴 앞바퀴)에서, 빠를수록·많이 미끄러질수록 촘촘하고 크게
     const amt = rear + front * 0.5;
     if (amt <= 0.05 || this._far(pos, 160)) return;
@@ -513,8 +521,51 @@ export class Wreck {
     }
   }
 
+  // 바퀴 자리가 도로 가운데 선에서 얼마나 떨어졌나 (m, 왼쪽 +). 차 가운데 거리(v.d)·가까운 칸(v.hint)을 모르면 null
+  _wheelD(v, lx, ly, ch, sh) {
+    const tr = this.track, h = v.hint ?? -1;
+    if (h < 0 || v.d === undefined || !tr.tx || h >= tr.tx.length) return null;
+    const ox = lx * ch - ly * sh, oy = lx * sh + ly * ch;
+    return v.d - ox * tr.ty[h] + oy * tr.tx[h];
+  }
+
+  // 갓길(흙길) 바퀴 (v0.043 사용자 요청 "흙길 … 사이드 브레이크 안밟아도 … 모래 나오게"): 도로 끝~가드레일 1.5m에 걸친 바퀴마다
+  // 뒤로 자갈 + 먼지 (빠를수록, 미끄러지거나 세게 밟으면 더). 바퀴 하나만 걸쳐도 그 바퀴에서만
+  _shoulder(look, v, pos, vel, dt, ch, sh, sp, slide) {
+    if (v.out || v.gone || sp < 2 || this._far(pos, 140)) return;
+    const tr = this.track, R = tr.roadHalf + 0.05, Wo = tr.wallHalf + 0.35;
+    const D = this.fx.main.dirt, S = this.fx.main.smoke;
+    const acc = look._sAcc || (look._sAcc = new Float32Array(8));
+    const bx = -ch, by = -sh; // 차 뒤쪽 (게임 좌표)
+    for (let i = 0; i < 4; i++) {
+      const lx = i < 2 ? 1.2 : -1.4, ly = i % 2 ? 0.8 : -0.8, rear = i >= 2;
+      const dw = this._wheelD(v, lx, ly, ch, sh), on = dw === null ? v.off : Math.abs(dw) > R && Math.abs(dw) < Wo;
+      if (!on) continue;
+      const amt = Math.min(1.6, Math.min(1.1, sp / TIRE.gravelSp) * (rear ? 1 : 0.5) + slide * (rear ? 0.9 : 0.4));
+      if (amt < 0.04) continue;
+      acc[i] += amt * TIRE.gravel * dt;
+      acc[i + 4] += amt * TIRE.gravelDust * dt;
+      const wx = v.x + lx * ch - ly * sh, wy = v.y + lx * sh + ly * ch, ox = -sh * (ly > 0 ? 1 : -1), oy = ch * (ly > 0 ? 1 : -1);
+      while (acc[i] >= 1) { // 자갈: 바퀴 뒤로 튀어 떨어짐
+        acc[i] -= 1;
+        const kick = rand(1.5, 4.5) * Math.min(1, amt), up = rand(1, 3.2) * Math.min(1.2, amt), g = rand(0.75, 1.2);
+        D.emit(wx + rand(-0.15, 0.15), v.z + 0.08, -wy + rand(-0.15, 0.15),
+          vel.x * rand(0.1, 0.4) + bx * kick + ox * rand(-0.4, 1.4), up, vel.z * rand(0.1, 0.4) - (by * kick + oy * rand(-0.4, 1.4)),
+          rand(0.5, 1.0), rand(0.03, 0.065), 0, 0.3 * g, 0.29 * g, 0.26 * g, 1, 1, v.z + 0.03);
+      }
+      while (acc[i + 4] >= 1) { // 먼지: 회색빛 흙먼지
+        acc[i + 4] -= 1;
+        const g = rand(0.92, 1.05);
+        S.emit(wx + bx * 0.5 + rand(-0.2, 0.2), v.z + 0.3, -(wy + by * 0.5) + rand(-0.2, 0.2), vel.x * 0.3 + bx * 1.2 + ox * 0.6, rand(0.3, 0.8), vel.z * 0.3 - (by * 1.2 + oy * 0.6),
+          rand(1.0, 2.0), rand(0.5, 0.8), rand(1.8, 3.2) * (0.7 + 0.3 * Math.min(1, amt)), 0.62 * g, 0.6 * g, 0.55 * g, 0.12 + 0.12 * Math.min(1, amt), 0, -1e9);
+      }
+    }
+  }
+
   // 맵 밖 바퀴 (v0.040 사용자 요청 "모래밭에서는 모래가 좀 바퀴 뒤에 튀면서 달려지고 바다도 비슷하게 물 좀 튀고"):
   // 모래·흙 = 바퀴 뒤로 알갱이 + 먼지 (빠를수록·헛돌수록 많이), 물 = 바퀴마다 물보라 + 물안개, 물에 빠르게 들어가면 한 번 크게 철썩
+  // (v0.043 사용자 요청 "사이드 브레이크 안밟아도 물이나 모래 나오게": 보통으로 달려도 잘 보이게 — 시속 50km면 거의 가장 많이,
+  //  알갱이를 크고 많게, 먼지 구름을 짙게. 물은 바퀴만 잠겨도 옆·뒤로 크게)
   _offFx(look, v, pos, vel, dt) {
     if (!v.offmap || v.gone || this._far(pos, 140)) { look._wet = false; return; }
     const sp = Math.hypot(v.u || 0, v.v || 0), ch = Math.cos(v.heading), sh = Math.sin(v.heading), gr = this.track.ground;
@@ -537,41 +588,42 @@ export class Wreck {
       const ox = -sh * side, oy = ch * side; // 그 바퀴 바깥쪽 (게임 좌표)
       if (w.kind === 3 && (w.sub > 0.03 || w.h < 0)) { // 물
         wet = true;
-        const depth = Math.min(0.6, Math.max(w.sub, 0.05)), amt = Math.min(1.4, sp / 12) * Math.min(1, depth / 0.25 + 0.3);
-        if (amt < 0.05) continue;
-        acc[i] += amt * 75 * dt;
+        const depth = Math.min(0.6, Math.max(w.sub, 0.05)), amt = Math.min(1.6, sp / TIRE.waterSp) * Math.min(1, depth / 0.2 + 0.45);
+        if (amt < 0.04) continue;
+        acc[i] += amt * TIRE.water * dt;
         while (acc[i] >= 1) {
           acc[i] -= 1;
-          const out = rand(1.5, 4.5) * amt, up = rand(2, 5.5) * Math.min(1.2, amt);
+          const out = rand(1.5, 5) * amt, up = rand(2.2, 6) * Math.min(1.3, amt), back = rand(0, 2.5) * Math.min(1, amt);
           W.emit(w.x + ox * 0.3 + rand(-0.2, 0.2), 0.05, -(w.y + oy * 0.3) + rand(-0.2, 0.2),
-            vel.x * rand(0.25, 0.6) + ox * out, up, vel.z * rand(0.25, 0.6) - oy * out,
-            rand(0.55, 1.0), rand(0.03, 0.055), rand(0.04, 0.075), 0.86, 0.91, 0.95, 0.55, 1, -1e9);
-          if (Math.random() < 0.25) S.emit(w.x + ox * 0.4, 0.15, -(w.y + oy * 0.4), vel.x * 0.25 + ox * 1.2, rand(0.6, 1.4), vel.z * 0.25 - oy * 1.2,
-            rand(0.6, 1.1), rand(0.3, 0.5), rand(1.2, 2.2), 0.9, 0.93, 0.96, 0.16 * Math.min(1, amt), 0, -1e9);
+            vel.x * rand(0.2, 0.55) + ox * out - ch * back, up, vel.z * rand(0.2, 0.55) - oy * out + sh * back,
+            rand(0.55, 1.1), rand(0.03, 0.055), rand(0.04, 0.075), 0.86, 0.91, 0.95, 0.6, 1, -1e9);
+          if (Math.random() < 0.12) S.emit(w.x + ox * 0.4, 0.15, -(w.y + oy * 0.4), vel.x * 0.25 + ox * 1.4, rand(0.6, 1.5), vel.z * 0.25 - oy * 1.4,
+            rand(0.7, 1.3), rand(0.4, 0.6), rand(1.5, 2.6), 0.9, 0.93, 0.96, 0.15 * Math.min(1, amt), 0, -1e9);
         }
         continue;
       }
       if (!w.on || w.kind === 0) continue;
-      // 모래(2)·풀흙(1): 뒷바퀴가 미는 만큼 + 빠를수록
+      // 모래(2)·풀흙(1)·젖은 모래(3, 물 밖): 미는 만큼 + 빠를수록 (뒷바퀴가 많이, 앞바퀴도 조금)
+      const sand = w.kind !== 1, wetSand = w.kind === 3;
       const spin = rear ? Math.max(w.slip || 0, gas > 0.3 && sp < 12 ? gas * 0.6 : 0) : 0;
-      const amt = Math.min(1.5, (sp / 22) * (rear ? 1 : 0.35) + spin * 1.4) * (w.kind === 2 ? 1 : 0.6);
+      const amt = Math.min(1.6, Math.min(1.2, sp / (sand ? TIRE.sandSp : TIRE.dirtSp)) * (rear ? 1 : 0.45) + spin * 1.4) * (sand ? 1 : 0.8);
       if (amt < 0.04) continue;
-      acc[i] += amt * (w.kind === 2 ? 70 : 40) * dt;
-      acc[i + 4] += amt * 9 * dt;
-      const sand = w.kind === 2, bx = -ch, by = -sh; // 뒤쪽
+      acc[i] += amt * (sand ? TIRE.sand : TIRE.dirt) * dt;
+      acc[i + 4] += amt * (wetSand ? 4 : sand ? TIRE.sandDust : TIRE.dirtDust) * dt;
+      const bx = -ch, by = -sh; // 뒤쪽
       while (acc[i] >= 1) {
         acc[i] -= 1;
-        const kick = rand(2, 6) * Math.min(1, amt) + spin * 3, up = rand(1.2, 3.5) * Math.min(1.2, amt + spin);
-        const g = rand(0.85, 1.1), r = sand ? 0.62 * g : 0.33 * g, gg = sand ? 0.52 * g : (Math.random() < 0.3 ? 0.36 : 0.26) * g, b = sand ? 0.38 * g : 0.15 * g;
+        const kick = rand(2, 6) * Math.min(1, amt) + spin * 3, up = rand(1.5, 4) * Math.min(1.2, amt + spin);
+        const g = rand(0.85, 1.1) * (wetSand ? 0.62 : 1), r = sand ? 0.62 * g : 0.33 * g, gg = sand ? 0.52 * g : (Math.random() < 0.3 ? 0.36 : 0.26) * g, b = sand ? 0.38 * g : 0.15 * g;
         D.emit(w.x + rand(-0.15, 0.15), w.h + 0.08, -w.y + rand(-0.15, 0.15),
           vel.x * rand(0.1, 0.4) + (bx * kick + ox * rand(-0.5, 1.6)), up, vel.z * rand(0.1, 0.4) - (by * kick + oy * rand(-0.5, 1.6)),
-          rand(0.5, 1.1), rand(0.025, sand ? 0.05 : 0.08), 0, r, gg, b, 1, 1, w.h + 0.02);
+          rand(0.5, 1.1), rand(0.035, sand ? 0.075 : 0.1), 0, r, gg, b, 1, 1, w.h + 0.02);
       }
-      while (acc[i + 4] >= 1) { // 먼지
+      while (acc[i + 4] >= 1) { // 먼지 구름
         acc[i + 4] -= 1;
-        const g = rand(0.9, 1.05);
-        S.emit(w.x + bx * 0.4, w.h + 0.25, -(w.y + by * 0.4), vel.x * 0.3 + bx * 1.5, rand(0.3, 0.9), vel.z * 0.3 - by * 1.5,
-          rand(1.0, 2.2), rand(0.4, 0.6), rand(1.6, 3.0), (sand ? 0.78 : 0.55) * g, (sand ? 0.68 : 0.47) * g, (sand ? 0.52 : 0.33) * g, sand ? 0.2 : 0.14, 0, -1e9);
+        const g = rand(0.9, 1.05), k = Math.min(1, amt);
+        S.emit(w.x + bx * 0.5 + rand(-0.2, 0.2), w.h + 0.3, -(w.y + by * 0.5) + rand(-0.2, 0.2), vel.x * 0.3 + bx * 1.5 + ox * 0.5, rand(0.3, 1.0), vel.z * 0.3 - (by * 1.5 + oy * 0.5),
+          rand(1.2, 2.4), rand(0.5, 0.8), rand(2.0, 3.6) * (0.7 + 0.3 * k), (sand ? 0.78 : 0.55) * g, (sand ? 0.68 : 0.47) * g, (sand ? 0.52 : 0.33) * g, (sand ? 0.11 : 0.09) + 0.1 * k, 0, -1e9);
       }
     }
     // 물에 빠르게 들어감: 앞쪽으로 크게 철썩 (한 번)
@@ -580,7 +632,7 @@ export class Wreck {
       for (let k = 0; k < n; k++) {
         const a = rand(-1.4, 1.4) + Math.atan2(sh, ch), out = rand(1, 3) + sp * 0.18;
         W.emit(fx + rand(-0.8, 0.8), 0.1, -(fy + rand(-0.8, 0.8)), Math.cos(a) * out, rand(2.5, 4) + sp * 0.2, -Math.sin(a) * out,
-          rand(0.8, 1.5), rand(0.05, 0.09), rand(0.07, 0.12), 0.88, 0.92, 0.96, 0.65, 1, -1e9);
+          rand(0.8, 1.5), rand(0.04, 0.07), rand(0.06, 0.1), 0.88, 0.92, 0.96, 0.65, 1, -1e9);
       }
       for (let k = 0; k < 14; k++) S.emit(fx + rand(-1, 1), 0.3, -(fy + rand(-1, 1)), rand(-1.5, 1.5) + ch * sp * 0.2, rand(1, 2.5), rand(-1.5, 1.5) - sh * sp * 0.2,
         rand(1, 1.8), rand(0.6, 1), rand(2.5, 4), 0.92, 0.95, 0.98, 0.28, 0, -1e9);

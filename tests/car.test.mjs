@@ -228,4 +228,20 @@ console.log('car ok');
   assert.ok(a.h > a.hRel - 12, `역핸들 꺾어도 덜 되돌아감 ${a.hRel.toFixed(0)}° → ${a.h.toFixed(0)}°`);
   assert.ok(Math.abs(b.h - b.hRel) < 25 && b.beta < 3, `핸들 가운데: 그 방향 그대로 ${b.hRel.toFixed(0)}° → ${b.h.toFixed(0)}°, 미끄러짐 ${b.beta.toFixed(1)}°`);
 }
-console.log('car brake·draft·sidebrake ok');
+// v0.043 사용자 요청 "급 브레이크해도 사이드 브레이크처럼 자국남게": 꽉 밟으면 자국 세기가 생기고, 살살 밟거나 사이드·느릴 땐 안 생김
+{
+  const brk = (abs, b, kmh = 100) => {
+    const c = new Car(); c.reset(0, 0, 0, 0); c.abs = abs; c.u = kmh / 3.6; c.gear = 3;
+    let mx = 0;
+    for (let i = 0; i < 120; i++) { c.step(1 / 240, { steer: 0, gas: 0, brake: b }, null); mx = Math.max(mx, c.brkSkid); }
+    return mx;
+  };
+  assert.ok(brk(true, 1) > 0.5, `ABS 꽉 ${brk(true, 1)}`);
+  assert.ok(brk(false, 1) > 0.8, `ABS 없이 꽉 ${brk(false, 1)}`);
+  assert.equal(brk(true, 0.4), 0, '살살 밟으면 자국 없음');
+  assert.equal(brk(true, 1, 15), 0, '느리면 자국 없음');
+  const h = new Car(); h.reset(0, 0, 0, 0); h.u = 80 / 3.6; h.gear = 3;
+  for (let i = 0; i < 60; i++) h.step(1 / 240, { steer: 0, gas: 1, brake: 1 }, null);
+  assert.equal(h.brkSkid, 0, '사이드는 따로 (뒷바퀴 잠김 자국)');
+}
+console.log('car brake·draft·sidebrake·brake marks ok');
