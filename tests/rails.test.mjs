@@ -13,7 +13,7 @@ const crash = (kmh, deg, i = 300) => {
   c.reset(tr.x[i], tr.y[i], Math.atan2(tr.ty[i], tr.tx[i]) + (deg * Math.PI) / 180, tr.z[i]);
   c.hint = i; c.u = kmh / 3.6; c.gear = 5;
   const log = { out: null, back: null };
-  for (let k = 0; k < 240 * 5; k++) {
+  for (let k = 0; k < 240 * 7; k++) {
     c.step(1 / 240, { steer: 0, gas: 0, brake: 0 }, tr);
     if (c.out && log.out === null) log.out = k / 240;
     if (log.out !== null && !c.out && log.back === null) log.back = k / 240;
@@ -31,7 +31,7 @@ const crash = (kmh, deg, i = 300) => {
   const r = crash(170, 90);
   assert.ok(r.ev.includes('break'));
   assert.ok(r.out !== null && r.out < 0.5, `out ${r.out}`);
-  assert.ok(Math.abs(r.back - r.out - 3) < 0.05, `back ${r.back}`);
+  assert.ok(r.back - r.out > 2.95 && r.back - r.out < 6.05, `back ${r.back}`); // (v0.038: 3초 넘고 구르기가 끝나면, 늦어도 6초)
   assert.ok(Math.abs(tr.closest(r.c.x, r.c.y).d) < 0.5 && r.c.speed < 1 && r.c.roll === 0);
 }
 // 비스듬히도 차 속도로: 시속 200·15°도 뚫고 나감, 시속 130·20°는 찌그러지기만

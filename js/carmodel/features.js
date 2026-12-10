@@ -73,21 +73,23 @@ export function makeFeatures(S) {
     // ---------- 등 ----------
     { name: 'head', kind: 'mat', mat: 'lens', part: 'head_r', edge: true,
       gate: (q) => q.w < 2.06 && q.z < -1.7 && q.y > 0.45 && q.x > 0.3, sd: (q) => sdPoly(HEAD, q.x, q.y),
-      pocket: { depth: 0.09, wall: 'housing', back: 'housing', uv: 'front' } },
+      pocket: { depth: 0.09, wall: 'housing', back: 'housing', uv: 'front', part: 'body' } }, // (v0.038 등 속 통은 몸통에 남음 — 등이 떨어지면 빈 등 자리)
     { name: 'tail', kind: 'mat', mat: 'lampTail', part: 'tail_r', edge: true,
-      gate: (q) => q.w > 3.4 && q.z > 1.98, sd: (q) => sdPoly(TAIL, q.x, q.y) },
+      gate: (q) => q.w > 3.4 && q.z > 1.98, sd: (q) => sdPoly(TAIL, q.x, q.y),
+      pocket: { depth: 0.06, wall: 'housing', back: 'housing', uv: 'front', part: 'body' } },
 
     // ---------- 패널 (부품) ----------
-    { name: 'hood', kind: 'panel', part: 'hood', line: true,
+    // (v0.038) 판이 떨어지면 남는 둘레 안쪽 벽 (문틀·보닛 자리 테두리…): pocket.keep = 같이 떨어지는 것 (그쪽 둘레엔 벽 없음)
+    { name: 'hood', kind: 'panel', part: 'hood', line: true, pocket: { depth: 0.06, wall: 'carbonMatte', back: null, part: 'body', keep: ['hood'] },
       gate: (q) => q.y > 0.5 && q.w > 1.4 && q.w < 2.5 && q.t < 4.2,
       sd: (q) => smax(smax(bumperFz(q.x) - q.z, q.z - (D.cowlZ - 0.05), 0.02), q.x - xHood(q.z), 0.03) },
-    { name: 'bumperF', kind: 'panel', part: 'bumperF', line: true, gate: (q) => q.w < 2.6, sd: (q) => q.z - bumperFz(q.x) },
-    { name: 'door', kind: 'panel', part: 'door_r', line: true,
+    { name: 'bumperF', kind: 'panel', part: 'bumperF', line: true, gate: (q) => q.w < 2.6, sd: (q) => q.z - bumperFz(q.x), pocket: { depth: 0.05, wall: 'black', back: null, part: 'body', keep: ['bumperF'] } },
+    { name: 'door', kind: 'panel', part: 'door_r', line: true, pocket: { depth: 0.11, wall: 'carbonMatte', back: null, part: 'body', keep: ['door_r', 'win_r'] },
       gate: (q) => q.x > 0.55 && mid(q) && q.t > 1.9 && q.t < 8,
       sd: (q) => smax(smax(doorFz(q.y) - q.z, q.z - doorRz(q.y), 0.01), smax(0.17 - q.y, q.y - (K.y2(q.z) - 0.045), 0.02), 0.01) }, // 문 위 끝 = 창 위 끝 (경계 하나로)
-    { name: 'trunk', kind: 'panel', part: 'trunk', line: true,
+    { name: 'trunk', kind: 'panel', part: 'trunk', line: true, pocket: { depth: 0.07, wall: 'carbonMatte', back: null, part: 'body', keep: ['trunk'] },
       gate: (q) => q.y > 0.8 && q.w > 2.5 && q.t < 4,
       sd: (q) => smax(smax(D.deckZ + 0.035 - q.z, q.z - 2.16, 0.02), q.x - 0.6, 0.03) },
-    { name: 'bumperR', kind: 'panel', part: 'bumperR', line: true, gate: (q) => q.w > 2.4, sd: (q) => bumperRz(q.x) - q.z },
+    { name: 'bumperR', kind: 'panel', part: 'bumperR', line: true, gate: (q) => q.w > 2.4, sd: (q) => bumperRz(q.x) - q.z, pocket: { depth: 0.05, wall: 'black', back: null, part: 'body', keep: ['bumperR'] } },
   ];
 }

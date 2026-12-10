@@ -12,7 +12,7 @@ import { racingLine, speedPlan, Driver, parkInput } from './ai.js';
 import { OFF, FX } from './damage.js';
 import { PART } from './carmodel/partlist.js';
 import { PHONE_DISPLAY, autoFullscreen, goFullscreen } from './device.js';
-import { upFromBetaGamma, rollAngle, steerAngle, upright } from './steer.js';
+import { upFromBetaGamma, rollAngle, steerAngle, upright, holdFromUp, uiRotation, wrapDeg } from './steer.js';
 import { VERSION } from './version.js';
 import { qualityChoice, autoTier, QUALITY_KEY } from './env/quality.js';
 import qrcode from '../vendor/qrcode.js';
@@ -50,7 +50,7 @@ track.groundAt = (x, y) => world.terrain.heightAt(x, y); // 맵 밖으로 날아
 const FREE_TOD = 0.47; // (임시값: 해가 수평선에 막 닿는 무렵)
 const RACE_TOD_END = 0.5; // 레이스 끝 = 해가 수평선에 닿는 노을 (밤 없음, 사용자 결정 v0.017)
 let todMax = 0;
-window.addEventListener('resize', () => world.resize());
+window.addEventListener('resize', () => { SL.rot = -1; soloLayout(); world.resize(); });
 placeAtStart();
 
 // 1P 입력 (2인용 대비해 폰마다 따로 둠)
@@ -59,7 +59,7 @@ let screen = 'lobby'; // lobby → menu → grid → race → finish, 또는 men
 let paused = false; // 폰 연결이 끊겨 멈춤
 let kbMode = false; // '키보드로 하기'로 시작했으면 폰이 없어도 멈추지 않음
 // 폰 한 대 모드: 이 폰이 화면이자 핸들. 폰을 돌린 각도(가운데 기준)로 조향, 화면 오른쪽 절반 가속·왼쪽 절반 브레이크
-const SOLO = { on: false, up: null, zero: null, angle: 0, flat: false, gas: false, brake: false };
+const SOLO = { on: false, up: null, zero: null, angle: 0, flat: false, gas: false, brake: false, hold: null };
 const SOLO_FULL_DEG = 45; // 폰을 이만큼 돌리면 끝까지 꺾임 (사용자 결정)
 const menu = { mode: 'race', laps: 3, level: 'normal', gearbox: 'auto', aifill: 'on', view: 'fp' }; // 처음 고른 값 (임시). view: 시점 1인칭(fp)·3인칭(tp)
 // 변속(자동/수동)은 고른 걸 다음에도 기억
@@ -96,7 +96,7 @@ const SND = { startT: 99, beepN: 0, fin: false, crash: 0, crashAt: 0, pass: new 
 // 메뉴·화면 버튼 누르는 소리 (v0.031)
 document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('button')) sfx.play('ui-click', MIX.ui); });
 let race = null, lightsT = 0, finishT = 0, retireT = 0;
-const TEST = { hold: false, lights: null };
+const TEST = { hold: false, lights: null, botsHeld: false };
 // 관전 (v0.036, 사용자 결정: 결승선을 먼저 통과하거나 리타이어하면 내 차 밖 3인칭으로 빠지고 → 아직 달리는 차의 운전석으로 관전,
 // 볼 차는 버튼으로, 온라인에서는 내가 끝난 뒤 친구 차도). car = 보는 차 (null = 내 차), t = 그 차가 끝난 뒤 지난 시간
 const WATCH = { car: null, t: 0 };
@@ -500,11 +500,66 @@ function showTip(text, secs) {
 function soloOrient(e) {
   if (e.beta == null || e.gamma == null) return;
   SOLO.up = upFromBetaGamma(e.beta, e.gamma);
+  const t = e.timeStamp || performance.now();
+  if (t - (SOLO.layoutT || 0) > 300) { SOLO.layoutT = t; soloLayout(); } // (쥔 방향을 아직 모를 때 센서로)
   if (SOLO.zero === null) return;
   SOLO.flat = upright(SOLO.up) < 0.25; // 거의 눕히면 각도를 못 읽으니 마지막 값 유지
-  if (!SOLO.flat) SOLO.angle = steerAngle(SOLO.up, SOLO.zero);
-  soloSample(SOLO.angle, e.timeStamp || performance.now());
+  if (!SOLO.flat) SOLO.angle = soloFilter(steerAngle(SOLO.up, SOLO.zero), t, upright(SOLO.up));
+  soloSample(SOLO.angle, t);
 }
+// (v0.038 사용자 "화면이 툭툭 끊겨… 갑자기 확 돌아감"): 센서 값 다듬기
+//  ① 튐 막기: 한 번에 초당 700°보다 빠르게 바뀐 값은 거기까지만 (센서가 가끔 크게 튀는 것 — 사람 손은 그보다 느림)
+//  ② 손떨림: One Euro 필터 — 천천히 돌릴 땐 부드럽게(떨림 없앰), 빠르게 돌리면 거의 바로. 폰을 눕혀 쥘수록(값이 흔들림) 더 부드럽게
+const SF = { x: null, dx: 0, t: 0, minCut: 3, beta: 0.03, dCut: 1.2, maxRate: 700 };
+function soloFilter(a, t, up) {
+  if (SF.x === null || t - SF.t > 250 || t <= SF.t) { SF.x = a; SF.dx = 0; SF.t = t; return a; }
+  const dt = (t - SF.t) / 1000;
+  SF.t = t;
+  let d = wrapDeg(a - SF.x);
+  const lim = SF.maxRate * dt;
+  d = Math.max(-lim, Math.min(lim, d));
+  const al = (cut) => 1 / (1 + 1 / (2 * Math.PI * cut * dt));
+  SF.dx += (d / dt - SF.dx) * al(SF.dCut);
+  const cut = (SF.minCut + SF.beta * Math.abs(SF.dx)) * Math.min(1, Math.max(0.35, (up - 0.25) / 0.4));
+  SF.x = wrapDeg(SF.x + d * al(cut));
+  return SF.x;
+}
+// (v0.038) 폰 한 대 모드: 브라우저가 화면을 돌려도 (아이폰 세로 고정, 핸들을 크게 돌려 화면이 세로로 바뀜) 게임은 쥔 방향 그대로 —
+// 페이지(body)를 통째로 돌려 세움 (폰 핸들 화면 phone.js와 같은 방법). 한 대 모드가 아니면 그대로
+function screenAngle() {
+  const o = screen.orientation;
+  const a = o && typeof o.angle === 'number' ? o.angle : typeof window.orientation === 'number' ? window.orientation : 0;
+  return ((a % 360) + 360) % 360;
+}
+// 기기 기본 방향이 세로인지 (폰). 기본이 가로인 기기(PC·일부 태블릿)는 센서 축이 달라 돌려 세우지 않음
+function naturalPortrait() {
+  const o = screen.orientation;
+  if (o && typeof o.type === 'string' && typeof o.angle === 'number') { const a = ((o.angle % 360) + 360) % 360; return o.type.startsWith('portrait') === (a === 0 || a === 180); }
+  return typeof window.orientation === 'number'; // 옛 아이폰 사파리
+}
+const SL = { rot: -1, w: 0, h: 0 };
+function soloLayout() {
+  const a = screenAngle();
+  let hold = null;
+  if ((SOLO.on || !$('soloZero').hidden) && naturalPortrait()) {
+    if (SOLO.hold) hold = SOLO.hold;
+    else if (a === 90 || a === 270) hold = a;
+    else if (SOLO.up && upright(SOLO.up) > 0.4 && Math.abs(SOLO.up[0]) > Math.abs(SOLO.up[1]) * 1.3) hold = holdFromUp(SOLO.up);
+  }
+  const rot = hold === null ? 0 : uiRotation(hold, a);
+  const W = window.innerWidth, H = window.innerHeight;
+  if (rot === SL.rot && W === SL.w && H === SL.h) return;
+  SL.rot = rot; SL.w = W; SL.h = H;
+  const b = document.body.style, swap = rot === 90 || rot === 270, sw = swap ? H : W, sh = swap ? W : H;
+  document.body.classList.toggle('solo-rot', rot !== 0);
+  if (rot === 0) { b.position = b.left = b.top = b.width = b.height = b.transform = ''; }
+  else { b.position = 'fixed'; b.left = '50%'; b.top = '50%'; b.width = `${sw}px`; b.height = `${sh}px`; b.transform = `translate(-50%, -50%) rotate(${rot}deg)`; }
+  const r = document.documentElement.style;
+  r.setProperty('--vw', `${sw / 100}px`); r.setProperty('--vh', `${sh / 100}px`);
+  world.resize();
+}
+window.addEventListener('orientationchange', () => setTimeout(soloLayout, 50));
+if (screen.orientation) screen.orientation.addEventListener('change', soloLayout);
 // 화면 기울이기·화면 속 핸들은 센서 값이 올 때만 바뀌면 (센서 간격 ≠ 화면 주사율) 세상이 덜컥덜컥 돌아서,
 // 마지막 두 센서 값 사이를 시간에 맞춰 섞어 매 프레임 부드럽게 (센서 한 번 간격만큼 늦게: 약 16ms)
 const SV = { t0: 0, a0: 0, t1: 0, a1: 0, gap: 16, n: 0, rate: 0, rt: 0 };
@@ -550,14 +605,18 @@ async function soloBegin(zero = null) {
   setTimeout(() => { if (!SOLO.up && !$('soloZero').hidden) $('soloHint').textContent = '모션 센서 값이 안 들어와요. 이 기기는 센서가 없거나 권한이 꺼져 있어요'; }, 2500);
 }
 $('solo').onclick = () => soloBegin();
+$('soloPortrait').onclick = () => soloBegin(); // (v0.038 세로로 고정된 폰: 쥔 방향을 센서로 알아내 페이지를 돌려 세움)
 $('resumeSoloBtn').onclick = () => { $('resumeSolo').hidden = true; soloBegin(resume && typeof resume.zero === 'number' ? resume.zero : null); };
 function soloSetZero() {
   if (!SOLO.up) { $('soloHint').textContent = '모션 센서 값이 아직 안 들어왔어요'; return false; }
   if (upright(SOLO.up) < 0.4) { $('soloHint').textContent = '폰을 핸들처럼 세워서 쥔 채로 눌러 주세요'; return false; }
   SOLO.zero = rollAngle(SOLO.up);
+  SOLO.hold = holdFromUp(SOLO.up); // 쥔 방향 (화면 세우기)
   SOLO.angle = 0;
   SOLO.flat = false;
   SV.a0 = SV.a1 = 0;
+  SF.x = null;
+  soloLayout();
   return true;
 }
 $('soloZeroBtn').onclick = () => {
@@ -580,7 +639,8 @@ function soloPedals() {
   $('soloPad').querySelector('.gas').classList.toggle('on', g);
   $('soloPad').querySelector('.brake').classList.toggle('on', b);
 }
-const padSide = (e) => (e.clientX >= window.innerWidth / 2 ? 'gas' : 'brake');
+// (v0.038: 페이지를 돌려 세웠을 때도 맞게 — 가속 판의 실제 화면 위 자리로)
+const padSide = (e) => { const r = $('soloPad').querySelector('.gas').getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom ? 'gas' : 'brake'; };
 $('soloPad').addEventListener('pointerdown', (e) => {
   soloTouches.set(e.pointerId, padSide(e));
   try { $('soloPad').setPointerCapture(e.pointerId); } catch (err) { /* 무시 */ }
@@ -627,13 +687,34 @@ const botViews = [];
 function viewOf(c, a) {
   let v = viewState.get(c);
   if (!v) viewState.set(c, (v = {}));
-  v.accLat = c.accLat; v.accLong = c.accLong; v.u = c.u; v.v = c.v; v.delta = c.delta; v.dmg = c.dmg; v.gone = !!c.gone;
+  v.accLat = c.accLat; v.accLong = c.accLong; v.u = c.u; v.v = c.v; v.delta = c.delta; v.dmg = c.dmg; v.gone = !!c.gone; v.out = !!c.out;
   const p = prevState.get(c);
   if (!p || a >= 1 || Math.abs(c.x - p.x) + Math.abs(c.y - p.y) > 5) { for (const k of LERP_KEYS) v[k] = c[k]; return v; } // 순간 이동(복귀 등)은 섞지 않음
-  v.x = p.x + (c.x - p.x) * a; v.y = p.y + (c.y - p.y) * a; v.z = p.z + (c.z - p.z) * a; v.pitch = p.pitch + (c.pitch - p.pitch) * a; v.roll = p.roll + (c.roll - p.roll) * a;
-  let dh = c.heading - p.heading;
-  dh -= Math.round(dh / (2 * Math.PI)) * 2 * Math.PI;
+  const wrap = (d) => d - Math.round(d / (2 * Math.PI)) * 2 * Math.PI;
+  const dh = wrap(c.heading - p.heading), dr = wrap((c.roll || 0) - (p.roll || 0));
+  // (v0.038 구르는 차: 거의 수직으로 서면 방향·기울기 풀이가 반 바퀴씩 바뀜 → 그때는 섞지 않음)
+  if (Math.abs(dh) > 1.2 || Math.abs(dr) > 1.2) { for (const k of LERP_KEYS) v[k] = c[k]; return v; }
+  v.x = p.x + (c.x - p.x) * a; v.y = p.y + (c.y - p.y) * a; v.z = p.z + (c.z - p.z) * a; v.pitch = p.pitch + (c.pitch - p.pitch) * a;
+  v.roll = (p.roll || 0) + dr * a;
   v.heading = p.heading + dh * a;
+  return v;
+}
+
+// 부딪힘 출렁임 (v0.038 사용자 요청 "자동차끼리 부딫혀도 부딫힌 느낌이랑 실감이 안나"): 차끼리·벽에서 받은 속도 변화(c.kick)만큼
+// 차체가 기울었다가 스프링처럼 돌아옴 (보이는 자세에만 더함, 물리는 그대로). 옆으로 밀리면 반대로 기울고, 앞이 막히면 앞이 숙여짐
+const JOLT = { w: 10, z: 0.3, roll: 0.07, pitch: 0.045, max: 0.14 }; // 출렁임 빠르기(rad/s)·줄어듦, 초속 1m당 기울기 빠르기, 가장 크게 8°
+function jolt(v, c, dt) {
+  const kl = c.kickL || 0, kt = c.kickT || 0;
+  c.kickL = 0; c.kickT = 0;
+  v.kL = kl; v.kT = kt; // 이번 프레임에 받은 속도 변화 (운전석 머리 쏠림)
+  v.jR = v.jR || 0; v.jP = v.jP || 0;
+  v.jRv = (v.jRv || 0) - kt * JOLT.roll; v.jPv = (v.jPv || 0) + kl * JOLT.pitch;
+  for (let t = dt; t > 1e-6; t -= 1 / 120) {
+    const h = Math.min(t, 1 / 120), w = JOLT.w, z = JOLT.z;
+    v.jRv += (-w * w * v.jR - 2 * z * w * v.jRv) * h; v.jR = Math.max(-JOLT.max, Math.min(JOLT.max, v.jR + v.jRv * h));
+    v.jPv += (-w * w * v.jP - 2 * z * w * v.jPv) * h; v.jP = Math.max(-JOLT.max, Math.min(JOLT.max, v.jP + v.jPv * h));
+  }
+  if (!c.out) { v.roll = (v.roll || 0) + v.jR; v.pitch += v.jP; }
   return v;
 }
 
@@ -676,7 +757,7 @@ function physics(dt) {
       continue;
     }
     const k = bots.indexOf(c);
-    if (!racing && !finished) { c.step(dt, held, track); continue; }
+    if ((!racing && !finished) || TEST.botsHeld) { c.step(dt, held, track); continue; } // (TEST.botsHeld: 시험용 — AI 차를 세워 둠)
     if (c.dmg.dead) { c.step(dt, parkInput(c, track, PARK.bots[k]), track); continue; } // 리타이어: 길가에 섬
     const gap = myProg - race.progress(race.racer(c));
     c.step(dt, drivers[k].control(gap, allCars), track);
@@ -753,8 +834,23 @@ function sounds(now, dt, offroad, hit) {
   if (!active) { SND.crash = 0; SND.brk = 0; SND.gear = player.gearLabel; return; }
   if (SND.brk > 0 && now - SND.crashAt > 250) { sfx.play('crash', MIX.railBreak * SND.brk, 0.82 + Math.random() * 0.08); SND.crashAt = now; } // 가드레일 뚫림 (조금 낮고 묵직하게)
   else if (hit > 3 && now - SND.crashAt > 250) { sfx.play('crash', MIX.wall * Math.min(1, 0.2 + hit / 10), 0.95 + Math.random() * 0.15); SND.crashAt = now; } // 벽에 쾅
-  else if (SND.crash > 0 && now - SND.crashAt > 250) { sfx.play('crash', MIX.crash * Math.min(1, 0.25 + SND.crash / 8), 0.9 + Math.random() * 0.2); SND.crashAt = now; }
+  else if (SND.crash > 0 && now - SND.crashAt > 250) {
+    sfx.play('crash', MIX.crash * Math.min(1, 0.25 + SND.crash / 8), 0.9 + Math.random() * 0.2); SND.crashAt = now;
+    if (SND.crash > 7) sfx.play('part-light', MIX.part * 0.4 * Math.min(1, (SND.crash - 6) / 10), 1.15 + Math.random() * 0.15); // (v0.038 세게 부딪히면 부스러기 흩어지는 소리도)
+  }
   SND.crash = 0; SND.brk = 0;
+  // 부품 떨어짐·유리·엔진 꺼짐 (v0.038): 보는 차에서 멀수록 작게, 왼쪽 차면 왼쪽 귀
+  {
+    const S = world.wreck.sounds, ch = Math.cos(fc.heading), sh = Math.sin(fc.heading);
+    const base = { 'part-metal': MIX.part, 'part-light': MIX.part, 'glass-break': MIX.glass, 'glass-crack': MIX.crack, 'engine-die': MIX.die };
+    for (const e of S.splice(0, 8)) {
+      const dx = e.x - fc.x, dy = e.y - fc.y, d = Math.hypot(dx, dy);
+      if (d > 80) continue;
+      const lat = -dx * sh + dy * ch;
+      sfx.play(e.k, base[e.k] * e.gain / (1 + (d / MIX.hear) ** 2), e.rate, d < 2.5 ? 0 : Math.max(-0.8, Math.min(0.8, -lat / 8)));
+    }
+    S.length = 0;
+  }
   // 변속 (자동·수동 다)
   if (fc.gearLabel !== SND.gear) { if (SND.gear && SND.startT > 1 && ['race', 'free', 'watch'].includes(screen)) sfx.play('shift', MIX.shift, 0.95 + Math.random() * 0.1); SND.gear = fc.gearLabel; }
   // 옆 차 지나감: 보는 차 기준 앞뒤 거리가 0이 될 때(바로 옆)에 소리가 가장 크게 — 그만큼 미리 틂
@@ -834,9 +930,10 @@ function frame(now) {
   world.setStartLights(TEST.lights ?? (screen === 'grid' ? Math.min(5, Math.floor(lightsT) + 1) : 0));
   const alpha = driving() && !paused ? acc / STEP : 1;
   botViews.length = 0;
-  if (race) for (const c of others) botViews.push(viewOf(c, alpha));
+  if (race) for (const c of others) botViews.push(jolt(viewOf(c, alpha), c, dt));
+  const meView = jolt(viewOf(player, alpha), player, dt);
   // 가드레일 뚫고 맵 밖: 복귀 직전 0.6초 어두워지고, 복귀 뒤 0.4초 밝아짐
-  if (player.out) { fadeV = Math.max(fadeV, Math.min(1, (player.out.t - (track.rails.p.outTime - 0.6)) / 0.6)); wasOut = true; }
+  if (player.out) { fadeV = Math.max(fadeV, player.out.fade || 0); wasOut = true; } // (v0.038 복귀 때는 차가 구르기를 마친 뒤라 늘 3초가 아님)
   else { if (wasOut) { wasOut = false; showTip('도로로 복귀', 1.5); } fadeV = Math.max(0, fadeV - dt / 0.4); }
   if (fadeV !== fadeShown) { $('fade').style.opacity = fadeV.toFixed(3); fadeShown = fadeV; }
   const offroad = Math.abs(player.trackD) > track.roadHalf;
@@ -847,9 +944,9 @@ function frame(now) {
   if (wk >= 0) {
     const c = WATCH.car;
     world.update(botViews[wk], c.steerFor(c.delta || 0) * STEER_MAP.fullLockDeg, dt, botViews,
-      { kmh: c.kmh, rpm: c.rpm, gear: c.gearLabel, lapMs: 0, bestMs: 0, offroad: Math.abs(c.trackD) > track.roadHalf, hit: 0, driving: !paused }, { watch: wk, me: viewOf(player, alpha) });
+      { kmh: c.kmh, rpm: c.rpm, gear: c.gearLabel, lapMs: 0, bestMs: 0, offroad: Math.abs(c.trackD) > track.roadHalf, hit: 0, driving: !paused }, { watch: wk, me: meView });
   } else {
-    world.update(viewOf(player, alpha), wheelDeg, dt, botViews, { kmh: player.kmh, rpm: player.rpm, gear: player.gearLabel, lapMs: lapClock.t * 1000, bestMs: lapClock.best * 1000, offroad, hit: hitMax, driving: driving() && !paused },
+    world.update(meView, wheelDeg, dt, botViews, { kmh: player.kmh, rpm: player.rpm, gear: player.gearLabel, lapMs: lapClock.t * 1000, bestMs: lapClock.best * 1000, offroad, hit: hitMax, driving: driving() && !paused },
       { chase: tpView() || (!!race && ['race', 'finish', 'watch'].includes(screen) && playerDone()), snap: tpView() });
   }
   hitMax = 0;

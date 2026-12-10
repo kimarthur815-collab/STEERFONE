@@ -4,6 +4,7 @@ import { PART } from './partlist.js';
 import { CAR_DIM as D, COCKPIT as CK, noseZ, tailZ } from './layout.js';
 import { addDriver } from './driver.js';
 import { addCabin } from './cabin.js';
+import { internalsHalf, internalsCenter } from './internals.js';
 import { lathe, basisFor, box, plate, tube, emitGrid, emitQuad, smoothPath } from './geom.js';
 import { v3, lerp, clamp, smooth } from './math.js';
 
@@ -389,6 +390,6 @@ function headlightInside(mb, body, lod) {
 
 export function addDetails(mb, { S, level, L, half, body }) {
   const lod = L.detail;
-  if (half) { halfParts(mb, S, lod); if (body && lod >= 1) headlightInside(mb, body, lod); }
-  else singleParts(mb, S, lod);
+  if (half) { halfParts(mb, S, lod); if (body && lod >= 1) headlightInside(mb, body, lod); if (lod >= 1) internalsHalf(mb, S, level); }
+  else { singleParts(mb, S, lod); if (lod >= 1) internalsCenter(mb, S, level); } // (v0.038 부품 떨어진 자리 속)
 }

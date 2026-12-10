@@ -30,6 +30,35 @@ import { CAR } from '../js/car.js';
   assert.ok(N.size[0] >= 0.148 * 1.5, '내비 화면 크기');
 }
 
+// 부품 떨어진 자리 속 (v0.038): 엔진룸·트렁크 속은 부품이 다 붙어 있으면 몸통 안 (겉으로 안 삐져나옴)
+{
+  const { MeshBuilder } = await import('../js/carmodel/mesh.js');
+  const { BodySurface } = await import('../js/carmodel/surface.js');
+  const { internalsCenter } = await import('../js/carmodel/internals.js');
+  const { noseZ, tailZ } = await import('../js/carmodel/layout.js');
+  const S = new BodySurface(), mb = new MeshBuilder();
+  internalsCenter(mb, S, 'high');
+  const secs = new Map();
+  const section = (z) => { // 오른쪽 절반 단면 (위 가운데 → 아래 가운데)
+    const k = Math.round(z * 100) / 100;
+    if (!secs.has(k)) { const P = []; for (let t = 0; t <= 11.0001; t += 0.05) { const p = S.sec(k, t, [0, 0]); P.push([p[0], p[1]]); } secs.set(k, P); }
+    return secs.get(k);
+  };
+  const inside = (P, x, y) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c; } return c; };
+  let bad = 0, worst = '';
+  for (const g of mb.groups.values()) {
+    for (let i = 0; i < g.pos.length; i += 3) {
+      const x = Math.abs(g.pos[i]), y = g.pos[i + 1], z = g.pos[i + 2];
+      let ok;
+      if (z < S.z1 + 0.01) ok = z > noseZ(x, y) + 0.01;
+      else if (z > S.z2 - 0.01) ok = z < tailZ(x, y) - 0.01;
+      else ok = inside(section(z), x + 0.008, y) && inside(section(z), x, y + 0.008); // 겉면에서 8mm 넘게 안쪽
+      if (!ok) { bad++; worst = `${x.toFixed(3)},${y.toFixed(3)},${z.toFixed(3)}`; if (process.env.SHOWBAD) console.log("bad", worst); }
+    }
+  }
+  assert.equal(bad, 0, `엔진룸·트렁크 속이 몸통 밖으로 (${bad}점, 예: ${worst})`);
+}
+
 // 치수가 물리와 같은지
 assert.equal(CAR_DIM.axleF, -CAR.a);
 assert.equal(CAR_DIM.axleR, CAR.b);

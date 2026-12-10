@@ -926,7 +926,8 @@ export class World {
 
   // 화면 크기·방향 + 해상도 자동 조절 단계
   resize() {
-    const w = window.innerWidth, h = window.innerHeight;
+    // (v0.038 폰 한 대 모드에서 페이지를 돌려 세우면 body 크기가 화면 크기)
+    const w = document.body.clientWidth || window.innerWidth, h = document.body.clientHeight || window.innerHeight;
     this.renderer.setPixelRatio(this.baseDpr * (this.dyn ? this.dyn.scale : 1));
     this.renderer.setSize(w, h, false);
     const aspect = w / h;
@@ -962,7 +963,7 @@ export class World {
     const h = this.hFov + 8 * this._spd;
     if (Math.abs(h - (this._hNow || 0)) > 0.04) { this._hNow = h; this._applyFov(h); }
     this.post.haze.uniforms.uBlur.value = on ? Math.pow(this._spd, 1.3) : 0;
-    if (dash && dash.hit > 1) this._kick = Math.max(this._kick || 0, Math.min(0.03, dash.hit * 0.005));
+    if (dash && dash.hit > 1) this._kick = Math.max(this._kick || 0, Math.min(0.05, dash.hit * 0.006)); // (v0.038 세게 부딪히면 더 크게)
     this._kick = (this._kick || 0) * Math.exp(-dt * 9);
     const ride = on ? Math.min(1, kmh / 40) * (0.00035 + 0.0013 * this._spd) : 0;
     const rough = on && dash.offroad ? 0.0055 * Math.min(1, kmh / 50) : 0;
@@ -984,7 +985,13 @@ export class World {
     this.car.position.set(car.x, car.z + 0.03, -car.y); // 차 그림과 같은 높이 (눈이 3cm 낮아지지 않게)
     // 3인칭 카메라는 차 방향을 살짝 늦게 따라감 (미끄러질 때 차 옆모습이 조금 보이게, 덜 휙휙 돌게)
     if (outside && this._camYaw !== undefined && Math.abs(car.x - this._camX) + Math.abs(car.y - this._camY) < 8) {
-      let d = car.heading - this._camYaw;
+      // (v0.038 맵 밖으로 굴러가는 중엔 차 방향 대신 날아가는 쪽을 봄 — 구르며 방향이 휙휙 바뀌어도 카메라는 덜 돎)
+      let want = car.heading;
+      if (car.out) {
+        const ch = Math.cos(car.heading), sh = Math.sin(car.heading), vx = (car.u || 0) * ch - (car.v || 0) * sh, vy = (car.u || 0) * sh + (car.v || 0) * ch;
+        if (Math.hypot(vx, vy) > 2) want = Math.atan2(vy, vx); else want = this._camYaw;
+      }
+      let d = want - this._camYaw;
       d -= Math.round(d / (2 * PI)) * 2 * PI;
       this._camYaw += d * (1 - Math.exp(-dt * 7));
     } else this._camYaw = car.heading;
@@ -1041,8 +1048,16 @@ export class World {
     h.z += (lon * 0.0025 - h.z) * k; // 가속하면 뒤로
     h.roll += (lat * 0.0016 - h.roll) * k;
     h.pitch += (-lon * 0.0009 - h.pitch) * k;
+    // 부딪힘에 머리가 쏠렸다 돌아옴 (v0.038): 왼쪽으로 밀리면 머리는 오른쪽으로, 앞이 막히면 앞으로 (받은 속도 변화 car.kL·kT)
+    const J = this._hj || (this._hj = { x: 0, xv: 0, z: 0, zv: 0 });
+    J.xv += (car.kT || 0) * 0.035; J.zv += (car.kL || 0) * 0.03; // (초속 10m 받으면 머리가 약 3cm)
+    for (let t = dt; t > 1e-6; t -= 1 / 120) {
+      const s = Math.min(t, 1 / 120), w = 12, z = 0.45;
+      J.xv += (-w * w * J.x - 2 * z * w * J.xv) * s; J.x = Math.max(-0.09, Math.min(0.09, J.x + J.xv * s));
+      J.zv += (-w * w * J.z - 2 * z * w * J.zv) * s; J.z = Math.max(-0.09, Math.min(0.09, J.z + J.zv * s));
+    }
     const sh = this._speedFeel(dt, dash);
-    this.cam.position.set(this.eye.x + h.x + sh.x, this.eye.y + sh.y, this.eye.z + h.z);
+    this.cam.position.set(this.eye.x + h.x + sh.x + J.x, this.eye.y + sh.y, this.eye.z + h.z + J.z);
     this.cam.rotation.set(h.pitch + (this.pitch0 || -0.1) + sh.pitch, COCKPIT.yaw, h.roll + this.viewRoll + sh.roll);
     // 3인칭 (v0.036): 운전자 눈 → 차 뒤 위 (흔들림 없이)
     if (e > 0) {

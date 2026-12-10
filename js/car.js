@@ -5,6 +5,7 @@
 // 평면 좌표(X 동쪽, Y 북쪽), heading은 반시계 +. 차 기준: u = 앞 속도, v = 왼쪽 속도, r = 반시계 회전 속도
 
 import { Damage, DMG, spark } from './damage.js';
+import { Tumble, TUMBLE } from './tumble.js';
 
 const D2R = Math.PI / 180;
 const G = 9.81;
@@ -58,6 +59,8 @@ export const CAR = {
   draftDrag: 0.07,
   wallBounce: 0.25, wallFriction: 0.35,
   wallSpin: 0.35, // 벽에 부딪혔을 때 차가 도는 정도 (1 = 실제대로, 작을수록 벽을 따라 미끄러짐)
+  // v0.038 사용자 요청 "자동차끼리 부딫혀도 부딫힌 느낌이랑 실감이 안나": 차끼리는 더 실제대로 (예전엔 벽처럼 0.35 · 튕김 0.2 · 마찰 0.3)
+  carSpin: 0.8, carBounce: 0.3, carFric: 0.5, // 차끼리 부딪힐 때 도는 정도 · 튕김 · 옆으로 긁히는 마찰 (밀려 돌거나 엉덩이를 치면 돎)
 };
 
 const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
@@ -100,7 +103,8 @@ export class Car {
     this.draft = 0; // 슬립스트림 세기 0~1 (draftAll이 정함)
     this.roll = 0; // 옆으로 기운 각 (rad, 맵 밖으로 날아갈 때만)
     this.breach = null; // 방금 가드레일을 뚫음 { side, t: 남은 초 }
-    this.out = null; // 가드레일을 뚫고 맵 밖: { t: 지난 시간, s: 뚫은 코스 위치, vx, vy, vz, rollRate, pitchRate }
+    this.out = null; // 가드레일을 뚫고 맵 밖: { t: 지난 시간, s: 뚫은 코스 위치, hitCd } (움직임은 this.tumble 강체)
+    this.tumble = null;
   }
 
   get speed() { return Math.hypot(this.u, this.v); }
@@ -309,48 +313,54 @@ export class Car {
     this.railHit = null; // 이번 스텝 가드레일: 'dent' | 'break' (소리용)
     if (this.breach && (this.breach.t -= dt) <= 0) this.breach = null;
     if (track) {
+      const u0 = this.u, v0 = this.v;
       this.collide(track);
+      if (Math.abs(this.u - u0) + Math.abs(this.v - v0) > 0.4) { this.kickL = (this.kickL || 0) + this.u - u0; this.kickT = (this.kickT || 0) + this.v - v0; } // 벽에 받은 속도 변화 (화면 출렁임)
       // 가드레일 뚫린 자리로 차 가운데가 빠져나가면 맵 밖 (멀쩡한 가드레일에선 가운데가 여기까지 못 감)
       if (track.rails) {
         const q = track.closest(this.x, this.y, this.hint, this.z, this._qs || (this._qs = {}));
-        if (Math.abs(q.d) > track.wallHalf + 0.6) this.goOut(q.s);
+        if (Math.abs(q.d) > track.wallHalf + 0.6) this.goOut(q.s, track);
       }
     }
   }
 
-  // 맵 밖으로: 그 속도 그대로 날아가며 떨어지고 구름. outTime초 뒤 뚫은 자리 도로 가운데로 복귀
-  goOut(s) {
+  // 맵 밖으로: 그 속도 그대로 날아가 떨어지고 구름. outTime초 뒤 뚫은 자리 도로 가운데로 복귀
+  // v0.038: 3D 강체 (js/tumble.js) — 무게·관성·땅에 닿는 점마다 충격·마찰로 저절로 구르고 튐 (예전엔 정해 둔 빠르기로 돌다가 0·180°로 끌려감)
+  goOut(s, track) {
     if (this.dmg && !this.remote) this.dmg.fall(); // 낭떠러지로 떨어지며 구름 (v0.034)
     const ch = Math.cos(this.heading), sh = Math.sin(this.heading), sp = this.speed;
-    const side = Math.sign(this.trackD) || 1;
-    this.out = { t: 0, s, vx: this.u * ch - this.v * sh, vy: this.u * sh + this.v * ch, vz: 0.6 + sp * 0.03, rollRate: side * (0.6 + sp * 0.035), pitchRate: -0.25 - sp * 0.01 };
+    const vx = this.u * ch - this.v * sh, vy = this.u * sh + this.v * ch;
+    // 가드레일을 넘으며 걸려 바깥쪽으로 기울기 시작 (빠를수록 세게) + 가드레일에 살짝 튀어 오름
+    let trip = 0;
+    if (track && this.hint >= 0) {
+      const side = Math.sign(this.trackD) || 1, ox = -track.ty[this.hint] * side, oy = track.tx[this.hint] * side; // 바깥쪽
+      const outLeft = ox * -sh + oy * ch; // 바깥이 차의 왼쪽이면 +
+      trip = -Math.sign(outLeft || 1) * Math.min(1.2, 0.15 + sp * 0.015); // 앞 축으로 돎: 왼쪽 바깥이면 왼쪽이 내려가게 (−)
+    }
+    this.tumble = new Tumble(this, [vx, vy, 0.3 + sp * 0.015], [trip, -0.1 - sp * 0.004, 0]);
+    this.out = { t: 0, s, hitCd: 0 };
     this.lockF = false; this.draft = 0;
   }
 
+  // 복귀: 적어도 outTime초 뒤, 차가 거의 멈춘(구르기 끝난) 다음 — 늦어도 outTime + 3초. 복귀 0.6초 전부터 out.fade 0 → 1 (화면이 어두워짐)
   fly(dt, track) {
-    const o = this.out, R = track && track.rails;
+    const o = this.out, R = track && track.rails, minT = R ? R.p.outTime : 3, maxT = minT + 3, tb = this.tumble;
     o.t += dt;
-    if (o.t >= (R ? R.p.outTime : 3)) { this.respawn(track); return; }
-    o.vz -= G * dt;
-    this.x += o.vx * dt; this.y += o.vy * dt; this.z += o.vz * dt;
-    this.heading += this.r * dt; this.roll += o.rollRate * dt; this.pitch += o.pitchRate * dt;
-    const g = track && track.groundAt ? track.groundAt(this.x, this.y) : -Infinity;
-    const floor = g < 0 ? Math.max(g, -1.3) : g; // 바다면 물에 잠김
-    if (g < 0 && this.z < 0) { const f = Math.exp(-dt * 2.5); o.vx *= f; o.vy *= f; o.vz = Math.max(o.vz, -1.2); o.rollRate *= f; o.pitchRate *= f; this.r *= f; }
-    if (this.z <= floor) {
-      if (floor - this.z > 1) { o.vx *= 0.25; o.vy *= 0.25; } // 비탈에 처박힘
-      this.z = floor;
-      if (o.vz < -3) { o.rollRate += Math.sign(o.rollRate || 1) * Math.min(3, -o.vz * 0.4); o.vz *= -0.3; } else o.vz = 0; // 쿵: 튀며 더 구름
-      const f = Math.exp(-dt * 2.2); // 땅에서 미끄러지며 섬
-      o.vx *= f; o.vy *= f; this.r *= f; o.rollRate *= f; o.pitchRate *= f;
-      // 바퀴나 지붕 쪽으로 내려앉음
-      const near = Math.round(this.roll / Math.PI) * Math.PI;
-      if (Math.abs(o.rollRate) < 2) this.roll += (near - this.roll) * Math.min(1, dt * 3);
-      this.pitch *= Math.exp(-dt * 2);
+    if (o.end === undefined && ((o.t >= minT - 0.6 && tb.settled) || o.t >= maxT - 0.6)) o.end = o.t + 0.6;
+    if (o.end !== undefined && o.t >= o.end) { this.respawn(track); return; }
+    o.fade = o.end === undefined ? 0 : Math.min(1, Math.max(0, 1 - (o.end - o.t) / 0.6));
+    tb.step(dt, track, this.p.mass);
+    tb.pose(this);
+    // 세게 부딪힌 곳: 그 자리 손상 + 화면 흔들림·충돌 소리 (한 번 부딪힘에 한 번만)
+    this.hit = 0;
+    o.hitCd -= dt;
+    if (tb.hits.length && o.hitCd <= 0) {
+      const [f, l, sp] = tb.hits.reduce((a, b) => (b[2] > a[2] ? b : a));
+      this.hit = sp;
+      o.hitCd = 0.15;
+      if (this.dmg && !this.remote && (o.dmgSum || 0) < TUMBLE.hitCap) { const L = Math.hypot(f, l) || 1; o.dmgSum = (o.dmgSum || 0) + this.dmg.hit(sp * TUMBLE.hitK, f, l, f / L, l / L); }
     }
-    const ch = Math.cos(this.heading), sh = Math.sin(this.heading);
-    this.u = o.vx * ch + o.vy * sh; this.v = -o.vx * sh + o.vy * ch;
-    this.accLong = 0; this.accLat = 0; this.hit = 0;
+    this.accLong = 0; this.accLat = 0;
     this.rpm += (this.p.idleRpm - this.rpm) * Math.min(1, dt * 3);
   }
 
@@ -521,16 +531,19 @@ export function collideCars(a, b) {
   const rvx = bvx - bw * rby - (avx - aw * ray), rvy = bvy + bw * rbx - (avy + aw * rax);
   const vn = rvx * nx + rvy * ny;
   if (vn >= 0) return 0; // 이미 멀어지는 중
-  const m = a.p.mass, I = a.p.yawInertia, k = a.p.wallSpin;
+  const m = a.p.mass, I = a.p.yawInertia, k = a.p.carSpin;
   const ran = rax * ny - ray * nx, rbn = rbx * ny - rby * nx;
-  const j = (-(1 + 0.2) * vn) / (2 / m + (k * (ran * ran + rbn * rbn)) / I);
+  const j = (-(1 + a.p.carBounce) * vn) / (2 / m + (k * (ran * ran + rbn * rbn)) / I);
   const tx = -ny, ty = nx;
   const vt = rvx * tx + rvy * ty;
   const rat = rax * ty - ray * tx, rbt = rbx * ty - rby * tx;
   let jt = -vt / (2 / m + (k * (rat * rat + rbt * rbt)) / I);
-  jt = clamp(jt, -0.3 * j, 0.3 * j);
+  jt = clamp(jt, -a.p.carFric * j, a.p.carFric * j);
   const ix = j * nx + jt * tx, iy = j * ny + jt * ty;
   avx -= ix / m; avy -= iy / m; bvx += ix / m; bvy += iy / m;
+  // 받은 속도 변화 (차 기준 앞·왼쪽) → 화면 출렁임·머리 쏠림, 부딪힌 세기 → 진동·카메라 흔들림 (v0.038)
+  const kick = (car, c, s, sg) => { const dx = (sg * ix) / m, dy = (sg * iy) / m; car.kickL = (car.kickL || 0) + dx * c + dy * s; car.kickT = (car.kickT || 0) - dx * s + dy * c; car.hit = Math.max(car.hit || 0, -vn); };
+  kick(a, ca, sa, -1); kick(b, cb, sb, 1);
   aw -= (k * (rax * iy - ray * ix)) / I;
   bw += (k * (rbx * iy - rby * ix)) / I;
   a.u = avx * ca + avy * sa; a.v = -avx * sa + avy * ca; a.r = aw;

@@ -432,6 +432,7 @@ export class Wreck {
     this.meVel = new THREE.Vector3();
     this._q = {};
     this.t = 0;
+    this.sounds = []; // (v0.038) 이번 프레임에 난 소리: { k 파일, x·y 게임 좌표, gain, rate } — main.js가 듣는 자리에서 거리만큼 줄여 틂
   }
 
   // 처음 부서질 때 멈칫하지 않게: 조각(뼈 없는 그물, 그림자 포함)·입자 셰이더를 불러온 뒤 미리 만들어 둠
@@ -497,6 +498,8 @@ export class Wreck {
         if (e[0] === '0') { look.reset(); continue; }
         if (e[0] === 'p' && e[2] === OFF && look.state[e[1]] !== OFF) this._detach(look, model, e[1], vel, v);
         if (e[0] === 'h' && e[3] >= 2) this._chips(look, v, e[1], e[2], e[3], vel);
+        if (e[0] === 'C') this.sounds.push({ k: 'glass-crack', x: v.x, y: v.y, gain: 1, rate: 0.9 + Math.random() * 0.2 });
+        if (e[0] === 'x') this.sounds.push({ k: 'engine-die', x: v.x, y: v.y, gain: 1, rate: 0.95 + Math.random() * 0.1 });
       }
       dmg.fx.length = 0;
     }
@@ -526,6 +529,12 @@ export class Wreck {
   // 부품이 떨어짐: 조각 + 부스러기 (유리·등은 유리 조각)
   _detach(look, model, id, vel, v) {
     const name = PARTS[id].name, glass = /^win_|^qwin_/.test(name);
+    // 소리 (v0.038): 유리 → 깨짐, 등 → 작은 깨짐 + 가벼운 것, 문·보닛·트렁크·바퀴 → 무거운 것, 나머지 → 가벼운 것
+    const r = () => 0.9 + Math.random() * 0.2;
+    if (glass) this.sounds.push({ k: 'glass-break', x: v.x, y: v.y, gain: 1, rate: r() });
+    else if (/^head_|^tail_/.test(name)) { this.sounds.push({ k: 'glass-break', x: v.x, y: v.y, gain: 0.45, rate: 1.25 * r() }); this.sounds.push({ k: 'part-light', x: v.x, y: v.y, gain: 0.6, rate: 1.15 * r() }); }
+    else if (/^door|^hood|^trunk|^wheel|^fender/.test(name)) this.sounds.push({ k: 'part-metal', x: v.x, y: v.y, gain: 1, rate: (/^wheel/.test(name) ? 0.75 : 1) * r() });
+    else this.sounds.push({ k: 'part-light', x: v.x, y: v.y, gain: /^mirror/.test(name) ? 0.6 : 1, rate: (/^mirror/.test(name) ? 1.2 : 1) * r() });
     const bone = model.bones[name];
     model.updateMatrixWorld(true);
     const at = new THREE.Vector3().setFromMatrixPosition(bone.matrixWorld);

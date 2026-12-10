@@ -1,7 +1,8 @@
 // 효과음 (v0.030): 사용자가 보내 준 소리를 다듬어(audio/sfx, 다듬는 법은 README) Web Audio로 틂
 // 반복 소리(엔진·타이어·바람)는 앞뒤로 0.25초씩 이어 붙여 둔 파일 → 그 사이(LOOP)만 돌림 (mp3 앞 지연이 있어도 이음매 없음)
 // 브라우저는 사용자가 한 번 누르거나 키를 쳐야 소리를 낼 수 있음 → unlock()을 그때 부름
-const FILES = ['engine-start', 'engine-loop', 'tire-loop', 'wind-loop', 'scrape-loop', 'offroad-loop', 'crash', 'start-beep', 'start-go', 'finish', 'pass-by', 'shift', 'ui-click'];
+const FILES = ['engine-start', 'engine-loop', 'tire-loop', 'wind-loop', 'scrape-loop', 'offroad-loop', 'crash', 'start-beep', 'start-go', 'finish', 'pass-by', 'shift', 'ui-click',
+  'part-metal', 'part-light', 'glass-break', 'glass-crack', 'engine-die'];
 const PAD = 0.25;
 const LOOP = { 'engine-loop': 8.0, 'tire-loop': 0.5, 'wind-loop': 1.9, 'scrape-loop': 1.2, 'offroad-loop': 1.6 }; // 반복 몸통 길이 (초)
 export const PASS_PEAK = 1.15; // 지나가는 소리가 가장 클 때 (초, 파일 처음부터)
@@ -14,6 +15,9 @@ export const MIX = {
   tire: 0.5, wind: 0.42, crash: 0.9, beep: 0.6, go: 0.7, finish: 0.65, lap: 0.4, pass: 0.65,
   // v0.031: 벽·가드레일은 받은 충돌 소리로, 긁힘·길 밖·변속·버튼은 직접 만든 소리 (tools/audio-synth.py)
   wall: 0.8, railBreak: 1.0, scrape: 0.45, offroad: 0.5, shift: 0.45, ui: 0.35,
+  // v0.038 사용자 요청 "소리 너가 잘 좀 해서 넣어보고" (tools/audio-synth2.py): 부품 떨어짐(무거운·가벼운), 유리 깨짐·금, 엔진 꺼짐
+  // 들리는 크기 = 값 ÷ (1 + (거리/hear)²), 80m 밖은 안 들림
+  part: 0.85, glass: 0.8, crack: 0.6, die: 0.9, hear: 12,
 };
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -104,7 +108,8 @@ class Sfx {
     const thr = this._thr = (this._thr ?? 0) + (s.throttle - (this._thr ?? 0)) * 0.15;
     const r = clamp(s.rpm / s.redline, 0, 1.05);
     // (v0.034 리타이어: 엔진이 꺼지면 엔진 소리만 0.5초에 걸쳐 끔 — 소리 자체는 그대로)
-    this._set('engine-loop', s.engineOff ? 0 : (E.idle + (E.full - E.idle) * (0.55 * thr + 0.45 * r)) * fadeIn, clamp(s.rpm / E.rate0, E.rateMin, E.rateMax), s.engineOff ? 0.5 : 0.04);
+    // (v0.038: 꺼질 때 소리도 같이 낮아지며 사라짐 — 꺼지는 소리 engine-die와 같이)
+    this._set('engine-loop', s.engineOff ? 0 : (E.idle + (E.full - E.idle) * (0.55 * thr + 0.45 * r)) * fadeIn, s.engineOff ? 0.32 : clamp(s.rpm / E.rate0, E.rateMin, E.rateMax), s.engineOff ? 0.45 : 0.04);
     if (this.engineLp) this.engineLp.frequency.setTargetAtTime(E.lpIdle + (E.lpFull - E.lpIdle) * clamp(0.6 * thr + 0.5 * r, 0, 1), this.ctx.currentTime, 0.05);
     // 타이어: 미끄러지는 만큼
     this._set('tire-loop', MIX.tire * clamp(s.slip, 0, 1), 0.92 + 0.16 * clamp(s.slip, 0, 1), 0.05);

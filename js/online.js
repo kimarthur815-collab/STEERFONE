@@ -50,7 +50,9 @@ export function proxyStep(c, dt, track) {
   const k = 1 - Math.exp(-dt * 8);
   c.x += (t.x - c.x) * k; c.y += (t.y - c.y) * k; c.z += (t.z - c.z) * k;
   let dh = t.heading - c.heading; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
-  c.heading += dh * k; c.pitch += (t.pitch - c.pitch) * k; c.roll += (t.roll - c.roll) * k;
+  let dr = (t.roll || 0) - (c.roll || 0); dr -= Math.round(dr / (2 * Math.PI)) * 2 * Math.PI; // (v0.038 구르는 차: 한 바퀴 넘어가도 짧은 쪽으로)
+  if (c.out && (Math.abs(dr) > 1.2 || Math.abs(dh) > 1.2)) { c.heading = t.heading; c.pitch = t.pitch; c.roll = t.roll; }
+  else { c.heading += dh * k; c.pitch += (t.pitch - c.pitch) * k; c.roll = (c.roll || 0) + dr * k; }
   if (track && !c.out) {
     const q = track.closest(c.x, c.y, c.hint, c.z, c._qs || (c._qs = {}));
     c.hint = q.i; c.trackD = q.d; c.trackS = q.s;

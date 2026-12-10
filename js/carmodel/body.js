@@ -290,6 +290,20 @@ export function buildBody({ h = 0.025, features = [], surface = null } = {}) {
   }
 
   // ---------- 6) 주머니: 구멍·렌즈 뒤 벽과 바닥 ----------
+  // (v0.038) 떨어지는 판(보닛·문·트렁크·범퍼)의 둘레 벽: 맞은편 삼각형이 같이 떨어지는 것(pocket.keep — 판 안 구멍·문 유리)이면 벽 없음,
+  //   판끼리 맞닿은 곳은 한 번만 (번호가 작은 쪽)
+  const ekN = (u, v) => (u < v ? u * N + v : v * N + u);
+  const owners = new Map();
+  for (const [a, b, c, fi] of tris) for (const [u, v] of [[a, b], [b, c], [c, a]]) { const k = ekN(u, v), l = owners.get(k); if (l) l.push(fi); else owners.set(k, [fi]); }
+  const partOf = (fo) => (fo >= 0 ? (F[fo].pocket && F[fo].pocket.part && F[fo].kind !== 'panel' ? F[fo].pocket.part : F[fo].part || 'body') : 'body');
+  const skipPanelEdge = (fi, u, v) => {
+    const f = F[fi];
+    if (f.kind !== 'panel') return false;
+    const fo = (owners.get(ekN(u, v)) || []).find((x) => x !== fi);
+    if (fo === undefined) return false;
+    if (f.pocket.keep && f.pocket.keep.includes(partOf(fo))) return true;
+    return fo >= 0 && F[fo].kind === 'panel' && F[fo].pocket && fo < fi;
+  };
   for (const [fi, list] of regions) {
     const f = F[fi], pk = f.pocket;
     const depth = pk.depth;
@@ -331,6 +345,7 @@ export function buildBody({ h = 0.025, features = [], surface = null } = {}) {
       for (const [u, v] of [[a, b], [b, c], [c, a]]) {
         if (cnt.get(ek(u, v)) !== 1) continue;
         if (fixT[u] && fixT[v]) continue;
+        if (skipPanelEdge(fi, u, v)) continue;
         const pu = [P[u * 3], P[u * 3 + 1], P[u * 3 + 2]], pv = [P[v * 3], P[v * 3 + 1], P[v * 3 + 2]];
         const qu = off(u), qv = off(v);
         // 면 법선 (구멍 안쪽을 봄)
