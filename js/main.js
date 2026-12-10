@@ -163,7 +163,7 @@ function startGame() {
     lapReset(true);
     show('free');
     const sh = manual() ? (SOLO.on ? ' · 위쪽 ▲▼ = 변속' : kbMode ? ' · E·Q = 변속' : ' · ▲▼ = 변속') : '';
-    showTip((SOLO.on ? '폰을 돌려 조향 · 오른쪽 누르면 가속 · 왼쪽 누르면 브레이크' : kbMode ? 'W = 가속 · S = 브레이크 · A·D = 조향 · R = 복귀' : '오른쪽 엄지 = 가속 · 왼쪽 엄지 = 브레이크') + sh, 5);
+    showTip((SOLO.on ? '폰을 돌려 조향 · 오른쪽 누르면 가속 · 왼쪽 누르면 브레이크 · 둘 다 = 사이드' : kbMode ? 'W = 가속 · S = 브레이크 · W+S = 사이드 · A·D = 조향 · R = 복귀' : '오른쪽 엄지 = 가속 · 왼쪽 엄지 = 브레이크 · 둘 다 = 사이드') + sh, 5);
     return;
   }
   if (menu.mode === 'online') { onlineStart(); return; }
@@ -688,6 +688,8 @@ function viewOf(c, a) {
   let v = viewState.get(c);
   if (!v) viewState.set(c, (v = {}));
   v.accLat = c.accLat; v.accLong = c.accLong; v.u = c.u; v.v = c.v; v.delta = c.delta; v.dmg = c.dmg; v.gone = !!c.gone; v.out = !!c.out;
+  // (v0.039) 사이드브레이크·앞바퀴 잠김·길 밖·드리프트 (타이어 연기·바퀴 자국·카메라) — 온라인 다른 사람은 페달로
+  v.hb = c.remote ? (c.inGas || 0) > 0.5 && (c.inBrk || 0) > 0.5 : !!c.hb; v.lockF = !!c.lockF; v.off = c.surface === 1; v.drift = (c.driftT || 0) > 0;
   const p = prevState.get(c);
   if (!p || a >= 1 || Math.abs(c.x - p.x) + Math.abs(c.y - p.y) > 5) { for (const k of LERP_KEYS) v[k] = c[k]; return v; } // 순간 이동(복귀 등)은 섞지 않음
   const wrap = (d) => d - Math.round(d / (2 * Math.PI)) * 2 * Math.PI;
@@ -791,7 +793,9 @@ function feel(now, offroad, hit) {
   const kmh = player.kmh;
   if (hit > 1.2 && now - VIB.wall > 160) { buzz(Math.min(140, 30 + hit * 12)); VIB.wall = now; return; } // 벽
   if (offroad && kmh > 20 && now - VIB.road > 130) { buzz(22); VIB.road = now; return; } // 길 밖 (갓길·흙)
+  if ((player.hbPulled || 0) !== (VIB.hb || 0)) { const same = VIB.hbCar === player; VIB.hb = player.hbPulled || 0; VIB.hbCar = player; if (same) { buzz(35); return; } } // 사이드 당김 (v0.039)
   if (player.lockF && kmh > 10 && now - VIB.slip > 70) { buzz(18); VIB.slip = now; return; } // 앞바퀴 잠김: 드르륵
+  if (player.hb && kmh > 10 && now - VIB.slip > 60) { buzz(16); VIB.slip = now; return; } // 사이드로 뒷바퀴 미끄러짐
   const slip = Math.abs(player.v) > 2.5 && kmh > 30;
   if (slip && now - VIB.slip > 110) { buzz(10); VIB.slip = now; return; } // 옆으로 미끄러짐
   if (player.gearLabel !== VIB.gear) { if (VIB.gear && kmh > 5) buzz(8); VIB.gear = player.gearLabel; } // 변속
@@ -825,7 +829,9 @@ function sounds(now, dt, offroad, hit) {
   const fc = focusCar(), mine = fc === player;
   if (!mine) offroad = Math.abs(fc.trackD) > track.roadHalf;
   const kmh = fc.kmh;
-  const slip = fc.out || offroad || kmh < 15 ? 0 : fc.lockF ? 0.8 : Math.max(0, Math.min(1, (Math.abs(fc.v) - 1.5) / 4));
+  const hbOn = fc.remote ? (fc.inGas || 0) > 0.5 && (fc.inBrk || 0) > 0.5 : fc.hb;
+  const slip = fc.out || offroad || kmh < 12 ? 0 : hbOn ? 1 : fc.lockF ? 0.8 : Math.max(0, Math.min(1, (Math.abs(fc.v) - 1.5) / 4));
+  if ((fc.hbPulled || 0) !== (SND.hbN ?? -1)) { if (SND.hbN !== undefined && SND.hbFc === fc) sfx.play('handbrake', MIX.hb, 0.95 + Math.random() * 0.1); SND.hbN = fc.hbPulled || 0; SND.hbFc = fc; } // 사이드 당기는 소리 (v0.039)
   SND.wallT -= dt;
   const scrape = mine && SND.wallT > 0 && !player.out ? Math.max(0.25, Math.min(1, kmh / 120)) : 0;
   const rough = offroad && !fc.out && kmh > 5 ? Math.max(0.25, Math.min(1, kmh / 80)) : 0;
@@ -944,9 +950,9 @@ function frame(now) {
   if (wk >= 0) {
     const c = WATCH.car;
     world.update(botViews[wk], c.steerFor(c.delta || 0) * STEER_MAP.fullLockDeg, dt, botViews,
-      { kmh: c.kmh, rpm: c.rpm, gear: c.gearLabel, lapMs: 0, bestMs: 0, offroad: Math.abs(c.trackD) > track.roadHalf, hit: 0, driving: !paused }, { watch: wk, me: meView });
+      { kmh: c.kmh, rpm: c.rpm, gear: c.gearLabel, lapMs: 0, bestMs: 0, offroad: Math.abs(c.trackD) > track.roadHalf, hit: 0, driving: !paused, hb: botViews[wk].hb }, { watch: wk, me: meView });
   } else {
-    world.update(meView, wheelDeg, dt, botViews, { kmh: player.kmh, rpm: player.rpm, gear: player.gearLabel, lapMs: lapClock.t * 1000, bestMs: lapClock.best * 1000, offroad, hit: hitMax, driving: driving() && !paused },
+    world.update(meView, wheelDeg, dt, botViews, { kmh: player.kmh, rpm: player.rpm, gear: player.gearLabel, lapMs: lapClock.t * 1000, bestMs: lapClock.best * 1000, offroad, hit: hitMax, driving: driving() && !paused, hb: player.hb },
       { chase: tpView() || (!!race && ['race', 'finish', 'watch'].includes(screen) && playerDone()), snap: tpView() });
   }
   hitMax = 0;
@@ -964,6 +970,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
+const HUDD = { t: 0, deg: 0 }; // 드리프트 각 표시 (손 떼고도 0.6초 남김)
 function hud() {
   $('wrong').hidden = wrongT < 1;
   if (!driving()) return;
@@ -974,6 +981,18 @@ function hud() {
   const x = Math.min(1, fc.rpm / fc.p.redline);
   $('rpm').firstElementChild.style.width = `${(x * 100).toFixed(1)}%`;
   $('rpm').classList.toggle('red', fc.rpm > fc.p.shiftUpRpm);
+  // 사이드 불·드리프트 각 (v0.039): 사이드를 당기면 빨간 불, 드리프트 중 옆으로 8° 넘게 미끄러지면 각도
+  {
+    const hbOn = fc.remote ? (fc.inGas || 0) > 0.5 && (fc.inBrk || 0) > 0.5 : !!fc.hb;
+    $('hbLamp').hidden = !hbOn;
+    const sp = Math.hypot(fc.u, fc.v), beta = sp > 5 && !fc.out ? Math.abs(Math.atan2(fc.v, Math.abs(fc.u))) * 57.3 : 0;
+    const showD = (hbOn || (fc.driftT || 0) > 0 || (fc.remote && beta > 15)) && beta > 8;
+    const nowT = performance.now() / 1000, dtH = Math.min(0.2, nowT - (HUDD.at || nowT)); HUDD.at = nowT;
+    HUDD.t = showD ? 0.6 : Math.max(0, HUDD.t - dtH);
+    if (showD) HUDD.deg = beta;
+    $('drift').hidden = HUDD.t <= 0;
+    if (HUDD.t > 0) $('driftDeg').textContent = `${Math.round(HUDD.deg)}°`;
+  }
   // 페달 (v0.032 중계 화면처럼 가속·브레이크 막대)
   const gasOn = fc !== player ? fc.inGas || 0 : ['race', 'free'].includes(screen) && !playerDone() ? input.gas : 0;
   const brkOn = fc !== player ? fc.inBrk || 0 : input.brake;
@@ -995,7 +1014,7 @@ function hud() {
   if (SOLO.on && tNow - SV.rt >= 1000) { SV.rate = Math.round((SV.n * 1000) / (tNow - SV.rt)); SV.n = 0; SV.rt = tNow; }
   $('conn').textContent = SOLO.on ? `이 폰 · 핸들 ${Math.round(SOLO.angle)}° · ${Math.round(world.dyn.fps)}fps · 해상도 ${Math.round(world.dyn.scale * 100)}% · 센서 ${SV.rate}/초${SOLO.flat ? ' · 폰을 세워 주세요' : ''}`
     : l ? `1P · 지연 약 ${Math.round(l.rtt / 2)}ms · 핸들 ${Math.round(wheelDeg)}°`
-      : kbMode ? `키보드 · W 가속 · S 브레이크 · A/D 조향 · R 복귀${manual() ? ' · E/Q 변속' : ''}` : '1P · 연결 끊김';
+      : kbMode ? `키보드 · W 가속 · S 브레이크 · W+S 사이드 · A/D 조향 · R 복귀${manual() ? ' · E/Q 변속' : ''}` : '1P · 연결 끊김';
   $('conn').classList.toggle('bad', !SOLO.on && (!l && !kbMode || (l && l.rtt > 120)));
   if (screen === 'finish') drawResults();
   if (screen === 'finish' || screen === 'watch') sendUiSoon();

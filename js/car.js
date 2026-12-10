@@ -61,6 +61,11 @@ export const CAR = {
   wallSpin: 0.35, // 벽에 부딪혔을 때 차가 도는 정도 (1 = 실제대로, 작을수록 벽을 따라 미끄러짐)
   // v0.038 사용자 요청 "자동차끼리 부딫혀도 부딫힌 느낌이랑 실감이 안나": 차끼리는 더 실제대로 (예전엔 벽처럼 0.35 · 튕김 0.2 · 마찰 0.3)
   carSpin: 0.8, carBounce: 0.3, carFric: 0.5, // 차끼리 부딪힐 때 도는 정도 · 튕김 · 옆으로 긁히는 마찰 (밀려 돌거나 엉덩이를 치면 돎)
+  // v0.039 사이드브레이크 (사용자 결정: 가속·브레이크를 같이 누르면): 뒷바퀴가 잠겨 미끄러짐(옆 접지 30%) → 뒤가 돌아 드리프트 시작.
+  // 거는 동안 엔진은 끊김(헛돎), 발 브레이크는 안 걸림. 떼면 드리프트 시간(driftHold초, 가속하며 옆으로 미끄러지는 동안 이어짐) 동안
+  // 자세 보조를 거의 끄고(10%), 뒷바퀴로 힘을 더 줄 수 있고(115%), 역핸들을 더 꺾을 수 있음(28°)
+  hbLock: 0.8, hbLat: 0.45, driftHold: 1.0, driftAssist: 0.1, driftTraction: 1.15, driftSteer: 28, hbMinSpeed: 3,
+  driftMax: 38, driftStab: 70000, // 드리프트 각이 이보다 커지면(도) 넘은 만큼 되돌리는 힘 (N·m/rad) — 끝없이 돌아 스핀하지 않게
 };
 
 const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
@@ -100,6 +105,7 @@ export class Car {
     this.abs = this.abs !== false; // ABS (내 차는 false: 잠김 있음)
     this.brakeIn = 0; // ABS 없을 때 실제 페달 (0.3초에 걸쳐 들어감)
     this.lockF = false; // 앞바퀴 잠김 (진동·표시용)
+    this.hb = false; this.driftT = 0; this.hbRev = 0; // 사이드브레이크 (v0.039)
     this.draft = 0; // 슬립스트림 세기 0~1 (draftAll이 정함)
     this.roll = 0; // 옆으로 기운 각 (rad, 맵 밖으로 날아갈 때만)
     this.breach = null; // 방금 가드레일을 뚫음 { side, t: 남은 초 }
@@ -189,8 +195,26 @@ export class Car {
     const df = dfF + dfR;
     const aMax = mu * (G + df / m); // 이 속도에서 옆으로 버틸 수 있는 가속도
 
-    // --- 조향: 폰 끝까지 = 이 속도에서 타이어 한계로 도는 각 ---
-    const target = -clamp(inp.steer || 0, -1, 1) * this.maxSteerAngle(mu);
+    // --- 사이드브레이크·드리프트 (v0.039): 가속 + 브레이크 같이 (자동 후진 바꿔치기 전 원래 페달로) ---
+    const rawGas = clamp(+inp.gas || 0, 0, 1), rawBrk = clamp(+inp.brake || 0, 0, 1);
+    const hbOn = !dead && !inp.hold && rawGas > 0.5 && rawBrk > 0.5;
+    const hb = hbOn && sp > p.hbMinSpeed;
+    if (hbOn && !this.hb) { // 당김: 횟수(소리·진동·화면) + 앞이 살짝 숙여짐 (화면 출렁임)
+      this.hbPulled = (this.hbPulled || 0) + 1;
+      if (sp > p.hbMinSpeed) this.kickL = (this.kickL || 0) - Math.min(2.2, sp * 0.07);
+    }
+    this.hb = hbOn;
+    if (hb) this.driftT = p.driftHold;
+    else if (this.driftT > 0) {
+      const betaNow = sp > 3 ? Math.abs(Math.atan2(this.v, Math.abs(this.u))) : 0;
+      if (rawGas > 0.3 && betaNow > 10 * D2R) this.driftT = Math.max(this.driftT, 0.5); // 가속하며 옆으로 가는 동안 이어짐
+      this.driftT = Math.max(0, this.driftT - dt);
+    }
+    const drift = clamp((this.driftT || 0) / 0.5, 0, 1); // 0 보통 ~ 1 드리프트
+
+    // --- 조향: 폰 끝까지 = 이 속도에서 타이어 한계로 도는 각 (드리프트 중엔 역핸들을 더 꺾을 수 있음) ---
+    const steerMax = this.maxSteerAngle(mu) + (Math.max(this.maxSteerAngle(mu), p.driftSteer * D2R) - this.maxSteerAngle(mu)) * drift;
+    const target = -clamp(inp.steer || 0, -1, 1) * steerMax;
     const dmax = p.steerRate * dt;
     this.delta += clamp(target - this.delta, -dmax, dmax);
 
@@ -208,6 +232,7 @@ export class Car {
       this.gear = 1;
     }
     if (this.gear === -1 && !this.manual) { const t = throttle; throttle = brake; brake = t; }
+    if (hbOn) { this.hbRev = throttle; throttle = 0; brake = 0; } // 사이드: 엔진 끊김(헛돎, 소리·회전수만), 발 브레이크 안 걸림
 
     // --- 엔진·변속 ---
     const ratio = this.ratio();
@@ -231,8 +256,8 @@ export class Car {
     let drive = 0;
     if (throttle > 0 && this.shiftT <= 0 && !limiter) {
       drive = (throttle * pw * torqueCurve(p, rpmEff) * ratio * p.finalDrive * p.efficiency) / p.wheelRadius;
-      drive = Math.min(drive, p.tractionShare * capR) * dir;
-      if (p.assist > 0) drive *= clamp(1 - slipOver / (10 * D2R), 0.3, 1); // 미끄러지면 힘 줄임
+      drive = Math.min(drive, (p.tractionShare + (p.driftTraction - p.tractionShare) * drift) * capR) * dir;
+      if (p.assist > 0) drive *= clamp(1 - slipOver / (10 * D2R), 0.3, 1) * (1 - drift) + drift; // 미끄러지면 힘 줄임 (드리프트 중엔 안 줄임)
     }
     const sgnU = this.u > 0.05 ? 1 : this.u < -0.05 ? -1 : 0;
     const eb = -sgnU * (1 - throttle) * p.engineBrake * clamp(rpmWheels / p.redline, 0, 1);
@@ -252,6 +277,7 @@ export class Car {
       if (sp > 1 && bf > capFx) { this.lockF = true; bf = capFx * p.lockFriction; }
       brakeFf = -sgnU * bf; brakeFr = -sgnU * br;
     }
+    if (hb) brakeFr = -sgnU * capR * p.hbLock; // 사이드: 뒷바퀴 잠김 (미끄러지는 마찰)
     const brakeF = brakeFf + brakeFr;
     const resist = -p.drag * dragK * (1 - p.draftDrag * this.draft) * this.u * Math.abs(this.u) - p.rolling * this.u - (off ? p.offDrag * clamp(this.u / 3, -1, 1) : 0)
       - (m * G * grade) / Math.sqrt(1 + grade * grade); // 오르막이면 뒤로, 내리막이면 앞으로
@@ -266,17 +292,22 @@ export class Car {
     const fc = p.frictionCircle;
     const capFlat = capF * Math.sqrt(Math.max(0, 1 - fc * Math.min(1, (brakeFf / capF) ** 2))) * (this.lockF ? p.lockLat : 1); // 잠기면 핸들이 거의 안 먹음
     const fxR = drive + brakeFr + eb;
-    const capRlat = capR * Math.sqrt(Math.max(0, 1 - fc * Math.min(1, (fxR / capR) ** 2)));
+    const capRlat = capR * Math.sqrt(Math.max(0, 1 - fc * Math.min(1, (fxR / capR) ** 2))) * (hb ? p.hbLat : 1); // 잠기면 옆으로도 미끄러짐
     const Fyf = -tire(alphaF, capFlat, p.peakSlipFront, p.tireShape);
     const Fyr = -tire(alphaR, capRlat, p.peakSlipRear, p.tireShape);
 
     // --- 아케이드 자세 보조: 핸들이 원하는 것보다 더 돌면(오버스티어) 되돌림 ---
     let Mesc = 0;
-    if (p.assist > 0 && slipOver > 0) {
+    if (p.assist > 0 && slipOver > 0 && !hb) {
       const rMax = aMax / Math.max(sp, 1);
       const rDes = clamp((this.u * Math.tan(this.delta)) / L, -rMax, rMax);
       const over = this.r - rDes;
-      if (Math.sign(over) === Math.sign(this.r)) Mesc = -p.assist * over * p.yawInertia;
+      if (Math.sign(over) === Math.sign(this.r)) Mesc = -p.assist * (1 - (1 - p.driftAssist) * drift) * over * p.yawInertia;
+    }
+    if (drift > 0 && !hb && sp > 3) { // 드리프트 각 한도: 넘은 만큼 되돌림
+      const lim = p.driftMax * D2R;
+      if (beta < -lim) Mesc += p.driftStab * drift * (beta + lim);
+      else if (beta > lim) Mesc += p.driftStab * drift * (beta - lim);
     }
 
     // --- 운동 방정식 ---
@@ -306,7 +337,9 @@ export class Car {
     this.heading += this.r * dt;
 
     // --- 엔진 회전수 (화면 표시용) ---
-    const shown = dead ? 0 : this.gear >= 1 ? Math.max(rpmWheels, throttle > 0.05 ? Math.min(launch, rpmWheels + 2500) : p.idleRpm) : rpmWheels;
+    let shown = dead ? 0 : this.gear >= 1 ? Math.max(rpmWheels, throttle > 0.05 ? Math.min(launch, rpmWheels + 2500) : p.idleRpm) : rpmWheels;
+    if (hbOn && !dead) shown = Math.max(rpmWheels * 0.6, (this.hbRev || 0) > 0.05 ? p.redline * 0.88 : p.idleRpm); // 사이드 + 가속: 엔진이 헛돌며 높이 돎
+    this.skid = hb ? 1 : 0; // (화면: 뒷바퀴 연기·자국 — 미끄럼 정도는 scene에서 속도로도 봄)
     this.rpm += (Math.min(shown, p.redline + 100) - this.rpm) * Math.min(1, dt * (dead ? 3 : 14));
 
     this.hit = 0;

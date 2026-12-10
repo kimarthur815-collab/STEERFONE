@@ -960,7 +960,11 @@ export class World {
     const kmh = dash ? dash.kmh : 0, on = dash && dash.driving;
     const target = on ? Math.min(1, Math.max(0, (kmh - 80) / 170)) : 0;
     this._spd = (this._spd || 0) + (target - (this._spd || 0)) * (1 - Math.exp(-dt * 2.5));
-    const h = this.hFov + 8 * this._spd;
+    // 사이드브레이크를 당기면 잠깐 화면이 넓어졌다 돌아옴 (v0.039)
+    if (dash && dash.hb && !this._hbWas) this._fovKick = 1;
+    this._hbWas = !!(dash && dash.hb);
+    this._fovKick = (this._fovKick || 0) * Math.exp(-dt * 3.5);
+    const h = this.hFov + 8 * this._spd + 6 * this._fovKick;
     if (Math.abs(h - (this._hNow || 0)) > 0.04) { this._hNow = h; this._applyFov(h); }
     this.post.haze.uniforms.uBlur.value = on ? Math.pow(this._spd, 1.3) : 0;
     if (dash && dash.hit > 1) this._kick = Math.max(this._kick || 0, Math.min(0.05, dash.hit * 0.006)); // (v0.038 세게 부딪히면 더 크게)
@@ -987,6 +991,9 @@ export class World {
     if (outside && this._camYaw !== undefined && Math.abs(car.x - this._camX) + Math.abs(car.y - this._camY) < 8) {
       // (v0.038 맵 밖으로 굴러가는 중엔 차 방향 대신 날아가는 쪽을 봄 — 구르며 방향이 휙휙 바뀌어도 카메라는 덜 돎)
       let want = car.heading;
+      // (v0.039 드리프트: 차 방향과 가는 쪽 사이를 봄 → 차가 옆으로 선 게 보임)
+      const sp3 = Math.hypot(car.u || 0, car.v || 0);
+      if (!car.out && sp3 > 5) want += Math.max(-0.6, Math.min(0.6, Math.atan2(car.v || 0, Math.abs(car.u || 0)))) * 0.55;
       if (car.out) {
         const ch = Math.cos(car.heading), sh = Math.sin(car.heading), vx = (car.u || 0) * ch - (car.v || 0) * sh, vy = (car.u || 0) * sh + (car.v || 0) * ch;
         if (Math.hypot(vx, vy) > 2) want = Math.atan2(vy, vx); else want = this._camYaw;
@@ -1058,7 +1065,10 @@ export class World {
     }
     const sh = this._speedFeel(dt, dash);
     this.cam.position.set(this.eye.x + h.x + sh.x + J.x, this.eye.y + sh.y, this.eye.z + h.z + J.z);
-    this.cam.rotation.set(h.pitch + (this.pitch0 || -0.1) + sh.pitch, COCKPIT.yaw, h.roll + this.viewRoll + sh.roll);
+    // 드리프트 때 가는 쪽을 봄 (v0.039): 옆으로 미끄러진 각의 40%, 최대 20°
+    const spd = Math.hypot(car.u || 0, car.v || 0), beta = spd > 5 && !car.out ? Math.atan2(car.v || 0, Math.abs(car.u || 0)) : 0;
+    this._look = (this._look || 0) + (Math.max(-0.35, Math.min(0.35, beta * 0.4)) - (this._look || 0)) * (1 - Math.exp(-dt * 5));
+    this.cam.rotation.set(h.pitch + (this.pitch0 || -0.1) + sh.pitch, COCKPIT.yaw + this._look, h.roll + this.viewRoll + sh.roll);
     // 3인칭 (v0.036): 운전자 눈 → 차 뒤 위 (흔들림 없이)
     if (e > 0) {
       const C = CHASE, p0 = this.pitch0 || -0.1;

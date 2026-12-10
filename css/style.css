@@ -160,6 +160,15 @@ button:focus-visible { outline:.18rem solid var(--acc); outline-offset:.15rem; }
 
 /* 속도·기어·회전수·페달 (오른쪽 아래) */
 /* 오른쪽 아래 묶음: 손상 판 위, 속도판 아래 */
+/* 사이드 불·드리프트 각 (v0.039) */
+#fxRow { display:flex; gap:.35rem; align-items:stretch; min-height:0; }
+#hbLamp { font:800 1.05rem/1 var(--f-ui); color:#fff; background:#d0101a; padding:.42rem .7rem; clip-path:var(--clip);
+  box-shadow:0 0 1.2rem rgba(255,30,40,.75); letter-spacing:.02em; }
+#hbLamp i { font-style:normal; font-family:var(--f-num); margin-right:.35rem; opacity:.9; }
+#drift { display:flex; align-items:baseline; gap:.45rem; padding:.3rem .85rem .35rem; color:#ffcf1a; background:rgba(10,11,14,.82);
+  clip-path:var(--clip); transform:skewX(-8deg); }
+#drift span { font:800 1.05rem/1 var(--f-ui); font-style:italic; letter-spacing:.04em; }
+#drift b { font:800 2.1rem/1 var(--f-num); font-style:italic; color:#fff; text-shadow:0 0 .8rem rgba(255,207,26,.55); min-width:3.2ch; text-align:right; }
 #rb { position:absolute; right:1.2rem; bottom:1rem; display:flex; flex-direction:column; align-items:flex-end; gap:.35rem;
   transform:scale(var(--hudK)); transform-origin:100% 100%; }
 #meter { position:relative; display:grid; grid-template-columns:auto 1fr auto; grid-template-rows:auto auto; column-gap:.75rem;

@@ -2,7 +2,7 @@
 // 반복 소리(엔진·타이어·바람)는 앞뒤로 0.25초씩 이어 붙여 둔 파일 → 그 사이(LOOP)만 돌림 (mp3 앞 지연이 있어도 이음매 없음)
 // 브라우저는 사용자가 한 번 누르거나 키를 쳐야 소리를 낼 수 있음 → unlock()을 그때 부름
 const FILES = ['engine-start', 'engine-loop', 'tire-loop', 'wind-loop', 'scrape-loop', 'offroad-loop', 'crash', 'start-beep', 'start-go', 'finish', 'pass-by', 'shift', 'ui-click',
-  'part-metal', 'part-light', 'glass-break', 'glass-crack', 'engine-die'];
+  'part-metal', 'part-light', 'glass-break', 'glass-crack', 'engine-die', 'handbrake'];
 const PAD = 0.25;
 const LOOP = { 'engine-loop': 8.0, 'tire-loop': 0.5, 'wind-loop': 1.9, 'scrape-loop': 1.2, 'offroad-loop': 1.6 }; // 반복 몸통 길이 (초)
 export const PASS_PEAK = 1.15; // 지나가는 소리가 가장 클 때 (초, 파일 처음부터)
@@ -18,6 +18,7 @@ export const MIX = {
   // v0.038 사용자 요청 "소리 너가 잘 좀 해서 넣어보고" (tools/audio-synth2.py): 부품 떨어짐(무거운·가벼운), 유리 깨짐·금, 엔진 꺼짐
   // 들리는 크기 = 값 ÷ (1 + (거리/hear)²), 80m 밖은 안 들림
   part: 0.85, glass: 0.8, crack: 0.6, die: 0.9, hear: 12,
+  hb: 0.6, // v0.039 사이드브레이크 당기는 소리 (드르륵 철컥)
 };
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));

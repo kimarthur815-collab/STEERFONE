@@ -1,4 +1,4 @@
-# 직접 만든 효과음 2 (v0.038, 사용자 요청 "소리 너가 잘 좀 해서 넣어보고"):
+# 직접 만든 효과음 2 (v0.038, 사용자 요청 "소리 너가 잘 좀 해서 넣어보고" · v0.039 사이드브레이크 "이펙트 맛도리로"):
 #   부품 떨어짐 (무거운 판·바퀴 = part-metal, 범퍼·윙·미러 같은 가벼운 것 = part-light), 유리 깨짐 (glass-break), 앞유리 금 (glass-crack),
 #   리타이어 엔진 꺼짐 (engine-die: 점점 느려지며 툭툭 끊기는 폭발 + 마지막 콜록 + 김 빠지는 쉬익)
 # 실행: python3 tools/audio-synth2.py  → audio/sfx/*.mp3 (모노 44.1kHz 128k)
@@ -148,9 +148,25 @@ def engine_die():
     return tail_out(peak_to(hp(x, 30), -1.0), 100)
 
 
+# ---------- 사이드브레이크 (v0.039): 드르륵 톱니 걸리는 딸깍 여섯 번 + 마지막 철컥 ----------
+def handbrake():
+    n = int(0.42 * SR)
+    x = np.zeros(n)
+    at = 0.0
+    for k in range(6):
+        L = int(0.05 * SR)
+        c = burst(L, 0.0012, lo=1800) * 0.9 + modes(L, rng.uniform(2300, 4200, 2), [0.008, 0.005], [0.6, 0.35])
+        add(x, fade_in(c, 0.2) * (0.55 + 0.08 * k), at)
+        at += 0.024 + 0.006 * k
+    L = int(0.2 * SR)  # 철컥 (걸림)
+    add(x, fade_in(modes(L, [180, 420, 1250, 2600], [0.05, 0.035, 0.02, 0.012], [0.9, 0.6, 0.45, 0.3]) + burst(L, 0.004, hi=5000) * 0.8) * 1.0, at + 0.01)
+    return tail_out(peak_to(hp(x, 60), -1.0), 40)
+
+
 save('glass-break', glass_break())
 save('glass-crack', glass_crack())
 save('part-metal', part(True))
 save('part-light', part(False))
 save('engine-die', engine_die())
+save('handbrake', handbrake())  # (맨 뒤: 앞 소리들의 난수가 v0.038과 같게)
 print('ok')

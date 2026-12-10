@@ -188,4 +188,28 @@ console.log('car ok');
   for (let i = 0; i < 200; i++) draftAll([lead, tail, side]);
   assert.ok(tail.draft > 0.5 && lead.draft < 0.01 && side.draft < 0.01, `slipstream ${tail.draft} ${lead.draft} ${side.draft}`);
 }
-console.log('car brake·draft ok');
+// v0.039 사이드브레이크 (가속+브레이크 같이): 꽁무니가 빠져 드리프트 → 역핸들로 돌아옴, 사이드 없으면 거의 안 미끄러짐, 서 있으면 안 움직임
+{
+  const drive = (hb) => {
+    const c = new Car(); c.reset(0, 0, 0, 0); c.u = 25; c.gear = 3;
+    let maxB = 0, endB = 0, pulled = 0;
+    for (let i = 0; i < 3.5 * 240; i++) {
+      const t = i / 240;
+      const inp = t < 0.3 ? { steer: -0.6, gas: 1, brake: 0 } : t < 0.75 ? { steer: -0.7, gas: 1, brake: hb ? 1 : 0 } : t < 2.6 ? { steer: 0.35, gas: 1, brake: 0 } : { steer: 0, gas: 1, brake: 0 };
+      c.step(1 / 240, inp, null);
+      if (c.hb) pulled = c.hbPulled;
+      const b = Math.abs(Math.atan2(c.v, Math.abs(c.u))) * 57.3;
+      maxB = Math.max(maxB, b); endB = b;
+    }
+    return { maxB, endB, pulled, kmh: c.kmh };
+  };
+  const h = drive(true), n = drive(false);
+  assert.ok(h.maxB > 20 && h.maxB < 70, `사이드 최대 각 ${h.maxB}`);
+  assert.ok(h.endB < 8, `역핸들로 돌아옴 ${h.endB}`);
+  assert.ok(n.maxB < 10, `사이드 없으면 ${n.maxB}`);
+  assert.equal(h.pulled, 1);
+  const s = new Car(); s.reset(0, 0, 0, 0);
+  for (let i = 0; i < 240; i++) s.step(1 / 240, { steer: 0, gas: 1, brake: 1 }, null);
+  assert.ok(Math.abs(s.u) < 0.05 && s.rpm > s.p.shiftUpRpm * 0.8, `서서 둘 다 ${s.u} ${s.rpm}`);
+}
+console.log('car brake·draft·sidebrake ok');

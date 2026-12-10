@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { PART, PARTS } from '../carmodel/partlist.js';
 import { DENT_N, CRACK_N } from '../carmodel/materials.js';
 import { RULES, OK, LOOSE, OFF, FX } from '../damage.js';
+import { Skids } from './skids.js';
 
 const PI = Math.PI;
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -422,10 +423,11 @@ export class Wreck {
     this.uni = { uSun: { value: new THREE.Vector3(1, 1, 1) }, uAmb: { value: new THREE.Vector3(0.3, 0.3, 0.3) }, uSunV: { value: new THREE.Vector3(0, 1, 0) }, uCamVel: { value: new THREE.Vector3() } };
     const mk = (max, mode, sc) => { const p = new Particles(max, mode, this.uni); sc.add(p.mesh); return p; };
     this.fx = {
-      main: { smoke: mk(520, 'smoke', main), spark: mk(700, 'spark', main), chip: mk(260, 'chip', main) },
+      main: { smoke: mk(800, 'smoke', main), spark: mk(700, 'spark', main), chip: mk(260, 'chip', main) },
       near: { smoke: mk(200, 'smoke', cockpit), spark: mk(16, 'spark', cockpit), chip: mk(160, 'chip', cockpit) }, // (불꽃은 늘 바깥 장면)
     };
     this.debris = new Debris();
+    this.skids = new Skids(main); // 바퀴 자국 (처음부터 만들어 셰이더를 미리 컴파일)
     this.cars = []; // 이번 프레임 차들 (부스러기 차기·연기)
     this.me = new THREE.Vector3(); // 내 차 자리 (가까운 건 운전석 장면에)
     this.inside = true; // 카메라가 운전석 안인지
@@ -466,6 +468,39 @@ export class Wreck {
     this.debris.clear();
     for (const set of Object.values(this.fx)) for (const p of Object.values(set)) p.clear();
     FX.sparks.length = 0;
+    if (this.skids) this.skids.clear();
+  }
+
+  // 타이어 연기·바퀴 자국 (v0.039 사이드브레이크·드리프트): 뒷바퀴가 미끄러지는 만큼 (사이드로 잠기면 차 속도 그대로, 드리프트면 옆으로 가는 빠르기),
+  // 앞바퀴는 ABS 없이 잠겼을 때. 자국은 도로 위에서만 (흙·모래 길은 다음에)
+  _tires(look, v, pos, vel, dt) {
+    const sp = Math.hypot(v.u || 0, v.v || 0), lat = Math.abs(v.v || 0);
+    const rear = v.out || v.gone || sp < 3 ? 0 : v.hb ? Math.min(1, sp / 18) : Math.max(0, Math.min(1, (lat - 2.5) / 6));
+    const front = !v.out && v.lockF && sp > 4 ? Math.min(1, sp / 25) * 0.7 : 0;
+    const ch = Math.cos(v.heading), sh = Math.sin(v.heading);
+    const wheel = (lx, ly) => [v.x + lx * ch - ly * sh, v.y + lx * sh + ly * ch]; // 차 기준 앞 lx·왼쪽 ly → 게임 좌표
+    const keys = look._skidKeys || (look._skidKeys = ['rl', 'rr', 'fl', 'fr'].map((k) => ({ k })));
+    const W = [[-1.4, 0.8, rear], [-1.4, -0.8, rear], [1.2, 0.8, front], [1.2, -0.8, front]];
+    const onRoad = !v.off;
+    for (let i = 0; i < 4; i++) {
+      const [lx, ly, s] = W[i], key = keys[i];
+      if (s <= 0.05 || !onRoad) { this.skids.cut(key); continue; }
+      const [wx, wy] = wheel(lx, ly);
+      this.skids.add(key, wx, v.z, -wy, Math.min(1, 0.35 + s), sp * dt * 2 + 0.5);
+    }
+    // 연기: 미끄러지는 뒷바퀴(·잠긴 앞바퀴)에서, 빠를수록·많이 미끄러질수록 촘촘하고 크게
+    const amt = rear + front * 0.5;
+    if (amt <= 0.05 || pos.distanceToSquared(this.me) > 160 * 160) return;
+    look._tAcc = (look._tAcc || 0) + amt * Math.min(46, 10 + sp * 1.2) * dt;
+    const fx = this.fx.main.smoke;
+    while (look._tAcc >= 1) {
+      look._tAcc -= 1;
+      const side = Math.random() < 0.5 ? 0.8 : -0.8, fr = front > rear ? 1.2 : -1.4;
+      const [wx, wy] = wheel(fr, side), g = 0.8 + Math.random() * 0.1;
+      fx.emit(wx + rand(-0.15, 0.15), v.z + rand(0.08, 0.25), -wy + rand(-0.15, 0.15),
+        vel.x * rand(0.15, 0.35) + rand(-0.7, 0.7), rand(0.25, 0.9), vel.z * rand(0.15, 0.35) + rand(-0.7, 0.7),
+        rand(1.5, 2.6), rand(0.35, 0.55), rand(2.0, 3.2) * (0.6 + 0.4 * amt), g, g, g * 1.03, 0.16 + 0.2 * amt, 0);
+    }
   }
 
   // 게임 좌표 (x 동, y 북, z 높이) → 화면 좌표
@@ -492,6 +527,7 @@ export class Wreck {
     const pos = this._w(v.x, v.y, v.z, new THREE.Vector3());
     if (mine) { this.me.copy(pos); this.meVel.copy(vel); }
     this.cars.push({ p: pos, v: vel });
+    this._tires(look, v, pos, vel, dt);
     // 새로 생긴 일: 떨어진 부품 → 조각, 부딪힘 → 부스러기
     if (dmg.fx.length) {
       for (const e of dmg.fx) {
@@ -572,6 +608,7 @@ export class Wreck {
   // 매 프레임 끝: 불꽃 꺼내 오기, 조각·입자 움직이기
   update(dt) {
     this.t += dt;
+    if (this.skids) this.skids.update();
     if (this._warm && --this._warm.frames <= 0) { this._warm.done(); this._warm = null; }
     // 불꽃 (v0.037: 크게·많이·위로, 늘 바깥 장면에 — 1인칭에서도 옆 유리창·옆 거울로 보이게)
     for (const s of FX.sparks) {
