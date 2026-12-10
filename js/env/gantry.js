@@ -69,8 +69,9 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 // 문 한 채. 자기 좌표: 도로 가운데 출발선 = 0, x = 진행 방향 오른쪽, y = 위, +z = 다가오는 차 쪽 (신호판 앞면)
 // track: 코스, terrain: 땅 높이, mat(o) → 재질 (게임은 헤드라이트 빛 웅덩이를 받는 재질)
-export function buildGantry(track, terrain, mat) {
-  const i = 0, R = track.wallHalf + G.post, z0 = track.z[i];
+// span(옵션, v0.044 서킷): [왼쪽, 오른쪽] 기둥 자리 (도로 가운데에서 m) — 없으면 양쪽 가드레일 바깥 1.3m
+export function buildGantry(track, terrain, mat, span = null) {
+  const i = 0, R = track.wallHalf + G.post, z0 = track.z[i], [L, Rr] = span || [R, R];
   const tx = track.tx[i], ty = track.ty[i];
   // 기둥 밑 땅 높이 (자기 좌표 y): 오른쪽(+x)은 도로 왼쪽 노멀의 반대
   const groundAt = (x) => terrain.heightAt(track.x[i] + ty * x, track.y[i] - tx * x) - z0;
@@ -78,7 +79,7 @@ export function buildGantry(track, terrain, mat) {
   const steel = [], dark = [], concrete = [];
   // 기둥 (땅속 40cm부터 들보 위까지) + 받침 콘크리트 + 위 뚜껑
   for (const sx of [-1, 1]) {
-    const x = sx * R, g = groundAt(x);
+    const x = sx < 0 ? -L : Rr, g = groundAt(x);
     steel.push(box(G.postW, yHi + 0.15 - (g - 0.4), G.postW, x, (yHi + 0.15 + g - 0.4) / 2, 0));
     concrete.push(box(0.95, 0.75, 0.95, x, g - 0.05, 0));
     steel.push(box(G.postW + 0.12, 0.05, G.postW + 0.12, x, yHi + 0.17, 0));
@@ -86,7 +87,7 @@ export function buildGantry(track, terrain, mat) {
     steel.push(tube(V(x, yLo - 0.9, 0), V(x - sx * 0.9, yLo, 0), 0.04));
   }
   // 트러스 들보: 네 모서리 줄 + 네 면 지그재그 + 칸마다 세로 줄
-  const x0 = -R + G.postW / 2, x1 = R - G.postW / 2;
+  const x0 = -L + G.postW / 2, x1 = Rr - G.postW / 2;
   for (const [y, z] of [[yLo, -hd], [yLo, hd], [yHi, -hd], [yHi, hd]]) steel.push(tube(V(x0, y, z), V(x1, y, z), 0.06, 10));
   const n = Math.max(2, Math.round((x1 - x0) / G.bay)), step = (x1 - x0) / n;
   for (let k = 0; k <= n; k++) {

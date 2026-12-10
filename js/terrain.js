@@ -107,7 +107,7 @@ export const GROUND = {
   verge: 2.5, // 갓길 끝(가드레일 0.3m 바깥)에서 땅까지 내려가는 비탈 폭 (m) — 도로 판이 땅보다 33cm 높음 (약 7.5°, 범퍼가 덜 걸리게)
   sandC: 50, sandH: 3.2, // 해안에서 이만큼 안쪽(m)까지, 이보다 낮은(m) 곳은 모래 (땅 셰이더와 같은 대략값)
 };
-export const KIND = { road: 0, grass: 1, sand: 2, sea: 3 };
+export const KIND = { road: 0, grass: 1, sand: 2, sea: 3, gravel: 4 }; // (gravel: v0.044 서킷 자갈밭)
 
 // q: track.closest 결과 (가까운 곳 한 번 찾아 둔 것) — (x, y)가 q를 찾은 점에서 몇 m 안이면 직선으로 옮겨 씀
 export function makeGround(track, terrain) {

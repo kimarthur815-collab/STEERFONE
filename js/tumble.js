@@ -9,7 +9,7 @@ export const TUMBLE = {
   cg: 0.4, // 무게중심 높이 (바퀴 바닥에서, 물리 CAR.cgHeight)
   wheelK: 70000, wheelC: 6000, // 바퀴(서스펜션) 하나: 스프링 N/m · 댐퍼 N·s/m
   plow: 0.14, plowMax: 1.6, plowFrom: 5, // 흙·풀·모래에서 옆으로 초속 5m 넘게 미끄러지면 바퀴가 파고들어 마찰이 커짐 (1m/s마다 +0.14, 최대 +1.6) → 걸려 넘어감
-  body: [0.45, 0.55, 0.6, 0.4], // 몸통이 땅에 끌릴 때 마찰 (도로·풀·모래·물속)
+  body: [0.45, 0.55, 0.6, 0.4, 0.65], // 몸통이 땅에 끌릴 때 마찰 (도로·풀·모래·물속·자갈)
   bounce: 0.22, bounceMin: 2, // 몸통이 땅에 부딪혀 튀는 정도 (초속 2m 밑은 안 튐 — 바닥에서 떨지 않게)
   drag: 0.45, spinDrag: 0.15, // 공기 (½ρC·A, 1/s) — 운전 중엔 차 값(CAR.drag)
   buoy: 2.0, waterLin: 40, waterQuad: 8, // 물: 점마다 잠긴 만큼(0.5m에 다) 뜨는 힘 (다 잠기면 무게의 2배 → 약 0.75m 깊이부터 뜸), 물 저항 N·s/m + N·s²/m²
@@ -19,10 +19,13 @@ export const TUMBLE = {
   peak: [0.12, 0.11], shape: 1.2, // 앞·뒤 타이어 힘이 최대가 되는 미끄럼 각 (rad), 모양 (CAR와 같음)
   assist: 6, assistSlip: 4, // 자세 보조 (CAR와 같음): 뒤가 4° 넘게 미끄러지며 핸들보다 더 돌면 되돌림 (1/s)
   circle: 0.25, // 운전 중 가속·제동이 옆 접지를 줄이는 정도 (CAR.frictionCircle과 같음 — 예전엔 원 전체라 가속하면 뒤가 쉽게 빠졌음)
-  mu: [1.35, 0.8, 0.62, 0.55], // 접지 (도로·풀·모래·물속 모래)
-  rollRes: [0.015, 0.035, 0.11, 0.08], // 굴림 저항 (바퀴 무게 비율) — 모래는 푹푹 빠져 무거움
+  mu: [1.35, 0.8, 0.62, 0.55, 0.5], // 접지 (도로·풀·모래·물속 모래·자갈 — v0.044 서킷 자갈밭)
+  rollRes: [0.015, 0.035, 0.11, 0.08, 0.18], // 굴림 저항 (바퀴 무게 비율) — 모래는 푹푹 빠져 무거움
+  gravelDrag: 120, // (v0.044 서킷 자갈밭: 차를 세우려고 만든 곳) 빠를수록 더 빠져 서는 힘 N·s/m (바퀴 하나) → 시속 100km로 들어가면 약 50m, 200km면 약 120m에 섬. 느리면 천천히 빠져나올 수 있음
   rail: [0.05, 0.25, -0.1, 0.85], // 가드레일: 안쪽 면 W−0.05, 바깥 면 W+0.25 (m), 높이 도로 위 −0.1 ~ 0.85m
   railBounce: 0.2, railFric: 0.35, obstBounce: 0.15, obstFric: 0.9, // 가드레일·나무·바위·기둥에 부딪힐 때 튕김·마찰 (나무는 범퍼가 찌그러지며 파고들어 잘 안 미끄러짐)
+  // (v0.044 서킷) 벽: 타이어 벽은 무르게 (덜 튕기고 몸통을 잡음, 손상 80%), 콘크리트 벽은 가드레일처럼. 높이 = 철망까지
+  tire: { bounce: 0.12, fric: 0.55, dmg: 0.8 }, wall: { bounce: 0.22, fric: 0.35, dmg: 1 }, barH: 4.2,
   bushDrag: 450, bushMax: 6000, // 덤불을 지나가면 느려짐 (N·s/m, 최대 N)
   far: 350, farK: 20000, farC: 4000, // 코스에서 350m 넘게 멀어지면 되밀림 (보이지 않는 벽)
 };
@@ -96,12 +99,12 @@ export class Tumble {
   _groundFn(track) {
     const gr = track && track.ground;
     if (gr) {
-      const far = this._q && Math.abs(this._q.d) > track.wallHalf + 8;
+      const reach = track.groundReach || track.wallHalf + 8, far = this._q && Math.abs(this._q.d) > reach;
       if (!this._q || !far || (this._qn = (this._qn || 0) + 1) % 4 === 0) {
         this._q = gr.near(this.p[0], this.p[1], this.p[2] - TUMBLE.cg, this.hint ?? -1, this._q || {});
         this.hint = this._q.i;
       }
-      const q = Math.abs(this._q.d) < track.wallHalf + 8 ? this._q : null, zRef = this.p[2] - TUMBLE.cg;
+      const q = Math.abs(this._q.d) < (track.groundReach || track.wallHalf + 8) ? this._q : null, zRef = this.p[2] - TUMBLE.cg;
       return (x, y, out) => gr.at(x, y, q, out, zRef);
     }
     const g = track && track.groundAt;
@@ -156,6 +159,7 @@ export class Tumble {
       const vt = add(vp, n, -vn), vl = dot(vt, d), vy = dot(vt, lat), kind = Pi.kind;
       const cap = (T.mu[kind] + (kind ? Math.min(T.plowMax, T.plow * Math.max(0, Math.abs(vy) - T.plowFrom)) : 0)) * Fn * (ctl && ctl.grip ? ctl.grip : 1);
       let Fx = -Math.sign(vl) * Math.min(T.rollRes[kind] * Fn, 4000 * Math.abs(vl)), capY = cap;
+      if (kind === 4) Fx -= Math.sign(vl) * Math.min(T.gravelDrag * Math.abs(vl), cap);
       if (ctl) {
         const rear = i >= 2;
         if (rear) Fx += ctl.drive / 2;
@@ -239,6 +243,7 @@ export class Tumble {
       }
     };
     const W = track && track.wallHalf, R = track && track.rails, rq = q && R && Math.abs(q.d) < W + 4 ? q : null;
+    const walls = track && track.edge ? track.edge.walls.near(x, y, 4.5, this._wl || (this._wl = [])) : null;
     const dC = rq ? rq.d : 0, outside = Math.abs(dC) > W + 0.1;
     let pen = 0, push = [0, 0, 0], pushL = 0;
     for (let it = 0; it < 4; it++) {
@@ -271,6 +276,20 @@ export class Tumble {
         if (vn >= 0) continue;
         if (it === 0 && -vn > T.hitMin) this.hits.push([ALL[i][0], ALL[i][1], -vn, 1, 0]);
         impulse(r, nrm, vn, T.railBounce, T.railFric);
+      }
+      // (v0.044 서킷) 탈출로 끝 벽 (타이어 벽·콘크리트 벽 + 철망): 벽 조각 (면 방향 = 도로 쪽), 면 뒤 1.6m 안에 들어간 점을 밀어냄
+      if (walls) for (const w of walls) for (let i = 0; i < ALL.length; i++) {
+        const r = toWorld(A, ALL[i]), pt = add(this.p, r), hz = pt[2] - w.z;
+        if (hz < -0.4 || hz > T.barH) continue;
+        const px = pt[0] - w.ax, py = pt[1] - w.ay, along = px * w.tx + py * w.ty;
+        if (along < -0.4 || along > w.len + 0.4) continue;
+        const pn = -(px * w.nx + py * w.ny); // 벽 면 뒤로 들어간 깊이
+        if (pn <= 0 || pn > 1.6) continue;
+        const nrm = [w.nx, w.ny, 0], vn = dot(add(this.v, cross(this.w, r)), nrm), M = w.kind === 0 ? T.tire : T.wall;
+        if (it === 0 && pn > pushL) { pushL = pn; push = nrm; }
+        if (vn >= 0) continue;
+        if (it === 0 && -vn > T.hitMin) this.hits.push([ALL[i][0], ALL[i][1], -vn, M.dmg, 0]);
+        impulse(r, nrm, vn, M.bounce, M.fric);
       }
       // 나무 줄기·큰 바위·다리 기둥·출발 문 기둥 (세운 원기둥) ↔ 차 몸통 상자 (위에서 본 네모, 줄기가 점 사이로 빠지지 않게)
       if (near) for (const o of near) {

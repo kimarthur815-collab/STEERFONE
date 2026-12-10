@@ -3,11 +3,13 @@
 // 물리 평면 (X, Y, 높이 Z) → three.js (x = X, y = Z, z = -Y), 차 앞 = 로컬 -z, 오른쪽 = +x
 import * as THREE from 'three';
 import { GROUND, buildTerrain, baseHeight } from './terrain.js';
+import { buildCircuitTerrain } from './circuit.js';
+import { buildCircuit, gantrySpan } from './env/circuitview.js';
 import { Sky } from './env/sky.js';
 import { Ocean } from './env/ocean.js';
 import { makeGroundMaterial } from './env/ground.js';
 import { Post } from './env/post.js';
-import { lightAt, exposureFor, nightFor } from './env/daytime.js';
+import { lightAt, exposureFor, nightFor, fixSun } from './env/daytime.js';
 import { pickQuality, DynRes } from './env/quality.js';
 import { makeLampUniforms, addLampPools, MAX_LAMPS } from './env/lamps.js';
 import { TreeKit } from './env/trees.js';
@@ -32,6 +34,8 @@ export const LIVERIES = [
 
 const PI = Math.PI;
 // 3인칭 (v0.036, 완주·리타이어 뒤): 차 뒤 6.6m · 위 2.3m에서 살짝 내려다봄 (임시값)
+// (v0.044 서킷, 사용자 결정 '낮 고정') 해 높이·방향 (도, 북쪽에서 시계 방향), 숲 종류를 고를 때 쓰는 '해안에서 거리' (늘 내륙)
+const SUN_FIXED = { el: 52, az: 200 }, CIRCUIT_INLAND = 600;
 const CHASE = { back: 5.8, up: 2.8, pitch: -0.27 }; // (v0.040: 가까운 남의 차는 카메라가 그 차 안에 들어갈 때만 숨김 — 예전 clear 3.2m 반경은 없앰)
 // (v0.042 한 화면 2인용) 사람마다 따로인 것: 카메라·운전석 차·1인칭(팔·화면)·부서진 모습·내비·카메라 흔들림 상태
 const RIG_KEYS = ['car', 'cam', 'camera', 'fpCar', 'cockpit', 'fp', 'myLook', 'dashGlow', '_fpLv', '_chaseT', '_camYaw', '_camX', '_camY', '_camLift', 'head', '_hj',
@@ -245,9 +249,9 @@ export function farHeight(T, opts) {
   return (x, y) => {
     const i = find(xs, x), j = find(ys, y);
     const u = (x - xs[i]) / (xs[i + 1] - xs[i]), v = (y - ys[j]) / (ys[j + 1] - ys[j]);
-    const A = baseHeight(xs[i], ys[j]), B = baseHeight(xs[i + 1], ys[j]), Dd = baseHeight(xs[i], ys[j + 1]);
+    const bh = T.base || baseHeight, A = bh(xs[i], ys[j]), B = bh(xs[i + 1], ys[j]), Dd = bh(xs[i], ys[j + 1]);
     if (u + v <= 1) return A + (B - A) * u + (Dd - A) * v;
-    const E = baseHeight(xs[i + 1], ys[j + 1]);
+    const E = bh(xs[i + 1], ys[j + 1]);
     return E + (Dd - E) * (1 - u) + (B - E) * (1 - v);
   };
 }
@@ -263,7 +267,7 @@ export function farTerrainGeometry(T, opts = {}) {
     for (let i = 0; i < nx; i++) {
       const x = xs[i], y = ys[j], k = (j * nx + i) * 3;
       pos[k] = x;
-      pos[k + 1] = baseHeight(x, y) - (inside(x, y, 0) ? 1.5 : 0);
+      pos[k + 1] = (T.base || baseHeight)(x, y) - (inside(x, y, 0) ? 1.5 : 0);
       pos[k + 2] = -y;
     }
   }
@@ -430,7 +434,10 @@ export class World {
       s.radius = 2.5;
     }
 
-    this.terrain = buildTerrain(track);
+    // (v0.044) 서킷: 바다 없는 들판 + 벽 안쪽 평평 (js/circuit.js), 해는 낮에 고정 (사용자 결정 '낮 고정')
+    this.circuit = !!track.edge;
+    fixSun(this.circuit ? SUN_FIXED : null);
+    this.terrain = this.circuit ? buildCircuitTerrain(track, track.edge) : buildTerrain(track);
     this._buildLand();
     this._buildTrack();
     this._buildTrees();
@@ -800,9 +807,11 @@ export class World {
     this.bbox = [bx0, bx1, by0, by1];
     FOREST.texSize = Q.trees.forestTex;
     const fcx = (bx0 + bx1) / 2, fcy = (by0 + by1) / 2;
-    const forestTex = forestDensityTexture(fcx, fcy);
+    this.coastDist = this.circuit ? () => CIRCUIT_INLAND : undefined; // (서킷: 늘 내륙 — 해송·사이프러스)
+    const forestTex = forestDensityTexture(fcx, fcy, this.coastDist);
     this.forestInfo = { tex: forestTex, cx: fcx, cy: fcy, span: FOREST.texSpan, fade: [Q.trees.far * 0.75, Q.trees.far] };
-    this.groundMat = addLampPools(makeGroundMaterial(this.shared, { bump: Q.bump, forest: this.forestInfo }), this.lampU);
+    const circ = this.circuit ? { cx: fcx, cy: fcy, r: Math.max(bx1 - bx0, by1 - by0) * 0.62 } : null;
+    this.groundMat = addLampPools(makeGroundMaterial(this.shared, { bump: Q.bump, forest: this.forestInfo, circuit: circ }), this.lampU);
     // 땅 (v0.029: 덩어리로 나눠 화면·거울 밖 덩어리는 안 그림 — 점·법선은 같이 써서 모습은 그대로)
     //   자세한 땅(코스 둘레): 4×4 칸, 먼 땅: 코스 가운데 3km 안은 3×3 칸 + 그 밖은 방향별 8조각(폰은 4조각)
     const T = this.terrain, X1 = T.x0 + (T.nx - 1) * T.cell, Y1 = T.y0 + (T.ny - 1) * T.cell;
@@ -819,6 +828,7 @@ export class World {
     };
     this.farGround = new TileGroup().addTiles(splitGeometry(farTerrainGeometry(T, { fine, mid, coarse }), farKey, center), this.groundMat);
     this.scene.add(this.farGround);
+    if (this.circuit) { this.ocean = null; return; } // (서킷: 바다 없음)
     this.ocean = new Ocean(this.renderer, {
       detailSize: Q.oceanDet, detailWaves: Q.oceanWaves, every: Q.oceanEvery, lace: Q.lace, fragWaves: Q.fragWaves, nearDeriv: Q.nearDeriv,
     });
@@ -826,6 +836,15 @@ export class World {
   }
 
   _buildTrack() {
+    if (this.circuit) { // (v0.044) 서킷: 아스팔트·연석·탈출로·자갈·벽·철망·관중석·피트·육교 (js/env/circuitview.js)
+      const c = buildCircuit(this.track, this.terrain, (o) => addLampPools(new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, ...o }), this.lampU), { fence: this.Q.name !== 'low' });
+      this.scene.add(c);
+      this.circuitView = c;
+      this.railView = null;
+      this.gantry = buildGantry(this.track, this.terrain, (o) => addLampPools(new THREE.MeshStandardMaterial(o), this.lampU), gantrySpan(this.track));
+      this.scene.add(this.gantry);
+      return;
+    }
     const road = buildRoad(this.track, this.terrain, (o) => addLampPools(new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, ...o }), this.lampU));
     road.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     this.scene.add(road);
@@ -945,7 +964,7 @@ export class World {
     const heightAt = (x, y) => (inside(x, y) ? T.heightAt(x, y) : fh(x, y));
     const roadDist = (x, y) => (inside(x, y) ? T.roadDist(x, y) : Infinity);
     const [bx0, bx1, by0, by1] = this.bbox, R = QT.far;
-    const data = plant({ x0: bx0 - R, x1: bx1 + R, y0: by0 - R, y1: by1 + R }, heightAt, roadDist, this.track.wallHalf);
+    const data = plant({ x0: bx0 - R, x1: bx1 + R, y0: by0 - R, y1: by1 + R }, heightAt, roadDist, this.track.wallHalf, this.coastDist);
     this.forest = new Forest(kit, data, QT);
     addLampPools(this.forest.impMat, this.lampU, 'lamp-imp');
     // 그림자: 가까운 나무 = 진짜 모양, 그림 나무 = 해 쪽을 보는 판 (둘 다 같은 바람·거리 섞임)
@@ -959,6 +978,10 @@ export class World {
     // 중간 모양·그림 나무는 그림자 상자(최대 75m)보다 멀어서 그림자를 안 그림
     for (const m of this.forest.midMeshes) { m.bark.receiveShadow = m.leaf.receiveShadow = true; }
     this.scene.add(this.forest.group);
+    this._frustum = new THREE.Frustum();
+    this._pv = new THREE.Matrix4();
+    this._pv2 = new THREE.Matrix4();
+    if (this.circuit) { this.grass = null; this.props = null; return; } // (서킷: 깎은 잔디는 땅 색으로, 덤불·바위 없음)
     // 가까운 풀 (가드레일 바깥부터)
     this.grass = new Grass(T, { roadClear: this.track.wallHalf + 0.4, grid: Q.grass.grid, cell: Q.grass.cell, forest: this.forestInfo, shared: this.shared });
     addLampPools(this.grass.material, this.lampU, 'lamp-grass');
@@ -1077,7 +1100,7 @@ export class World {
     if (dash && dash.hit > 1) this._kick = Math.max(this._kick || 0, Math.min(0.05, dash.hit * 0.006)); // (v0.038 세게 부딪히면 더 크게)
     this._kick = (this._kick || 0) * Math.exp(-dt * 9);
     const ride = on ? Math.min(1, kmh / 40) * (0.00035 + 0.0013 * this._spd) : 0;
-    const rough = on && dash.offroad ? 0.0055 * Math.min(1, kmh / 50) : 0;
+    const rough = on && (dash.offroad || dash.kerb) ? (dash.offroad ? 0.0055 : 0.003) * Math.min(1, kmh / 50) : 0; // (v0.044 서킷 연석: 잘게)
     const a = ride + rough + this._kick, t = this.time;
     const n1 = Math.sin(t * 37.3) * 0.6 + Math.sin(t * 71.9 + 1.3) * 0.4, n2 = Math.sin(t * 43.1 + 2.1) * 0.6 + Math.sin(t * 89.7) * 0.4;
     const n3 = Math.sin(t * 29.7 + 0.7) * 0.5 + Math.sin(t * 57.3 + 2.9) * 0.5;
@@ -1153,7 +1176,7 @@ export class World {
     }
     // 부서짐 (v0.034): 운전석 차 먼저 (가까운 건 운전석 장면에 그리는 기준), 그다음 남의 차
     if (shared) {
-      if (outside) { this._bind(mo.userData.look, car.dmg); this.wreck.car(mo.userData.look, mo.models[0], car, dt, false); }
+      if (outside) { this._bind(mo.userData.look, car.dmg); this.wreck.car(mo.userData.look, mo.models[0], car, dt, false, true); }
       else { this._bind(this.myLook, car.dmg); this.wreck.car(this.myLook, this.fpCar, car, dt, true); }
       others.forEach((o, k) => { const g = this.opponents[k]; if (g && k !== watch) this.wreck.car(g.userData.look, g.models[0], o, dt, false); });
       if (watch >= 0 && opt.me && mo) { this._bind(mo.userData.look, opt.me.dmg); this.wreck.car(mo.userData.look, mo.models[0], opt.me, dt, false); }
@@ -1296,7 +1319,7 @@ export class World {
     }
     for (const g of this.opponents) g.setLamps(amt);
     this.fpCar.setLamps(amt);
-    this.ocean.update(this.time, this.camera, this.sky, light);
+    if (this.ocean) this.ocean.update(this.time, this.camera, this.sky, light);
     // 나무: 바람 시간 + 가까운 나무 고르기 (화면 안만)
     this.treeKit.uniforms.uTime.value = this.time;
     this.treeKit.uniforms.uViewPos.value.copy(camPos);
@@ -1311,7 +1334,7 @@ export class World {
     // 나무 (v0.029): 한 번 고르고, 거울을 그리는 프레임엔 거울에 보이는 것만 담아 거울을 그린 뒤, 앞 화면용으로 다시 담음
     this.forest.select(camPos, this._frustum, RF);
     if (this.fp.willRender()) this.forest.layout('rear');
-    this.props.update(camPos, F);
+    if (this.props) this.props.update(camPos, F);
     if (this.railView) this.railView.cull(camPos, this._postCull || Infinity); // 아주 먼 가드레일 기둥 (0.5픽셀 밑)
     const mir = this._mirF || (this._mirF = [rear[0], rear[1]]), mainF = this._mainF || (this._mainF = [this._frustum]);
     this.ground.cull(mir); this.farGround.cull(mir); // 땅 덩어리: 거울에 보이는 것만

@@ -42,12 +42,16 @@ vec3 landCover(vec2 xz, float slope, vec3 nrm, float fd, float h, float fw, out 
 
 // bump: 3 = 옆을 두 번 더 재서 법선 (PC), 1 = 화면 미분으로 한 번만 (폰, 가벼움)
 // forest(옵션): { tex: 숲 덮임 지도, cx, cy: 지도 가운데(물리 좌표), span: 지도 한 변(m), fade: [시작, 끝] 이보다 멀면 숲 색 }
-export function makeGroundMaterial(shared, { bump = 3, forest = null } = {}) {
+// circuit(옵션, v0.044 서킷): { cx, cy, r } — 깎은 잔디(줄무늬) + 반지름 r 밖은 밭 조각 (모래·바다 없음)
+export function makeGroundMaterial(shared, { bump = 3, forest = null, circuit = null } = {}) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0 });
-  m.customProgramCacheKey = () => `steerfone-ground-${bump}-${forest ? 1 : 0}`;
-  if (forest) m.defines = { FOREST: 1 };
+  m.customProgramCacheKey = () => `steerfone-ground-${bump}-${forest ? 1 : 0}-${circuit ? 1 : 0}`;
+  m.defines = {};
+  if (forest) m.defines.FOREST = 1;
+  if (circuit) m.defines.CIRCUIT = 1;
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = shared.uTime;
+    if (circuit) sh.uniforms.uCirc = { value: new THREE.Vector3(circuit.cx, -circuit.cy, circuit.r) };
     if (forest) {
       sh.uniforms.tForest = { value: forest.tex };
       sh.uniforms.uForest = { value: new THREE.Vector4(forest.cx, forest.cy, forest.span, 0) };
@@ -77,6 +81,9 @@ uniform sampler2D tForest;
 uniform vec4 uForest;
 uniform vec2 uForestFade;
 #endif
+#ifdef CIRCUIT
+uniform vec3 uCirc;
+#endif
 float sandBump(vec2 p, float fw) {
   // 바람에 쓸린 낮은 둔덕 + 불규칙한 잔물결 + 모래 알갱이. 멀어서 픽셀보다 잘아지면 흐리게 (깜빡임 방지)
   float mound = vnoise(p * 0.33) * 0.03 + vnoise(p * 0.9 + 3.7) * 0.012;
@@ -94,6 +101,39 @@ float landBump(vec2 p, float fw) {
     + vnoise(p * 6.0) * 0.015 * (1.0 - smoothstep(0.05, 0.3, fw));
 }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
+#ifdef CIRCUIT
+{
+  // 서킷 (v0.044): 깎은 잔디 (짙은 초록 + 얼룩 + 깎은 줄무늬, 가까이만) → 서킷에서 멀면 밭 조각 (초록·누런 초록·밀·갈아엎은 흙) + 울타리 나무 줄
+  vec2 xz = vWPos.xz;
+  float n1 = vnoise(xz * 0.15), n3 = vnoise(xz * 0.043), g1 = vnoise(xz * 3.1);
+  float fwL = length(fwidth(xz)), slope = 1.0 - normalize(vWNor).y;
+  vec3 lawn = mix(vec3(0.045, 0.1, 0.028), vec3(0.085, 0.16, 0.045), n3 * 0.6 + n1 * 0.4) * (0.9 + 0.16 * g1);
+  float st = smoothstep(-0.3, 0.3, sin((xz.x * 0.82 + xz.y * 0.57) * 0.196));
+  lawn *= 1.0 + (st - 0.5) * 0.18 * (1.0 - smoothstep(0.6, 4.0, fwL));
+  float farF = smoothstep(uCirc.z, uCirc.z + 260.0, length(xz - uCirc.xy));
+  vec2 fq = xz / 190.0 + vec2(vnoise(xz * 0.004) * 0.6, vnoise(xz * 0.0037 + 7.0) * 0.6);
+  vec2 cell = floor(fq);
+  float hs = fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
+  vec3 field = hs < 0.4 ? vec3(0.06, 0.12, 0.032) : hs < 0.65 ? vec3(0.12, 0.15, 0.048) : hs < 0.85 ? vec3(0.27, 0.22, 0.09) : vec3(0.15, 0.11, 0.065);
+  field *= 0.85 + 0.25 * n1;
+  vec2 fe = abs(fract(fq) - 0.5);
+  field = mix(field, vec3(0.022, 0.04, 0.016), smoothstep(0.465, 0.495, max(fe.x, fe.y)) * (1.0 - smoothstep(4.0, 14.0, fwL)));
+  vec3 col = mix(lawn, field, farF);
+  gRock = smoothstep(0.42, 0.62, slope + (n1 - 0.5) * 0.16);
+  col = mix(col, vec3(0.2, 0.18, 0.15) * (0.8 + 0.3 * g1), gRock);
+#ifdef FOREST
+  {
+    vec2 fuv = vec2(xz.x - uForest.x, -xz.y - uForest.y) / uForest.z + 0.5;
+    float fd = texture2D(tForest, fuv).r, farK = smoothstep(uForestFade.x, uForestFade.y, length(xz - cameraPosition.xz));
+    float mott = vnoise(xz * 0.07) * 0.55 + vnoise(xz * 0.21 + 3.0) * 0.45;
+    col = mix(col, mix(vec3(0.016, 0.03, 0.012), vec3(0.045, 0.07, 0.028), mott), fd * farK * 0.95 * (1.0 - gRock * 0.6));
+    col *= 1.0 - 0.15 * fd * (1.0 - farK);
+  }
+#endif
+  gSand = 0.0; gWet = 0.0;
+  diffuseColor.rgb = col;
+}
+#else
 {
   vec2 xz = vWPos.xz;
   float c = landDist(xz);
@@ -129,7 +169,8 @@ float landBump(vec2 p, float fw) {
   gWet *= gSand;
   vec3 alb = mix(landCol, sandCol, gSand) * mix(1.0, 0.5, gWet);
   diffuseColor.rgb = alb;
-}`)
+}
+#endif`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 roughnessFactor = mix(mix(0.95, 0.82, gRock), mix(0.9, 0.1, gWet), gSand);`)
       .replace('#include <normal_fragment_maps>', bump >= 3 ? `#include <normal_fragment_maps>

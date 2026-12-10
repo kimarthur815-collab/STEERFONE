@@ -49,8 +49,14 @@ function segTest(t, i, x, y, z) {
 
 export class Track {
   constructor(def = TRACK, step = 1) {
+    this.name = def.name;
     this.roadHalf = def.roadHalf;
     this.wallHalf = def.wallHalf;
+    // (v0.044 서킷) open: 가드레일 없음 — wallHalf 밖으로는 그대로 나가 3D 물리 (탈출로·자갈·벽은 this.edge), grid: 출발 자리 간격
+    this.open = !!def.open;
+    this.grid = def.grid || null;
+    this.groundReach = def.groundReach || this.wallHalf + 8; // 맵 밖 물리가 도로 옆 땅 종류를 보는 거리
+    this.edge = null;
     // 1) 촘촘한 꺾은선 (높이 없으면 0)
     const P = def.points.map((q) => [q[0], q[1], q[2] || 0]), n = P.length, raw = [];
     for (let i = 0; i < n; i++) {
@@ -133,8 +139,18 @@ export class Track {
     return r;
   }
 
-  // 노면: 0 = 도로, 1 = 도로 밖(벽 안쪽)
-  surface(d) {
-    return Math.abs(d) <= this.roadHalf ? 0 : 1;
+  // 노면: 0 = 도로, 1 = 도로 밖(벽 안쪽). i(표본)를 주면 서킷 연석·아스팔트 탈출로도 도로
+  surface(d, i = -1) {
+    const ad = Math.abs(d);
+    if (ad <= this.roadHalf) return 0;
+    const e = this.edge;
+    if (e && i >= 0) { const side = d >= 0 ? 0 : 1; if (ad <= this.roadHalf + Math.max(e.kerb[side][i], e.asph[side][i])) return 0; }
+    return 1;
+  }
+
+  // (v0.044 서킷) 연석 폭 (그 표본·쪽, 없으면 0)
+  kerbAt(d, i) {
+    const e = this.edge;
+    return e && i >= 0 ? e.kerb[d >= 0 ? 0 : 1][i] : 0;
   }
 }

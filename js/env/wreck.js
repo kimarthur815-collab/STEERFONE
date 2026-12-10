@@ -6,6 +6,7 @@ import { PART, PARTS } from '../carmodel/partlist.js';
 import { DENT_N, CRACK_N } from '../carmodel/materials.js';
 import { RULES, OK, LOOSE, OFF, FX } from '../damage.js';
 import { Skids } from './skids.js';
+import { edgeKind } from '../circuit.js';
 
 const PI = Math.PI;
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -445,6 +446,7 @@ export class Wreck {
     this.me = new THREE.Vector3(); // 내 차 자리 (가까운 건 운전석 장면에)
     this.inside = true; // 카메라가 운전석 안인지
     this.meVel = new THREE.Vector3();
+    this.view = new THREE.Vector3(); // (v0.044) 화면이 따라가는 차 자리 — 멀면 효과를 안 냄 (예전엔 3인칭에서 '내 차' 자리가 안 바뀌어 출발선에서 멀면 모래·연기가 안 나왔음)
     this._q = {};
     this.t = 0;
     this.sounds = []; // (v0.038) 이번 프레임에 난 소리: { k 파일, x·y 게임 좌표, gain, rate } — main.js가 듣는 자리에서 거리만큼 줄여 틂
@@ -500,7 +502,7 @@ export class Wreck {
     const W = [[-1.4, 0.8, mR], [-1.4, -0.8, mR], [1.2, 0.8, mF], [1.2, -0.8, mF]];
     for (let i = 0; i < 4; i++) {
       const [lx, ly, s] = W[i], key = keys[i];
-      const dw = this._wheelD(v, lx, ly, ch, sh), onRoad = dw === null ? !v.off : Math.abs(dw) <= this.track.roadHalf + 0.1;
+      const dw = this._wheelD(v, lx, ly, ch, sh), onRoad = dw === null ? !v.off : this._paved(v, dw);
       if (s <= 0.05 || !onRoad) { this.skids.cut(key); continue; }
       const [wx, wy] = wheel(lx, ly);
       this.skids.add(key, wx, v.z, -wy, Math.min(1, 0.35 + s), sp * dt * 2 + 0.5);
@@ -529,6 +531,15 @@ export class Wreck {
     return v.d - ox * tr.ty[h] + oy * tr.tx[h];
   }
 
+  // 자국이 남는 바닥 (바퀴 자리 옆 거리 dw): 해안은 도로 위, 서킷은 도로·아스팔트 탈출로 (연석 위·풀은 안 남음)
+  _paved(v, dw) {
+    const tr = this.track, R = tr.roadHalf, ad = Math.abs(dw);
+    if (ad <= R + 0.1) return true;
+    if (!tr.edge) return false;
+    const side = dw >= 0 ? 0 : 1, i = v.hint;
+    return ad > R + tr.edge.kerb[side][i] + 0.2 && edgeKind(tr.edge, R, i, dw) === 0;
+  }
+
   // 갓길(흙길) 바퀴 (v0.043 사용자 요청 "흙길 … 사이드 브레이크 안밟아도 … 모래 나오게"): 도로 끝~가드레일 1.5m에 걸친 바퀴마다
   // 뒤로 자갈 + 먼지 (빠를수록, 미끄러지거나 세게 밟으면 더). 바퀴 하나만 걸쳐도 그 바퀴에서만
   _shoulder(look, v, pos, vel, dt, ch, sh, sp, slide) {
@@ -539,8 +550,9 @@ export class Wreck {
     const bx = -ch, by = -sh; // 차 뒤쪽 (게임 좌표)
     for (let i = 0; i < 4; i++) {
       const lx = i < 2 ? 1.2 : -1.4, ly = i % 2 ? 0.8 : -0.8, rear = i >= 2;
-      const dw = this._wheelD(v, lx, ly, ch, sh), on = dw === null ? v.off : Math.abs(dw) > R && Math.abs(dw) < Wo;
+      const dw = this._wheelD(v, lx, ly, ch, sh), on = dw === null ? v.off : tr.edge ? edgeKind(tr.edge, tr.roadHalf, v.hint, dw) === 1 : Math.abs(dw) > R && Math.abs(dw) < Wo;
       if (!on) continue;
+      const grass = !!tr.edge; // (v0.044 서킷: 연석 밖 풀 — 흙·풀 조각, 흙먼지)
       const amt = Math.min(1.6, Math.min(1.1, sp / TIRE.gravelSp) * (rear ? 1 : 0.5) + slide * (rear ? 0.9 : 0.4));
       if (amt < 0.04) continue;
       acc[i] += amt * TIRE.gravel * dt;
@@ -549,15 +561,16 @@ export class Wreck {
       while (acc[i] >= 1) { // 자갈: 바퀴 뒤로 튀어 떨어짐
         acc[i] -= 1;
         const kick = rand(1.5, 4.5) * Math.min(1, amt), up = rand(1, 3.2) * Math.min(1.2, amt), g = rand(0.75, 1.2);
+        const cr = grass ? (Math.random() < 0.45 ? [0.1, 0.17, 0.05] : [0.24, 0.18, 0.11]) : [0.3, 0.29, 0.26];
         D.emit(wx + rand(-0.15, 0.15), v.z + 0.08, -wy + rand(-0.15, 0.15),
           vel.x * rand(0.1, 0.4) + bx * kick + ox * rand(-0.4, 1.4), up, vel.z * rand(0.1, 0.4) - (by * kick + oy * rand(-0.4, 1.4)),
-          rand(0.5, 1.0), rand(0.03, 0.065), 0, 0.3 * g, 0.29 * g, 0.26 * g, 1, 1, v.z + 0.03);
+          rand(0.5, 1.0), rand(0.03, grass ? 0.08 : 0.065), 0, cr[0] * g, cr[1] * g, cr[2] * g, 1, 1, v.z + 0.03);
       }
       while (acc[i + 4] >= 1) { // 먼지: 회색빛 흙먼지
         acc[i + 4] -= 1;
         const g = rand(0.92, 1.05);
         S.emit(wx + bx * 0.5 + rand(-0.2, 0.2), v.z + 0.3, -(wy + by * 0.5) + rand(-0.2, 0.2), vel.x * 0.3 + bx * 1.2 + ox * 0.6, rand(0.3, 0.8), vel.z * 0.3 - (by * 1.2 + oy * 0.6),
-          rand(1.0, 2.0), rand(0.5, 0.8), rand(1.8, 3.2) * (0.7 + 0.3 * Math.min(1, amt)), 0.62 * g, 0.6 * g, 0.55 * g, 0.12 + 0.12 * Math.min(1, amt), 0, -1e9);
+          rand(1.0, 2.0), rand(0.5, 0.8), rand(1.8, 3.2) * (0.7 + 0.3 * Math.min(1, amt)), (grass ? 0.55 : 0.62) * g, (grass ? 0.48 : 0.6) * g, (grass ? 0.36 : 0.55) * g, (grass ? 0.07 : 0.12) + 0.1 * Math.min(1, amt), 0, -1e9);
       }
     }
   }
@@ -604,7 +617,7 @@ export class Wreck {
       }
       if (!w.on || w.kind === 0) continue;
       // 모래(2)·풀흙(1)·젖은 모래(3, 물 밖): 미는 만큼 + 빠를수록 (뒷바퀴가 많이, 앞바퀴도 조금)
-      const sand = w.kind !== 1, wetSand = w.kind === 3;
+      const sand = w.kind !== 1, wetSand = w.kind === 3, gravel = w.kind === 4; // (v0.044 서킷 자갈밭: 회색빛 자갈 + 밝은 먼지)
       const spin = rear ? Math.max(w.slip || 0, gas > 0.3 && sp < 12 ? gas * 0.6 : 0) : 0;
       const amt = Math.min(1.6, Math.min(1.2, sp / (sand ? TIRE.sandSp : TIRE.dirtSp)) * (rear ? 1 : 0.45) + spin * 1.4) * (sand ? 1 : 0.8);
       if (amt < 0.04) continue;
@@ -614,7 +627,7 @@ export class Wreck {
       while (acc[i] >= 1) {
         acc[i] -= 1;
         const kick = rand(2, 6) * Math.min(1, amt) + spin * 3, up = rand(1.5, 4) * Math.min(1.2, amt + spin);
-        const g = rand(0.85, 1.1) * (wetSand ? 0.62 : 1), r = sand ? 0.62 * g : 0.33 * g, gg = sand ? 0.52 * g : (Math.random() < 0.3 ? 0.36 : 0.26) * g, b = sand ? 0.38 * g : 0.15 * g;
+        const g = rand(0.85, 1.1) * (wetSand ? 0.62 : 1), r = gravel ? 0.46 * g : sand ? 0.62 * g : 0.33 * g, gg = gravel ? 0.43 * g : sand ? 0.52 * g : (Math.random() < 0.3 ? 0.36 : 0.26) * g, b = gravel ? 0.37 * g : sand ? 0.38 * g : 0.15 * g;
         D.emit(w.x + rand(-0.15, 0.15), w.h + 0.08, -w.y + rand(-0.15, 0.15),
           vel.x * rand(0.1, 0.4) + (bx * kick + ox * rand(-0.5, 1.6)), up, vel.z * rand(0.1, 0.4) - (by * kick + oy * rand(-0.5, 1.6)),
           rand(0.5, 1.1), rand(0.035, sand ? 0.075 : 0.1), 0, r, gg, b, 1, 1, w.h + 0.02);
@@ -623,7 +636,7 @@ export class Wreck {
         acc[i + 4] -= 1;
         const g = rand(0.9, 1.05), k = Math.min(1, amt);
         S.emit(w.x + bx * 0.5 + rand(-0.2, 0.2), w.h + 0.3, -(w.y + by * 0.5) + rand(-0.2, 0.2), vel.x * 0.3 + bx * 1.5 + ox * 0.5, rand(0.3, 1.0), vel.z * 0.3 - (by * 1.5 + oy * 0.5),
-          rand(1.2, 2.4), rand(0.5, 0.8), rand(2.0, 3.6) * (0.7 + 0.3 * k), (sand ? 0.78 : 0.55) * g, (sand ? 0.68 : 0.47) * g, (sand ? 0.52 : 0.33) * g, (sand ? 0.11 : 0.09) + 0.1 * k, 0, -1e9);
+          rand(1.2, 2.4), rand(0.5, 0.8), rand(2.0, 3.6) * (0.7 + 0.3 * k), (gravel ? 0.74 : sand ? 0.78 : 0.55) * g, (gravel ? 0.71 : sand ? 0.68 : 0.47) * g, (gravel ? 0.64 : sand ? 0.52 : 0.33) * g, (sand ? 0.11 : 0.09) + 0.1 * k, 0, -1e9);
       }
     }
     // 물에 빠르게 들어감: 앞쪽으로 크게 철썩 (한 번)
@@ -653,17 +666,18 @@ export class Wreck {
   }
 
   _set(sc) { return sc === 'near' ? this.fx.near : this.fx.main; }
-  _far(p, r) { return !this.split && p.distanceToSquared(this.me) > r * r; } // 내 차에서 멀면 효과를 안 냄 (2인용은 둘 다 봐야 해서 안 거름)
+  _far(p, r) { return !this.split && p.distanceToSquared(this.view) > r * r; } // 보는 차에서 멀면 효과를 안 냄 (2인용은 둘 다 봐야 해서 안 거름)
   _near(p) { return this.inside && p.distanceToSquared(this.me) < 100; } // 내 차 10m 안 (v0.036: 밖에서 볼 땐(3인칭) 운전석 장면을 안 씀)
 
   // 차 한 대 (매 프레임): look = DamageLook, model = 조각을 떼어 낼 모양, v = 그 차 보이는 상태 (dmg, x, y, z, heading, u, v …), mine = 내 차
-  car(look, model, v, dt, mine = false) {
+  car(look, model, v, dt, mine = false, focus = mine) { // focus: 화면이 따라가는 차 (3인칭 내 차)
     const dmg = v.dmg;
     if (!dmg || !look) return;
     const ch = Math.cos(v.heading), sh = Math.sin(v.heading);
     const vel = new THREE.Vector3((v.u || 0) * ch - (v.v || 0) * sh, 0, -((v.u || 0) * sh + (v.v || 0) * ch));
     const pos = this._w(v.x, v.y, v.z, new THREE.Vector3());
     if (mine) { this.me.copy(pos); this.meVel.copy(vel); }
+    if (mine || focus) this.view.copy(pos);
     this.cars.push({ p: pos, v: vel });
     this._tires(look, v, pos, vel, dt);
     this._offFx(look, v, pos, vel, dt);
@@ -775,7 +789,7 @@ export class Wreck {
       const vn = d.v.x * nx + d.v.z * nz;
       if (vn > 0) { d.v.x -= nx * vn * 1.3; d.v.z -= nz * vn * 1.3; }
     }, this.cars, (d) => this.debris.place(d, this._near(d.c) ? this.cockpit : this.main));
-    this.debris.cull(this.me, this.split ? 1e5 : 150);
+    this.debris.cull(this.view, this.split ? 1e5 : 150);
     if (!this._warm) for (const set of Object.values(this.fx)) for (const p of Object.values(set)) p.update(dt);
     this.uni.uCamVel.value.copy(this.meVel);
     this.cars.length = 0;

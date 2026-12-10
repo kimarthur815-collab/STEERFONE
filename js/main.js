@@ -2,6 +2,9 @@
 // QR로 폰 연결(또는 키보드) → 메뉴(레이스/자유 주행, 바퀴 수, AI 실력) → 출발 신호 → 레이스 → 결과
 import { DisplayNet } from './net.js';
 import { makeGround } from './terrain.js';
+import { circuitLayout, makeCircuitGround } from './circuit.js';
+import { gantrySpan } from './env/circuitview.js';
+import { MAPS, MAP_KEY, mapChoice } from './maps.js';
 import { buildObstacles } from './obstacles.js';
 import { TREE } from './env/trees.js';
 import { Online, packCar, applyCar, proxyStep, MAX_PLAYERS } from './online.js';
@@ -28,8 +31,11 @@ const TOUCH = window.matchMedia && window.matchMedia('(pointer: coarse)').matche
 if (TOUCH || /[?&]touch\b/.test(location.search)) document.body.classList.add('touch');
 autoFullscreen('landscape');
 
-const track = new Track();
-track.rails = new Rails(track); // 가드레일 (v0.027: 세게 박으면 찌그러지고 뚫림, 이번 판 동안 남음)
+// 맵 (v0.044): 해안 고가 / 서킷 — 메뉴 '맵'에서 고르면 이 기기에 기억하고 다시 불러옴
+const MAP = MAPS[mapChoice()], mapDef = MAP.def();
+const track = new Track(mapDef);
+if (track.open) track.edge = circuitLayout(track, mapDef); // 서킷: 연석·탈출로·자갈·벽 (js/circuit.js)
+track.rails = track.open ? null : new Rails(track); // 가드레일 (v0.027: 세게 박으면 찌그러지고 뚫림, 이번 판 동안 남음) — 서킷은 없음
 const player = new Car();
 player.abs = false; // 브레이크 손맛 (사용자 결정: ABS 없음 — 꽉 밟으면 앞바퀴 잠김). AI 차는 ABS
 player.autoReturn = false; // v0.040 사용자 요청: 맵 밖으로 나가도 그대로 운전, 복귀는 R(복귀 버튼)로만. AI는 저절로 복귀
@@ -51,8 +57,10 @@ const plan = speedPlan(track, line);
 const drivers = bots.map((c, k) => new Driver(c, track, line, plan, { seed: k + 1 }));
 const world = new World($('gl'), track, { phone: PHONE_DISPLAY });
 track.groundAt = (x, y) => world.terrain.heightAt(x, y); // 맵 밖으로 날아간 차가 떨어질 땅
-track.ground = makeGround(track, world.terrain); // (v0.040) 도로·갓길 비탈·지형·바다 + 땅 종류 (맵 밖 운전·모래·물 튐)
-track.obstacles = buildObstacles(track, world.terrain, { trees: world.forest.data, treeVariants: TREE.variants, rocks: world.props.rocks.data, bushes: world.props.bushes.data }); // 나무·바위·기둥·덤불
+track.ground = track.edge ? makeCircuitGround(track, world.terrain) : makeGround(track, world.terrain); // (v0.040) 도로·갓길 비탈·지형·바다 + 땅 종류 (맵 밖 운전·모래·물 튐), 서킷은 탈출로·자갈
+track.obstacles = buildObstacles(track, world.terrain, { trees: world.forest.data, treeVariants: TREE.variants, rocks: world.props ? world.props.rocks.data : null, bushes: world.props ? world.props.bushes.data : null, gantry: gantrySpan(track) }); // 나무·바위·기둥·덤불
+// 길 밖 (덜컹 소리·진동·화면 떨림): 해안은 도로 밖(갓길 포함), 서킷은 풀(연석·아스팔트 탈출로는 도로) — 맵 밖은 땅 종류로 따로
+const offRoad = (c) => (track.edge ? (c.out ? c.out.kind > 0 : c.surface === 1) : Math.abs(c.trackD) > track.roadHalf);
 // 하루 중 때: 레이스는 내 진행에 맞춰 늦은 오후(0) → 중간에 노을(0.5) → 푸른 저녁(1). 자유 주행·메뉴는 노을 무렵 고정
 const FREE_TOD = 0.47; // (임시값: 해가 수평선에 막 닿는 무렵)
 const RACE_TOD_END = 0.5; // 레이스 끝 = 해가 수평선에 닿는 노을 (밤 없음, 사용자 결정 v0.017)
@@ -76,6 +84,8 @@ try { if (localStorage.getItem('steerfone.view2') === 'tp') menu.view2 = 'tp'; }
 const manual = () => menu.gearbox === 'manual';
 // 그래픽 등급 (메뉴): 자동 · 낮음 · 중간 · 높음. 바꾸면 기기에 기억하고 화면을 다시 불러옴 (나무·그림자 등을 새로 만들어야 해서)
 menu.gfx = qualityChoice();
+menu.map = MAP.id; // (v0.044) 맵: 바꾸면 기억하고 다시 불러옴 (나무·땅·벽을 새로 만들어야 해서)
+$('mapTitle').textContent = MAP.title;
 const GFX_NAME = { low: '낮음', mid: '중간', high: '높음' };
 // 다시 불러오기 전 상태 (메뉴 값·조작 방식·방 코드·핸들 가운데) → 불러온 뒤 이어서
 let resume = null;
@@ -179,7 +189,7 @@ function startGame() {
   wrongT = 0;
   SND.startT = 0; SND.beepN = 0; SND.fin = false; SND.pass.clear(); SND.brk = 0; SND.wallT = 0; SND.gear = '';
   sfx.play('engine-start', MIX.start); // 시동
-  track.rails.reset(); // 새 판: 가드레일 다시 멀쩡하게
+  if (track.rails) track.rails.reset(); // 새 판: 가드레일 다시 멀쩡하게
   freshCars();
   if (menu.mode === 'free') {
     race = null;
@@ -209,7 +219,7 @@ function startGame() {
 function beginRace(msg, myId) {
   wrongT = 0;
   SND.startT = 0; SND.beepN = 0; SND.fin = false; SND.pass.clear(); SND.brk = 0; SND.wallT = 0; SND.gear = '';
-  track.rails.reset();
+  if (track.rails) track.rails.reset();
   freshCars();
   const put = (car, slot) => {
     const g = gridSpot(track, slot);
@@ -270,6 +280,10 @@ function setMenu(key, value) {
   else if (key === 'gfx' && ['auto', 'low', 'mid', 'high'].includes(value)) {
     if (value !== menu.gfx) changeGfx(value);
     return;
+  } else if (key === 'map' && MAPS[value]) {
+    if (guest) { showTip('맵은 방장이 골라요', 2); return; }
+    if (value !== menu.map) changeMap(value);
+    return;
   } else if (key === 'music' && ['on', 'off'].includes(value)) {
     menu.music = value;
     try { localStorage.setItem('steerfone.music', value); } catch (e) { /* */ }
@@ -285,13 +299,28 @@ function setMenu(key, value) {
   drawMenu();
   sendUi();
 }
+// 다시 불러오기 전 상태 저장 (그래픽·맵을 바꿀 때): 메뉴 값·조작 방식·방 코드·핸들 가운데, join = 불러온 뒤 들어갈 친구 방 코드
+function saveResume(join = null) {
+  sessionStorage.setItem('steerfone.resume', JSON.stringify({
+    menu: { mode: menu.mode, laps: menu.laps, level: menu.level },
+    input: SOLO.on ? 'solo' : kbMode ? 'kb' : 'phone', code: net.code, zero: SOLO.zero, join,
+  }));
+}
+// 맵 바꾸기 (v0.044): 기억하고 다시 불러옴 (주소에 ?map= 이 있으면 지움 — 주소 값이 기억보다 앞서서)
+function changeMap(v, join = null) {
+  try { localStorage.setItem(MAP_KEY, v); saveResume(join); } catch (e) { /* 저장 안 되면 그냥 다시 불러옴 */ }
+  menu.map = v;
+  drawMenu();
+  sendUi();
+  showTip(join ? `방장 맵(${MAPS[v].name})으로 바꾸는 중…` : '맵 바꾸는 중…', 5);
+  const u = new URL(location.href);
+  u.searchParams.delete('map');
+  setTimeout(() => { if (u.href !== location.href) location.replace(u.href); else location.reload(); }, 150);
+}
 function changeGfx(v) {
   try {
     if (v === 'auto') localStorage.removeItem(QUALITY_KEY); else localStorage.setItem(QUALITY_KEY, v);
-    sessionStorage.setItem('steerfone.resume', JSON.stringify({
-      menu: { mode: menu.mode, laps: menu.laps, level: menu.level },
-      input: SOLO.on ? 'solo' : kbMode ? 'kb' : 'phone', code: net.code, zero: SOLO.zero,
-    }));
+    saveResume();
   } catch (e) { /* 저장 안 되면 그냥 다시 불러옴 */ }
   menu.gfx = v;
   drawMenu();
@@ -404,8 +433,9 @@ net.open(resume && resume.code).then(() => {
   for (const id of ['qr', 'qr2']) $(id).innerHTML = `<img alt="폰 연결 QR" src="${qrImg(url)}">`;
   $('qrP2').innerHTML = `<img alt="2P 폰 연결 QR" src="${qrImg(net.phoneUrl(1))}">`; // (v0.042 2인용 두 번째 폰)
   $('url').textContent = url;
-  if (resume && resume.input === 'phone' && !P1.link) lobbyMsg('그래픽을 바꿨어요 — 핸들 폰이 다시 연결되는 중…');
+  if (resume && resume.input === 'phone' && !P1.link) lobbyMsg('다시 불러왔어요 — 핸들 폰이 다시 연결되는 중…');
   else lobbyMsg('폰 카메라로 QR을 찍으세요');
+  if (pendingJoin && screen === 'menu') { const c = pendingJoin; pendingJoin = null; menu.mode = 'online'; drawMenu(); doJoin(c); } // (v0.044 방장 맵으로 바꿔 다시 불러온 뒤: 메뉴가 연결보다 먼저 떴으면 여기서 들어감)
 }).catch((e) => {
   lobbyMsg(`연결 서버에 접속할 수 없어요 (${e.type || e.message || e}). 새로고침해 주세요`, 'err');
 });
@@ -458,12 +488,15 @@ net.on('event', (slot, ev) => {
 });
 
 // ---------- 온라인 (v0.033): 방 만들기·코드로 들어가기, 방장이 출발 신호, 상태 주고받기 ----------
-const onlineNet = new Online(net, VERSION);
-let pendingJoin = new URLSearchParams(location.search).get('join'); // 친구가 보낸 링크로 열었으면 메뉴에 들어가자마자 그 방으로
+const onlineNet = new Online(net, VERSION, MAP.id);
+let pendingJoin = new URLSearchParams(location.search).get('join') || (resume && resume.join) || null; // 친구가 보낸 링크로 열었으면(또는 방장 맵으로 바꿔 다시 불러왔으면) 메뉴에 들어가자마자 그 방으로
 const onMsg = (t, cls = '') => { $('onMsg').textContent = t; $('onMsg').className = `hint online-only ${cls}`; };
 function doJoin(code) {
   onMsg('방 찾는 중…');
-  onlineNet.join(code).then(() => onMsg('들어갔어요. 방장이 시작하길 기다려요', 'ok')).catch((e) => onMsg(e.message, 'err'));
+  onlineNet.join(code).then(() => onMsg('들어갔어요. 방장이 시작하길 기다려요', 'ok')).catch((e) => {
+    if (e.map && MAPS[e.map] && e.map !== MAP.id) { onMsg(`방장 맵이 '${MAPS[e.map].name}'이에요 — 바꿔서 다시 들어가요`); changeMap(e.map, code); return; } // (v0.044) 맵이 다르면 방장 맵으로
+    onMsg(e.message, 'err');
+  });
 }
 function onlineStart() {
   if (onlineNet.role !== 'host') return;
@@ -843,7 +876,7 @@ const OFFMAP = { was: false, tipT: 0 };
 function offTick(dt) {
   const o = player.out, key = SOLO.on || !kbMode ? '복귀 버튼' : 'R';
   OFFMAP.tipT -= dt;
-  if (o && !OFFMAP.was && ['race', 'free'].includes(screen)) showTip(`맵 밖 · 부딪히지만 않으면 괜찮아요 · 돌아가려면 ${key}`, 3);
+  if (o && !OFFMAP.was && ['race', 'free'].includes(screen) && !track.edge) showTip(`맵 밖 · 부딪히지만 않으면 괜찮아요 · 돌아가려면 ${key}`, 3); // (서킷은 탈출로가 코스 일부라 알림 없음)
   OFFMAP.was = !!o;
   if (!o || OFFMAP.tipT > 0 || !['race', 'free'].includes(screen)) return;
   if (o.stuckT > 1.5) { showTip(o.floating ? `물에 떠서 못 가요 · ${key}로 복귀` : `차가 뒤집혔어요 · ${key}로 복귀`, 3); OFFMAP.tipT = 5; }
@@ -913,6 +946,7 @@ function feel(now, offroad, hit) {
   const kmh = player.kmh;
   if (hit > 1.2 && now - VIB.wall > 160) { buzz(Math.min(140, 30 + hit * 12)); VIB.wall = now; return; } // 벽
   if (offroad && kmh > 20 && now - VIB.road > 130) { buzz(22); VIB.road = now; return; } // 길 밖 (갓길·흙)
+  if (player.kerb && kmh > 25 && now - VIB.road > 85) { buzz(12); VIB.road = now; return; } // (v0.044 서킷) 연석: 잘게 드르륵
   if ((player.hbPulled || 0) !== (VIB.hb || 0)) { const same = VIB.hbCar === player; VIB.hb = player.hbPulled || 0; VIB.hbCar = player; if (same) { buzz(35); return; } } // 사이드 당김 (v0.039)
   if (player.lockF && kmh > 10 && now - VIB.slip > 70) { buzz(18); VIB.slip = now; return; } // 앞바퀴 잠김: 드르륵
   if (player.hb && kmh > 10 && now - VIB.slip > 60) { buzz(16); VIB.slip = now; return; } // 사이드로 뒷바퀴 미끄러짐
@@ -947,7 +981,7 @@ function sounds(now, dt, offroad, hit) {
   if (active) SND.startT += dt;
   // 관전 중이면 보는 차 소리 (엔진·타이어·바람)
   const fc = focusCar(), mine = fc === player;
-  if (!mine) offroad = Math.abs(fc.trackD) > track.roadHalf;
+  if (!mine) offroad = offRoad(fc);
   const kmh = fc.kmh;
   const hbOn = fc.remote ? (fc.inGas || 0) > 0.5 && (fc.inBrk || 0) > 0.5 : fc.hb;
   const slip = fc.out || offroad || kmh < 12 ? 0 : hbOn ? 1 : fc.lockF ? 0.8 : Math.max(0, Math.min(1, (Math.abs(fc.v) - 1.5) / 4));
@@ -959,7 +993,7 @@ function sounds(now, dt, offroad, hit) {
   const thr = !mine ? fc.inGas || 0 : ['race', 'free'].includes(screen) && !player.dmg.dead && !playerDone() ? input.gas : 0;
   sfx.update({ active, rpm: fc.rpm, redline: fc.p.redline, throttle: thr, kmh, slip, scrape, offroad: rough, startT: SND.startT, engineOff: fc.dmg.dead });
   if (isSplit() && p2car) { // (v0.042 2인용) 2P 엔진·타이어·바람은 오른쪽 귀, 사이드 소리·벽 충돌도
-    const c = p2car, k2 = c.kmh, off2 = Math.abs(c.trackD) > track.roadHalf, ok2 = c.out && c.out.upright ? c.out.kind : -1;
+    const c = p2car, k2 = c.kmh, off2 = offRoad(c), ok2 = c.out && c.out.upright ? c.out.kind : -1;
     const slip2 = c.out || off2 || k2 < 12 ? 0 : c.hb ? 1 : c.lockF ? 0.8 : Math.max(0, Math.min(1, (Math.abs(c.v) - 1.5) / 4));
     const rough2 = (off2 && !c.out) || ok2 > 0 ? (k2 > 5 ? Math.max(0.25, Math.min(1, k2 / 80)) : 0) : 0;
     sfx.update({ active, rpm: c.rpm, redline: c.p.redline, throttle: screen === 'race' && !p2Done() ? input2.gas : 0, kmh: k2, slip: slip2, scrape: 0, offroad: rough2, startT: SND.startT, engineOff: c.dmg.dead }, 1);
@@ -1032,7 +1066,7 @@ function splitRender(dt, ms, meView, offroad) {
   if (navT <= 0 && world.navOn) world.drawNav(player, navOthers2(player));
   world.splitView(0); world.render(dt, ms, false);
   world.useRig(1);
-  world.update(v2, wheelDeg2, dt, botViews, { kmh: c2.kmh, rpm: c2.rpm, gear: c2.gearLabel, lapMs: 0, bestMs: 0, offroad: Math.abs(c2.trackD) > track.roadHalf, hit: hitMax2, driving: live, hb: c2.hb },
+  world.update(v2, wheelDeg2, dt, botViews, { kmh: c2.kmh, rpm: c2.rpm, gear: c2.gearLabel, lapMs: 0, bestMs: 0, offroad: offRoad(c2), kerb: c2.kerb, hit: hitMax2, driving: live, hb: c2.hb },
     { split: true, watch: j, me: meView, shared: false, chase: menu.view2 === 'tp' || p2Done(), snap: menu.view2 === 'tp' });
   if (navT <= 0 && world.navOn) world.drawNav(c2, navOthers2(c2));
   world.splitView(1); world.render(dt, ms, true);
@@ -1112,7 +1146,7 @@ function frame(now) {
   if (player.out) { fadeV = Math.max(fadeV, player.out.fade || 0); wasOut = true; } // (v0.038 복귀 때는 차가 구르기를 마친 뒤라 늘 3초가 아님)
   else { wasOut = false; fadeV = Math.max(0, fadeV - dt / 0.4); }
   if (fadeV !== fadeShown) { $('fade').style.opacity = fadeV.toFixed(3); fadeShown = fadeV; }
-  const offroad = Math.abs(player.trackD) > track.roadHalf;
+  const offroad = offRoad(player);
   feel(now, offroad, hitMax);
   sounds(now, dt, offroad, hitMax);
   // 카메라: 관전 중이면 그 차 운전석, 완주·리타이어 뒤엔 내 차 3인칭, 아니면 내 운전석
@@ -1121,9 +1155,9 @@ function frame(now) {
   if (splitNow) { /* (v0.042 2인용: 화면 둘은 아래 그림 단계에서 차례로) */ } else if (wk >= 0) {
     const c = WATCH.car;
     world.update(botViews[wk], c.steerFor(c.delta || 0) * STEER_MAP.fullLockDeg, dt, botViews,
-      { kmh: c.kmh, rpm: c.rpm, gear: c.gearLabel, lapMs: 0, bestMs: 0, offroad: Math.abs(c.trackD) > track.roadHalf, hit: 0, driving: !paused, hb: botViews[wk].hb }, { watch: wk, me: meView });
+      { kmh: c.kmh, rpm: c.rpm, gear: c.gearLabel, lapMs: 0, bestMs: 0, offroad: offRoad(c), kerb: c.kerb, hit: 0, driving: !paused, hb: botViews[wk].hb }, { watch: wk, me: meView });
   } else {
-    world.update(meView, wheelDeg, dt, botViews, { kmh: player.kmh, rpm: player.rpm, gear: player.gearLabel, lapMs: lapClock.t * 1000, bestMs: lapClock.best * 1000, offroad, hit: hitMax, driving: driving() && !paused, hb: player.hb },
+    world.update(meView, wheelDeg, dt, botViews, { kmh: player.kmh, rpm: player.rpm, gear: player.gearLabel, lapMs: lapClock.t * 1000, bestMs: lapClock.best * 1000, offroad, kerb: player.kerb, hit: hitMax, driving: driving() && !paused, hb: player.hb },
       { chase: tpView() || (!!race && ['race', 'finish', 'watch'].includes(screen) && playerDone()), snap: tpView() });
   }
   world.setTime(timeOfDay());
@@ -1424,7 +1458,7 @@ requestAnimationFrame(frame);
 // 그래픽을 바꿔 다시 불러왔으면 이어서: 키보드는 바로 메뉴, 폰 한 대는 한 번 눌러서(전체화면·센서), 핸들 폰은 같은 방으로 다시 붙기를 기다림
 if (resume && resume.input === 'kb') { kbMode = true; enterMenu(); }
 else if (resume && resume.input === 'solo') { $('lobby').hidden = true; $('resumeSolo').hidden = false; }
-else if (resume && resume.input === 'phone') lobbyMsg('그래픽을 바꿨어요 — 핸들 폰이 다시 연결되는 중…');
+else if (resume && resume.input === 'phone') lobbyMsg('다시 불러왔어요 — 핸들 폰이 다시 연결되는 중…');
 
 // 자동 테스트용 (게임에는 영향 없음): hold = 출발 신호를 멈춰 둠 (스크린샷)
 window.__sf = { TEST, gridSpot, WATCH, car: player, bots, track, FX, get drivers() { return drivers; }, get online() { return onlineNet; }, get others() { return others; }, P1, KB, SOLO, net, menu, world, sfx, get race() { return race; }, get mode() { return screen; }, get paused() { return paused; } };

@@ -2,10 +2,11 @@
 
 // 출발 자리: 출발선 뒤로 2열 지그재그. slot 0이 맨 앞 (임시값: 앞뒤 5m 간격, 좌우 ±2.2m)
 export function gridSpot(track, slot) {
-  const back = 13 + slot * 5; // v0.035: 7m 뒤로 (맨 앞 차도 출발선 위 3D 신호가 지붕에 안 가리게)
+  const g = track.grid; // (v0.044 서킷: F1처럼 넓게 — 앞뒤 8m, 옆 2.9m)
+  const back = g ? g.back + slot * g.gap : 13 + slot * 5; // v0.035: 7m 뒤로 (맨 앞 차도 출발선 위 3D 신호가 지붕에 안 가리게)
   const N = track.count;
   const i = ((Math.round((track.length - back) / track.seg) % N) + N) % N;
-  const d = slot % 2 === 0 ? 2.2 : -2.2;
+  const d = (slot % 2 === 0 ? 1 : -1) * (g ? g.side : 2.2);
   return {
     x: track.x[i] - track.ty[i] * d, y: track.y[i] + track.tx[i] * d, z: track.z[i],
     heading: Math.atan2(track.ty[i], track.tx[i]), hint: i,

@@ -64,10 +64,11 @@ export function proxyStep(c, dt, track) {
 // ---------- 방 ----------
 // 방장: DisplayNet의 Peer에 'racer'로 들어오는 연결을 받음. 친구: 자기 Peer로 방장에게 붙음
 export class Online extends Emitter {
-  constructor(net, version) {
+  constructor(net, version, map = 'coast') {
     super();
     this.net = net;
     this.ver = version;
+    this.map = map; // (v0.044) 맵: 방장과 같아야 들어감 (다르면 친구 쪽이 방장 맵으로 바꿔 다시 들어옴)
     this.role = null; // 'host' | 'guest' | null
     this.slot = 0; // 내 자리 (방장 0)
     this.players = []; // [{ slot, name }]
@@ -109,6 +110,7 @@ export class Online extends Emitter {
     }
     conn.on('open', () => {
       if (m.ver !== this.ver) { conn.send({ t: 'deny', why: `게임 버전이 달라요 (방장 v${this.ver}, 내 v${m.ver}). 둘 다 새로고침해 주세요` }); setTimeout(() => conn.close(), 300); return; }
+      if ((m.map || 'coast') !== this.map) { conn.send({ t: 'deny', why: '맵이 달라요', map: this.map }); setTimeout(() => conn.close(), 300); return; }
       if (this.racing) { conn.send({ t: 'deny', why: '레이스 중이에요. 끝나면 다시 들어와 주세요' }); setTimeout(() => conn.close(), 300); return; }
       const used = new Set(this.players.map((p) => p.slot));
       let slot = 1;
@@ -161,9 +163,9 @@ export class Online extends Emitter {
     const peer = this.net.peer;
     if (!peer) return Promise.reject(new Error('아직 연결 준비 중이에요'));
     return new Promise((resolve, reject) => {
-      const ctl = peer.connect(PREFIX + code, { reliable: true, serialization: 'json', metadata: { role: 'racer', ch: 'ctl', ver: this.ver } });
+      const ctl = peer.connect(PREFIX + code, { reliable: true, serialization: 'json', metadata: { role: 'racer', ch: 'ctl', ver: this.ver, map: this.map } });
       let done = false;
-      const fail = (why) => { if (done) return; done = true; try { ctl.close(); } catch (e) { /* */ } reject(new Error(why)); };
+      const fail = (why, map = null) => { if (done) return; done = true; try { ctl.close(); } catch (e) { /* */ } const err = new Error(why); if (map) err.map = map; reject(err); };
       const timer = setTimeout(() => fail('방을 찾을 수 없어요. 코드를 확인해 주세요'), 9000);
       const onErr = (e) => { if (e && e.type === 'peer-unavailable') fail('방을 찾을 수 없어요. 코드를 확인해 주세요'); };
       peer.on('error', onErr);
@@ -178,7 +180,7 @@ export class Online extends Emitter {
       });
       ctl.on('data', (d) => {
         if (!d) return;
-        if (d.t === 'deny') { clearTimeout(timer); fail(d.why); return; }
+        if (d.t === 'deny') { clearTimeout(timer); fail(d.why, d.map || null); return; }
         if (d.t === 'room') {
           if (!done) { done = true; clearTimeout(timer); this.role = 'guest'; resolve(); }
           this.slot = d.you; this.players = d.players; this.set = d.set;

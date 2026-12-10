@@ -48,7 +48,8 @@ export function clusterAt(x, y, c) {
 }
 
 // 나무 심기: 영역 [x0, x1] × [y0, y1] (물리 좌표). heightAt(x, y), roadDist(x, y) → 반환 { n, x, y, z, yaw, s, v, tint }
-export function plant({ x0, x1, y0, y1 }, heightAt, roadDist, wallHalf) {
+// coastDist(옵션, v0.044 서킷): 해안에서 안쪽 거리 대신 쓸 함수 (서킷은 바다가 없어 늘 내륙 — 해송·사이프러스)
+export function plant({ x0, x1, y0, y1 }, heightAt, roadDist, wallHalf, coastDist = landDist) {
   const C = FOREST.cell;
   const out = { x: [], y: [], z: [], yaw: [], s: [], v: [] };
   const [wx, wz] = TREE.windDir;
@@ -57,7 +58,7 @@ export function plant({ x0, x1, y0, y1 }, heightAt, roadDist, wallHalf) {
     for (let gx = Math.floor(x0 / C); gx <= Math.ceil(x1 / C); gx++) {
       const r1 = hash2(gx, gy), r2 = hash2(gx + 917, gy - 331), r3 = hash2(gx - 77, gy + 1201), r4 = hash2(gx + 3, gy + 5);
       const x = (gx + r1) * C, y = (gy + r2) * C;
-      const c = landDist(x, y);
+      const c = coastDist(x, y);
       if (c < 16) continue;
       const cl = clusterAt(x, y, c);
       if (cl <= 0) continue;
@@ -90,13 +91,13 @@ export function plant({ x0, x1, y0, y1 }, heightAt, roadDist, wallHalf) {
 }
 
 // 먼 숲 색 지도 (R8): 나무 무리가 얼마나 덮었나 (땅 셰이더가 먼 곳에서 숲 색으로 칠함)
-export function forestDensityTexture(cx, cy) {
+export function forestDensityTexture(cx, cy, coastDist = landDist) {
   const N = FOREST.texSize, span = FOREST.texSpan;
   const data = new Uint8Array(N * N);
   for (let j = 0; j < N; j++) {
     for (let i = 0; i < N; i++) {
       const x = cx + ((i + 0.5) / N - 0.5) * span, y = cy + ((j + 0.5) / N - 0.5) * span;
-      const c = landDist(x, y);
+      const c = coastDist(x, y);
       if (c < 16) continue;
       const w = speciesWeights(c, 0);
       const tot = Math.min(1, w.palm * 0.5 + w.cypress * 0.8 + w.pine);

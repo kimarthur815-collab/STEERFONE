@@ -41,7 +41,7 @@ export class Obstacles {
 }
 
 // 게임 세상에서 모음: trees = 심은 나무 { n, x, y, z, s, v } (v = 종류 × variants + 모양), rocks·bushes = { n, x, y, z, s }
-export function buildObstacles(track, terrain, { trees = null, treeVariants = 5, rocks = null, bushes = null } = {}) {
+export function buildObstacles(track, terrain, { trees = null, treeVariants = 5, rocks = null, bushes = null, gantry = null } = {}) {
   const ob = new Obstacles(), O = OBST;
   if (trees) for (let i = 0; i < trees.n; i++) {
     const sp = SPECIES_ORDER[Math.floor(trees.v[i] / treeVariants)] || 'pine', s = trees.s[i];
@@ -68,9 +68,9 @@ export function buildObstacles(track, terrain, { trees = null, treeVariants = 5,
     ob.add(track.x[i], track.y[i], O.pillar, g - 1, top - g + 1);
   }
   // 출발 신호 문 기둥 (가드레일 바깥 1.3m, 양쪽)
-  const tx = track.tx[0], ty = track.ty[0], Rg = W + O.gantryOut;
+  const tx = track.tx[0], ty = track.ty[0], Rg = W + O.gantryOut, [gL, gR] = gantry || [Rg, Rg]; // (v0.044 서킷: 벽 바깥 자리)
   for (const sx of [-1, 1]) {
-    const x = track.x[0] + ty * sx * Rg, y = track.y[0] - tx * sx * Rg;
+    const Rs = sx < 0 ? gL : gR, x = track.x[0] + ty * sx * Rs, y = track.y[0] - tx * sx * Rs;
     ob.add(x, y, O.gantry, terrain.heightAt(x, y) - 0.5, 8);
   }
   return ob;

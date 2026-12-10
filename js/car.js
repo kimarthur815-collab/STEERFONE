@@ -192,7 +192,10 @@ export class Car {
     if (track) {
       const q = track.closest(this.x, this.y, this.hint, this.z, this._qs || (this._qs = {}));
       this.hint = q.i; this.trackD = q.d; this.trackS = q.s;
-      this.surface = track.surface(q.d);
+      this.surface = track.surface(q.d, q.i);
+      // (v0.044 서킷) 연석 위 바퀴 (바깥 바퀴가 도로 끝을 넘어 연석에 걸침): 진동·화면 떨림
+      const kw = track.edge ? track.kerbAt(q.d, q.i) : 0, ad = Math.abs(q.d);
+      this.kerb = kw > 0 && ad + 0.8 > track.roadHalf && ad - 0.8 < track.roadHalf + kw ? 1 : 0;
       this.z = q.z;
       grade = q.gz * (ch0 * q.tx + sh0 * q.ty); // 차가 향한 쪽의 기울기 (+ = 오르막)
       this.vAlong = (this.u * ch0 - this.v * sh0) * q.tx + (this.u * sh0 + this.v * ch0) * q.ty;
@@ -378,6 +381,9 @@ export class Car {
       if (track.rails) {
         const q = track.closest(this.x, this.y, this.hint, this.z, this._qs || (this._qs = {}));
         if (Math.abs(q.d) > track.wallHalf + 0.6) this.goOut(q.s, track, !!this.breach);
+      } else if (track.open) { // (v0.044 서킷) 가드레일 없음: 탈출로로 그대로 달려 나감 (3D 물리 — 땅 종류·벽)
+        const q = track.closest(this.x, this.y, this.hint, this.z, this._qs || (this._qs = {}));
+        if (Math.abs(q.d) > track.wallHalf) this.goOut(q.s, track, false);
       }
     }
   }
@@ -396,7 +402,7 @@ export class Car {
     }
     this.tumble = new Tumble(this, [vx, vy, crash ? 0.3 + sp * 0.015 : 0], crash ? [trip, -0.1 - sp * 0.004, 0] : [0, 0, 0]);
     this.out = { t: 0, s, hitCd: 0, dmgSum: 0, upright: !crash, kind: 1, stuckT: 0 };
-    this.lockF = false; this.draft = 0; this.brkSkid = 0;
+    this.lockF = false; this.draft = 0; this.brkSkid = 0; this.kerb = 0;
   }
 
   // 맵 밖 (3D 강체). AI(autoReturn): 적어도 outTime초 뒤 구르기가 끝나면(늦어도 +3초) 0.6초 어두워지며 뚫은 자리로 복귀
@@ -540,6 +546,7 @@ export class Car {
   // 벽 충돌: 차 네 귀퉁이가 벽을 넘으면 밀어내고 튕김 (회전도 반영)
   // 가드레일(track.rails)이 있으면: 뚫린 자리는 안 막고, 찌그러진 만큼 바깥에서 막고, 세게 박으면 찌그러지거나 뚫림
   collide(track) {
+    if (track.open) return; // (v0.044 서킷: 2D 구간엔 벽 없음 — 벽은 탈출로 끝, 3D 물리에서)
     const p = this.p, W = track.wallHalf, R = track.rails || null;
     const ch = Math.cos(this.heading), sh = Math.sin(this.heading);
     // (v0.029: 1초에 수백 번 불리니 새 물건을 만들지 않게 — 귀퉁이·결과 자리를 차마다 하나씩 두고 다시 씀)
