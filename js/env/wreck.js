@@ -286,7 +286,7 @@ void main() {
   vec2 dir = vv.xy;
   float L = length(dir);
   dir = L > 1e-4 ? dir / L : vec2(1.0, 0.0);
-  float len = max(size * 4.0, L * 0.045); // 움직이는 만큼 늘어진 줄 (카메라 기준 속도)
+  float len = max(size * 4.0, L * 0.05); // 움직이는 만큼 늘어진 줄 (카메라 기준 속도)
   mv.xy += dir * (q.x * len) + vec2(-dir.y, dir.x) * (q.y * size);
 #else
   float c = cos(iData.z), s = sin(iData.z);
@@ -422,8 +422,8 @@ export class Wreck {
     this.uni = { uSun: { value: new THREE.Vector3(1, 1, 1) }, uAmb: { value: new THREE.Vector3(0.3, 0.3, 0.3) }, uSunV: { value: new THREE.Vector3(0, 1, 0) }, uCamVel: { value: new THREE.Vector3() } };
     const mk = (max, mode, sc) => { const p = new Particles(max, mode, this.uni); sc.add(p.mesh); return p; };
     this.fx = {
-      main: { smoke: mk(520, 'smoke', main), spark: mk(320, 'spark', main), chip: mk(260, 'chip', main) },
-      near: { smoke: mk(200, 'smoke', cockpit), spark: mk(220, 'spark', cockpit), chip: mk(160, 'chip', cockpit) },
+      main: { smoke: mk(520, 'smoke', main), spark: mk(700, 'spark', main), chip: mk(260, 'chip', main) },
+      near: { smoke: mk(200, 'smoke', cockpit), spark: mk(16, 'spark', cockpit), chip: mk(160, 'chip', cockpit) }, // (불꽃은 늘 바깥 장면)
     };
     this.debris = new Debris();
     this.cars = []; // 이번 프레임 차들 (부스러기 차기·연기)
@@ -564,14 +564,16 @@ export class Wreck {
   update(dt) {
     this.t += dt;
     if (this._warm && --this._warm.frames <= 0) { this._warm.done(); this._warm = null; }
+    // 불꽃 (v0.037: 크게·많이·위로, 늘 바깥 장면에 — 1인칭에서도 옆 유리창·옆 거울로 보이게)
     for (const s of FX.sparks) {
       const p = this._w(s.x, s.y, s.z, new THREE.Vector3());
-      const fx = this._set(this._near(p) ? 'near' : 'main').spark;
-      const n = Math.round(3 + s.k * 10);
+      const fx = this.fx.main.spark;
+      const n = Math.round(4 + s.k * 12);
       for (let i = 0; i < n; i++) {
-        const hot = Math.random(); // 뜨거울수록 노랗게
-        fx.emit(p.x, p.y, p.z, s.vx * rand(0.55, 0.92) + rand(-3, 3), rand(0.6, 3.5), -s.vy * rand(0.55, 0.92) + rand(-3, 3),
-          rand(0.25, 0.6), rand(0.025, 0.045), 0.01, 4.5 + 3 * hot, 1.3 + 1.6 * hot, 0.2 + 0.35 * hot, 1, 1, p.y - 0.3);
+        const hot = Math.random(), out = rand(1.5, 4.5); // 뜨거울수록 노랗게, 벽에서 튀어 나오는 빠르기
+        fx.emit(p.x, p.y, p.z,
+          s.vx * rand(0.5, 0.85) + (s.sx || 0) * out + rand(-2, 2), rand(1, 4.5), -s.vy * rand(0.5, 0.85) - (s.sy || 0) * out + rand(-2, 2),
+          rand(0.3, 0.75), rand(0.045, 0.075), 0.015, 5 + 3 * hot, 1.6 + 1.6 * hot, 0.3 + 0.35 * hot, 1, 1, p.y - 0.3);
       }
     }
     FX.sparks.length = 0;

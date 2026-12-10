@@ -61,9 +61,10 @@ let kbMode = false; // '키보드로 하기'로 시작했으면 폰이 없어도
 // 폰 한 대 모드: 이 폰이 화면이자 핸들. 폰을 돌린 각도(가운데 기준)로 조향, 화면 오른쪽 절반 가속·왼쪽 절반 브레이크
 const SOLO = { on: false, up: null, zero: null, angle: 0, flat: false, gas: false, brake: false };
 const SOLO_FULL_DEG = 45; // 폰을 이만큼 돌리면 끝까지 꺾임 (사용자 결정)
-const menu = { mode: 'race', laps: 3, level: 'normal', gearbox: 'auto', aifill: 'on' }; // 처음 고른 값 (임시)
+const menu = { mode: 'race', laps: 3, level: 'normal', gearbox: 'auto', aifill: 'on', view: 'fp' }; // 처음 고른 값 (임시). view: 시점 1인칭(fp)·3인칭(tp)
 // 변속(자동/수동)은 고른 걸 다음에도 기억
 try { if (localStorage.getItem('steerfone.gearbox') === 'manual') menu.gearbox = 'manual'; } catch (e) { /* 저장 안 되는 브라우저 */ }
+try { if (localStorage.getItem('steerfone.view') === 'tp') menu.view = 'tp'; } catch (e) { /* */ } // v0.037 시점 (메뉴에서 고름)
 const manual = () => menu.gearbox === 'manual';
 // 그래픽 등급 (메뉴): 자동 · 낮음 · 중간 · 높음. 바꾸면 기기에 기억하고 화면을 다시 불러옴 (나무·그림자 등을 새로 만들어야 해서)
 menu.gfx = qualityChoice();
@@ -234,6 +235,9 @@ function setMenu(key, value) {
     menu.music = value;
     try { localStorage.setItem('steerfone.music', value); } catch (e) { /* */ }
     musicSync();
+  } else if (key === 'view' && ['fp', 'tp'].includes(value)) { // 시점 (v0.037): 1인칭·3인칭
+    menu.view = value;
+    try { localStorage.setItem('steerfone.view', value); } catch (e) { /* */ }
   } else if (key === 'gearbox' && ['auto', 'manual'].includes(value)) {
     menu.gearbox = value;
     player.manual = manual();
@@ -846,15 +850,15 @@ function frame(now) {
       { kmh: c.kmh, rpm: c.rpm, gear: c.gearLabel, lapMs: 0, bestMs: 0, offroad: Math.abs(c.trackD) > track.roadHalf, hit: 0, driving: !paused }, { watch: wk, me: viewOf(player, alpha) });
   } else {
     world.update(viewOf(player, alpha), wheelDeg, dt, botViews, { kmh: player.kmh, rpm: player.rpm, gear: player.gearLabel, lapMs: lapClock.t * 1000, bestMs: lapClock.best * 1000, offroad, hit: hitMax, driving: driving() && !paused },
-      { chase: !!race && ['race', 'finish', 'watch'].includes(screen) && playerDone() });
+      { chase: tpView() || (!!race && ['race', 'finish', 'watch'].includes(screen) && playerDone()), snap: tpView() });
   }
   hitMax = 0;
   world.setTime(timeOfDay());
   navT -= dt;
-  if (navT <= 0) {
+  if (navT <= 0 && world.navOn) { // (3인칭이면 운전석이 안 보여서 안 그림)
     const fc = focusCar(); // 관전 중이면 보는 차가 화살표
     world.drawNav(fc, race ? allCars.filter((c) => c !== fc && !c.gone).map((c) => ({ x: c.x, y: c.y, color: c.meta.lv.base })) : []);
-    navT = 1 / 10;
+    navT = 1 / 30; // v0.037: 초당 10 → 30번 (돌아가는 지도가 덜 끊기게)
   }
   world.render(dt, realMs);
   hudT -= dt;
@@ -949,6 +953,9 @@ function gapTo(r, ahead) {
 }
 
 // 순위표: 순위·팀 색·이름·번호·앞차와 차이 (선두는 '선두', 완주하면 '완주')
+// 3인칭 모드 (v0.037, 메뉴에서 고름): 달리는 화면에서만 (메뉴 뒤 배경은 운전석 그대로)
+const tpView = () => menu.view === 'tp' && ['grid', 'race', 'free', 'finish', 'watch'].includes(screen);
+
 // ---------- 관전 (v0.036) ----------
 const playerDone = () => !!race && (race.racer(player).finish !== null || race.racer(player).ret !== null);
 // 볼 수 있는 차: 아직 달리는 차 (완주·리타이어·나감 빼고), 순위 순

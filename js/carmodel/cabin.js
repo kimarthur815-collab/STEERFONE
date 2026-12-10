@@ -76,18 +76,23 @@ function hands(mb, hi, W = WHEEL) {
   }
 }
 
+// 대시보드 단면 (z, y): 앞유리 밑 → 윗면 → 둥근 뒤 끝 → 아래로 (테스트도 씀: 내비 화면이 안 묻히는지)
+// v0.037: 맨 앞에 보닛 밑 선반 2점 (−0.75~−0.5, 높이 0.69~0.70) — 예전엔 대시보드 앞 끝과 보닛 사이 틈으로 바깥(길)이 보여서
+//   불꽃이 대시보드 위에 떠 보였음 (보닛 아래는 비어 있음). 보닛 안쪽보다 2cm 넘게 낮게 둠
+export const DASH_PROF = [[-0.75, 0.69], [-0.5, 0.7], [-0.48, 0.728], [-0.42, 0.737], [-0.35, 0.744], [-0.28, 0.75], [-0.235, 0.752], [-0.214, 0.742], [-0.206, 0.722], [-0.2, 0.66], [-0.19, 0.58]];
+const DASH_REAR = 8; // 이 번호부터는 운전석 쪽을 보는 뒷면 (위 단면에서 (−0.206, 0.722))
 // 대시보드: 앞유리 밑에서 운전석 쪽으로 오는 탄소 무광 판 (운전석 앞은 살짝 솟은 덮개), 아래 면에 스위치 줄
 function dash(mb, hi) {
   const P = PART.interior;
   const nx = hi ? 24 : 12;
   // 단면 (z, y): 앞유리 밑 → 윗면 → 둥근 뒤 끝 → 아래로 (x에 따라 운전석 앞이 2cm 솟음)
   // 앞 끝은 앞유리 아랫단 밑(z −0.48)까지 와서 보닛 쪽 틈을 막음 (앞유리 안쪽에서 1cm 이상 아래)
-  const prof = [[-0.48, 0.728], [-0.42, 0.737], [-0.35, 0.744], [-0.28, 0.75], [-0.235, 0.752], [-0.214, 0.742], [-0.206, 0.722], [-0.2, 0.66], [-0.19, 0.58]];
+  const prof = DASH_PROF;
   const hump = (x) => 0.022 * Math.exp(-(((x - CK.x) / 0.16) ** 2)) * 1;
   const rows = [], nrm = [];
   for (let i = 0; i <= nx; i++) {
     const x = -0.62 + (1.24 * i) / nx;
-    rows.push(prof.map(([z, y], k) => [x, y + (z > -0.31 && k < 7 ? hump(x) * Math.min(1, (z + 0.31) / 0.05) : 0), z]));
+    rows.push(prof.map(([z, y], k) => [x, y + (z > -0.31 && k <= DASH_REAR ? hump(x) * Math.min(1, (z + 0.31) / 0.05) : 0), z]));
   }
   for (let i = 0; i <= nx; i++) {
     nrm.push(rows[i].map((p, k) => {
@@ -95,14 +100,16 @@ function dash(mb, hi) {
       const t = v3.norm(v3.sub(b, a));
       const ax = v3.norm(v3.sub(rows[Math.min(nx, i + 1)][k], rows[Math.max(0, i - 1)][k]));
       let n = v3.norm(v3.cross(ax, t));
-      if (n[1] < 0 && k < 6) n = v3.scale(n, -1);
-      if (k >= 6 && n[2] < 0) n = v3.scale(n, -1);
+      if (n[1] < 0 && k < DASH_REAR) n = v3.scale(n, -1);
+      if (k >= DASH_REAR && n[2] < 0) n = v3.scale(n, -1);
       return n;
     }));
   }
   emitGrid(mb, 'carbonMatte', P, rows, nrm);
   // 양 끝 막음 (문 쪽)
   for (const i of [0, nx]) emitFan(mb, 'carbonMatte', P, rows[i], [i ? 1 : -1, 0, 0]);
+  // (v0.037) 대시보드 양 끝과 문 사이 발 쪽 막음 판: 예전엔 그 틈으로 앞바퀴 쪽 바깥이 보여 불꽃이 새어 보였음
+  for (const sx of [-1, 1]) box(mb, 'interior', P, [sx * 0.7475, 0.465, -0.52], [0.255, 0.53, 0.02], undefined, BLACK); // (밖 차체 껍데기(±0.886)보다 1cm 안)
   // 스위치 줄 (대시보드 아래 면, 가운데 오른쪽): 검은 판 + 토글 스위치 6개 (끝 색)
   const panelC = [0.06, 0.632, -0.196];
   box(mb, 'interior', P, panelC, [0.26, 0.05, 0.01], undefined, BLACK);
@@ -114,7 +121,7 @@ function dash(mb, hi) {
       box(mb, 'interior', P, [x, 0.639, -0.169], [0.007, 0.007, 0.008], undefined, BTN[c]);
     });
   }
-  // 가운데 작은 화면 (게임 내비가 뜨는 곳, layout NAV_SCREEN): 운전석 쪽으로 돌린 검은 테 + 유리
+  // 가운데 화면 (게임 내비가 뜨는 곳, layout NAV_SCREEN — v0.037 크게): 운전석 쪽으로 돌린 검은 테 + 유리
   {
     const N = NAV_SCREEN, c = N.c, n = v3.norm(N.n);
     const u = v3.norm(v3.cross([0, 1, 0], n)), v = v3.cross(n, u);

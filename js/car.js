@@ -394,7 +394,7 @@ export class Car {
     const lx = rx * ch + ry * sh, ly = -rx * sh + ry * ch, nlx = nx * ch + ny * sh, nly = -nx * sh + ny * ch;
     const vtAbs = Math.abs(cvx * -ny + cvy * nx); // 벽을 따라 미끄러지는 속도
     if (dg) dg.scrape(dt, vtAbs, lx, ly, nlx, nly);
-    if (vtAbs > 6 && (this._spk = (this._spk || 0) + dt) > 1 / 45) { this._spk = 0; spark(this.x + rx, this.y + ry, this.z + 0.25, vx, vy, Math.min(1, vtAbs / 40)); }
+    if (vtAbs > 6 && (this._spk = (this._spk || 0) + dt) > 1 / 45) { this._spk = 0; spark(this.x + rx, this.y + ry, this.z + 0.25, vx, vy, Math.min(1, vtAbs / 40), -nx, -ny); }
     let bounce = p.wallBounce;
     // 방금 뚫은 쪽(0.5초 안)은 찢어진 판이 이어서 뜯겨 나감 (비스듬히 박아도 차가 다 빠져나가게)
     const tearing = R && vn > 0 && this.breach && this.breach.side === wSide && this.breach.t > 0;
@@ -406,7 +406,7 @@ export class Car {
       if (res) this.railHit = res;
       if (res === 'break') {
         if (dg && !tearing) dg.hit(vn * DMG.breakK, lx, ly, nlx, nly);
-        if (!tearing) spark(this.x + rx, this.y + ry, this.z + 0.35, vx, vy, 1);
+        if (!tearing) spark(this.x + rx, this.y + ry, this.z + 0.35, vx, vy, 1, -nx, -ny);
         for (let c = 0; c < nNear; c++) if (near[c * 2] === wSide) R.breakPanel(wSide, R.panelAt(near[c * 2 + 1]), info);
         // 판이 잠깐 버티다 뚫림: 바깥 방향 속도 일부를 판이 먹고 그대로 지나감 (이어서 뜯길 땐 조금만)
         const lose = vn * R.p.absorb * (tearing ? 0.25 : 1);
@@ -424,7 +424,7 @@ export class Car {
     this.x -= nx * pen; this.y -= ny * pen;
     if (vn > 0) {
       if (dg) dg.hit(vn, lx, ly, nlx, nly);
-      if (vn > 2.5) spark(this.x + rx, this.y + ry, this.z + 0.3, vx, vy, Math.min(1, vn / 15));
+      if (vn > 2.5) spark(this.x + rx, this.y + ry, this.z + 0.3, vx, vy, Math.min(1, vn / 15), -nx, -ny);
       const m = p.mass, I = p.yawInertia;
       const rn = rx * ny - ry * nx;
       const k = p.wallSpin;

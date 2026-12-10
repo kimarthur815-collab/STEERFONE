@@ -124,8 +124,12 @@ button:focus-visible { outline:.18rem solid var(--acc); outline-offset:.15rem; }
 #conn.bad::before { background:var(--brk); }
 #ver { position:fixed; right:.6rem; top:.35rem; z-index:6; font:600 .66rem var(--f-num); color:rgba(255,255,255,.7); text-shadow:0 1px 2px #000; }
 
+/* 달리는 화면 글자판 크기 (v0.037: 화면을 덜 가리게 60%, 작은 화면은 글씨가 안 뭉개지게 75%) */
+:root { --hudK:.6; }
+@media (max-height: 520px) { :root { --hudK:.75; } }
+
 /* 순위표 (중계 타이밍 탑) */
-.tower { position:absolute; left:1.1rem; top:2.1rem; width:15.5rem; color:var(--ink); }
+.tower { position:absolute; left:1.1rem; top:2.1rem; width:15.5rem; color:var(--ink); transform:scale(var(--hudK)); transform-origin:0 0; }
 .tw-head { display:flex; align-items:stretch; height:2.4rem; background:var(--pn); clip-path:var(--clipR); }
 .tw-tag { display:flex; align-items:center; padding:0 .7rem 0 .8rem; background:var(--acc); color:var(--acc-ink); font:900 1rem/1 var(--f-num); letter-spacing:.06em; }
 .tw-lap { display:flex; align-items:baseline; align-self:center; padding:0 .7rem; font:800 1.75rem/1 var(--f-num); transform:skewX(var(--slant)); }
@@ -151,7 +155,8 @@ button:focus-visible { outline:.18rem solid var(--acc); outline-offset:.15rem; }
 
 /* 속도·기어·회전수·페달 (오른쪽 아래) */
 /* 오른쪽 아래 묶음: 손상 판 위, 속도판 아래 */
-#rb { position:absolute; right:1.2rem; bottom:1rem; display:flex; flex-direction:column; align-items:flex-end; gap:.35rem; }
+#rb { position:absolute; right:1.2rem; bottom:1rem; display:flex; flex-direction:column; align-items:flex-end; gap:.35rem;
+  transform:scale(var(--hudK)); transform-origin:100% 100%; }
 #meter { position:relative; display:grid; grid-template-columns:auto 1fr auto; grid-template-rows:auto auto; column-gap:.75rem;
   align-items:center; width:16.5rem; padding:.75rem 1.2rem .75rem 1.5rem; background:var(--pn); clip-path:var(--clip); color:var(--ink); }
 .mt-pedals { display:flex; gap:.24rem; height:3.7rem; }
@@ -203,7 +208,7 @@ button:focus-visible { outline:.18rem solid var(--acc); outline-offset:.15rem; }
 @media (prefers-reduced-motion: reduce) { #dmgBox.hit, #dmgCar .d-engine.dead { animation:none; } }
 
 /* 관전 (v0.036): 아래 가운데 띠 — ◀ 보는 차 ▶ · 결과 보기 */
-#watchBar { position:absolute; left:50%; bottom:1rem; transform:translateX(-50%); display:flex; align-items:stretch; gap:.3rem; }
+#watchBar { position:absolute; left:50%; bottom:1rem; transform:translateX(-50%) scale(.8); transform-origin:50% 100%; display:flex; align-items:stretch; gap:.3rem; }
 #watchBar button { border:0; cursor:pointer; color:var(--ink); font:800 1rem var(--f-ui); clip-path:var(--clip); }
 #watchBar .w-arrow { width:3.4rem; background:var(--pn); font-size:1.1rem; }
 #watchBar .w-arrow:hover:not(:disabled), #watchBar .w-arrow:focus-visible { background:var(--acc); }
@@ -265,9 +270,9 @@ button:focus-visible { outline:.18rem solid var(--acc); outline-offset:.15rem; }
   .card.lobby { padding:1.2rem var(--padX); gap:1.4rem; }
   .mark { font-size:2.9rem; }
   .url, #menu .hint { display:none; }
-  .mrow { margin:.3rem 0; }
-  .mrow button { padding:.5rem .25rem; }
-  .go { margin-top:.7rem; padding:.7rem; }
+  .mrow { margin:.22rem 0; } /* (v0.037 '시점' 줄이 늘어도 폰 가로에서 시작 단추가 한 화면에) */
+  .mrow button { padding:.42rem .25rem; }
+  .go { margin-top:.55rem; padding:.7rem; }
 }
 @media (prefers-reduced-motion: reduce) { #tip, .mt-pedals b { transition:none; } }
 

@@ -143,6 +143,12 @@ const crash = (k, deg, i = 300) => {
   const c = crash(125, 90);
   assert.ok(c.dmg.hp < 85 && c.dmg.hp > 70, `125 정면 ${c.dmg.hp.toFixed(1)}`);
   assert.ok(FX.sparks.length > 0, '불꽃');
+  // (v0.037) 불꽃 값이 제자리: 차 가까이, 세기 0~1, 튀는 쪽은 단위 벡터 (예전엔 값이 한 칸씩 밀려 안 보였음)
+  for (const f of FX.sparks) {
+    assert.ok(Math.hypot(f.x - tr.x[300], f.y - tr.y[300]) < 15 && Math.abs(f.z - tr.z[300]) < 2, `불꽃 자리 ${f.x},${f.y},${f.z}`);
+    assert.ok(Math.hypot(f.vx, f.vy) < 60, `불꽃 빠르기 ${f.vx},${f.vy}`);
+    assert.ok(f.k > 0 && f.k <= 1 && Math.abs(Math.hypot(f.sx, f.sy) - 1) < 1e-6, `불꽃 세기·방향 ${f.k} ${f.sx},${f.sy}`);
+  }
   const d = crash(170, 90);
   assert.ok(d.dmg.hp < 70 && d.dmg.hp > 40, `170 뚫고 떨어짐 ${d.dmg.hp.toFixed(1)}`);
   const g = crash(200, 6); // 스침: 조금만

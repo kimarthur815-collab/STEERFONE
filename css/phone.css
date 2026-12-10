@@ -68,6 +68,13 @@ section { position:absolute; inset:0; padding:1.2rem 1.8rem; }
 #menuScreen { gap:.5rem; }
 #menuScreen .logo { font-size:1.9rem; margin-bottom:.3rem; }
 #menuScreen .big { padding:.8rem 2.4rem; margin-top:.4rem; }
+/* 낮은 화면 (폰 가로): 줄 사이·단추를 줄여 로고부터 시작 단추까지 한 화면에 (v0.037 '시점' 줄이 늘어서) */
+@media (max-height: 460px) {
+  #menuScreen { gap:.3rem; padding-top:.6rem; padding-bottom:.6rem; }
+  #menuScreen .logo { font-size:1.6rem; margin-bottom:0; }
+  #menuScreen .mrow button { padding:.45rem .3rem; }
+  #menuScreen .big { padding:.62rem 2.4rem; margin-top:.2rem; }
+}
 .row.wide { width:min(100%, 34rem); }
 .row.wide .big { min-width:0; flex:2; }
 .row.wide .big.alt { flex:1; background:var(--pn2); color:var(--ink); }

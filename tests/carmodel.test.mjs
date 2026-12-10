@@ -2,8 +2,33 @@
 import assert from 'node:assert/strict';
 import { buildCarMesh, LEVELS } from '../js/carmodel/car.js';
 import { PARTS, PART, mirrorPartId } from '../js/carmodel/partlist.js';
-import { CAR_DIM } from '../js/carmodel/layout.js';
+import { CAR_DIM, NAV_SCREEN, COCKPIT, WHEEL } from '../js/carmodel/layout.js';
+import { DASH_PROF } from '../js/carmodel/cabin.js';
 import { CAR } from '../js/car.js';
+
+// 내비 화면 (v0.037 크게): 테 앞면이 대시보드에 안 묻히고 (1cm 넘게 떨어짐), 밑은 스위치 줄 위, 운전석 눈에서 핸들 테에 안 가림
+{
+  const N = NAV_SCREEN, norm = (a) => { const l = Math.hypot(...a); return a.map((x) => x / l); };
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const n = norm(N.n), u = norm(cross([0, 1, 0], n)), v = cross(n, u);
+  const top = (z) => { // 대시보드 윗면 높이 (단면 z 범위 밖이면 없음)
+    for (let k = 1; k < DASH_PROF.length; k++) { const [z0, y0] = DASH_PROF[k - 1], [z1, y1] = DASH_PROF[k]; if (z >= z0 && z <= z1) return y0 + ((y1 - y0) * (z - z0)) / (z1 - z0); }
+    return -Infinity;
+  };
+  const at = (a, b) => [0, 1, 2].map((k) => N.c[k] + u[k] * a * N.frame[0] / 2 + v[k] * b * N.frame[1] / 2);
+  for (let i = 0; i <= 20; i++) for (let j = 0; j <= 20; j++) {
+    const p = at(i / 10 - 1, j / 10 - 1);
+    assert.ok(p[1] - top(p[2]) > 0.01, `내비 화면이 대시보드에 묻힘 ${p.map((x) => x.toFixed(3))}`);
+    assert.ok(p[1] > 0.665, `내비 화면이 스위치 줄을 가림 ${p[1].toFixed(3)}`);
+  }
+  const eye = COCKPIT.eye, w = COCKPIT.wheel;
+  for (const b of [-1, 0, 1]) { // 왼쪽 끝 (아래·가운데·위)으로 가는 눈길이 핸들 면에서 테 바깥을 지남
+    const p = at(-1, b), t = (eye[2] - w[2]) / (eye[2] - p[2]);
+    const x = eye[0] + t * (p[0] - eye[0]), y = eye[1] + t * (p[1] - eye[1]);
+    assert.ok(Math.hypot(x - w[0], y - w[1]) > WHEEL.rimR + WHEEL.gripR, `핸들 테가 내비를 가림 ${b}`);
+  }
+  assert.ok(N.size[0] >= 0.148 * 1.5, '내비 화면 크기');
+}
 
 // 치수가 물리와 같은지
 assert.equal(CAR_DIM.axleF, -CAR.a);
