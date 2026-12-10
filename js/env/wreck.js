@@ -264,7 +264,7 @@ class Debris {
   }
 
   // 멀리(150m 넘게) 있는 조각은 안 그림
-  cull(me) { for (const d of this.list) d.group.visible = d.c.distanceToSquared(me) < 150 * 150; }
+  cull(me, r = 150) { for (const d of this.list) d.group.visible = d.c.distanceToSquared(me) < r * r; }
 }
 
 // ---------- 입자: 연기·불꽃·부스러기 (화면을 보는 네모를 한꺼번에 그림) ----------
@@ -500,7 +500,7 @@ export class Wreck {
     }
     // 연기: 미끄러지는 뒷바퀴(·잠긴 앞바퀴)에서, 빠를수록·많이 미끄러질수록 촘촘하고 크게
     const amt = rear + front * 0.5;
-    if (amt <= 0.05 || pos.distanceToSquared(this.me) > 160 * 160) return;
+    if (amt <= 0.05 || this._far(pos, 160)) return;
     look._tAcc = (look._tAcc || 0) + amt * Math.min(46, 10 + sp * 1.2) * dt;
     const fx = this.fx.main.smoke;
     while (look._tAcc >= 1) {
@@ -516,7 +516,7 @@ export class Wreck {
   // 맵 밖 바퀴 (v0.040 사용자 요청 "모래밭에서는 모래가 좀 바퀴 뒤에 튀면서 달려지고 바다도 비슷하게 물 좀 튀고"):
   // 모래·흙 = 바퀴 뒤로 알갱이 + 먼지 (빠를수록·헛돌수록 많이), 물 = 바퀴마다 물보라 + 물안개, 물에 빠르게 들어가면 한 번 크게 철썩
   _offFx(look, v, pos, vel, dt) {
-    if (!v.offmap || v.gone || pos.distanceToSquared(this.me) > 140 * 140) { look._wet = false; return; }
+    if (!v.offmap || v.gone || this._far(pos, 140)) { look._wet = false; return; }
     const sp = Math.hypot(v.u || 0, v.v || 0), ch = Math.cos(v.heading), sh = Math.sin(v.heading), gr = this.track.ground;
     let wc = v.wc;
     if (!wc) { // 온라인 남의 차: 바퀴 자리 땅을 직접 봄
@@ -601,6 +601,7 @@ export class Wreck {
   }
 
   _set(sc) { return sc === 'near' ? this.fx.near : this.fx.main; }
+  _far(p, r) { return !this.split && p.distanceToSquared(this.me) > r * r; } // 내 차에서 멀면 효과를 안 냄 (2인용은 둘 다 봐야 해서 안 거름)
   _near(p) { return this.inside && p.distanceToSquared(this.me) < 100; } // 내 차 10m 안 (v0.036: 밖에서 볼 땐(3인칭) 운전석 장면을 안 씀)
 
   // 차 한 대 (매 프레임): look = DamageLook, model = 조각을 떼어 낼 모양, v = 그 차 보이는 상태 (dmg, x, y, z, heading, u, v …), mine = 내 차
@@ -629,11 +630,11 @@ export class Wreck {
     look.animate(dt, Math.hypot(v.u || 0, v.v || 0) * 3.6, this.t);
     // 연기: 보닛 앞쪽에서 (빠를수록 촘촘히)
     const lvl = dmg.smoke;
-    if (lvl > 0 && !v.gone && pos.distanceToSquared(this.me) < 250 * 250) {
+    if (lvl > 0 && !v.gone && !this._far(pos, 250)) {
       const sp = vel.length();
       const rate = [0, 7, 14, 24][lvl] + Math.min(40, sp * 0.9);
       look._acc = (look._acc || 0) + rate * dt;
-      const fx = this._set(mine ? 'near' : (pos.distanceToSquared(this.me) < 100 ? 'near' : 'main')).smoke;
+      const fx = this._set(!this.split && (mine || pos.distanceToSquared(this.me) < 100) ? 'near' : 'main').smoke; // (2인용은 늘 바깥 장면)
       const src = _v.set(0, 0.8, mine ? -1.55 : -1.3).applyAxisAngle(_up, v.heading - PI / 2);
       const pitchY = Math.sin(v.pitch || 0) * 1.3;
       // 내 차 연기는 앞이 안 보일 만큼 짙지 않게 (45%)
@@ -722,7 +723,7 @@ export class Wreck {
       const vn = d.v.x * nx + d.v.z * nz;
       if (vn > 0) { d.v.x -= nx * vn * 1.3; d.v.z -= nz * vn * 1.3; }
     }, this.cars, (d) => this.debris.place(d, this._near(d.c) ? this.cockpit : this.main));
-    this.debris.cull(this.me);
+    this.debris.cull(this.me, this.split ? 1e5 : 150);
     if (!this._warm) for (const set of Object.values(this.fx)) for (const p of Object.values(set)) p.update(dt);
     this.uni.uCamVel.value.copy(this.meVel);
     this.cars.length = 0;

@@ -384,13 +384,13 @@ void main() {
   // cockpit: 운전석 장면 (후방 카메라엔 내 차 뒤 데크·날개도 같이 그림)
   // 다음 renderMirror가 뭐라도 그리나 (그릴 때만 거울용 나무를 따로 고름 — scene.js)
   willRender() {
-    if (!this.enabled || (this._warm || 0) + 1 < 3) return false;
-    const f = this.frame + 1;
-    return f % this.every === 0 || f % this.mB.every === 0;
+    if (!this.enabled || this.noMirrors || (this._warm || 0) + 1 < 3) return false;
+    const f = this.frame + 1, k = this.slow || 1; // (v0.042 2인용: 화면이 둘이라 거울은 몇 배 드물게 — slow)
+    return f % (this.every * k) === 0 || f % (this.mB.every * k) === 0;
   }
 
   renderMirror(renderer, scene, { cockpit = null } = {}) {
-    if (!this.enabled) return;
+    if (!this.enabled || this.noMirrors) return; // (v0.042 2인용: 거울은 안 그림 — 화면 둘을 그리느라)
     // 켠 뒤 처음 두 프레임은 건너뜀: 그림자 지도가 아직 없을 때 그리면 그림자 받는 재질이 엉뚱한 그림을 읽음
     if ((this._warm = (this._warm || 0) + 1) < 3) return;
     this.car.updateMatrixWorld(true);
@@ -410,12 +410,13 @@ void main() {
     const prev = renderer.getRenderTarget(), auto = renderer.shadowMap.autoUpdate, ac = renderer.autoClear;
     renderer.shadowMap.autoUpdate = false; // 그림자 지도는 이미 이번 프레임 것
     // 옆 거울(+ v0.021 실내 거울): 뒤 그림은 폰이면 몇 프레임에 한 번 (그 그림을 찍은 카메라 방향을 같이 넘김)
-    if (this.frame % this.every === 0 && !this.skipSide) { // (v0.034: 옆 거울이 둘 다 떨어졌으면 안 그림)
+    const k = this.slow || 1;
+    if (this.frame % (this.every * k) === 0 && !this.skipSide) { // (v0.034: 옆 거울이 둘 다 떨어졌으면 안 그림)
       u.uRearView.value.copy(this.rearCam.matrixWorldInverse);
       renderer.setRenderTarget(this.rt);
       renderer.render(scene, this.rearCam);
     }
-    if (this.frame % this.mB.every === 0) this._renderRearCam(renderer, scene, cockpit);
+    if (this.frame % (this.mB.every * k) === 0) this._renderRearCam(renderer, scene, cockpit);
     renderer.setRenderTarget(prev);
     renderer.autoClear = ac;
     renderer.shadowMap.autoUpdate = auto;

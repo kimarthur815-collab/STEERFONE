@@ -68,10 +68,11 @@ let kbMode = false; // '키보드로 하기'로 시작했으면 폰이 없어도
 // 폰 한 대 모드: 이 폰이 화면이자 핸들. 폰을 돌린 각도(가운데 기준)로 조향, 화면 오른쪽 절반 가속·왼쪽 절반 브레이크
 const SOLO = { on: false, up: null, zero: null, angle: 0, flat: false, gas: false, brake: false, hold: null };
 const SOLO_FULL_DEG = 45; // 폰을 이만큼 돌리면 끝까지 꺾임 (사용자 결정)
-const menu = { mode: 'race', laps: 3, level: 'normal', gearbox: 'auto', aifill: 'on', view: 'fp' }; // 처음 고른 값 (임시). view: 시점 1인칭(fp)·3인칭(tp)
+const menu = { mode: 'race', laps: 3, level: 'normal', gearbox: 'auto', aifill: 'on', view: 'fp', ai2: 'on', view2: 'fp' }; // 처음 고른 값 (임시). view: 시점 1인칭(fp)·3인칭(tp), ai2·view2: 2인용 AI 차·2P 시점
 // 변속(자동/수동)은 고른 걸 다음에도 기억
 try { if (localStorage.getItem('steerfone.gearbox') === 'manual') menu.gearbox = 'manual'; } catch (e) { /* 저장 안 되는 브라우저 */ }
 try { if (localStorage.getItem('steerfone.view') === 'tp') menu.view = 'tp'; } catch (e) { /* */ } // v0.037 시점 (메뉴에서 고름)
+try { if (localStorage.getItem('steerfone.view2') === 'tp') menu.view2 = 'tp'; } catch (e) { /* */ } // v0.042 2P 시점
 const manual = () => menu.gearbox === 'manual';
 // 그래픽 등급 (메뉴): 자동 · 낮음 · 중간 · 높음. 바꾸면 기기에 기억하고 화면을 다시 불러옴 (나무·그림자 등을 새로 만들어야 해서)
 menu.gfx = qualityChoice();
@@ -142,8 +143,19 @@ function freshCars() {
   retireT = 0;
 }
 
+// 2인용 화면 켜고 끔 (v0.042)
+function splitMode(on) {
+  world.setSplit(on);
+  sfx.setSplit(on);
+  document.body.classList.toggle('split', on);
+  $('p2Tag').hidden = !on;
+  if (on) p2Hud();
+  for (const id of ['rb2', 'notes2', 'retire2']) { const el = document.getElementById(id); if (el) el.hidden = !on; }
+}
+
 function enterMenu() {
   if (onlineNet && onlineNet.role === 'host' && race && race.online) onlineNet.toRoom(); // 방장이 메뉴로 → 다들 방으로
+  if (isSplit()) splitMode(false);
   race = null;
   freshCars();
   setOthers([]);
@@ -155,6 +167,15 @@ function enterMenu() {
 
 function startGame() {
   if (menu.mode === 'online' && onlineNet.role !== 'host') return; // 온라인: 방장만 시작
+  if (isSplit() && menu.mode !== 'split') splitMode(false);
+  if (menu.mode === 'split') { // (v0.042) 한 화면 2인용: 1P·2P + AI 0·2대, 출발 자리는 섞음
+    const n = menu.ai2 === 'on' ? 4 : 2, grid = [...Array(n).keys()].sort(() => Math.random() - 0.5);
+    const cars = [{ id: 'me', grid: grid[0], lv: 0 }, { id: 'p1', grid: grid[1], lv: 1 }];
+    for (let a = 0; a < n - 2; a++) cars.push({ id: `a${a}`, grid: grid[a + 2], lv: a + 2 });
+    sfx.play('engine-start', MIX.start);
+    beginRace({ laps: menu.laps, level: menu.level, cars, split: true }, 'me');
+    return;
+  }
   wrongT = 0;
   SND.startT = 0; SND.beepN = 0; SND.fin = false; SND.pass.clear(); SND.brk = 0; SND.wallT = 0; SND.gear = '';
   sfx.play('engine-start', MIX.start); // 시동
@@ -196,13 +217,13 @@ function beginRace(msg, myId) {
     car.hint = g.hint;
     car.step(0, { steer: 0, gas: 0, brake: 0 }, track); // 높이·코스 위치 맞추기
   };
-  const online = msg.online, host = online && onlineNet.role === 'host';
+  const online = msg.online, host = online && onlineNet.role === 'host', split = !!msg.split;
   const list = [];
   let k = 0;
   for (const e of msg.cars) {
     if (e.id === myId) {
       put(player, e.grid);
-      player.meta = { id: e.id, name: '나', lv: LIVERIES[e.lv] };
+      player.meta = { id: e.id, name: split ? '1P' : '나', lv: LIVERIES[e.lv] };
       continue;
     }
     const c = bots[k++];
@@ -211,7 +232,9 @@ function beginRace(msg, myId) {
     const ai = e.id[0] === 'a';
     c.remote = online && !(ai && host); // 방장 기기가 아닌 곳의 AI, 그리고 다른 사람 차
     c.net = null; c.gone = false;
-    c.meta = { id: e.id, name: ai ? `AI ${+e.id.slice(1) + 1}` : `P${+e.id.slice(1) + 1}`, lv: LIVERIES[e.lv] };
+    c.p2 = split && !ai; // (v0.042) 이 화면 2P: 사람처럼 (ABS 없음 · 맵 밖은 R로만 복귀 · 변속은 메뉴대로)
+    c.autoReturn = !c.p2; c.abs = !c.p2; c.manual = c.p2 ? manual() : false;
+    c.meta = { id: e.id, name: ai ? `AI ${+e.id.slice(1) + 1}` : split ? '2P' : `P${+e.id.slice(1) + 1}`, lv: LIVERIES[e.lv] };
     list.push(c);
   }
   setOthers(list);
@@ -220,6 +243,12 @@ function beginRace(msg, myId) {
   world.setPlayerLivery(player.meta.lv);
   race = new Race(track, [player, ...others], msg.laps);
   race.online = !!online;
+  race.split = split;
+  p2car = split ? others.find((c) => c.p2) || null : null;
+  if (split && !p2car) { race.split = false; }
+  splitMode(race.split);
+  if (race.split) world.setRigLivery(1, p2car.meta.lv);
+  P2.fin = false; P2.retireT = 0;
   GAP.log.clear(); drawTower.last = '';
   lightsT = 0; finishT = 0;
   todMax = 0;
@@ -232,6 +261,9 @@ function beginRace(msg, myId) {
 function setMenu(key, value) {
   const guest = menu.mode === 'online' && onlineNet.role === 'guest'; // 온라인 친구는 바퀴·AI를 방장이 정함
   if (key === 'mode' && ['race', 'free', 'online'].includes(value)) menu.mode = value;
+  else if (key === 'mode' && value === 'split') { if (SOLO.on) { showTip('2인용은 게임 화면이 따로 있을 때만 돼요', 3); return; } menu.mode = value; }
+  else if (key === 'ai2' && ['on', 'off'].includes(value)) menu.ai2 = value;
+  else if (key === 'view2' && ['fp', 'tp'].includes(value)) { menu.view2 = value; try { localStorage.setItem('steerfone.view2', value); } catch (e) { /* */ } }
   else if (key === 'laps' && [1, 3, 5].includes(+value)) { if (guest) return; menu.laps = +value; onlineNet.setOption('laps', menu.laps); }
   else if (key === 'level' && ['easy', 'normal', 'hard'].includes(value)) { if (guest) return; menu.level = value; onlineNet.setOption('level', value); }
   else if (key === 'aifill' && ['on', 'off'].includes(value)) { if (guest) return; menu.aifill = value; onlineNet.setOption('ai', value === 'on'); }
@@ -272,6 +304,9 @@ function drawMenu() {
   if (autoBtn) autoBtn.innerHTML = `자동 <small>${GFX_NAME[autoTier()]}</small>`;
   for (const b of document.querySelectorAll('#menu .mrow button')) b.classList.toggle('on', String(menu[b.dataset.k]) === b.dataset.v);
   for (const r of document.querySelectorAll('#menu .race-only')) r.hidden = menu.mode === 'free';
+  for (const r of document.querySelectorAll('#menu .split-only')) r.hidden = menu.mode !== 'split';
+  $('viewLabel').textContent = menu.mode === 'split' ? '1P 시점' : '시점';
+  drawP2();
   drawOnline();
 }
 for (const b of document.querySelectorAll('#menu .mrow button')) b.onclick = () => setMenu(b.dataset.k, b.dataset.v);
@@ -290,8 +325,12 @@ const KB_STEER = { in: 2.5, out: 5 }; // 조향이 끝까지 가는 속도·가�
 const KEYS = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd' }; // 한글 입력 상태여도 같은 자리 키로 인식
 window.addEventListener('keydown', (e) => {
   if (KEYS[e.code]) KB[KEYS[e.code]] = true;
-  if (!e.repeat && (e.code === 'KeyE' || e.code === 'KeyQ')) doShift(e.code === 'KeyE' ? 1 : -1);
-  if (e.code === 'KeyR' && !e.repeat) doReset();
+  if (KEYS2[e.code]) { KB2[KEYS2[e.code]] = true; if (isSplit()) e.preventDefault(); } // (v0.042 2P 방향키)
+  const p1kb = !isSplit() || !p1Phone(); // 2인용에서 1P가 폰이면 WASD·R·E·Q는 2P 것
+  if (!e.repeat && (e.code === 'KeyE' || e.code === 'KeyQ')) (p1kb ? doShift : doShift2)(e.code === 'KeyE' ? 1 : -1);
+  if (e.code === 'KeyR' && !e.repeat) (p1kb ? doReset : doReset2)();
+  if (!e.repeat && isSplit() && (e.code === 'Slash' || e.code === 'Numpad0' || e.code === 'NumpadDecimal')) doReset2();
+  if (!e.repeat && isSplit() && (e.code === 'Period' || e.code === 'Comma')) doShift2(e.code === 'Period' ? 1 : -1);
   if (screen === 'watch' && !e.repeat) { // 관전: ←·→(A·D) 차 바꾸기, Enter 결과
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') watchStep(-1);
     else if (e.code === 'ArrowRight' || e.code === 'KeyD') watchStep(1);
@@ -299,8 +338,8 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.code === 'Escape' && driving()) enterMenu();
 });
-window.addEventListener('keyup', (e) => { if (KEYS[e.code]) KB[KEYS[e.code]] = false; });
-window.addEventListener('blur', () => { KB.w = KB.a = KB.s = KB.d = false; });
+window.addEventListener('keyup', (e) => { if (KEYS[e.code]) KB[KEYS[e.code]] = false; if (KEYS2[e.code]) KB2[KEYS2[e.code]] = false; });
+window.addEventListener('blur', () => { KB.w = KB.a = KB.s = KB.d = false; KB2.up = KB2.down = KB2.left = KB2.right = false; });
 for (const b of document.querySelectorAll('.kb')) {
   b.onclick = () => {
     kbMode = true;
@@ -326,6 +365,27 @@ function doReset() {
   showTip(fix > 0 ? `도로로 복귀 · 수리 +${Math.round(fix)}%` : fix < 0 ? `도로로 복귀 · 수리는 ${Math.ceil(-fix)}초 뒤에 다시 돼요` : '도로로 복귀', 2);
 }
 
+// 2P 복귀·변속 (v0.042): 두 번째 폰 '복귀'·▲▼, 키보드 / (또는 숫자판 0)·. ,
+function doReset2() {
+  if (!isSplit() || screen !== 'race' || paused || !p2car || p2car.dmg.dead) return;
+  p2car.resetToTrack(track);
+  const fix = p2car.dmg.repair(performance.now() / 1000);
+  showTip(fix > 0 ? `2P 도로로 복귀 · 수리 +${Math.round(fix)}%` : fix < 0 ? `2P 도로로 복귀 · 수리는 ${Math.ceil(-fix)}초 뒤에 다시 돼요` : '2P 도로로 복귀', 2);
+}
+function doShift2(d) {
+  if (!manual() || paused || !isSplit() || !p2car || !['grid', 'race'].includes(screen)) return;
+  p2car.shift(d);
+}
+// 메뉴의 2P 조작 안내 (두 번째 폰 연결 상태)
+function drawP2() {
+  const el = $('p2State');
+  if (!el) return;
+  el.textContent = P2.link ? (P2.zeroed ? '2P: 폰 핸들 연결됨' : "2P 폰 연결됨 — 폰에서 '가운데 맞추기'를 누르세요") : `2P: 키보드 ${p1Phone() ? 'WASD나 방향키' : '방향키'}`;
+  el.classList.toggle('ok', !!P2.link);
+  $('p2Help').innerHTML = P2.link ? '폰을 핸들처럼 돌려 조향 · 오른쪽 엄지 가속 · 왼쪽 엄지 브레이크 · 둘 다 사이드' + (p1Phone() ? '' : '<br>1P는 키보드 WASD · R 복귀')
+    : `${p1Phone() ? 'W/↑ 가속 · S/↓ 브레이크 · A D/← → 조향 · 둘 다 사이드 · R나 / 복귀' : '↑ 가속 · ↓ 브레이크 · ← → 조향 · ↑+↓ 사이드 · / 복귀 (1P는 WASD · R)'}<br>2P를 폰 핸들로 하려면 이 QR을 두 번째 폰으로 찍으세요`;
+}
+
 // ---------- 폰 연결 ----------
 function qrImg(url) {
   const q = qrcode(0, 'M');
@@ -342,6 +402,7 @@ const net = new DisplayNet();
 net.open(resume && resume.code).then(() => {
   const url = net.phoneUrl(0);
   for (const id of ['qr', 'qr2']) $(id).innerHTML = `<img alt="폰 연결 QR" src="${qrImg(url)}">`;
+  $('qrP2').innerHTML = `<img alt="2P 폰 연결 QR" src="${qrImg(net.phoneUrl(1))}">`; // (v0.042 2인용 두 번째 폰)
   $('url').textContent = url;
   if (resume && resume.input === 'phone' && !P1.link) lobbyMsg('그래픽을 바꿨어요 — 핸들 폰이 다시 연결되는 중…');
   else lobbyMsg('폰 카메라로 QR을 찍으세요');
@@ -350,12 +411,14 @@ net.open(resume && resume.code).then(() => {
 });
 
 net.on('phone', (slot, link) => {
+  if (slot === 1) { P2.link = link; P2.zeroed = false; drawP2(); sendUi(); return; } // (v0.042 2P 폰)
   if (slot !== 0) return;
   P1.link = link;
   if (screen === 'lobby') lobbyMsg("폰 연결됨 — 폰을 가로로 두 손에 쥐고 '가운데 맞추기'를 누르세요", 'ok');
   sendUi();
 });
 net.on('phone-lost', (slot) => {
+  if (slot === 1) { P2.link = null; P2.zeroed = false; P2.gas = P2.brake = false; drawP2(); return; }
   if (slot !== 0) return;
   P1.link = null;
   phoneLost();
@@ -365,6 +428,7 @@ function phoneLost() {
   else if (!kbMode && !SOLO.on && ['grid', 'race', 'free'].includes(screen)) { paused = true; $('pause').hidden = false; }
 }
 net.on('input', (slot, s) => {
+  if (slot === 1) { const z = P2.zeroed; P2.angle = s.angle; P2.gas = s.gas; P2.brake = s.brake; P2.zeroed = s.zeroed; if (z !== s.zeroed) drawP2(); return; }
   if (slot !== 0) return;
   P1.angle = s.angle; P1.gas = s.gas; P1.brake = s.brake; P1.zeroed = s.zeroed;
   if (!s.zeroed) return;
@@ -372,6 +436,15 @@ net.on('input', (slot, s) => {
   if (paused) { paused = false; $('pause').hidden = true; }
 });
 net.on('event', (slot, ev) => {
+  if (slot === 1) { // 2P 폰: 복귀·변속·메뉴·시작
+    if (ev.kind === 'reset') doReset2();
+    else if (ev.kind === 'shift') doShift2(ev.d > 0 ? 1 : -1);
+    else if (ev.kind === 'set' && screen === 'menu') setMenu(ev.key, ev.value);
+    else if (ev.kind === 'start' && screen === 'menu') startGame();
+    else if (ev.kind === 'again' && screen === 'finish') startGame();
+    else if (ev.kind === 'menu' && driving()) enterMenu();
+    return;
+  }
   if (slot !== 0) return;
   if (ev.kind === 'reset') doReset();
   else if (ev.kind === 'shift') doShift(ev.d > 0 ? 1 : -1);
@@ -486,14 +559,19 @@ $('onLeave').onclick = () => { onlineNet.leave(); onMsg('방에서 나왔어요'
 
 // 폰에 지금 화면을 알려 줌 (바뀔 때 + 1초마다)
 function sendUi() {
-  if (!P1.link) return;
+  if (!P1.link && !P2.link) return;
   const msg = { t: 'ui', screen, menu };
   if (screen === 'finish' && race) {
     const r = race.racer(player);
     msg.result = { rank: race.rankOf(player), of: race.racers.length, time: r.finish, ret: r.ret !== null, canWatch: watchList().length > 0 };
   }
   if (screen === 'watch' && WATCH.car && race) msg.watch = { name: who(WATCH.car).name, pos: race.rankOf(WATCH.car) };
-  net.send(0, msg);
+  if (P1.link) net.send(0, msg);
+  if (P2.link) { // (v0.042 2P 폰: 2P 결과)
+    const m2 = { ...msg };
+    if (screen === 'finish' && race && p2car) { const r = race.racer(p2car); m2.result = { rank: race.rankOf(p2car), of: race.racers.length, time: r.finish, ret: r.ret !== null, canWatch: false }; }
+    net.send(1, m2);
+  }
 }
 setInterval(sendUi, 1000);
 
@@ -676,6 +754,16 @@ let acc = 0, last = performance.now(), hudT = 0, navT = 0;
 const input = { steer: 0, gas: 0, brake: 0 };
 const held = { steer: 0, gas: 0, brake: 1, hold: true }; // 출발 전·완주 뒤: 세워 두기
 let wheelDeg = 0;
+// ---------- 한 화면 2인용 (v0.042 사용자 결정: 좌우 반반 · 폰 두 대 / 폰 하나 + 키보드 / 키보드 하나에 둘 · AI는 메뉴에서 · 시점은 각자) ----------
+// 2P = 두 번째 폰(자리 1) 또는 키보드 방향키 (1P가 폰이면 WASD도 2P). 2P 차는 AI 자리 하나(bots[0])를 씀
+const P2 = { link: null, angle: 0, gas: false, brake: false, zeroed: false };
+const KB2 = { up: false, down: false, left: false, right: false, steer: 0 };
+const KEYS2 = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
+const input2 = { steer: 0, gas: 0, brake: 0 };
+let wheelDeg2 = 0, p2car = null, hitMax2 = 0;
+const isSplit = () => !!(race && race.split);
+const p1Phone = () => !!(P1.link && !kbMode && !SOLO.on);
+const p2Phone = () => !!(P2.link && P2.zeroed);
 const driving = () => ['grid', 'race', 'free', 'finish', 'watch'].includes(screen);
 
 // 그리기용 차 상태: 물리(1/240초)와 화면 주사율(60·90·120Hz, 들쭉날쭉)이 안 맞으면 프레임마다 움직인 양이
@@ -783,6 +871,12 @@ function physics(dt) {
       continue;
     }
     const k = bots.indexOf(c);
+    if (c.p2) { // (v0.042) 이 화면 2P: 2P 입력으로, 출발 전·완주 뒤엔 세워 둠, 리타이어하면 길가로
+      const mine2 = racing && race.racer(c).finish === null;
+      c.step(dt, c.dmg.dead ? parkInput(c, track, PARK.bots[k]) : mine2 ? input2 : held, track);
+      hitMax2 = Math.max(hitMax2, c.hit || 0);
+      continue;
+    }
     if ((!racing && !finished) || TEST.botsHeld) { c.step(dt, held, track); continue; } // (TEST.botsHeld: 시험용 — AI 차를 세워 둠)
     if (c.dmg.dead) { c.step(dt, parkInput(c, track, PARK.bots[k]), track); continue; } // 리타이어: 길가에 섬
     const gap = myProg - race.progress(race.racer(c));
@@ -862,6 +956,14 @@ function sounds(now, dt, offroad, hit) {
   const rough = (offroad && !fc.out) || offK > 0 ? (kmh > 5 ? Math.max(0.25, Math.min(1, kmh / (offK >= 2 ? 60 : 80))) : 0) : 0;
   const thr = !mine ? fc.inGas || 0 : ['race', 'free'].includes(screen) && !player.dmg.dead && !playerDone() ? input.gas : 0;
   sfx.update({ active, rpm: fc.rpm, redline: fc.p.redline, throttle: thr, kmh, slip, scrape, offroad: rough, startT: SND.startT, engineOff: fc.dmg.dead });
+  if (isSplit() && p2car) { // (v0.042 2인용) 2P 엔진·타이어·바람은 오른쪽 귀, 사이드 소리·벽 충돌도
+    const c = p2car, k2 = c.kmh, off2 = Math.abs(c.trackD) > track.roadHalf, ok2 = c.out && c.out.upright ? c.out.kind : -1;
+    const slip2 = c.out || off2 || k2 < 12 ? 0 : c.hb ? 1 : c.lockF ? 0.8 : Math.max(0, Math.min(1, (Math.abs(c.v) - 1.5) / 4));
+    const rough2 = (off2 && !c.out) || ok2 > 0 ? (k2 > 5 ? Math.max(0.25, Math.min(1, k2 / 80)) : 0) : 0;
+    sfx.update({ active, rpm: c.rpm, redline: c.p.redline, throttle: screen === 'race' && !p2Done() ? input2.gas : 0, kmh: k2, slip: slip2, scrape: 0, offroad: rough2, startT: SND.startT, engineOff: c.dmg.dead }, 1);
+    if ((c.hbPulled || 0) !== (P2.hbN ?? -1)) { if (P2.hbN !== undefined) sfx.play('handbrake', MIX.hb, 0.95 + Math.random() * 0.1, 0.55); P2.hbN = c.hbPulled || 0; }
+    if (active && hitMax2 > 3 && now - (P2.crashAt || 0) > 250) { sfx.play('crash', MIX.wall * Math.min(1, 0.2 + hitMax2 / 10), 0.95 + Math.random() * 0.15, 0.55); P2.crashAt = now; if (P2.link) net.send(1, { t: 'vib', p: Math.min(140, 30 + hitMax2 * 6) }); }
+  }
   if (!active) { SND.crash = 0; SND.brk = 0; SND.gear = player.gearLabel; return; }
   if (SND.brk > 0 && now - SND.crashAt > 250) { sfx.play('crash', MIX.railBreak * SND.brk, 0.82 + Math.random() * 0.08); SND.crashAt = now; } // 가드레일 뚫림 (조금 낮고 묵직하게)
   else if (hit > 3 && now - SND.crashAt > 250) { sfx.play('crash', MIX.wall * Math.min(1, 0.2 + hit / 10), 0.95 + Math.random() * 0.15); SND.crashAt = now; } // 벽에 쾅
@@ -905,14 +1007,48 @@ function sounds(now, dt, offroad, hit) {
   }
 }
 
+// 2P 입력 (v0.042): 두 번째 폰 또는 키보드 방향키 (1P가 폰이면 WASD도)
+function p2Input(dt) {
+  const wasd = p1Phone(), ph = p2Phone();
+  const kt2 = (KB2.right || (wasd && KB.d) ? 1 : 0) - (KB2.left || (wasd && KB.a) ? 1 : 0);
+  const rate = kt2 !== 0 && kt2 * KB2.steer >= 0 ? KB_STEER.in : KB_STEER.out;
+  KB2.steer += Math.max(-rate * dt, Math.min(rate * dt, kt2 - KB2.steer));
+  if (kt2 !== 0 || KB2.steer !== 0 || !ph) { wheelDeg2 = KB2.steer * STEER_MAP.fullLockDeg; input2.steer = KB2.steer; }
+  else { wheelDeg2 = P2.angle; input2.steer = steerFeel(phoneToSteer(P2.angle), p2car ? p2car.kmh : 0); }
+  input2.gas = (ph && P2.gas) || KB2.up || (wasd && KB.w) ? 1 : 0;
+  input2.brake = (ph && P2.brake) || KB2.down || (wasd && KB.s) ? 1 : 0;
+}
+const p2Done = () => !!(race && p2car) && (race.racer(p2car).finish !== null || race.racer(p2car).ret !== null);
+// 2인용 화면 (v0.042): 왼쪽 1P, 오른쪽 2P — 사람마다 카메라·운전석·내비를 바꿔 끼우며 차례로 그림
+let navT2 = 0;
+function splitRender(dt, ms, meView, offroad) {
+  const j = others.indexOf(p2car), v2 = botViews[j], c2 = p2car;
+  const live = driving() && !paused;
+  world.useRig(0);
+  world.update(meView, wheelDeg, dt, botViews, { kmh: player.kmh, rpm: player.rpm, gear: player.gearLabel, lapMs: 0, bestMs: 0, offroad, hit: hitMax, driving: live, hb: player.hb },
+    { chase: menu.view === 'tp' || playerDone(), snap: menu.view === 'tp' });
+  if (navT <= 0 && world.navOn) world.drawNav(player, navOthers2(player));
+  world.splitView(0); world.render(dt, ms, false);
+  world.useRig(1);
+  world.update(v2, wheelDeg2, dt, botViews, { kmh: c2.kmh, rpm: c2.rpm, gear: c2.gearLabel, lapMs: 0, bestMs: 0, offroad: Math.abs(c2.trackD) > track.roadHalf, hit: hitMax2, driving: live, hb: c2.hb },
+    { split: true, watch: j, me: meView, shared: false, chase: menu.view2 === 'tp' || p2Done(), snap: menu.view2 === 'tp' });
+  if (navT <= 0 && world.navOn) world.drawNav(c2, navOthers2(c2));
+  world.splitView(1); world.render(dt, ms, true);
+  world.splitView(-1); world.useRig(0);
+  if (navT <= 0) navT = 1 / 20; // (둘이라 조금 덜 자주)
+}
+const navOthers2 = (fc) => allCars.filter((c) => c !== fc && !c.gone).map((c) => ({ x: c.x, y: c.y, color: c.meta.lv.base }));
+
 function frame(now) {
   const realMs = Math.max(0, now - last); // (첫 프레임 시각이 앞설 때 음수가 되지 않게)
   const dt = Math.min(0.1, realMs / 1000);
   last = now;
   // 신호가 1.5초 넘게 안 오면 끊긴 걸로 봄 (빠른 채널은 끊김 알림이 늦을 수 있음)
   if (!paused && !kbMode && !SOLO.on && P1.link && now - P1.link.last > 1500) phoneLost();
-  // 키보드 조향: 누르면 서서히 끝까지, 떼면 가운데로
-  const kt = (KB.d ? 1 : 0) - (KB.a ? 1 : 0);
+  if (P2.link && now - P2.link.last > 2500) { P2.link = null; P2.zeroed = false; P2.gas = P2.brake = false; drawP2(); } // (v0.042 2P 폰: 소식이 없으면 키보드로)
+  // 키보드 조향: 누르면 서서히 끝까지, 떼면 가운데로 (2인용에서 1P가 폰이면 WASD는 2P 것)
+  const p1kb = !isSplit() || !p1Phone();
+  const kt = p1kb ? (KB.d ? 1 : 0) - (KB.a ? 1 : 0) : 0;
   const rate = kt !== 0 && kt * KB.steer >= 0 ? KB_STEER.in : KB_STEER.out;
   KB.steer += Math.max(-rate * dt, Math.min(rate * dt, kt - KB.steer));
   const kbSteering = kt !== 0 || KB.steer !== 0;
@@ -926,8 +1062,9 @@ function frame(now) {
     wheelDeg = P1.angle;
     input.steer = steerFeel(phoneToSteer(P1.angle), player.kmh);
   }
-  input.gas = P1.gas || KB.w || SOLO.gas ? 1 : 0;
-  input.brake = P1.brake || KB.s || SOLO.brake ? 1 : 0;
+  input.gas = P1.gas || (p1kb && KB.w) || SOLO.gas ? 1 : 0;
+  input.brake = P1.brake || (p1kb && KB.s) || SOLO.brake ? 1 : 0;
+  if (isSplit()) p2Input(dt);
   // 폰 한 대 모드: 폰을 돌린 만큼 카메라도 같이 돌려서 화면 속 세상은 늘 수평 (운전 중에만)
   world.viewRoll = SOLO.on && ['grid', 'race', 'free'].includes(screen) && !paused ? -soloViewAngle(now) * (Math.PI / 180) : 0;
 
@@ -940,7 +1077,12 @@ function frame(now) {
       if (n > SND.beepN && lightsT < 5) { SND.beepN = n; sfx.play('start-beep', MIX.beep); } // 빨간 불 하나마다 삐
       if (lightsT >= 5) { show('race'); sfx.play('start-go', MIX.go); }
     }
-    if (screen === 'race' && race.racer(player).finish !== null) {
+    if (screen === 'race' && isSplit()) { // (v0.042 2인용) 둘 다 완주·리타이어하면 잠깐 뒤 결과 (관전 없음)
+      const r1 = race.racer(player), r2 = race.racer(p2car), done = (r) => r.finish !== null || r.ret !== null;
+      if (r1.finish !== null && !SND.fin) { SND.fin = true; sfx.play('finish', MIX.finish); }
+      if (r2.finish !== null && !P2.fin) { P2.fin = true; sfx.play('finish', MIX.finish, 1.06); }
+      if (done(r1) && done(r2)) { finishT += dt; if (finishT > AFTER.finish) { show('finish'); drawResults(); } }
+    } else if (screen === 'race' && race.racer(player).finish !== null) {
       if (!SND.fin) { SND.fin = true; sfx.play('finish', MIX.finish); } // 완주
       finishT += dt;
       if (finishT > AFTER.finish) afterDone(); // 3인칭으로 빠져서 내 차를 보다가 → 관전 (다 끝났으면 결과)
@@ -973,7 +1115,8 @@ function frame(now) {
   sounds(now, dt, offroad, hitMax);
   // 카메라: 관전 중이면 그 차 운전석, 완주·리타이어 뒤엔 내 차 3인칭, 아니면 내 운전석
   const wk = WATCH.car && ['watch', 'finish'].includes(screen) ? others.indexOf(WATCH.car) : -1;
-  if (wk >= 0) {
+  const splitNow = isSplit() && driving();
+  if (splitNow) { /* (v0.042 2인용: 화면 둘은 아래 그림 단계에서 차례로) */ } else if (wk >= 0) {
     const c = WATCH.car;
     world.update(botViews[wk], c.steerFor(c.delta || 0) * STEER_MAP.fullLockDeg, dt, botViews,
       { kmh: c.kmh, rpm: c.rpm, gear: c.gearLabel, lapMs: 0, bestMs: 0, offroad: Math.abs(c.trackD) > track.roadHalf, hit: 0, driving: !paused, hb: botViews[wk].hb }, { watch: wk, me: meView });
@@ -981,15 +1124,19 @@ function frame(now) {
     world.update(meView, wheelDeg, dt, botViews, { kmh: player.kmh, rpm: player.rpm, gear: player.gearLabel, lapMs: lapClock.t * 1000, bestMs: lapClock.best * 1000, offroad, hit: hitMax, driving: driving() && !paused, hb: player.hb },
       { chase: tpView() || (!!race && ['race', 'finish', 'watch'].includes(screen) && playerDone()), snap: tpView() });
   }
-  hitMax = 0;
   world.setTime(timeOfDay());
   navT -= dt;
-  if (navT <= 0 && world.navOn) { // (3인칭이면 운전석이 안 보여서 안 그림)
-    const fc = focusCar(); // 관전 중이면 보는 차가 화살표
-    world.drawNav(fc, race ? allCars.filter((c) => c !== fc && !c.gone).map((c) => ({ x: c.x, y: c.y, color: c.meta.lv.base })) : []);
-    navT = 1 / 30; // v0.037: 초당 10 → 30번 (돌아가는 지도가 덜 끊기게)
+  const navOthers = (fc) => (race ? allCars.filter((c) => c !== fc && !c.gone).map((c) => ({ x: c.x, y: c.y, color: c.meta.lv.base })) : []);
+  if (splitNow) splitRender(dt, realMs, meView, offroad);
+  else {
+    if (navT <= 0 && world.navOn) { // (3인칭이면 운전석이 안 보여서 안 그림)
+      const fc = focusCar(); // 관전 중이면 보는 차가 화살표
+      world.drawNav(fc, navOthers(fc));
+      navT = 1 / 30; // v0.037: 초당 10 → 30번 (돌아가는 지도가 덜 끊기게)
+    }
+    world.render(dt, realMs);
   }
-  world.render(dt, realMs);
+  hitMax = 0; hitMax2 = 0;
   hudT -= dt;
   if (hudT <= 0) { hud(); hudT = 1 / 20; }
   if (tipTimer > 0 && (tipTimer -= dt) <= 0) $('tip').classList.add('off');
@@ -1000,8 +1147,8 @@ function frame(now) {
 const NOTE = { life: 3.5, max: 3 };
 // 중요한 것부터 (한 번에 여러 개가 떨어지면 바퀴·윙 같은 달리기에 큰 것을 보여 주고 나머지는 '그 밖에 N곳'으로)
 const NOTE_RANK = { wheel_fl: 9, wheel_fr: 9, wheel_rl: 9, wheel_rr: 9, wing: 8, splitter: 8, diffuser: 6, bumperF: 5, bumperR: 4, hood: 4, door_l: 4, door_r: 4, trunk: 3, skirt_l: 2, skirt_r: 2, mirror_l: 2, mirror_r: 2, head_l: 1, head_r: 1, tail_l: 0, tail_r: 0 };
-function noteTick() {
-  const d = player.dmg, list = d.notes;
+function noteTick(d = player.dmg, box = $('notes')) {
+  const list = d.notes;
   if (!list.length) return;
   const batch = list.splice(0);
   if (!['race', 'free', 'grid'].includes(screen) || paused) return;
@@ -1016,7 +1163,6 @@ function noteTick() {
   items.sort((a, b) => b.rank - a.rank);
   const shown = items.slice(0, NOTE.max), rest = items.length - shown.length;
   if (rest > 0) shown[shown.length - 1] = { ...shown[shown.length - 1], what: `${shown[shown.length - 1].what} · 그 밖에 ${rest}곳` };
-  const box = $('notes');
   for (const it of shown.reverse()) {
     const el = document.createElement('div');
     el.className = it.warn ? 'note warn' : 'note';
@@ -1031,6 +1177,7 @@ function noteTick() {
 const HUDD = { t: 0, deg: 0 }; // 드리프트 각 표시 (손 떼고도 0.6초 남김)
 function hud() {
   noteTick();
+  if (isSplit() && p2car && $('notes2')) { noteTick(p2car.dmg, $('notes2')); hud2(); }
   $('wrong').hidden = wrongT < 1;
   if (!driving()) return;
   drawDamage();
@@ -1071,12 +1218,60 @@ function hud() {
   const l = P1.link && !paused ? P1.link : null;
   const tNow = performance.now();
   if (SOLO.on && tNow - SV.rt >= 1000) { SV.rate = Math.round((SV.n * 1000) / (tNow - SV.rt)); SV.n = 0; SV.rt = tNow; }
-  $('conn').textContent = SOLO.on ? `이 폰 · 핸들 ${Math.round(SOLO.angle)}° · ${Math.round(world.dyn.fps)}fps · 해상도 ${Math.round(world.dyn.scale * 100)}% · 센서 ${SV.rate}/초${SOLO.flat ? ' · 폰을 세워 주세요' : ''}`
+  $('conn').textContent = isSplit() ? `1P ${p1Phone() ? '폰' : '키보드 WASD · R 복귀'} · 2P ${p2Phone() ? '폰' : p1Phone() ? '키보드 WASD·방향키 · R·/ 복귀' : '키보드 방향키 · / 복귀'}`
+    : SOLO.on ? `이 폰 · 핸들 ${Math.round(SOLO.angle)}° · ${Math.round(world.dyn.fps)}fps · 해상도 ${Math.round(world.dyn.scale * 100)}% · 센서 ${SV.rate}/초${SOLO.flat ? ' · 폰을 세워 주세요' : ''}`
     : l ? `1P · 지연 약 ${Math.round(l.rtt / 2)}ms · 핸들 ${Math.round(wheelDeg)}°`
       : kbMode ? `키보드 · W 가속 · S 브레이크 · W+S 사이드 · A/D 조향 · R 복귀${manual() ? ' · E/Q 변속' : ''}` : '1P · 연결 끊김';
   $('conn').classList.toggle('bad', !SOLO.on && (!l && !kbMode || (l && l.rtt > 120)));
   if (screen === 'finish') drawResults();
   if (screen === 'finish' || screen === 'watch') sendUiSoon();
+}
+
+// 2P 계기 (v0.042): 1P 속도판·손상 판·알림·리타이어 판을 복사해 오른쪽 반에
+const H2 = { dz: { ver: -1, hp: 100, dmg: null }, hd: { t: 0, deg: 0, at: 0 }, q: null };
+function p2Hud() {
+  if ($('rb2')) return;
+  const rb2 = $('rb').cloneNode(true); rb2.id = 'rb2'; $('rb').after(rb2);
+  const n2 = $('notes').cloneNode(false); n2.id = 'notes2'; $('notes').after(n2);
+  const r2 = $('retire').cloneNode(true); r2.id = 'retire2'; r2.hidden = true; $('retire').after(r2);
+  H2.q = (sel) => rb2.querySelector(sel);
+  H2.zones = [...rb2.querySelectorAll('.d-z')]; H2.parts = [...rb2.querySelectorAll('[data-p]')];
+}
+function hud2() {
+  const c = p2car, q = H2.q;
+  if (!c || !q) return;
+  q('#speed').textContent = Math.round(c.kmh);
+  q('#gear').textContent = c.gearLabel;
+  q('#rpm').firstElementChild.style.width = `${(Math.min(1, c.rpm / c.p.redline) * 100).toFixed(1)}%`;
+  q('#rpm').classList.toggle('red', c.rpm > c.p.shiftUpRpm);
+  const hbOn = !!c.hb, sp = Math.hypot(c.u, c.v), beta = sp > 5 && !c.out ? Math.abs(Math.atan2(c.v, Math.abs(c.u))) * 57.3 : 0;
+  q('#hbLamp').hidden = !hbOn;
+  const showD = (hbOn || (c.driftT || 0) > 0) && beta > 8, nowT = performance.now() / 1000, dtH = Math.min(0.2, nowT - (H2.hd.at || nowT)); H2.hd.at = nowT;
+  H2.hd.t = showD ? 0.6 : Math.max(0, H2.hd.t - dtH);
+  if (showD) H2.hd.deg = beta;
+  q('#drift').hidden = H2.hd.t <= 0;
+  if (H2.hd.t > 0) q('#driftDeg').textContent = `${Math.round(H2.hd.deg)}°`;
+  const live = ['race', 'grid'].includes(screen) && !p2Done();
+  q('#thr').firstElementChild.style.height = `${(live ? input2.gas : 0) * 100}%`;
+  q('#brk').firstElementChild.style.height = `${(live ? input2.brake : 0) * 100}%`;
+  // 손상 판
+  const d = c.dmg, dz = H2.dz;
+  $('retire2').hidden = !(d.dead && ['race', 'finish'].includes(screen));
+  if (d !== dz.dmg) { dz.dmg = d; dz.ver = -1; dz.hp = d.hp; }
+  if (d.ver !== dz.ver) {
+    dz.ver = d.ver;
+    const lvl = (z) => (z < 4 ? 0 : z < 12 ? 1 : z < 24 ? 2 : 3);
+    for (const el of H2.zones) el.setAttribute('class', `d-z z${lvl(d.zone[+el.dataset.z])}`);
+    for (const el of H2.parts) el.classList.toggle('gone', d.parts[PART[el.dataset.p]] === OFF);
+    q('#dEngine').setAttribute('class', `d-engine z${d.hp > 75 ? 0 : d.hp > 50 ? 1 : d.hp > 25 ? 2 : 3}${d.dead ? ' dead' : ''}`);
+    q('#dmgPct').textContent = d.dead ? 0 : Math.max(1, Math.ceil(d.hp));
+    q('#dmgLabel').textContent = d.dead ? '리타이어' : '내구도';
+    const box = q('#dmgBox');
+    box.classList.toggle('low', d.hp < 30);
+    if (dz.hp - d.hp >= 3) { box.classList.remove('hit'); void box.offsetWidth; box.classList.add('hit'); }
+    dz.hp = d.hp;
+  }
+  if (race) { $('p2Rank').textContent = `${race.rankOf(c)}위`; $('p2Lap').textContent = `${race.lapOf(c)}/${race.laps}바퀴`; }
 }
 
 // 차 손상 판 (v0.034): 부위 8곳 색 (멀쩡 → 노랑 → 주황 → 빨강), 떨어진 바퀴·미러·윙은 점선, 엔진(가운데)은 남은 내구도 색 + %
@@ -1106,7 +1301,7 @@ const fmt = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')
 const fmt2 = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`; // 랩 시간 (0.01초)
 const fmtGap = (g) => (g < 60 ? `+${g.toFixed(1)}` : `+${fmt(g)}`);
 // 차 이름·번호·색 (결과·순위표): 내 차 = LIVERIES 0번, AI = 1번부터
-const who = (car) => ({ name: car === player ? '나' : car.meta.name, num: car.meta.lv.number, color: car.meta.lv.base, gone: !!car.gone });
+const who = (car) => ({ name: car === player && !isSplit() ? '나' : car.meta.name, num: car.meta.lv.number, color: car.meta.lv.base, gone: !!car.gone });
 
 // 앞차와 시간 차 (v0.032 중계 순위표): 차마다 10m 지날 때마다 시각을 적어 두고, 내가 지금 있는 자리를 앞차가 언제 지났는지로 셈
 const GAP = { step: 10, log: new Map() };
@@ -1146,6 +1341,7 @@ function afterDone() {
   else { show('finish'); drawResults(); }
 }
 function watchStart() {
+  if (isSplit()) return; // (v0.042 2인용은 관전 없음)
   const list = watchList();
   if (!list.length) return;
   if (!list.includes(WATCH.car)) WATCH.car = list[0]; // 맨 앞에서 달리는 차부터
@@ -1202,13 +1398,20 @@ function drawResults() {
     const w = who(r.car), me = r.car === player;
     const ret = r.ret !== null;
     const time = w.gone && r.finish === null ? '나감' : ret ? '리타이어' : r.finish === null ? '달리는 중' : k === 0 ? fmt(r.finish) : `+${(r.finish - st[0].finish).toFixed(1)}`;
-    return `<tr class="${me ? 'me' : ''}"><td class="rPos">${k + 1}</td><td class="rCol"><i style="--c:${w.color}"></i></td><td class="rName">${w.name}<small>${w.num}</small></td><td class="rTime${ret ? ' ret' : ''}">${time}</td></tr>`;
+    return `<tr class="${me || (isSplit() && r.car === p2car) ? 'me' : ''}"><td class="rPos">${k + 1}</td><td class="rCol"><i style="--c:${w.color}"></i></td><td class="rName">${w.name}<small>${w.num}</small></td><td class="rTime${ret ? ' ret' : ''}">${time}</td></tr>`;
   });
   $('results').innerHTML = rows.join('');
   const guest = race.online && onlineNet.role === 'guest';
   $('againBtn').disabled = guest;
   $('againBtn').textContent = guest ? '방장 기다리는 중' : '다시 하기';
   const retired = race.racer(player).ret !== null;
+  if (isSplit()) { // (v0.042 2인용) 둘 다 보여 줌, 관전은 없음
+    const t = (c) => (race.racer(c).ret !== null ? '리타이어' : `${race.rankOf(c)}위`);
+    $('finishTitle').textContent = `1P ${t(player)} · 2P ${t(p2car)}`;
+    $('finishHead').classList.toggle('flag', !(retired && race.racer(p2car).ret !== null));
+    $('finWatchBtn').hidden = true;
+    return;
+  }
   $('finishTitle').textContent = retired ? '리타이어' : `${race.rankOf(player)}위로 완주`;
   $('finishHead').classList.toggle('flag', !retired); // 체크무늬 깃발은 완주했을 때만
   $('finWatchBtn').hidden = watchList().length === 0; // 아직 달리는 차가 있으면 다시 관전

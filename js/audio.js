@@ -29,6 +29,7 @@ class Sfx {
     this.buf = {};
     this.loops = {};
     this.on = true;
+    this.voices = []; // (v0.042 한 화면 2인용) 반복 소리 묶음: 0 = 1P, 1 = 2P (각자 왼쪽·오른쪽 귀)
   }
 
   // 처음 누를 때: 소리 판 만들고 파일 불러옴 (이미 있으면 다시 깨우기만)
@@ -42,7 +43,7 @@ class Sfx {
       this.out.connect(this.ctx.destination);
       for (const f of FILES) {
         fetch(`audio/sfx/${f}.mp3`).then((r) => r.arrayBuffer()).then((a) => new Promise((ok, no) => this.ctx.decodeAudioData(a, ok, no)))
-          .then((b) => { this.buf[f] = b; if (LOOP[f]) this._startLoop(f); })
+          .then((b) => { this.buf[f] = b; if (LOOP[f]) for (const v of this._allVoices()) this._startLoop(f, v); })
           .catch(() => { /* 못 불러오면 그 소리만 빠짐 */ });
       }
     }
@@ -55,8 +56,31 @@ class Sfx {
     if (v) this.ctx.resume().catch(() => {}); else this.ctx.suspend().catch(() => {});
   }
 
+  // 반복 소리 묶음 (사람마다): 0번은 처음부터, 1번(2P)은 2인용을 처음 켤 때
+  _voice(i) {
+    if (!this.ctx) return null;
+    if (!this.voices[i]) {
+      const pan = this.ctx.createStereoPanner ? this.ctx.createStereoPanner() : null;
+      const v = { loops: i === 0 ? this.loops : {}, pan, engineLp: null, _thr: 0 };
+      if (pan) { pan.pan.value = 0; pan.connect(this.out); }
+      this.voices[i] = v;
+      for (const f of Object.keys(LOOP)) if (this.buf[f]) this._startLoop(f, v);
+    }
+    return this.voices[i];
+  }
+  _allVoices() { this._voice(0); return this.voices; }
+  // 2인용: 1P 소리는 왼쪽, 2P 소리는 오른쪽 (끄면 가운데, 2P는 조용히)
+  setSplit(on) {
+    if (!this.ctx) return;
+    const a = this._voice(0), b = on ? this._voice(1) : this.voices[1];
+    if (a.pan) a.pan.pan.value = on ? -0.55 : 0;
+    if (b && b.pan) b.pan.pan.value = 0.55;
+    if (b && !on) for (const f of Object.keys(b.loops)) this._set(f, 0, 0, 0.1, b);
+  }
+
   // 반복 소리: 늘 돌리고 크기로 켜고 끔 (엔진은 낮은 쪽 통과 필터로 가속 뗐을 때 먹먹하게)
-  _startLoop(f) {
+  _startLoop(f, v = this._voice(0)) {
+    if (!v || v.loops[f]) return;
     const c = this.ctx, src = c.createBufferSource(), g = c.createGain();
     src.buffer = this.buf[f];
     src.loop = true;
@@ -69,15 +93,15 @@ class Sfx {
       lp.type = 'lowpass';
       lp.frequency.value = MIX.engine.lpIdle;
       src.connect(lp); lp.connect(g);
-      this.engineLp = lp;
+      v.engineLp = lp;
     } else src.connect(g);
-    tail.connect(this.out);
+    tail.connect(v.pan || this.out);
     src.start(0, PAD + Math.random() * LOOP[f] * 0.9);
-    this.loops[f] = { src, g };
+    v.loops[f] = { src, g };
   }
 
-  _set(f, gain, rate, k = 0.06) {
-    const L = this.loops[f];
+  _set(f, gain, rate, k = 0.06, v = this.voices[0]) {
+    const L = v && v.loops[f];
     if (!L) return;
     const t = this.ctx.currentTime;
     L.g.gain.setTargetAtTime(gain, t, k);
@@ -97,29 +121,32 @@ class Sfx {
   }
 
   // 매 프레임: 내 차 상태로 반복 소리 맞춤. s = { active, rpm, redline, throttle, kmh, slip·scrape·offroad(0~1), startT(시동 뒤 초) }
-  update(s) {
+  // vi: 소리 묶음 (0 = 1P, 1 = 2P)
+  update(s, vi = 0) {
     if (!this.ctx || !this.loops) return;
-    const E = MIX.engine;
+    const V = this._voice(vi);
+    if (!V) return;
+    const E = MIX.engine, set = (f, g, r, k) => this._set(f, g, r, k, V);
     if (!s.active || !this.on) {
-      for (const f of Object.keys(this.loops)) this._set(f, 0, 0, 0.1);
+      for (const f of Object.keys(V.loops)) set(f, 0, 0, 0.1);
       return;
     }
     // 엔진: 시동 소리가 잦아들 때쯤(1초 뒤부터 1.5초에 걸쳐) 이어받음
     const fadeIn = clamp((s.startT - 1.0) / 1.5, 0, 1);
-    const thr = this._thr = (this._thr ?? 0) + (s.throttle - (this._thr ?? 0)) * 0.15;
+    const thr = V._thr = (V._thr ?? 0) + (s.throttle - (V._thr ?? 0)) * 0.15;
     const r = clamp(s.rpm / s.redline, 0, 1.05);
     // (v0.034 리타이어: 엔진이 꺼지면 엔진 소리만 0.5초에 걸쳐 끔 — 소리 자체는 그대로)
     // (v0.038: 꺼질 때 소리도 같이 낮아지며 사라짐 — 꺼지는 소리 engine-die와 같이)
-    this._set('engine-loop', s.engineOff ? 0 : (E.idle + (E.full - E.idle) * (0.55 * thr + 0.45 * r)) * fadeIn, s.engineOff ? 0.32 : clamp(s.rpm / E.rate0, E.rateMin, E.rateMax), s.engineOff ? 0.45 : 0.04);
-    if (this.engineLp) this.engineLp.frequency.setTargetAtTime(E.lpIdle + (E.lpFull - E.lpIdle) * clamp(0.6 * thr + 0.5 * r, 0, 1), this.ctx.currentTime, 0.05);
+    set('engine-loop', s.engineOff ? 0 : (E.idle + (E.full - E.idle) * (0.55 * thr + 0.45 * r)) * fadeIn, s.engineOff ? 0.32 : clamp(s.rpm / E.rate0, E.rateMin, E.rateMax), s.engineOff ? 0.45 : 0.04);
+    if (V.engineLp) V.engineLp.frequency.setTargetAtTime(E.lpIdle + (E.lpFull - E.lpIdle) * clamp(0.6 * thr + 0.5 * r, 0, 1), this.ctx.currentTime, 0.05);
     // 타이어: 미끄러지는 만큼
-    this._set('tire-loop', MIX.tire * clamp(s.slip, 0, 1), 0.92 + 0.16 * clamp(s.slip, 0, 1), 0.05);
+    set('tire-loop', MIX.tire * clamp(s.slip, 0, 1), 0.92 + 0.16 * clamp(s.slip, 0, 1), 0.05);
     // 바람: 빠를수록 크고 높게
     const v = clamp(s.kmh / 250, 0, 1.2);
-    this._set('wind-loop', MIX.wind * Math.pow(v, 1.6), 0.8 + 0.45 * v, 0.2);
+    set('wind-loop', MIX.wind * Math.pow(v, 1.6), 0.8 + 0.45 * v, 0.2);
     // 벽에 붙어 긁힘 (빠를수록 높게), 길 밖 덜컹 (빠를수록 크고 빠르게)
-    this._set('scrape-loop', MIX.scrape * clamp(s.scrape || 0, 0, 1), 0.85 + 0.3 * clamp(s.kmh / 200, 0, 1), 0.03);
-    this._set('offroad-loop', MIX.offroad * clamp(s.offroad || 0, 0, 1), 0.7 + 0.6 * clamp(s.kmh / 150, 0, 1), 0.08);
+    set('scrape-loop', MIX.scrape * clamp(s.scrape || 0, 0, 1), 0.85 + 0.3 * clamp(s.kmh / 200, 0, 1), 0.03);
+    set('offroad-loop', MIX.offroad * clamp(s.offroad || 0, 0, 1), 0.7 + 0.6 * clamp(s.kmh / 150, 0, 1), 0.08);
   }
 }
 

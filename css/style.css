@@ -160,8 +160,25 @@ button:focus-visible { outline:.18rem solid var(--acc); outline-offset:.15rem; }
 
 /* 속도·기어·회전수·페달 (오른쪽 아래) */
 /* 오른쪽 아래 묶음: 손상 판 위, 속도판 아래 */
+/* 한 화면 2인용 (v0.042): 왼쪽 1P · 오른쪽 2P — 가운데 줄, 속도판·알림·리타이어는 반쪽마다 */
+body.split::after { content:''; position:fixed; left:calc(50% - 1px); top:0; bottom:0; width:2px; background:#0c0d10; pointer-events:none; z-index:5; }
+body.split #rb, body.split #notes { right:calc(50% + 1.2rem); }
+body.split #rb2 { position:absolute; right:1.2rem; bottom:1rem; display:flex; flex-direction:column; align-items:flex-end; gap:.35rem; transform:scale(var(--hudK)); transform-origin:100% 100%; }
+body.split #retire { left:25%; }
+body.split #retire2 { left:75%; }
+body.split #wrong { left:25%; }
+#p2Tag { position:absolute; left:calc(50% + 1.1rem); top:1rem; display:flex; align-items:baseline; gap:.6rem; padding:.35rem .9rem .4rem 1.2rem; background:var(--pn); clip-path:var(--clip);
+  color:var(--ink); transform:scale(var(--hudK)); transform-origin:0 0; }
+#p2Tag b { font:900 1.5rem/1 var(--f-num); font-style:italic; color:var(--me-pos); }
+#p2Tag span { font:800 1.15rem/1 var(--f-num); }
+.p2con { display:flex; gap:.9rem; align-items:center; margin:.2rem 0 .5rem; padding:.55rem .8rem; background:var(--pn2); clip-path:var(--clip); }
+.p2con .p2qr img { display:block; width:5.4rem; height:5.4rem; image-rendering:pixelated; background:#fff; padding:.25rem; }
+.p2con b { display:block; font:800 1rem/1.3 var(--f-ui); }
+.p2con b.ok { color:var(--gas); }
+.p2con span { display:block; font:600 .8rem/1.4 var(--f-ui); color:var(--mute); }
+
 /* 부품 알림 (v0.040): 속도판 위 오른쪽, 새 것이 아래 — 떨어짐 빨강 띠, 덜렁·내구도 노랑 띠 */
-#notes { position:absolute; right:1.2rem; bottom:calc(1.6rem + 14rem * var(--hudK)); display:flex; flex-direction:column; align-items:flex-end; gap:.35rem; pointer-events:none; }
+#notes, #notes2 { position:absolute; right:1.2rem; bottom:calc(1.6rem + 14rem * var(--hudK)); display:flex; flex-direction:column; align-items:flex-end; gap:.35rem; pointer-events:none; }
 .note { position:relative; max-width:21rem; padding:.42rem .95rem .46rem 1.45rem; background:var(--pn); clip-path:var(--clip); color:var(--ink);
   animation:noteIn .28s cubic-bezier(.2,.9,.3,1) both; }
 .note::before { content:''; position:absolute; left:.55rem; top:.38rem; bottom:.38rem; width:.24rem; background:var(--acc); transform:skewX(var(--slant)); }
@@ -228,10 +245,10 @@ button:focus-visible { outline:.18rem solid var(--acc); outline-offset:.15rem; }
 #dmgBox.hit { animation:dmgHit .5s ease-out; }
 @keyframes dmgHit { 0% { background:var(--acc); } 100% { background:var(--pn); } }
 /* 리타이어 (가운데 위) */
-#retire { position:absolute; left:50%; top:30%; transform:translate(-50%, -50%); display:flex; flex-direction:column; align-items:center; gap:.3rem;
+#retire, #retire2 { position:absolute; left:50%; top:30%; transform:translate(-50%, -50%); display:flex; flex-direction:column; align-items:center; gap:.3rem;
   padding:.8rem 3.2rem .75rem; background:var(--solid); border-top:.35rem solid var(--acc); clip-path:var(--clip); color:#fff; }
-#retire b { font:900 2.5rem/1 var(--f-ui); letter-spacing:.3em; margin-right:-.3em; }
-#retire span { font:700 .9rem var(--f-ui); color:var(--mute); }
+#retire b, #retire2 b { font:900 2.5rem/1 var(--f-ui); letter-spacing:.3em; margin-right:-.3em; }
+#retire span, #retire2 span { font:700 .9rem var(--f-ui); color:var(--mute); }
 @media (prefers-reduced-motion: reduce) { #dmgBox.hit, #dmgCar .d-engine.dead { animation:none; } }
 
 /* 관전 (v0.036): 아래 가운데 띠 — ◀ 보는 차 ▶ · 결과 보기 */

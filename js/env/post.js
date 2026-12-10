@@ -248,6 +248,13 @@ export class Post {
     this.composer.setSize(w, h);
   }
 
+  // (v0.042 한 화면 2인용) 그리는 카메라 바꾸기: 바깥 장면·운전석 장면·안개 모두
+  setCamera(camera) {
+    if (camera === this.camera) return;
+    this.camera = camera;
+    for (const p of this.composer.passes) if ('camera' in p) p.camera = camera;
+  }
+
   // 늘 같은 밝기로 보이는 화면 재질 (level: 화면 밝기 0~1)
   displayMaterial(map, level = 0.85) {
     const g = this.grade.uniforms;
