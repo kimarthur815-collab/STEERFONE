@@ -19,7 +19,7 @@ assert.ok(Math.min(...plan) > 8 && Math.max(...plan) < 76);
 const spots = [0, 1, 2, 3].map((k) => gridSpot(t, k));
 for (const sp of spots) {
   const q = t.closest(sp.x, sp.y, -1, sp.z);
-  assert.ok(Math.abs(q.d) < t.roadHalf && q.s > t.length - 30);
+  assert.ok(Math.abs(q.d) < t.roadHalf && q.s > t.length - 40 && q.s < t.length - 10); // 출발선 13~28m 뒤
 }
 for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++) {
   assert.ok(Math.hypot(spots[a].x - spots[b].x, spots[a].y - spots[b].y) > 4.6);

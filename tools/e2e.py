@@ -85,20 +85,20 @@ def main():
         ph.wait_for_function("document.querySelector('#menuScreen button[data-k=level][data-v=easy]').classList.contains('on')", timeout=20000)
         print('menu synced: laps 1 (phone), easy (display)')
 
-        # 폰에서 시작 → 빨간 불 + 숫자 → 다 꺼지면 출발
+        # 폰에서 시작 → 출발선 위 3D 신호 문에 빨간 불이 한 줄씩 → 다 꺼지면 출발 (v0.035)
         ph.click('#mStart')
         disp.wait_for_function("window.__sf.mode === 'grid'", timeout=20000)
         start_pos = disp.evaluate('[window.__sf.car.x, window.__sf.car.y]')
         press(ph, '#gas')  # 신호 중에 밟아도 안 나감
         # (소프트웨어 렌더라 프레임이 느려서 게임 시간도 느림: 실제 시간 대신 화면 상태를 기다림)
-        disp.wait_for_function("document.querySelectorAll('.lamps i.on').length >= 3", timeout=60000)
-        lamps = disp.evaluate("document.querySelectorAll('.lamps i.on').length")
-        count = disp.evaluate("document.getElementById('count').textContent")
+        disp.wait_for_function("window.__sf.world.gantry.userData.lit >= 3", timeout=60000)
+        lamps = disp.evaluate("window.__sf.world.gantry.userData.lit")
         disp.screenshot(path=f'{OUT}/5-lights.png')
         moved = disp.evaluate('Math.hypot(window.__sf.car.x - %f, window.__sf.car.y - %f)' % tuple(start_pos))
-        print('lights on', lamps, 'count', count, 'moved during lights', round(moved, 3))
-        assert 2 <= lamps <= 4 and int(count) == 6 - lamps and moved < 0.1
+        print('lights on', lamps, 'moved during lights', round(moved, 3))
+        assert 2 <= lamps <= 4 and moved < 0.1 and disp.evaluate("!document.getElementById('lights')")
         disp.wait_for_function("window.__sf.mode === 'race'", timeout=60000)
+        assert disp.evaluate("window.__sf.world.gantry.userData.lit") == 0  # 다 꺼지면 출발
 
         # 가속 (신호 중부터 계속 누르고 있음): 시속 30km 넘을 때까지
         orient(ph, 0)

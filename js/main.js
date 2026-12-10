@@ -94,8 +94,8 @@ document.addEventListener('visibilitychange', () => { musicSync(); sfx.visible(d
 const SND = { startT: 99, beepN: 0, fin: false, crash: 0, crashAt: 0, pass: new Map(), brk: 0, wallT: 0, gear: '' };
 // 메뉴·화면 버튼 누르는 소리 (v0.031)
 document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('button')) sfx.play('ui-click', MIX.ui); });
-let race = null, lightsT = 0, goT = 0, finishT = 0, retireT = 0;
-const TEST = { hold: false };
+let race = null, lightsT = 0, finishT = 0, retireT = 0;
+const TEST = { hold: false, lights: null }; // (테스트: lights = 출발 신호 켜진 줄 수 고정)
 let tipTimer = 0, wrongT = 0;
 
 function placeAtStart() {
@@ -113,7 +113,6 @@ function show(name) {
   $('hud').hidden = !['grid', 'race', 'free', 'finish'].includes(name);
   $('raceHud').hidden = !['grid', 'race', 'finish'].includes(name);
   $('freeHud').hidden = name !== 'free';
-  $('lights').hidden = name !== 'grid' && !(name === 'race' && goT > 0);
   $('soloPad').hidden = !(SOLO.on && ['grid', 'race', 'free'].includes(name));
   $('soloBtns').hidden = !(SOLO.on && ['race', 'free'].includes(name));
   $('soloShift').hidden = !(SOLO.on && manual() && ['grid', 'race', 'free'].includes(name));
@@ -208,7 +207,7 @@ function beginRace(msg, myId) {
   race = new Race(track, [player, ...others], msg.laps);
   race.online = !!online;
   GAP.log.clear(); drawTower.last = '';
-  lightsT = 0; goT = 0; finishT = 0;
+  lightsT = 0; finishT = 0;
   todMax = 0;
   world.setTime(0, true);
   lapReset();
@@ -784,7 +783,7 @@ function frame(now) {
       if (!TEST.hold) lightsT += dt;
       const n = Math.min(5, Math.floor(lightsT) + 1);
       if (n > SND.beepN && lightsT < 5) { SND.beepN = n; sfx.play('start-beep', MIX.beep); } // 빨간 불 하나마다 삐
-      if (lightsT >= 5) { goT = 1; show('race'); sfx.play('start-go', MIX.go); }
+      if (lightsT >= 5) { show('race'); sfx.play('start-go', MIX.go); }
     }
     if (screen === 'race' && race.racer(player).finish !== null) {
       if (!SND.fin) { SND.fin = true; sfx.play('finish', MIX.finish); } // 완주
@@ -799,10 +798,11 @@ function frame(now) {
       if (retireT > 3) { player.resetToTrack(track); player.dmg.reset(); retireT = 0; showTip('새 차를 받았어요', 2.5); }
     }
     wrongT = ['race', 'free'].includes(screen) && player.vAlong < -2 ? wrongT + dt : 0; // 코스 반대 방향
-    if (goT > 0 && (goT -= dt) <= 0) $('lights').hidden = true;
   } else acc = 0;
 
   onlineTick(dt);
+  // 출발 신호 (v0.035: 출발선 위 3D 문): 1초마다 빨간 불 한 줄씩, 다 꺼지면 출발 (숫자는 없음)
+  world.setStartLights(TEST.lights ?? (screen === 'grid' ? Math.min(5, Math.floor(lightsT) + 1) : 0));
   const alpha = driving() && !paused ? acc / STEP : 1;
   botViews.length = 0;
   if (race) for (const c of others) botViews.push(viewOf(c, alpha));
@@ -830,17 +830,6 @@ function frame(now) {
 
 function hud() {
   $('wrong').hidden = wrongT < 1;
-  // 출발 신호: 1초마다 빨간 불 하나씩 + 5·4·3·2·1, 다 꺼지면 GO
-  if (screen === 'grid') {
-    const n = Math.min(5, Math.floor(lightsT) + 1);
-    document.querySelectorAll('.lamps i').forEach((el, k) => el.classList.toggle('on', k < n));
-    $('count').textContent = 6 - n;
-    $('count').className = '';
-  } else if (goT > 0) {
-    document.querySelectorAll('.lamps i').forEach((el) => el.classList.remove('on'));
-    $('count').textContent = 'GO';
-    $('count').className = 'go';
-  }
   if (!driving()) return;
   drawDamage();
   $('speed').textContent = Math.round(player.kmh);
@@ -956,4 +945,4 @@ else if (resume && resume.input === 'solo') { $('lobby').hidden = true; $('resum
 else if (resume && resume.input === 'phone') lobbyMsg('그래픽을 바꿨어요 — 핸들 폰이 다시 연결되는 중…');
 
 // 자동 테스트용 (게임에는 영향 없음): hold = 출발 신호를 멈춰 둠 (스크린샷)
-window.__sf = { TEST, car: player, bots, track, FX, get drivers() { return drivers; }, get online() { return onlineNet; }, get others() { return others; }, P1, KB, SOLO, net, menu, world, sfx, get race() { return race; }, get mode() { return screen; }, get paused() { return paused; } };
+window.__sf = { TEST, gridSpot, car: player, bots, track, FX, get drivers() { return drivers; }, get online() { return onlineNet; }, get others() { return others; }, P1, KB, SOLO, net, menu, world, sfx, get race() { return race; }, get mode() { return screen; }, get paused() { return paused; } };

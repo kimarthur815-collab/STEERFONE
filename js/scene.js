@@ -19,6 +19,7 @@ import { LEVELS as CAR_LEVELS } from './carmodel/car.js';
 import { FirstPerson } from './carmodel/fp.js';
 import { COCKPIT, NAV_SCREEN } from './carmodel/layout.js';
 import { RailView } from './env/railview.js';
+import { buildGantry } from './env/gantry.js';
 import { Wreck, DamageLook } from './env/wreck.js';
 import { PART } from './carmodel/partlist.js';
 import { OFF } from './damage.js';
@@ -564,7 +565,13 @@ export class World {
     this.scene.add(road);
     this.railView = road.userData.railView;
     this._buildRoadside();
+    // 출발 신호 문 (v0.035): 출발선 위 F1식 철골 문 + 빨간 불
+    this.gantry = buildGantry(this.track, this.terrain, (o) => addLampPools(new THREE.MeshStandardMaterial(o), this.lampU));
+    this.scene.add(this.gantry);
   }
+
+  // 출발 신호: 켜진 빨간 불 줄 수 (0 = 다 꺼짐)
+  setStartLights(n) { this.gantry.userData.setLights(n); }
 
   // 길가 (v0.025, 속도감: 가까이 휙휙 지나가는 것): 가드레일 바로 바깥 시선 유도봉(흰 기둥 + 검은 띠 + 빛 반사판) 20m마다 양쪽,
   // 급한 굽이(반지름 150m 밑) 바깥쪽엔 빨강·흰 화살표 판 12m마다 (돌아가는 쪽을 가리킴). 다리 위는 뺌

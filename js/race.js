@@ -2,7 +2,7 @@
 
 // 출발 자리: 출발선 뒤로 2열 지그재그. slot 0이 맨 앞 (임시값: 앞뒤 5m 간격, 좌우 ±2.2m)
 export function gridSpot(track, slot) {
-  const back = 6 + slot * 5;
+  const back = 13 + slot * 5; // v0.035: 7m 뒤로 (맨 앞 차도 출발선 위 3D 신호가 지붕에 안 가리게)
   const N = track.count;
   const i = ((Math.round((track.length - back) / track.seg) % N) + N) % N;
   const d = slot % 2 === 0 ? 2.2 : -2.2;

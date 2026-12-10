@@ -217,13 +217,6 @@ button:focus-visible { outline:.18rem solid var(--acc); outline-offset:.15rem; }
 #soloBtns { position:absolute; right:1rem; top:4rem; display:flex; flex-direction:column; align-items:flex-end; gap:.35rem; pointer-events:auto; }
 
 /* 출발 신호: 신호대 5칸 (칸마다 불 둘) + 숫자 */
-#lights { position:fixed; left:50%; top:6%; transform:translateX(-50%); z-index:4; text-align:center; pointer-events:none; }
-.lamps { display:flex; gap:.55rem; padding:.65rem .9rem; background:var(--solid); clip-path:var(--clip); }
-.lamps i { display:flex; flex-direction:column; justify-content:space-between; align-items:center; width:2.5rem; height:4.9rem; padding:.3rem 0; background:#0a0b0d; }
-.lamps i::before, .lamps i::after { content:''; width:1.75rem; height:1.75rem; border-radius:50%; background:#24272d; }
-.lamps i.on::before, .lamps i.on::after { background:radial-gradient(circle at 38% 34%, #ffd6d2 0, #ff3326 42%, #9e0c07 100%); box-shadow:0 0 1.1rem rgba(255,45,30,.85); }
-#count { display:inline-block; margin-top:.55rem; padding:.15rem 1.6rem; background:var(--pn); color:var(--ink); clip-path:var(--clip); font:900 3.1rem/1.05 var(--f-num); }
-#count.go { background:var(--gas); color:#06140b; padding:.15rem 2.2rem; }
 
 /* 폰 한 대 모드: 화면 절반 페달 (이름표만 보임) · 수동 변속 */
 #soloPad { position:fixed; inset:0; z-index:2; display:flex; touch-action:none; }
