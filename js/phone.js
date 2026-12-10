@@ -150,9 +150,10 @@ let ui = { screen: 'race', menu: null, result: null };
 function applyUi() {
   if (zeroDeg === null) return; // 가운데 맞추기 전엔 그 화면 그대로
   const sc = ui.screen;
-  const padOn = sc !== 'menu' && sc !== 'finish';
+  const padOn = sc !== 'menu' && sc !== 'finish' && sc !== 'watch';
   $('menuScreen').hidden = sc !== 'menu';
   $('finishScreen').hidden = sc !== 'finish';
+  $('watchScreen').hidden = sc !== 'watch';
   if (!padOn && !$('pad').hidden) releasePedals(); // 페달을 누른 채 화면이 바뀌면 떼어 줌
   $('pad').hidden = !padOn;
   const man = !!(ui.menu && ui.menu.gearbox === 'manual'); // 수동일 때만 변속 버튼
@@ -164,10 +165,12 @@ function applyUi() {
     for (const r of document.querySelectorAll('#menuScreen .online-note')) r.hidden = ui.menu.mode !== 'online'; // 온라인 방은 게임 화면에서
   }
   if (sc === 'finish' && ui.result) {
-    const { rank, of, time } = ui.result;
-    $('fRank').textContent = `${rank}위로 완주`;
-    $('fTime').textContent = time != null ? `${of}대 중 ${rank}위 · ${Math.floor(time / 60)}:${(time % 60).toFixed(1).padStart(4, '0')}` : '';
+    const { rank, of, time, ret, canWatch } = ui.result;
+    $('fRank').textContent = ret ? '리타이어' : `${rank}위로 완주`;
+    $('fTime').textContent = !ret && time != null ? `${of}대 중 ${rank}위 · ${Math.floor(time / 60)}:${(time % 60).toFixed(1).padStart(4, '0')}` : '';
+    $('fWatch').hidden = !canWatch;
   }
+  if (sc === 'watch' && ui.watch) $('wWho').textContent = `${ui.watch.name} · ${ui.watch.pos}위`;
 }
 for (const b of document.querySelectorAll('#menuScreen .mrow button')) {
   b.onclick = () => sendEvent({ kind: 'set', key: b.dataset.k, value: b.dataset.v });
@@ -175,6 +178,11 @@ for (const b of document.querySelectorAll('#menuScreen .mrow button')) {
 $('mStart').onclick = () => sendEvent({ kind: 'start' });
 $('fAgain').onclick = () => sendEvent({ kind: 'again' });
 $('fMenu').onclick = () => sendEvent({ kind: 'menu' });
+$('fWatch').onclick = () => sendEvent({ kind: 'watch', d: 0 });
+$('wPrevP').onclick = () => sendEvent({ kind: 'watch', d: -1 });
+$('wNextP').onclick = () => sendEvent({ kind: 'watch', d: 1 });
+$('wResP').onclick = () => sendEvent({ kind: 'results' });
+$('wMenuP').onclick = () => sendEvent({ kind: 'menu' });
 $('padMenu').onclick = () => sendEvent({ kind: 'menu' });
 $('rezero').onclick = () => setZero();
 $('reset').onclick = () => sendEvent({ kind: 'reset' }); // 도로 가운데로 다시 놓기

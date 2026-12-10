@@ -202,6 +202,22 @@ button:focus-visible { outline:.18rem solid var(--acc); outline-offset:.15rem; }
 #retire span { font:700 .9rem var(--f-ui); color:var(--mute); }
 @media (prefers-reduced-motion: reduce) { #dmgBox.hit, #dmgCar .d-engine.dead { animation:none; } }
 
+/* 관전 (v0.036): 아래 가운데 띠 — ◀ 보는 차 ▶ · 결과 보기 */
+#watchBar { position:absolute; left:50%; bottom:1rem; transform:translateX(-50%); display:flex; align-items:stretch; gap:.3rem; }
+#watchBar button { border:0; cursor:pointer; color:var(--ink); font:800 1rem var(--f-ui); clip-path:var(--clip); }
+#watchBar .w-arrow { width:3.4rem; background:var(--pn); font-size:1.1rem; }
+#watchBar .w-arrow:hover:not(:disabled), #watchBar .w-arrow:focus-visible { background:var(--acc); }
+#watchBar .w-arrow:disabled { opacity:.35; cursor:default; }
+#watchBar .w-res { padding:0 1.3rem; background:var(--solid); font-size:.9rem; }
+#watchBar .w-res:hover, #watchBar .w-res:focus-visible { background:var(--acc); }
+#watchBar button:focus-visible { outline:.15rem solid #fff; outline-offset:-.3rem; }
+.w-who { display:grid; grid-template-columns:auto auto; align-items:baseline; column-gap:.6rem; min-width:11rem; padding:.45rem 1.6rem .5rem;
+  background:var(--pn); border-top:.25rem solid var(--acc); clip-path:var(--clip); }
+.w-who small { grid-column:1 / -1; font:700 .72rem var(--f-ui); color:var(--mute); }
+.w-who b { font:900 1.35rem/1.1 var(--f-ui); border-left:.3rem solid var(--c, #fff); padding-left:.45rem; }
+.w-who span { font:800 1.15rem var(--f-num); transform:skewX(var(--slant)); color:var(--mute); }
+.tRow.watched .tName::after { content:' ●'; color:var(--acc); font-size:.7em; vertical-align:.15em; }
+
 /* 알림 (중계 화면의 레이스 컨트롤 메시지 자리: 왼쪽 아래) */
 #tip { position:absolute; left:1.1rem; bottom:1rem; max-width:min(46vw, 34rem); padding:.62rem 1.4rem .62rem 1rem; background:var(--pn); color:var(--ink);
   border-left:.32rem solid var(--acc); clip-path:var(--clipR); font:700 .95rem/1.35 var(--f-ui); transition:opacity .45s, transform .45s; }

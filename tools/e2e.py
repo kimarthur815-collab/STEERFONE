@@ -137,10 +137,18 @@ def main():
         assert kmh2 < kb0, (kb0, kmh2)
         press(ph, '#brake', False)
 
-        # 완주 → 결과 (게임 화면·폰 둘 다), 폰에서 다시 하기 → 다시 출발 신호
+        # 완주 → 3인칭 → 관전 (v0.036: AI가 아직 달리니) → 폰 ▶로 차 바꿈 → 폰 '결과 보기' → 결과, 폰에서 다시 하기 → 다시 출발 신호
         disp.evaluate("(() => { const r = window.__sf.race.racer(window.__sf.car); r.finish = window.__sf.race.time; })()")
+        disp.wait_for_function("window.__sf.mode === 'watch'", timeout=90000)
+        ph.wait_for_function("!document.getElementById('watchScreen').hidden", timeout=20000)
+        w0 = disp.evaluate("window.__sf.WATCH.car.meta.id")
+        disp.screenshot(path=f'{OUT}/7-watch.png')
+        ph.click('#wNextP')
+        disp.wait_for_function(f"window.__sf.WATCH.car.meta.id !== '{w0}'", timeout=20000)
+        print('watch', w0, '→', disp.evaluate("window.__sf.WATCH.car.meta.id"), ph.evaluate("document.getElementById('wWho').textContent"))
+        ph.click('#wResP')
         disp.wait_for_function("window.__sf.mode === 'finish'", timeout=60000)
-        ph.wait_for_function("!document.getElementById('finishScreen').hidden", timeout=20000)
+        ph.wait_for_function("!document.getElementById('finishScreen').hidden && !document.getElementById('fWatch').hidden", timeout=20000)
         rows = disp.evaluate("document.querySelectorAll('#results tr').length")
         print('finish rows', rows, ph.evaluate("document.getElementById('fRank').textContent"))
         assert rows == 4

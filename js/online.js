@@ -20,7 +20,8 @@ export function packCar(c, race) {
   const rc = race && race.racer(c);
   return [r2(c.x), r2(c.y), r2(c.z), r3(c.heading), r3(c.pitch), r3(c.roll || 0), r2(c.u), r2(c.v), r3(c.r), r3(c.delta), c.gear, Math.round(c.rpm),
     (c.out ? 1 : 0) | (c.lockF ? 2 : 0), rc ? rc.cross : 0, rc && rc.finish !== null ? r3(rc.finish) : -1,
-    c.dmg ? Math.round(c.dmg.hp * 10) / 10 : 100, c.dmg && c.dmg.dead ? 1 : 0]; // v0.034 내구도·리타이어
+    c.dmg ? Math.round(c.dmg.hp * 10) / 10 : 100, c.dmg && c.dmg.dead ? 1 : 0, // v0.034 내구도·리타이어
+    Math.round((c.inGas || 0) * 10) / 10, Math.round((c.inBrk || 0) * 10) / 10]; // v0.036 페달 (관전 화면·엔진 소리)
 }
 // 받은 상태를 남의 차(대리)에 넣음. lag = 보낸 뒤 지난 시간 추정(초) — 그만큼 앞으로 밀어 둠
 export function applyCar(c, a, lag = 0.05) {
@@ -33,6 +34,7 @@ export function applyCar(c, a, lag = 0.05) {
   c.out = a[12] & 1 ? (c.out || { t: 0 }) : null;
   t.cross = a[13]; t.finish = a[14] >= 0 ? a[14] : null;
   if (c.dmg && a.length > 16) { c.dmg.setHp(a[15]); if (a[16] && !c.dmg.dead) c.dmg.apply(['x']); }
+  if (a.length > 18) { c.inGas = a[17]; c.inBrk = a[18]; }
   // 너무 멀면(복귀·처음) 바로 옮김
   if (!t.seen || Math.hypot(t.x - c.x, t.y - c.y) > 8) { c.x = t.x; c.y = t.y; c.z = t.z; c.heading = t.heading; c.pitch = t.pitch; c.roll = t.roll; }
   t.seen = true;

@@ -31,6 +31,8 @@ export const LIVERIES = [
 ].map((l) => ({ ...l, style: 'twotone' }));
 
 const PI = Math.PI;
+// 3인칭 (v0.036, 완주·리타이어 뒤): 차 뒤 6.6m · 위 2.3m에서 살짝 내려다봄 (임시값)
+const CHASE = { back: 5.8, up: 2.8, pitch: -0.27, clear: 3.2 }; // clear: 카메라에서 이만큼 안의 남의 차는 숨김 (뒤차 속으로 파고들지 않게)
 
 function canvasTex(w, h, draw, repeat = true) {
   const c = document.createElement('canvas');
@@ -417,33 +419,53 @@ export class World {
   setOpponents(n, liveries = null) {
     this._oppPool = this._oppPool || [];
     while (this._oppPool.length < n) {
-      const k = this._oppPool.length, lv = LIVERIES[1 + (k % (LIVERIES.length - 1))];
-      const kits = this._lodKits || (this._lodKits = this._makeLodKits());
-      const models = [];
-      for (const kit of kits) models.push(kit.create({ livery: lv, share: models[0] || null }));
-      const g = new CarLOD(models, kits.map((kt) => kt.level));
-      g.setLivery(lv); g.userData.lv = lv;
-      // v0.034: 부서진 모습 (보닛 등이 떨어지면 몸통 안쪽이 보이니 칠은 양면)
-      models[0].paint.side = THREE.DoubleSide;
-      g.userData.look = new DamageLook(models);
-      g.userData.look.color = new THREE.Color(lv.base).toArray();
-      g.setDistances(this._lodDists());
-      g.userData.spin = 0;
-      this.scene.add(g);
-      this._oppPool.push(g);
+      const k = this._oppPool.length;
+      this._oppPool.push(this._carOutside(LIVERIES[1 + (k % (LIVERIES.length - 1))]));
     }
+    this._meOutside(); // 내 차 바깥 모습 (v0.036: 완주·리타이어 뒤 3인칭, 관전할 때) — 레이스 시작할 때 미리
     this._oppPool.forEach((g, k) => { g.visible = k < n; });
     this.opponents = this._oppPool.slice(0, n);
     // 색·번호 (v0.033 온라인: 사람·AI마다 자리 색) — 주면 그걸로, 안 주면 처음 정한 대로
     if (liveries) this.opponents.forEach((g, k) => { if (liveries[k] && g.userData.lv !== liveries[k]) { g.setLivery(liveries[k]); g.userData.lv = liveries[k]; g.userData.look.color = new THREE.Color(liveries[k].base).toArray(); } });
   }
 
-  // 내 차 색·번호 (v0.033 온라인: 방 자리마다 다른 색)
+  // 바깥에서 보는 차 한 대 (AI 차·내 차 바깥 모습): 등급별 모양 + 부서진 모습
+  _carOutside(lv) {
+    const kits = this._lodKits || (this._lodKits = this._makeLodKits());
+    const models = [];
+    for (const kit of kits) models.push(kit.create({ livery: lv, share: models[0] || null }));
+    const g = new CarLOD(models, kits.map((kt) => kt.level));
+    g.setLivery(lv); g.userData.lv = lv;
+    // v0.034: 부서진 모습 (보닛 등이 떨어지면 몸통 안쪽이 보이니 칠은 양면)
+    models[0].paint.side = THREE.DoubleSide;
+    g.userData.look = new DamageLook(models);
+    g.userData.look.color = new THREE.Color(lv.base).toArray();
+    g.setDistances(this._lodDists());
+    g.userData.spin = 0;
+    g.visible = false;
+    this.scene.add(g);
+    return g;
+  }
+
+  // 내 차 바깥 모습 (3인칭·관전할 때만 보임)
+  _meOutside() {
+    if (!this.meOut) this.meOut = this._carOutside(this._myLv);
+    else if (this.meOut.userData.lv !== this._myLv) { this.meOut.setLivery(this._myLv); this.meOut.userData.lv = this._myLv; this.meOut.userData.look.color = new THREE.Color(this._myLv.base).toArray(); }
+    return this.meOut;
+  }
+
+  // 내 차 색·번호 (v0.033 온라인: 방 자리마다 다른 색). 운전석 색은 update에서 (관전하면 그 차 색)
   setPlayerLivery(lv) {
     if (!lv || lv === this._myLv) return;
     this._myLv = lv;
-    this.fpCar.setLivery(lv);
-    this.myLook.color = new THREE.Color(lv.base).toArray();
+    if (this.meOut) this._meOutside();
+  }
+
+  // 부서진 모습이 어느 차 손상을 따르는지 (바뀌면 처음부터 다시 맞춤)
+  _bind(look, dmg) {
+    if (look.dmg === dmg) return;
+    look.dmg = dmg;
+    look.reset();
   }
 
   // 이 등급 아래 단계 모양들 (재질은 같이 씀): 높음 → 중간·낮음·먼, 중간 → 낮음·먼, 낮음 → 먼
@@ -735,6 +757,8 @@ export class World {
     this.fpCar = me;
     this.cockpit = me;
     this._myLv = LIVERIES[0];
+    this._fpLv = LIVERIES[0]; // 운전석 차 색 (관전하면 그 차 색)
+    this._chaseT = 0; // 3인칭으로 빠지는 중 (0 운전석 → 1 차 뒤 위)
     this.myLook = new DamageLook([me]); // v0.034 내 차 부서진 모습
     this.myLook.color = new THREE.Color(LIVERIES[0].base).toArray();
     // 실내 채움 빛 (햇빛의 75%, 실내가 새까맣게 뭉개지지 않게) + 차 둘레만 촘촘한 해 그림자 (폰도 켬)
@@ -805,24 +829,49 @@ export class World {
 
   // wheelDeg: 폰을 돌린 각도 그대로 (+ = 오른쪽), others: AI 차들 (보이는 모습: x, y, z, heading, pitch, u, delta)
   // dash: 핸들 화면 { kmh, rpm, gear, lapMs, bestMs }
-  update(car, wheelDeg, dt, others = [], dash = null) {
+  // opt (v0.036): chase = 카메라가 차 뒤 위로 빠짐(3인칭), watch = 관전하는 차 (others 번호, 그 차 운전석에 탐), me = 관전할 때 내 차
+  update(car, wheelDeg, dt, others = [], dash = null, opt = {}) {
+    const watch = opt.watch ?? -1;
+    // 3인칭: 빠질 땐 1.8초에 걸쳐 (처음엔 빠르게 차 밖으로), 돌아올 땐 바로
+    this._chaseT = opt.chase ? Math.min(1, this._chaseT + dt / 1.8) : 0;
+    const e = 1 - (1 - this._chaseT) ** 3, outside = e > 0.2;
     this.car.position.set(car.x, car.z + 0.03, -car.y); // 차 그림과 같은 높이 (눈이 3cm 낮아지지 않게)
     this.car.rotation.y = car.heading - PI / 2;
-    this.car.rotation.x = car.pitch;
-    this.car.rotation.z = car.roll || 0; // 맵 밖으로 날아가며 구름
+    this.car.rotation.x = car.pitch * (1 - e);
+    this.car.rotation.z = (car.roll || 0) * (1 - e); // 맵 밖으로 날아가며 구름 (3인칭은 수평 유지)
     this.fpCar.position.set(car.x, car.z + 0.03, -car.y);
-    this.fpCar.quaternion.copy(this.car.quaternion);
+    this.fpCar.rotation.set(car.pitch, car.heading - PI / 2, car.roll || 0, 'YXZ');
+    // 운전석에 탄 차의 색 (관전하면 그 차)
+    const fpLv = watch >= 0 && this.opponents[watch] ? this.opponents[watch].userData.lv : this._myLv;
+    if (fpLv !== this._fpLv) { this._fpLv = fpLv; this.fpCar.setLivery(fpLv); this.myLook.color = new THREE.Color(fpLv.base).toArray(); }
+    if (this.fp.enabled === outside) this.fp.setEnabled(!outside); // 밖으로 나가면 운전자 머리·팔이 보이게, 거울·화면은 끔
+    this.fpCar.visible = !outside;
+    this.wreck.inside = !outside;
     others.forEach((o, k) => {
       const g = this.opponents[k];
       if (!g) return;
+      g.visible = k !== watch; // 관전하는 차는 운전석으로 보임
       g.position.set(o.x, o.z + 0.03, -o.y);
       g.rotation.set(o.pitch, o.heading - PI / 2, o.roll || 0);
       g.userData.spin += ((o.u || 0) / 0.33) * dt;
       g.setWheels(g.userData.spin, o.delta || 0);
     });
-    // 부서짐 (v0.034): 내 차 먼저 (가까운 건 운전석 장면에 그리는 기준), 그다음 남의 차
-    this.wreck.car(this.myLook, this.fpCar, car, dt, true);
-    others.forEach((o, k) => { const g = this.opponents[k]; if (g) this.wreck.car(g.userData.look, g.models[0], o, dt, false); });
+    // 내 차 바깥 모습: 3인칭이면 지금 차, 관전 중이면 내 차
+    const meV = outside ? car : watch >= 0 ? opt.me : null, mo = meV ? this._meOutside() : this.meOut;
+    if (mo) {
+      mo.visible = !!meV;
+      if (meV) {
+        mo.position.set(meV.x, meV.z + 0.03, -meV.y);
+        mo.rotation.set(meV.pitch, meV.heading - PI / 2, meV.roll || 0);
+        mo.userData.spin += ((meV.u || 0) / 0.33) * dt;
+        mo.setWheels(mo.userData.spin, meV.delta || 0);
+      }
+    }
+    // 부서짐 (v0.034): 운전석 차 먼저 (가까운 건 운전석 장면에 그리는 기준), 그다음 남의 차
+    if (outside) { this._bind(mo.userData.look, car.dmg); this.wreck.car(mo.userData.look, mo.models[0], car, dt, false); }
+    else { this._bind(this.myLook, car.dmg); this.wreck.car(this.myLook, this.fpCar, car, dt, true); }
+    others.forEach((o, k) => { const g = this.opponents[k]; if (g && k !== watch) this.wreck.car(g.userData.look, g.models[0], o, dt, false); });
+    if (watch >= 0 && opt.me && mo) { this._bind(mo.userData.look, opt.me.dmg); this.wreck.car(mo.userData.look, mo.models[0], opt.me, dt, false); }
     this.wreck.update(dt);
     // 옆 거울이 둘 다 떨어지면 거울 그림은 안 그림
     this.fp.skipSide = this.myLook.state[PART.mirror_l] === OFF && this.myLook.state[PART.mirror_r] === OFF;
@@ -839,6 +888,17 @@ export class World {
     const sh = this._speedFeel(dt, dash);
     this.cam.position.set(this.eye.x + h.x + sh.x, this.eye.y + sh.y, this.eye.z + h.z);
     this.cam.rotation.set(h.pitch + (this.pitch0 || -0.1) + sh.pitch, COCKPIT.yaw, h.roll + this.viewRoll + sh.roll);
+    // 3인칭 (v0.036): 운전자 눈 → 차 뒤 위 (흔들림 없이)
+    if (e > 0) {
+      const C = CHASE, p0 = this.pitch0 || -0.1;
+      this.cam.position.set(this.eye.x * (1 - e), this.eye.y + (C.up - this.eye.y) * e, this.eye.z + (C.back - this.eye.z) * e);
+      this.cam.rotation.set(p0 + (C.pitch - p0) * e, COCKPIT.yaw * (1 - e), this.viewRoll * (1 - e));
+      if (outside) {
+        this.car.updateMatrixWorld(true);
+        const cp = this.cam.getWorldPosition(this._chaseP || (this._chaseP = new THREE.Vector3()));
+        for (const g of this.opponents) if (g.visible && g.position.distanceTo(cp) < C.clear + 0.6) g.visible = false;
+      }
+    }
   }
 
   // 그림자 상자: 카메라 조금 앞을 가운데로, 그림자 지도 한 칸 단위로 맞춰서 (움직일 때 그림자 가장자리가 떨리지 않게)

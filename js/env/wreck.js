@@ -428,6 +428,7 @@ export class Wreck {
     this.debris = new Debris();
     this.cars = []; // 이번 프레임 차들 (부스러기 차기·연기)
     this.me = new THREE.Vector3(); // 내 차 자리 (가까운 건 운전석 장면에)
+    this.inside = true; // 카메라가 운전석 안인지
     this.meVel = new THREE.Vector3();
     this._q = {};
     this.t = 0;
@@ -479,7 +480,7 @@ export class Wreck {
   }
 
   _set(sc) { return sc === 'near' ? this.fx.near : this.fx.main; }
-  _near(p) { return p.distanceToSquared(this.me) < 100; } // 내 차 10m 안
+  _near(p) { return this.inside && p.distanceToSquared(this.me) < 100; } // 내 차 10m 안 (v0.036: 밖에서 볼 땐(3인칭) 운전석 장면을 안 씀)
 
   // 차 한 대 (매 프레임): look = DamageLook, model = 조각을 떼어 낼 모양, v = 그 차 보이는 상태 (dmg, x, y, z, heading, u, v …), mine = 내 차
   car(look, model, v, dt, mine = false) {

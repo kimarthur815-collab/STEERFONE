@@ -60,7 +60,9 @@ def main():
         pg.keyboard.up('w')
         pg.wait_for_function("!document.getElementById('retire').hidden", timeout=20000)
         pg.screenshot(path=f'{OUT}/r1-retire.png', timeout=120000)
-        pg.wait_for_function("window.__sf.mode === 'finish'", timeout=120000)
+        pg.wait_for_function("window.__sf.mode === 'watch'", timeout=120000)  # v0.036: 리타이어 → 3인칭 → 관전
+        pg.keyboard.press('Enter')  # 결과 보기
+        pg.wait_for_function("window.__sf.mode === 'finish'", timeout=60000)
         title = pg.evaluate("document.getElementById('finishTitle').textContent")
         rows = pg.evaluate("[...document.querySelectorAll('#results tr')].map((r) => r.innerText.replace(/\\s+/g, ' '))")
         q = pg.evaluate("(() => { const s = window.__sf; const q = s.track.closest(s.car.x, s.car.y, s.car.hint, s.car.z); return [s.car.speed, q.d, s.track.roadHalf]; })()")

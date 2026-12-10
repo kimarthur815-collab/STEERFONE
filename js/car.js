@@ -192,6 +192,7 @@ export class Car {
 
     // --- 페달 의미 (자동 후진일 땐 브레이크 = 뒤로 가속, 가속 = 브레이크. 수동 R은 가속 = 뒤로) ---
     let throttle = dead ? 0 : clamp(+inp.gas || 0, 0, 1), brake = clamp(+inp.brake || 0, 0, 1);
+    this.inGas = throttle; this.inBrk = brake; // (v0.036 관전 화면 페달 막대·엔진 소리)
     if (this.manual) {
       // 단은 shift()로만 바뀜
     } else if (this.gear >= 1) {
