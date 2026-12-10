@@ -2,7 +2,7 @@
 // 아직 회색 상자: 가드레일·나무 자리·차·운전석 (다음 단계들에서 하나씩 바꿈)
 // 물리 평면 (X, Y, 높이 Z) → three.js (x = X, y = Z, z = -Y), 차 앞 = 로컬 -z, 오른쪽 = +x
 import * as THREE from 'three';
-import { buildTerrain, baseHeight } from './terrain.js';
+import { GROUND, buildTerrain, baseHeight } from './terrain.js';
 import { Sky } from './env/sky.js';
 import { Ocean } from './env/ocean.js';
 import { makeGroundMaterial } from './env/ground.js';
@@ -32,7 +32,7 @@ export const LIVERIES = [
 
 const PI = Math.PI;
 // 3인칭 (v0.036, 완주·리타이어 뒤): 차 뒤 6.6m · 위 2.3m에서 살짝 내려다봄 (임시값)
-const CHASE = { back: 5.8, up: 2.8, pitch: -0.27, clear: 3.2 };
+const CHASE = { back: 5.8, up: 2.8, pitch: -0.27 }; // (v0.040: 가까운 남의 차는 카메라가 그 차 안에 들어갈 때만 숨김 — 예전 clear 3.2m 반경은 없앰)
 // 차 안 내비 (v0.037): 캔버스 크기, 보이는 앞쪽 거리 (멈춤 near → 시속 farKmh 이상 far m), 커브로 칠 반지름·합칠 거리, 급커브 반지름, 판 여백·작은 지도 크기, 글꼴
 const NAV = { w: 512, h: 288, near: 170, far: 320, farKmh: 220, curveR: 110, merge: 40, hairpinR: 50, pad: 12, mini: 116,
   num: "'Saira Condensed', 'Arial Narrow', sans-serif", ui: "'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', sans-serif" };
@@ -52,7 +52,7 @@ function navTurn(g, x, y, s, dir, hairpin, col) {
   g.translate(hx, hy); g.rotate(ha);
   g.beginPath(); g.moveTo(s * 0.04, 0); g.lineTo(-s * 0.2, -s * 0.2); g.lineTo(-s * 0.2, s * 0.2); g.closePath(); g.fill();
   g.restore();
-} // clear: 카메라에서 이만큼 안의 남의 차는 숨김 (뒤차 속으로 파고들지 않게)
+}
 
 function canvasTex(w, h, draw, repeat = true) {
   const c = document.createElement('canvas');
@@ -89,6 +89,36 @@ function ribbon(track, d0, d1, y0, y1, vLen, only = null) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+// 갓길 비탈 (v0.040): 갓길 끝(가드레일 0.3m 바깥, 도로 높이 +0.02)에서 GROUND.verge m 바깥 땅까지 (조금 땅 속으로), 다리는 빼고
+function vergeGeometry(track, terrain) {
+  const N = track.count, W = track.wallHalf, a = W + 0.3, b = a + GROUND.verge, M = 4; // 비탈을 가로로 4칸 (땅 높이 따라)
+  const pos = [], idx = [];
+  for (const side of [1, -1]) {
+    let prev = -1;
+    for (let k = 0; k <= N; k++) {
+      const i = k % N, use = !track.bridge[i] && !track.bridge[(i + 1) % N] && !track.bridge[(i - 1 + N) % N];
+      if (!use) { prev = -1; continue; }
+      const nx = -track.ty[i], ny = track.tx[i], base = pos.length / 3;
+      for (let j = 0; j <= M; j++) {
+        const t = j / M, d = side * (a + (b - a) * t), x = track.x[i] + nx * d, y = track.y[i] + ny * d;
+        const th = terrain.heightAt(x, y), top = track.z[i] + 0.02;
+        const h = th < top ? top + (th - top) * t - (j === M ? 0.06 : 0) : top - 0.05 * t; // (땅이 더 높으면 거의 평평하게 땅 속으로)
+        pos.push(x, h, -y);
+      }
+      if (prev >= 0) for (let j = 0; j < M; j++) {
+        const p0 = prev + j, p1 = base + j;
+        if (side > 0) idx.push(p0, p1, p0 + 1, p0 + 1, p1, p1 + 1); else idx.push(p0, p0 + 1, p1, p0 + 1, p1 + 1, p1);
+      }
+      prev = base;
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setIndex(idx);
   g.computeVertexNormals();
   return g;
@@ -277,6 +307,10 @@ export function buildRoad(tr, terrain, mat) {
   const mShoulder = mat({ color: 0x77786f });
   group.add(new THREE.Mesh(ribbon(tr, R, W + 0.3, 0.02, 0.02, 10), mShoulder));
   group.add(new THREE.Mesh(ribbon(tr, -W - 0.3, -R, 0.02, 0.02, 10), mShoulder));
+
+  // 갓길 끝 → 땅 비탈 (v0.040 맵 밖 운전): 도로 판이 땅보다 33cm 높아 맵 밖에서 보면 떠 있고 턱이 졌음 → 2.5m 비탈로 이음
+  // (모양은 물리 js/terrain.js makeGround와 같음, 재질은 땅 재질이 있으면 그것 — 땅과 이어져 보이게)
+  if (terrain && terrain.heightAt) group.userData.verge = vergeGeometry(tr, terrain);
 
   // 가드레일 (v0.027): 철제 W자 판 + 둥근 강관 기둥 — 찌그러지고 뚫림 (tr.rails 상태가 있을 때, env/railview.js)
   const rails = new RailView(tr, mat, tr.rails || null);
@@ -730,6 +764,7 @@ export class World {
     const road = buildRoad(this.track, this.terrain, (o) => addLampPools(new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, ...o }), this.lampU));
     road.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     this.scene.add(road);
+    if (road.userData.verge) { const m = new THREE.Mesh(road.userData.verge, this.groundMat); m.receiveShadow = true; m.name = 'verge'; this.scene.add(m); } // (v0.040) 갓길 → 땅 비탈
     this.railView = road.userData.railView;
     this._buildRoadside();
     // 출발 신호 문 (v0.035): 출발선 위 F1식 철골 문 + 빨간 불
@@ -1076,8 +1111,25 @@ export class World {
       this.cam.rotation.set(p0 + (C.pitch - p0) * e, COCKPIT.yaw * (1 - e), this.viewRoll); // (폰 한 대 모드: 폰을 돌려도 세상은 수평)
       if (outside) {
         this.car.updateMatrixWorld(true);
-        const cp = this.cam.getWorldPosition(this._chaseP || (this._chaseP = new THREE.Vector3()));
-        for (const g of this.opponents) if (g.visible && g.position.distanceTo(cp) < C.clear + 0.6) g.visible = false;
+        let cp = this.cam.getWorldPosition(this._chaseP || (this._chaseP = new THREE.Vector3()));
+        // (v0.040 맵 밖) 비탈을 내려갈 때 카메라가 뒤쪽 땅 속으로 들어가지 않게: 땅보다 1m 위로 올리고 그만큼 더 내려다봄
+        const gh = this.terrain.heightAt(cp.x, -cp.z), need = gh + 1.0 - cp.y;
+        const lift0 = this._camLift || 0, want = Math.max(0, need);
+        this._camLift = want > lift0 ? want : lift0 + (want - lift0) * (1 - Math.exp(-dt * 4)); // 올릴 땐 바로, 내릴 땐 천천히
+        if (this._camLift > 0.01) {
+          this.cam.position.y += this._camLift;
+          this.cam.rotation.x -= Math.atan2(this._camLift, C.back) * 0.8;
+          this.car.updateMatrixWorld(true);
+          cp = this.cam.getWorldPosition(cp);
+        }
+        // (v0.040 사용자 요청 "다른차가 화면 가장자리에 있을 때 갑자기 생기는 일 없게": 예전엔 카메라 4.4m 안의 차를 다 숨겨서
+        //  옆으로 지나가는 차가 화면 아래 귀퉁이에서 갑자기 나타났음 → 카메라가 그 차 몸통(+ 가까이 잘리는 0.8m) 안에 들어갈 때만 숨김)
+        const lp = this._chaseL || (this._chaseL = new THREE.Vector3());
+        for (const g of this.opponents) {
+          if (!g.visible) continue;
+          g.updateMatrixWorld(); g.worldToLocal(lp.copy(cp));
+          if (Math.abs(lp.x) < 1.0 + 0.8 && lp.y < 1.25 + 0.8 && lp.y > -0.8 && Math.abs(lp.z) < 2.35 + 0.8) g.visible = false;
+        }
       }
     }
   }

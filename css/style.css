@@ -160,6 +160,19 @@ button:focus-visible { outline:.18rem solid var(--acc); outline-offset:.15rem; }
 
 /* 속도·기어·회전수·페달 (오른쪽 아래) */
 /* 오른쪽 아래 묶음: 손상 판 위, 속도판 아래 */
+/* 부품 알림 (v0.040): 속도판 위 오른쪽, 새 것이 아래 — 떨어짐 빨강 띠, 덜렁·내구도 노랑 띠 */
+#notes { position:absolute; right:1.2rem; bottom:calc(1.6rem + 14rem * var(--hudK)); display:flex; flex-direction:column; align-items:flex-end; gap:.35rem; pointer-events:none; }
+.note { position:relative; max-width:21rem; padding:.42rem .95rem .46rem 1.45rem; background:var(--pn); clip-path:var(--clip); color:var(--ink);
+  animation:noteIn .28s cubic-bezier(.2,.9,.3,1) both; }
+.note::before { content:''; position:absolute; left:.55rem; top:.38rem; bottom:.38rem; width:.24rem; background:var(--acc); transform:skewX(var(--slant)); }
+.note.warn::before { background:var(--me-pos); }
+.note b { display:block; font:800 .98rem/1.25 var(--f-ui); letter-spacing:-.01em; }
+.note span { display:block; font:600 .8rem/1.3 var(--f-ui); color:#d9dce1; }
+.note.out { animation:noteOut .35s ease-in both; }
+@keyframes noteIn { from { opacity:0; transform:translateX(1.4rem); } to { opacity:1; transform:none; } }
+@keyframes noteOut { to { opacity:0; transform:translateX(.8rem); } }
+@media (prefers-reduced-motion: reduce) { .note, .note.out { animation:none; } }
+
 /* 사이드 불·드리프트 각 (v0.039) */
 #fxRow { display:flex; gap:.35rem; align-items:stretch; min-height:0; }
 #hbLamp { font:800 1.05rem/1 var(--f-ui); color:#fff; background:#d0101a; padding:.42rem .7rem; clip-path:var(--clip);

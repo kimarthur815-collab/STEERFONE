@@ -126,7 +126,7 @@ assert.equal(zoneOf(-1.9, -0.95, 0, -1), Z('BR'));
   assert.ok(c.u < 30, `${c.u}`);
 }
 
-// 가드레일: 시속 125 정면 (찌그러지기만) → 닳음, 시속 170 (뚫고 떨어짐) → 박은 것 + 떨어짐 15%
+// 가드레일: 시속 125 정면 (찌그러지기만) → 닳음, 시속 170 (뚫고 떨어짐) → 박은 것 (v0.040: 떨어진다고 따로 닳지 않음, 땅에 부딪히며 구른 만큼만)
 const tr = new Track();
 tr.rails = new Rails(tr);
 tr.groundAt = () => -5;
@@ -150,7 +150,7 @@ const crash = (k, deg, i = 300) => {
     assert.ok(f.k > 0 && f.k <= 1 && Math.abs(Math.hypot(f.sx, f.sy) - 1) < 1e-6, `불꽃 세기·방향 ${f.k} ${f.sx},${f.sy}`);
   }
   const d = crash(170, 90);
-  assert.ok(d.dmg.hp < 70 && d.dmg.hp > 40, `170 뚫고 떨어짐 ${d.dmg.hp.toFixed(1)}`);
+  assert.ok(d.dmg.hp < 85 && d.dmg.hp > 55, `170 뚫고 떨어짐 ${d.dmg.hp.toFixed(1)}`);
   const g = crash(200, 6); // 스침: 조금만
   assert.ok(g.dmg.hp > 95, `스침 ${g.dmg.hp.toFixed(1)}`);
 }

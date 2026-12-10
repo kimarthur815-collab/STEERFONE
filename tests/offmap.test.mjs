@@ -1,0 +1,121 @@
+// 맵 밖 운전 (v0.040 사용자 요청: 복귀는 R로만, 부딪히지만 않으면 괜찮게, 지름길 레이스에서도 인정, 얕은 바다는 달림·깊으면 뜸)
+import assert from 'node:assert/strict';
+import { Car } from '../js/car.js';
+import { Track } from '../js/track.js';
+import { Rails } from '../js/rails.js';
+import { Race } from '../js/race.js';
+import { buildTerrain, makeGround, KIND } from '../js/terrain.js';
+import { buildObstacles } from '../js/obstacles.js';
+
+const tr = new Track();
+tr.rails = new Rails(tr);
+const T = buildTerrain(tr);
+tr.groundAt = T.heightAt; tr.ground = makeGround(tr, T); tr.obstacles = buildObstacles(tr, T, {});
+const dt = 1 / 240;
+const run = (c, sec, inp) => { for (let i = 0; i < sec / dt; i++) { c.step(dt, typeof inp === 'function' ? inp(c, i * dt) : inp, tr); for (const v of [c.x, c.y, c.z, c.u]) assert.ok(Number.isFinite(v), 'NaN'); } };
+const gap = (i, side, n = 14) => { for (let k = -n; k <= n; k++) tr.rails.breakPanel(side, tr.rails.panelAt(tr.s[(i + k + tr.count) % tr.count]), {}); };
+// 코스 표본 i에서 옆(+왼쪽)으로 d m, 코스 방향에서 yaw만큼 돌린 쪽을 보고 맵 밖에 세움
+const offAt = (i, d, yaw, kmh = 0, auto = false) => {
+  const c = new Car(); c.autoReturn = auto;
+  const nx = -tr.ty[i], ny = tr.tx[i], x = tr.x[i] + nx * d, y = tr.y[i] + ny * d, h = Math.atan2(tr.ty[i], tr.tx[i]) + yaw;
+  c.reset(x, y, h, T.heightAt(x, y)); c.hint = i; c.goOut(tr.s[i], tr, false);
+  c.tumble.v = [Math.cos(h) * kmh / 3.6, Math.sin(h) * kmh / 3.6, 0];
+  return c;
+};
+
+// 1) 땅 종류: 도로·갓길 비탈·풀·모래·바닷속
+{
+  const g = {}, i = 60, q = tr.ground.near(tr.x[i], tr.y[i], tr.z[i], i, {});
+  const at = (d) => { const nx = -tr.ty[i], ny = tr.tx[i]; return tr.ground.at(tr.x[i] + nx * d, tr.y[i] + ny * d, q, g, tr.z[i]); };
+  assert.equal(at(0).kind, KIND.road); assert.ok(Math.abs(at(0).h - tr.z[i] - 0.03) < 0.01, '도로 높이');
+  assert.equal(at(-6.2).kind, KIND.road, '갓길');
+  const v1 = at(-7).h, v2 = at(-8).h; assert.ok(v1 < tr.z[i] + 0.02 && v2 < v1, '갓길 끝 비탈은 땅 쪽으로 내려감');
+  assert.equal(tr.ground.at(tr.x[i] - tr.ty[i] * 0 + 0, tr.y[i] - 30, null, g).kind, KIND.sand, '출발선 남쪽 30m는 모래');
+  assert.equal(tr.ground.at(tr.x[i], tr.y[i] - 70, null, g).kind, KIND.sea, '더 남쪽은 바다');
+}
+// 2) 풀밭에서 운전: 가속·조향이 먹고 바로 섬, 사람 차는 저절로 복귀 안 함 (AI는 함)
+{
+  tr.rails.reset();
+  const c = offAt(1400, 20, 0, 10); // 코스 왼쪽 20m 밖 평평한 풀밭, 코스 방향을 봄
+  run(c, 3, { steer: 0, gas: 1, brake: 0 });
+  assert.ok(c.out && c.kmh > 40, `풀밭 가속 ${c.kmh.toFixed(0)}`);
+  const h0 = c.heading;
+  run(c, 1, { steer: -1, gas: 0.5, brake: 0 });
+  assert.ok(Math.abs(c.heading - h0) > 0.4, `조향 ${(c.heading - h0).toFixed(2)}`);
+  run(c, 6, { steer: 0, gas: 0, brake: 1, hold: true }); // (hold: 멈춘 뒤 후진으로 안 바뀜)
+  assert.ok(c.out && c.out.upright && c.kmh < 3, `세움 ${c.kmh.toFixed(1)}`);
+  const a = offAt(1400, 20, 0, 10, true);
+  run(a, 8, { steer: 0, gas: 0, brake: 0 });
+  assert.ok(!a.out, 'AI는 저절로 복귀');
+}
+// 3) 바다: 얕은 곳은 느려지며 달리고, 깊어지면 떠서 멈춤 (R로만 복귀)
+{
+  tr.rails.reset(); gap(60, 1);
+  const c = new Car(); c.autoReturn = false;
+  const i = 60, h = Math.atan2(tr.ty[i], tr.tx[i]) - Math.PI / 2;
+  c.reset(tr.x[i], tr.y[i], h, tr.z[i]); c.hint = i; c.u = 14; c.gear = 2;
+  let maxKmh = 0, wetKmh = null;
+  run(c, 14, (car) => {
+    maxKmh = Math.max(maxKmh, car.kmh);
+    if (wetKmh === null && car.out && car.out.kind === KIND.sea) wetKmh = car.kmh;
+    return { steer: 0, gas: 1, brake: 0 };
+  });
+  assert.ok(wetKmh !== null && wetKmh > 30, `바다에 들어감 ${wetKmh}`);
+  assert.ok(c.out && c.out.floating && c.kmh < 8, `떠서 멈춤 ${c.kmh.toFixed(1)} ${c.out && c.out.floating}`);
+  assert.ok(c.out.stuckT > 0.5, '못 움직임 → R 알림');
+  c.resetToTrack(tr);
+  assert.ok(!c.out && Math.abs(c.trackD) < 0.01, 'R로 복귀');
+}
+// 4) 나무 (원기둥): 시속 55km 정면 → 멈추고 닳음 (줄기가 몸통 점 사이로 빠지지 않음)
+{
+  tr.rails.reset();
+  const i = 1400, nx = -tr.ty[i], ny = tr.tx[i];
+  const tx = tr.x[i] + nx * 20 + tr.tx[i] * 22, ty = tr.y[i] + ny * 20 + tr.ty[i] * 22;
+  const tree = tr.obstacles.add(tx, ty, 0.3, T.heightAt(tx, ty) - 0.5, 12);
+  const c = offAt(i, 20, 0, 55);
+  run(c, 2.5, { steer: 0, gas: 0.2, brake: 0 });
+  const d = Math.hypot(c.x - tx, c.y - ty);
+  assert.ok(c.kmh < 12 && d > 2.2 && d < 3.6, `나무 앞에서 멈춤 ${c.kmh.toFixed(0)} ${d.toFixed(2)}`);
+  assert.ok(c.dmg.hp < 99 && c.dmg.hp > 90, `닳음 ${c.dmg.hp.toFixed(1)}`);
+  tr.obstacles.list.pop(); for (const a of tr.obstacles.grid.values()) { const k = a.indexOf(tree); if (k >= 0) a.splice(k, 1); }
+}
+// 5) 밖에서 가드레일: 시속 40은 막히고, 165는 뚫고 들어와 도로(보통 물리)로. 뚫린 자리로 들어오면 그대로 도로로
+{
+  const i = 1740;
+  tr.rails.reset();
+  const a = offAt(i, 12, -Math.PI / 2, 40);
+  run(a, 1.5, { steer: 0, gas: 0, brake: 0 });
+  assert.ok(a.out && a.trackD > 6.5, `막힘 ${a.trackD.toFixed(2)}`);
+  tr.rails.reset();
+  const b = offAt(i, 12, -Math.PI / 2, 165);
+  run(b, 2, { steer: 0, gas: 0, brake: 0 });
+  assert.ok(!b.out && tr.rails.broken[0].some(Boolean), `뚫고 들어옴 ${b.trackD.toFixed(2)}`);
+  tr.rails.reset(); gap(i, 0);
+  const c = offAt(i, 14, -Math.PI / 2, 40);
+  run(c, 2, { steer: 0, gas: 0.3, brake: 0 });
+  assert.ok(!c.out && c.landed === 1, '뚫린 자리로 들어와 도로로');
+}
+// 6) 바퀴 세기: 맵 밖 지름길로 돌아와 결승선을 앞으로 넘으면 셈, R(복귀)로 옮겨진 건 선을 넘은 게 아님, 왔다 갔다·멀리서 넘음은 안 셈
+{
+  const L = tr.length, c = new Car(), race = new Race(tr, [c], 3), r = race.racers[0];
+  const at = (s, d = 0) => { // 코스 위치 s, 옆 d에 차를 둠 (맵 밖이면 그 자리 가장 가까운 도로)
+    const i = Math.round(((((s % L) + L) % L) / tr.seg)) % tr.count, nx = -tr.ty[i], ny = tr.tx[i];
+    c.x = tr.x[i] + nx * d; c.y = tr.y[i] + ny * d; c.z = tr.z[i]; c.hint = i; c.trackS = tr.s[i]; c.trackD = d;
+    race.update(dt);
+  };
+  at(L - 30); at(L - 2); at(1); // 출발: 선을 처음 넘음 → 1바퀴째
+  assert.equal(r.cross, 1);
+  for (let s = 2; s < L * 0.4; s += 0.5) at(s); // 코스 앞쪽만 감
+  at(L * 0.62, 60); // 맵 밖 지름길 (코스 가운데 근처를 지남)
+  for (let s = L * 0.9; s < L - 2; s += 0.5) at(s, 18);
+  c.resetToTrack(tr); race.update(dt); // 결승선 바로 앞에서 R (예전엔 이때 코스 위치가 0이 되어 한 바퀴로 셈)
+  assert.equal(r.cross, 1, 'R은 선을 넘은 게 아님');
+  at(L - 1); at(1, 4); // 선을 앞으로
+  assert.equal(r.cross, 2, '지름길 뒤 선을 앞으로 넘으면 셈');
+  at(L - 1); at(2); at(L - 1); at(2); // 왔다 갔다
+  assert.equal(r.cross, 2, '왔다 갔다는 안 셈');
+  for (let s = 3; s < L * 0.7; s += 0.5) at(s);
+  at(L - 1, 80); at(3, 80); // 결승선 둘레(가드레일 + 20m) 밖에서 넘음 → 안 셈
+  assert.equal(r.cross, 2, '멀리서 넘은 건 안 셈');
+}
+console.log('offmap ok');

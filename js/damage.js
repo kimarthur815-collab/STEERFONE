@@ -54,6 +54,34 @@ export const RULES = [
 ].map((r) => ({ ...r, id: PART[r.part], loose: r.loose ?? r.off, with: (r.with || []).map((n) => PART[n]) }));
 export const OK = 0, LOOSE = 1, OFF = 2;
 
+// v0.040 사용자 요청 "부서지면 부위에 따라 어디 부서졌다 잠깐 말해주면서 패널티 알려주게": 부품마다 이름 + 물리 벌 (덜렁 / 떨어짐)
+// drag: 공기 저항 더함 (덜렁이면 절반), aeroR: 뒤 다운포스 배율, 바퀴: 힘·접지 (임시값 — README '임의로 정한 것')
+export const PART_INFO = {
+  splitter: { name: '스플리터', what: ['앞 다운포스 −15%', '앞 다운포스 −45% · 코너에서 앞이 덜 붙어요'] },
+  wing: { name: '리어 윙', what: ['뒤 다운포스 −25%', '뒤 다운포스 −65% · 코너에서 뒤가 잘 빠져요'] },
+  diffuser: { name: '디퓨저', aeroR: [0.95, 0.85], what: ['뒤 다운포스 −5%', '뒤 다운포스 −15%'] },
+  bumperF: { name: '앞 범퍼', drag: 0.04, what: ['공기 저항 +2%', '공기 저항 +4%'] },
+  bumperR: { name: '뒤 범퍼', drag: 0.03, what: ['공기 저항 +1.5%', '공기 저항 +3%'] },
+  hood: { name: '보닛', drag: 0.03, what: ['공기 저항 +1.5%', '공기 저항 +3%'] },
+  trunk: { name: '트렁크', drag: 0.02, what: ['공기 저항 +1%', '공기 저항 +2%'] },
+  door_l: { name: '왼쪽 문', drag: 0.04, what: ['공기 저항 +2%', '공기 저항 +4%'] },
+  door_r: { name: '오른쪽 문', drag: 0.04, what: ['공기 저항 +2%', '공기 저항 +4%'] },
+  skirt_l: { name: '왼쪽 사이드 스커트', drag: 0.02, what: ['공기 저항 +1%', '공기 저항 +2%'] },
+  skirt_r: { name: '오른쪽 사이드 스커트', drag: 0.02, what: ['공기 저항 +1%', '공기 저항 +2%'] },
+  mirror_l: { name: '왼쪽 미러', what: [null, '왼쪽 거울이 안 보여요'] },
+  mirror_r: { name: '오른쪽 미러', what: [null, '오른쪽 거울이 안 보여요'] },
+  head_l: { name: '왼쪽 전조등', what: [null, '전조등이 하나 꺼졌어요'] },
+  head_r: { name: '오른쪽 전조등', what: [null, '전조등이 하나 꺼졌어요'] },
+  tail_l: { name: '왼쪽 후미등', what: [null, '달리는 데는 지장 없어요'] },
+  tail_r: { name: '오른쪽 후미등', what: [null, '달리는 데는 지장 없어요'] },
+  wheel_fl: { name: '앞왼쪽 바퀴', wheel: true, what: [null, '엔진 힘 −40% · 접지 −30%'] },
+  wheel_fr: { name: '앞오른쪽 바퀴', wheel: true, what: [null, '엔진 힘 −40% · 접지 −30%'] },
+  wheel_rl: { name: '뒤왼쪽 바퀴', wheel: true, what: [null, '엔진 힘 −40% · 접지 −30%'] },
+  wheel_rr: { name: '뒤오른쪽 바퀴', wheel: true, what: [null, '엔진 힘 −40% · 접지 −30%'] },
+};
+export const WHEEL_OFF = { power: 0.6, grip: 0.7 }; // 바퀴가 빠지면 (하나라도)
+export const HP_NOTES = [75, 50, 25]; // 내구도가 이 밑으로 내려가면 한 번씩 알림 (엔진 힘·공기 저항)
+
 // 어느 부위: (lx, ly) 닿은 곳 (차 기준 m: 앞 +, 왼쪽 +), (nx, ny) 차에서 부딪힌 쪽 (단위 벡터)
 export function zoneOf(lx, ly, nx, ny, hl = 2.25, hw = 0.95) {
   if (Math.abs(nx) >= 0.7) { // 앞이나 뒤로 박음: 닿은 곳이 옆으로 치우쳤으면 모서리
@@ -74,6 +102,7 @@ export class Damage {
   constructor() {
     this.fx = []; // 그림 쪽이 읽어 감: ['0'] 처음으로 · ['p', 부품, 상태] · ['D', 찌그러짐…] · ['C', 금…] · ['x'] 리타이어 · ['h', lx, ly, 세기, 부위] 부딪힘
     this.net = []; // 온라인으로 보낼 것 (내 기기가 모는 차만: 'p', 'D', 'C', 'x')
+    this.notes = []; // 화면 알림 (v0.040): { part 이름, st 상태 } · { hp 문턱 }
     this.ver = 0;
     this.reset();
   }
@@ -86,21 +115,35 @@ export class Damage {
     this.dents = []; // { x, y, z: 차 모양 좌표 (오른쪽 +x, 위 +y, 앞 −z), r: 반지름, dx, dy, dz: 안으로 미는 방향, d: 깊이 }
     this.cracks = []; // { x, z: 앞유리 위 자리 (차 모양 좌표), s: 크기, seed }
     this.repairT = -1e9;
+    this.noteHp = Infinity; // 마지막으로 알린 내구도 문턱
     this.fx.length = 0;
+    if (this.notes) this.notes.length = 0;
     this.net.length = 0;
     this.fx.push(['0']);
     this.ver++;
   }
 
   // 물리에 쓰는 값
-  get power() { return 1 - DMG.power * (1 - this.hp / 100); }
-  get dragK() { return 1 + DMG.drag * (1 - this.hp / 100); }
+  get power() { return (1 - DMG.power * (1 - this.hp / 100)) * (this.wheelOff ? WHEEL_OFF.power : 1); }
+  get dragK() {
+    let k = 1 + DMG.drag * (1 - this.hp / 100);
+    for (const n in PART_INFO) { const d = PART_INFO[n].drag, st = this.parts[PART[n]]; if (d && st) k += st === OFF ? d : d / 2; } // (v0.040) 떨어진 부품만큼
+    return k;
+  }
   get aeroF() { const s = this.parts[PART.splitter]; return s === OFF ? DMG.splitDf : s === LOOSE ? 0.85 : 1; }
-  get aeroR() { const s = this.parts[PART.wing]; return s === OFF ? DMG.wingDf : s === LOOSE ? 0.75 : 1; }
+  get aeroR() {
+    const s = this.parts[PART.wing], d = this.parts[PART.diffuser], a = PART_INFO.diffuser.aeroR;
+    return (s === OFF ? DMG.wingDf : s === LOOSE ? 0.75 : 1) * (d === OFF ? a[1] : d === LOOSE ? a[0] : 1);
+  }
+  get wheelOff() { return this.parts[PART.wheel_fl] === OFF || this.parts[PART.wheel_fr] === OFF || this.parts[PART.wheel_rl] === OFF || this.parts[PART.wheel_rr] === OFF; }
+  get grip() { return this.wheelOff ? WHEEL_OFF.grip : 1; } // (v0.040) 접지 배율
   // 연기: 0 없음 · 1 옅음 · 2 짙음 · 3 검음(리타이어)
   get smoke() { return this.dead ? 3 : this.hp < DMG.smoke[1] ? 2 : this.hp < DMG.smoke[0] ? 1 : 0; }
 
-  _ev(e) { this.fx.push(e); this.net.push(e); this.ver++; }
+  _ev(e) {
+    this.fx.push(e); this.net.push(e); this.ver++;
+    if (e[0] === 'p' && e[2] !== OK && this.notes) this.notes.push({ part: PARTS[e[1]] && PARTS[e[1]].name, st: e[2] }); // (v0.040 화면 알림)
+  }
 
   // 부딪힘: v = 벽에 박은 셈 치는 속도 (m/s), 닿은 곳·방향은 zoneOf와 같음. 닳은 양(%)을 돌려줌
   hit(v, lx, ly, nx, ny, rnd = Math.random) {
@@ -142,6 +185,7 @@ export class Damage {
 
   _wear(amt, zone) {
     this.hp = Math.max(0, this.hp - amt);
+    for (const h of HP_NOTES) if (this.hp < h && this.noteHp > h) { this.noteHp = h; if (this.notes && this.hp > 0) this.notes.push({ hp: h }); } // (v0.040)
     this.zone[zone] += amt;
     this.zone[(zone + 1) % 8] += amt * DMG.spread;
     this.zone[(zone + 7) % 8] += amt * DMG.spread;
@@ -208,6 +252,7 @@ export class Damage {
     this.repairT = t;
     const lost = 100 - this.hp, add = Math.min(DMG.repair, lost), k = 1 - add / lost;
     this.hp += add;
+    this.noteHp = Math.min(Infinity, ...HP_NOTES.filter((h) => h > this.hp)); // 고친 만큼 다시 알림
     for (let z = 0; z < 8; z++) this.zone[z] *= k;
     // 덜렁거리던 건 다시 고정 (떨어진 건 그대로), 찌그러짐은 그만큼 펴짐
     for (const r of RULES) if (this.parts[r.id] === LOOSE && this._level(r) < r.loose) { this.parts[r.id] = OK; this._ev(['p', r.id, OK]); }

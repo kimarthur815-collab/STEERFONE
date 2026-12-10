@@ -8,13 +8,20 @@ export const TUMBLE = {
   inertia: [560, 2200, 2400], // 몸 축 관성 (앞뒤 축으로 구름·옆 축으로 앞뒤 뒤집힘·위 축으로 돎, kg·m²) — 4.5×1.9×1.2m 상자 1350kg
   cg: 0.4, // 무게중심 높이 (바퀴 바닥에서, 물리 CAR.cgHeight)
   wheelK: 70000, wheelC: 6000, // 바퀴(서스펜션) 하나: 스프링 N/m · 댐퍼 N·s/m
-  wheelLat: 0.95, wheelRoll: 0.03, // 바퀴로 섰을 때 옆 미끄러짐 마찰 · 굴러가는 저항 (구르는 쪽으로는 잘 굴러감)
-  plow: 0.12, plowMax: 1.6, // 흙·풀에서 옆으로 미끄러지면 바퀴가 파고들어 마찰이 커짐 (초속 1m마다 +0.12, 최대 +1.6) → 빠르게 옆으로 밀리면 걸려 넘어감
-  body: 0.55, // 몸통이 땅(흙·풀)에 끌릴 때 마찰
+  plow: 0.12, plowMax: 1.6, plowFrom: 5, // 흙·풀·모래에서 옆으로 초속 5m 넘게 미끄러지면 바퀴가 파고들어 마찰이 커짐 (1m/s마다 +0.12, 최대 +1.6) → 걸려 넘어감
+  body: [0.45, 0.55, 0.6, 0.4], // 몸통이 땅에 끌릴 때 마찰 (도로·풀·모래·물속)
   bounce: 0.22, bounceMin: 2, // 몸통이 땅에 부딪혀 튀는 정도 (초속 2m 밑은 안 튐 — 바닥에서 떨지 않게)
-  drag: 0.45, spinDrag: 0.15, // 공기 (½ρC·A, 1/s)
-  buoy: 1.15, waterDrag: 900, // 물: 다 잠기면 무게의 1.15배로 뜸, 점마다 물 저항 N·s/m
-  hitMin: 4, hitK: 1.25, hitCap: 15, // 몸통이 초속 4m 넘게 부딪히면 그 자리 손상 (벽에 박은 세기로 치면 ×1.25), 한 번 떨어질 때 모두 합쳐 15%까지
+  drag: 0.45, spinDrag: 0.15, // 공기 (½ρC·A, 1/s) — 운전 중엔 차 값(CAR.drag)
+  buoy: 2.0, waterLin: 40, waterQuad: 8, // 물: 점마다 잠긴 만큼(0.5m에 다) 뜨는 힘 (다 잠기면 무게의 2배 → 약 0.75m 깊이부터 뜸), 물 저항 N·s/m + N·s²/m²
+  hitMin: 4, hitK: 1.25, hitCap: 15, // 몸통이 초속 4m 넘게 땅에 부딪히면 그 자리 손상 (벽에 박은 세기로 치면 ×1.25), 한 번 맵 밖에 있는 동안 모두 합쳐 15%까지
+  // v0.040 맵 밖 운전 (사용자 요청 "맵 나가도 어디 부딫히는거만 아니면 관찮게", 지름길): 바퀴마다 핸들·엔진·브레이크·사이드
+  tireC: 55000, // 옆 미끄럼 강성 (N/rad, 바퀴 하나)
+  mu: [1.35, 0.8, 0.62, 0.55], // 접지 (도로·풀·모래·물속 모래)
+  rollRes: [0.015, 0.035, 0.11, 0.08], // 굴림 저항 (바퀴 무게 비율) — 모래는 푹푹 빠져 무거움
+  rail: [0.05, 0.25, -0.1, 0.85], // 가드레일: 안쪽 면 W−0.05, 바깥 면 W+0.25 (m), 높이 도로 위 −0.1 ~ 0.85m
+  railBounce: 0.2, railFric: 0.35, obstBounce: 0.15, obstFric: 0.9, // 가드레일·나무·바위·기둥에 부딪힐 때 튕김·마찰 (나무는 범퍼가 찌그러지며 파고들어 잘 안 미끄러짐)
+  bushDrag: 450, bushMax: 6000, // 덤불을 지나가면 느려짐 (N·s/m, 최대 N)
+  far: 350, farK: 20000, farC: 4000, // 코스에서 350m 넘게 멀어지면 되밀림 (보이지 않는 벽)
 };
 
 // 차 모양 점 (모델 좌표: x 오른쪽, y 위 (바퀴 바닥 0), z 뒤) — 바퀴 4 + 몸통 (범퍼 아래·어깨·코·꼬리·지붕·날개)
@@ -31,7 +38,8 @@ const BODY = [
 ];
 // 모델 좌표 → 몸 좌표 (앞, 왼쪽, 위 − 무게중심)
 const toBody = (p) => [-p[2], -p[0], p[1] - TUMBLE.cg];
-const WB = WHEELS.map(toBody), BB = BODY.map(toBody);
+const WB = WHEELS.map(toBody), BB = BODY.map(toBody), ALL = WB.concat(BB);
+const BOX = [2.25, 0.95, 0.12 - 0.4, 0.3 - 0.4]; // 몸통 상자 (몸 좌표): 앞뒤 반, 옆 반, 바닥 높이, 부딪히는 높이 (범퍼, 무게중심 기준) // 바퀴 먼저 (0 앞오른쪽 · 1 앞왼쪽 · 2 뒤오른쪽 · 3 뒤왼쪽)
 
 // ---------- 작은 벡터·사원수 ----------
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -75,90 +83,210 @@ export class Tumble {
     this.p = add([car.x, car.y, car.z], u, TUMBLE.cg); // 무게중심
     this.v = vel.slice();
     this.w = add([0, 0, car.r || 0], toWorld(axes(this.q), spin)); // 세상 각속도 (+ 몸 축 회전 spin)
-    this.hits = []; // 이번 스텝 몸통이 세게 부딪힌 곳 [앞, 왼쪽, 세기] (손상용)
+    this.hits = []; // 이번 스텝 세게 부딪힌 곳 [앞, 왼쪽, 세기, 손상 배율, 땅이면 1] (손상용)
+    this.hint = car.hint ?? -1; // 가까운 도로 찾기 (코스 표본 번호)
+    this.ctl = null; this.onRail = null; this.wheelsOn = 0; this.wheelsRoad = 0; this.sub = 0; this.upDot = 1;
   }
 
-  _ground(track) {
-    const g = (x, y) => (track && track.groundAt ? track.groundAt(x, y) : -1e9);
-    const x = this.p[0], y = this.p[1], h0 = g(x, y);
-    if (h0 < -1e8) return { h0, gx: 0, gy: 0, n: [0, 0, 1], x, y };
-    const gx = (g(x + 1.5, y) - g(x - 1.5, y)) / 3, gy = (g(x, y + 1.5) - g(x, y - 1.5)) / 3;
-    return { h0, gx, gy, n: norm([-gx, -gy, 1]), x, y };
+  // 땅 찾기: track.ground(makeGround)가 있으면 도로·갓길 비탈·지형·바다 + 종류, 없으면 track.groundAt (테스트용 단순 땅)
+  // 가까운 도로는 무게중심에서 한 번 찾아 두고(멀면 4스텝에 한 번) 점마다 직선으로 옮겨 씀
+  _groundFn(track) {
+    const gr = track && track.ground;
+    if (gr) {
+      const far = this._q && Math.abs(this._q.d) > track.wallHalf + 8;
+      if (!this._q || !far || (this._qn = (this._qn || 0) + 1) % 4 === 0) {
+        this._q = gr.near(this.p[0], this.p[1], this.p[2] - TUMBLE.cg, this.hint ?? -1, this._q || {});
+        this.hint = this._q.i;
+      }
+      const q = Math.abs(this._q.d) < track.wallHalf + 8 ? this._q : null, zRef = this.p[2] - TUMBLE.cg;
+      return (x, y, out) => gr.at(x, y, q, out, zRef);
+    }
+    const g = track && track.groundAt;
+    this._q = null;
+    return (x, y, out) => { const h = g ? g(x, y) : -1e9; out.h = h; out.kind = h < 0 ? 3 : 1; out.d = Infinity; out.rz = 0; return out; };
   }
 
-  // dt초 (물리 1/240초 그대로)
+  // dt초 (물리 1/240초 그대로). this.ctl = 운전 { delta 앞바퀴 각, drive 뒷바퀴 미는 힘 N, brake 브레이크 힘 N, hb 사이드, df [앞, 뒤] 다운포스 N, drag } — 없으면 굴러가기만
   step(dt, track, m) {
-    const T = TUMBLE, A = axes(this.q), I = T.inertia;
+    const T = TUMBLE, A = axes(this.q), I = T.inertia, ctl = this.ctl || null;
     const invIw = (vec) => { const b = toLocal(A, vec); return toWorld(A, [b[0] / I[0], b[1] / I[1], b[2] / I[2]]); };
-    const G = this._ground(track), n = G.n;
-    const hAt = (x, y) => G.h0 + G.gx * (x - G.x) + G.gy * (y - G.y);
+    const gAt = this._groundFn(track), gi = this._gi || (this._gi = {});
+    // 땅 기울기 (무게중심 둘레 네 곳) → 닿는 면 방향
+    const x = this.p[0], y = this.p[1];
+    gAt(x, y, gi);
+    this.kind = gi.kind; this.dRoad = gi.d;
+    let n = [0, 0, 1];
+    if (gi.h > -1e8) {
+      const e = 1.5, gx = (gAt(x + e, y, gi).h - gAt(x - e, y, gi).h) / (2 * e), gy = (gAt(x, y + e, gi).h - gAt(x, y - e, gi).h) / (2 * e);
+      n = norm([-gx, -gy, 1]);
+    }
+    // 닿는 점마다 (바퀴 4 + 몸통): 세상 위치·땅 높이·종류·도로 옆 거리
+    const P = this._P || (this._P = ALL.map(() => ({ r: null, pt: null, h: 0, kind: 1, d: 0, rz: 0 })));
+    for (let i = 0; i < ALL.length; i++) {
+      const Pi = P[i]; Pi.r = toWorld(A, ALL[i]); Pi.pt = add(this.p, Pi.r);
+      gAt(Pi.pt[0], Pi.pt[1], gi); Pi.h = gi.h; Pi.kind = gi.kind; Pi.d = gi.d; Pi.rz = gi.rz;
+    }
     let F = [0, 0, -9.81 * m], tau = [0, 0, 0];
     const sp = len(this.v);
-    F = add(F, this.v, -T.drag * sp);
-    const water = G.h0 < 0; // 바다: 물 위는 0
-    // 바퀴: 서스펜션 스프링·댐퍼 + 굴러가는 쪽은 잘 구르고 옆으로는 미끄러지지 않으려 함 (차가 바로 섰을 때만)
-    const upDot = dot(A[2], n);
-    if (upDot > 0.25) {
-      for (const wb of WB) {
-        const r = toWorld(A, wb), pt = add(this.p, r), depth = (hAt(pt[0], pt[1]) - pt[2]) * n[2];
-        if (depth <= 0) continue;
-        const vp = add(this.v, cross(this.w, r)), vn = dot(vp, n);
-        const Fn = Math.max(0, T.wheelK * depth - T.wheelC * vn) * Math.min(1, (upDot - 0.25) / 0.35);
-        if (Fn <= 0) continue;
-        const vt = add(vp, n, -vn), d = norm(add(A[0], n, -dot(A[0], n))), vl = dot(vt, d), vlat = add(vt, d, -vl);
-        const latL = len(vlat), mu = T.wheelLat + Math.min(T.plowMax, T.plow * latL);
-        const fLat = latL > 1e-6 ? scl(vlat, -Math.min(mu * Fn, 9000 * latL) / latL) : [0, 0, 0];
-        const fLong = scl(d, -Math.sign(vl) * Math.min(T.wheelRoll * Fn, 4000 * Math.abs(vl)));
-        const f = add(add(scl(n, Fn), fLat), fLong);
-        F = add(F, f); tau = add(tau, cross(r, f));
-      }
+    F = add(F, this.v, -(ctl ? ctl.drag : T.drag) * sp);
+    if (ctl && ctl.df) { // 다운포스 (앞·뒤 축에서 차 아래로)
+      const down = scl(A[2], -1);
+      for (const [k, at] of [[0, [1.2, 0, -T.cg]], [1, [-1.4, 0, -T.cg]]]) { const f = scl(down, ctl.df[k]); F = add(F, f); tau = add(tau, cross(toWorld(A, at), f)); }
     }
-    // 물: 잠긴 점마다 뜨는 힘 + 물 저항
-    if (water) {
-      const all = WB.concat(BB), per = (T.buoy * m * 9.81) / all.length;
-      for (const b of all) {
-        const r = toWorld(A, b), pt = add(this.p, r);
-        if (pt[2] >= 0) continue;
-        const f = add([0, 0, per * Math.min(1, -pt[2] / 0.5)], add(this.v, cross(this.w, r)), -T.waterDrag);
-        F = add(F, f); tau = add(tau, cross(r, f));
+    // 바퀴: 서스펜션 스프링·댐퍼 + 타이어 (구르는 쪽은 엔진·브레이크, 옆은 미끄럼 각만큼, 땅마다 접지) — 차가 바로 섰을 때만
+    const upDot = dot(A[2], n);
+    const wc = this.wc || (this.wc = WB.map(() => ({ on: false, kind: 1, sub: 0, slip: 0, x: 0, y: 0, h: 0 })));
+    this.wheelsOn = 0; this.wheelsRoad = 0;
+    for (let i = 0; i < 4; i++) {
+      const Pi = P[i], w = wc[i];
+      w.x = Pi.pt[0]; w.y = Pi.pt[1]; w.h = Pi.h; w.kind = Pi.kind; w.sub = Pi.h < 0 ? Math.max(0, -Pi.pt[2]) : 0; w.slip = 0;
+      const depth = (Pi.h - Pi.pt[2]) * n[2];
+      w.on = depth > -0.04 && upDot > 0.25;
+      if (upDot <= 0.25 || depth <= 0) continue;
+      const vp = add(this.v, cross(this.w, Pi.r)), vn = dot(vp, n);
+      const Fn = Math.max(0, T.wheelK * depth - T.wheelC * vn) * Math.min(1, (upDot - 0.25) / 0.35);
+      if (Fn <= 0) continue;
+      this.wheelsOn++; if (Pi.kind === 0) this.wheelsRoad++;
+      let fw = A[0];
+      if (ctl && i < 2 && ctl.delta) { const c = Math.cos(ctl.delta), s2 = Math.sin(ctl.delta); fw = add(scl(A[0], c), A[1], s2); }
+      const d = norm(add(fw, n, -dot(fw, n))), lat = cross(n, d);
+      const vt = add(vp, n, -vn), vl = dot(vt, d), vy = dot(vt, lat), kind = Pi.kind;
+      const cap = (T.mu[kind] + (kind ? Math.min(T.plowMax, T.plow * Math.max(0, Math.abs(vy) - T.plowFrom)) : 0)) * Fn * (ctl && ctl.grip ? ctl.grip : 1);
+      let Fx = -Math.sign(vl) * Math.min(T.rollRes[kind] * Fn, 4000 * Math.abs(vl)), capY = cap;
+      if (ctl) {
+        const rear = i >= 2;
+        if (rear) Fx += ctl.drive / 2;
+        Fx -= Math.sign(vl) * Math.min((ctl.brake * (rear ? 0.35 : 0.65)) / 2, 30000 * Math.abs(vl));
+        if (ctl.hb && rear) { Fx = -Math.sign(vl) * Math.min(cap * 0.8, 30000 * Math.abs(vl)); capY = cap * 0.45; }
       }
+      let Fy = -T.tireC * Math.atan2(vy, Math.max(Math.abs(vl), 3));
+      const e2 = (Fx / cap) ** 2 + (Fy / capY) ** 2;
+      if (e2 > 1) { const k = 1 / Math.sqrt(e2); Fx *= k; Fy *= k; w.slip = 1 - k; } // 한계 넘음: 헛돎·미끄러짐 (모래 튐 세기)
+      const f = add(add(scl(n, Fn), d, Fx), lat, Fy);
+      F = add(F, f); tau = add(tau, cross(Pi.r, f));
+    }
+    // 물 (바다 위, 물 위 0): 잠긴 점마다 뜨는 힘 + 물 저항 (얕으면 바퀴만 잠겨 느려지고, 깊으면 떠서 멈춤)
+    this.sub = 0;
+    for (let i = 0; i < ALL.length; i++) {
+      const Pi = P[i];
+      if (Pi.h >= 0 || Pi.pt[2] >= 0) continue;
+      const k = Math.min(1, -Pi.pt[2] / 0.5);
+      this.sub += k;
+      const vp = add(this.v, cross(this.w, Pi.r)), vl = len(vp);
+      const f = add([0, 0, ((T.buoy * m * 9.81) / ALL.length) * k], vp, -(T.waterLin + T.waterQuad * vl) * k);
+      F = add(F, f); tau = add(tau, cross(Pi.r, f));
+    }
+    // 덤불: 지나가면 느려짐
+    const ob = track && track.obstacles, near = ob ? ob.near(x, y, 3.6, this._ol || (this._ol = [])) : null;
+    this.bush = false;
+    if (near) for (const o of near) {
+      if (!o.soft || Math.hypot(x - o.x, y - o.y) > o.r + 0.9) continue;
+      const vh = Math.hypot(this.v[0], this.v[1]);
+      if (vh > 0.3) { const f = -Math.min(T.bushMax, T.bushDrag * vh) / vh; F = add(F, [this.v[0] * f, this.v[1] * f, 0]); }
+      this.bush = true;
+    }
+    // 코스에서 너무 멀면 되밀림 (보이지 않는 벽)
+    const q = this._q;
+    this.far = false;
+    if (q && Math.abs(q.d) > T.far) {
+      const sg = Math.sign(q.d), ox = q.nx * sg, oy = q.ny * sg, vo = this.v[0] * ox + this.v[1] * oy;
+      const f = -T.farK * (Math.abs(q.d) - T.far) - (vo > 0 ? T.farC * vo : 0);
+      F = add(F, [ox * f, oy * f, 0]);
+      this.far = true;
     }
     // 힘 → 속도 (돌 때 관성 축이 달라 생기는 자이로 효과 포함)
     this.v = add(this.v, F, dt / m);
     const wb = toLocal(A, this.w), Lb = [I[0] * wb[0], I[1] * wb[1], I[2] * wb[2]], gyro = cross(wb, Lb);
     this.w = add(this.w, invIw(add(tau, toWorld(A, gyro), -1)), dt);
     this.w = scl(this.w, Math.exp(-T.spinDrag * dt));
-    // 몸통: 땅에 닿은 점마다 충격(튕김)·마찰 — 몇 번 되풀이해 서로 맞춤
+    // 충격: 땅·가드레일·나무·바위·기둥에 닿은 점마다 (튕김·마찰) — 몇 번 되풀이해 서로 맞춤
     this.hits.length = 0;
-    let pen = 0;
+    // 한 점 충격: 먼저 밀어내고(튕김 e), 그 뒤 그 점이 미끄러지는 만큼 마찰 (밀어낸 충격 × mu까지) — 밀려서 돈 것까지 마찰이 잡음
+    const impulse = (r, nrm, vn, e, mu) => {
+      const rn = cross(r, nrm), kN = 1 / m + dot(cross(invIw(rn), r), nrm);
+      const jn = (-(1 + e) * vn) / kN, imp = scl(nrm, jn);
+      this.v = add(this.v, imp, 1 / m);
+      this.w = add(this.w, invIw(cross(r, imp)));
+      const vp = add(this.v, cross(this.w, r)), vt = add(vp, nrm, -dot(vp, nrm)), vtl = len(vt);
+      if (vtl > 1e-5) {
+        const t = scl(vt, 1 / vtl), rt = cross(r, t), kT = 1 / m + dot(cross(invIw(rt), r), t);
+        const jt = scl(t, -Math.min(vtl / kT, mu * jn));
+        this.v = add(this.v, jt, 1 / m);
+        this.w = add(this.w, invIw(cross(r, jt)));
+      }
+    };
+    const W = track && track.wallHalf, R = track && track.rails, rq = q && R && Math.abs(q.d) < W + 4 ? q : null;
+    const dC = rq ? rq.d : 0, outside = Math.abs(dC) > W + 0.1;
+    let pen = 0, push = [0, 0, 0], pushL = 0;
     for (let it = 0; it < 4; it++) {
-      for (const b of BB) {
-        const r = toWorld(A, b), pt = add(this.p, r), depth = (hAt(pt[0], pt[1]) - pt[2]) * n[2];
+      for (let i = WB.length; i < ALL.length; i++) { // 몸통 ↔ 땅
+        const Pi = P[i], r = toWorld(A, ALL[i]), pt = add(this.p, r), depth = (Pi.h - pt[2]) * n[2];
         if (depth <= 0) continue;
         if (it === 0) pen = Math.max(pen, depth);
-        const vp = add(this.v, cross(this.w, r)), vn = dot(vp, n);
+        const vn = dot(add(this.v, cross(this.w, r)), n);
         if (vn >= 0) continue;
-        const rn = cross(r, n), kN = 1 / m + dot(cross(invIw(rn), r), n);
-        const e = -vn > T.bounceMin ? T.bounce : 0;
-        const jn = (-(1 + e) * vn) / kN;
-        if (it === 0 && -vn > T.hitMin) this.hits.push([b[0], b[1], -vn]);
-        let imp = scl(n, jn);
-        const vt = add(vp, n, -vn), vtl = len(vt);
-        if (vtl > 1e-5) {
-          const t = scl(vt, 1 / vtl), rt = cross(r, t), kT = 1 / m + dot(cross(invIw(rt), r), t);
-          imp = add(imp, t, -Math.min(vtl / kT, T.body * jn));
+        if (it === 0 && -vn > T.hitMin) this.hits.push([ALL[i][0], ALL[i][1], -vn, T.hitK, 1]);
+        impulse(r, n, vn, -vn > T.bounceMin ? T.bounce : 0, T.body[Pi.kind]);
+      }
+      // 가드레일 (안이든 밖이든 차 가운데가 있는 쪽으로 막음, 뚫린 판은 지나감, 세게 박으면 찌그러지거나 뚫림)
+      if (rq) for (let i = 0; i < ALL.length; i++) {
+        const Pi = P[i], d = Pi.d;
+        if (!Number.isFinite(d) || (Math.abs(dC) > 1 && Math.sign(d) !== Math.sign(dC))) continue;
+        const r = toWorld(A, ALL[i]), pt = add(this.p, r), hz = pt[2] - Pi.rz, ad = Math.abs(d);
+        if (hz < T.rail[2] || hz > T.rail[3]) continue;
+        const pn = outside ? W + T.rail[1] - ad : ad - (W - T.rail[0]);
+        if (pn <= 0 || pn > 0.7) continue;
+        const side = d >= 0 ? 0 : 1, sOf = rq.s + (pt[0] - rq.px) * rq.tx + (pt[1] - rq.py) * rq.ty;
+        if (R.broken[side][R.panelAt(sOf)]) continue;
+        const sg = Math.sign(d) * (outside ? 1 : -1), nrm = [rq.nx * sg, rq.ny * sg, 0];
+        const vp = add(this.v, cross(this.w, r)), vn = dot(vp, nrm);
+        if (vn < 0 && this.onRail) {
+          const res = this.onRail(side, sOf, -vn, len(vp), { x: pt[0], y: pt[1], z: Pi.rz, vx: this.v[0], vy: this.v[1], nx: -nrm[0], ny: -nrm[1] });
+          if (res === 'break') continue;
         }
-        this.v = add(this.v, imp, 1 / m);
-        this.w = add(this.w, invIw(cross(r, imp)));
+        if (it === 0 && pn > pushL) { pushL = pn; push = nrm; }
+        if (vn >= 0) continue;
+        if (it === 0 && -vn > T.hitMin) this.hits.push([ALL[i][0], ALL[i][1], -vn, 1, 0]);
+        impulse(r, nrm, vn, T.railBounce, T.railFric);
+      }
+      // 나무 줄기·큰 바위·다리 기둥·출발 문 기둥 (세운 원기둥) ↔ 차 몸통 상자 (위에서 본 네모, 줄기가 점 사이로 빠지지 않게)
+      if (near) for (const o of near) {
+        if (o.soft) continue;
+        const loc = toLocal(A, [o.x - this.p[0], o.y - this.p[1], 0]); // 기둥 축 (무게중심 높이) → 몸 좌표
+        const inF = Math.abs(loc[0]) < BOX[0], inL = Math.abs(loc[1]) < BOX[1];
+        let bf = Math.max(-BOX[0], Math.min(BOX[0], loc[0])), bl = Math.max(-BOX[1], Math.min(BOX[1], loc[1]));
+        let nrm, pn;
+        if (inF && inL) { // 축이 상자 안 (깊이 박힘): 가까운 면 쪽으로 빼냄
+          const ef = BOX[0] - Math.abs(loc[0]), el = BOX[1] - Math.abs(loc[1]);
+          if (ef < el) bf = Math.sign(loc[0]) * BOX[0]; else bl = Math.sign(loc[1]) * BOX[1];
+          const dw = toWorld(A, ef < el ? [-Math.sign(loc[0]), 0, 0] : [0, -Math.sign(loc[1]), 0]), dl = Math.hypot(dw[0], dw[1]) || 1;
+          nrm = [dw[0] / dl, dw[1] / dl, 0]; pn = Math.min(ef, el) + o.r;
+        }
+        const bot = add(this.p, toWorld(A, [bf, bl, BOX[2]]));
+        if (bot[2] > o.z + o.h) continue; // 차 바닥이 바위 위로 지나감
+        const r = toWorld(A, [bf, bl, BOX[3]]), pt = add(this.p, r);
+        if (pt[2] < o.z - 0.6 && bot[2] < o.z - 0.6) continue;
+        if (!nrm) {
+          const dx = pt[0] - o.x, dy = pt[1] - o.y, dd = Math.hypot(dx, dy);
+          if (dd >= o.r || dd < 1e-6) continue;
+          nrm = [dx / dd, dy / dd, 0]; pn = o.r - dd;
+        }
+        if (it === 0 && pn > pushL) { pushL = pn; push = nrm; }
+        const vn = dot(add(this.v, cross(this.w, r)), nrm);
+        if (vn >= 0) continue;
+        if (it === 0 && -vn > T.hitMin) this.hits.push([bf, bl, -vn, 1, 0]);
+        impulse(r, nrm, vn, T.obstBounce, T.obstFric);
       }
     }
     // 움직임
     this.p = add(this.p, this.v, dt);
     if (pen > 0.01) this.p = add(this.p, n, (pen - 0.01) * 0.6); // 땅 속에 박힌 만큼 조금씩 빼냄
+    if (pushL > 0.005) this.p = add(this.p, push, (pushL - 0.005) * 0.6); // 가드레일·나무 속에 박힌 만큼
     const [w0, x0, y0, z0] = this.q, [wx, wy, wz] = this.w, h = dt / 2;
-    const q = [w0 + h * (-wx * x0 - wy * y0 - wz * z0), x0 + h * (wx * w0 + wy * z0 - wz * y0), y0 + h * (wy * w0 + wz * x0 - wx * z0), z0 + h * (wz * w0 + wx * y0 - wy * x0)];
-    const qn = Math.hypot(...q);
-    this.q = q.map((v) => v / qn);
+    const qq = [w0 + h * (-wx * x0 - wy * y0 - wz * z0), x0 + h * (wx * w0 + wy * z0 - wz * y0), y0 + h * (wy * w0 + wz * x0 - wx * z0), z0 + h * (wz * w0 + wx * y0 - wy * x0)];
+    const qn = Math.hypot(...qq);
+    this.q = qq.map((v) => v / qn);
+    this.upDot = upDot;
   }
 
   // 차에 자세 써 넣기: x·y·z = 바퀴 바닥 기준점 (무게중심에서 몸 아래로 cg), heading·pitch·roll = 그림(three.js YXZ)과 같은 순서로 풀어 냄
@@ -181,4 +309,6 @@ export class Tumble {
 
   // 구르기가 거의 끝남
   get settled() { return len(this.v) < 2.5 && len(this.w) < 1.2; } // 거의 멈춤 (복귀해도 되는 때)
+  get upright() { return (this.upDot || 0) > 0.8 && this.wheelsOn >= 3; } // 바퀴로 서 있음 (운전할 수 있음)
+  get floating() { return this.sub > 6 && this.wheelsOn < 2; } // 바다에 떠 있음
 }

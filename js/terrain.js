@@ -99,3 +99,45 @@ export function buildTerrain(track, { cell = 6, margin = 500, reach = 32 } = {})
   const roadDist = (x, y) => near[Math.round((y - y0) / cell) * nx + Math.round((x - x0) / cell)] ?? Infinity;
   return { x0, y0, cell, nx, ny, h, heightAt, roadDist };
 }
+
+// ---------- 맵 밖 운전 (v0.040 사용자 요청 "맵 나가도 어디 부딪히는 거만 아니면 괜찮게", 지름길) ----------
+// 땅 높이 + 종류: 물리(js/tumble.js)와 바퀴 효과(모래·물 튐)가 같이 씀
+// 종류 kind: 0 도로(아스팔트·갓길) · 1 풀·흙 · 2 모래 · 3 바닷속 바닥 (물 깊이 = −높이)
+export const GROUND = {
+  verge: 2.5, // 갓길 끝(가드레일 0.3m 바깥)에서 땅까지 내려가는 비탈 폭 (m) — 도로 판이 땅보다 33cm 높음 (약 7.5°, 범퍼가 덜 걸리게)
+  sandC: 50, sandH: 3.2, // 해안에서 이만큼 안쪽(m)까지, 이보다 낮은(m) 곳은 모래 (땅 셰이더와 같은 대략값)
+};
+export const KIND = { road: 0, grass: 1, sand: 2, sea: 3 };
+
+// q: track.closest 결과 (가까운 곳 한 번 찾아 둔 것) — (x, y)가 q를 찾은 점에서 몇 m 안이면 직선으로 옮겨 씀
+export function makeGround(track, terrain) {
+  const W = track.wallHalf, R = track.roadHalf, V = GROUND.verge;
+  const kindOf = (x, y, h) => (h < 0 ? KIND.sea : (landDist(x, y) < GROUND.sandC && h < GROUND.sandH ? KIND.sand : KIND.grass));
+  // 가까운 도로 찾기 (z: 지금 높이 — 다리 위·아래 고름). 결과에 찾은 점(px, py)을 같이 둠
+  function near(x, y, z, hint, out) {
+    const q = track.closest(x, y, hint, z, out);
+    q.px = x; q.py = y;
+    q.bridge = track.bridge[q.i] === 1;
+    return q;
+  }
+  // (x, y)의 땅: out.h 높이, out.kind 종류, out.d 도로 가운데에서 옆 거리(q 기준, 없으면 Infinity), out.rz 그 자리 도로 높이
+  function at(x, y, q, out, zRef = null) {
+    const th = terrain.heightAt(x, y);
+    out.h = th; out.kind = kindOf(x, y, th); out.d = Infinity; out.rz = 0;
+    if (!q) return out;
+    const ox = x - q.px, oy = y - q.py;
+    const d = q.d + ox * q.nx + oy * q.ny, ad = Math.abs(d);
+    const rz = q.z + q.gz * (ox * q.tx + oy * q.ty);
+    out.d = d; out.rz = rz;
+    if (zRef !== null && rz > zRef + 1.2) return out; // 도로가 머리 위 (다리 밑)
+    const edge = q.bridge ? W + 0.4 : W + 0.3; // 다리는 상판 끝에서 뚝 떨어짐
+    if (ad <= edge) { out.h = rz + (ad <= R ? 0.03 : 0.02); out.kind = KIND.road; }
+    else if (!q.bridge && ad < edge + V && th < rz) { // 갓길 → 땅 비탈
+      const k = (ad - edge) / V;
+      out.h = rz + 0.02 + (th - rz - 0.02) * k;
+      out.kind = k < 0.25 ? KIND.road : out.kind;
+    }
+    return out;
+  }
+  return { near, at, kindOf, heightAt: terrain.heightAt };
+}

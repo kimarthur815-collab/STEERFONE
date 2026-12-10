@@ -1,15 +1,19 @@
 // 게임 화면 (PC·노트북·TV·폰·태블릿, 가로만)
 // QR로 폰 연결(또는 키보드) → 메뉴(레이스/자유 주행, 바퀴 수, AI 실력) → 출발 신호 → 레이스 → 결과
 import { DisplayNet } from './net.js';
+import { makeGround } from './terrain.js';
+import { buildObstacles } from './obstacles.js';
+import { TREE } from './env/trees.js';
 import { Online, packCar, applyCar, proxyStep, MAX_PLAYERS } from './online.js';
 import { Track } from './track.js';
 import { Rails } from './rails.js';
 import { sfx, MIX, PASS_PEAK } from './audio.js';
 import { Car, phoneToSteer, steerFeel, STEER_MAP, collideCars, draftAll } from './car.js';
 import { World, LIVERIES } from './scene.js';
-import { Race, gridSpot } from './race.js';
+import { Race, gridSpot, LAP } from './race.js';
 import { racingLine, speedPlan, Driver, parkInput } from './ai.js';
-import { OFF, FX } from './damage.js';
+import { OFF, FX, PART_INFO } from './damage.js';
+const DMG_OFF = OFF; // (부품 상태 '떨어짐')
 import { PART } from './carmodel/partlist.js';
 import { PHONE_DISPLAY, autoFullscreen, goFullscreen } from './device.js';
 import { upFromBetaGamma, rollAngle, steerAngle, upright, holdFromUp, uiRotation, wrapDeg } from './steer.js';
@@ -28,6 +32,7 @@ const track = new Track();
 track.rails = new Rails(track); // 가드레일 (v0.027: 세게 박으면 찌그러지고 뚫림, 이번 판 동안 남음)
 const player = new Car();
 player.abs = false; // 브레이크 손맛 (사용자 결정: ABS 없음 — 꽉 밟으면 앞바퀴 잠김). AI 차는 ABS
+player.autoReturn = false; // v0.040 사용자 요청: 맵 밖으로 나가도 그대로 운전, 복귀는 R(복귀 버튼)로만. AI는 저절로 복귀
 const AI_COUNT = 3;
 const AI_COLORS = LIVERIES.slice(1, 1 + AI_COUNT).map((l) => l.base); // 내비 점·결과 표 (AI 차 색과 같음: 파랑·노랑·흰색)
 const bots = Array.from({ length: AI_COUNT }, () => new Car()); // 남의 차 자리 3개 (오프라인 AI, 온라인은 사람·AI)
@@ -46,6 +51,8 @@ const plan = speedPlan(track, line);
 const drivers = bots.map((c, k) => new Driver(c, track, line, plan, { seed: k + 1 }));
 const world = new World($('gl'), track, { phone: PHONE_DISPLAY });
 track.groundAt = (x, y) => world.terrain.heightAt(x, y); // 맵 밖으로 날아간 차가 떨어질 땅
+track.ground = makeGround(track, world.terrain); // (v0.040) 도로·갓길 비탈·지형·바다 + 땅 종류 (맵 밖 운전·모래·물 튐)
+track.obstacles = buildObstacles(track, world.terrain, { trees: world.forest.data, treeVariants: TREE.variants, rocks: world.props.rocks.data, bushes: world.props.bushes.data }); // 나무·바위·기둥·덤불
 // 하루 중 때: 레이스는 내 진행에 맞춰 늦은 오후(0) → 중간에 노을(0.5) → 푸른 저녁(1). 자유 주행·메뉴는 노을 무렵 고정
 const FREE_TOD = 0.47; // (임시값: 해가 수평선에 막 닿는 무렵)
 const RACE_TOD_END = 0.5; // 레이스 끝 = 해가 수평선에 닿는 노을 (밤 없음, 사용자 결정 v0.017)
@@ -687,7 +694,9 @@ const botViews = [];
 function viewOf(c, a) {
   let v = viewState.get(c);
   if (!v) viewState.set(c, (v = {}));
-  v.accLat = c.accLat; v.accLong = c.accLong; v.u = c.u; v.v = c.v; v.delta = c.delta; v.dmg = c.dmg; v.gone = !!c.gone; v.out = !!c.out;
+  v.accLat = c.accLat; v.accLong = c.accLong; v.u = c.u; v.v = c.v; v.delta = c.delta; v.dmg = c.dmg; v.gone = !!c.gone;
+  // (v0.040) out = 맵 밖에서 구르는 중(바로 서 있지 않음), offmap = 맵 밖 (바로 서서 달려도), wc = 바퀴마다 닿은 땅 (모래·물 튐)
+  v.out = !!c.out && !c.out.upright; v.offmap = !!c.out; v.wc = c.out ? c.out.wc || null : null; v.inGas = c.inGas || 0; v.hint = c.hint;
   // (v0.039) 사이드브레이크·앞바퀴 잠김·길 밖·드리프트 (타이어 연기·바퀴 자국·카메라) — 온라인 다른 사람은 페달로
   v.hb = c.remote ? (c.inGas || 0) > 0.5 && (c.inBrk || 0) > 0.5 : !!c.hb; v.lockF = !!c.lockF; v.off = c.surface === 1; v.drift = (c.driftT || 0) > 0;
   const p = prevState.get(c);
@@ -724,8 +733,11 @@ function jolt(v, c, dt) {
 const lapClock = { t: 0, best: 0, on: false, lastS: 0 };
 function lapReset(on = false) { lapClock.t = 0; lapClock.best = 0; lapClock.on = on; lapClock.lastS = player.trackS; } // on: 바로 재기 시작 (자유 주행)
 function lapTick(dt) {
-  const L = track.length, s = player.trackS;
-  if (lapClock.lastS > L * 0.8 && s < L * 0.2) {
+  const L = track.length, s = player.trackS, last = lapClock.lastS;
+  // (v0.040) 복귀로 옮겨진 건 선을 지난 게 아님, 맵 밖은 결승선 둘레만 (race.js LAP과 같게)
+  const tp = (player.teleported || 0) !== (lapClock.tp || 0), near = Math.abs(player.trackD) < track.wallHalf + LAP.near;
+  lapClock.tp = player.teleported || 0;
+  if (!tp && near && last > L * 0.8 && s < L * 0.2 && L - last + s < LAP.jump) {
     if (lapClock.on && lapClock.t > 20) {
       lapClock.best = lapClock.best ? Math.min(lapClock.best, lapClock.t) : lapClock.t; // 출발 직후 선을 넘는 짧은 조각은 빼고
       if (!(race && race.racer(player).finish !== null)) sfx.play('finish', MIX.lap); // 한 바퀴 (마지막 바퀴는 완주음)
@@ -734,6 +746,18 @@ function lapTick(dt) {
     lapClock.t = 0;
   } else if (lapClock.on) lapClock.t += dt;
   lapClock.lastS = s;
+}
+
+// 맵 밖 (v0.040): 처음 나가면 한 번, 뒤집히거나 물에 떠서 못 움직이면, 너무 멀리 가면 — 'R(복귀)' 알려 줌
+const OFFMAP = { was: false, tipT: 0 };
+function offTick(dt) {
+  const o = player.out, key = SOLO.on || !kbMode ? '복귀 버튼' : 'R';
+  OFFMAP.tipT -= dt;
+  if (o && !OFFMAP.was && ['race', 'free'].includes(screen)) showTip(`맵 밖 · 부딪히지만 않으면 괜찮아요 · 돌아가려면 ${key}`, 3);
+  OFFMAP.was = !!o;
+  if (!o || OFFMAP.tipT > 0 || !['race', 'free'].includes(screen)) return;
+  if (o.stuckT > 1.5) { showTip(o.floating ? `물에 떠서 못 가요 · ${key}로 복귀` : `차가 뒤집혔어요 · ${key}로 복귀`, 3); OFFMAP.tipT = 5; }
+  else if (o.far) { showTip(`코스에서 너무 멀어요 · ${key}로 복귀`, 3); OFFMAP.tipT = 5; }
 }
 
 // 이번 화면 프레임 동안 벽에 부딪힌 가장 큰 세기 (m/s): 화면 흔들림·진동용
@@ -834,7 +858,8 @@ function sounds(now, dt, offroad, hit) {
   if ((fc.hbPulled || 0) !== (SND.hbN ?? -1)) { if (SND.hbN !== undefined && SND.hbFc === fc) sfx.play('handbrake', MIX.hb, 0.95 + Math.random() * 0.1); SND.hbN = fc.hbPulled || 0; SND.hbFc = fc; } // 사이드 당기는 소리 (v0.039)
   SND.wallT -= dt;
   const scrape = mine && SND.wallT > 0 && !player.out ? Math.max(0.25, Math.min(1, kmh / 120)) : 0;
-  const rough = offroad && !fc.out && kmh > 5 ? Math.max(0.25, Math.min(1, kmh / 80)) : 0;
+  const offK = fc.out && fc.out.upright ? fc.out.kind : -1; // 맵 밖을 달림 (v0.040): 풀·흙·모래·물 = 덜컹 소리 (모래·물은 조금 묵직하게)
+  const rough = (offroad && !fc.out) || offK > 0 ? (kmh > 5 ? Math.max(0.25, Math.min(1, kmh / (offK >= 2 ? 60 : 80))) : 0) : 0;
   const thr = !mine ? fc.inGas || 0 : ['race', 'free'].includes(screen) && !player.dmg.dead && !playerDone() ? input.gas : 0;
   sfx.update({ active, rpm: fc.rpm, redline: fc.p.redline, throttle: thr, kmh, slip, scrape, offroad: rough, startT: SND.startT, engineOff: fc.dmg.dead });
   if (!active) { SND.crash = 0; SND.brk = 0; SND.gear = player.gearLabel; return; }
@@ -928,7 +953,8 @@ function frame(now) {
       retireT += dt;
       if (retireT > 3) { player.resetToTrack(track); player.dmg.reset(); retireT = 0; showTip('새 차를 받았어요', 2.5); }
     }
-    wrongT = ['race', 'free'].includes(screen) && player.vAlong < -2 ? wrongT + dt : 0; // 코스 반대 방향
+    wrongT = ['race', 'free'].includes(screen) && player.vAlong < -2 && !player.out ? wrongT + dt : 0; // 코스 반대 방향 (맵 밖에선 안 셈)
+    offTick(dt);
   } else acc = 0;
 
   onlineTick(dt);
@@ -940,7 +966,7 @@ function frame(now) {
   const meView = jolt(viewOf(player, alpha), player, dt);
   // 가드레일 뚫고 맵 밖: 복귀 직전 0.6초 어두워지고, 복귀 뒤 0.4초 밝아짐
   if (player.out) { fadeV = Math.max(fadeV, player.out.fade || 0); wasOut = true; } // (v0.038 복귀 때는 차가 구르기를 마친 뒤라 늘 3초가 아님)
-  else { if (wasOut) { wasOut = false; showTip('도로로 복귀', 1.5); } fadeV = Math.max(0, fadeV - dt / 0.4); }
+  else { wasOut = false; fadeV = Math.max(0, fadeV - dt / 0.4); }
   if (fadeV !== fadeShown) { $('fade').style.opacity = fadeV.toFixed(3); fadeShown = fadeV; }
   const offroad = Math.abs(player.trackD) > track.roadHalf;
   feel(now, offroad, hitMax);
@@ -970,8 +996,41 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
+// 부품 알림 (v0.040 사용자 요청 "부서지면 부위에 따라 어디 부서졌다 잠깐 말해주면서 패널티 알려주게"): 내 차만, 3.5초, 많아야 3개
+const NOTE = { life: 3.5, max: 3 };
+// 중요한 것부터 (한 번에 여러 개가 떨어지면 바퀴·윙 같은 달리기에 큰 것을 보여 주고 나머지는 '그 밖에 N곳'으로)
+const NOTE_RANK = { wheel_fl: 9, wheel_fr: 9, wheel_rl: 9, wheel_rr: 9, wing: 8, splitter: 8, diffuser: 6, bumperF: 5, bumperR: 4, hood: 4, door_l: 4, door_r: 4, trunk: 3, skirt_l: 2, skirt_r: 2, mirror_l: 2, mirror_r: 2, head_l: 1, head_r: 1, tail_l: 0, tail_r: 0 };
+function noteTick() {
+  const d = player.dmg, list = d.notes;
+  if (!list.length) return;
+  const batch = list.splice(0);
+  if (!['race', 'free', 'grid'].includes(screen) || paused) return;
+  const items = [];
+  for (const n of batch) {
+    if (n.hp) { items.push({ rank: 7, title: `내구도 ${n.hp}% 밑`, what: `엔진 힘 −${Math.round((1 - d.power) * 100)}% · 공기 저항 +${Math.round((d.dragK - 1) * 100)}%`, warn: true }); continue; }
+    const info = PART_INFO[n.part], what = info && info.what[n.st === DMG_OFF ? 1 : 0];
+    if (!what) continue;
+    items.push({ rank: (NOTE_RANK[n.part] ?? 1) + (n.st === DMG_OFF ? 0.5 : 0), title: `${info.name} ${n.st === DMG_OFF ? '떨어짐' : '덜렁거림'}`, what, warn: n.st !== DMG_OFF });
+  }
+  if (!items.length) return;
+  items.sort((a, b) => b.rank - a.rank);
+  const shown = items.slice(0, NOTE.max), rest = items.length - shown.length;
+  if (rest > 0) shown[shown.length - 1] = { ...shown[shown.length - 1], what: `${shown[shown.length - 1].what} · 그 밖에 ${rest}곳` };
+  const box = $('notes');
+  for (const it of shown.reverse()) {
+    const el = document.createElement('div');
+    el.className = it.warn ? 'note warn' : 'note';
+    el.innerHTML = '<b></b><span></span>';
+    el.firstChild.textContent = it.title; el.lastChild.textContent = it.what;
+    box.appendChild(el);
+    while (box.children.length > NOTE.max) box.firstChild.remove();
+    setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 380); }, NOTE.life * 1000);
+  }
+}
+
 const HUDD = { t: 0, deg: 0 }; // 드리프트 각 표시 (손 떼고도 0.6초 남김)
 function hud() {
+  noteTick();
   $('wrong').hidden = wrongT < 1;
   if (!driving()) return;
   drawDamage();

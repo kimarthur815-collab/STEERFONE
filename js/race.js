@@ -12,6 +12,9 @@ export function gridSpot(track, slot) {
   };
 }
 
+// 바퀴 세기 (v0.040 사용자 결정: 맵 밖 지름길도 레이스에서 인정 — 결승선을 앞으로 지나면 한 바퀴, 코스 가운데 구간은 가까이라도 지나야 함)
+export const LAP = { near: 20, jump: 40 }; // 결승선 둘레: 도로 가운데에서 가드레일 + 20m 안, 한 스텝에 코스 위치가 40m 넘게 뛰면 선을 지난 게 아님
+
 export class Race {
   // cars: 레이스에 나가는 차들, laps: 몇 바퀴
   constructor(track, cars, laps) {
@@ -29,16 +32,19 @@ export class Race {
       // 리타이어 (v0.034: 내구도 0): 그때 간 거리로 맨 뒤에 줄 세움
       if (r.ret === null && r.finish === null && r.car.dmg && r.car.dmg.dead) { r.ret = this.time; r.retProg = this.progress(r); }
       if (r.finish !== null || r.ret !== null || r.car.remote) continue; // 온라인 남의 차는 그 기기가 센 바퀴·완주를 받아서 씀
-      const s = r.car.trackS, last = r.lastS;
+      const c = r.car, s = c.trackS, last = r.lastS;
       r.lastS = s;
-      r.seen |= 1 << Math.min(2, Math.floor((s / L) * 3)); // 세 구간 중 어디를 지났나
-      if (last > L * 0.8 && s < L * 0.2) { // 출발선을 앞으로 지남
+      // v0.040: 복귀(R·AI 복귀)로 옮겨진 건 선을 지난 게 아님 (예전엔 결승선 바로 앞에서 R을 누르면 한 바퀴로 셈)
+      if ((c.teleported || 0) !== (r.tp || 0)) { r.tp = c.teleported || 0; continue; }
+      const near = Math.abs(c.trackD) < this.track.wallHalf + LAP.near; // 결승선 둘레 (맵 밖이어도 이 안이면 선을 지난 셈 — 지름길 인정)
+      r.seen |= 1 << Math.min(2, Math.floor((s / L) * 3)); // 세 구간 중 어디를 지났나 (맵 밖이면 가장 가까운 도로로)
+      if (near && last > L * 0.8 && s < L * 0.2 && L - last + s < LAP.jump) { // 출발선을 앞으로 지남
         if (r.cross === 0 || (r.seen & 0b110) === 0b110) {
           r.cross++;
           r.seen = 1;
           if (r.cross > this.laps) r.finish = this.time;
         }
-      } else if (last < L * 0.2 && s > L * 0.8) {
+      } else if (near && last < L * 0.2 && s > L * 0.8 && last + L - s < LAP.jump) {
         r.seen = 0; // 거꾸로 넘으면 이번 바퀴는 처음부터 다시 돌아야 함
       }
     }

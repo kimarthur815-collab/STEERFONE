@@ -282,12 +282,16 @@ void main() {
   vec4 mv = modelViewMatrix * vec4(iPos, 1.0);
   vec2 q = position.xy;
   float size = iData.y;
-#ifdef SPARK
+#if defined(SPARK) || defined(DROP)
   vec3 vv = (viewMatrix * vec4(iVel - uCamVel, 0.0)).xyz;
   vec2 dir = vv.xy;
   float L = length(dir);
   dir = L > 1e-4 ? dir / L : vec2(1.0, 0.0);
+#ifdef DROP
+  float len = max(size * 1.6, L * 0.018); // 물방울: 조금만 늘어짐
+#else
   float len = max(size * 4.0, L * 0.05); // 움직이는 만큼 늘어진 줄 (카메라 기준 속도)
+#endif
   mv.xy += dir * (q.x * len) + vec2(-dir.y, dir.x) * (q.y * size);
 #else
   float c = cos(iData.z), s = sin(iData.z);
@@ -313,6 +317,11 @@ void main() {
 #ifdef SPARK
   float a = (1.0 - abs(p.y)) * (1.0 - smoothstep(0.4, 1.0, abs(p.x)));
   gl_FragColor = vec4(vCol.rgb * a * vCol.a, 1.0);
+#elif defined(DROP)
+  // 물방울 (v0.040 바다에서 물보라): 움직이는 쪽으로 늘어난 반투명 알갱이, 해를 받아 살짝 반짝
+  float a = (1.0 - abs(p.y)) * (1.0 - smoothstep(0.3, 1.0, abs(p.x))) * vCol.a;
+  if (a < 0.01) discard;
+  gl_FragColor = vec4(vCol.rgb * (uAmb + uSun * 1.1) * RECIPROCAL_PI + 0.03, a);
 #elif defined(CHIP)
   // 부스러기: 각진 작은 조각 (씨앗마다 모양 다르게)
   float k = h21(vec2(vData.w * 13.0, 1.7));
@@ -352,10 +361,10 @@ class Particles {
     this.iData = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('iPos', this.iPos); geo.setAttribute('iVel', this.iVel); geo.setAttribute('iCol', this.iCol); geo.setAttribute('iData', this.iData);
     geo.instanceCount = 0;
-    const defines = mode === 'spark' ? { SPARK: '' } : mode === 'chip' ? { CHIP: '' } : {};
+    const defines = mode === 'spark' ? { SPARK: '' } : mode === 'chip' ? { CHIP: '' } : mode === 'drop' ? { DROP: '' } : {};
     const mat = new THREE.ShaderMaterial({
       vertexShader: PV, fragmentShader: PF, uniforms: uni, defines,
-      transparent: mode !== 'chip', depthWrite: mode !== 'smoke', // 불꽃도 깊이를 씀 (뒤 하늘 깊이로 안개가 끼어 파래 보이지 않게)
+      transparent: mode !== 'chip', depthWrite: mode !== 'smoke' && mode !== 'drop', // 불꽃도 깊이를 씀 (뒤 하늘 깊이로 안개가 끼어 파래 보이지 않게)
       blending: mode === 'spark' ? THREE.AdditiveBlending : THREE.NormalBlending,
     });
     this.mesh = new THREE.Mesh(geo, mat);
@@ -377,7 +386,7 @@ class Particles {
 
   update(dt) {
     const { P, V, A, C, R, G } = this;
-    const drag = this.mode === 'smoke' ? Math.exp(-dt * 1.6) : this.mode === 'spark' ? Math.exp(-dt * 1.2) : Math.exp(-dt * 0.3);
+    const drag = this.mode === 'smoke' ? Math.exp(-dt * 1.6) : this.mode === 'spark' ? Math.exp(-dt * 1.2) : this.mode === 'drop' ? Math.exp(-dt * 0.8) : Math.exp(-dt * 0.3);
     for (let i = 0; i < this.n; i++) {
       const a4 = i * 4;
       A[a4] += dt;
@@ -408,7 +417,7 @@ class Particles {
       const a4 = i * 4, t = A[a4] / A[a4 + 1];
       id[a4] = t; id[a4 + 1] = A[a4 + 2] + (A[a4 + 3] - A[a4 + 2]) * Math.sqrt(t); id[a4 + 2] = R[i * 3]; id[a4 + 3] = R[i * 3 + 2];
       ic[a4] = C[a4]; ic[a4 + 1] = C[a4 + 1]; ic[a4 + 2] = C[a4 + 2];
-      ic[a4 + 3] = this.mode === 'spark' ? C[a4 + 3] * (1 - t) * (1 - t) : this.mode === 'chip' ? 1 : C[a4 + 3];
+      ic[a4 + 3] = this.mode === 'spark' ? C[a4 + 3] * (1 - t) * (1 - t) : this.mode === 'chip' ? 1 : this.mode === 'drop' ? C[a4 + 3] * (1 - t * t) : C[a4 + 3];
     }
     for (const at of [this.iPos, this.iVel, this.iCol, this.iData]) { at.clearUpdateRanges(); at.addUpdateRange(0, n * at.itemSize); at.needsUpdate = true; }
     this.mesh.geometry.instanceCount = n;
@@ -423,7 +432,7 @@ export class Wreck {
     this.uni = { uSun: { value: new THREE.Vector3(1, 1, 1) }, uAmb: { value: new THREE.Vector3(0.3, 0.3, 0.3) }, uSunV: { value: new THREE.Vector3(0, 1, 0) }, uCamVel: { value: new THREE.Vector3() } };
     const mk = (max, mode, sc) => { const p = new Particles(max, mode, this.uni); sc.add(p.mesh); return p; };
     this.fx = {
-      main: { smoke: mk(800, 'smoke', main), spark: mk(700, 'spark', main), chip: mk(260, 'chip', main) },
+      main: { smoke: mk(800, 'smoke', main), spark: mk(700, 'spark', main), chip: mk(260, 'chip', main), dirt: mk(700, 'chip', main), drop: mk(900, 'drop', main) }, // (v0.040 dirt 모래·흙 알갱이, drop 물방울)
       near: { smoke: mk(200, 'smoke', cockpit), spark: mk(16, 'spark', cockpit), chip: mk(160, 'chip', cockpit) }, // (불꽃은 늘 바깥 장면)
     };
     this.debris = new Debris();
@@ -474,6 +483,7 @@ export class Wreck {
   // 타이어 연기·바퀴 자국 (v0.039 사이드브레이크·드리프트): 뒷바퀴가 미끄러지는 만큼 (사이드로 잠기면 차 속도 그대로, 드리프트면 옆으로 가는 빠르기),
   // 앞바퀴는 ABS 없이 잠겼을 때. 자국은 도로 위에서만 (흙·모래 길은 다음에)
   _tires(look, v, pos, vel, dt) {
+    if (v.offmap) { for (const k of look._skidKeys || []) this.skids.cut(k); return; } // 맵 밖은 _offFx (모래·흙·물)
     const sp = Math.hypot(v.u || 0, v.v || 0), lat = Math.abs(v.v || 0);
     const rear = v.out || v.gone || sp < 3 ? 0 : v.hb ? Math.min(1, sp / 18) : Math.max(0, Math.min(1, (lat - 2.5) / 6));
     const front = !v.out && v.lockF && sp > 4 ? Math.min(1, sp / 25) * 0.7 : 0;
@@ -503,6 +513,81 @@ export class Wreck {
     }
   }
 
+  // 맵 밖 바퀴 (v0.040 사용자 요청 "모래밭에서는 모래가 좀 바퀴 뒤에 튀면서 달려지고 바다도 비슷하게 물 좀 튀고"):
+  // 모래·흙 = 바퀴 뒤로 알갱이 + 먼지 (빠를수록·헛돌수록 많이), 물 = 바퀴마다 물보라 + 물안개, 물에 빠르게 들어가면 한 번 크게 철썩
+  _offFx(look, v, pos, vel, dt) {
+    if (!v.offmap || v.gone || pos.distanceToSquared(this.me) > 140 * 140) { look._wet = false; return; }
+    const sp = Math.hypot(v.u || 0, v.v || 0), ch = Math.cos(v.heading), sh = Math.sin(v.heading), gr = this.track.ground;
+    let wc = v.wc;
+    if (!wc) { // 온라인 남의 차: 바퀴 자리 땅을 직접 봄
+      if (!gr) return;
+      const q = gr.near(v.x, v.y, v.z, v.hint ?? -1, look._gq || (look._gq = {})), g = look._gg || (look._gg = {});
+      wc = look._wc || (look._wc = [0, 1, 2, 3].map(() => ({})));
+      [[1.2, -0.8], [1.2, 0.8], [-1.4, -0.8], [-1.4, 0.8]].forEach(([lx, ly], i) => {
+        const x = v.x + lx * ch - ly * sh, y = v.y + lx * sh + ly * ch, w = wc[i];
+        gr.at(x, y, q, g, v.z);
+        w.x = x; w.y = y; w.h = g.h; w.kind = g.kind; w.on = Math.abs(v.z - g.h) < 0.5; w.sub = g.h < 0 ? Math.max(0, -Math.max(v.z, g.h)) : 0; w.slip = 0;
+      });
+    }
+    const D = this.fx.main.dirt, W = this.fx.main.drop, S = this.fx.main.smoke, gas = v.inGas || 0;
+    const acc = look._oAcc || (look._oAcc = new Float32Array(8));
+    let wet = false;
+    for (let i = 0; i < 4; i++) {
+      const w = wc[i], rear = i >= 2, side = i % 2 ? 1 : -1; // (바퀴 0 앞오른쪽 · 1 앞왼쪽 · 2 뒤오른쪽 · 3 뒤왼쪽)
+      const ox = -sh * side, oy = ch * side; // 그 바퀴 바깥쪽 (게임 좌표)
+      if (w.kind === 3 && (w.sub > 0.03 || w.h < 0)) { // 물
+        wet = true;
+        const depth = Math.min(0.6, Math.max(w.sub, 0.05)), amt = Math.min(1.4, sp / 12) * Math.min(1, depth / 0.25 + 0.3);
+        if (amt < 0.05) continue;
+        acc[i] += amt * 75 * dt;
+        while (acc[i] >= 1) {
+          acc[i] -= 1;
+          const out = rand(1.5, 4.5) * amt, up = rand(2, 5.5) * Math.min(1.2, amt);
+          W.emit(w.x + ox * 0.3 + rand(-0.2, 0.2), 0.05, -(w.y + oy * 0.3) + rand(-0.2, 0.2),
+            vel.x * rand(0.25, 0.6) + ox * out, up, vel.z * rand(0.25, 0.6) - oy * out,
+            rand(0.55, 1.0), rand(0.03, 0.055), rand(0.04, 0.075), 0.86, 0.91, 0.95, 0.55, 1, -1e9);
+          if (Math.random() < 0.25) S.emit(w.x + ox * 0.4, 0.15, -(w.y + oy * 0.4), vel.x * 0.25 + ox * 1.2, rand(0.6, 1.4), vel.z * 0.25 - oy * 1.2,
+            rand(0.6, 1.1), rand(0.3, 0.5), rand(1.2, 2.2), 0.9, 0.93, 0.96, 0.16 * Math.min(1, amt), 0, -1e9);
+        }
+        continue;
+      }
+      if (!w.on || w.kind === 0) continue;
+      // 모래(2)·풀흙(1): 뒷바퀴가 미는 만큼 + 빠를수록
+      const spin = rear ? Math.max(w.slip || 0, gas > 0.3 && sp < 12 ? gas * 0.6 : 0) : 0;
+      const amt = Math.min(1.5, (sp / 22) * (rear ? 1 : 0.35) + spin * 1.4) * (w.kind === 2 ? 1 : 0.6);
+      if (amt < 0.04) continue;
+      acc[i] += amt * (w.kind === 2 ? 70 : 40) * dt;
+      acc[i + 4] += amt * 9 * dt;
+      const sand = w.kind === 2, bx = -ch, by = -sh; // 뒤쪽
+      while (acc[i] >= 1) {
+        acc[i] -= 1;
+        const kick = rand(2, 6) * Math.min(1, amt) + spin * 3, up = rand(1.2, 3.5) * Math.min(1.2, amt + spin);
+        const g = rand(0.85, 1.1), r = sand ? 0.62 * g : 0.33 * g, gg = sand ? 0.52 * g : (Math.random() < 0.3 ? 0.36 : 0.26) * g, b = sand ? 0.38 * g : 0.15 * g;
+        D.emit(w.x + rand(-0.15, 0.15), w.h + 0.08, -w.y + rand(-0.15, 0.15),
+          vel.x * rand(0.1, 0.4) + (bx * kick + ox * rand(-0.5, 1.6)), up, vel.z * rand(0.1, 0.4) - (by * kick + oy * rand(-0.5, 1.6)),
+          rand(0.5, 1.1), rand(0.025, sand ? 0.05 : 0.08), 0, r, gg, b, 1, 1, w.h + 0.02);
+      }
+      while (acc[i + 4] >= 1) { // 먼지
+        acc[i + 4] -= 1;
+        const g = rand(0.9, 1.05);
+        S.emit(w.x + bx * 0.4, w.h + 0.25, -(w.y + by * 0.4), vel.x * 0.3 + bx * 1.5, rand(0.3, 0.9), vel.z * 0.3 - by * 1.5,
+          rand(1.0, 2.2), rand(0.4, 0.6), rand(1.6, 3.0), (sand ? 0.78 : 0.55) * g, (sand ? 0.68 : 0.47) * g, (sand ? 0.52 : 0.33) * g, sand ? 0.2 : 0.14, 0, -1e9);
+      }
+    }
+    // 물에 빠르게 들어감: 앞쪽으로 크게 철썩 (한 번)
+    if (wet && !look._wet && sp > 6) {
+      const n = Math.min(160, 30 + sp * 5), fx = v.x + ch * 2.2, fy = v.y + sh * 2.2;
+      for (let k = 0; k < n; k++) {
+        const a = rand(-1.4, 1.4) + Math.atan2(sh, ch), out = rand(1, 3) + sp * 0.18;
+        W.emit(fx + rand(-0.8, 0.8), 0.1, -(fy + rand(-0.8, 0.8)), Math.cos(a) * out, rand(2.5, 4) + sp * 0.2, -Math.sin(a) * out,
+          rand(0.8, 1.5), rand(0.05, 0.09), rand(0.07, 0.12), 0.88, 0.92, 0.96, 0.65, 1, -1e9);
+      }
+      for (let k = 0; k < 14; k++) S.emit(fx + rand(-1, 1), 0.3, -(fy + rand(-1, 1)), rand(-1.5, 1.5) + ch * sp * 0.2, rand(1, 2.5), rand(-1.5, 1.5) - sh * sp * 0.2,
+        rand(1, 1.8), rand(0.6, 1), rand(2.5, 4), 0.92, 0.95, 0.98, 0.28, 0, -1e9);
+    }
+    look._wet = wet;
+  }
+
   // 게임 좌표 (x 동, y 북, z 높이) → 화면 좌표
   _w(x, y, z, out) { return out.set(x, z, -y); }
 
@@ -528,6 +613,7 @@ export class Wreck {
     if (mine) { this.me.copy(pos); this.meVel.copy(vel); }
     this.cars.push({ p: pos, v: vel });
     this._tires(look, v, pos, vel, dt);
+    this._offFx(look, v, pos, vel, dt);
     // 새로 생긴 일: 떨어진 부품 → 조각, 부딪힘 → 부스러기
     if (dmg.fx.length) {
       for (const e of dmg.fx) {
