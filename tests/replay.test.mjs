@@ -24,3 +24,22 @@ assert.equal(replayFor({ key: 'pos' }, res, r).id, 'a');
 assert.equal(replayFor({ key: 'jump' }, res, r), null); // 아무도 점프 안 함
 assert.equal(replayFor({ key: 'nope' }, res, r), null);
 console.log('replay ok', r.n, '기록');
+
+// (v0.058) 부서짐: 적어 둔 일을 그 시각까지 다시 하면 그때 모습 (부품·찌그러짐·금·리타이어)
+import { Damage } from '../js/damage.js';
+{
+  const live = new Damage(), rec = new Recorder(); rec.reset(1);
+  let now = 0;
+  live.onEv = (e) => rec.dmg(0, now, e);
+  const rnd = (() => { let s = 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
+  const snap = [];
+  for (let i = 0; i < 12; i++) { now = i; live.hit(14 + i, 2.1, (i % 3) - 1, -1, 0, rnd); snap.push({ t: now, parts: [...live.parts], dents: live.dents.length, cracks: live.cracks.length, dead: live.dead }); }
+  const at = (t) => { const d = new Damage(); for (const [tt, e] of rec.evs[0]) if (tt <= t) d.apply(e); return d; };
+  for (const s of [snap[2], snap[6], snap[11]]) {
+    const d = at(s.t);
+    assert.deepEqual([...d.parts], s.parts, `부품 ${s.t}초`);
+    assert.equal(d.dents.length, s.dents, `찌그러짐 ${s.t}초`); assert.equal(d.cracks.length, s.cracks, `금 ${s.t}초`); assert.equal(d.dead, s.dead);
+  }
+  assert.ok(rec.evs[0].length > 3 && snap[11].parts.some((p, i) => p !== snap[2].parts[i]), '부서짐이 시간에 따라 바뀜');
+  console.log('replay damage ok', rec.evs[0].length, '일');
+}

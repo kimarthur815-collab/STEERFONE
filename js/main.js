@@ -18,7 +18,7 @@ import { World, LIVERIES } from './scene.js';
 import { Race, gridSpot, LAP } from './race.js';
 import { SCORE, CarStats, scoreRace, revealPlan } from './score.js';
 import { racingLine, speedPlan, Driver, parkInput } from './ai.js';
-import { OFF, FX, PART_INFO } from './damage.js';
+import { OFF, FX, PART_INFO, Damage } from './damage.js';
 const DMG_OFF = OFF; // (부품 상태 '떨어짐')
 import { PART } from './carmodel/partlist.js';
 import { PHONE_DISPLAY, autoFullscreen, goFullscreen } from './device.js';
@@ -282,7 +282,8 @@ function beginRace(msg, myId) {
   GAP.log.clear(); drawTower.last = '';
   lightsT = 0; finishT = 0;
   partyReset(); // (v0.055)
-  REC.list = [player, ...others]; REC.reset(REC.list.length); RPL.on = null; // (v0.057 리플레이 기록)
+  REC.list = [player, ...others]; REC.reset(REC.list.length); RPL.on = null; RPL.dm = []; // (v0.057 리플레이 기록)
+  REC.list.forEach((c, k) => { c.dmg.onEv = (e) => REC.dmg(k, screen === 'grid' ? lightsT - ST.out : race ? race.time : 0, e); }); // (v0.058 부서짐도)
   // (v0.051 출발) 불이 꺼지는 때 (무작위 — 온라인은 방장이 정한 것), 사람 차마다 부정 출발·반응, AI 반응
   ST.out = msg.out ?? lightsOutAt(); ST.outAt = 0; ST.tip = true;
   ST.me = [{ k: 1, car: player, jumped: false, react: null }];
@@ -1662,10 +1663,11 @@ function drawResults() {
 // ---------- 리플레이 (v0.057 사용자 요청 "점수 종목에 따라 리플레이 — 드리프트 점수 때 그 사람 드리프트, 빠른 출발 때 빠르게 출발한 것") ----------
 // 레이스 동안 모든 차 모습을 적어 두고(REC), 점수 발표 때 항목마다 그 항목 1등 장면을 느리게 다시 보여 줌 (js/replay.js REPLAY), 장면이 짧으면 다시 처음부터
 const REC = new Recorder();
-const RPL = { on: null, views: [] };
+const RPL = { on: null, views: [], dm: [] };
 function replayStart(cat) {
   const R = cat && !isSplit() ? replayFor(cat, SC.res, REC) : null, k = R ? REC.list.findIndex((c) => c.meta && c.meta.id === R.id) : -1;
   RPL.on = R && k >= 0 ? { ...R, k, t: R.a, ct: 0, cam: { look: 0.8, ...R.cam } } : null;
+  RPL.dm = []; // (v0.058 장면이 바뀌면 부서짐도 처음부터)
   const tag = $('rpTag');
   if (tag) { tag.hidden = !RPL.on; if (RPL.on) tag.querySelector('span').textContent = `${cat.name} · ${R.who}`; }
 }
@@ -1678,7 +1680,17 @@ function replayTick(rdt) {
   for (let k = 0; k < REC.list.length; k++) {
     const c = REC.list[k], v = (RPL.views[k] = REC.pose(k, R.t, RPL.views[k] || {}));
     if (!v) return null;
-    v.dmg = c.dmg; v.wc = null; v.kL = v.kT = v.jR = v.jP = 0;
+    v.wc = null; v.kL = v.kT = v.jR = v.jP = 0;
+    // (v0.058 사용자 요청 "리플레이 속 차는 그 순간 모습으로") 적어 둔 부서짐을 그 시각까지 다시 해서 그때 모습으로 — 되감기면(장면이 처음으로) 새로
+    let s = RPL.dm[k];
+    const back = !s || R.t < s.t;
+    if (back) s = RPL.dm[k] = { d: new Damage(), i: 0, t: -1e9 };
+    const evs = REC.evs[k] || [];
+    while (s.i < evs.length && evs[s.i][0] <= R.t) s.d.apply(evs[s.i++][1]);
+    if (back) s.d.fx.length = 0; // (지나간 일은 불꽃·조각 없이 — 장면 속에서 생기는 것만)
+    s.t = R.t;
+    s.d.setHp(v.hp);
+    v.dmg = s.d;
   }
   return { views: RPL.views, k: R.k, ct: R.ct, cam: R.cam, speed: R.speed };
 }

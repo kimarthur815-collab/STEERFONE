@@ -22,7 +22,7 @@ export const REPLAY = {
 };
 
 // 한 차 한 번에 적는 것
-const KEYS = ['x', 'y', 'z', 'heading', 'pitch', 'roll', 'u', 'v', 'delta', 'accLat', 'accLong', 'inGas', 'inBrk', 'gear', 'rpm', 'brk', 'hint', 'd'];
+const KEYS = ['x', 'y', 'z', 'heading', 'pitch', 'roll', 'u', 'v', 'delta', 'accLat', 'accLong', 'inGas', 'inBrk', 'gear', 'rpm', 'brk', 'hint', 'd', 'hp'];
 const F = KEYS.length + 1; // + 표시 (부스트·엔진 고장·사이드·앞바퀴 잠김·길 밖·드리프트·구름·맵 밖·사라짐)
 const FLAGS = ['boost', 'pen', 'hb', 'lockF', 'off', 'drift', 'out', 'offmap', 'gone'];
 const ANG = new Set([3, 5]); // 각도 (섞을 때 한 바퀴 넘김)
@@ -32,7 +32,10 @@ export class Recorder {
   // n대를 새로 적기 시작 (레이스 시작 때)
   reset(n) {
     this.cars = n; this.n = 0; this.t = new Float64Array(1024); this.buf = new Float32Array(Math.max(1, n) * F * 1024);
+    this.evs = Array.from({ length: n }, () => []); // (v0.058) 차마다 부서짐 [시각, 일] (js/damage.js 온라인 동기화와 같은 모양)
   }
+  // 차 k의 부서짐 하나 (t = 레이스 시간)
+  dmg(k, t, e) { if (this.evs[k]) this.evs[k].push([t, e]); }
   // t = 레이스 시간 (불이 꺼진 때 0, 그전은 음수), views = 차마다 보기 (main.js viewOf 모양)
   sample(t, views) {
     if (!this.cars || (this.n && t - this.t[this.n - 1] < 1 / REPLAY.hz - 1e-6)) return;
@@ -44,7 +47,7 @@ export class Recorder {
     for (let k = 0; k < this.cars; k++) {
       const v = views[k], p = o + k * F;
       if (!v) { this.buf[p + F - 1] = 256; continue; } // (없어진 차)
-      for (let j = 0; j < KEYS.length; j++) this.buf[p + j] = +v[KEYS[j]] || 0;
+      for (let j = 0; j < KEYS.length; j++) this.buf[p + j] = KEYS[j] === 'hp' ? (v.dmg ? v.dmg.hp : 100) : +v[KEYS[j]] || 0;
       let fl = 0;
       for (let j = 0; j < FLAGS.length; j++) if (v[FLAGS[j]]) fl |= 1 << j;
       this.buf[p + F - 1] = fl;

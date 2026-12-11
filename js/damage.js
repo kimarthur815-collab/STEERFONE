@@ -143,6 +143,7 @@ export class Damage {
 
   _ev(e) {
     this.fx.push(e); this.net.push(e); this.ver++;
+    if (this.onEv) this.onEv(e); // (v0.057 리플레이: 부서짐도 그때그때 적음)
     if (e[0] === 'p' && e[2] !== OK && this.notes) this.notes.push({ part: PARTS[e[1]] && PARTS[e[1]].name, st: e[2] }); // (v0.040 화면 알림)
   }
 
@@ -314,6 +315,7 @@ export class Damage {
     else return;
     this.fx.push(e);
     this.ver++;
+    if (this.onEv) this.onEv(e); // (온라인 남의 차도 리플레이에 적음)
   }
   setHp(h) { if (h !== this.hp && !this.dead) { this.hp = h; this.ver++; } }
 }
