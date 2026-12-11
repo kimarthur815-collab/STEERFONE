@@ -1685,7 +1685,8 @@ function winOrbit() {
 }
 
 const SC = { res: null, plan: null, i: -1, ph: '', t: 0, cur: {}, rate: 0, done: false, max: 1, order: [], wait: null, doneT: 0, pos: {} };
-const SC_T = { intro: 0.4, count: 1.3, countBig: 2.2, settle: 0.5, gap: 0.35, final: 0.9, allDone: 2.5, statsWait: 2.5 }; // 항목 이름 → 올라감(가장 큰 게 이 초) → 멈춘 뒤 → 다음까지 (순위는 countBig·final)
+// (v0.056 사용자 요청 "점수 합산 때 좀 더 멋지게 점수 올라가고 좀 천천히": 예전 intro 0.4·count 1.3·countBig 2.2·settle 0.5·gap 0.35·final 0.9)
+const SC_T = { intro: 0.75, count: 2.3, countBig: 3.6, settle: 0.85, gap: 0.5, final: 1.5, ease: 0.45, allDone: 2.5, statsWait: 2.5 }; // 항목 이름 → 올라감(가장 큰 게 이 초, 처음 ease초는 점점 빨라짐) → 멈춘 뒤 → 다음까지 (순위는 countBig·final)
 function scoreReset() {
   SC.res = SC.plan = SC.wait = null; SC.i = -1; SC.ph = ''; SC.done = false; SC.doneT = 0;
   $('scRows').innerHTML = ''; $('scBtns').hidden = true; $('scWait').hidden = true; $('endCd').hidden = true;
@@ -1817,8 +1818,8 @@ function scoreDraw() {
     li.querySelector('.sc-bar i').style.width = `${(Math.max(0, v) / SC.max) * 100}%`;
     const d = li.querySelector('.sc-delta');
     if (cat && !SC.done) {
-      const p = r.pts[cat.key];
-      d.querySelector('b').textContent = p === 0 ? '0' : `${p > 0 ? '+' : '−'}${Math.abs(p).toLocaleString('ko-KR')}`;
+      const p = r.pts[cat.key], run = Math.round(v - (cat.after[r.id] - p)); // (v0.056) 이번 항목 점수도 막대와 같이 올라감
+      d.querySelector('b').textContent = run === 0 ? (p === 0 ? '0' : '') : `${run > 0 ? '+' : '−'}${Math.abs(run).toLocaleString('ko-KR')}`;
       d.querySelector('small').textContent = r.val[cat.key];
       d.classList.toggle('neg', p < 0);
       d.classList.toggle('zero', p === 0);
@@ -1839,11 +1840,13 @@ function scoreTick(dt) {
     for (const r of SC.res.rows) {
       const to = cat.after[r.id], v = SC.cur[r.id];
       if (v === to) continue;
-      const nv = v < to ? Math.min(to, v + SC.rate * dt) : Math.max(to, v - SC.rate * dt);
+      const k = Math.min(1, SC.ct / SC_T.ease), step = SC.rate * dt * k * k * (3 - 2 * k); // (v0.056 처음엔 점점 빨라짐 — 모두 같은 빠르기)
+      const nv = v < to ? Math.min(to, v + step) : Math.max(to, v - step);
       SC.cur[r.id] = nv;
-      if (nv === to) $('scRows').querySelector(`[data-id="${r.id}"]`).classList.add('stop');
+      if (nv === to) { const li = $('scRows').querySelector(`[data-id="${r.id}"]`); li.classList.remove('run'); li.classList.add('stop'); }
       else moving = true;
     }
+    SC.ct += dt;
     scoreDraw();
     if (!moving) { SC.ph = 'settle'; SC.t = cat.big ? SC_T.final : SC_T.settle; }
     return;
@@ -1851,9 +1854,9 @@ function scoreTick(dt) {
   if (SC.t > 0) return;
   if (SC.ph === 'intro') { // 올라가기 시작: 이번 항목에서 가장 크게 바뀌는 차가 count초에 다 가게 (모두 같은 빠르기)
     const big = Math.max(1, ...SC.res.rows.map((r) => Math.abs(cat.after[r.id] - SC.cur[r.id])));
-    SC.rate = Math.max(160, big / (cat.big ? SC_T.countBig : SC_T.count));
-    SC.ph = 'count';
-    for (const li of $('scRows').children) li.classList.remove('stop');
+    SC.rate = Math.max(90, big / (cat.big ? SC_T.countBig : SC_T.count)); // (v0.056 작은 항목도 너무 휙 끝나지 않게: 160 → 90점/초)
+    SC.ph = 'count'; SC.ct = 0;
+    for (const li of $('scRows').children) { li.classList.remove('stop'); li.classList.toggle('run', cat.after[li.dataset.id] !== SC.cur[li.dataset.id]); }
     return;
   }
   if (SC.ph === 'settle') { // 합계 순으로 다시 줄 세움
@@ -1869,8 +1872,10 @@ function scoreTick(dt) {
     $('scCat').textContent = c.name;
     $('scDesc').textContent = c.desc;
     $('scStep').textContent = `${SC.i + 1} / ${SC.plan.length}`;
-    $('score').querySelector('.sc-cat').classList.toggle('big', c.big);
-    $('score').querySelector('.sc-cat').classList.toggle('minus', c.minus);
+    const sc = $('score').querySelector('.sc-cat');
+    sc.classList.toggle('big', c.big);
+    sc.classList.toggle('minus', c.minus);
+    sc.classList.remove('in'); void sc.offsetWidth; sc.classList.add('in'); // (v0.056)
     SC.ph = 'intro'; SC.t = SC_T.intro;
     scoreDraw();
   }
@@ -1883,7 +1888,7 @@ function scoreFinal() {
   scorePlace();
   scoreDraw();
   const win = SC.res.rows.find((r) => r.id === SC.res.winner);
-  for (const li of $('scRows').children) { li.classList.add('stop'); li.classList.toggle('win', li.dataset.id === SC.res.winner); }
+  for (const li of $('scRows').children) { li.classList.remove('run'); li.classList.add('stop'); li.classList.toggle('win', li.dataset.id === SC.res.winner); }
   $('scTitle').textContent = win ? `우승 · ${scName(win)}` : '점수 합산';
   $('scHead').classList.add('flag');
   $('scCat').textContent = '합계';
