@@ -39,7 +39,9 @@ const SUN_FIXED = { el: 52, az: 200 }, CIRCUIT_INLAND = 600;
 // (v0.050 사용자 요청 "사이드 브레이크 할 때 카메라 진짜 조금만 빠르게 차 보는 쪽으로"): 3인칭 카메라가 차 방향을 따라가는 빠르기(1/s)와
 //   드리프트 때 가는 쪽을 섞는 몫 — 사이드를 당기는 동안(hbIn초에 걸쳐) rate → hbRate, mix → hbMix (차가 도는 만큼 약 4° 덜 늦게 따라감)
 const CAM_YAW = { rate: 7, mix: 0.55, hbRate: 9.5, hbMix: 0.45, hbIn: 0.15, fast: [60, 200, 0.3] }; // (v0.054 사용자 요청 "빠르게 달릴 때 카메라가 살짝 더 빨리 좌우로 쫓아가게": 시속 fast[0] → fast[1]km에 빠르기 +fast[2]배까지, 메뉴 감도 world.camK를 곱함)
-const CHASE = { back: 5.8, up: 2.8, pitch: -0.27 }; // (v0.040: 가까운 남의 차는 카메라가 그 차 안에 들어갈 때만 숨김 — 예전 clear 3.2m 반경은 없앰)
+const CHASE = { back: 5.8, up: 2.8, pitch: -0.27 };
+// (v0.055 사용자 요청 "우승 차 둘레 카메라") 점수 발표가 끝나면 우승 차 둘레를 천천히 돎: 반지름·높이(m)·1초에 도는 각(rad)·처음 각(0 = 바로 뒤)·보는 높이(m, 폭죽이 보이게 차보다 조금 위)
+const WIN_ORBIT = { r: 7.6, h: 2.1, speed: 0.22, from: 0.6, look: 1.5 }; // (v0.040: 가까운 남의 차는 카메라가 그 차 안에 들어갈 때만 숨김 — 예전 clear 3.2m 반경은 없앰)
 // 3인칭 속도감 (v0.046 사용자 결정: 카메라가 따라오게 · 시야 넓히기 · 속도선): 시속 kmh[0]→kmh[1]에 s = 0→1
 //   빠를수록 낮게(up)·조금 멀리(back) (차는 화면 같은 자리에 오게 내려다보는 각을 맞춤), 시야 가로 +fov°까지(세로 최대 vMax°), 가장자리 흐림 blur배·안쪽 맑은 반경 blurIn
 //   스프링: 가속하면 뒤로 밀리고(앞뒤 가속도 1m/s²마다 long m, 최대 longMax) 브레이크면 다가감, 코너에선 바깥으로(옆 가속도 1m/s²마다 lat m) — 진동수 w(1/s)·감쇠 z
@@ -870,6 +872,12 @@ export class World {
 
   // 출발 신호: 켜진 빨간 불 줄 수 (0 = 다 꺼짐)
   setStartLights(n) { this.gantry.userData.setLights(n); }
+  // (v0.055) 축하: 'line' = 결승선 꽃가루·폭죽 ({ win }), 'ring' = 우승 차({ v: 보기 }) 둘레 폭죽 한 발
+  celebrate(kind, o) {
+    this.wreck.finishLine = { g: this.gantry, span: this.gantry.userData.span };
+    if (kind === 'ring') this.camera.getWorldDirection(o.dir || (o.dir = new THREE.Vector3())); // 카메라가 보는 쪽에서 터지게
+    this.wreck.party(kind, o);
+  }
 
   // 길가 (v0.025, 속도감: 가까이 휙휙 지나가는 것): 가드레일 바로 바깥 시선 유도봉(흰 기둥 + 검은 띠 + 빛 반사판) 20m마다 양쪽,
   // 급한 굽이(반지름 150m 밑) 바깥쪽엔 빨강·흰 화살표 판 12m마다 (돌아가는 쪽을 가리킴). 다리 위는 뺌
@@ -1204,7 +1212,9 @@ export class World {
     this.wreck.inside = !outside && !this.split; // (2인용: 연기·부스러기는 다 바깥 장면에)
     this.wreck.split = this.split;
     const fno = this._frameNo || 0, spin = (g, u) => { if (g.userData.spinF !== fno) { g.userData.spinF = fno; g.userData.spin += ((u || 0) / 0.33) * dt; } }; // (바퀴 돌림: 한 프레임에 한 번)
-    const hideK = split ? (outside ? -1 : watch) : watch;
+    // (v0.055 우승 차 둘레) 한 화면에서 남의 차를 바깥에서 보면(watchOut): 그 차는 제 모습 그대로, 내 차는 내 자리에
+    const watchOut = !split && watch >= 0 && outside;
+    const hideK = split ? (outside ? -1 : watch) : watchOut ? -1 : watch;
     others.forEach((o, k) => {
       const g = this.opponents[k];
       if (!g) return;
@@ -1215,7 +1225,7 @@ export class World {
       g.setWheels(g.userData.spin, o.delta || 0);
     });
     // 내 차 바깥 모습: 3인칭이면 지금 차, 관전 중이면 내 차 (2인용 2P 화면이면 늘 1P 차)
-    const meV = split ? opt.me : outside ? car : watch >= 0 ? opt.me : null, mo = meV ? this._meOutside() : this.meOut;
+    const meV = split || watchOut ? opt.me : outside ? car : watch >= 0 ? opt.me : null, mo = meV ? this._meOutside() : this.meOut;
     if (mo) {
       mo.visible = !!meV;
       if (meV) {
@@ -1227,9 +1237,9 @@ export class World {
     }
     // 부서짐 (v0.034): 운전석 차 먼저 (가까운 건 운전석 장면에 그리는 기준), 그다음 남의 차
     if (shared) {
-      if (outside) { this._bind(mo.userData.look, car.dmg); this.wreck.car(mo.userData.look, mo.models[0], car, dt, false, true); }
-      else { this._bind(this.myLook, car.dmg); this.wreck.car(this.myLook, this.fpCar, car, dt, true); }
-      others.forEach((o, k) => { const g = this.opponents[k]; if (g && k !== watch) this.wreck.car(g.userData.look, g.models[0], o, dt, false); });
+      if (outside && !watchOut) { this._bind(mo.userData.look, car.dmg); this.wreck.car(mo.userData.look, mo.models[0], car, dt, false, true); }
+      else if (!outside) { this._bind(this.myLook, car.dmg); this.wreck.car(this.myLook, this.fpCar, car, dt, true); }
+      others.forEach((o, k) => { const g = this.opponents[k]; if (g && (k !== watch || watchOut)) this.wreck.car(g.userData.look, g.models[0], o, dt, false); });
       if (watch >= 0 && opt.me && mo) { this._bind(mo.userData.look, opt.me.dmg); this.wreck.car(mo.userData.look, mo.models[0], opt.me, dt, false); }
       this.wreck.update(dt);
     } else {
@@ -1268,6 +1278,11 @@ export class World {
       const C = CHASE, p0 = this.pitch0 || -0.1, k3 = this._chaseFeel(dt, car, dash);
       this.cam.position.set(this.eye.x * (1 - e) + k3.x * e, this.eye.y + (k3.up - this.eye.y) * e, this.eye.z + (k3.back - this.eye.z) * e);
       this.cam.rotation.set(p0 + (k3.pitch - p0) * e, COCKPIT.yaw * (1 - e), this.viewRoll); // (폰 한 대 모드: 폰을 돌려도 세상은 수평)
+      if (opt.orbit) { // (v0.055) 우승 차 둘레를 천천히 돎
+        const O = WIN_ORBIT, th = O.from + O.speed * opt.orbit.t;
+        this.cam.position.set(O.r * Math.sin(th), O.h, O.r * Math.cos(th));
+        this.cam.rotation.set(-Math.atan2(O.h - O.look, O.r), th, 0);
+      }
       if (opt.crash) { // (v0.049 큰 사고 슬로모션) 차 옆 앞에서 차를 보며 천천히 돎 — 왼쪽·오른쪽은 사고마다
         const CC = CRASH_FEEL.cam, th = opt.crash.side * (CC.from + CC.turn * opt.crash.k);
         this.cam.position.set(CC.r * Math.sin(th), CC.h, CC.r * Math.cos(th)); // (차 기준: 각 0 = 바로 뒤)

@@ -280,6 +280,7 @@ function beginRace(msg, myId) {
   P2.fin = false; P2.retireT = 0;
   GAP.log.clear(); drawTower.last = '';
   lightsT = 0; finishT = 0;
+  partyReset(); // (v0.055)
   // (v0.051 출발) 불이 꺼지는 때 (무작위 — 온라인은 방장이 정한 것), 사람 차마다 부정 출발·반응, AI 반응
   ST.out = msg.out ?? lightsOutAt(); ST.outAt = 0; ST.tip = true;
   ST.me = [{ k: 1, car: player, jumped: false, react: null }];
@@ -1292,6 +1293,7 @@ function frame(now) {
     if (screen === 'watch') watchTick(dt);
     if (race && !race.over && ['race', 'finish', 'watch'].includes(screen)) endTick(dt);
     if (screen === 'score') scoreTick(rdt);
+    if (race && ['race', 'finish', 'watch', 'score'].includes(screen)) partyTick(rdt);
     if (screen === 'free' && player.dmg.dead) { // 자유 주행: 잠깐 뒤 새 차
       retireT += dt;
       if (retireT > 3) { player.resetToTrack(track); player.dmg.reset(); player.boostReset(); retireT = 0; showTip('새 차를 받았어요', 2.5); }
@@ -1318,15 +1320,16 @@ function frame(now) {
   feel(now, offroad, hitMax);
   sounds(now, rdt, offroad, hitMax);
   // 카메라: 관전 중이면 그 차 운전석, 완주·리타이어 뒤엔 내 차 3인칭, 아니면 내 운전석
-  const wk = WATCH.car && ['watch', 'finish'].includes(screen) ? others.indexOf(WATCH.car) : -1;
+  const wo = winOrbit(), orb = wo && { chase: true, snap: true, orbit: { t: wo.t } }; // (v0.055 점수 발표가 끝나면 우승 차 둘레를 돎)
+  const wk = wo ? wo.wk : WATCH.car && ['watch', 'finish'].includes(screen) ? others.indexOf(WATCH.car) : -1;
   const splitNow = isSplit() && driving();
   if (splitNow) { /* (v0.042 2인용: 화면 둘은 아래 그림 단계에서 차례로) */ } else if (wk >= 0) {
-    const c = WATCH.car;
+    const c = wo ? wo.car : WATCH.car;
     world.update(botViews[wk], c.steerFor(c.delta || 0) * STEER_MAP.fullLockDeg, dt, botViews,
-      { kmh: c.kmh, rpm: c.rpm, gear: c.gearLabel, lapMs: 0, bestMs: 0, offroad: offRoad(c), kerb: c.kerb, hit: 0, driving: !paused, hb: botViews[wk].hb, boost: botViews[wk].boost }, { watch: wk, me: meView });
+      { kmh: c.kmh, rpm: c.rpm, gear: c.gearLabel, lapMs: 0, bestMs: 0, offroad: offRoad(c), kerb: c.kerb, hit: 0, driving: !paused, hb: botViews[wk].hb, boost: botViews[wk].boost }, { watch: wk, me: meView, ...orb });
   } else {
     world.update(meView, wheelDeg, dt, botViews, { kmh: player.kmh, rpm: player.rpm, gear: player.gearLabel, lapMs: lapClock.t * 1000, bestMs: lapClock.best * 1000, offroad, kerb: player.kerb, hit: hitMax, driving: driving() && !paused, hb: player.hb, boost: player.boost.on, rdt },
-      { chase: tpView() || SM.car === player || (!!race && (screen === 'score' || (['race', 'finish', 'watch'].includes(screen) && playerDone()))), snap: tpView() || SM.car === player, crash: crashCam(player) });
+      orb || { chase: tpView() || SM.car === player || (!!race && (screen === 'score' || (['race', 'finish', 'watch'].includes(screen) && playerDone()))), snap: tpView() || SM.car === player, crash: crashCam(player) });
   }
   world.setTime(timeOfDay());
   navT -= dt;
@@ -1645,7 +1648,43 @@ function drawResults() {
 // ---------- 점수 합산 (v0.047) ----------
 // 사용자 결정: 순위가 합계의 절반쯤 · 맨 처음 차가 들어오면 15초 안에 들어와야 함 · 항목마다 모두 같은 빠르기로 올라가다 낮은 사람부터 멈춤 · 합계 1등이 우승
 // 임의로 정한 것: 사람이 다 끝나면(완주·리타이어) 남은 AI도 늦어도 15초 · 다 들어오면 2.5초 뒤 합산 (마지막 차가 들어오는 걸 보게)
-const SC = { res: null, plan: null, i: -1, ph: '', t: 0, cur: {}, rate: 0, done: false, max: 1, order: [], wait: null, doneT: 0 };
+// ---------- 축하 (v0.055 사용자 요청 "결승선 폭죽·꽃가루, 우승 차 둘레 카메라, 점수 발표 반짝임" — 세기 '중간') ----------
+// 결승선: 마지막 바퀴에서 결승선까지 lead초 남으면 꽃가루·폭죽 (결승선을 지날 때 하늘에 떠 있게) — 첫 차는 크게
+// 우승 발표: 곧바로 우승 차 둘레에서 폭죽, orbit초 뒤 점수 카드가 왼쪽 아래로 작아지고 카메라가 우승 차 둘레를 돎, 그동안 ring초마다 폭죽
+const PARTY_T = { lead: 1.1, orbit: 2.4, ring: 0.85 };
+const CEL = { pre: new Set(), first: false, t: -1, ringT: 0 };
+function partyReset() { CEL.pre.clear(); CEL.first = false; CEL.t = -1; CEL.ringT = 0; $('score').classList.remove('done'); }
+function winCar() {
+  if (!SC.res || !SC.res.winner) return null;
+  return [player, ...others].find((c) => c.meta && c.meta.id === SC.res.winner) || null;
+}
+function partyTick(dt) {
+  const L = track.length * race.laps;
+  for (const r of race.racers) {
+    if (CEL.pre.has(r) || r.ret !== null || r.car.gone) continue;
+    const left = L - race.progress(r), v = Math.max(5, (r.car.kmh || 0) / 3.6);
+    if (r.finish !== null || (r.cross >= race.laps && left >= 0 && left < v * PARTY_T.lead)) {
+      CEL.pre.add(r);
+      world.celebrate('line', { win: !CEL.first });
+      CEL.first = true;
+    }
+  }
+  if (CEL.t < 0 || screen !== 'score') return;
+  CEL.t += dt;
+  const wc = winCar();
+  if (!wc) return;
+  if (CEL.t >= PARTY_T.orbit) $('score').classList.add('done');
+  if ((CEL.ringT -= dt) <= 0) { CEL.ringT = PARTY_T.ring * (0.7 + Math.random() * 0.6); const v = wc === player ? viewOf(player, 1) : botViews[others.indexOf(wc)]; if (v) world.celebrate('ring', { v }); }
+}
+// 우승 둘레 카메라를 쓸 때: { car, wk (others 번호, 내 차면 −1), t }
+function winOrbit() {
+  if (screen !== 'score' || CEL.t < PARTY_T.orbit || isSplit()) return null;
+  const c = winCar();
+  if (!c) return null;
+  return { car: c, wk: c === player ? -1 : others.indexOf(c), t: CEL.t - PARTY_T.orbit };
+}
+
+const SC = { res: null, plan: null, i: -1, ph: '', t: 0, cur: {}, rate: 0, done: false, max: 1, order: [], wait: null, doneT: 0, pos: {} };
 const SC_T = { intro: 0.4, count: 1.3, countBig: 2.2, settle: 0.5, gap: 0.35, final: 0.9, allDone: 2.5, statsWait: 2.5 }; // 항목 이름 → 올라감(가장 큰 게 이 초) → 멈춘 뒤 → 다음까지 (순위는 countBig·final)
 function scoreReset() {
   SC.res = SC.plan = SC.wait = null; SC.i = -1; SC.ph = ''; SC.done = false; SC.doneT = 0;
@@ -1739,7 +1778,8 @@ function scName(row) {
   return c ? who(c).name : row.name;
 }
 function startReveal(res) {
-  SC.res = res; SC.plan = revealPlan(res); SC.i = -1; SC.ph = 'gap'; SC.t = SC_T.gap; SC.done = false;
+  SC.res = res; SC.plan = revealPlan(res); SC.i = -1; SC.ph = 'gap'; SC.t = SC_T.gap; SC.done = false; SC.pos = {};
+  CEL.t = -1; $('score').classList.remove('done');
   SC.cur = Object.fromEntries(res.rows.map((r) => [r.id, 0]));
   SC.max = Math.max(1, ...res.rows.map((r) => r.total));
   SC.order = res.rows.slice().sort((a, b) => a.order - b.order).map((r) => r.id); // 처음엔 들어온 차례로
@@ -1763,6 +1803,8 @@ function scorePlace() {
     if (!li) return;
     li.style.setProperty('--i', k);
     li.querySelector('.sc-rank').textContent = k + 1;
+    if (SC.pos[id] !== undefined && k < SC.pos[id]) { li.classList.remove('up'); void li.offsetWidth; li.classList.add('up'); } // (v0.055) 순위가 오르면 줄이 빛남
+    SC.pos[id] = k;
   });
 }
 function scoreDraw() {
@@ -1850,6 +1892,7 @@ function scoreFinal() {
   $('score').querySelector('.sc-cat').classList.remove('big', 'minus');
   $('scSkip').hidden = true;
   $('scBtns').hidden = false;
+  CEL.t = 0; CEL.ringT = 0; // (v0.055) 우승 차 둘레 폭죽 → 카메라
   const guest = race && race.online && onlineNet.role === 'guest';
   $('scAgain').disabled = guest;
   $('scAgain').textContent = guest ? '방장 기다리는 중' : '다시 하기';

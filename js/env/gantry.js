@@ -141,6 +141,7 @@ export function buildGantry(track, terrain, mat, span = null) {
   lampMesh.computeBoundingSphere();
   group.add(lampMesh);
   // 자리: 출발선 가운데, 진행 방향으로 돌림 (길가 판과 같은 돌림: +z가 다가오는 차 쪽)
+  group.userData.span = [L, Rr]; // (v0.055 꽃가루·폭죽 자리)
   group.position.set(track.x[i], z0, -track.y[i]);
   group.rotation.y = Math.atan2(ty, tx) - Math.PI / 2;
   let lit = -1;
