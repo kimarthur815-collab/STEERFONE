@@ -152,9 +152,9 @@ function pPanel(on) { $('pMain').hidden = on; $('pSet').hidden = !on; }
 function applyUi() {
   if (zeroDeg === null) return; // 가운데 맞추기 전엔 그 화면 그대로
   const sc = ui.screen;
-  const padOn = sc !== 'menu' && sc !== 'finish' && sc !== 'watch';
+  const padOn = sc !== 'menu' && sc !== 'finish' && sc !== 'watch' && sc !== 'score';
   $('menuScreen').hidden = sc !== 'menu';
-  $('finishScreen').hidden = sc !== 'finish';
+  $('finishScreen').hidden = sc !== 'finish' && sc !== 'score'; // (v0.047 점수 합산도 같은 판)
   $('watchScreen').hidden = sc !== 'watch';
   if (!padOn && !$('pad').hidden) releasePedals(); // 페달을 누른 채 화면이 바뀌면 떼어 줌
   $('pad').hidden = !padOn;
@@ -174,6 +174,15 @@ function applyUi() {
     $('fTime').textContent = !ret && time != null ? `${of}대 중 ${rank}위 · ${Math.floor(time / 60)}:${(time % 60).toFixed(1).padStart(4, '0')}` : '';
     $('fWatch').hidden = !canWatch;
   }
+  $('fSkip').hidden = !(sc === 'score' && ui.score && !ui.score.done);
+  if (sc === 'finish') $('fAgain').disabled = false;
+  if (sc === 'score') { // (v0.047) 발표 중엔 '건너뛰기', 끝나면 합계 순위·점수
+    const s = ui.score || { done: false };
+    $('fWatch').hidden = true;
+    $('fAgain').disabled = !s.done;
+    $('fRank').textContent = !s.done ? '점수 합산 중' : s.win ? '우승!' : `합계 ${s.rank}위`;
+    $('fTime').textContent = s.done ? `${s.of}대 중 ${s.rank}위 · ${s.total.toLocaleString('ko-KR')}점` : '게임 화면을 봐 주세요';
+  }
   if (sc === 'watch' && ui.watch) $('wWho').textContent = `${ui.watch.name} · ${ui.watch.pos}위`;
 }
 for (const b of document.querySelectorAll('#menuScreen .mrow button')) {
@@ -185,6 +194,7 @@ $('pSetDone').onclick = () => pPanel(false);
 $('fAgain').onclick = () => sendEvent({ kind: 'again' });
 $('fMenu').onclick = () => sendEvent({ kind: 'menu' });
 $('fWatch').onclick = () => sendEvent({ kind: 'watch', d: 0 });
+$('fSkip').onclick = () => sendEvent({ kind: 'skip' });
 $('wPrevP').onclick = () => sendEvent({ kind: 'watch', d: -1 });
 $('wNextP').onclick = () => sendEvent({ kind: 'watch', d: 1 });
 $('wResP').onclick = () => sendEvent({ kind: 'results' });

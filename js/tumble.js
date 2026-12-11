@@ -329,6 +329,7 @@ export class Tumble {
       }
     }
     this.work = work; this.workPt = wAt >= 0 ? ALL[wAt] : null; this.roofV = roofV;
+    this.air = this.wheelsOn === 0 && pen <= 0 && this.sub === 0; // (v0.047 가장 긴 점프) 바퀴·몸통이 다 땅에서 떨어짐
     // 움직임
     this.p = add(this.p, this.v, dt);
     if (pen > 0.01) this.p = add(this.p, n, (pen - 0.01) * 0.6); // 땅 속에 박힌 만큼 조금씩 빼냄

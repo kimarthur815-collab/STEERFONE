@@ -3,6 +3,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node tests/steer.test.mjs && node tests/car.test.mjs && node tests/track.test.mjs && node tests/terrain.test.mjs && node tests/race.test.mjs && node tests/rails.test.mjs && node tests/damage.test.mjs && node tests/tumble.test.mjs && node tests/carmodel.test.mjs && node tests/offmap.test.mjs && node tests/circuit.test.mjs"
+    "test": "node tests/steer.test.mjs && node tests/car.test.mjs && node tests/track.test.mjs && node tests/terrain.test.mjs && node tests/race.test.mjs && node tests/rails.test.mjs && node tests/damage.test.mjs && node tests/tumble.test.mjs && node tests/carmodel.test.mjs && node tests/offmap.test.mjs && node tests/circuit.test.mjs && node tests/score.test.mjs"
   }
 }

@@ -171,6 +171,52 @@ button:focus-visible { outline:.18rem solid var(--acc); outline-offset:.15rem; }
 .tRow.me .tPos { background:var(--me-pos); color:#fff; }
 .tRow.me .tNum { color:inherit; opacity:.6; }
 .tRow.ret { opacity:.6; }
+/* ---------- 점수 합산 (v0.047): 항목 이름 → 줄마다 합계 막대가 같은 빠르기로 올라가다 낮은 줄부터 멈춤 → 합계 순으로 미끄러지며 다시 섬 ---------- */
+.card.sc-card { width:min(calc(var(--vw) * 94), 40rem); }
+#scHead { gap:.75rem; }
+#scHead .cd-title { white-space:nowrap; }
+.sc-step { margin-left:auto; font:700 .9rem var(--f-num); color:var(--mute); letter-spacing:.04em; white-space:nowrap; }
+.ghost.sc-skip { flex:none; width:auto; margin:0; padding:.42rem .9rem; font-size:.85rem; }
+.sc-cat { display:flex; align-items:baseline; gap:.8rem; min-height:2.1rem; margin:0 0 .7rem; }
+.sc-cat b { font:800 1.55rem/1.15 var(--f-ui); letter-spacing:-.01em; white-space:nowrap; }
+.sc-cat span { color:var(--mute); font-size:.85rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.sc-cat.big b { color:#ffcf1a; }
+.sc-cat.minus b { color:#ff8a7a; }
+#scRows { --row:3.05rem; position:relative; list-style:none; margin:0 0 .5rem; padding:0; height:calc(var(--n, 4) * var(--row)); }
+.sc-row { position:absolute; left:0; right:0; top:0; height:calc(var(--row) - .25rem); transform:translateY(calc(var(--i, 0) * var(--row)));
+  transition:transform .45s cubic-bezier(.3,.8,.3,1); display:grid; grid-template-columns:2.1rem .35rem minmax(4.5rem, 7.5rem) 1fr 4.6rem 6.6rem; align-items:center; gap:.55rem;
+  background:var(--well); border-radius:var(--rad); padding-right:.7rem; }
+.sc-rank { text-align:center; font:800 1.3rem/1 var(--f-num); }
+.sc-col { width:.3rem; height:1.5rem; background:var(--c); }
+.sc-name { font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.sc-name small { margin-left:.45rem; font:700 .8rem var(--f-num); color:var(--mute); }
+.sc-bar { height:.5rem; background:rgba(255,255,255,.08); border-radius:.25rem; overflow:hidden; }
+.sc-bar i { display:block; height:100%; width:0; background:var(--c); border-radius:inherit; }
+.sc-total { text-align:right; font:800 1.35rem/1 var(--f-num); font-variant-numeric:tabular-nums; }
+.sc-delta { display:flex; flex-direction:column; align-items:flex-end; line-height:1.05; min-width:0; }
+.sc-delta b { font:800 1.05rem var(--f-num); color:#7fe08a; font-variant-numeric:tabular-nums; }
+.sc-delta.neg b { color:#ff8a7a; } .sc-delta.zero b { color:var(--mute); }
+.sc-delta small { font-size:.72rem; color:var(--mute); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
+.sc-row.stop .sc-delta b { animation:scPop .3s ease-out; }
+@keyframes scPop { 0% { transform:scale(1.35); } 100% { transform:scale(1); } }
+.sc-row.me { background:var(--me); color:var(--me-ink); }
+.sc-row.me .sc-name small, .sc-row.me .sc-delta small, .sc-row.me .sc-delta.zero b { color:inherit; opacity:.7; }
+.sc-row.me .sc-bar { background:rgba(0,0,0,.25); } .sc-row.me .sc-bar i { background:#fff; }
+.sc-row.me .sc-delta b { color:#fff; }
+.sc-row.win { box-shadow:inset 0 0 0 2px #ffcf1a; }
+.sc-row.win .sc-rank { color:#ffcf1a; }
+.sc-row.me.win .sc-rank { color:#fff; }
+#scWait { margin:.4rem 0 .8rem; }
+/* 맨 처음 차가 들어온 뒤 남은 시간 (화면 위 가운데) */
+#endCd { position:absolute; left:50%; top:.9rem; transform:translateX(-50%); display:flex; align-items:center; gap:.65rem; padding:.35rem .95rem .4rem;
+  background:var(--panel); border-radius:var(--rad); box-shadow:0 0 0 1px rgba(255,255,255,.08); }
+#endCd span { font:700 .85rem var(--f-ui); color:var(--mute); }
+#endCd b { font:800 2rem/1 var(--f-num); font-variant-numeric:tabular-nums; min-width:2ch; text-align:center; }
+#endCd.hurry { background:var(--acc); } #endCd.hurry span { color:#fff; }
+#endCd.hurry b { animation:cdBeat 1s ease-out infinite; }
+@keyframes cdBeat { 0% { transform:scale(1.25); } 40% { transform:scale(1); } }
+body.split #endCd { top:auto; bottom:1rem; }
+@media (prefers-reduced-motion: reduce) { .sc-row { transition:none; } .sc-row.stop .sc-delta b, #endCd.hurry b { animation:none; } }
 .tRow.ret .tGap, #results .rTime.ret { font:800 .8rem var(--f-ui); color:var(--brk); }
 .tRow.me.ret .tGap, #results tr.me .rTime.ret { color:inherit; }
 #freeHud .tRow { grid-template-columns:1fr auto; padding-left:.9rem; }
@@ -218,6 +264,7 @@ body.split #wrong { left:25%; }
   clip-path:var(--clip); transform:skewX(-8deg); }
 #drift span { font:800 1.05rem/1 var(--f-ui); font-style:italic; letter-spacing:.04em; }
 #drift b { font:800 2.1rem/1 var(--f-num); font-style:italic; color:#fff; text-shadow:0 0 .8rem rgba(255,207,26,.55); min-width:3.2ch; text-align:right; }
+#drift small { font:800 1.15rem/1 var(--f-num); font-style:italic; color:#ffcf1a; min-width:3.5ch; } #drift small:empty { display:none; }
 #rb { position:absolute; right:1.2rem; bottom:1rem; display:flex; flex-direction:column; align-items:flex-end; gap:.35rem;
   transform:scale(var(--hudK)); transform-origin:100% 100%; }
 #meter { position:relative; display:grid; grid-template-columns:auto 1fr auto; grid-template-rows:auto auto; column-gap:.75rem;
@@ -339,7 +386,11 @@ body.split #wrong { left:25%; }
   .seg button, .m-inline button { padding:.45rem .25rem; }
   .go, .ghost.big { padding:.7rem; }
   #qr img, #qr2 img { width:min(calc(var(--vh) * 40), 11rem); }
+  #scRows { --row:2.6rem; }
+  .sc-cat { margin-bottom:.45rem; } .sc-cat b { font-size:1.3rem; }
 }
+@media (max-height: 430px) { .sc-cat span { display:none; } #scRows { --row:2.35rem; } .sc-total { font-size:1.15rem; }
+  .sc-delta { flex-direction:row-reverse; align-items:baseline; justify-content:flex-start; gap:.4rem; } } /* (점수·값을 한 줄로) */
 /* 아주 낮고 넓은 화면 (폰 가로): 메뉴 줄을 두 칸으로 → 온라인 방·2인용도 시작 단추까지 한 화면에 */
 @media (max-height: 430px) and (min-width: 600px) {
   #menu .card { width:min(calc(var(--vw) * 96), 50rem); }

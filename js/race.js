@@ -22,7 +22,9 @@ export class Race {
     this.track = track;
     this.laps = laps;
     this.time = 0;
-    this.racers = cars.map((car, k) => ({ car, k, cross: 0, seen: 0, lastS: car.trackS, finish: null, ret: null, retProg: 0 }));
+    this.racers = cars.map((car, k) => ({ car, k, cross: 0, seen: 0, lastS: car.trackS, finish: null, ret: null, retProg: 0, lapT0: null, best: null }));
+    this.endAt = null; // (v0.047) 맨 처음 차가 들어온 뒤 레이스가 끝나는 때 (main.js가 정함)
+    this.over = false;
   }
 
   // 출발 뒤 매 물리 스텝마다
@@ -43,6 +45,8 @@ export class Race {
         if (r.cross === 0 || (r.seen & 0b110) === 0b110) {
           r.cross++;
           r.seen = 1;
+          if (r.cross >= 2 && r.lapT0 !== null) { const lt = this.time - r.lapT0; if (r.best === null || lt < r.best) r.best = lt; } // (v0.047 가장 빠른 바퀴)
+          r.lapT0 = this.time;
           if (r.cross > this.laps) r.finish = this.time;
         }
       } else if (near && last < L * 0.2 && s > L * 0.8 && last + L - s < LAP.jump) {
@@ -66,6 +70,11 @@ export class Race {
       if (ga === 2) return b.retProg - a.retProg;
       return this.progress(b) - this.progress(a);
     });
+  }
+
+  // (v0.047) 다 끝났나: 모두 완주·리타이어 (나간 차는 빼고)
+  allDone() {
+    return this.racers.every((r) => r.finish !== null || r.ret !== null || r.car.gone);
   }
 
   rankOf(car) {

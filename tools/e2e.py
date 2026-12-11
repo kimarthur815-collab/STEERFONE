@@ -154,6 +154,17 @@ def main():
         assert rows == 4
         disp.screenshot(path=f'{OUT}/8-finish.png')
         ph.screenshot(path=f'{OUT}/8-phone-finish.png')
+        # (v0.047) 레이스 끝 → 점수 합산: 폰은 '점수 합산 중' + 건너뛰기 → 합계 순위 → 폰에서 다시 하기
+        disp.evaluate("window.__sf.race.endAt = window.__sf.race.time + 0.3")
+        disp.wait_for_function("window.__sf.mode === 'score' && !!window.__sf.score.res", timeout=60000)
+        ph.wait_for_function("!document.getElementById('fSkip').hidden && document.getElementById('fRank').textContent === '점수 합산 중'", timeout=20000)
+        assert ph.evaluate("document.getElementById('fAgain').disabled")
+        ph.click('#fSkip')
+        disp.wait_for_function("window.__sf.score.done", timeout=10000)
+        ph.wait_for_function("document.getElementById('fSkip').hidden && !document.getElementById('fAgain').disabled", timeout=20000)
+        print('score on phone:', ph.evaluate("document.getElementById('fRank').textContent"), '·', ph.evaluate("document.getElementById('fTime').textContent"))
+        disp.screenshot(path=f'{OUT}/8b-score.png')
+        ph.screenshot(path=f'{OUT}/8b-phone-score.png')
         ph.click('#fAgain')
         disp.wait_for_function("window.__sf.mode === 'grid'", timeout=20000)
         ph.wait_for_function("!document.getElementById('pad').hidden", timeout=20000)

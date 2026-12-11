@@ -177,6 +177,7 @@ export class Car {
 
   // inp: { steer: -1..1 (+ = 오른쪽), gas: 0~1, brake: 0~1, hold: 출발 전·완주 뒤처럼 브레이크로 세워만 둠(후진 안 함) }
   step(dt, inp, track) {
+    this.touched = false; // (v0.047 깨끗한 주행) 이번 스텝 벽·가드레일·나무·남의 차에 닿았나
     if (this.out) { this.fly(dt, track, inp); return; }
     const p = this.p;
     const m = p.mass, L = p.a + p.b;
@@ -425,6 +426,7 @@ export class Car {
     // 세게 부딪힌 곳: 화면 흔들림·충돌 소리 (한 번 부딪힘에 한 번만) + 가드레일·벽·나무는 그 세기로 그 자리 손상 (땅은 아래 구르기 손상)
     this.hit = 0;
     o.hitCd -= dt;
+    for (const h of tb.hits) if (!h[4]) { this.touched = true; break; } // (v0.047) 가드레일·벽·나무에 닿음
     if (tb.hits.length && o.hitCd <= 0) {
       const [f, l, sp, k, ground] = tb.hits.reduce((a, b) => (b[2] > a[2] ? b : a));
       this.hit = sp;
@@ -577,6 +579,7 @@ export class Car {
       }
     }
     if (!found) return;
+    this.touched = true;
     // 세계 좌표 속도
     let vx = this.u * ch - this.v * sh, vy = this.u * sh + this.v * ch;
     let w = this.r;
@@ -693,6 +696,7 @@ export function collideCars(a, b) {
     if (over < best) { best = over; n = dist >= 0 ? ax : [-ax[0], -ax[1]]; owner = k < 2 ? 0 : 1; }
   });
   if (best <= 0) return 0;
+  a.touched = b.touched = true; // (v0.047 깨끗한 주행)
   const [nx, ny] = n; // a → b 방향
   // 닿은 점: 상대 차 안으로 가장 깊이 들어간 꼭짓점
   const corners = (car, c, s) => [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([i, j]) => [car.x + hl * i * c - hw * j * s, car.y + hl * i * s + hw * j * c]);

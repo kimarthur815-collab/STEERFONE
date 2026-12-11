@@ -134,6 +134,7 @@ export class Online extends Emitter {
       if (d.t === 'pong') L.rtt = L.rtt * 0.7 + (performance.now() - d.t0) * 0.3;
       else if (d.t === 'ping') this._send(conn, { t: 'pong', t0: d.t0 });
       else if (d.t === 'fin') this.emit('fin', L.slot, d);
+      else if (d.t === 'stats') this.emit('stats', L.slot, d.s); // (v0.047 점수 합산: 친구 차 기록)
       else if (d.t === 'bye') lost();
       else if (d.t === 'dmg' && Array.isArray(d.e)) { // 친구 차 손상 (v0.034): 받고, 다른 친구들에게 전함
         const m = { t: 'dmg', id: `p${L.slot}`, e: d.e };
@@ -274,6 +275,10 @@ export class Online extends Emitter {
     if (this.role === 'guest' && this.host) this._send(this.host.ctl, { t: 'dmg', id, e });
     else if (this.role === 'host') for (const L of this.links.values()) this._send(L.ctl, { t: 'dmg', id, e });
   }
+
+  // (v0.047 점수 합산) 방장 → 다들: 남은 시간·레이스 끝(최종 순위)·점수 / 친구 → 방장: 내 차 기록
+  broadcast(msg) { if (this.role === 'host') for (const L of this.links.values()) this._send(L.ctl, msg); }
+  toHost(msg) { if (this.role === 'guest' && this.host) this._send(this.host.ctl, msg); }
 
   // 친구: 내가 완주했다고 방장에게 (방장이 결과를 모아 다시 알림)
   finished(time) { if (this.role === 'guest' && this.host) this._send(this.host.ctl, { t: 'fin', time }); }

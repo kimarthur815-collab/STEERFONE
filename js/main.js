@@ -14,6 +14,7 @@ import { sfx, MIX, PASS_PEAK } from './audio.js';
 import { Car, phoneToSteer, steerFeel, STEER_MAP, collideCars, draftAll } from './car.js';
 import { World, LIVERIES } from './scene.js';
 import { Race, gridSpot, LAP } from './race.js';
+import { SCORE, CarStats, scoreRace, revealPlan } from './score.js';
 import { racingLine, speedPlan, Driver, parkInput } from './ai.js';
 import { OFF, FX, PART_INFO } from './damage.js';
 const DMG_OFF = OFF; // (부품 상태 '떨어짐')
@@ -133,6 +134,7 @@ function show(name) {
   $('lobby').hidden = name !== 'lobby';
   $('menu').hidden = name !== 'menu';
   $('finish').hidden = name !== 'finish';
+  $('score').hidden = name !== 'score'; // (v0.047 점수 합산)
   $('hud').hidden = !['grid', 'race', 'free', 'finish', 'watch'].includes(name);
   $('raceHud').hidden = !['grid', 'race', 'finish', 'watch'].includes(name);
   $('watchBar').hidden = name !== 'watch';
@@ -173,6 +175,7 @@ function enterMenu() {
   if (onlineNet && onlineNet.role === 'host' && race && race.online) onlineNet.toRoom(); // 방장이 메뉴로 → 다들 방으로
   if (isSplit()) splitMode(false);
   race = null;
+  scoreReset();
   freshCars();
   setOthers([]);
   world.setOpponents(0);
@@ -258,6 +261,8 @@ function beginRace(msg, myId) {
   world.setOpponents(others.length, others.map((c) => c.meta.lv));
   world.setPlayerLivery(player.meta.lv);
   race = new Race(track, [player, ...others], msg.laps);
+  for (const c of [player, ...others]) c.stats = new CarStats(); // (v0.047 점수 합산) 그 차를 모는 기기가 셈
+  scoreReset();
   race.online = !!online;
   race.split = split;
   p2car = split ? others.find((c) => c.p2) || null : null;
@@ -376,6 +381,7 @@ window.addEventListener('keydown', (e) => {
     else if (e.code === 'ArrowRight' || e.code === 'KeyD') watchStep(1);
     else if (e.code === 'Enter') watchResults();
   }
+  if (screen === 'score' && !e.repeat && (e.code === 'Enter' || e.code === 'Space')) scoreSkip(); // (v0.047 점수 발표 건너뛰기)
   if (e.code === 'Escape' && driving()) enterMenu();
 });
 window.addEventListener('keyup', (e) => { if (KEYS[e.code]) KB[KEYS[e.code]] = false; if (KEYS2[e.code]) KB2[KEYS2[e.code]] = false; });
@@ -484,7 +490,8 @@ net.on('event', (slot, ev) => {
     else if (ev.kind === 'shift') doShift2(ev.d > 0 ? 1 : -1);
     else if (ev.kind === 'set' && screen === 'menu') setMenu(ev.key, ev.value);
     else if (ev.kind === 'start' && screen === 'menu') startGame();
-    else if (ev.kind === 'again' && screen === 'finish') startGame();
+    else if (ev.kind === 'again' && (screen === 'finish' || (screen === 'score' && SC.done))) startGame();
+    else if (ev.kind === 'skip' && screen === 'score') scoreSkip();
     else if (ev.kind === 'menu' && driving()) enterMenu();
     return;
   }
@@ -493,7 +500,8 @@ net.on('event', (slot, ev) => {
   else if (ev.kind === 'shift') doShift(ev.d > 0 ? 1 : -1);
   else if (ev.kind === 'set' && screen === 'menu') setMenu(ev.key, ev.value);
   else if (ev.kind === 'start' && screen === 'menu') startGame();
-  else if (ev.kind === 'again' && screen === 'finish') startGame();
+  else if (ev.kind === 'again' && (screen === 'finish' || (screen === 'score' && SC.done))) startGame();
+  else if (ev.kind === 'skip' && screen === 'score') scoreSkip();
   else if (ev.kind === 'watch' && screen === 'watch') watchStep(ev.d > 0 ? 1 : -1);
   else if (ev.kind === 'watch' && screen === 'finish') watchStart();
   else if (ev.kind === 'results' && screen === 'watch') watchResults();
@@ -548,6 +556,9 @@ onlineNet.on('dmg', applyDmg);
 onlineNet.on('ctl', (d) => {
   if (d.t === 'dmg') { applyDmg(d.id, d.e); return; }
   if (d.t === 'start') { menu.mode = 'online'; menu.laps = d.laps; menu.level = d.level; sfx.play('engine-start', MIX.start); beginRace(d, `p${onlineNet.slot}`); }
+  else if (d.t === 'endAt') { if (race && race.online && !race.over) race.endAt = race.time + d.left; } // (v0.047 방장이 정한 남은 시간)
+  else if (d.t === 'over') { if (race && race.online) raceOver(d.order); } // 레이스 끝 → 내 기록을 방장에게
+  else if (d.t === 'score') { if (race && race.online && screen === 'score' && !SC.res) startReveal(d.res); } // 방장이 낸 점수로 발표
   else if (d.t === 'lobby') { if (race && race.online) { enterMenu(); onMsg('방장이 방으로 돌아왔어요'); } }
   else if (d.t === 'bye') { onlineNet.leave(true); if (race && race.online) enterMenu(); drawMenu(); onMsg('방장이 방을 닫았어요', 'err'); showTip('방장이 방을 닫았어요', 3); }
 });
@@ -612,10 +623,12 @@ function sendUi() {
     msg.result = { rank: race.rankOf(player), of: race.racers.length, time: r.finish, ret: r.ret !== null, canWatch: watchList().length > 0 };
   }
   if (screen === 'watch' && WATCH.car && race) msg.watch = { name: who(WATCH.car).name, pos: race.rankOf(WATCH.car) };
+  if (screen === 'score') msg.score = scoreUi(player);
   if (P1.link) net.send(0, msg);
   if (P2.link) { // (v0.042 2P 폰: 2P 결과)
     const m2 = { ...msg };
     if (screen === 'finish' && race && p2car) { const r = race.racer(p2car); m2.result = { rank: race.rankOf(p2car), of: race.racers.length, time: r.finish, ret: r.ret !== null, canWatch: false }; }
+    if (screen === 'score' && p2car) m2.score = scoreUi(p2car);
     net.send(1, m2);
   }
 }
@@ -810,7 +823,7 @@ let wheelDeg2 = 0, p2car = null, hitMax2 = 0;
 const isSplit = () => !!(race && race.split);
 const p1Phone = () => !!(P1.link && !kbMode && !SOLO.on);
 const p2Phone = () => !!(P2.link && P2.zeroed);
-const driving = () => ['grid', 'race', 'free', 'finish', 'watch'].includes(screen);
+const driving = () => ['grid', 'race', 'free', 'finish', 'watch', 'score'].includes(screen); // (v0.047 점수 합산 뒤에도 차가 서는 모습)
 
 // 그리기용 차 상태: 물리(1/240초)와 화면 주사율(60·90·120Hz, 들쭉날쭉)이 안 맞으면 프레임마다 움직인 양이
 // 들쭉날쭉해서 덜컥여 보이니, 마지막 두 물리 상태 사이를 남은 시간만큼 섞어서 그림
@@ -936,13 +949,14 @@ function physics(dt) {
   for (let a = 0; a < all.length; a++) {
     for (let b = a + 1; b < all.length; b++) {
       const hit = collideCars(all[a], all[b]);
+      if (hit > 0.3 && race) { const t = race.time; if (all[a].stats) all[a].stats.contact(all[b].meta.id, t); if (all[b].stats) all[b].stats.contact(all[a].meta.id, t); } // (v0.047 누가 부쉈나)
       if (hit > 1.5) { // 부딪힌 세기 (m/s). 내 차가 아니면 멀수록 작게
         const near = a === 0 ? 1 : 1 / (1 + Math.hypot(all[a].x - player.x, all[a].y - player.y) / 15);
         SND.crash = Math.max(SND.crash, hit * near);
       }
     }
   }
-  if (racing || finished) { race.update(dt); gapLog(); }
+  if (racing || finished) { race.update(dt); gapLog(); statsTick(dt); }
   hitMax = Math.max(hitMax, player.hit);
   railSound();
   if (racing) lapTick(dt);
@@ -1130,7 +1144,7 @@ function frame(now) {
       const r1 = race.racer(player), r2 = race.racer(p2car), done = (r) => r.finish !== null || r.ret !== null;
       if (r1.finish !== null && !SND.fin) { SND.fin = true; sfx.play('finish', MIX.finish); }
       if (r2.finish !== null && !P2.fin) { P2.fin = true; sfx.play('finish', MIX.finish, 1.06); }
-      if (done(r1) && done(r2)) { finishT += dt; if (finishT > AFTER.finish) { show('finish'); drawResults(); } }
+      if (done(r1) && done(r2)) { finishT += dt; if (finishT > AFTER.finish) { show('finish'); drawResults(); } } // (v0.047: 레이스가 끝나면 점수 합산으로)
     } else if (screen === 'race' && race.racer(player).finish !== null) {
       if (!SND.fin) { SND.fin = true; sfx.play('finish', MIX.finish); } // 완주
       finishT += dt;
@@ -1140,6 +1154,8 @@ function frame(now) {
       if (retireT > AFTER.retire) afterDone();
     }
     if (screen === 'watch') watchTick(dt);
+    if (race && !race.over && ['race', 'finish', 'watch'].includes(screen)) endTick(dt);
+    if (screen === 'score') scoreTick(dt);
     if (screen === 'free' && player.dmg.dead) { // 자유 주행: 잠깐 뒤 새 차
       retireT += dt;
       if (retireT > 3) { player.resetToTrack(track); player.dmg.reset(); retireT = 0; showTip('새 차를 받았어요', 2.5); }
@@ -1171,7 +1187,7 @@ function frame(now) {
       { kmh: c.kmh, rpm: c.rpm, gear: c.gearLabel, lapMs: 0, bestMs: 0, offroad: offRoad(c), kerb: c.kerb, hit: 0, driving: !paused, hb: botViews[wk].hb }, { watch: wk, me: meView });
   } else {
     world.update(meView, wheelDeg, dt, botViews, { kmh: player.kmh, rpm: player.rpm, gear: player.gearLabel, lapMs: lapClock.t * 1000, bestMs: lapClock.best * 1000, offroad, kerb: player.kerb, hit: hitMax, driving: driving() && !paused, hb: player.hb },
-      { chase: tpView() || (!!race && ['race', 'finish', 'watch'].includes(screen) && playerDone()), snap: tpView() });
+      { chase: tpView() || (!!race && (screen === 'score' || (['race', 'finish', 'watch'].includes(screen) && playerDone()))), snap: tpView() });
   }
   world.setTime(timeOfDay());
   navT -= dt;
@@ -1223,7 +1239,7 @@ function noteTick(d = player.dmg, box = $('notes')) {
   }
 }
 
-const HUDD = { t: 0, deg: 0 }; // 드리프트 각 표시 (손 떼고도 0.6초 남김)
+const HUDD = { t: 0, deg: 0, pts: 0 }; // 드리프트 각 표시 (손 떼고도 0.6초 남김) · (v0.047) 지금 드리프트 점수
 function hud() {
   noteTick();
   if (isSplit() && p2car && $('notes2')) { noteTick(p2car.dmg, $('notes2')); hud2(); }
@@ -1247,6 +1263,10 @@ function hud() {
     if (showD) HUDD.deg = beta;
     $('drift').hidden = HUDD.t <= 0;
     if (HUDD.t > 0) $('driftDeg').textContent = `${Math.round(HUDD.deg)}°`;
+    const dc = race && !race.over && fc.stats ? fc.stats.cur : null; // (v0.047) 지금 드리프트 점수 (레이스 중, 점수 합산 '가장 멋진 드리프트')
+    if (dc) HUDD.pts = Math.min(SCORE.drift.max, Math.round(dc.pts));
+    else if (HUDD.t <= 0) HUDD.pts = 0;
+    $('driftPts').textContent = HUDD.pts > 0 ? `+${HUDD.pts}` : '';
   }
   // 페달 (v0.032 중계 화면처럼 가속·브레이크 막대)
   const gasOn = fc !== player ? fc.inGas || 0 : ['race', 'free'].includes(screen) && !playerDone() ? input.gas : 0;
@@ -1274,6 +1294,7 @@ function hud() {
   $('conn').classList.toggle('bad', !SOLO.on && (!l && !kbMode || (l && l.rtt > 120)));
   if (screen === 'finish') drawResults();
   if (screen === 'finish' || screen === 'watch') sendUiSoon();
+  drawEndCd();
 }
 
 // 2P 계기 (v0.042): 1P 속도판·손상 판·알림·리타이어 판을 복사해 오른쪽 반에
@@ -1373,7 +1394,7 @@ function gapTo(r, ahead) {
 
 // 순위표: 순위·팀 색·이름·번호·앞차와 차이 (선두는 '선두', 완주하면 '완주')
 // 3인칭 모드 (v0.037, 메뉴에서 고름): 달리는 화면에서만 (메뉴 뒤 배경은 운전석 그대로)
-const tpView = () => menu.view === 'tp' && ['grid', 'race', 'free', 'finish', 'watch'].includes(screen);
+const tpView = () => menu.view === 'tp' && ['grid', 'race', 'free', 'finish', 'watch', 'score'].includes(screen);
 
 // ---------- 관전 (v0.036) ----------
 const playerDone = () => !!race && (race.racer(player).finish !== null || race.racer(player).ret !== null);
@@ -1466,6 +1487,230 @@ function drawResults() {
   $('finWatchBtn').hidden = watchList().length === 0; // 아직 달리는 차가 있으면 다시 관전
 }
 
+// ---------- 점수 합산 (v0.047) ----------
+// 사용자 결정: 순위가 합계의 절반쯤 · 맨 처음 차가 들어오면 15초 안에 들어와야 함 · 항목마다 모두 같은 빠르기로 올라가다 낮은 사람부터 멈춤 · 합계 1등이 우승
+// 임의로 정한 것: 사람이 다 끝나면(완주·리타이어) 남은 AI도 늦어도 15초 · 다 들어오면 2.5초 뒤 합산 (마지막 차가 들어오는 걸 보게)
+const SC = { res: null, plan: null, i: -1, ph: '', t: 0, cur: {}, rate: 0, done: false, max: 1, order: [], wait: null, doneT: 0 };
+const SC_T = { intro: 0.4, count: 1.3, countBig: 2.2, settle: 0.5, gap: 0.35, final: 0.9, allDone: 2.5, statsWait: 2.5 }; // 항목 이름 → 올라감(가장 큰 게 이 초) → 멈춘 뒤 → 다음까지 (순위는 countBig·final)
+function scoreReset() {
+  SC.res = SC.plan = SC.wait = null; SC.i = -1; SC.ph = ''; SC.done = false; SC.doneT = 0;
+  $('scRows').innerHTML = ''; $('scBtns').hidden = true; $('scWait').hidden = true; $('endCd').hidden = true;
+}
+// 물리 스텝마다: 이 기기가 모는 차의 기록 (완주·리타이어하면 마무리)
+function statsTick(dt) {
+  for (const c of allCars) {
+    if (c.remote || !c.stats) continue;
+    const r = race.racer(c);
+    if (r.finish !== null || r.ret !== null) c.stats.finish();
+    else if (screen !== 'grid') c.stats.update(dt, c, race.time);
+  }
+}
+const humanCar = (c) => c === player || c.p2 || (race && race.online && c.meta && c.meta.id[0] === 'p');
+// 끝나는 때: 맨 처음 차가 들어오면 15초 뒤 (사람이 다 끝나면 늦어도 15초 뒤), 다 들어오면 2.5초 뒤
+function endTick(dt) {
+  const R = race, guest = R.online && onlineNet.role === 'guest';
+  if (!guest) {
+    let at = R.endAt;
+    if (at === null && R.racers.some((r) => r.finish !== null)) at = R.time + SCORE.endWait;
+    const humansDone = R.racers.every((r) => !humanCar(r.car) || r.finish !== null || r.ret !== null || r.car.gone);
+    if (humansDone && (at === null || at > R.time + SCORE.endWait)) at = R.time + SCORE.endWait;
+    if (at !== R.endAt) { R.endAt = at; if (R.online) onlineNet.broadcast({ t: 'endAt', left: at - R.time }); }
+    SC.doneT = R.allDone() ? SC.doneT + dt : 0;
+    if (SC.doneT > SC_T.allDone || (R.endAt !== null && R.time >= R.endAt)) raceOver();
+  } else if (R.endAt === null && R.racers.some((r) => r.finish !== null)) R.endAt = R.time + SCORE.endWait; // (방장 알림 전 잠깐)
+}
+// 남은 시간 (화면 위 가운데): 맨 처음 차가 들어온 뒤부터
+function drawEndCd() {
+  const on = !!race && race.endAt !== null && !race.over && ['race', 'finish', 'watch'].includes(screen);
+  const el = $('endCd');
+  if (el.hidden === on) el.hidden = !on;
+  if (!on) return;
+  const left = Math.max(0, Math.ceil(race.endAt - race.time));
+  $('endCdN').textContent = left;
+  const me = race.racer(player), running = me.finish === null && me.ret === null;
+  el.classList.toggle('hurry', running && left <= 5);
+  $('endCdL').textContent = running ? '들어올 시간' : '남은 시간';
+}
+// 레이스 끝: 순위 굳히고 → (온라인이면 기록을 모아) 점수 → 발표. order: 온라인 친구가 방장에게 받은 최종 순위 (차 id)
+function raceOver(order = null) {
+  if (!race || race.over) return;
+  const me = race.racer(player);
+  race.over = true;
+  race.final = order ? order.map((id) => race.racers.find((r) => r.car.meta.id === id)).filter(Boolean) : race.standings();
+  for (const r of race.racers) if (!race.final.includes(r)) race.final.push(r); // (온라인: 방장 목록에 없는 차는 뒤에)
+  for (const c of allCars) if (c.stats && !c.remote) c.stats.finish();
+  if (me.finish === null && me.ret === null) showTip('시간 끝', 2);
+  WATCH.car = null;
+  show('score');
+  $('scTitle').textContent = '점수 합산';
+  $('scHead').classList.remove('flag');
+  $('scCat').textContent = ''; $('scDesc').textContent = ''; $('scStep').textContent = '';
+  $('scSkip').hidden = true;
+  $('scWait').hidden = false;
+  if (!race.online) { startReveal(buildScores()); return; }
+  if (onlineNet.role === 'host') {
+    SC.wait = { got: {}, t: 0 };
+    onlineNet.broadcast({ t: 'over', order: race.final.map((r) => r.car.meta.id) });
+  } else onlineNet.toHost({ t: 'stats', s: myPack(player) });
+}
+// 내 기기가 모는 차 기록 + 가장 빠른 바퀴
+const myPack = (c) => ({ ...c.stats.pack(), best: race.racer(c).best });
+// 점수 계산 (방장·오프라인): got = 온라인 친구들이 보낸 기록 { id: pack }
+function buildScores(got = {}) {
+  const entries = race.final.map((r, k) => {
+    const c = r.car, mine = !c.remote, st = mine ? myPack(c) : got[c.meta.id] || null;
+    return { id: c.meta.id, name: c.meta.name, num: c.meta.lv.number, color: c.meta.lv.base, order: k + 1, finished: r.finish !== null, retired: r.ret !== null,
+      best: st ? st.best ?? null : null, stats: st };
+  });
+  return scoreRace(entries, race.laps * track.length);
+}
+// 방장: 친구 기록이 다 오면 (늦어도 2.5초) 점수를 내서 다들에게
+function statsWaitTick(dt) {
+  const W = SC.wait;
+  if (!W) return;
+  W.t += dt;
+  const need = race.racers.filter((r) => r.car.remote && r.car.meta.id[0] === 'p' && !r.car.gone).map((r) => r.car.meta.id);
+  if (need.every((id) => W.got[id]) || W.t > SC_T.statsWait) {
+    SC.wait = null;
+    const res = buildScores(W.got);
+    onlineNet.broadcast({ t: 'score', res });
+    startReveal(res);
+  }
+}
+onlineNet.on('stats', (slot, st) => { if (SC.wait && st) SC.wait.got[`p${slot}`] = st; });
+// 이 기기에서 보이는 이름 (나·1P·2P·P2·AI 1)
+function scName(row) {
+  const c = row.id === player.meta.id ? player : others.find((o) => o.meta.id === row.id);
+  return c ? who(c).name : row.name;
+}
+function startReveal(res) {
+  SC.res = res; SC.plan = revealPlan(res); SC.i = -1; SC.ph = 'gap'; SC.t = SC_T.gap; SC.done = false;
+  SC.cur = Object.fromEntries(res.rows.map((r) => [r.id, 0]));
+  SC.max = Math.max(1, ...res.rows.map((r) => r.total));
+  SC.order = res.rows.slice().sort((a, b) => a.order - b.order).map((r) => r.id); // 처음엔 들어온 차례로
+  $('scWait').hidden = true;
+  $('scSkip').hidden = false;
+  const mine = new Set([player.meta.id, p2car && p2car.meta.id]);
+  $('scRows').innerHTML = res.rows.map((r) => `<li class="sc-row${mine.has(r.id) ? ' me' : ''}" data-id="${r.id}" style="--c:${r.color}">`
+    + '<span class="sc-rank"></span><span class="sc-col"></span>'
+    + `<span class="sc-name">${scName(r)}<small>${r.num}</small></span><span class="sc-bar"><i></i></span>`
+    + '<span class="sc-total">0</span><span class="sc-delta"><b></b><small></small></span></li>').join('');
+  $('scRows').style.setProperty('--n', res.rows.length);
+  scorePlace();
+  scoreDraw();
+  sendUi();
+}
+const fmtPts = (v) => `${v < 0 ? '−' : ''}${Math.abs(Math.round(v)).toLocaleString('ko-KR')}`;
+// 줄 자리 (합계 순으로 미끄러지며 바뀜)
+function scorePlace() {
+  SC.order.forEach((id, k) => {
+    const li = $('scRows').querySelector(`[data-id="${id}"]`);
+    if (!li) return;
+    li.style.setProperty('--i', k);
+    li.querySelector('.sc-rank').textContent = k + 1;
+  });
+}
+function scoreDraw() {
+  const cat = SC.plan[SC.i];
+  for (const r of SC.res.rows) {
+    const li = $('scRows').querySelector(`[data-id="${r.id}"]`);
+    if (!li) continue;
+    const v = SC.cur[r.id];
+    li.querySelector('.sc-total').textContent = fmtPts(v);
+    li.querySelector('.sc-bar i').style.width = `${(Math.max(0, v) / SC.max) * 100}%`;
+    const d = li.querySelector('.sc-delta');
+    if (cat && !SC.done) {
+      const p = r.pts[cat.key];
+      d.querySelector('b').textContent = p === 0 ? '0' : `${p > 0 ? '+' : '−'}${Math.abs(p).toLocaleString('ko-KR')}`;
+      d.querySelector('small').textContent = r.val[cat.key];
+      d.classList.toggle('neg', p < 0);
+      d.classList.toggle('zero', p === 0);
+    } else if (SC.done) { // (끝: 들어온 차례·완주/리타이어)
+      d.classList.remove('neg', 'zero'); d.classList.add('zero');
+      d.querySelector('b').textContent = r.val.pos; d.querySelector('small').textContent = r.val.retired;
+    } else { d.querySelector('b').textContent = ''; d.querySelector('small').textContent = ''; }
+  }
+}
+// 매 화면 프레임: 항목 이름 → 모두 같은 빠르기로 올라감(낮은 사람부터 멈춤) → 잠깐 → 순서 바꿈 → 다음 항목 … → 우승
+function scoreTick(dt) {
+  if (SC.wait) statsWaitTick(dt);
+  if (!SC.res || SC.done) return;
+  SC.t -= dt;
+  const cat = SC.plan[SC.i];
+  if (SC.ph === 'count') {
+    let moving = false;
+    for (const r of SC.res.rows) {
+      const to = cat.after[r.id], v = SC.cur[r.id];
+      if (v === to) continue;
+      const nv = v < to ? Math.min(to, v + SC.rate * dt) : Math.max(to, v - SC.rate * dt);
+      SC.cur[r.id] = nv;
+      if (nv === to) $('scRows').querySelector(`[data-id="${r.id}"]`).classList.add('stop');
+      else moving = true;
+    }
+    scoreDraw();
+    if (!moving) { SC.ph = 'settle'; SC.t = cat.big ? SC_T.final : SC_T.settle; }
+    return;
+  }
+  if (SC.t > 0) return;
+  if (SC.ph === 'intro') { // 올라가기 시작: 이번 항목에서 가장 크게 바뀌는 차가 count초에 다 가게 (모두 같은 빠르기)
+    const big = Math.max(1, ...SC.res.rows.map((r) => Math.abs(cat.after[r.id] - SC.cur[r.id])));
+    SC.rate = Math.max(160, big / (cat.big ? SC_T.countBig : SC_T.count));
+    SC.ph = 'count';
+    for (const li of $('scRows').children) li.classList.remove('stop');
+    return;
+  }
+  if (SC.ph === 'settle') { // 합계 순으로 다시 줄 세움
+    SC.order = SC.res.rows.slice().sort((a, b) => SC.cur[b.id] - SC.cur[a.id] || a.order - b.order).map((r) => r.id);
+    scorePlace();
+    SC.ph = 'gap'; SC.t = SC_T.gap;
+    if (SC.i === SC.plan.length - 1) scoreFinal();
+    return;
+  }
+  if (SC.ph === 'gap') { // 다음 항목
+    SC.i++;
+    const c = SC.plan[SC.i];
+    $('scCat').textContent = c.name;
+    $('scDesc').textContent = c.desc;
+    $('scStep').textContent = `${SC.i + 1} / ${SC.plan.length}`;
+    $('score').querySelector('.sc-cat').classList.toggle('big', c.big);
+    $('score').querySelector('.sc-cat').classList.toggle('minus', c.minus);
+    SC.ph = 'intro'; SC.t = SC_T.intro;
+    scoreDraw();
+  }
+}
+// 우승 발표: 합계 1등 줄을 밝히고 버튼
+function scoreFinal() {
+  SC.done = true;
+  for (const r of SC.res.rows) SC.cur[r.id] = r.total;
+  SC.order = SC.res.rows.slice().sort((a, b) => a.rank - b.rank).map((r) => r.id);
+  scorePlace();
+  scoreDraw();
+  const win = SC.res.rows.find((r) => r.id === SC.res.winner);
+  for (const li of $('scRows').children) { li.classList.add('stop'); li.classList.toggle('win', li.dataset.id === SC.res.winner); }
+  $('scTitle').textContent = win ? `우승 · ${scName(win)}` : '점수 합산';
+  $('scHead').classList.add('flag');
+  $('scCat').textContent = '합계';
+  $('scDesc').textContent = win ? `${fmtPts(win.total)}점 — 점수 합산 1등이 이겨요` : '';
+  $('scStep').textContent = '';
+  $('score').querySelector('.sc-cat').classList.remove('big', 'minus');
+  $('scSkip').hidden = true;
+  $('scBtns').hidden = false;
+  const guest = race && race.online && onlineNet.role === 'guest';
+  $('scAgain').disabled = guest;
+  $('scAgain').textContent = guest ? '방장 기다리는 중' : '다시 하기';
+  sendUi();
+}
+function scoreSkip() { if (SC.res && !SC.done) scoreFinal(); }
+// 폰에 보낼 것: 이 차의 합계 순위·점수 (발표가 끝나면)
+function scoreUi(c) {
+  if (!SC.res || !c || !c.meta) return { done: false };
+  const r = SC.res.rows.find((x) => x.id === c.meta.id);
+  return { done: SC.done, rank: r ? r.rank : 0, of: SC.res.rows.length, total: r ? r.total : 0, win: !!r && r.id === SC.res.winner };
+}
+$('scSkip').onclick = () => scoreSkip();
+$('scAgain').onclick = () => startGame();
+$('scMenu').onclick = () => enterMenu();
+
 show('lobby');
 requestAnimationFrame(frame);
 // 그래픽을 바꿔 다시 불러왔으면 이어서: 키보드는 바로 메뉴, 폰 한 대는 한 번 눌러서(전체화면·센서), 핸들 폰은 같은 방으로 다시 붙기를 기다림
@@ -1474,4 +1719,4 @@ else if (resume && resume.input === 'solo') { $('lobby').hidden = true; $('resum
 else if (resume && resume.input === 'phone') lobbyMsg('다시 불러왔어요 — 핸들 폰이 다시 연결되는 중…');
 
 // 자동 테스트용 (게임에는 영향 없음): hold = 출발 신호를 멈춰 둠 (스크린샷)
-window.__sf = { TEST, gridSpot, WATCH, car: player, bots, track, FX, get drivers() { return drivers; }, get online() { return onlineNet; }, get others() { return others; }, P1, KB, SOLO, net, menu, world, sfx, get race() { return race; }, get mode() { return screen; }, get paused() { return paused; } };
+window.__sf = { TEST, gridSpot, WATCH, car: player, bots, track, FX, get drivers() { return drivers; }, get online() { return onlineNet; }, get others() { return others; }, P1, KB, SOLO, net, menu, world, sfx, get race() { return race; }, get mode() { return screen; }, get paused() { return paused; }, get score() { return SC; } };

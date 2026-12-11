@@ -1,0 +1,106 @@
+// 점수 합산 (v0.047): 항목 점수·합계·우승, 차 기록(최고 속도·드리프트·깨끗한 주행·부순 정도·리타이어시킴·점프), 발표 순서, 바퀴 기록
+import assert from 'node:assert/strict';
+import { SCORE, CarStats, scoreRace, revealPlan, CATS } from '../js/score.js';
+import { Race } from '../js/race.js';
+import { Track } from '../js/track.js';
+
+const dt = 1 / 240;
+// 1) 차 기록: 가짜 차로 차례대로
+{
+  const car = { u: 0, v: 0, x: 0, y: 0, hit: 0, touched: false, teleported: 0, out: null, dmg: { hp: 100, dead: false } };
+  const st = new CarStats();
+  let t = 0;
+  const run = (sec, f) => { for (let i = 0; i < sec / dt; i++) { if (f) f(i * dt); car.x += Math.hypot(car.u, car.v) * dt; st.update(dt, car, t); t += dt; } };
+  // 곧게 시속 180km 2초 → 최고 속도·깨끗한 거리 100m
+  car.u = 50; run(2);
+  assert.ok(Math.abs(st.top - 180) < 0.01, `최고 속도 ${st.top}`);
+  assert.ok(Math.abs(st.run - 100) < 0.5, `깨끗한 거리 ${st.run}`);
+  // 벽에 닿음 → 깨끗한 주행 끊김 (가장 긴 것 100m 남음)
+  car.touched = true; run(dt); car.touched = false;
+  assert.ok(st.run < 1 && Math.abs(st.clean - 100) < 0.5, '벽에 닿으면 끊김');
+  // 드리프트: 30° · 초속 25m 1.5초 → (30−8)×25×1.5×0.1 = 82.5
+  const a = (30 * Math.PI) / 180; car.u = 25 * Math.cos(a); car.v = 25 * Math.sin(a); run(1.5);
+  car.u = 25; car.v = 0; run(0.5); // 똑바로 → 끝
+  assert.ok(Math.abs(st.drift.pts - 82.5) < 1, `드리프트 점수 ${st.drift.pts}`);
+  assert.ok(Math.abs(st.drift.sec - 1.5) < 0.02 && Math.round(st.drift.deg) === 30, '드리프트 시간·각');
+  // 더 큰 드리프트 중에 부딪히면 그건 없던 걸로 (가장 멋진 건 그대로)
+  car.u = 25 * Math.cos(a); car.v = 25 * Math.sin(a); run(3);
+  car.touched = true; run(dt); car.touched = false; car.u = 25; car.v = 0; run(0.5);
+  assert.ok(Math.abs(st.drift.pts - 82.5) < 1, `부딪힌 드리프트는 안 셈 ${st.drift.pts}`);
+  // 부딪힌 차: 'a1'과 닿은 뒤 2초 안에 닳은 20%는 a1 몫, 4초 뒤 닳은 10%는 아무 몫도 아님
+  st.contact('a1', t); run(1); car.dmg.hp = 80; run(dt);
+  run(3); car.dmg.hp = 70; run(dt);
+  assert.ok(Math.abs(st.recv.a1 - 20) < 1e-9 && Math.abs(st.taken - 30) < 1e-9, `부순 몫 ${JSON.stringify(st.recv)} 깎인 ${st.taken}`);
+  // 점프: 맵 밖에서 0.5초 뜸 → 초속 20m면 10m
+  car.out = { upright: false }; car.tumble = { air: true }; car.u = 20; car.v = 0; run(0.5);
+  car.tumble.air = false; run(dt); car.out = null; car.tumble = null;
+  assert.ok(Math.abs(st.jump - 10) < 0.3, `점프 ${st.jump}`);
+  // 리타이어: p2와 닿고 1초 뒤 내구도 0 → p2가 리타이어시킴, 그 뒤로는 안 셈
+  st.contact('p2', t); run(1); car.dmg.hp = 0; car.dmg.dead = true; run(dt);
+  assert.equal(st.killedBy, 'p2');
+  assert.ok(st.done);
+  const top0 = st.top; car.u = 90; run(0.2);
+  assert.equal(st.top, top0, '끝난 뒤엔 안 셈');
+  const pk = st.pack();
+  assert.equal(pk.killedBy, 'p2'); assert.ok(pk.recv.a1 === 20 && pk.recv.p2 === 70, `pack ${JSON.stringify(pk.recv)}`);
+}
+// 2) 점수: 1등(깨끗·빠름) vs 2등(드리프트·부수기·리타이어시킴) — 2등이 부수고 다녀서 이길 수 있음 (사용자 결정: 순위는 합계의 절반쯤)
+{
+  const mk = (id, order, o = {}) => ({ id, name: id, num: 1, color: '#fff', order, finished: !o.ret, retired: !!o.ret, best: o.best ?? null,
+    stats: { top: o.top ?? 250, drift: o.drift ?? { pts: 0, sec: 0, deg: 0 }, jump: o.jump ?? 0, clean: o.clean ?? 0, taken: o.taken ?? 0, recv: o.recv ?? {}, killedBy: o.killedBy ?? null } });
+  const L = 5700;
+  const res = scoreRace([
+    mk('me', 1, { top: 262, best: 50.1, clean: L, taken: 5 }),
+    mk('a0', 2, { top: 255, best: 50.4, drift: { pts: 260, sec: 3.1, deg: 36 }, clean: 1900, taken: 30, jump: 22 }),
+    mk('a1', 3, { top: 240, best: 51, clean: 3000, taken: 40, recv: { a0: 35 } }),
+    mk('a2', 4, { top: 230, ret: true, taken: 100, recv: { a0: 60 }, killedBy: 'a0' }),
+  ], L);
+  const R = Object.fromEntries(res.rows.map((r) => [r.id, r]));
+  assert.equal(R.me.pts.pos, 1000); assert.equal(R.a2.pts.pos, 250);
+  assert.equal(R.me.pts.top, Math.round((262 - 100) * 2));
+  assert.equal(R.me.pts.lap, 200); assert.equal(R.a0.pts.lap, 130); assert.equal(R.a2.pts.lap, 0);
+  assert.equal(R.me.pts.clean, 300);
+  assert.equal(R.a0.pts.dealt, Math.round(95 * 3)); assert.equal(R.a0.pts.kills, 250);
+  assert.equal(R.a2.pts.retired, -400); assert.equal(R.a2.pts.taken, -300);
+  assert.equal(R.a0.pts.jump, 88); assert.equal(R.a0.pts.drift, 260);
+  for (const r of res.rows) assert.equal(r.total, CATS.reduce((s, c) => s + r.pts[c.key], 0), '합계');
+  assert.equal(res.winner, 'a0', `우승 ${res.winner} (${res.rows.map((r) => `${r.id} ${r.total}`).join(', ')})`);
+  assert.equal(R.a0.rank, 1); assert.equal(R.me.rank, 2);
+  // 순위가 합계의 절반쯤: 깨끗하게 1등 한 차의 합계에서 순위가 40~65%
+  assert.ok(R.me.pts.pos / R.me.total > 0.4 && R.me.pts.pos / R.me.total < 0.65, `순위 비중 ${(R.me.pts.pos / R.me.total).toFixed(2)}`);
+  // 발표: 점수가 다 0인 항목은 건너뜀 (순위는 늘 마지막), 마지막 합계 = 합계
+  const plan = revealPlan(res);
+  assert.equal(plan[plan.length - 1].key, 'pos');
+  for (const r of res.rows) assert.equal(plan[plan.length - 1].after[r.id], r.total);
+  // 같은 합계면 순위가 앞선 차가 이김
+  const tie = scoreRace([mk('x', 2, { top: 100 }), mk('y', 1, { top: 100 })], L);
+  const tx = tie.rows.find((r) => r.id === 'x'), ty = tie.rows.find((r) => r.id === 'y');
+  tx.total = ty.total; // (억지로 같게 → 다시 매김은 scoreRace 안이라 여기선 순서만 확인)
+  assert.equal(tie.winner, 'y');
+  const p2 = revealPlan(scoreRace([mk('x', 1, { top: 90 }), mk('y', 2, { top: 90 })], L));
+  assert.deepEqual(p2.map((c) => c.key), ['pos'], '모두 0점인 항목은 건너뜀');
+}
+// 3) 레이스: 바퀴 기록·다 끝났나
+{
+  const tr = new Track();
+  const cars = [0, 1].map(() => ({ trackS: tr.length - 5, trackD: 0, teleported: 0, dmg: { dead: false } }));
+  const race = new Race(tr, cars, 2);
+  const L = tr.length;
+  // 차 0: 출발선 지남 → 40초에 한 바퀴 → 35초에 또 한 바퀴(완주)
+  const go = (c, s) => { c.trackS = ((s % L) + L) % L; };
+  const steps = (sec) => { for (let i = 0; i < sec / 0.05; i++) race.update(0.05); };
+  go(cars[0], 2); go(cars[1], 2); steps(0.05); // 둘 다 출발선 지남 (cross 1)
+  for (const k of [0.33, 0.66, 0.95]) { go(cars[0], L * k); steps(40 / 4); }
+  go(cars[0], L - 10); steps(40 / 4 - 0.05);
+  go(cars[0], 3); steps(0.05); // 한 바퀴
+  const r0 = race.racers[0];
+  assert.equal(r0.cross, 2); assert.ok(Math.abs(r0.best - 40) < 0.2, `첫 바퀴 ${r0.best}`);
+  for (const k of [0.33, 0.66, 0.95]) { go(cars[0], L * k); steps(35 / 4); }
+  go(cars[0], L - 10); steps(35 / 4 - 0.05);
+  go(cars[0], 3); steps(0.05);
+  assert.ok(r0.finish !== null && Math.abs(r0.best - 35) < 0.2, `가장 빠른 바퀴 ${r0.best}`);
+  assert.ok(!race.allDone(), '차 1은 아직');
+  cars[1].dmg.dead = true; steps(0.05);
+  assert.ok(race.allDone(), '완주 + 리타이어 = 다 끝남');
+}
+console.log('score ok', SCORE.pos.join('/'));
