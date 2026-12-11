@@ -82,6 +82,11 @@ const menu = { mode: 'race', laps: 3, level: 'normal', gearbox: 'auto', aifill: 
 // 변속(자동/수동)은 고른 걸 다음에도 기억
 try { if (localStorage.getItem('steerfone.gearbox') === 'manual') menu.gearbox = 'manual'; } catch (e) { /* 저장 안 되는 브라우저 */ }
 try { if (localStorage.getItem('steerfone.view') === 'tp') menu.view = 'tp'; } catch (e) { /* */ } // v0.037 시점 (메뉴에서 고름)
+// (v0.054 사용자 요청 "카메라가 차를 따라가는 감도 설정 가능하게") 3인칭 카메라가 차 방향을 따라가는 빠르기: 느리게·보통·빠르게
+menu.camk = 'mid';
+try { const v = localStorage.getItem('steerfone.camk'); if (['low', 'mid', 'high'].includes(v)) menu.camk = v; } catch (e) { /* */ }
+const CAMK = { low: 0.7, mid: 1, high: 1.4 };
+world.camK = CAMK[menu.camk];
 try { if (localStorage.getItem('steerfone.view2') === 'tp') menu.view2 = 'tp'; } catch (e) { /* */ } // v0.042 2P 시점
 const manual = () => menu.gearbox === 'manual';
 // 그래픽 등급 (메뉴): 자동 · 낮음 · 중간 · 높음. 바꾸면 기기에 기억하고 화면을 다시 불러옴 (나무·그림자 등을 새로 만들어야 해서)
@@ -369,6 +374,9 @@ function setMenu(key, value) {
   } else if (key === 'view' && ['fp', 'tp'].includes(value)) { // 시점 (v0.037): 1인칭·3인칭
     menu.view = value;
     try { localStorage.setItem('steerfone.view', value); } catch (e) { /* */ }
+  } else if (key === 'camk' && CAMK[value]) {
+    menu.camk = value; world.camK = CAMK[value];
+    try { localStorage.setItem('steerfone.camk', value); } catch (e) { /* */ }
   } else if (key === 'gearbox' && ['auto', 'manual'].includes(value)) {
     menu.gearbox = value;
     player.manual = manual();

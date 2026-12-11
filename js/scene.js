@@ -38,7 +38,7 @@ const PI = Math.PI;
 const SUN_FIXED = { el: 52, az: 200 }, CIRCUIT_INLAND = 600;
 // (v0.050 사용자 요청 "사이드 브레이크 할 때 카메라 진짜 조금만 빠르게 차 보는 쪽으로"): 3인칭 카메라가 차 방향을 따라가는 빠르기(1/s)와
 //   드리프트 때 가는 쪽을 섞는 몫 — 사이드를 당기는 동안(hbIn초에 걸쳐) rate → hbRate, mix → hbMix (차가 도는 만큼 약 4° 덜 늦게 따라감)
-const CAM_YAW = { rate: 7, mix: 0.55, hbRate: 9.5, hbMix: 0.45, hbIn: 0.15 };
+const CAM_YAW = { rate: 7, mix: 0.55, hbRate: 9.5, hbMix: 0.45, hbIn: 0.15, fast: [60, 200, 0.3] }; // (v0.054 사용자 요청 "빠르게 달릴 때 카메라가 살짝 더 빨리 좌우로 쫓아가게": 시속 fast[0] → fast[1]km에 빠르기 +fast[2]배까지, 메뉴 감도 world.camK를 곱함)
 const CHASE = { back: 5.8, up: 2.8, pitch: -0.27 }; // (v0.040: 가까운 남의 차는 카메라가 그 차 안에 들어갈 때만 숨김 — 예전 clear 3.2m 반경은 없앰)
 // 3인칭 속도감 (v0.046 사용자 결정: 카메라가 따라오게 · 시야 넓히기 · 속도선): 시속 kmh[0]→kmh[1]에 s = 0→1
 //   빠를수록 낮게(up)·조금 멀리(back) (차는 화면 같은 자리에 오게 내려다보는 각을 맞춤), 시야 가로 +fov°까지(세로 최대 vMax°), 가장자리 흐림 blur배·안쪽 맑은 반경 blurIn
@@ -1182,7 +1182,8 @@ export class World {
       }
       let d = want - this._camYaw;
       d -= Math.round(d / (2 * PI)) * 2 * PI;
-      this._camYaw += d * (1 - Math.exp(-dt * (Y.rate + (Y.hbRate - Y.rate) * hbK)));
+      const fastK = 1 + Y.fast[2] * Math.min(1, Math.max(0, (sp3 * 3.6 - Y.fast[0]) / (Y.fast[1] - Y.fast[0])));
+      this._camYaw += d * (1 - Math.exp(-dt * (Y.rate + (Y.hbRate - Y.rate) * hbK) * fastK * (this.camK || 1)));
     } else { this._camYaw = car.heading; this._hbCam = 0; }
     this._camX = car.x; this._camY = car.y;
     this.car.rotation.y = this._camYaw - PI / 2;
