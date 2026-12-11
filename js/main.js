@@ -1313,8 +1313,12 @@ function frame(now) {
   botViews.length = 0;
   if (race) for (const c of others) botViews.push(jolt(viewOf(c, alpha), c, dt));
   const meView = jolt(viewOf(player, alpha), player, dt);
-  if (race && REC.list && ['grid', 'race', 'finish', 'watch'].includes(screen)) // (v0.057 리플레이: 신호부터 끝날 때까지, 레이스 시간으로)
-    REC.sample(screen === 'grid' ? lightsT - ST.out : race.time, REC.list.map((c) => (c === player ? meView : botViews[others.indexOf(c)] || null)));
+  if (race && REC.list && ['grid', 'race', 'finish', 'watch'].includes(screen)) { // (v0.057 리플레이: 신호부터 끝날 때까지, 레이스 시간으로)
+    const vs = REC.vs || (REC.vs = []); // (v0.059 매 프레임 새 배열 없이)
+    for (let k = 0; k < REC.list.length; k++) { const c = REC.list[k]; vs[k] = c === player ? meView : botViews[others.indexOf(c)] || null; }
+    vs.length = REC.list.length;
+    REC.sample(screen === 'grid' ? lightsT - ST.out : race.time, vs);
+  }
   const rp = replayTick(rdt);
   // 가드레일 뚫고 맵 밖: 복귀 직전 0.6초 어두워지고, 복귀 뒤 0.4초 밝아짐
   if (player.out) { fadeV = Math.max(fadeV, player.out.fade || 0); wasOut = true; } // (v0.038 복귀 때는 차가 구르기를 마친 뒤라 늘 3초가 아님)

@@ -121,7 +121,7 @@ export class Track {
     const N = this.count;
     BEST[0] = Infinity; BEST[1] = -1; BEST[2] = 0;
     if (hint >= 0) for (let o = -40; o <= 40; o++) segTest(this, (hint + o + N) % N, x, y, z);
-    if (hint < 0 || BEST[0] > (this.wallHalf * 2) ** 2) for (let i = 0; i < N; i++) segTest(this, i, x, y, z);
+    if (hint < 0 || BEST[0] > (this.wallHalf * 2) ** 2) this._scan(x, y, z);
     const i = BEST[1], bestK = BEST[2], i2 = (i + 1) % N;
     // 접선은 두 표본 사이를 보간
     let tx = this.tx[i] + (this.tx[i2] - this.tx[i]) * bestK;
@@ -137,6 +137,43 @@ export class Track {
     r.gz = this.gz[i] + (this.gz[i2] - this.gz[i]) * bestK;
     r.tx = tx; r.ty = ty; r.nx = nx; r.ny = ny;
     return r;
+  }
+
+  // 전체에서 가장 가까운 곳 (v0.059 최적화: 결과는 전부 훑기와 같음) — 격자 칸마다 그 칸에 걸친 구간을 적어 두고,
+  // 점이 있는 칸부터 둘레로 넓혀 가며 찾다가, 아직 안 본 칸의 구간은 다 지금 찾은 것보다 멀다는 게 확실하면 멈춤
+  // (예전엔 맵 밖을 달리는 차마다 물리 스텝마다 구간 전부를 훑었음)
+  _scan(x, y, z) {
+    const G = this._grid || this._buildGrid(), C = G.c;
+    const cx = Math.floor((x - G.x0) / C), cy = Math.floor((y - G.y0) / C);
+    const stamp = ++G.stamp, seen = G.seen;
+    const maxR = Math.max(G.nx, G.ny) + Math.max(Math.abs(cx), Math.abs(cy), Math.abs(cx - G.nx), Math.abs(cy - G.ny));
+    for (let r = 0; r <= maxR; r++) {
+      for (let gy = cy - r; gy <= cy + r; gy++) {
+        if (gy < 0 || gy >= G.ny) continue;
+        const edge = gy === cy - r || gy === cy + r;
+        for (let gx = cx - r; gx <= cx + r; gx += edge ? 1 : 2 * r || 1) {
+          if (gx < 0 || gx >= G.nx) continue;
+          const cell = G.cells[gy * G.nx + gx];
+          if (cell) for (let j = 0; j < cell.length; j++) { const i = cell[j]; if (seen[i] !== stamp) { seen[i] = stamp; segTest(this, i, x, y, z); } }
+        }
+      }
+      // 아직 안 본 구간까지의 가장 짧은 가로 거리 = 점에서 지금까지 본 네모 밖까지
+      const lo = Math.min(x - (G.x0 + (cx - r) * C), G.x0 + (cx + r + 1) * C - x, y - (G.y0 + (cy - r) * C), G.y0 + (cy + r + 1) * C - y);
+      if (lo > 0 && BEST[0] <= lo * lo) return;
+    }
+  }
+  _buildGrid() {
+    const N = this.count, C = 40;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i < N; i++) { x0 = Math.min(x0, this.x[i]); y0 = Math.min(y0, this.y[i]); x1 = Math.max(x1, this.x[i]); y1 = Math.max(y1, this.y[i]); }
+    const nx = Math.max(1, Math.ceil((x1 - x0) / C) + 1), ny = Math.max(1, Math.ceil((y1 - y0) / C) + 1), cells = new Array(nx * ny);
+    for (let i = 0; i < N; i++) {
+      const i2 = (i + 1) % N;
+      const ax = Math.floor((Math.min(this.x[i], this.x[i2]) - x0) / C), bx = Math.floor((Math.max(this.x[i], this.x[i2]) - x0) / C);
+      const ay = Math.floor((Math.min(this.y[i], this.y[i2]) - y0) / C), by = Math.floor((Math.max(this.y[i], this.y[i2]) - y0) / C);
+      for (let gy = ay; gy <= by; gy++) for (let gx = ax; gx <= bx; gx++) (cells[gy * nx + gx] || (cells[gy * nx + gx] = [])).push(i);
+    }
+    return (this._grid = { c: C, x0, y0, nx, ny, cells, seen: new Uint32Array(N), stamp: 0 });
   }
 
   // 노면: 0 = 도로, 1 = 도로 밖(벽 안쪽). i(표본)를 주면 서킷 연석·아스팔트 탈출로도 도로
