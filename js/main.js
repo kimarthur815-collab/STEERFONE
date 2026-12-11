@@ -1376,6 +1376,7 @@ function hud() {
   noteTick();
   if (isSplit() && p2car && $('notes2')) { noteTick(p2car.dmg, $('notes2')); hud2(); }
   $('wrong').hidden = wrongT < 1;
+  $('wrong').classList.toggle('small', wrongT >= 2.5); // (v0.053 사용자 요청 "역주행 한번 크게 뜬 다음에 작게, 화면 덜 가리게": 1.5초 크게 → 위로 작게)
   if (!driving()) return;
   drawDamage();
   const fc = focusCar(); // 관전 중이면 보는 차 계기

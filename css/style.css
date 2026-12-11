@@ -365,6 +365,9 @@ body.split #react { left:25%; } body.split #react2 { left:75%; }
 #tip.off { opacity:0; transform:translateX(-1.2rem); }
 .touch #tip { bottom:4.2rem; }
 #wrong { position:absolute; left:50%; top:34%; transform:translate(-50%, -50%); padding:.7rem 3rem; background:var(--acc); color:#fff; clip-path:var(--clip); }
+#wrong { transition:top .45s ease, transform .45s ease, opacity .45s ease; }
+#wrong.small { top:11%; transform:translate(-50%, -50%) scale(.45); opacity:.85; } /* (v0.053) 1.5초 뒤 위로 작게 */
+@media (prefers-reduced-motion: reduce) { #wrong { transition:none; } }
 #wrong span { display:block; font:900 2.4rem/1 var(--f-ui); letter-spacing:.3em; margin-right:-.3em; }
 #wrong::before, #wrong::after { content:''; position:absolute; top:50%; width:1rem; height:1.5rem; margin-top:-.75rem; background:#fff; clip-path:polygon(100% 0, 40% 50%, 100% 100%, 60% 100%, 0 50%, 60% 0); }
 #wrong::before { left:1rem; } #wrong::after { right:1rem; transform:scaleX(-1); }
