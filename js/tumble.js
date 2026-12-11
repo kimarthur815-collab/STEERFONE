@@ -13,7 +13,8 @@ export const TUMBLE = {
   bounce: 0.22, bounceMin: 2, // 몸통이 땅에 부딪혀 튀는 정도 (초속 2m 밑은 안 튐 — 바닥에서 떨지 않게)
   drag: 0.45, spinDrag: 0.15, // 공기 (½ρC·A, 1/s) — 운전 중엔 차 값(CAR.drag)
   buoy: 2.0, waterLin: 40, waterQuad: 8, // 물: 점마다 잠긴 만큼(0.5m에 다) 뜨는 힘 (다 잠기면 무게의 2배 → 약 0.75m 깊이부터 뜸), 물 저항 N·s/m + N·s²/m²
-  hitMin: 4, hitK: 1.25, hitCap: 15, // 몸통이 초속 4m 넘게 땅에 부딪히면 그 자리 손상 (벽에 박은 세기로 치면 ×1.25), 한 번 맵 밖에 있는 동안 모두 합쳐 15%까지
+  hitMin: 4, hitK: 1.25, // 몸통이 초속 4m 넘게 부딪히면 화면 흔들림·소리 (가드레일·벽·나무는 그 세기로 손상, 땅은 v0.046부터 잃은 에너지로 — car.js fly)
+  lowU: -0.2, roofU: 0.7, // (v0.046) 몸 좌표 높이: 이보다 낮은 점 = 바닥 귀퉁이 (쾅 떨어질 때만 손상), 높은 점 = 지붕·윙 끝
   // v0.040 맵 밖 운전 (사용자 요청 "맵 나가도 어디 부딫히는거만 아니면 관찮게", 지름길): 바퀴마다 핸들·엔진·브레이크·사이드
   // (v0.043 사용자 질문 "맵 밖에서 커브 불편" → 도로 물리와 같은 타이어 모양·자세 보조: 미끄럼 각 peak에서 가장 세고 넘으면 조금 빠짐)
   peak: [0.12, 0.11], shape: 1.2, // 앞·뒤 타이어 힘이 최대가 되는 미끄럼 각 (rad), 모양 (CAR와 같음)
@@ -246,6 +247,10 @@ export class Tumble {
     const walls = track && track.edge ? track.edge.walls.near(x, y, 4.5, this._wl || (this._wl = [])) : null;
     const dC = rq ? rq.d : 0, outside = Math.abs(dC) > W + 0.1;
     let pen = 0, push = [0, 0, 0], pushL = 0;
+    // (v0.046 구르기 손상) 몸통이 땅에 닿아 잃은 운동 에너지 (J): 옆·지붕·코는 끌리고 부딪힌 것 모두, 바닥 귀퉁이는 세게 쾅 떨어질 때만
+    // (울퉁불퉁한 땅에서 바닥이 스치는 건 안 셈). 가장 많이 잃은 점 = 손상 부위, 뒤집힌 채 지붕이 땅에 부딪힌 세기 = roofV
+    const ke = () => { const wb = toLocal(A, this.w); return 0.5 * (m * dot(this.v, this.v) + I[0] * wb[0] * wb[0] + I[1] * wb[1] * wb[1] + I[2] * wb[2] * wb[2]); };
+    let work = 0, wMax = 0, wAt = -1, roofV = 0;
     for (let it = 0; it < 4; it++) {
       for (let i = WB.length; i < ALL.length; i++) { // 몸통 ↔ 땅
         const Pi = P[i], r = toWorld(A, ALL[i]), pt = add(this.p, r), depth = (Pi.h - pt[2]) * n[2];
@@ -254,7 +259,10 @@ export class Tumble {
         const vn = dot(add(this.v, cross(this.w, r)), n);
         if (vn >= 0) continue;
         if (it === 0 && -vn > T.hitMin) this.hits.push([ALL[i][0], ALL[i][1], -vn, T.hitK, 1]);
+        if (it === 0 && ALL[i][2] > T.roofU && upDot < -0.2 && -vn > roofV) roofV = -vn;
+        const count = ALL[i][2] > T.lowU || -vn > T.hitMin, e0 = count ? ke() : 0;
         impulse(r, n, vn, -vn > T.bounceMin ? T.bounce : 0, T.body[Pi.kind]);
+        if (count) { const dw = e0 - ke(); if (dw > 0) { work += dw; if (dw > wMax) { wMax = dw; wAt = i; } } }
       }
       // 가드레일 (안이든 밖이든 차 가운데가 있는 쪽으로 막음, 뚫린 판은 지나감, 세게 박으면 찌그러지거나 뚫림)
       if (rq) for (let i = 0; i < ALL.length; i++) {
@@ -320,6 +328,7 @@ export class Tumble {
         impulse(r, nrm, vn, T.obstBounce, T.obstFric);
       }
     }
+    this.work = work; this.workPt = wAt >= 0 ? ALL[wAt] : null; this.roofV = roofV;
     // 움직임
     this.p = add(this.p, this.v, dt);
     if (pen > 0.01) this.p = add(this.p, n, (pen - 0.01) * 0.6); // 땅 속에 박힌 만큼 조금씩 빼냄

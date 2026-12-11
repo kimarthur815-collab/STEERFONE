@@ -67,4 +67,29 @@ for (const [vs, roll] of [[15, true], [4, false]]) {
   assert.ok(tb.p[2] > -1.0 && tb.p[2] < 0.6, `뜸 ${tb.p[2]}`);
   assert.ok(Math.hypot(...tb.v) < 1, '물에서 멈춤');
 }
+// 6) (v0.046 사용자 결정 '크게') 구르기 손상: 옆으로 미끄러지다 구르면 시속 100km 약 35%·150km 약 70% (여섯 각도 중간값),
+//    지붕으로 떨어지면 리어 윙·거울이 떨어지고 지붕이 찌그러짐, 바퀴로만 미끄러지면(시속 40km) 안 닳음
+{
+  const { PART } = await import('../js/carmodel/partlist.js');
+  let seed = 7; Math.random = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296); // 부품·금 자리 (매번 같게)
+  const ground = { wallHalf: 6, groundAt: () => 0, ground: { near: (x, y) => ({ d: 100, px: x, py: y, nx: 0, ny: 1, tx: 1, ty: 0, z: -50, gz: 0, s: 0, i: 0 }), at: (x, y, q, out) => { out.h = 0; out.kind = 1; out.d = Infinity; out.rz = 0; return out; } } };
+  const roll = (kmh, ang) => {
+    const c = new Car(); c.autoReturn = false; c.reset(0, 0, 0, 0); c.u = kmh / 3.6;
+    c.goOut(0, ground, false);
+    const v = kmh / 3.6, a = (ang * Math.PI) / 180;
+    c.tumble.v = [v * Math.cos(a), v * Math.sin(a), 0]; c.tumble.w = [0, 0, (ang - 90) * 0.02];
+    for (let t = 0; t < 10; t += 1 / 240) { c.fly(1 / 240, ground, { steer: 0, gas: 0, brake: 0 }); if (c.tumble.settled && t > 1) break; }
+    return c;
+  };
+  const med = (kmh) => { const cs = [50, 65, 80, 95, 110, 125].map((a) => roll(kmh, a)), d = cs.map((c) => 100 - c.dmg.hp).sort((a, b) => a - b); return { d: (d[2] + d[3]) / 2, cs }; };
+  const m40 = med(40), m100 = med(100), m150 = med(150);
+  assert.ok(m40.d < 1, `바퀴로만 미끄러짐 ${m40.d}`);
+  assert.ok(m100.d > 25 && m100.d < 45, `시속 100km 구르기 ${m100.d.toFixed(1)}%`);
+  assert.ok(m150.d > 58 && m150.d < 85, `시속 150km 구르기 ${m150.d.toFixed(1)}%`);
+  const rf = m100.cs.find((c) => c.out.roof);
+  assert.ok(rf, '지붕으로 떨어진 판이 있음');
+  for (const n of ['wing', 'mirror_l', 'mirror_r']) assert.equal(rf.dmg.parts[PART[n]], 2, `지붕 → ${n} 떨어짐`);
+  assert.ok(rf.dmg.dents.some((d) => d.y > 1 && d.dy < -0.9), '지붕 찌그러짐');
+  console.log(`구르기 손상: 40km ${m40.d.toFixed(1)}% · 100km ${m100.d.toFixed(1)}% · 150km ${m150.d.toFixed(1)}%`);
+}
 console.log('tumble ok', TUMBLE.cg);

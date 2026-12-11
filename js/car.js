@@ -401,7 +401,7 @@ export class Car {
       trip = -Math.sign(outLeft || 1) * Math.min(1.2, 0.15 + sp * 0.015); // 앞 축으로 돎: 왼쪽 바깥이면 왼쪽이 내려가게 (−)
     }
     this.tumble = new Tumble(this, [vx, vy, crash ? 0.3 + sp * 0.015 : 0], crash ? [trip, -0.1 - sp * 0.004, 0] : [0, 0, 0]);
-    this.out = { t: 0, s, hitCd: 0, dmgSum: 0, upright: !crash, kind: 1, stuckT: 0 };
+    this.out = { t: 0, s, hitCd: 0, work: 0, rollDmg: 0, wMax: 0, wPt: null, roof: false, upright: !crash, kind: 1, stuckT: 0 };
     this.lockF = false; this.draft = 0; this.brkSkid = 0; this.kerb = 0;
   }
 
@@ -422,7 +422,7 @@ export class Car {
     this.railHit = null;
     tb.step(dt, track, this.p.mass);
     tb.pose(this);
-    // 세게 부딪힌 곳: 그 자리 손상 + 화면 흔들림·충돌 소리 (한 번 부딪힘에 한 번만). 땅에 구르며 닳는 건 한 번 나간 동안 15%까지
+    // 세게 부딪힌 곳: 화면 흔들림·충돌 소리 (한 번 부딪힘에 한 번만) + 가드레일·벽·나무는 그 세기로 그 자리 손상 (땅은 아래 구르기 손상)
     this.hit = 0;
     o.hitCd -= dt;
     if (tb.hits.length && o.hitCd <= 0) {
@@ -430,8 +430,18 @@ export class Car {
       this.hit = sp;
       o.hitCd = 0.15;
       const L = Math.hypot(f, l) || 1;
-      if (this.dmg && !this.remote && (!ground || o.dmgSum < TUMBLE.hitCap)) { const a = this.dmg.hit(sp * k, f, l, f / L, l / L); if (ground) o.dmgSum += a; }
+      if (this.dmg && !this.remote && !ground) this.dmg.hit(sp * k, f, l, f / L, l / L);
       if (!ground && sp > 2.5) spark(this.x + Math.cos(this.heading) * f - Math.sin(this.heading) * l, this.y + Math.sin(this.heading) * f + Math.cos(this.heading) * l, this.z + 0.4, tb.v[0], tb.v[1], Math.min(1, sp / 15));
+    }
+    // v0.046 구르기 손상 (사용자 결정 '크게' — 예전엔 땅에 수직으로 박힌 세기만 세고 한 번 나간 동안 15%까지라 시속 140km로 굴러도 약 4%):
+    //   몸통이 땅에 끌리고 부딪혀 잃은 운동 에너지만큼 → 시속 100km로 구르면 약 35%, 150km면 약 70% (바퀴로 미끄러진 건 안 닳음)
+    //   뒤집힌 채 지붕으로 떨어지면 리어 윙·거울이 떨어지고 지붕이 찌그러짐. 많이 구르면 리타이어
+    if (this.dmg && !this.remote) {
+      o.work += tb.work;
+      if (tb.workPt && tb.work > o.wMax) { o.wMax = tb.work; o.wPt = tb.workPt; }
+      const want = DMG.roll * (o.work / DMG.rollJ) ** DMG.rollP, d = want - o.rollDmg;
+      if (o.wPt && (d >= 0.5 || (d > 0.02 && tb.settled))) { o.rollDmg = want; this.dmg.roll(d, o.wPt[0], o.wPt[1], o.wPt[2]); o.wMax = 0; }
+      if (tb.roofV > DMG.roofV && !o.roof) { o.roof = true; this.dmg.roof(); }
     }
     // 몸으로 느끼는 가속도 (카메라 흔들림·머리 쏠림)
     const ch = Math.cos(this.heading), sh = Math.sin(this.heading), ax = (tb.v[0] - v0x) / dt, ay = (tb.v[1] - v0y) / dt;

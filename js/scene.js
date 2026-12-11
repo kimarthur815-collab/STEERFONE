@@ -37,9 +37,13 @@ const PI = Math.PI;
 // (v0.044 서킷, 사용자 결정 '낮 고정') 해 높이·방향 (도, 북쪽에서 시계 방향), 숲 종류를 고를 때 쓰는 '해안에서 거리' (늘 내륙)
 const SUN_FIXED = { el: 52, az: 200 }, CIRCUIT_INLAND = 600;
 const CHASE = { back: 5.8, up: 2.8, pitch: -0.27 }; // (v0.040: 가까운 남의 차는 카메라가 그 차 안에 들어갈 때만 숨김 — 예전 clear 3.2m 반경은 없앰)
+// 3인칭 속도감 (v0.046 사용자 결정: 카메라가 따라오게 · 시야 넓히기 · 속도선): 시속 kmh[0]→kmh[1]에 s = 0→1
+//   빠를수록 낮게(up)·조금 멀리(back) (차는 화면 같은 자리에 오게 내려다보는 각을 맞춤), 시야 가로 +fov°까지(세로 최대 vMax°), 가장자리 흐림 blur배·안쪽 맑은 반경 blurIn
+//   스프링: 가속하면 뒤로 밀리고(앞뒤 가속도 1m/s²마다 long m, 최대 longMax) 브레이크면 다가감, 코너에선 바깥으로(옆 가속도 1m/s²마다 lat m) — 진동수 w(1/s)·감쇠 z
+const CHASE_FEEL = { kmh: [40, 230], back: 0.6, up: -0.65, fov: 18, vMax: 78, blur: 1.8, blurIn: 0.27, long: 0.09, longMax: [-0.7, 1.1], lat: 0.055, latMax: 0.75, w: 5, z: 0.55 };
 // (v0.042 한 화면 2인용) 사람마다 따로인 것: 카메라·운전석 차·1인칭(팔·화면)·부서진 모습·내비·카메라 흔들림 상태
 const RIG_KEYS = ['car', 'cam', 'camera', 'fpCar', 'cockpit', 'fp', 'myLook', 'dashGlow', '_fpLv', '_chaseT', '_camYaw', '_camX', '_camY', '_camLift', 'head', '_hj',
-  '_look', '_spd', '_fovKick', '_hbWas', '_hNow', '_kick', 'navOn', 'pitch0', 'navCanvas', 'navTex', '_navI', '_navR', '_navLast', '_navBg', '_navHalo'];
+  '_look', '_spd', '_spd3', '_cs', '_fovKick', '_hbWas', '_hNow', '_vMax', '_kick', 'navOn', 'pitch0', 'navCanvas', 'navTex', '_navI', '_navR', '_navLast', '_navBg', '_navHalo'];
 // 차 안 내비 (v0.037): 캔버스 크기, 보이는 앞쪽 거리 (멈춤 near → 시속 farKmh 이상 far m), 커브로 칠 반지름·합칠 거리, 급커브 반지름, 판 여백·작은 지도 크기, 글꼴
 const NAV = { w: 512, h: 288, near: 170, far: 320, farKmh: 220, curveR: 110, merge: 40, hairpinR: 50, pad: 12, mini: 116,
   num: "'Saira Condensed', 'Arial Narrow', sans-serif", ui: "'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', sans-serif" };
@@ -1060,6 +1064,7 @@ export class World {
       if (this.rigs) this.useRig(i);
       this.camera.aspect = aspect;
       this._applyFov(this.hFov);
+      this._hNow = -1; // (다음 프레임에 속도만큼 다시 넓힘)
       const s0 = Math.min(1, Math.max(0, (58 - this.camera.fov) / 14));
       this.pitch0 = -0.1 - 0.075 * s0 * s0 * (3 - 2 * s0);
     }
@@ -1077,26 +1082,48 @@ export class World {
     this.post.setSize(s.x, s.y);
   }
 
-  // 가로 시야각 h(도) → 세로 시야각 (42~70°)
-  _applyFov(h) {
+  // 가로 시야각 h(도) → 세로 시야각 (42~vMax°, 보통 70°)
+  _applyFov(h, vMax = 70) {
     const v = 2 * Math.atan(Math.tan((h * PI) / 360) / this.camera.aspect) * (180 / PI);
-    this.camera.fov = Math.min(70, Math.max(42, v));
+    this.camera.fov = Math.min(vMax, Math.max(42, v));
     this.camera.updateProjectionMatrix();
+  }
+
+  // 3인칭 카메라 자리 (v0.046 사용자 결정 "카메라가 따라오게"): 빠를수록 낮고 조금 멀리 + 앞뒤·옆 가속도에 끌려 늦게 따라오는 스프링
+  //   → 가속하면 차가 앞으로 튀어 나가고, 브레이크면 다가오고, 코너에선 카메라가 바깥으로 밀려 차가 안쪽으로 보임
+  _chaseFeel(dt, car, dash) {
+    const C = CHASE, CF = CHASE_FEEL, s = this._spd3 || 0, on = !!(dash && dash.driving) && (!car.out || !!car.out.upright); // (맵 밖도 바퀴로 달리는 동안은, 구르는 중엔 가라앉힘)
+    const cs = this._cs || (this._cs = { z: 0, zv: 0, x: 0, xv: 0 });
+    const tz = on ? Math.max(CF.longMax[0], Math.min(CF.longMax[1], (car.accLong || 0) * CF.long)) : 0;
+    const tx = on ? Math.max(-CF.latMax, Math.min(CF.latMax, (car.accLat || 0) * CF.lat)) : 0; // 왼쪽으로 돌면(옆 가속도 +) 카메라는 오른쪽(+x) 바깥으로
+    for (let t = Math.min(dt, 0.1); t > 1e-6; t -= 1 / 120) {
+      const h = Math.min(t, 1 / 120), w = CF.w, z = CF.z;
+      cs.zv += (-w * w * (cs.z - tz) - 2 * z * w * cs.zv) * h; cs.z += cs.zv * h;
+      cs.xv += (-w * w * (cs.x - tx) - 2 * z * w * cs.xv) * h; cs.x += cs.xv * h;
+    }
+    const back = C.back + CF.back * s, up = C.up + CF.up * s;
+    const aim = Math.atan2(C.up - 0.6, C.back) + C.pitch; // 차 가운데(높이 0.6m)가 화면 가운데에서 이만큼 아래 (처음 자리 그대로)
+    return { back: back + cs.z, up, x: cs.x, pitch: aim - Math.atan2(up - 0.6, back) };
   }
 
   // 속도감 (v0.025, 사용자 요청 "속도감·몰입감"): 시속 80km부터 250km까지 s = 0→1
   //   시야: 가로 90° → 98° (서서히), 떨림: 빠를수록 잘게 + 길 밖(갓길·흙)에선 덜컹 + 벽에 부딪히면 한 번 크게, 화면 가장자리 바깥 세상 흐림
-  _speedFeel(dt, dash) {
-    const kmh = dash ? dash.kmh : 0, on = dash && dash.driving;
+  //   (v0.046) tp = 3인칭으로 빠진 정도 0~1: 3인칭은 더 낮은 속도부터, 시야 더 넓게, 가장자리 흐림 더 길게 (CHASE_FEEL)
+  _speedFeel(dt, dash, tp = 0) {
+    const kmh = dash ? dash.kmh : 0, on = dash && dash.driving, CF = CHASE_FEEL;
     const target = on ? Math.min(1, Math.max(0, (kmh - 80) / 170)) : 0;
     this._spd = (this._spd || 0) + (target - (this._spd || 0)) * (1 - Math.exp(-dt * 2.5));
+    const t3 = on ? Math.min(1, Math.max(0, (kmh - CF.kmh[0]) / (CF.kmh[1] - CF.kmh[0]))) : 0;
+    this._spd3 = (this._spd3 || 0) + (t3 * t3 * (3 - 2 * t3) - (this._spd3 || 0)) * (1 - Math.exp(-dt * 2.5));
     // 사이드브레이크를 당기면 잠깐 화면이 넓어졌다 돌아옴 (v0.039)
     if (dash && dash.hb && !this._hbWas) this._fovKick = 1;
     this._hbWas = !!(dash && dash.hb);
     this._fovKick = (this._fovKick || 0) * Math.exp(-dt * 3.5);
-    const h = this.hFov + 8 * this._spd + 6 * this._fovKick;
-    if (Math.abs(h - (this._hNow || 0)) > 0.04) { this._hNow = h; this._applyFov(h); }
-    this.post.haze.uniforms.uBlur.value = on ? Math.pow(this._spd, 1.3) : 0;
+    const h = this.hFov + 8 * this._spd * (1 - tp) + CF.fov * this._spd3 * tp + 6 * this._fovKick, vMax = 70 + (CF.vMax - 70) * tp;
+    if (Math.abs(h - (this._hNow || 0)) > 0.04 || vMax !== this._vMax) { this._hNow = h; this._vMax = vMax; this._applyFov(h, vMax); }
+    const hz = this.post.haze.uniforms;
+    hz.uBlur.value = on ? Math.pow(this._spd, 1.3) * (1 - tp) + CF.blur * Math.pow(this._spd3, 1.2) * tp : 0;
+    hz.uBlurIn.value = 0.18 + (CF.blurIn - 0.18) * tp;
     if (dash && dash.hit > 1) this._kick = Math.max(this._kick || 0, Math.min(0.05, dash.hit * 0.006)); // (v0.038 세게 부딪히면 더 크게)
     this._kick = (this._kick || 0) * Math.exp(-dt * 9);
     const ride = on ? Math.min(1, kmh / 40) * (0.00035 + 0.0013 * this._spd) : 0;
@@ -1206,17 +1233,17 @@ export class World {
       J.xv += (-w * w * J.x - 2 * z * w * J.xv) * s; J.x = Math.max(-0.09, Math.min(0.09, J.x + J.xv * s));
       J.zv += (-w * w * J.z - 2 * z * w * J.zv) * s; J.z = Math.max(-0.09, Math.min(0.09, J.z + J.zv * s));
     }
-    const sh = this._speedFeel(dt, dash);
+    const sh = this._speedFeel(dt, dash, e);
     this.cam.position.set(this.eye.x + h.x + sh.x + J.x, this.eye.y + sh.y, this.eye.z + h.z + J.z);
     // 드리프트 때 가는 쪽을 봄 (v0.039): 옆으로 미끄러진 각의 40%, 최대 20°
     const spd = Math.hypot(car.u || 0, car.v || 0), beta = spd > 5 && !car.out ? Math.atan2(car.v || 0, Math.abs(car.u || 0)) : 0;
     this._look = (this._look || 0) + (Math.max(-0.35, Math.min(0.35, beta * 0.4)) - (this._look || 0)) * (1 - Math.exp(-dt * 5));
     this.cam.rotation.set(h.pitch + (this.pitch0 || -0.1) + sh.pitch, COCKPIT.yaw + this._look, h.roll + this.viewRoll + sh.roll);
-    // 3인칭 (v0.036): 운전자 눈 → 차 뒤 위 (흔들림 없이)
+    // 3인칭 (v0.036): 운전자 눈 → 차 뒤 위 (떨림 없이)
     if (e > 0) {
-      const C = CHASE, p0 = this.pitch0 || -0.1;
-      this.cam.position.set(this.eye.x * (1 - e), this.eye.y + (C.up - this.eye.y) * e, this.eye.z + (C.back - this.eye.z) * e);
-      this.cam.rotation.set(p0 + (C.pitch - p0) * e, COCKPIT.yaw * (1 - e), this.viewRoll); // (폰 한 대 모드: 폰을 돌려도 세상은 수평)
+      const C = CHASE, p0 = this.pitch0 || -0.1, k3 = this._chaseFeel(dt, car, dash);
+      this.cam.position.set(this.eye.x * (1 - e) + k3.x * e, this.eye.y + (k3.up - this.eye.y) * e, this.eye.z + (k3.back - this.eye.z) * e);
+      this.cam.rotation.set(p0 + (k3.pitch - p0) * e, COCKPIT.yaw * (1 - e), this.viewRoll); // (폰 한 대 모드: 폰을 돌려도 세상은 수평)
       if (outside) {
         this.car.updateMatrixWorld(true);
         let cp = this.cam.getWorldPosition(this._chaseP || (this._chaseP = new THREE.Vector3()));

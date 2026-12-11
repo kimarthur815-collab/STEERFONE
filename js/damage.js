@@ -10,7 +10,8 @@ export const DMG = {
   minV: 3, // 이보다 약하게(m/s, 약 11km/h) 부딪히면 안 닳음
   carK: 0.6, // 차끼리: 서로 다가온 속도의 이만큼을 벽에 박은 셈 (둘이 충격을 나눠 가짐)
   breakK: 0.8, // 가드레일을 뚫으면 덜 막혀서 이만큼만
-  fall: 15, // 가드레일을 뚫고 맵 밖으로 떨어지면 (%)
+  fall: 15, // 가드레일을 뚫고 맵 밖으로 떨어지면 (%) (v0.040부터 안 씀)
+  roll: 37, rollJ: 1.7e5, rollP: 0.72, roofV: 3.5, // (v0.046) 구르기: 몸통이 땅에 닿아 잃은 에너지 rollJ(J)마다 roll% (늘수록 조금씩 덜: ^rollP), 뒤집혀 지붕이 초속 roofV(m) 넘게 땅에 부딪히면 윙·거울 떨어짐
   scrape: 0.5, // 벽에 대고 긁는 동안 1초에 (%, 시속 100km 기준, 빠를수록 더)
   scrapeMinV: 4, // 이보다 느리게(m/s) 미끄러지면 안 긁힘
   spread: 0.3, // 부딪힌 부위 옆 부위도 이만큼 같이
@@ -161,6 +162,32 @@ export class Damage {
     return amt;
   }
 
+  // v0.046 구르기: 몸통이 땅에 끌리고 부딪혀 닳은 양(%) — 닿은 자리 (몸 좌표 f 앞 · l 왼쪽 · u 위, 무게중심 기준 m)
+  roll(amt, f, l, u) {
+    if (this.dead || !(amt > 0)) return 0;
+    const L = Math.hypot(f, l) || 1, zone = zoneOf(f, l, f / L, l / L);
+    this._wear(amt, zone);
+    this.fx.push(['h', f, l, amt, zone]);
+    if (amt >= DMG.dentMin) { if (u > 0.6) this._roofDent(f, l, amt); else this._dent(f, l, f / L, l / L, amt); }
+    this._parts();
+    return amt;
+  }
+
+  // v0.046 뒤집힌 채 지붕으로 떨어짐: 리어 윙·양쪽 거울이 떨어지고, 지붕 가운데가 찌그러지고, 앞유리에 금
+  roof(rnd = Math.random) {
+    if (this.dead) return;
+    for (const n of ['wing', 'mirror_l', 'mirror_r']) { const id = PART[n]; if (this.parts[id] !== OFF) { this.parts[id] = OFF; this._ev(['p', id, OFF]); } }
+    this._roofDent(-0.27 + (rnd() - 0.5) * 0.5, (rnd() - 0.5) * 0.5, 30);
+    this._crack(rnd() < 0.5 ? FL : FR, 20, rnd);
+    this.ver++;
+  }
+
+  // 지붕 찌그러짐: 지붕 높이에서 아래로 (몸 좌표 f 앞·l 왼쪽 → 차 모양 좌표 x = −l, z = −f, 지붕 위로 모아 둠)
+  _roofDent(f, l, amt) {
+    const cl = (v, a, b) => Math.max(a, Math.min(b, v));
+    this._dentAt({ x: cl(-l, -0.5, 0.5), y: 1.17, z: cl(-f, -0.2, 0.75), r: 0.45 + 0.3 * Math.min(1, amt / 30), dx: 0, dy: -1, dz: 0, d: Math.min(DMG.dentMax, 0.02 * amt ** 0.65) });
+  }
+
   // 벽에 대고 긁힘 (물리 스텝마다): v = 벽을 따라 미끄러지는 속도 (m/s)
   scrape(dt, v, lx, ly, nx, ny) {
     if (this.dead || v < DMG.scrapeMinV) return 0;
@@ -219,7 +246,10 @@ export class Damage {
 
   // 찌그러짐: 닿은 곳(차 모양 좌표)을 안쪽으로. 가까운 자리면 합쳐서 더 깊게
   _dent(lx, ly, nx, ny, amt) {
-    const nd = { x: -ly, y: DMG.dentY, z: -lx, r: 0.3 + 0.35 * Math.min(1, amt / 30), dx: ny, dy: -0.12, dz: nx, d: Math.min(DMG.dentMax, 0.016 * amt ** 0.65) };
+    this._dentAt({ x: -ly, y: DMG.dentY, z: -lx, r: 0.3 + 0.35 * Math.min(1, amt / 30), dx: ny, dy: -0.12, dz: nx, d: Math.min(DMG.dentMax, 0.016 * amt ** 0.65) });
+  }
+
+  _dentAt(nd) {
     const l = Math.hypot(nd.dx, nd.dy, nd.dz) || 1;
     nd.dx /= l; nd.dy /= l; nd.dz /= l;
     let best = null, bd = Infinity;

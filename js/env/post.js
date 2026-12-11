@@ -32,7 +32,7 @@ const HAZE = {
     uSunDir: { value: new THREE.Vector3(0, 1, 0) },
     uInvProj: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() },
     uCamY: { value: 10 },
-    uBlur: { value: 0 }, uBlurC: { value: new THREE.Vector2(0.5, 0.58) }, uAspect: { value: 16 / 9 },
+    uBlur: { value: 0 }, uBlurC: { value: new THREE.Vector2(0.5, 0.58) }, uAspect: { value: 16 / 9 }, uBlurIn: { value: 0.18 },
   },
   vertexShader: QUAD_VERT,
   fragmentShader: /* glsl */ `
@@ -41,7 +41,7 @@ uniform vec3 uSunDir;
 ${SKYLUT_GLSL}
 uniform sampler2D tDiffuse, tDepth;
 uniform mat4 uInvProj, uCamWorld;
-uniform float uCamY, uBlur, uAspect;
+uniform float uCamY, uBlur, uAspect, uBlurIn;
 uniform vec2 uBlurC;
 varying vec2 vUv;
 void main() {
@@ -62,17 +62,22 @@ void main() {
   }
   // 속도 흐림 (v0.025): 빠를수록 화면 가장자리의 바깥 세상만 한가운데 쪽으로 번짐 (운전석은 또렷하게)
   // 운전석을 따로 그리면서 깊이를 지워서, 바깥 세상 = 깊이 1, 운전석 = 1보다 작음
+  // (v0.046 3인칭 속도선: uBlur가 2배 넘게 커져 가장자리가 뒤로 길게 흐르고, uBlurIn을 넓혀 가운데 아래 내 차는 또렷하게.
+  //  픽셀마다 표본 자리를 조금씩 어긋나게 해 길게 끌어도 겹친 그림 대신 고운 결)
   if (uBlur > 0.001 && z >= 0.999999) {
     vec2 d = vUv - uBlurC;
-    float e = smoothstep(0.18, 0.62, length(d * vec2(uAspect, 1.0)));
-    vec2 st = -d * uBlur * e * 0.05;
-    vec3 acc = col; float wsum = 1.0;
-    for (int i = 1; i <= 8; i++) {
-      vec2 q = vUv + st * float(i) / 8.0;
-      float w = step(0.999999, texture2D(tDepth, q).x);
-      acc += texture2D(tDiffuse, q).rgb * w; wsum += w;
+    float e = smoothstep(uBlurIn, uBlurIn + 0.44, length(d * vec2(uAspect, 1.0)));
+    if (e > 0.003) {
+      vec2 st = -d * uBlur * e * 0.05;
+      float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+      vec3 acc = col; float wsum = 1.0;
+      for (int i = 1; i <= 8; i++) {
+        vec2 q = vUv + st * (float(i) - j) / 8.0;
+        float w = step(0.999999, texture2D(tDepth, q).x);
+        acc += texture2D(tDiffuse, q).rgb * w; wsum += w;
+      }
+      col = acc / wsum;
     }
-    col = acc / wsum;
   }
   gl_FragColor = vec4(col, 1.0);
 }`,

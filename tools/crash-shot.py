@@ -51,6 +51,8 @@ def main():
                     pg.screenshot(path=f'{OUT}/rail{n}-{k:02d}.png', timeout=60000)
                     seen.append(st)
                 print('rail', n, json.dumps(seen))
+                print('rail', n, 'parts off', pg.evaluate("window.__sf.car.dmg.parts.reduce((a, s, i) => s === 2 ? a + 1 : a, 0)"), 'dead', pg.evaluate("window.__sf.car.dmg.dead"))
+                if pg.evaluate("!!window.__sf.car.out"): pg.keyboard.press('r')  # (v0.040부터 사람 차는 R로만 복귀)
                 pg.wait_for_function("!window.__sf.car.out", timeout=60000)
                 time.sleep(0.5)
             pg.keyboard.press('Escape')
