@@ -97,7 +97,10 @@ export class CarModel extends THREE.Group {
     this.paint = share ? share.paint : kit.materials.paintFor(livery);
     this.glass = share ? share.glass : kit.materials.glassFor((livery && livery.number) || '7', fp ? 0.12 : 0.42);
     this.helmet = share ? share.helmet : kit.materials.helmetFor(livery || {});
+    const disc = kit.materials.get('disc');
+    this.disc = share ? share.disc : disc ? disc.clone() : null; // (v0.048 브레이크 달아오름: 차마다 따로 빛남)
     this.own = { paint: this.paint, glass: this.glass, helmet: this.helmet }; // 차마다 따로인 재질
+    if (this.disc) this.own.disc = this.disc;
     this.meshes = {};
     for (const [mat, geo] of Object.entries(kit.geos)) {
       const m = this.own[mat] || kit.materials.get(mat);
@@ -142,6 +145,7 @@ export class CarModel extends THREE.Group {
     this.glass.userData.numTex.dispose();
     this.glass.dispose();
     this.helmet.dispose();
+    if (this.disc) this.disc.dispose();
     this.removeFromParent();
   }
 

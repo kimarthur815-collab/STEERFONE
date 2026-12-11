@@ -12,6 +12,16 @@ const PI = Math.PI;
 const rand = (a, b) => a + Math.random() * (b - a);
 // 바퀴 효과 세기 (v0.043): brakeMark = 급브레이크 자국 짙기 (사이드·잠김 = 1), …Sp = 이 속도(m/s)면 (거의) 가장 많이,
 // 나머지 = 바퀴 하나가 1초에 내는 알갱이·먼지 수 (가장 많을 때). 모래·흙·물 = 맵 밖, gravel = 갓길(흙길)
+// v0.048 달릴 때 이펙트 (사용자 결정: 배기 불꽃·브레이크 달아오름·후미등 빛 꼬리·드리프트 연기 진하게, 세기 '중간') — 임시값
+const RUN = {
+  exhaust: [0.99, 0.12, 0.9], exDir: [1, 0, 0.15], // 배기구 (차 모양 좌표, 오른쪽 — 왼쪽은 x 반대): 옆으로, 뒷바퀴 바로 앞 · 나가는 쪽
+  popRpm: 5600, popKmh: 45, // 이보다 높게 돌다 올려 변속하거나 가속을 떼면 펑 (뗄 땐 2~4번 타닥)
+  pop: { n: 9, life: [0.08, 0.18], size: [0.16, 0.6], out: [3, 6], col: [5.2, 4.3, 3.4] }, // 펑 한 번: 불꽃 덩어리 수·수명·크기(처음 → 끝)·뿜는 빠르기·밝기
+  boost: { rate: 95, life: [0.07, 0.16], size: [0.14, 0.52], out: [6, 10], col: [2.4, 3.0, 5.2] }, // 부스트: 1초에 덩어리 수 (파르스름한 불꽃)
+  heatUp: 1.3, heatK: 45, cool: [0.1, 250], glow: [1.0, 0.24, 0.035], glowK: 2.6, // 디스크: (페달 × (속도/45)²) × 1.3 /초로 달고 (0.1 + 속도/250)/초로 식음 → 빛 = 열² × 2.6 (주황빛)
+  trail: { kmh: [110, 220], t: [0.05, 0.11], w: 0.085, col: [3.2, 0.14, 0.07], at: [0.55, 0.8, 2.2], own: 0.35 }, // 후미등 꼬리: 시속 110 → 220km에 길이 0.05 → 0.11초 간 거리, 폭(꼬리 끝은 35%), 빛, 후미등 자리, 3인칭 내 차는 길이 35% (카메라 쪽으로 뻗어서)
+  driftSmoke: 1.6, driftLife: 1.5, driftSize: 1.3, driftAlpha: 1.35, // 드리프트 연기: 많이·오래·크게·진하게
+};
 const TIRE = { brakeMark: 0.55, sandSp: 14, sand: 110, sandDust: 16, dirtSp: 16, dirt: 60, dirtDust: 13, waterSp: 8, water: 130, gravelSp: 18, gravel: 40, gravelDust: 11 };
 
 // ---------- 차 한 대의 부서진 모습 (같은 차의 여러 등급 모양에 똑같이) ----------
@@ -327,6 +337,16 @@ void main() {
   float a = (1.0 - smoothstep(0.25, 1.0, r)) * vCol.a;
   if (a < 0.01) discard;
   gl_FragColor = vec4(vCol.rgb * (uAmb + uSun * 1.1) * RECIPROCAL_PI + 0.03 + 0.06 * (1.0 - r), a);
+#elif defined(FLAME)
+  // 불꽃 (v0.048 배기 불꽃·부스트): 둥글고 일렁이는 덩어리 — 처음 하양·노랑 → 주황 → 빨강으로 식으며 사라짐 (더해서 그림 → 번짐)
+  float sd = vData.w * 17.0, life = vData.x;
+  float nz = vn(p * 2.6 + sd + life * 4.0) * 0.6 + vn(p * 5.3 - sd) * 0.4;
+  float a = smoothstep(1.0, 0.1, r + (nz - 0.5) * 0.8);
+  vec3 hot = mix(vec3(1.0, 0.93, 0.72), vec3(1.0, 0.5, 0.12), smoothstep(0.0, 0.4, life));
+  hot = mix(hot, vec3(0.75, 0.12, 0.03), smoothstep(0.4, 1.0, life));
+  a *= (1.0 - life) * (1.0 - life) * vCol.a;
+  if (a < 0.004) discard;
+  gl_FragColor = vec4(hot * vCol.rgb * a, 1.0);
 #elif defined(CHIP)
   // 부스러기: 각진 작은 조각 (씨앗마다 모양 다르게)
   float k = h21(vec2(vData.w * 13.0, 1.7));
@@ -366,11 +386,11 @@ class Particles {
     this.iData = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('iPos', this.iPos); geo.setAttribute('iVel', this.iVel); geo.setAttribute('iCol', this.iCol); geo.setAttribute('iData', this.iData);
     geo.instanceCount = 0;
-    const defines = mode === 'spark' ? { SPARK: '' } : mode === 'chip' ? { CHIP: '' } : mode === 'drop' ? { DROP: '' } : {};
+    const defines = mode === 'spark' ? { SPARK: '' } : mode === 'chip' ? { CHIP: '' } : mode === 'drop' ? { DROP: '' } : mode === 'flame' ? { FLAME: '' } : {};
     const mat = new THREE.ShaderMaterial({
       vertexShader: PV, fragmentShader: PF, uniforms: uni, defines,
-      transparent: mode !== 'chip', depthWrite: mode !== 'smoke' && mode !== 'drop', // 불꽃도 깊이를 씀 (뒤 하늘 깊이로 안개가 끼어 파래 보이지 않게)
-      blending: mode === 'spark' ? THREE.AdditiveBlending : THREE.NormalBlending,
+      transparent: mode !== 'chip', depthWrite: mode !== 'smoke' && mode !== 'drop' && mode !== 'flame', // 불꽃도 깊이를 씀 (뒤 하늘 깊이로 안개가 끼어 파래 보이지 않게)
+      blending: mode === 'spark' || mode === 'flame' ? THREE.AdditiveBlending : THREE.NormalBlending,
     });
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.frustumCulled = false;
@@ -391,7 +411,7 @@ class Particles {
 
   update(dt) {
     const { P, V, A, C, R, G } = this;
-    const drag = this.mode === 'smoke' ? Math.exp(-dt * 1.6) : this.mode === 'spark' ? Math.exp(-dt * 1.2) : this.mode === 'drop' ? Math.exp(-dt * 0.8) : Math.exp(-dt * 0.3);
+    const drag = this.mode === 'smoke' ? Math.exp(-dt * 1.6) : this.mode === 'spark' ? Math.exp(-dt * 1.2) : this.mode === 'drop' ? Math.exp(-dt * 0.8) : this.mode === 'flame' ? Math.exp(-dt * 3.5) : Math.exp(-dt * 0.3);
     for (let i = 0; i < this.n; i++) {
       const a4 = i * 4;
       A[a4] += dt;
@@ -409,6 +429,7 @@ class Particles {
       V[p3 + 1] -= 9.81 * G[i * 2] * dt;
       V[p3] *= drag; V[p3 + 1] *= drag; V[p3 + 2] *= drag;
       if (this.mode === 'smoke') V[p3 + 1] += 0.35 * dt; // 데워진 연기는 떠오름
+      else if (this.mode === 'flame') V[p3 + 1] += 2.2 * dt; // 불꽃은 빨리 떠오름
       P[p3] += V[p3] * dt; P[p3 + 1] += V[p3 + 1] * dt; P[p3 + 2] += V[p3 + 2] * dt;
       if (P[p3 + 1] < G[i * 2 + 1]) { P[p3 + 1] = G[i * 2 + 1]; V[p3 + 1] *= -0.25; V[p3] *= 0.5; V[p3 + 2] *= 0.5; R[p3 + 1] *= 0.5; }
       R[p3] += R[p3 + 1] * dt;
@@ -422,10 +443,78 @@ class Particles {
       const a4 = i * 4, t = A[a4] / A[a4 + 1];
       id[a4] = t; id[a4 + 1] = A[a4 + 2] + (A[a4 + 3] - A[a4 + 2]) * Math.sqrt(t); id[a4 + 2] = R[i * 3]; id[a4 + 3] = R[i * 3 + 2];
       ic[a4] = C[a4]; ic[a4 + 1] = C[a4 + 1]; ic[a4 + 2] = C[a4 + 2];
-      ic[a4 + 3] = this.mode === 'spark' ? C[a4 + 3] * (1 - t) * (1 - t) : this.mode === 'chip' ? 1 : this.mode === 'drop' ? C[a4 + 3] * (1 - t * t) : C[a4 + 3];
+      ic[a4 + 3] = this.mode === 'spark' ? C[a4 + 3] * (1 - t) * (1 - t) : this.mode === 'chip' ? 1 : this.mode === 'drop' ? C[a4 + 3] * (1 - t * t) : C[a4 + 3]; // (flame·smoke는 셰이더에서)
     }
     for (const at of [this.iPos, this.iVel, this.iCol, this.iData]) { at.clearUpdateRanges(); at.addUpdateRange(0, n * at.itemSize); at.needsUpdate = true; }
     this.mesh.geometry.instanceCount = n;
+  }
+}
+
+// ---------- 후미등 빛 꼬리 (v0.048): 차마다 후미등 두 개에서 지나온 쪽으로 빛 띠 (카메라를 보는 납작한 띠, 더해서 그림) ----------
+const TV = /* glsl */ `
+attribute vec3 iA; // 후미등 (머리)
+attribute vec3 iB; // 꼬리 끝
+attribute float iK; // 밝기
+uniform float uW;
+varying vec2 vUv;
+varying float vK;
+void main() {
+  vec4 a = modelViewMatrix * vec4(iA, 1.0), b = modelViewMatrix * vec4(iB, 1.0);
+  // 꼬리가 카메라 뒤로 넘어가면 (3인칭 내 차) 카메라 바로 앞에서 자름
+  if (b.z > -0.9) b = mix(a, b, clamp((a.z + 0.9) / max(a.z - b.z, 1e-4), 0.0, 1.0));
+  if (a.z > -0.9) b = a;
+  vec2 d = b.xy - a.xy;
+  float L = length(d);
+  d = L > 1e-4 ? d / L : vec2(1.0, 0.0);
+  float t = position.x; // 0 머리 ~ 1 꼬리
+  vec2 n = vec2(-d.y, d.x) * uW * mix(1.0, 0.35, t);
+  vec4 mv = mix(a, b, t);
+  mv.xy += n * position.y;
+  gl_Position = projectionMatrix * mv;
+  vUv = position.xy;
+  vK = iK;
+}`;
+const TF = /* glsl */ `
+uniform vec3 uCol;
+varying vec2 vUv;
+varying float vK;
+void main() {
+  float along = 1.0 - vUv.x, across = 1.0 - abs(vUv.y);
+  float a = along * along * across * across * vK;
+  gl_FragColor = vec4(uCol * a, 1.0);
+}`;
+class Trails {
+  constructor(scene, max = 24) {
+    this.max = max; this.n = 0;
+    const geo = new THREE.InstancedBufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0]), 3));
+    geo.setIndex([0, 1, 2, 0, 2, 3]);
+    this.iA = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    this.iB = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    this.iK = new THREE.InstancedBufferAttribute(new Float32Array(max), 1).setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('iA', this.iA); geo.setAttribute('iB', this.iB); geo.setAttribute('iK', this.iK);
+    geo.instanceCount = 0;
+    const mat = new THREE.ShaderMaterial({
+      vertexShader: TV, fragmentShader: TF, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      uniforms: { uW: { value: RUN.trail.w }, uCol: { value: new THREE.Vector3(...RUN.trail.col) } },
+    });
+    this.mesh = new THREE.Mesh(geo, mat);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 4;
+    this.mesh.visible = false;
+    scene.add(this.mesh);
+  }
+  add(a, b, k) {
+    if (this.n >= this.max) return;
+    const i = this.n++;
+    this.iA.array.set([a.x, a.y, a.z], i * 3); this.iB.array.set([b.x, b.y, b.z], i * 3); this.iK.array[i] = k;
+  }
+  flush() {
+    const n = this.n;
+    this.mesh.visible = n > 0;
+    this.mesh.geometry.instanceCount = n;
+    if (n) for (const at of [this.iA, this.iB, this.iK]) { at.clearUpdateRanges(); at.addUpdateRange(0, n * at.itemSize); at.needsUpdate = true; }
+    this.n = 0;
   }
 }
 
@@ -437,10 +526,11 @@ export class Wreck {
     this.uni = { uSun: { value: new THREE.Vector3(1, 1, 1) }, uAmb: { value: new THREE.Vector3(0.3, 0.3, 0.3) }, uSunV: { value: new THREE.Vector3(0, 1, 0) }, uCamVel: { value: new THREE.Vector3() } };
     const mk = (max, mode, sc) => { const p = new Particles(max, mode, this.uni); sc.add(p.mesh); return p; };
     this.fx = {
-      main: { smoke: mk(1300, 'smoke', main), spark: mk(700, 'spark', main), chip: mk(260, 'chip', main), dirt: mk(1800, 'chip', main), drop: mk(2200, 'drop', main) }, // (v0.040 dirt 모래·흙 알갱이, drop 물방울 — v0.043 더 많이)
+      main: { smoke: mk(1900, 'smoke', main), spark: mk(700, 'spark', main), chip: mk(260, 'chip', main), dirt: mk(1800, 'chip', main), drop: mk(2200, 'drop', main), flame: mk(600, 'flame', main) }, // (v0.040 dirt 모래·흙 알갱이, drop 물방울 — v0.043 더 많이 · v0.048 flame 배기 불꽃, 연기 1300 → 1900)
       near: { smoke: mk(200, 'smoke', cockpit), spark: mk(16, 'spark', cockpit), chip: mk(160, 'chip', cockpit) }, // (불꽃은 늘 바깥 장면)
     };
     this.debris = new Debris();
+    this.trails = new Trails(main); // (v0.048) 후미등 빛 꼬리
     this.skids = new Skids(main); // 바퀴 자국 (처음부터 만들어 셰이더를 미리 컴파일)
     this.cars = []; // 이번 프레임 차들 (부스러기 차기·연기)
     this.me = new THREE.Vector3(); // 내 차 자리 (가까운 건 운전석 장면에)
@@ -511,7 +601,8 @@ export class Wreck {
     // 연기: 미끄러지는 뒷바퀴(·잠긴 앞바퀴)에서, 빠를수록·많이 미끄러질수록 촘촘하고 크게
     const amt = rear + front * 0.5;
     if (amt <= 0.05 || this._far(pos, 160)) return;
-    look._tAcc = (look._tAcc || 0) + amt * Math.min(46, 10 + sp * 1.2) * dt;
+    const thick = v.hb || v.drift ? RUN.driftSmoke : 1; // (v0.048 사용자 결정 '드리프트 연기 진하게': 사이드·드리프트 중엔 더 많이·오래·크게)
+    look._tAcc = (look._tAcc || 0) + amt * Math.min(46, 10 + sp * 1.2) * thick * dt;
     const fx = this.fx.main.smoke;
     while (look._tAcc >= 1) {
       look._tAcc -= 1;
@@ -519,7 +610,70 @@ export class Wreck {
       const [wx, wy] = wheel(fr, side), g = 0.8 + Math.random() * 0.1;
       fx.emit(wx + rand(-0.15, 0.15), v.z + rand(0.08, 0.25), -wy + rand(-0.15, 0.15),
         vel.x * rand(0.15, 0.35) + rand(-0.7, 0.7), rand(0.25, 0.9), vel.z * rand(0.15, 0.35) + rand(-0.7, 0.7),
-        rand(1.5, 2.6), rand(0.35, 0.55), rand(2.0, 3.2) * (0.6 + 0.4 * amt), g, g, g * 1.03, 0.16 + 0.2 * amt, 0);
+        rand(1.5, 2.6) * (thick > 1 ? RUN.driftLife : 1), rand(0.35, 0.55), rand(2.0, 3.2) * (0.6 + 0.4 * amt) * (thick > 1 ? RUN.driftSize : 1), g, g, g * 1.03, (0.16 + 0.2 * amt) * (thick > 1 ? RUN.driftAlpha : 1), 0);
+    }
+  }
+
+  // 차 모양 좌표 (x 오른쪽, y 위, z 뒤) → 화면 좌표 (앞뒤 기울기만, 구를 땐 안 씀)
+  _carPt(v, mx, my, mz, out) {
+    const ch = Math.cos(v.heading), sh = Math.sin(v.heading), f = -mz, l = -mx, cp = Math.cos(v.pitch || 0), sp = Math.sin(v.pitch || 0);
+    const fx = f * cp, up = my + f * sp;
+    return out.set(v.x + fx * ch - l * sh, v.z + up, -(v.y + fx * sh + l * ch));
+  }
+
+  // 배기 불꽃 (v0.048): 높게 돌다 올려 변속하면 펑, 가속을 떼면 타닥타닥 (2~4번), 부스트 중엔 파르스름한 불꽃이 계속 — 양쪽 배기구
+  _exhaust(look, v, pos, vel, dt) {
+    const L = look.ex || (look.ex = { gas: 0, gear: 1, rpm: 0, pops: 0, popT: 0, acc: 0 });
+    const sp = Math.hypot(v.u || 0, v.v || 0), kmh = sp * 3.6, gas = v.inGas || 0, g = v.gear || 1, rpm = v.rpm || 0;
+    if (!(v.gone || v.out || this._far(pos, 130))) {
+      if (g > L.gear && g >= 2 && L.rpm > RUN.popRpm && kmh > RUN.popKmh * 0.6) this._pop(look, v, vel, 1);
+      if (L.gas > 0.8 && gas < 0.2 && L.rpm > RUN.popRpm && kmh > RUN.popKmh) { L.pops = 2 + Math.floor(Math.random() * 3); L.popT = 0.04; }
+      if (L.pops > 0 && (L.popT -= dt) <= 0) { this._pop(look, v, vel, 0.55 + Math.random() * 0.45); L.pops--; L.popT = 0.07 + Math.random() * 0.13; }
+      if (v.boost) { L.acc += RUN.boost.rate * dt; while (L.acc >= 1) { L.acc -= 1; this._flame(v, vel, RUN.boost, 1, Math.random() < 0.5 ? 1 : -1); } }
+      else L.acc = 0;
+    } else L.pops = 0;
+    L.gas = gas; L.gear = g; L.rpm = rpm;
+  }
+  _pop(look, v, vel, k) {
+    this.flashes = (this.flashes || 0) + 1;
+    for (const side of [1, -1]) for (let i = 0; i < Math.round(RUN.pop.n * (0.6 + 0.4 * k)); i++) this._flame(v, vel, RUN.pop, k, side);
+  }
+  // 불꽃 덩어리 하나: 배기구에서 나가는 쪽으로 (차 속도는 거의 그대로 따라감 → 빠르면 뒤로 끌림)
+  _flame(v, vel, P, k, side) {
+    const e = RUN.exhaust, d = RUN.exDir, at = this._carPt(v, e[0] * side, e[1], e[2], this._fp || (this._fp = new THREE.Vector3()));
+    const tip = this._carPt(v, (e[0] + d[0]) * side, e[1] + d[1], e[2] + d[2], this._ft || (this._ft = new THREE.Vector3())).sub(at); // 나가는 쪽 (화면 좌표, 길이 ≈ 1)
+    const out = rand(P.out[0], P.out[1]) * (0.7 + 0.3 * k);
+    const c = P.col, b = 0.75 + 0.25 * k;
+    this.fx.main.flame.emit(at.x + tip.x * 0.06, at.y + rand(-0.02, 0.03), at.z + tip.z * 0.06,
+      vel.x * 0.92 + tip.x * out + rand(-0.5, 0.5), rand(-0.2, 0.6), vel.z * 0.92 + tip.z * out + rand(-0.5, 0.5),
+      rand(P.life[0], P.life[1]) * (0.8 + 0.4 * k), P.size[0] * (0.8 + 0.4 * k), P.size[1] * (0.7 + 0.5 * k), c[0] * b, c[1] * b, c[2] * b, 1, 0);
+  }
+
+  // 브레이크 디스크 달아오름 (v0.048): 세게·빨리 밟을수록 달고 달리면서 식음 → 디스크가 주황빛 (차마다 따로인 디스크 재질)
+  _brakeGlow(look, v, dt) {
+    const sp = Math.hypot(v.u || 0, v.v || 0), pedal = (v.gear || 1) >= 1 && !v.out ? v.inBrk || 0 : 0;
+    const h0 = look.heat || 0;
+    const h = Math.max(0, Math.min(1.2, h0 + (pedal * (sp / RUN.heatK) ** 2 * RUN.heatUp - h0 * (RUN.cool[0] + sp / RUN.cool[1])) * dt));
+    look.heat = h;
+    const disc = look.models && look.models[0] && look.models[0].own && look.models[0].own.disc;
+    if (!disc) return;
+    const glow = Math.min(1, h) ** 2 * RUN.glowK;
+    if (Math.abs(glow - (look.glowShown || 0)) < 0.01) return;
+    look.glowShown = glow;
+    disc.emissive.setRGB(RUN.glow[0] * glow, RUN.glow[1] * glow, RUN.glow[2] * glow);
+  }
+
+  // 후미등 빛 꼬리 (v0.048): 시속 110km부터, 빠를수록 길고 밝게 — 후미등에서 지나온 쪽(속도 반대)으로
+  _trail(v, pos, vel, own = false) {
+    if (v.gone || v.out || this._far(pos, 220)) return;
+    const T = RUN.trail, kmh = Math.hypot(v.u || 0, v.v || 0) * 3.6;
+    const s = Math.min(1, Math.max(0, (kmh - T.kmh[0]) / (T.kmh[1] - T.kmh[0])));
+    if (s <= 0) return;
+    const back = (T.t[0] + (T.t[1] - T.t[0]) * s) * (own ? T.own : 1), k = 0.35 + 0.65 * s;
+    for (const side of [1, -1]) {
+      const a = this._carPt(v, T.at[0] * side, T.at[1], T.at[2], this._ta || (this._ta = new THREE.Vector3()));
+      const b = (this._tb || (this._tb = new THREE.Vector3())).copy(a).addScaledVector(vel, -back);
+      this.trails.add(a, b, k);
     }
   }
 
@@ -681,6 +835,9 @@ export class Wreck {
     this.cars.push({ p: pos, v: vel });
     this._tires(look, v, pos, vel, dt);
     this._offFx(look, v, pos, vel, dt);
+    this._exhaust(look, v, pos, vel, dt); // (v0.048 달릴 때 이펙트) 배기 불꽃·부스트 불꽃
+    this._brakeGlow(look, v, dt); // 브레이크 디스크 달아오름
+    if (!(mine && this.inside)) this._trail(v, pos, vel, focus); // 후미등 빛 꼬리 (운전석에선 내 차 꼬리는 안 보임)
     // 새로 생긴 일: 떨어진 부품 → 조각, 부딪힘 → 부스러기
     if (dmg.fx.length) {
       for (const e of dmg.fx) {
@@ -792,6 +949,7 @@ export class Wreck {
     this.debris.cull(this.view, this.split ? 1e5 : 150);
     if (!this._warm) for (const set of Object.values(this.fx)) for (const p of Object.values(set)) p.update(dt);
     this.uni.uCamVel.value.copy(this.meVel);
+    this.trails.flush();
     this.cars.length = 0;
   }
 

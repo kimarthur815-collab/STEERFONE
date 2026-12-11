@@ -11,7 +11,7 @@ import { Online, packCar, applyCar, proxyStep, MAX_PLAYERS } from './online.js';
 import { Track } from './track.js';
 import { Rails } from './rails.js';
 import { sfx, MIX, PASS_PEAK } from './audio.js';
-import { Car, phoneToSteer, steerFeel, STEER_MAP, collideCars, draftAll } from './car.js';
+import { Car, phoneToSteer, steerFeel, STEER_MAP, collideCars, draftAll, BOOST, boostTap, tapState } from './car.js';
 import { World, LIVERIES } from './scene.js';
 import { Race, gridSpot, LAP } from './race.js';
 import { SCORE, CarStats, scoreRace, revealPlan } from './score.js';
@@ -207,10 +207,11 @@ function startGame() {
     world.setOpponents(0);
     world.setTime(FREE_TOD, true);
     placeAtStart();
+    player.boostReset();
     lapReset(true);
     show('free');
     const sh = manual() ? (SOLO.on ? ' · 위쪽 ▲▼ = 변속' : kbMode ? ' · E·Q = 변속' : ' · ▲▼ = 변속') : '';
-    showTip((SOLO.on ? '폰을 돌려 조향 · 오른쪽 누르면 가속 · 왼쪽 누르면 브레이크 · 둘 다 = 사이드' : kbMode ? 'W = 가속 · S = 브레이크 · W+S = 사이드 · A·D = 조향 · R = 복귀' : '오른쪽 엄지 = 가속 · 왼쪽 엄지 = 브레이크 · 둘 다 = 사이드') + sh, 5);
+    showTip((SOLO.on ? '폰을 돌려 조향 · 오른쪽 누르면 가속 · 왼쪽 누르면 브레이크 · 둘 다 = 사이드' : kbMode ? 'W = 가속 · S = 브레이크 · W+S = 사이드 · A·D = 조향 · R = 복귀' : '오른쪽 엄지 = 가속 · 왼쪽 엄지 = 브레이크 · 둘 다 = 사이드') + sh + ' · 가속 두 번 누르고 있기 = 부스트', 6);
     return;
   }
   if (menu.mode === 'online') { onlineStart(); return; }
@@ -261,7 +262,7 @@ function beginRace(msg, myId) {
   world.setOpponents(others.length, others.map((c) => c.meta.lv));
   world.setPlayerLivery(player.meta.lv);
   race = new Race(track, [player, ...others], msg.laps);
-  for (const c of [player, ...others]) c.stats = new CarStats(); // (v0.047 점수 합산) 그 차를 모는 기기가 셈
+  for (const c of [player, ...others]) { c.stats = new CarStats(); c.boostReset(); } // (v0.047 점수 합산) 그 차를 모는 기기가 셈 · (v0.048) 부스트 게이지 처음으로
   scoreReset();
   race.online = !!online;
   race.split = split;
@@ -276,6 +277,7 @@ function beginRace(msg, myId) {
   world.setTime(0, true);
   lapReset();
   show('grid');
+  showTip(SOLO.on ? '가속을 두 번 누르고 있으면 부스트 · 게이지는 드리프트·슬립스트림·점프로 차요' : kbMode ? 'W를 두 번 누르고 있으면 부스트 · 게이지는 드리프트·슬립스트림·점프로 차요' : '가속을 두 번 누르고 있으면 부스트 · 게이지는 드리프트·슬립스트림·점프로 차요', 5); // (v0.048)
 }
 
 // ---------- 메뉴 (게임 화면에서 마우스·터치로, 폰에서도) ----------
@@ -369,6 +371,8 @@ const KB = { w: false, a: false, s: false, d: false, steer: 0 };
 const KB_STEER = { in: 2.5, out: 5 }; // 조향이 끝까지 가는 속도·가운데로 돌아오는 속도 (1/s, 임시값)
 const KEYS = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd' }; // 한글 입력 상태여도 같은 자리 키로 인식
 window.addEventListener('keydown', (e) => {
+  if (!e.repeat && e.code === 'KeyW') boostTap(!isSplit() || !p1Phone() ? BT1 : BT2, true, e.timeStamp / 1000); // (v0.048 부스트: 2인용에서 1P가 폰이면 WASD는 2P)
+  if (!e.repeat && e.code === 'ArrowUp' && isSplit()) boostTap(BT2, true, e.timeStamp / 1000);
   if (KEYS[e.code]) KB[KEYS[e.code]] = true;
   if (KEYS2[e.code]) { KB2[KEYS2[e.code]] = true; if (isSplit()) e.preventDefault(); } // (v0.042 2P 방향키)
   const p1kb = !isSplit() || !p1Phone(); // 2인용에서 1P가 폰이면 WASD·R·E·Q는 2P 것
@@ -384,7 +388,11 @@ window.addEventListener('keydown', (e) => {
   if (screen === 'score' && !e.repeat && (e.code === 'Enter' || e.code === 'Space')) scoreSkip(); // (v0.047 점수 발표 건너뛰기)
   if (e.code === 'Escape' && driving()) enterMenu();
 });
-window.addEventListener('keyup', (e) => { if (KEYS[e.code]) KB[KEYS[e.code]] = false; if (KEYS2[e.code]) KB2[KEYS2[e.code]] = false; });
+window.addEventListener('keyup', (e) => {
+  if (e.code === 'KeyW') boostTap(!isSplit() || !p1Phone() ? BT1 : BT2, false, e.timeStamp / 1000);
+  if (e.code === 'ArrowUp' && isSplit()) boostTap(BT2, false, e.timeStamp / 1000);
+  if (KEYS[e.code]) KB[KEYS[e.code]] = false; if (KEYS2[e.code]) KB2[KEYS2[e.code]] = false;
+});
 window.addEventListener('blur', () => { KB.w = KB.a = KB.s = KB.d = false; KB2.up = KB2.down = KB2.left = KB2.right = false; });
 for (const b of document.querySelectorAll('.kb')) {
   b.onclick = () => {
@@ -477,8 +485,9 @@ function phoneLost() {
   else if (!kbMode && !SOLO.on && ['grid', 'race', 'free'].includes(screen)) { paused = true; $('pause').hidden = false; }
 }
 net.on('input', (slot, s) => {
-  if (slot === 1) { const z = P2.zeroed; P2.angle = s.angle; P2.gas = s.gas; P2.brake = s.brake; P2.zeroed = s.zeroed; if (z !== s.zeroed) drawP2(); return; }
+  if (slot === 1) { const z = P2.zeroed; if (!!s.gas !== !!P2.gas) boostTap(BT2, !!s.gas); P2.angle = s.angle; P2.gas = s.gas; P2.brake = s.brake; P2.zeroed = s.zeroed; if (z !== s.zeroed) drawP2(); return; }
   if (slot !== 0) return;
+  if (!!s.gas !== !!P1.gas) boostTap(BT1, !!s.gas); // (v0.048 부스트: 폰 가속 두 번)
   P1.angle = s.angle; P1.gas = s.gas; P1.brake = s.brake; P1.zeroed = s.zeroed;
   if (!s.zeroed) return;
   if (screen === 'lobby') enterMenu();
@@ -778,6 +787,7 @@ const soloTouches = new Map();
 function soloPedals() {
   let g = false, b = false;
   for (const side of soloTouches.values()) { if (side === 'gas') g = true; else b = true; }
+  if (g !== SOLO.gas) boostTap(BT1, g);
   SOLO.gas = g;
   SOLO.brake = b;
   $('soloPad').querySelector('.gas').classList.toggle('on', g);
@@ -810,7 +820,10 @@ for (const [id, d] of [['soloUp', 1], ['soloDown', -1]]) {
 // ---------- 루프: 물리는 1/240초 고정 간격, 그리기는 화면 주사율대로 ----------
 const STEP = 1 / 240;
 let acc = 0, last = performance.now(), hudT = 0, navT = 0;
-const input = { steer: 0, gas: 0, brake: 0 };
+const input = { steer: 0, gas: 0, brake: 0, boost: false };
+// 부스트 (v0.048 사용자 결정: 가속을 두 번 누르면 → 누르고 있는 동안): 누름·뗌이 생길 때마다 boostTap (키보드·폰 신호·폰 한 대 화면 —
+//   프레임이 느려도 짧은 두 번을 놓치지 않게 신호가 올 때 바로, 키보드·터치는 그 일이 생긴 시각으로)
+const BT1 = tapState(), BT2 = tapState();
 const held = { steer: 0, gas: 0, brake: 1, hold: true }; // 출발 전·완주 뒤: 세워 두기
 let wheelDeg = 0;
 // ---------- 한 화면 2인용 (v0.042 사용자 결정: 좌우 반반 · 폰 두 대 / 폰 하나 + 키보드 / 키보드 하나에 둘 · AI는 메뉴에서 · 시점은 각자) ----------
@@ -818,7 +831,7 @@ let wheelDeg = 0;
 const P2 = { link: null, angle: 0, gas: false, brake: false, zeroed: false };
 const KB2 = { up: false, down: false, left: false, right: false, steer: 0 };
 const KEYS2 = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
-const input2 = { steer: 0, gas: 0, brake: 0 };
+const input2 = { steer: 0, gas: 0, brake: 0, boost: false };
 let wheelDeg2 = 0, p2car = null, hitMax2 = 0;
 const isSplit = () => !!(race && race.split);
 const p1Phone = () => !!(P1.link && !kbMode && !SOLO.on);
@@ -844,6 +857,7 @@ function viewOf(c, a) {
   v.accLat = c.accLat; v.accLong = c.accLong; v.u = c.u; v.v = c.v; v.delta = c.delta; v.dmg = c.dmg; v.gone = !!c.gone;
   // (v0.040) out = 맵 밖에서 구르는 중(바로 서 있지 않음), offmap = 맵 밖 (바로 서서 달려도), wc = 바퀴마다 닿은 땅 (모래·물 튐)
   v.out = !!c.out && !c.out.upright; v.offmap = !!c.out; v.wc = c.out ? c.out.wc || null : null; v.inGas = c.inGas || 0; v.hint = c.hint; v.d = c.trackD;
+  v.inBrk = c.inBrk || 0; v.gear = c.gear; v.rpm = c.rpm; v.boost = c.remote ? !!c.boostOn : !!(c.boost && c.boost.on); // (v0.048 배기 불꽃·디스크·부스트)
   // (v0.039) 사이드브레이크·앞바퀴 잠김·길 밖·드리프트 (타이어 연기·바퀴 자국·카메라) — 온라인 다른 사람은 페달로
   v.hb = c.remote ? (c.inGas || 0) > 0.5 && (c.inBrk || 0) > 0.5 : !!c.hb; v.lockF = !!c.lockF; v.off = c.surface === 1; v.drift = (c.driftT || 0) > 0;
   // (v0.043) 급브레이크 자국 세기 — 온라인 다른 사람은 페달로 (브레이크 꽉, 가속 안 함, 앞으로 초속 6m 넘게)
@@ -1080,6 +1094,7 @@ function p2Input(dt) {
   else { wheelDeg2 = P2.angle; input2.steer = steerFeel(phoneToSteer(P2.angle), p2car ? p2car.kmh : 0); }
   input2.gas = (ph && P2.gas) || KB2.up || (wasd && KB.w) ? 1 : 0;
   input2.brake = (ph && P2.brake) || KB2.down || (wasd && KB.s) ? 1 : 0;
+  input2.boost = BT2.arm && input2.gas > 0.5; // (v0.048 두 번 누름은 신호가 올 때 boostTap으로)
 }
 const p2Done = () => !!(race && p2car) && (race.racer(p2car).finish !== null || race.racer(p2car).ret !== null);
 // 2인용 화면 (v0.042): 왼쪽 1P, 오른쪽 2P — 사람마다 카메라·운전석·내비를 바꿔 끼우며 차례로 그림
@@ -1088,12 +1103,12 @@ function splitRender(dt, ms, meView, offroad) {
   const j = others.indexOf(p2car), v2 = botViews[j], c2 = p2car;
   const live = driving() && !paused;
   world.useRig(0);
-  world.update(meView, wheelDeg, dt, botViews, { kmh: player.kmh, rpm: player.rpm, gear: player.gearLabel, lapMs: 0, bestMs: 0, offroad, hit: hitMax, driving: live, hb: player.hb },
+  world.update(meView, wheelDeg, dt, botViews, { kmh: player.kmh, rpm: player.rpm, gear: player.gearLabel, lapMs: 0, bestMs: 0, offroad, hit: hitMax, driving: live, hb: player.hb, boost: player.boost.on },
     { chase: menu.view === 'tp' || playerDone(), snap: menu.view === 'tp' });
   if (navT <= 0 && world.navOn) world.drawNav(player, navOthers2(player));
   world.splitView(0); world.render(dt, ms, false);
   world.useRig(1);
-  world.update(v2, wheelDeg2, dt, botViews, { kmh: c2.kmh, rpm: c2.rpm, gear: c2.gearLabel, lapMs: 0, bestMs: 0, offroad: offRoad(c2), kerb: c2.kerb, hit: hitMax2, driving: live, hb: c2.hb },
+  world.update(v2, wheelDeg2, dt, botViews, { kmh: c2.kmh, rpm: c2.rpm, gear: c2.gearLabel, lapMs: 0, bestMs: 0, offroad: offRoad(c2), kerb: c2.kerb, hit: hitMax2, driving: live, hb: c2.hb, boost: c2.boost.on },
     { split: true, watch: j, me: meView, shared: false, chase: menu.view2 === 'tp' || p2Done(), snap: menu.view2 === 'tp' });
   if (navT <= 0 && world.navOn) world.drawNav(c2, navOthers2(c2));
   world.splitView(1); world.render(dt, ms, true);
@@ -1127,6 +1142,7 @@ function frame(now) {
   }
   input.gas = P1.gas || (p1kb && KB.w) || SOLO.gas ? 1 : 0;
   input.brake = P1.brake || (p1kb && KB.s) || SOLO.brake ? 1 : 0;
+  input.boost = BT1.arm && input.gas > 0.5; // (v0.048 가속 두 번 → 누르고 있는 동안 부스트 — 두 번 누름은 신호가 올 때 boostTap으로)
   if (isSplit()) p2Input(dt);
   // 폰 한 대 모드: 폰을 돌린 만큼 카메라도 같이 돌려서 화면 속 세상은 늘 수평 (운전 중에만)
   world.viewRoll = SOLO.on && ['grid', 'race', 'free'].includes(screen) && !paused ? -soloViewAngle(now) * (Math.PI / 180) : 0;
@@ -1158,7 +1174,7 @@ function frame(now) {
     if (screen === 'score') scoreTick(dt);
     if (screen === 'free' && player.dmg.dead) { // 자유 주행: 잠깐 뒤 새 차
       retireT += dt;
-      if (retireT > 3) { player.resetToTrack(track); player.dmg.reset(); retireT = 0; showTip('새 차를 받았어요', 2.5); }
+      if (retireT > 3) { player.resetToTrack(track); player.dmg.reset(); player.boostReset(); retireT = 0; showTip('새 차를 받았어요', 2.5); }
     }
     wrongT = ['race', 'free'].includes(screen) && player.vAlong < -2 && !player.out ? wrongT + dt : 0; // 코스 반대 방향 (맵 밖에선 안 셈)
     offTick(dt);
@@ -1176,6 +1192,8 @@ function frame(now) {
   else { wasOut = false; fadeV = Math.max(0, fadeV - dt / 0.4); }
   if (fadeV !== fadeShown) { $('fade').style.opacity = fadeV.toFixed(3); fadeShown = fadeV; }
   const offroad = offRoad(player);
+  if (player.boost.n !== (VIB.bn ?? player.boost.n)) buzz([35]); // (v0.048) 부스트 켜질 때 폰 진동
+  VIB.bn = player.boost.n;
   feel(now, offroad, hitMax);
   sounds(now, dt, offroad, hitMax);
   // 카메라: 관전 중이면 그 차 운전석, 완주·리타이어 뒤엔 내 차 3인칭, 아니면 내 운전석
@@ -1184,9 +1202,9 @@ function frame(now) {
   if (splitNow) { /* (v0.042 2인용: 화면 둘은 아래 그림 단계에서 차례로) */ } else if (wk >= 0) {
     const c = WATCH.car;
     world.update(botViews[wk], c.steerFor(c.delta || 0) * STEER_MAP.fullLockDeg, dt, botViews,
-      { kmh: c.kmh, rpm: c.rpm, gear: c.gearLabel, lapMs: 0, bestMs: 0, offroad: offRoad(c), kerb: c.kerb, hit: 0, driving: !paused, hb: botViews[wk].hb }, { watch: wk, me: meView });
+      { kmh: c.kmh, rpm: c.rpm, gear: c.gearLabel, lapMs: 0, bestMs: 0, offroad: offRoad(c), kerb: c.kerb, hit: 0, driving: !paused, hb: botViews[wk].hb, boost: botViews[wk].boost }, { watch: wk, me: meView });
   } else {
-    world.update(meView, wheelDeg, dt, botViews, { kmh: player.kmh, rpm: player.rpm, gear: player.gearLabel, lapMs: lapClock.t * 1000, bestMs: lapClock.best * 1000, offroad, kerb: player.kerb, hit: hitMax, driving: driving() && !paused, hb: player.hb },
+    world.update(meView, wheelDeg, dt, botViews, { kmh: player.kmh, rpm: player.rpm, gear: player.gearLabel, lapMs: lapClock.t * 1000, bestMs: lapClock.best * 1000, offroad, kerb: player.kerb, hit: hitMax, driving: driving() && !paused, hb: player.hb, boost: player.boost.on },
       { chase: tpView() || (!!race && (screen === 'score' || (['race', 'finish', 'watch'].includes(screen) && playerDone()))), snap: tpView() });
   }
   world.setTime(timeOfDay());
@@ -1252,6 +1270,7 @@ function hud() {
   const x = Math.min(1, fc.rpm / fc.p.redline);
   $('rpm').firstElementChild.style.width = `${(x * 100).toFixed(1)}%`;
   $('rpm').classList.toggle('red', fc.rpm > fc.p.shiftUpRpm);
+  drawBoost($('bst'), fc); // (v0.048)
   // 사이드 불·드리프트 각 (v0.039): 사이드를 당기면 빨간 불, 드리프트 중 옆으로 8° 넘게 미끄러지면 각도
   {
     const hbOn = fc.remote ? (fc.inGas || 0) > 0.5 && (fc.inBrk || 0) > 0.5 : !!fc.hb;
@@ -1290,7 +1309,7 @@ function hud() {
   $('conn').textContent = isSplit() ? `1P ${p1Phone() ? '폰' : '키보드 WASD · R 복귀'} · 2P ${p2Phone() ? '폰' : p1Phone() ? '키보드 WASD·방향키 · R·/ 복귀' : '키보드 방향키 · / 복귀'}`
     : SOLO.on ? `이 폰 · 핸들 ${Math.round(SOLO.angle)}° · ${Math.round(world.dyn.fps)}fps · 해상도 ${Math.round(world.dyn.scale * 100)}% · 센서 ${SV.rate}/초${SOLO.flat ? ' · 폰을 세워 주세요' : ''}`
     : l ? `1P · 지연 약 ${Math.round(l.rtt / 2)}ms · 핸들 ${Math.round(wheelDeg)}°`
-      : kbMode ? `키보드 · W 가속 · S 브레이크 · W+S 사이드 · A/D 조향 · R 복귀${manual() ? ' · E/Q 변속' : ''}` : '1P · 연결 끊김';
+      : kbMode ? `키보드 · W 가속 · W 두 번 부스트 · S 브레이크 · W+S 사이드 · A/D 조향 · R 복귀${manual() ? ' · E/Q 변속' : ''}` : '1P · 연결 끊김';
   $('conn').classList.toggle('bad', !SOLO.on && (!l && !kbMode || (l && l.rtt > 120)));
   if (screen === 'finish') drawResults();
   if (screen === 'finish' || screen === 'watch') sendUiSoon();
@@ -1314,6 +1333,7 @@ function hud2() {
   q('#gear').textContent = c.gearLabel;
   q('#rpm').firstElementChild.style.width = `${(Math.min(1, c.rpm / c.p.redline) * 100).toFixed(1)}%`;
   q('#rpm').classList.toggle('red', c.rpm > c.p.shiftUpRpm);
+  drawBoost(q('#bst'), c);
   const hbOn = !!c.hb, sp = Math.hypot(c.u, c.v), beta = sp > 5 && !c.out ? Math.abs(Math.atan2(c.v, Math.abs(c.u))) * 57.3 : 0;
   q('#hbLamp').hidden = !hbOn;
   const showD = (hbOn || (c.driftT || 0) > 0) && beta > 8, nowT = performance.now() / 1000, dtH = Math.min(0.2, nowT - (H2.hd.at || nowT)); H2.hd.at = nowT;
@@ -1342,6 +1362,16 @@ function hud2() {
     dz.hp = d.hp;
   }
   if (race) { $('p2Rank').textContent = `${race.rankOf(c)}위`; $('p2Lap').textContent = `${race.lapOf(c)}/${race.laps}바퀴`; }
+}
+
+// 부스트 게이지 (v0.048): 남은 양 · 쓰는 중 · 새로 켤 만큼 없음 (온라인 남의 차를 관전하면 숨김 — 게이지는 그 기기에만)
+function drawBoost(el, c) {
+  const B = c.boost, show = !!B && !c.remote;
+  if (el.hidden === show) el.hidden = !show;
+  if (!show) return;
+  el.lastElementChild.firstElementChild.style.width = `${(B.g * 100).toFixed(1)}%`;
+  el.classList.toggle('on', B.on);
+  el.classList.toggle('low', !B.on && B.g <= BOOST.min);
 }
 
 // 차 손상 판 (v0.034): 부위 8곳 색 (멀쩡 → 노랑 → 주황 → 빨강), 떨어진 바퀴·미러·윙은 점선, 엔진(가운데)은 남은 내구도 색 + %
@@ -1719,4 +1749,4 @@ else if (resume && resume.input === 'solo') { $('lobby').hidden = true; $('resum
 else if (resume && resume.input === 'phone') lobbyMsg('다시 불러왔어요 — 핸들 폰이 다시 연결되는 중…');
 
 // 자동 테스트용 (게임에는 영향 없음): hold = 출발 신호를 멈춰 둠 (스크린샷)
-window.__sf = { TEST, gridSpot, WATCH, car: player, bots, track, FX, get drivers() { return drivers; }, get online() { return onlineNet; }, get others() { return others; }, P1, KB, SOLO, net, menu, world, sfx, get race() { return race; }, get mode() { return screen; }, get paused() { return paused; }, get score() { return SC; } };
+window.__sf = { TEST, gridSpot, WATCH, car: player, bots, track, FX, get drivers() { return drivers; }, get online() { return onlineNet; }, get others() { return others; }, P1, KB, SOLO, net, menu, world, sfx, get race() { return race; }, get mode() { return screen; }, get paused() { return paused; }, get score() { return SC; }, BT1, input };

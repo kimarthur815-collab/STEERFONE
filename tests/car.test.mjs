@@ -245,3 +245,32 @@ console.log('car ok');
   assert.equal(h.brkSkid, 0, '사이드는 따로 (뒷바퀴 잠김 자국)');
 }
 console.log('car brake·draft·sidebrake·brake marks ok');
+
+// (v0.048) 부스트: 가속 두 번 누름 알아보기 · 힘 1.5배 · 최고 속도 +25km/h 안팎 · 게이지 (가득 3.5초 · 새로 켜려면 6% · 드리프트·슬립스트림으로 참)
+{
+  const { boostTap, tapState, BOOST } = await import('../js/car.js');
+  const seq = (ev) => { const s = tapState(); let last = false; for (const [d, t] of ev) last = boostTap(s, d, t); return last; };
+  assert.equal(seq([[true, 0], [false, 0.12], [true, 0.3]]), true, '짧게 두 번 → 부스트');
+  assert.equal(seq([[true, 0], [false, 0.5], [true, 0.6]]), false, '첫 번째를 길게 누르면 아님');
+  assert.equal(seq([[true, 0], [false, 0.1], [true, 0.5]]), false, '뗀 뒤 늦게 누르면 아님');
+  assert.equal(seq([[true, 0], [false, 0.1], [true, 0.2], [false, 0.9]]), false, '떼면 끝');
+  const flat = { open: true, closest: (x, y, h, z, q) => { q = q || {}; q.i = 0; q.d = 0; q.s = x; q.z = 0; q.gz = 0; q.tx = 1; q.ty = 0; q.nx = 0; q.ny = 1; return q; }, surface: () => 0, wallHalf: 99, roadHalf: 6 };
+  const top = (boost) => { const c = new Car(); c.reset(0, 0, 0, 0); c.abs = false; for (let t = 0; t < 80; t += 1 / 240) { if (boost) c.boost.g = 1; c.step(1 / 240, { steer: 0, gas: 1, brake: 0, boost }, flat); } return c.kmh; };
+  const t0 = top(false), t1 = top(true);
+  assert.ok(t1 - t0 > 18 && t1 - t0 < 35, `부스트 최고 속도 +${(t1 - t0).toFixed(1)}km/h`);
+  const c = new Car(); c.reset(0, 0, 0, 0); c.u = 30; c.boost.g = 1;
+  let on = 0;
+  for (let t = 0; t < 6; t += 1 / 240) { c.step(1 / 240, { steer: 0, gas: 1, brake: 0, boost: true }, flat); if (c.boost.on) on += 1 / 240; }
+  assert.ok(Math.abs(on - BOOST.dur) < 0.4, `가득 찬 게이지 ${on.toFixed(2)}초`);
+  c.boost.g = BOOST.min * 0.5;
+  c.step(1 / 240, { steer: 0, gas: 1, brake: 0, boost: true }, flat);
+  assert.ok(!c.boost.on, '조금 남으면 새로 못 켬');
+  c.boost.g = 0.5; c.step(1 / 240, { steer: 0, gas: 1, brake: 1, boost: true }, flat);
+  assert.ok(!c.boost.on, '브레이크(사이드)면 안 켬');
+  // 드리프트로 참: 옆으로 30° 초속 25m 1초 → (30−8)×25×0.1×0.0025 ≈ +14% (+ 시간 1.5%)
+  const d = new Car(); d.reset(0, 0, 0, 0); d.boost.g = 0;
+  const a = (30 * Math.PI) / 180;
+  for (let t = 0; t < 1; t += 1 / 240) { d.u = 25 * Math.cos(a); d.v = 25 * Math.sin(a); d.r = 0; d._boost(1 / 240, false, 25); }
+  assert.ok(d.boost.g > 0.12 && d.boost.g < 0.2, `드리프트로 ${d.boost.g.toFixed(3)}`);
+  console.log(`boost ok: 최고 속도 ${t0.toFixed(0)} → ${t1.toFixed(0)}km/h, 가득 ${on.toFixed(1)}초`);
+}

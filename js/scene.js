@@ -40,10 +40,12 @@ const CHASE = { back: 5.8, up: 2.8, pitch: -0.27 }; // (v0.040: 가까운 남의
 // 3인칭 속도감 (v0.046 사용자 결정: 카메라가 따라오게 · 시야 넓히기 · 속도선): 시속 kmh[0]→kmh[1]에 s = 0→1
 //   빠를수록 낮게(up)·조금 멀리(back) (차는 화면 같은 자리에 오게 내려다보는 각을 맞춤), 시야 가로 +fov°까지(세로 최대 vMax°), 가장자리 흐림 blur배·안쪽 맑은 반경 blurIn
 //   스프링: 가속하면 뒤로 밀리고(앞뒤 가속도 1m/s²마다 long m, 최대 longMax) 브레이크면 다가감, 코너에선 바깥으로(옆 가속도 1m/s²마다 lat m) — 진동수 w(1/s)·감쇠 z
+// 부스트 느낌 (v0.048, 세기 '중간'): 켜면 시야 가로 +fov°(세로 한도도 +vMax°), 가장자리 흐림 +blur
+const BOOST_FEEL = { fov: 7, vMax: 4, blur: 0.55 };
 const CHASE_FEEL = { kmh: [40, 230], back: 0.6, up: -0.65, fov: 18, vMax: 78, blur: 1.8, blurIn: 0.27, long: 0.09, longMax: [-0.7, 1.1], lat: 0.055, latMax: 0.75, w: 5, z: 0.55 };
 // (v0.042 한 화면 2인용) 사람마다 따로인 것: 카메라·운전석 차·1인칭(팔·화면)·부서진 모습·내비·카메라 흔들림 상태
 const RIG_KEYS = ['car', 'cam', 'camera', 'fpCar', 'cockpit', 'fp', 'myLook', 'dashGlow', '_fpLv', '_chaseT', '_camYaw', '_camX', '_camY', '_camLift', 'head', '_hj',
-  '_look', '_spd', '_spd3', '_cs', '_fovKick', '_hbWas', '_hNow', '_vMax', '_kick', 'navOn', 'pitch0', 'navCanvas', 'navTex', '_navI', '_navR', '_navLast', '_navBg', '_navHalo'];
+  '_look', '_spd', '_spd3', '_cs', '_bst', '_fovKick', '_hbWas', '_hNow', '_vMax', '_kick', 'navOn', 'pitch0', 'navCanvas', 'navTex', '_navI', '_navR', '_navLast', '_navBg', '_navHalo'];
 // 차 안 내비 (v0.037): 캔버스 크기, 보이는 앞쪽 거리 (멈춤 near → 시속 farKmh 이상 far m), 커브로 칠 반지름·합칠 거리, 급커브 반지름, 판 여백·작은 지도 크기, 글꼴
 const NAV = { w: 512, h: 288, near: 170, far: 320, farKmh: 220, curveR: 110, merge: 40, hairpinR: 50, pad: 12, mini: 116,
   num: "'Saira Condensed', 'Arial Narrow', sans-serif", ui: "'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', sans-serif" };
@@ -1119,10 +1121,13 @@ export class World {
     if (dash && dash.hb && !this._hbWas) this._fovKick = 1;
     this._hbWas = !!(dash && dash.hb);
     this._fovKick = (this._fovKick || 0) * Math.exp(-dt * 3.5);
-    const h = this.hFov + 8 * this._spd * (1 - tp) + CF.fov * this._spd3 * tp + 6 * this._fovKick, vMax = 70 + (CF.vMax - 70) * tp;
+    // (v0.048) 부스트: 켜면 시야가 확 넓어지고 가장자리가 더 흐름 (켜질 때 빨리, 꺼지면 천천히)
+    const bTo = dash && dash.boost && on ? 1 : 0;
+    this._bst = (this._bst || 0) + (bTo - (this._bst || 0)) * (1 - Math.exp(-dt * (bTo ? 6 : 2.2)));
+    const h = this.hFov + 8 * this._spd * (1 - tp) + CF.fov * this._spd3 * tp + 6 * this._fovKick + BOOST_FEEL.fov * this._bst, vMax = 70 + (CF.vMax - 70) * tp + BOOST_FEEL.vMax * this._bst;
     if (Math.abs(h - (this._hNow || 0)) > 0.04 || vMax !== this._vMax) { this._hNow = h; this._vMax = vMax; this._applyFov(h, vMax); }
     const hz = this.post.haze.uniforms;
-    hz.uBlur.value = on ? Math.pow(this._spd, 1.3) * (1 - tp) + CF.blur * Math.pow(this._spd3, 1.2) * tp : 0;
+    hz.uBlur.value = on ? Math.pow(this._spd, 1.3) * (1 - tp) + CF.blur * Math.pow(this._spd3, 1.2) * tp + BOOST_FEEL.blur * this._bst : 0;
     hz.uBlurIn.value = 0.18 + (CF.blurIn - 0.18) * tp;
     if (dash && dash.hit > 1) this._kick = Math.max(this._kick || 0, Math.min(0.05, dash.hit * 0.006)); // (v0.038 세게 부딪히면 더 크게)
     this._kick = (this._kick || 0) * Math.exp(-dt * 9);

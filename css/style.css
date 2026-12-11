@@ -282,6 +282,14 @@ body.split #wrong { left:25%; }
 #rpm i { position:absolute; left:0; top:0; bottom:0; width:0; background:linear-gradient(90deg, var(--gas) 0 58%, #f6c21c 58% 82%, var(--brk) 82%); background-size:13.8rem 100%; }
 #rpm::after { content:''; position:absolute; inset:0; background:repeating-linear-gradient(90deg, transparent 0 calc(13.8rem / 22 - .14rem), var(--gap) calc(13.8rem / 22 - .14rem) calc(13.8rem / 22)); }
 #rpm.red i { background:#3b8cff; }
+/* 부스트 게이지 (v0.048): 파르스름한 막대 — 쓰는 동안 밝게 빛나고, 새로 켤 만큼 없으면 흐리게 */
+#bst { grid-column:1 / 4; display:flex; align-items:center; gap:.5rem; margin-top:.4rem; }
+#bst span { font:800 .66rem/1 var(--f-ui); letter-spacing:.04em; color:var(--mute); }
+#bst i { position:relative; flex:1; height:.42rem; background:var(--line); overflow:hidden; }
+#bst b { position:absolute; left:0; top:0; bottom:0; width:0; background:#3fb4ff; }
+#bst.on span { color:#a8e2ff; }
+#bst.on b { background:#b9ecff; box-shadow:0 0 .7rem #3fb4ff; }
+#bst.low b { opacity:.4; }
 
 /* 차 손상 (v0.034): 위에서 본 차 + 남은 내구도 */
 #dmgBox { display:flex; align-items:center; gap:.7rem; height:5.1rem; padding:.35rem 1.3rem .35rem 1.6rem; background:var(--pn); clip-path:var(--clip);

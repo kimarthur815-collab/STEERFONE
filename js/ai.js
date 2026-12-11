@@ -139,15 +139,29 @@ export class Driver {
     // 속도: 계획 속도 × 실력 × 자동 보정
     const band = 1 + clamp(gap / AI.bandGap, -1, 1) * AI.band;
     const k = Math.min(0.99, this.factor * this.personal * band);
-    let target = this.plan[(i + Math.round((v * 0.15) / t.seg)) % N] * k;
+    const ahead = this.plan[(i + Math.round((v * 0.15) / t.seg)) % N];
+    let target = ahead * k;
+    // 부스트 (v0.048 사용자 결정 'AI도 씀'): 빠른 길(계획 시속 150km 넘게)에서 앞 150m 안에 브레이크 구간(계획 속도가 지금 자리보다 2% 넘게 줄어드는 곳)이
+    //   없으면 쓰고, 쓰는 동안은 계획보다 초속 7m 더 — 브레이크 구간이 150m 안에 들어오면 끔. 실력이 높을수록 게이지를 덜 남기고 씀
+    const B = c.boost;
+    let boost = false;
+    if (B && v > 15 && follow === Infinity && this.plan[i] > 41.7) {
+      let minAhead = Infinity;
+      for (let kk = 0, n = Math.round(150 / t.seg); kk < n; kk += 2) minAhead = Math.min(minAhead, this.plan[(i + kk) % N]);
+      const keep = this.factor >= AI.levels.hard ? 0 : this.factor >= AI.levels.normal ? 0.12 : 0.3; // 남겨 둘 게이지
+      boost = minAhead >= this.plan[i] * 0.98 && B.g > (B.on ? keep : keep + 0.3);
+    }
+    // 쓰는 동안: 계획 최고 + 초속 7m까지 / 끈 뒤 3초: 계획을 넘지 않는 만큼은 빨라진 속도 그대로 (부스트로 번 걸 바로 브레이크로 버리지 않게)
+    if (boost) { this.carry = 3; target = Math.max(target, ahead + 7); }
+    else if (this.carry > 0) { this.carry -= 1 / 240; target = Math.max(target, Math.min(v, ahead * 0.99)); }
     target = Math.min(target, follow);
     const err = target - v;
     let gas = 0, brake = 0;
     if (err > 1) gas = 1;
     else if (err > -0.5) gas = clamp(0.4 + err * 0.6, 0, 1);
     else if (err < -1.2) brake = clamp(-err / 4, 0.2, 1);
-    const out = this._out || (this._out = { steer: 0, gas: 0, brake: 0 }); // 스텝마다 새로 만들지 않게 (v0.029)
-    out.steer = steer; out.gas = gas; out.brake = brake;
+    const out = this._out || (this._out = { steer: 0, gas: 0, brake: 0, boost: false }); // 스텝마다 새로 만들지 않게 (v0.029)
+    out.steer = steer; out.gas = gas; out.brake = brake; out.boost = boost && gas > 0.5;
     return out;
   }
 

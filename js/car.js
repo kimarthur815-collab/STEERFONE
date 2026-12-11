@@ -83,6 +83,29 @@ export function torqueCurve(p, rpm) {
   return p.peakTorque * Math.max(0, f);
 }
 
+// 부스트 (v0.048 사용자 결정: 가속을 두 번 누르면 · 게이지 + 다시 채우기 · 적당히(미는 힘 1.5배, 최고 속도 +25km/h) · 누르고 있는 동안 · AI도)
+//   두 번째로 누른 채로 있는 동안 게이지가 닳을 때까지 (가속을 떼거나·브레이크·사이드면 끝). 게이지는 드리프트·슬립스트림·점프·시간으로 참
+export const BOOST = {
+  force: 1.5, rev: 1.045, // 미는 힘 배율 · 회전 제한 배율 (6단 레드라인 283 → 약 296km/h, 공기 저항과 만나 최고 속도 약 +25km/h)
+  dur: 3.5, // 가득 찬 게이지로 이만큼(초) 씀
+  start: 0.4, // 레이스·자유 주행 처음 게이지
+  min: 0.06, // 이보다 적으면 새로 못 켬
+  time: 0.015, // 1초에 저절로 (가득 = 약 67초)
+  drift: 0.0025, // 드리프트 점수 1점마다 (점수 합산과 같은 셈: (옆 미끄럼 각 − 8°) × 속도 × 초 × 0.1 → 100점 = 25%)
+  draft: 0.08, // 슬립스트림 1초에 (가장 셀 때)
+  air: 0.25, // 맵 밖에서 공중에 뜬 1초에
+};
+
+// 가속 두 번 (v0.048 부스트): 짧게(press초 안) 눌렀다 떼고 gap초 안에 다시 누르면 → 그 누른 동안 arm. 누름·뗌이 생길 때마다 부름 (t: 초)
+export const TAP = { press: 0.35, gap: 0.3 };
+export const tapState = () => ({ down: false, dn: -1e9, up: -1e9, arm: false });
+export function boostTap(s, down, t = performance.now() / 1000) {
+  if (down && !s.down) { s.arm = t - s.up < TAP.gap && s.up - s.dn < TAP.press; s.dn = t; }
+  else if (!down && s.down) { s.up = t; s.arm = false; }
+  s.down = down;
+  return s.arm && down;
+}
+
 // 단순 타이어: 미끄럼 각 → 옆 힘 (최대 = 그 바퀴가 버틸 수 있는 힘)
 function tire(alpha, cap, peak, shape) {
   const B = Math.tan(Math.PI / (2 * shape)) / peak;
@@ -94,7 +117,23 @@ export class Car {
     this.p = params;
     this.dmg = new Damage(); // 손상 (v0.034): 복귀·맵 밖 복귀(reset)로는 안 없어짐 — 새 판에 dmg.reset()
     this.autoReturn = true; // 맵 밖으로 나가면 저절로 복귀 (AI). 사람 차는 false: 맵 밖에서도 운전하고 R(복귀)로만 돌아옴 (v0.040)
+    this.boost = { g: BOOST.start, on: false, n: 0 }; // (v0.048) 게이지 0~1 · 지금 켜짐 · 켠 횟수 — 복귀(R)로는 그대로, 새 판에 boostReset()
     this.reset(0, 0, 0);
+  }
+
+  boostReset(g = BOOST.start) { this.boost.g = g; this.boost.on = false; }
+
+  // (v0.048) 부스트: 켤지 정하고 게이지를 씀 / 안 쓰면 드리프트·슬립스트림·시간으로 채움 (점프는 fly에서)
+  _boost(dt, want, sp) {
+    const B = this.boost;
+    B.on = want && B.g > (B.on ? 0 : BOOST.min);
+    if (B.on && !B.was) B.n++;
+    B.was = B.on;
+    if (B.on) { B.g = Math.max(0, B.g - dt / BOOST.dur); return; }
+    let add = BOOST.time + BOOST.draft * (this.draft || 0);
+    const beta = sp > 3 ? Math.abs(Math.atan2(this.v, Math.abs(this.u))) * (180 / Math.PI) : 0;
+    if (beta > 10 && sp > 8.3) add += (beta - 8) * sp * 0.1 * BOOST.drift;
+    B.g = Math.min(1, B.g + add * dt);
   }
 
   reset(x, y, heading, z = 0) {
@@ -249,6 +288,8 @@ export class Car {
     }
     if (this.gear === -1 && !this.manual) { const t = throttle; throttle = brake; brake = t; }
     if (hbOn) { this.hbRev = throttle; throttle = 0; brake = 0; } // 사이드: 엔진 끊김(헛돎, 소리·회전수만), 발 브레이크 안 걸림
+    this._boost(dt, !!inp.boost && !dead && !inp.hold && !hbOn && throttle > 0.5 && brake < 0.3 && this.gear >= 1, sp); // (v0.048)
+    const bst = this.boost.on ? BOOST.force : 1, bRev = this.boost.on ? BOOST.rev : 1;
 
     // --- 엔진·변속 ---
     const ratio = this.ratio();
@@ -261,7 +302,7 @@ export class Car {
     this.shiftT = Math.max(0, this.shiftT - dt);
     const launch = (this.gear === 1 || this.gear === -1) && throttle > 0.05 ? p.launchRpm : p.idleRpm;
     const rpmEff = Math.max(rpmWheels, launch);
-    const limiter = rpmWheels >= p.redline;
+    const limiter = rpmWheels >= p.redline * bRev;
     const dir = this.gear === -1 ? -1 : 1;
     // 굴리는 힘 (뒷바퀴)
     const Nf = (m * G * p.b) / L + dfF, Nr = (m * G * p.a) / L + dfR;
@@ -271,7 +312,7 @@ export class Car {
     const slipOver = Math.max(0, Math.abs(beta) - p.assistSlip * D2R);
     let drive = 0;
     if (throttle > 0 && this.shiftT <= 0 && !limiter) {
-      drive = (throttle * pw * torqueCurve(p, rpmEff) * ratio * p.finalDrive * p.efficiency) / p.wheelRadius;
+      drive = (throttle * pw * bst * torqueCurve(p, rpmEff) * ratio * p.finalDrive * p.efficiency) / p.wheelRadius;
       drive = Math.min(drive, (p.tractionShare + (p.driftTraction - p.tractionShare) * drift) * capR) * dir;
       if (p.assist > 0) drive *= clamp(1 - slipOver / (10 * D2R), 0.3, 1) * (1 - drift) + drift; // 미끄러지면 힘 줄임 (드리프트 중엔 안 줄임)
     }
@@ -493,6 +534,9 @@ export class Car {
       if (this.gear === -1) { const t = throttle; throttle = brake; brake = t; }
     }
     if (hbOn) { this.hbRev = throttle; throttle = 0; brake = 0; }
+    this._boost(dt, !!inp.boost && !dead && !inp.hold && !hbOn && throttle > 0.5 && brake < 0.3 && this.gear >= 1, sp); // (v0.048)
+    if (tb.air && !this.boost.on) this.boost.g = Math.min(1, this.boost.g + BOOST.air * dt); // 점프: 공중에 뜬 만큼
+    const bst = this.boost.on ? BOOST.force : 1, bRev = this.boost.on ? BOOST.rev : 1;
     const ratio = this.ratio(), rpmWheels = (sp / p.wheelRadius) * (60 / (2 * Math.PI)) * ratio * p.finalDrive;
     // (v0.040) 자동 변속은 엔진 회전수로: 모래·흙에서 바퀴가 헛돌면 차는 느려도 엔진은 높게 돎 → 실제 자동처럼 올림
     // (예전엔 차 속도로만 봐서 모래에서 회전수 막대가 끝까지 차도 1단에 머물렀음). 바꾼 뒤 1초는 반대로 안 바꿈 (1↔2단 왔다 갔다 막기)
@@ -507,7 +551,7 @@ export class Car {
     const launch = (this.gear === 1 || this.gear === -1) && throttle > 0.05 ? p.launchRpm : p.idleRpm;
     const dir = this.gear === -1 ? -1 : 1;
     let drive = 0;
-    if (throttle > 0 && this.shiftT <= 0 && rpmWheels < p.redline) drive = ((throttle * pw * torqueCurve(p, Math.max(rpmWheels, launch)) * ratio * p.finalDrive * p.efficiency) / p.wheelRadius) * dir;
+    if (throttle > 0 && this.shiftT <= 0 && rpmWheels < p.redline * bRev) drive = ((throttle * pw * bst * torqueCurve(p, Math.max(rpmWheels, launch)) * ratio * p.finalDrive * p.efficiency) / p.wheelRadius) * dir;
     const sgnU = this.u > 0.05 ? 1 : this.u < -0.05 ? -1 : 0;
     drive += -sgnU * (1 - throttle) * p.engineBrake * clamp(rpmWheels / p.redline, 0, 1); // 엔진 브레이크
     // 회전수 (헛돌면 높게: 모래에서 바퀴가 미끄러지는 만큼)
