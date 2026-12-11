@@ -280,7 +280,7 @@ function beginRace(msg, myId) {
   splitMode(race.split);
   if (race.split) world.setRigLivery(1, p2car.meta.lv);
   P2.fin = false; P2.retireT = 0;
-  GAP.log.clear(); drawTower.last = '';
+  GAP.log.clear(); towerReset(); // (v0.065 줄을 새로)
   lightsT = 0; finishT = 0;
   partyReset(); // (v0.055)
   REC.list = [player, ...others]; REC.reset(REC.list.length); RPL.on = null; RPL.dm = []; // (v0.057 리플레이 기록)
@@ -1488,6 +1488,13 @@ function hud() {
     $('rankOf').textContent = `/${race.racers.length}`;
     $('lap').textContent = race.lapOf(player);
     $('lapOf').textContent = `/${race.laps}`;
+    { // (v0.065) 마지막 바퀴: 머리 띠가 FINAL로 바뀌며 3초 깜빡
+      const head = $('raceHud').firstElementChild, last = race.laps > 1 && race.lapOf(player) >= race.laps && race.racer(player).finish === null;
+      if (last !== head.classList.contains('final')) {
+        head.classList.toggle('final', last); head.querySelector('.tw-tag').textContent = last ? 'FINAL' : 'LAP';
+        head.classList.remove('flash'); if (last) { void head.offsetWidth; head.classList.add('flash'); }
+      }
+    }
     drawTower();
     if (screen === 'watch') drawWatch();
   } else {
@@ -1691,16 +1698,44 @@ function drawWatch() {
 let uiSoonT = 0;
 function sendUiSoon() { const t = performance.now(); if (t - uiSoonT > 500) { uiSoonT = t; sendUi(); } }
 
+// 순위표 (v0.065 사용자 요청 "UI 더 화려하게" — 순위표·알림): 줄은 그대로 두고 자리만 미끄러지듯 바뀜 (예전엔 줄을 새로 그림),
+//   순위가 오르면 초록 ▲·내리면 빨강 ▼ + 줄이 번쩍 (2.5초), 레이스 전체에서 가장 빠른 바퀴를 새로 세우면 그 줄 시간 칸이 보라 (F1 중계처럼, 3초)
+const TW = { rows: new Map(), best: Infinity };
+const TW_T = { arrow: 2.5, fl: 3 };
+function towerReset() { TW.rows.clear(); TW.best = Infinity; $('tRows').innerHTML = ''; }
+const twSet = (R, key, el, v) => { if (R.txt[key] !== v) { R.txt[key] = v; el.textContent = v; } };
 function drawTower() {
-  const st = race.standings();
-  const html = st.map((r, k) => {
-    const w = who(r.car), gap = k === 0 ? null : gapTo(r, st[k - 1]);
-    const ret = r.ret !== null;
-    const right = w.gone ? '나감' : ret ? '리타이어' : r.finish !== null && k === 0 ? '완주' : k === 0 ? '선두' : gap === null ? '' : fmtGap(gap);
-    const watched = screen === 'watch' && r.car === WATCH.car;
-    return `<li class="tRow${r.car === player ? ' me' : ''}${ret ? ' ret' : ''}${watched ? ' watched' : ''}"><span class="tPos">${k + 1}</span><span class="tCol" style="--c:${w.color}"></span><span class="tName">${w.name}</span><span class="tNum">${w.num}</span><span class="tGap">${right}</span></li>`;
-  }).join('');
-  if (html !== drawTower.last) { $('tRows').innerHTML = html; drawTower.last = html; }
+  const st = race.standings(), ol = $('tRows'), now = performance.now() / 1000;
+  for (const r of st) if (r.best !== null && r.best < TW.best - 1e-6) { TW.best = r.best; const R = TW.rows.get(r.car); if (R && r.finish === null) { R.flT = now; R.flTime = r.best; } }
+  const seen = new Set();
+  st.forEach((r, k) => {
+    seen.add(r.car);
+    let R = TW.rows.get(r.car);
+    if (!R) {
+      const li = document.createElement('li');
+      li.className = 'tRow';
+      li.innerHTML = '<span class="tPos"></span><span class="tCol"></span><span class="tName"></span><span class="tNum"></span><span class="tGap"></span>';
+      ol.appendChild(li);
+      const c = li.children;
+      R = { li, pos: c[0], col: c[1], name: c[2], num: c[3], gap: c[4], k: -1, arrT: 0, flT: -9, flTime: 0, txt: {} };
+      TW.rows.set(r.car, R);
+    }
+    const li = R.li, w = who(r.car), gap = k === 0 ? null : gapTo(r, st[k - 1]), ret = r.ret !== null, fl = now - R.flT < TW_T.fl;
+    const right = w.gone ? '나감' : ret ? '리타이어' : fl ? fmt(R.flTime) : r.finish !== null && k === 0 ? '완주' : k === 0 ? '선두' : gap === null ? '' : fmtGap(gap);
+    twSet(R, 'pos', R.pos, String(k + 1)); twSet(R, 'name', R.name, w.name); twSet(R, 'num', R.num, String(w.num)); twSet(R, 'gap', R.gap, right);
+    if (R.txt.c !== w.color) { R.txt.c = w.color; R.col.style.setProperty('--c', w.color); }
+    li.classList.toggle('me', r.car === player);
+    li.classList.toggle('ret', ret);
+    li.classList.toggle('watched', screen === 'watch' && r.car === WATCH.car);
+    li.classList.toggle('fl', fl);
+    if (R.k !== k) {
+      if (R.k >= 0 && !ret && !w.gone) { li.classList.remove('gain', 'lose'); void li.offsetWidth; li.classList.add(k < R.k ? 'gain' : 'lose'); R.arrT = now; }
+      R.k = k; li.style.setProperty('--k', k);
+    }
+    if (R.arrT && now - R.arrT > TW_T.arrow) { li.classList.remove('gain', 'lose'); R.arrT = 0; }
+  });
+  for (const [car, R] of TW.rows) if (!seen.has(car)) { R.li.remove(); TW.rows.delete(car); }
+  if (TW.n !== st.length) { TW.n = st.length; ol.style.setProperty('--n', st.length); }
 }
 
 function drawResults() {
