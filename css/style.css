@@ -327,14 +327,38 @@ body.split #wrong { left:25%; }
 #rpm i { position:absolute; left:0; top:0; bottom:0; width:0; background:linear-gradient(90deg, var(--gas) 0 58%, #f6c21c 58% 82%, var(--brk) 82%); background-size:13.8rem 100%; }
 #rpm::after { content:''; position:absolute; inset:0; background:repeating-linear-gradient(90deg, transparent 0 calc(13.8rem / 22 - .14rem), var(--gap) calc(13.8rem / 22 - .14rem) calc(13.8rem / 22)); }
 #rpm.red i { background:#3b8cff; }
-/* 부스트 게이지 (v0.048): 파르스름한 막대 — 쓰는 동안 밝게 빛나고, 새로 켤 만큼 없으면 흐리게 */
-#bst { grid-column:1 / 4; display:flex; align-items:center; gap:.5rem; margin-top:.4rem; }
-#bst span { font:800 .66rem/1 var(--f-ui); letter-spacing:.04em; color:var(--mute); }
-#bst i { position:relative; flex:1; height:.42rem; background:var(--line); overflow:hidden; }
-#bst b { position:absolute; left:0; top:0; bottom:0; width:0; background:#3fb4ff; }
-#bst.on span { color:#a8e2ff; }
-#bst.on b { background:#b9ecff; box-shadow:0 0 .7rem #3fb4ff; }
-#bst.low b { opacity:.4; }
+/* 부스트 게이지 (v0.048): 파르스름한 막대 — 쓰는 동안 밝게 빛나고, 새로 켤 만큼 없으면 흐리게
+   (v0.061 사용자 요청 "부스트 UI 너무 밍밍함 → 지금 느낌 더 화려하게"): 비스듬한 10칸 + 남은 % — 칸이 찰 때마다 그 칸이 번쩍,
+   가득이면 숨 쉬듯 빛남, 켜는 순간 번쩍 커짐, 쓰는 동안 하얗게 달아오르며 빛이 흐르고 살짝 떨림 + 속도판이 파랗게 */
+#bst { grid-column:1 / 4; display:flex; align-items:center; gap:.55rem; margin-top:.5rem; }
+#bst span { font:800 .7rem/1 var(--f-ui); letter-spacing:.04em; color:var(--mute); white-space:nowrap; }
+#bst i { position:relative; flex:1; height:.8rem; transform:skewX(-20deg); background:rgba(255,255,255,.09); overflow:hidden; }
+#bst i::after { content:''; position:absolute; inset:0; pointer-events:none; background:repeating-linear-gradient(90deg, transparent 0 calc(10% - .17rem), var(--gap) calc(10% - .17rem) 10%); }
+#bst b { position:absolute; left:0; top:0; bottom:0; width:0; background:linear-gradient(180deg, #a6e0ff 0, #3fb4ff 55%, #1a72c4 100%); }
+#bst u { position:absolute; top:0; bottom:0; left:0; width:10%; background:#fff; opacity:0; text-decoration:none; }
+#bst u.go { animation:bstSeg .5s ease-out; }
+#bst em { min-width:2.3ch; font:800 1.1rem/1 var(--f-num); font-style:italic; font-variant-numeric:tabular-nums; color:#bfe4ff; text-align:right; }
+#bst.full span { color:#a8e2ff; }
+#bst.full i { animation:bstReady 1.1s ease-in-out infinite; }
+#bst.full em { color:#fff; text-shadow:0 0 .55rem #3fb4ff; }
+#bst.on span { color:#dff4ff; }
+#bst.on i { animation:bstJit .1s steps(2) infinite; box-shadow:0 0 .9rem rgba(63,180,255,.8); }
+#bst.on b { background:linear-gradient(90deg, #9fdcff 0, #fff 25%, #9fdcff 50%, #fff 75%, #9fdcff 100%) 0 0 / 3.2rem 100%; animation:bstFlow .3s linear infinite; }
+#bst.on em { color:#fff; text-shadow:0 0 .6rem #3fb4ff; }
+#bst.kick i { animation:bstKick .38s cubic-bezier(.2, 1.4, .4, 1); }
+#bst.low b { opacity:.4; } #bst.low em { color:var(--mute); }
+@keyframes bstSeg { 0% { opacity:.95; } 100% { opacity:0; } }
+@keyframes bstReady { 0%, 100% { box-shadow:0 0 .15rem rgba(63,180,255,.25); } 50% { box-shadow:0 0 1rem rgba(63,180,255,.95); } }
+@keyframes bstFlow { from { background-position:0 0; } to { background-position:3.2rem 0; } }
+@keyframes bstJit { 0% { transform:skewX(-20deg) translateY(-.05rem); } 100% { transform:skewX(-20deg) translateY(.05rem); } }
+@keyframes bstKick { 0% { transform:skewX(-20deg) scaleY(2); filter:brightness(2.4); } 100% { transform:skewX(-20deg); filter:none; } }
+/* 부스트 쓰는 동안 속도판: 오른쪽이 파랗게 달아오르고 속도 숫자가 빛남 */
+#meter::before { content:''; position:absolute; inset:0; z-index:-1; pointer-events:none; opacity:0; transition:opacity .25s;
+  background:linear-gradient(100deg, transparent 25%, rgba(63,180,255,.2) 65%, rgba(160,225,255,.38)); }
+#meter.boost::before { opacity:1; animation:mtBoost .45s ease-in-out infinite alternate; }
+#meter.boost #speed { text-shadow:0 0 .9rem rgba(63,180,255,.85); }
+@keyframes mtBoost { from { opacity:.6; } to { opacity:1; } }
+@media (prefers-reduced-motion: reduce) { #bst i, #bst b, #bst u, #meter::before { animation:none !important; } }
 
 /* 차 손상 (v0.034): 위에서 본 차 + 남은 내구도 */
 #dmgBox { display:flex; align-items:center; gap:.7rem; height:5.1rem; padding:.35rem 1.3rem .35rem 1.6rem; background:var(--pn); clip-path:var(--clip);

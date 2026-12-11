@@ -1540,9 +1540,22 @@ function drawBoost(el, c) {
   const B = c.boost, show = !!B && !c.remote;
   if (el.hidden === show) el.hidden = !show;
   if (!show) return;
-  el.lastElementChild.firstElementChild.style.width = `${(B.g * 100).toFixed(1)}%`;
+  // (v0.061) 10칸: 칸이 찰 때마다 번쩍 · 켜는 순간 번쩍 · 가득이면 빛남 · 쓰는 동안 속도판도
+  const S = el._s || (el._s = { car: null, g: 0, on: false, n: -1, kick: 0, fill: el.querySelector('b'), seg: el.querySelector('u'), num: el.querySelector('em'), m: el.parentElement });
+  const g = B.g, now = performance.now();
+  if (S.car !== c) { S.car = c; S.g = g; S.on = B.on; } // 다른 차를 보게 됨: 번쩍 없이
+  S.fill.style.width = `${(g * 100).toFixed(1)}%`;
+  const pct = Math.round(g * 100);
+  if (pct !== S.n) { S.n = pct; S.num.textContent = pct; }
+  const k = Math.floor(g * 10 + 1e-6);
+  if (!B.on && k > Math.floor(S.g * 10 + 1e-6) && k >= 1) { S.seg.style.left = `${(k - 1) * 10}%`; S.seg.classList.remove('go'); void S.seg.offsetWidth; S.seg.classList.add('go'); }
+  if (B.on && !S.on) { el.classList.remove('kick'); void el.offsetWidth; el.classList.add('kick'); S.kick = now; }
+  else if (S.kick && now - S.kick > 380) { el.classList.remove('kick'); S.kick = 0; }
+  S.g = g; S.on = B.on;
   el.classList.toggle('on', B.on);
-  el.classList.toggle('low', !B.on && B.g <= BOOST.min);
+  el.classList.toggle('full', !B.on && g >= 0.995);
+  el.classList.toggle('low', !B.on && g <= BOOST.min);
+  S.m.classList.toggle('boost', B.on);
 }
 
 // 차 손상 판 (v0.034): 부위 8곳 색 (멀쩡 → 노랑 → 주황 → 빨강), 떨어진 바퀴·미러·윙은 점선, 엔진(가운데)은 남은 내구도 색 + %
