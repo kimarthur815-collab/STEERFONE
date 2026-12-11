@@ -11,7 +11,11 @@ export const SCORE = {
   start: [150, 100, 60, 30], jumpStart: 150, // (v0.051 사용자 결정 '반응 순서대로') 빠른 출발: 반응이 빠른 차례대로, 부정 출발은 빼기 (js/start.js)
   top: { from: 100, k: 2, max: 360 }, // 최고 속도: 시속 100km 넘은 만큼 × 2
   lap: [200, 130, 70, 30], // 가장 빠른 바퀴: 빠른 차례대로
-  drift: { minDeg: 10, endDeg: 6, endT: 0.35, minKmh: 30, base: 8, k: 0.1, max: 400 }, // 한 번 드리프트: (옆으로 미끄러진 각 − 8°) × 속도(m/s) × 초 × 0.1
+  drift: { minDeg: 10, endDeg: 6, endT: 0.35, minKmh: 30, base: 8, k: 0.1, max: 400, // 한 번 드리프트: (옆으로 미끄러진 각 − 8°) × 속도(m/s) × 초 × 0.1
+  // (v0.060 사용자 요청 "드리프트 하는 거에 따라 bad·great·perfect, 잘하면 점수 높게" — 사용자 결정: 점수 + 깔끔함, PERFECT ×2 · GREAT ×1.5 · GOOD ×1 · BAD 0)
+  //   끝날 때 쌓인 점수로 GOOD(min 넘게)·GREAT·PERFECT → 각 흔들림(처음 hold초·마지막 lag초 빼고 각의 표준편차)이 steady° 이하면 한 단계 위, sloppy° 넘으면 한 단계 아래 (GOOD~PERFECT, 잰 시간 measure초 밑이면 그대로),
+  //   min 넘게 쌓였는데 벽·차에 닿거나 구르거나 복귀하거나 스핀(뒤로 미끄러짐)하면 BAD = 그 드리프트 0점. min 밑은 평가 없이 그대로
+    rate: { min: 25, great: 70, perfect: 160, hold: 0.4, lag: 0.4, measure: 0.3, steady: 4, sloppy: 9, mult: { GOOD: 1, GREAT: 1.5, PERFECT: 2, BAD: 0 } } },
   jump: { minT: 0.25, k: 4, max: 300 }, // 가장 긴 점프: 0.25초 넘게 공중에 뜬 동안 간 거리(m) × 4
   clean: { k: 300 }, // 깨끗한 주행: 벽·차에 안 부딪히고 달린 가장 긴 거리 ÷ 레이스 거리 × 300
   dealt: { k: 3, max: 500 }, // 부순 정도: 남의 차 내구도를 깎은 % × 3
@@ -36,6 +40,7 @@ export class CarStats {
     this.killedBy = null; // 나를 리타이어시킨 차 id
     this.tp = null; // 복귀 횟수 (복귀하면 깨끗한 주행이 끊김)
     this.react = null; this.jumped = false; // (v0.051) 출발 반응 시간 (초) · 부정 출발
+    this.rated = null; // (v0.060) 마지막 드리프트 평가 { n, rate, pts, raw }
     // (v0.057 리플레이) 순간들 (레이스 시간 초): 최고 속도 · 가장 멋진 드리프트 처음·끝 · 가장 긴 점프 내려앉은 때·뜬 시간 · 가장 크게 다친 때·그만큼 · 리타이어 · 부정 출발
     this.ev = { top: null, d0: null, d1: null, jT: null, jAir: 0, big: null, bigD: 0, dead: null, jumpAt: null };
     this.hits = []; // 남이 나를 크게 친 것 (큰 차례로 6개) { by, t, d }
@@ -77,11 +82,13 @@ export class CarStats {
     const can = grounded && !hit && kmh > D.minKmh;
     let c = this.cur;
     if (can && beta > D.minDeg) {
-      if (!c) c = this.cur = { pts: 0, sec: 0, deg: 0, low: 0, t0: t };
+      if (!c) { c = this.cur = { pts: 0, sec: 0, deg: 0, low: 0, t0: t, s0: 0, s1: 0, s2: 0 }; this._qh = this._qn = 0; this._qT = 0; }
       c.pts += (beta - D.base) * sp * dt * D.k; c.sec += dt; c.low = 0;
       if (beta > c.deg) c.deg = beta;
+      if (c.sec > D.rate.hold) this._wobble(c, beta, dt); // (v0.060) 각 흔들림
+      if ((car.u || 0) < -1) this._badDrift('spin'); // 스핀: 차가 뒤로 미끄러짐
     } else if (c) {
-      if (hit) this.cur = null;
+      if (hit) this._badDrift('hit'); // (v0.060 예전엔 조용히 없던 걸로 → 이제 BAD)
       else if (!can || beta < D.endDeg || (c.low += dt) > D.endT) this._endDrift();
     }
     // 점프: 맵 밖에서 바퀴·몸통이 다 땅에서 떨어진 동안 간 거리 (0.25초 넘게)
@@ -94,11 +101,36 @@ export class CarStats {
     }
   }
 
+  // 각 흔들림: lag초 늦게 쌓음 (끝날 때 각이 줄어드는 마지막 lag초는 안 셈) — 고리 버퍼 하나를 계속 씀
+  _wobble(c, beta, dt) {
+    const q = this._q || (this._q = new Float32Array(2 * 512)), N = 512;
+    let i = (this._qh + this._qn) % N;
+    if (this._qn === N) { this._pop(c); i = (this._qh + this._qn) % N; }
+    q[2 * i] = beta; q[2 * i + 1] = dt; this._qn++; this._qT += dt;
+    while (this._qn > 0 && this._qT - q[2 * this._qh + 1] >= SCORE.drift.rate.lag) this._pop(c);
+  }
+  _pop(c) {
+    const q = this._q, b = q[2 * this._qh], w = q[2 * this._qh + 1];
+    c.s0 += w; c.s1 += b * w; c.s2 += b * b * w;
+    this._qT -= w; this._qh = (this._qh + 1) % 512; this._qn--;
+  }
+
   _endDrift() {
     const c = this.cur;
     this.cur = null;
-    if (c && c.pts > this.drift.pts) { this.drift = { pts: c.pts, sec: c.sec, deg: c.deg }; this.ev.d0 = c.t0; this.ev.d1 = this._t; }
+    if (!c) return;
+    const rate = driftRate(c), pts = c.pts * (rate ? SCORE.drift.rate.mult[rate] : 1);
+    if (rate) this._rated(rate, pts, c.pts);
+    if (pts > this.drift.pts) { this.drift = { pts, sec: c.sec, deg: c.deg, rate, raw: c.pts }; this.ev.d0 = c.t0; this.ev.d1 = this._t; }
   }
+  // 드리프트 실패 (부딪힘·구름·복귀·스핀): 조금만 했으면 그냥 없던 걸로, 많이 했으면 BAD
+  _badDrift(why) {
+    const c = this.cur;
+    this.cur = null;
+    if (c && c.pts >= SCORE.drift.rate.min) this._rated('BAD', 0, c.pts, why);
+  }
+  // 화면에 띄울 평가 (main.js가 n이 바뀌면 띄움)
+  _rated(rate, pts, raw, why = null) { this.rated = { n: (this.rated ? this.rated.n : 0) + 1, rate, pts, raw, why }; }
 
   // 완주·리타이어·레이스 끝: 이어지던 것 마무리하고 더는 안 셈
   finish() {
@@ -114,10 +146,26 @@ export class CarStats {
     const r1 = (v) => Math.round(v * 10) / 10;
     const recv = {};
     for (const k in this.recv) recv[k] = r1(this.recv[k]);
-    return { top: r1(this.top), drift: { pts: r1(this.drift.pts), sec: r1(this.drift.sec), deg: Math.round(this.drift.deg) }, jump: r1(this.jump), clean: Math.round(this.clean), taken: r1(this.taken), recv, killedBy: this.killedBy,
+    return { top: r1(this.top), drift: { pts: r1(this.drift.pts), sec: r1(this.drift.sec), deg: Math.round(this.drift.deg), rate: this.drift.rate || null }, jump: r1(this.jump), clean: Math.round(this.clean), taken: r1(this.taken), recv, killedBy: this.killedBy,
       react: this.react == null ? null : Math.round(this.react * 1000) / 1000, jumped: this.jumped,
       ev: Object.fromEntries(Object.entries(this.ev).map(([k, v]) => [k, v === null ? null : Math.round(v * 100) / 100])), hits: this.hits.map((h) => ({ by: h.by, t: Math.round(h.t * 100) / 100, d: r1(h.d) })) };
   }
+}
+
+// (v0.060) 드리프트 평가: 쌓인 점수 단계 ± 고르게 (평가 없으면 null)
+export function driftRate(c) {
+  const R = SCORE.drift.rate;
+  if (!c || c.pts < R.min) return null;
+  let k = c.pts >= R.perfect ? 2 : c.pts >= R.great ? 1 : 0;
+  const w = driftWobble(c);
+  if (w !== null) { if (w <= R.steady) k++; else if (w > R.sloppy) k--; }
+  return ['GOOD', 'GREAT', 'PERFECT'][Math.max(0, Math.min(2, k))];
+}
+// 각 흔들림 (표준편차 °) — 잰 시간이 짧으면 null
+export function driftWobble(c) {
+  if (!c || !(c.s0 >= SCORE.drift.rate.measure)) return null;
+  const m = c.s1 / c.s0;
+  return Math.sqrt(Math.max(0, c.s2 / c.s0 - m * m));
 }
 
 // 항목 (발표 차례: 비슷하게 쌓이는 것부터 → 빼기 → 마지막에 가장 큰 순위)
@@ -165,7 +213,7 @@ export function scoreRace(entries, raceLen) {
     pts.lap = li >= 0 ? S.lap[li] ?? 0 : 0;
     val.lap = e.best != null ? fmtLap(e.best) : '기록 없음';
     pts.drift = Math.min(S.drift.max, Math.round(st.drift.pts));
-    val.drift = st.drift.pts > 0 ? `${st.drift.sec.toFixed(1)}초 · ${Math.round(st.drift.deg)}°` : '없음';
+    val.drift = st.drift.pts > 0 ? `${st.drift.rate ? `${st.drift.rate} · ` : ''}${st.drift.sec.toFixed(1)}초 · ${Math.round(st.drift.deg)}°` : '없음';
     pts.jump = Math.min(S.jump.max, Math.round(st.jump * S.jump.k));
     val.jump = st.jump > 0 ? `${Math.round(st.jump)}m` : '없음';
     pts.clean = Math.round(S.clean.k * Math.min(1, raceLen > 0 ? st.clean / raceLen : 0));

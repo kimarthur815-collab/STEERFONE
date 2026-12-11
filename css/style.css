@@ -380,6 +380,44 @@ body.split #wrong { left:25%; }
 @keyframes reactPop { 0% { transform:translate(-50%, -50%) scale(.55); opacity:0; } 100% { transform:translate(-50%, -50%) scale(1); opacity:1; } }
 .react.tp { top:41%; }
 body.split #react { left:25%; } body.split #react2 { left:75%; }
+/* 드리프트 평가 (v0.060): 가운데 위 — F1 중계 기록 색 (PERFECT 보라 · GREAT 초록 · GOOD 노랑 · BAD 빨강)
+   글자가 크게 쾅 → 빛이 훑고 지나감 (GREAT·PERFECT) · 밑줄 띠가 쏘고 지나감 · PERFECT는 빛살이 터짐 · BAD는 흔들림 · 끝에 위로 사라짐 */
+.drate { position:absolute; left:50%; top:27%; transform:translate(-50%, -50%); display:flex; flex-direction:column; align-items:center; pointer-events:none; isolation:isolate;
+  --c:#ffcf1a; --g:rgba(255,207,26,.55); --k:1; --life:1.45s; }
+.drate.great { --c:#22dd5e; --g:rgba(34,221,94,.55); }
+.drate.perfect { --c:#b64cff; --g:rgba(182,76,255,.65); --k:1.14; }
+.drate.bad { --c:#ff3131; --g:rgba(255,49,49,.45); }
+.drate b { position:relative; padding:0 .3em; font:900 calc(3.9rem * var(--k)) / .9 var(--f-num); font-style:italic; letter-spacing:.035em; color:var(--c);
+  filter:drop-shadow(0 .13rem 0 rgba(0,0,0,.7)) drop-shadow(0 0 .8rem var(--g)); }
+.drate.great b, .drate.perfect b { color:transparent; background:linear-gradient(105deg, var(--c) 0 38%, #fff 46% 54%, var(--c) 62% 100%) 100% 0 / 260% 100% no-repeat;
+  -webkit-background-clip:text; background-clip:text; }
+.drate span { display:flex; align-items:baseline; gap:.45rem; margin-top:.2rem; padding:.18rem 1rem .22rem; background:var(--solid); border-top:.2rem solid var(--c); clip-path:var(--clip); }
+.drate em { font:800 calc(1.5rem * var(--k)) / 1 var(--f-num); font-style:italic; font-variant-numeric:tabular-nums; color:#fff; }
+.drate i { font:800 calc(1.05rem * var(--k)) / 1 var(--f-num); font-style:italic; color:var(--c); } .drate i:empty { display:none; }
+.drate.bad i { font-family:var(--f-ui); font-style:normal; font-size:.85rem; }
+/* 밑줄 띠 (중계 화면 넘김처럼 비스듬한 색 띠가 왼쪽에서 오른쪽으로) */
+.drate::before { content:''; position:absolute; z-index:-1; left:-12%; right:-12%; top:calc(3.9rem * var(--k) * .78); height:.42rem; background:var(--c); clip-path:var(--clip); opacity:0; }
+/* PERFECT 빛살 */
+.drate.perfect::after { content:''; position:absolute; z-index:-2; left:50%; top:calc(3.9rem * var(--k) * .45); width:15rem; height:15rem; margin:-7.5rem 0 0 -7.5rem; border-radius:50%; opacity:0;
+  background:repeating-conic-gradient(from 0deg, var(--g) 0 5deg, transparent 5deg 20deg);
+  -webkit-mask:radial-gradient(closest-side, #000 18%, transparent 100%); mask:radial-gradient(closest-side, #000 18%, transparent 100%); }
+.drate.pop { animation:drLife var(--life) linear both; }
+.drate.pop b { animation:drSlam .34s cubic-bezier(.2, 1.5, .4, 1) both; }
+.drate.pop.great b, .drate.pop.perfect b { animation:drSlam .34s cubic-bezier(.2, 1.5, .4, 1) both, drShine .7s .16s cubic-bezier(.35, .55, .3, 1) both; }
+.drate.pop.bad b { animation:drSlam .3s cubic-bezier(.2, 1.5, .4, 1) both, drShake .42s .2s linear both; }
+.drate.pop span { animation:drUp .3s .1s cubic-bezier(.2, 1.3, .4, 1) both; }
+.drate.pop::before { animation:drStreak .55s .05s cubic-bezier(.6, 0, .25, 1) both; }
+.drate.pop.bad::before { animation:none; }
+.drate.pop.perfect::after { animation:drRays 1.3s .04s ease-out both; }
+@keyframes drLife { 0%, 84% { opacity:1; transform:translate(-50%, -50%); } 100% { opacity:0; transform:translate(-50%, -88%); } }
+@keyframes drSlam { 0% { opacity:0; transform:scale(2.1) skewX(-14deg); } 55% { opacity:1; transform:scale(.93) skewX(0); } 100% { opacity:1; transform:scale(1); } }
+@keyframes drShine { from { background-position:100% 0; } to { background-position:0 0; } }
+@keyframes drShake { 0%, 100% { transform:translateX(0); } 15% { transform:translateX(-.5rem); } 35% { transform:translateX(.42rem); } 55% { transform:translateX(-.3rem); } 75% { transform:translateX(.16rem); } }
+@keyframes drUp { from { opacity:0; transform:translateY(.9rem); } to { opacity:1; transform:none; } }
+@keyframes drStreak { 0% { opacity:1; transform:translateX(-35%) scaleX(.05); } 45% { opacity:1; transform:translateX(0) scaleX(1); } 100% { opacity:0; transform:translateX(30%) scaleX(.15); } }
+@keyframes drRays { 0% { opacity:0; transform:scale(.3) rotate(0); } 18% { opacity:1; } 100% { opacity:0; transform:scale(1.35) rotate(40deg); } }
+body.split #dRate { left:25%; } body.split #dRate2 { left:75%; } body.split .drate { --k:.72; } body.split .drate.perfect { --k:.82; }
+@media (prefers-reduced-motion: reduce) { .drate.pop, .drate.pop b, .drate.pop span, .drate.pop::before, .drate.pop::after { animation:none !important; } .drate.pop::before, .drate.pop::after { opacity:0; } }
 @media (prefers-reduced-motion: reduce) { .react.pop { animation:none; } }
 @media (prefers-reduced-motion: reduce) { #dmgBox.hit, #dmgCar .d-engine.dead { animation:none; } }
 

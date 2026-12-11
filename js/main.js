@@ -210,6 +210,7 @@ function startGame() {
   freshCars();
   if (menu.mode === 'free') {
     race = null;
+    player.stats = null; // (v0.060) 자유 주행 드리프트 평가는 새로
     setOthers([]);
     world.setPlayerLivery(LIVERIES[0]);
     world.setOpponents(0);
@@ -1023,6 +1024,7 @@ function physics(dt) {
     hitMax = Math.max(hitMax, player.hit);
     railSound();
     lapTick(dt);
+    freeStats(dt); // (v0.060) 자유 주행에서도 드리프트 평가
     return;
   }
   const racing = screen === 'race', finished = screen === 'finish' || screen === 'watch';
@@ -1399,12 +1401,39 @@ function noteTick(d = player.dmg, box = $('notes')) {
 }
 
 const HUDD = { t: 0, deg: 0, pts: 0 }; // 드리프트 각 표시 (손 떼고도 0.6초 남김) · (v0.047) 지금 드리프트 점수
+// 드리프트 평가 (v0.060 사용자 요청 "드리프트 하는 거에 따라 bad·great·perfect 뜨게"): 차의 stats.rated가 바뀌면 띄움 (2인용은 반쪽마다)
+//   색은 F1 중계 기록 색 — PERFECT 보라(가장 빠름) · GREAT 초록(개인 최고) · GOOD 노랑 · BAD 빨강
+const DR_T = { show: 1.45, perfect: 1.9, bad: 1.25, count: 0.42 }; // 떠 있는 초 · 점수 올라가는 초
+const DR = { at: 0, 1: { st: null, n: 0, t: 0, a: 0, r: null }, 2: { st: null, n: 0, t: 0, a: 0, r: null } };
+function rateTick(k, c, dt) {
+  const el = $(k === 1 ? 'dRate' : 'dRate2'), s = DR[k];
+  if (!el) return;
+  const st = c && c.stats, r = st ? st.rated : null;
+  if (st !== s.st) { s.st = st; s.n = r ? r.n : 0; s.t = 0; el.hidden = true; return; } // 새 레이스·다른 차 보기: 지난 건 안 띄움
+  if (r && r.n !== s.n) {
+    s.n = r.n; s.r = r; s.a = 0;
+    s.t = r.rate === 'PERFECT' ? DR_T.perfect : r.rate === 'BAD' ? DR_T.bad : DR_T.show;
+    el.className = `drate ${r.rate.toLowerCase()}`;
+    el.style.setProperty('--life', `${s.t}s`);
+    el.querySelector('b').textContent = r.rate;
+    el.querySelector('i').textContent = r.rate === 'BAD' ? (r.why === 'spin' ? '스핀' : '부딪힘') : r.rate === 'GOOD' ? '' : `×${SCORE.drift.rate.mult[r.rate]}`;
+    el.hidden = false; void el.offsetWidth; el.classList.add('pop');
+  }
+  if (s.t <= 0) return;
+  s.t -= dt; s.a += dt;
+  const pts = Math.min(SCORE.drift.max, Math.round(s.r.pts)), x = Math.min(1, s.a / DR_T.count);
+  el.querySelector('em').textContent = s.r.rate === 'BAD' ? '0점' : `+${Math.round(pts * (1 - (1 - x) ** 3))}`;
+  if (s.t <= 0) el.hidden = true;
+}
+function rateHide() { for (const k of [1, 2]) { DR[k].t = 0; const el = $(k === 1 ? 'dRate' : 'dRate2'); if (el && !el.hidden) el.hidden = true; } }
 function hud() {
   noteTick();
-  if (isSplit() && p2car && $('notes2')) { noteTick(p2car.dmg, $('notes2')); hud2(); }
+  const nowR = performance.now() / 1000, dtR = Math.min(0.2, nowR - (DR.at || nowR)); DR.at = nowR;
+  if (isSplit() && p2car && $('notes2')) { noteTick(p2car.dmg, $('notes2')); hud2(); rateTick(2, driving() ? p2car : null, dtR); }
   $('wrong').hidden = wrongT < 1;
   $('wrong').classList.toggle('small', wrongT >= 2.5); // (v0.053 사용자 요청 "역주행 한번 크게 뜬 다음에 작게, 화면 덜 가리게": 1.5초 크게 → 위로 작게)
-  if (!driving()) return;
+  if (!driving()) { rateHide(); return; }
+  rateTick(1, focusCar(), dtR);
   drawDamage();
   const fc = focusCar(); // 관전 중이면 보는 차 계기
   $('speed').textContent = Math.round(fc.kmh);
@@ -1424,7 +1453,7 @@ function hud() {
     if (showD) HUDD.deg = beta;
     $('drift').hidden = HUDD.t <= 0;
     if (HUDD.t > 0) $('driftDeg').textContent = `${Math.round(HUDD.deg)}°`;
-    const dc = race && !race.over && fc.stats ? fc.stats.cur : null; // (v0.047) 지금 드리프트 점수 (레이스 중, 점수 합산 '가장 멋진 드리프트')
+    const dc = (race ? !race.over : screen === 'free') && fc.stats ? fc.stats.cur : null; // (v0.047) 지금 드리프트 점수 (레이스 중, 점수 합산 '가장 멋진 드리프트') · (v0.060) 자유 주행도
     if (dc) HUDD.pts = Math.min(SCORE.drift.max, Math.round(dc.pts));
     else if (HUDD.t <= 0) HUDD.pts = 0;
     $('driftPts').textContent = HUDD.pts > 0 ? `+${HUDD.pts}` : '';
@@ -1742,6 +1771,13 @@ function scoreReset() {
   SC.res = SC.plan = SC.wait = null; SC.i = -1; SC.ph = ''; SC.done = false; SC.doneT = 0;
   $('scRows').innerHTML = ''; $('scBtns').hidden = true; $('scWait').hidden = true; $('endCd').hidden = true;
 }
+// (v0.060) 자유 주행: 드리프트 평가만 보려고 기록 (점수 합산은 없음) — 부서져 끝났다가 고쳐지면 새로
+const FREE_ST = { t: 0 };
+function freeStats(dt) {
+  const st = player.stats;
+  if (!st || (st.done && !(player.dmg && player.dmg.dead))) { player.stats = new CarStats(); FREE_ST.t = 0; }
+  player.stats.update(dt, player, (FREE_ST.t += dt));
+}
 // 물리 스텝마다: 이 기기가 모는 차의 기록 (완주·리타이어하면 마무리)
 function statsTick(dt) {
   for (const c of allCars) {
@@ -1977,4 +2013,4 @@ else if (resume && resume.input === 'solo') { $('lobby').hidden = true; $('resum
 else if (resume && resume.input === 'phone') lobbyMsg('다시 불러왔어요 — 핸들 폰이 다시 연결되는 중…');
 
 // 자동 테스트용 (게임에는 영향 없음): hold = 출발 신호를 멈춰 둠 (스크린샷)
-window.__sf = { TEST, gridSpot, WATCH, car: player, bots, track, FX, get drivers() { return drivers; }, get online() { return onlineNet; }, get others() { return others; }, P1, KB, SOLO, net, menu, world, sfx, get race() { return race; }, get mode() { return screen; }, get paused() { return paused; }, get score() { return SC; }, BT1, input, slomo: SM };
+window.__sf = { TEST, gridSpot, WATCH, car: player, bots, track, FX, get drivers() { return drivers; }, get online() { return onlineNet; }, get others() { return others; }, P1, KB, SOLO, net, menu, world, sfx, get race() { return race; }, get mode() { return screen; }, get paused() { return paused; }, get score() { return SC; }, BT1, input, slomo: SM, DR };
