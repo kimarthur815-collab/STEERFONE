@@ -14,7 +14,7 @@ const rand = (a, b) => a + Math.random() * (b - a);
 // 나머지 = 바퀴 하나가 1초에 내는 알갱이·먼지 수 (가장 많을 때). 모래·흙·물 = 맵 밖, gravel = 갓길(흙길)
 // v0.048 달릴 때 이펙트 (사용자 결정: 배기 불꽃·브레이크 달아오름·후미등 빛 꼬리·드리프트 연기 진하게, 세기 '중간') — 임시값
 const RUN = {
-  exhaust: [0.99, 0.12, 0.9], exDir: [1, 0, 0.15], // 배기구 (차 모양 좌표, 오른쪽 — 왼쪽은 x 반대): 옆으로, 뒷바퀴 바로 앞 · 나가는 쪽
+  exhaust: [0.17, 0.38, 2.29], exDir: [0, 0.06, 1], // 배기구 끝 (차 모양 좌표, 오른쪽 — 왼쪽은 x 반대) · 나가는 쪽: v0.052 뒤 가운데 두 개, 뒤로 (예전엔 뒷바퀴 앞 옆구리)
   popRpm: 5600, popKmh: 45, // 이보다 높게 돌다 올려 변속하거나 가속을 떼면 펑 (뗄 땐 2~4번 타닥)
   pop: { n: 9, life: [0.08, 0.18], size: [0.16, 0.6], out: [3, 6], col: [5.2, 4.3, 3.4] }, // 펑 한 번: 불꽃 덩어리 수·수명·크기(처음 → 끝)·뿜는 빠르기·밝기
   boost: { rate: 95, life: [0.07, 0.16], size: [0.14, 0.42], out: [6, 10], col: [2.4, 3.0, 5.2] }, // 부스트: 1초에 덩어리 수 (파르스름한 불꽃)
@@ -27,10 +27,10 @@ const RUN = {
   trail: { kmh: [110, 220], t: [0.05, 0.11], col: [3.2, 0.14, 0.07], own: 0.35, lamp: { x: [0.08, 0.84], z: [2.235, 2.11], y: 0.83, end: [0.55, 0.12], k: 0.5 }, h: 0.038 },
   driftSmoke: 1.6, driftLife: 1.5, driftSize: 1.3, driftAlpha: 1.35, // 드리프트 연기: 많이·오래·크게·진하게
   // (v0.050 사용자 요청 "배기구에서 부스터 불꽃"): 부스트 중 양쪽 배기구에서 뿜는 불길 — 바깥 불길(outer)·안쪽 심(core)마다 길이(m)·반 두께(m)·
-  //   빛(배기구 쪽 → 끝 쪽). 나가는 쪽은 옆으로, 빠를수록 뒤로 꺾임 (차 모양 좌표 z 쪽 sweep[0] → 시속 sweepKmh에 sweep[1]),
+  //   빛(배기구 쪽 → 끝 쪽). 배기구가 나가는 쪽으로 (v0.052 뒤로 곧게),
   //   켤 때 on초에 걸쳐 켜지며 burst배로 길게 뿜었다가 burstT초에 걸쳐 줄고, 끌 때 off초에 걸쳐 꺼짐, 길이는 프레임마다 ±flick 떨림
   jet: { outer: { len: 1.05, w: 0.12, c0: [1.7, 2.5, 7.0], c1: [3.6, 0.8, 3.4] }, core: { len: 0.45, w: 0.055, c0: [4.8, 5.8, 9.0], c1: [2.1, 2.8, 7.5] },
-    sweep: [0.2, 1.0], sweepKmh: 200, on: 0.06, off: 0.12, burst: 1.45, burstT: 0.3, flick: 0.16 },
+    on: 0.06, off: 0.12, burst: 1.45, burstT: 0.3, flick: 0.16 },
 };
 // v0.049 리타이어 = 폭발·불길 (사용자 결정, 세기 '중간') — 임시값: 불덩이 수·수명·크기(처음 → 끝)·튀는 빠르기, 검은 연기 덩어리, 불꽃 줄기,
 //   그 뒤 엔진룸(차 모양 좌표)에서 불길 (1초에 rate개 × 세기, burn초에 걸쳐 약해짐 — 그 뒤는 검은 연기만), 날아가는 부품 위로·옆으로 빠르기
@@ -741,20 +741,20 @@ export class Wreck {
     L.bWas = !!v.boost;
     L.jet = Math.max(0, Math.min(1, (L.jet || 0) + (v.boost ? dt / J.on : -dt / J.off)));
     L.burst = Math.max(0, (L.burst || 0) - dt / J.burstT);
-    if (L.jet > 0.01 && !(v.gone || v.out || this._far(pos, 160))) this._jet(L, v, kmh);
+    if (L.jet > 0.01 && !(v.gone || v.out || this._far(pos, 160))) this._jet(L, v);
     L.gas = gas; L.gear = g; L.rpm = rpm;
   }
-  // 부스트 불길 하나씩 (양쪽 배기구 × 바깥 불길·심): 배기구 끝에서 옆으로 나가 빠를수록 뒤로 꺾임
-  _jet(L, v, kmh) {
-    const J = RUN.jet, e = RUN.exhaust, sw = J.sweep[0] + (J.sweep[1] - J.sweep[0]) * Math.min(1, kmh / J.sweepKmh);
+  // 부스트 불길 하나씩 (양쪽 배기구 × 바깥 불길·심): 배기구 끝(조금 안쪽)에서 나가는 쪽으로
+  _jet(L, v) {
+    const J = RUN.jet, e = RUN.exhaust, d = RUN.exDir, dl = Math.hypot(d[0], d[1], d[2]);
     const a = this._ja || (this._ja = new THREE.Vector3()), b = this._jb || (this._jb = new THREE.Vector3());
     const k = L.jet * L.jet * (3 - 2 * L.jet), grow = (0.35 + 0.65 * k) * (1 + (J.burst - 1) * L.burst * L.burst);
-    const dl = Math.hypot(1, 0.04, RUN.exDir[2] + sw); // 나가는 쪽 (차 모양 좌표, 길이 1로)
     for (const side of [1, -1]) {
-      this._carPt(v, (e[0] - 0.02) * side, e[1], e[2], a);
+      const dx = (d[0] * side) / dl, dy = d[1] / dl, dz = d[2] / dl;
+      this._carPt(v, e[0] * side - dx * 0.03, e[1] - dy * 0.03, e[2] - dz * 0.03, a);
       for (const [core, P] of [[0, J.outer], [1, J.core]]) {
         const len = P.len * grow * (1 + (Math.random() * 2 - 1) * J.flick);
-        this._carPt(v, (e[0] - 0.02 + len / dl) * side, e[1] + (0.04 * len) / dl, e[2] + ((RUN.exDir[2] + sw) * len) / dl, b);
+        this._carPt(v, e[0] * side + dx * len, e[1] + dy * len, e[2] + dz * len, b);
         this.jets.add(a, b, P.w * (0.8 + 0.2 * k), k * (core ? 1 : 0.9), side > 0 ? 0.13 : 0.61, core, P.c0, P.c1);
       }
     }

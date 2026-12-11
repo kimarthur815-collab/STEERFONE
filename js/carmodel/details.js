@@ -173,12 +173,12 @@ function halfParts(mb, S, lod) {
     });
     const norms = [v3.norm([0.6, 1, 0]), [1, 0, 0], [0, -1, 0]];
     faces.forEach((rows, k) => emitGrid(mb, 'carbon', PART.skirt_r, rows, rows.map(() => [norms[k], norms[k]])));
-    // 배기구 하나 (옆으로, 뒷바퀴 바로 앞)
-    const z = 0.9, x8 = S.K.x8(z);
-    const fr = { c: [x8 + 0.055, 0.12, z], ...basisFor([1, 0, 0.15]) };
+    // 배기구 하나 (v0.052 사용자 결정 '뒤 가운데 두 개': 디퓨저 위 가운데, 뒤 안개등 양옆으로 뒤를 봄 — 왼쪽 것은 거울로. 예전엔 뒷바퀴 바로 앞 옆구리)
+    const ex = 0.17, ey = 0.38, ez = tailZ(ex, ey) + 0.05, R = 1.25; // 범퍼에서 5cm 나옴, 굵기 1.25배
+    const fr = { c: [ex, ey, ez], ...basisFor([0, 0.06, 1]) };
     const sg = L >= 2 ? 24 : 14;
-    lathe(mb, 'exhaust', PART.body, [[0.043, -0.1], [0.043, -0.004], [0.046, 0.0], [0.048, -0.004], [0.038, -0.004], [0.038, -0.07]], fr, sg);
-    lathe(mb, 'black', PART.body, [[0.0, -0.06], [0.038, -0.06]], fr, sg, { flip: true });
+    lathe(mb, 'exhaust', PART.body, [[0.043 * R, -0.13], [0.043 * R, -0.004], [0.046 * R, 0.0], [0.048 * R, -0.004], [0.038 * R, -0.004], [0.038 * R, -0.07]], fr, sg);
+    lathe(mb, 'black', PART.body, [[0.0, -0.06], [0.038 * R, -0.06]], fr, sg, { flip: true });
   }
   // 디퓨저 (오른쪽 반): 바닥에서 뒤로 갈수록 올라가는 검은 경사판(약 16°) + 바닥선부터 경사면까지 꽉 찬 세로 지느러미
   {
