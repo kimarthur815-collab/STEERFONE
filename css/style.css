@@ -336,7 +336,7 @@ body.split #wrong { left:25%; }
 #bst i::after { content:''; position:absolute; inset:0; pointer-events:none; background:repeating-linear-gradient(90deg, transparent 0 calc(10% - .17rem), var(--gap) calc(10% - .17rem) 10%); }
 #bst b { position:absolute; left:0; top:0; bottom:0; width:0; background:linear-gradient(180deg, #a6e0ff 0, #3fb4ff 55%, #1a72c4 100%); }
 #bst u { position:absolute; top:0; bottom:0; left:0; width:10%; background:#fff; opacity:0; text-decoration:none; }
-#bst u.go { animation:bstSeg .5s ease-out; }
+#bst u.bs-go { animation:bstSeg .5s ease-out; }
 #bst em { min-width:2.3ch; font:800 1.1rem/1 var(--f-num); font-style:italic; font-variant-numeric:tabular-nums; color:#bfe4ff; text-align:right; }
 #bst.full span { color:#a8e2ff; }
 #bst.full i { animation:bstReady 1.1s ease-in-out infinite; }
@@ -548,4 +548,23 @@ body.split #dRate { left:25%; } body.split #dRate2 { left:75%; } body.split .dra
 #rpm { width:14.2rem; height:.7rem; }
 #rpm i { background-size:14.2rem 100%; }
 #rpm::after { background:repeating-linear-gradient(90deg, transparent 0 calc(14.2rem / 16 - .22rem), var(--gap) calc(14.2rem / 16 - .22rem) calc(14.2rem / 16)); }
+/* 속도계·기어 (v0.062 사용자 요청 "UI 더 화려하게" — 속도계·기어): 숫자 조금 크게, 회전수 불빛은 칸마다 윗면이 반짝이고 끝이 하얗게 빛남,
+   변속점을 넘으면 회전수 막대와 기어 판이 F1 핸들 변속 불빛처럼 파랗게 깜빡깜빡, 기어가 바뀌면 숫자가 튀어 들어오며 번쩍 */
+#speed { font-size:4.8rem; }
+#gear { position:relative; width:3.1rem; height:4rem; font-size:2.95rem; }
+#gear b { display:block; font:inherit; }
+#gear::after { content:''; position:absolute; inset:0; background:#fff; opacity:0; pointer-events:none; }
+#gear.up b { animation:gearUp .34s cubic-bezier(.2, 1.45, .4, 1); }
+#gear.dn b { animation:gearDn .34s cubic-bezier(.2, 1.45, .4, 1); }
+#gear.up::after, #gear.dn::after { animation:gearFlash .32s ease-out; }
+#gear.lim { animation:gearLim .16s steps(1) infinite; }
+#rpm i::before { content:''; position:absolute; left:0; right:0; top:0; height:45%; background:linear-gradient(rgba(255,255,255,.55), rgba(255,255,255,0)); }
+#rpm i::after { content:''; position:absolute; right:0; top:0; bottom:0; width:.28rem; background:#fff; box-shadow:0 0 .5rem #fff; }
+#rpm.red i { animation:rpmBlink .16s steps(1) infinite; }
+@keyframes gearUp { 0% { transform:translateY(75%) scale(1.35); opacity:0; } 100% { transform:none; opacity:1; } }
+@keyframes gearDn { 0% { transform:translateY(-75%) scale(1.35); opacity:0; } 100% { transform:none; opacity:1; } }
+@keyframes gearFlash { 0% { opacity:.8; } 100% { opacity:0; } }
+@keyframes gearLim { 0% { background:#3b8cff; } 50% { background:var(--acc); } }
+@keyframes rpmBlink { 0% { background:#6cb4ff; } 50% { background:#1d4a96; } }
+@media (prefers-reduced-motion: reduce) { #gear b, #gear::after, #gear.lim, #rpm.red i { animation:none !important; } }
 #tip { border-left-width:.6rem; }

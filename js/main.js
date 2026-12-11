@@ -1437,7 +1437,7 @@ function hud() {
   drawDamage();
   const fc = focusCar(); // 관전 중이면 보는 차 계기
   $('speed').textContent = Math.round(fc.kmh);
-  $('gear').textContent = fc.gearLabel;
+  drawGear($('gear'), fc, fc.rpm > fc.p.shiftUpRpm);
   const x = Math.min(1, fc.rpm / fc.p.redline);
   $('rpm').firstElementChild.style.width = `${(x * 100).toFixed(1)}%`;
   $('rpm').classList.toggle('red', fc.rpm > fc.p.shiftUpRpm);
@@ -1501,7 +1501,7 @@ function hud2() {
   const c = p2car, q = H2.q;
   if (!c || !q) return;
   q('#speed').textContent = Math.round(c.kmh);
-  q('#gear').textContent = c.gearLabel;
+  drawGear(q('#gear'), c, c.rpm > c.p.shiftUpRpm);
   q('#rpm').firstElementChild.style.width = `${(Math.min(1, c.rpm / c.p.redline) * 100).toFixed(1)}%`;
   q('#rpm').classList.toggle('red', c.rpm > c.p.shiftUpRpm);
   drawBoost(q('#bst'), c);
@@ -1536,6 +1536,17 @@ function hud2() {
 }
 
 // 부스트 게이지 (v0.048): 남은 양 · 쓰는 중 · 새로 켤 만큼 없음 (온라인 남의 차를 관전하면 숨김 — 게이지는 그 기기에만)
+// 기어 (v0.062): 바뀌면 숫자가 올림은 아래에서·내림은 위에서 튀어 들어오며 번쩍, 변속점을 넘으면 기어 판이 파랗게 깜빡
+const GEAR_N = (g) => (g === 'R' ? -1 : g === 'N' ? 0 : +g || 0);
+function drawGear(el, c, lim) {
+  const g = c.gearLabel, b = el.firstElementChild;
+  el.classList.toggle('lim', lim);
+  if (el._car !== c) { el._car = c; el._g = g; b.textContent = g; el.classList.remove('up', 'dn'); return; } // 다른 차를 보게 됨: 튀지 않고 바로
+  if (el._g === g) return;
+  const up = GEAR_N(g) > GEAR_N(el._g);
+  el._g = g; b.textContent = g;
+  el.classList.remove('up', 'dn'); void el.offsetWidth; el.classList.add(up ? 'up' : 'dn');
+}
 function drawBoost(el, c) {
   const B = c.boost, show = !!B && !c.remote;
   if (el.hidden === show) el.hidden = !show;
@@ -1548,7 +1559,7 @@ function drawBoost(el, c) {
   const pct = Math.round(g * 100);
   if (pct !== S.n) { S.n = pct; S.num.textContent = pct; }
   const k = Math.floor(g * 10 + 1e-6);
-  if (!B.on && k > Math.floor(S.g * 10 + 1e-6) && k >= 1) { S.seg.style.left = `${(k - 1) * 10}%`; S.seg.classList.remove('go'); void S.seg.offsetWidth; S.seg.classList.add('go'); }
+  if (!B.on && k > Math.floor(S.g * 10 + 1e-6) && k >= 1) { S.seg.style.left = `${(k - 1) * 10}%`; S.seg.classList.remove('bs-go'); void S.seg.offsetWidth; S.seg.classList.add('bs-go'); } // ('go'는 단추 이름이라 안 씀)
   if (B.on && !S.on) { el.classList.remove('kick'); void el.offsetWidth; el.classList.add('kick'); S.kick = now; }
   else if (S.kick && now - S.kick > 380) { el.classList.remove('kick'); S.kick = 0; }
   S.g = g; S.on = B.on;
