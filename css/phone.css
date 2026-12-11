@@ -1,6 +1,9 @@
-/* v0.032 폰 핸들 화면 — 게임 화면과 같은 중계 그래픽 (사용자가 고른 시안 c 카본·레드) */
+/* v0.032 폰 핸들 화면 — 게임 화면과 같은 중계 그래픽 (사용자가 고른 시안 c 카본·레드)
+   v0.045 사용자 요청 "폰 핸들 쪽 화면도 깔끔하게": 달리기 전·후 화면(시작·가운데 맞추기·메뉴·설정·결과·관전)은 게임 화면 메뉴와 같은 깔끔한 모양
+   (빗금·비스듬한 판·››› 없이 한 색 바탕 + 고르는 칸). 달리는 중 핸들(페달·단추)은 그대로 */
 :root {
   --bg: repeating-linear-gradient(135deg, #121316 0 2px, #191a1e 2px 4px); --pn:#1c1d22; --pn2:#2a2b31; --ink:#fff; --mute:#a3a8b0; --line:rgba(255,255,255,.14);
+  --solid:#0e0f12; --well:#1c1e23; --well2:#272930; --rad:4px;
   --acc:#d0101a; --acc-ink:#fff; --me:#d0101a; --me-ink:#fff; --gas:#23d27a; --brk:#ff3a2e;
   --cut:1.1rem; --slant:-12deg;
   --clip: polygon(var(--cut) 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%);
@@ -19,15 +22,14 @@ button:focus-visible { outline:.18rem solid var(--acc); outline-offset:.15rem; }
 /* 폰을 어느 방향으로 쥐든 화면이 내 쪽으로 서 있게 통째로 돌림 (js가 크기·각도 정함) */
 #stage { position:fixed; left:50%; top:50%; width:100vw; height:100vh; transform:translate(-50%, -50%); transform-origin:50% 50%; }
 section { position:absolute; inset:0; padding:1.2rem 1.8rem; }
-.col { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.9rem; text-align:center; }
-/* 글자 로고: 빨간 막대 + 기울어진 굵은 글씨 */
-.logo { font:900 2.6rem/.95 var(--f-num); letter-spacing:.01em; transform:skewX(var(--slant)); }
-.logo::before { content:''; display:inline-block; width:.42em; height:.68em; margin-right:.16em; background:var(--acc); vertical-align:-.02em; }
-.logo::before { width:.22em; box-shadow:.32em 0 0 var(--acc); margin-right:.5em; }
-.lead { font-size:1.15rem; font-weight:700; margin:0; }
-.big { font-weight:800; font-size:1.3rem; padding:.95rem 2.4rem; min-width:min(70%, 20rem); background:var(--acc); color:var(--acc-ink); clip-path:var(--clip); }
-.big::after { content:'›››'; margin-left:.5rem; font-family:var(--f-num); font-weight:900; }
+.col { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1.1rem; text-align:center; background:var(--solid); }
+/* 글자 로고: 빨간 막대 하나 + 기울인 굵은 글씨 */
+.logo { font:900 2.6rem/.95 var(--f-num); letter-spacing:.01em; transform:skewX(var(--slant)); white-space:nowrap; }
+.logo::before { content:''; display:inline-block; width:.2em; height:.7em; margin-right:.28em; background:var(--acc); vertical-align:-.03em; }
+.lead { font-size:1.15rem; font-weight:600; line-height:1.5; margin:0; }
+.big { font-weight:800; font-size:1.2rem; padding:.9rem 2.4rem; min-width:min(70%, 20rem); background:var(--acc); color:var(--acc-ink); border-radius:var(--rad); }
 .big:active { transform:translateY(1px); }
+.big:disabled { opacity:.45; }
 .hint { color:var(--mute); font-size:.85rem; margin:0; max-width:36rem; }
 .hint.ok { color:var(--gas); }
 .warn { color:var(--brk); font-weight:800; font-size:.9rem; text-align:center; }
@@ -60,25 +62,30 @@ section { position:absolute; inset:0; padding:1.2rem 1.8rem; }
 .small { flex:1; background:var(--pn2); clip-path:var(--clip); padding:.6rem .4rem; font-weight:800; font-size:.9rem; }
 .small:active { background:var(--me); color:var(--me-ink); }
 
-/* 메뉴·결과 (게임 화면과 같은 내용) */
-.mrow { display:flex; align-items:center; gap:.4rem; width:min(100%, 34rem); }
-.mrow span { width:4.6rem; flex:none; text-align:left; color:var(--mute); font-size:.9rem; font-weight:700; }
-.mrow button { flex:1; background:var(--pn2); clip-path:var(--clip); padding:.6rem .3rem; font-weight:700; font-size:1rem; }
-.mrow button.on { background:var(--me); color:var(--me-ink); }
-#menuScreen { gap:.5rem; }
-#menuScreen .logo { font-size:1.9rem; margin-bottom:.3rem; }
-#menuScreen .big { padding:.8rem 2.4rem; margin-top:.4rem; }
-/* 낮은 화면 (폰 가로): 줄 사이·단추를 줄여 로고부터 시작 단추까지 한 화면에 (v0.037 '시점' 줄이 늘어서) */
+/* 메뉴·설정·결과 (게임 화면과 같은 내용): 줄마다 이름 + 고르는 칸 (한 판 안에 칸들, 고른 칸만 빨강) */
+.mlist { display:flex; flex-direction:column; align-items:center; gap:.55rem; width:100%; }
+.mrow { display:grid; grid-template-columns:4.6rem 1fr; align-items:center; gap:.8rem; width:min(100%, 34rem); }
+.mrow > span { text-align:left; color:var(--mute); font-size:.9rem; font-weight:600; }
+.seg { display:flex; gap:2px; padding:2px; min-width:0; background:var(--well); border-radius:var(--rad); }
+.seg button { flex:1; min-width:0; border-radius:calc(var(--rad) - 1px); padding:.62rem .3rem; background:transparent; color:var(--mute); font-weight:700; font-size:1rem; white-space:nowrap; }
+.seg button.on { background:var(--me); color:var(--me-ink); }
+.seg button:active { transform:translateY(1px); }
+.ptitle { align-self:center; font-weight:800; font-size:1.3rem; margin-bottom:.2rem; }
+#menuScreen .logo { font-size:1.9rem; margin-bottom:.4rem; }
+#menuScreen .row.wide { margin-top:.5rem; }
+#menuScreen .big { padding:.8rem 1rem; }
+/* 낮은 화면 (폰 가로): 줄 사이·단추를 줄여 로고부터 시작 단추까지 한 화면에 */
 @media (max-height: 460px) {
-  #menuScreen { gap:.3rem; padding-top:.6rem; padding-bottom:.6rem; }
+  #menuScreen { padding-top:.6rem; padding-bottom:.6rem; }
+  .mlist { gap:.35rem; }
   #menuScreen .logo { font-size:1.6rem; margin-bottom:0; }
-  #menuScreen .mrow button { padding:.45rem .3rem; }
-  #menuScreen .big { padding:.62rem 2.4rem; margin-top:.2rem; }
+  #menuScreen .seg button { padding:.45rem .3rem; }
+  #menuScreen .big { padding:.62rem 1rem; }
+  #menuScreen .row.wide { margin-top:.2rem; }
 }
 .row.wide { width:min(100%, 34rem); }
 .row.wide .big { min-width:0; flex:2; }
-.row.wide .big.alt { flex:1; background:var(--pn2); color:var(--ink); }
-.row.wide .big.alt::after { content:none; }
+.row.wide .big.alt { flex:1; background:var(--well2); color:var(--ink); }
 #fRank { font-size:3rem; }
 #fRank::before { background:repeating-conic-gradient(#fff 0 25%, #121418 0 50%) 0 0 / .22em .22em; width:.66em; }
 #ver { position:absolute; right:.6rem; bottom:.4rem; font:600 .7rem var(--f-num); color:var(--mute); }

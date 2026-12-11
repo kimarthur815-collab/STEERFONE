@@ -46,7 +46,7 @@ def main():
 
         for view in ['fp', 'tp']:
             pg.click(f'#menu button[data-k="mode"][data-v="free"]')
-            pg.click(f'#menu button[data-k="view"][data-v="{view}"]')
+            pg.eval_on_selector(f'#menu button[data-k="view"][data-v="{view}"]', 'b => b.click()')  # (v0.045 설정 판 안)
             pg.click('#startBtn', timeout=120000)
             pg.wait_for_function("window.__sf.mode === 'free'", timeout=120000)
             pg.evaluate("window.__sf.world.debugTod = 0.45")

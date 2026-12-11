@@ -167,7 +167,9 @@ def main():
         disp.wait_for_function("window.__sf.menu.mode === 'free'", timeout=20000)
         # 수동 변속: 폰 메뉴에서 수동 → 자유 주행에서 폰 ▲ = 올림, ▼ 두 번 = 1단 → R (멈춰 있으니)
         assert not ph.is_visible('#shUp')
+        ph.click('#pSetBtn')  # (v0.045 변속은 설정 판 안)
         ph.click('#menuScreen button[data-k="gearbox"][data-v="manual"]')
+        ph.click('#pSetDone')
         disp.wait_for_function("window.__sf.menu.gearbox === 'manual' && window.__sf.car.manual", timeout=20000)
         ph.click('#mStart')
         disp.wait_for_function("window.__sf.mode === 'free'", timeout=20000)
@@ -221,7 +223,10 @@ def main():
         assert kb.evaluate('window.__sf.mode') == 'menu'
         print('keyboard Esc → menu ok')
         # 수동: 메뉴에서 수동 → E 두 번 = 3단, Q = 2단 (자동일 땐 E·Q 무시)
+        kb.click('#setBtn')  # (v0.045 설정 판: 열고 → 고르고 → 완료)
         kb.click('#menu button[data-k="gearbox"][data-v="manual"]')
+        assert '수동 변속' in kb.evaluate("document.getElementById('setSum').textContent")  # 설정 단추 밑 한 줄에 바로 보임
+        kb.click('#setDone')
         kb.click('#startBtn')
         assert kb.evaluate('window.__sf.mode') == 'free' and kb.evaluate('window.__sf.car.gearLabel') == '1'
         kb.keyboard.press('KeyE')
@@ -235,11 +240,13 @@ def main():
         kb.keyboard.press('Escape')
         kb.wait_for_function("window.__sf.mode === 'menu'", timeout=20000)
         kb.evaluate('window.__old = true')  # 다시 불러온 새 페이지인지 구분
+        kb.click('#setBtn')
         kb.click('#menu button[data-k="gfx"][data-v="mid"]')
         kb.wait_for_function("!window.__old && window.__sf && window.__sf.mode === 'menu' && window.__sf.menu.gfx === 'mid'", timeout=240000)
         assert kb.evaluate("localStorage.getItem('steerfone.quality')") == 'mid'
         assert kb.evaluate("window.__sf.menu.mode") == 'free' and kb.evaluate("window.__sf.menu.gearbox") == 'manual'
         kb.evaluate('window.__old = true')
+        kb.click('#setBtn')
         kb.click('#menu button[data-k="gfx"][data-v="auto"]')
         kb.wait_for_function("!window.__old && window.__sf && window.__sf.mode === 'menu' && window.__sf.menu.gfx === 'auto'", timeout=240000)
         assert kb.evaluate("localStorage.getItem('steerfone.quality')") is None
@@ -290,7 +297,9 @@ def main():
         assert not so.is_visible('#soloUp')
         so.click('#menuBtn')
         so.wait_for_function("window.__sf.mode === 'menu'", timeout=20000)
+        so.click('#setBtn')
         so.click('#menu button[data-k="gearbox"][data-v="manual"]')
+        so.click('#setDone')
         so.click('#startBtn')
         so.wait_for_function("window.__sf.mode === 'free'", timeout=20000)
         assert so.is_visible('#soloUp') and so.is_visible('#soloDown')

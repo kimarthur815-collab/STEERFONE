@@ -35,7 +35,7 @@ def main():
         place = lambda **a: pg.evaluate(f"({PLACE})({json.dumps(a)})")
         if WHAT in ('rail', 'all'):
             pg.click('#menu button[data-k="mode"][data-v="free"]')
-            pg.click('#menu button[data-k="view"][data-v="tp"]')
+            pg.eval_on_selector('#menu button[data-k="view"][data-v="tp"]', 'b => b.click()')  # (v0.045 설정 판 안)
             pg.click('#startBtn', timeout=120000)
             pg.wait_for_function("window.__sf.mode === 'free'", timeout=120000)
             pg.evaluate("window.__sf.world.debugTod = 0.4")
@@ -57,7 +57,7 @@ def main():
             pg.wait_for_function("window.__sf.mode === 'menu'", timeout=60000)
         if WHAT in ('car', 'all'):
             pg.click('#menu button[data-k="mode"][data-v="race"]')
-            pg.click('#menu button[data-k="view"][data-v="fp"]')
+            pg.eval_on_selector('#menu button[data-k="view"][data-v="fp"]', 'b => b.click()')  # (v0.045 설정 판 안)
             pg.evaluate("window.__sf.TEST.hold = true")
             pg.click('#startBtn', timeout=120000)
             pg.wait_for_function("window.__sf.mode === 'grid'", timeout=120000)

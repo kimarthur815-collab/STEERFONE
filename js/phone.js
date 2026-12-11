@@ -146,7 +146,9 @@ $('zero').onclick = () => {
 };
 
 // ---------- 게임 화면이 알려 주는 지금 화면: 메뉴·결과·주행 ----------
-let ui = { screen: 'race', menu: null, result: null };
+let ui = { screen: 'race', menu: null, result: null }, lastSc = '';
+// 메뉴 안 '설정' 판 (v0.045): 변속·시점·음악·그래픽
+function pPanel(on) { $('pMain').hidden = on; $('pSet').hidden = !on; }
 function applyUi() {
   if (zeroDeg === null) return; // 가운데 맞추기 전엔 그 화면 그대로
   const sc = ui.screen;
@@ -159,6 +161,8 @@ function applyUi() {
   const man = !!(ui.menu && ui.menu.gearbox === 'manual'); // 수동일 때만 변속 버튼
   $('shUp').hidden = !man;
   $('shDown').hidden = !man;
+  if (sc === 'menu' && lastSc !== 'menu') pPanel(false); // (v0.045 메뉴로 올 때마다 처음 판부터 — 1초마다 오는 화면 알림엔 그대로)
+  lastSc = sc;
   if (sc === 'menu' && ui.menu) {
     for (const b of document.querySelectorAll('#menuScreen .mrow button')) b.classList.toggle('on', String(ui.menu[b.dataset.k]) === b.dataset.v);
     for (const r of document.querySelectorAll('#menuScreen .race-only')) r.hidden = ui.menu.mode === 'free';
@@ -176,6 +180,8 @@ for (const b of document.querySelectorAll('#menuScreen .mrow button')) {
   b.onclick = () => sendEvent({ kind: 'set', key: b.dataset.k, value: b.dataset.v });
 }
 $('mStart').onclick = () => sendEvent({ kind: 'start' });
+$('pSetBtn').onclick = () => pPanel(true);
+$('pSetDone').onclick = () => pPanel(false);
 $('fAgain').onclick = () => sendEvent({ kind: 'again' });
 $('fMenu').onclick = () => sendEvent({ kind: 'menu' });
 $('fWatch').onclick = () => sendEvent({ kind: 'watch', d: 0 });

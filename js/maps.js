@@ -4,8 +4,8 @@ import { TRACK } from './track.js';
 import { circuitDef } from './circuit.js';
 
 export const MAPS = {
-  coast: { id: 'coast', name: '해안 고가', title: '8자 고가 · 산길·해안', def: () => TRACK },
-  circuit: { id: 'circuit', name: '서킷', title: '서킷 · 3.3km · 16코너', def: circuitDef },
+  coast: { id: 'coast', name: '해안 고가', title: '8자 고가 · 산길·해안', desc: '산길과 해안을 지나는 8자 고가, 1.9km', def: () => TRACK },
+  circuit: { id: 'circuit', name: '서킷', title: '서킷 · 3.3km · 16코너', desc: 'F1 느낌 서킷, 3.3km에 코너 16개', def: circuitDef },
 };
 export const MAP_KEY = 'steerfone.map';
 

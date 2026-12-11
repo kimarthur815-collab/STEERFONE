@@ -85,7 +85,7 @@ const manual = () => menu.gearbox === 'manual';
 // 그래픽 등급 (메뉴): 자동 · 낮음 · 중간 · 높음. 바꾸면 기기에 기억하고 화면을 다시 불러옴 (나무·그림자 등을 새로 만들어야 해서)
 menu.gfx = qualityChoice();
 menu.map = MAP.id; // (v0.044) 맵: 바꾸면 기억하고 다시 불러옴 (나무·땅·벽을 새로 만들어야 해서)
-$('mapTitle').textContent = MAP.title;
+$('mapTitle').textContent = MAP.desc;
 const GFX_NAME = { low: '낮음', mid: '중간', high: '높음' };
 // 다시 불러오기 전 상태 (메뉴 값·조작 방식·방 코드·핸들 가운데) → 불러온 뒤 이어서
 let resume = null;
@@ -140,8 +140,14 @@ function show(name) {
   $('soloPad').hidden = !(SOLO.on && ['grid', 'race', 'free'].includes(name));
   $('soloBtns').hidden = !(SOLO.on && ['race', 'free'].includes(name));
   $('soloShift').hidden = !(SOLO.on && manual() && ['grid', 'race', 'free'].includes(name));
-  if (name === 'menu') drawMenu();
+  if (name === 'menu') { setPanel(false); drawMenu(); }
   sendUi();
+}
+// 메뉴 안 '설정' 판 (v0.045): 변속·시점·음악·그래픽 — 메뉴로 올 때마다 처음 판부터
+function setPanel(on, focus = false) {
+  $('mMain').hidden = on;
+  $('mSet').hidden = !on;
+  if (focus) (on ? $('setDone') : $('setBtn')).focus({ preventScroll: true }); // (눌러서 열고 닫을 때만 — 키보드로 이어서 고르게)
 }
 
 // 새 판 (v0.034): 차 손상·길에 떨어진 조각 처음으로
@@ -335,11 +341,16 @@ function drawMenu() {
   for (const r of document.querySelectorAll('#menu .race-only')) r.hidden = menu.mode === 'free';
   for (const r of document.querySelectorAll('#menu .split-only')) r.hidden = menu.mode !== 'split';
   $('viewLabel').textContent = menu.mode === 'split' ? '1P 시점' : '시점';
+  // 설정 단추 밑 한 줄: 지금 설정 (쉼표로)
+  const sum = [menu.gearbox === 'manual' ? '수동 변속' : '자동 변속', menu.view === 'tp' ? '3인칭' : '1인칭', menu.music === 'off' ? '음악 끔' : '음악 켬', `그래픽 ${menu.gfx === 'auto' ? '자동' : GFX_NAME[menu.gfx]}`];
+  $('setSum').textContent = sum.join(', ');
   drawP2();
   drawOnline();
 }
 for (const b of document.querySelectorAll('#menu .mrow button')) b.onclick = () => setMenu(b.dataset.k, b.dataset.v);
 $('startBtn').onclick = () => startGame();
+$('setBtn').onclick = () => setPanel(true, true);
+$('setDone').onclick = () => setPanel(false, true);
 $('againBtn').onclick = () => startGame();
 $('finMenuBtn').onclick = () => enterMenu();
 $('finWatchBtn').onclick = () => watchStart();
@@ -433,6 +444,8 @@ net.open(resume && resume.code).then(() => {
   for (const id of ['qr', 'qr2']) $(id).innerHTML = `<img alt="폰 연결 QR" src="${qrImg(url)}">`;
   $('qrP2').innerHTML = `<img alt="2P 폰 연결 QR" src="${qrImg(net.phoneUrl(1))}">`; // (v0.042 2인용 두 번째 폰)
   $('url').textContent = url;
+  $('urlCopy').hidden = !navigator.clipboard; // (v0.045 긴 주소 대신 '주소 복사' — 카메라로 못 찍을 때)
+  $('urlCopy').onclick = () => navigator.clipboard.writeText(url).then(() => { $('urlCopy').textContent = '복사했어요'; setTimeout(() => { $('urlCopy').textContent = '주소 복사'; }, 2000); }).catch(() => { $('url').hidden = false; $('urlCopy').hidden = true; });
   if (resume && resume.input === 'phone' && !P1.link) lobbyMsg('다시 불러왔어요 — 핸들 폰이 다시 연결되는 중…');
   else lobbyMsg('폰 카메라로 QR을 찍으세요');
   if (pendingJoin && screen === 'menu') { const c = pendingJoin; pendingJoin = null; menu.mode = 'online'; drawMenu(); doJoin(c); } // (v0.044 방장 맵으로 바꿔 다시 불러온 뒤: 메뉴가 연결보다 먼저 떴으면 여기서 들어감)
