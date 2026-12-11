@@ -36,6 +36,10 @@ export class CarStats {
     this.killedBy = null; // 나를 리타이어시킨 차 id
     this.tp = null; // 복귀 횟수 (복귀하면 깨끗한 주행이 끊김)
     this.react = null; this.jumped = false; // (v0.051) 출발 반응 시간 (초) · 부정 출발
+    // (v0.057 리플레이) 순간들 (레이스 시간 초): 최고 속도 · 가장 멋진 드리프트 처음·끝 · 가장 긴 점프 내려앉은 때·뜬 시간 · 가장 크게 다친 때·그만큼 · 리타이어 · 부정 출발
+    this.ev = { top: null, d0: null, d1: null, jT: null, jAir: 0, big: null, bigD: 0, dead: null, jumpAt: null };
+    this.hits = []; // 남이 나를 크게 친 것 (큰 차례로 6개) { by, t, d }
+    this._t = 0;
     this.done = false;
   }
 
@@ -45,13 +49,20 @@ export class CarStats {
   update(dt, car, t) {
     if (this.done) return;
     const out = car.out, grounded = !out || !!out.upright, sp = Math.hypot(car.u || 0, car.v || 0), kmh = sp * 3.6;
-    if (grounded && kmh > this.top) this.top = kmh;
+    this._t = t;
+    if (grounded && kmh > this.top) { this.top = kmh; this.ev.top = t; }
     // 손상: 줄어든 만큼 (부딪힌 남의 차가 3초 안이면 그 차 몫)
     const hp = car.dmg ? car.dmg.hp : 100, d = this.hp - hp;
     const recent = this.by !== null && t - this.byT <= SCORE.credit;
-    if (d > 0) { this.taken += d; if (recent) this.recv[this.by] = (this.recv[this.by] || 0) + d; }
+    if (d > 0) {
+      this.taken += d;
+      if (recent) this.recv[this.by] = (this.recv[this.by] || 0) + d;
+      if (d > this.ev.bigD) { this.ev.bigD = d; this.ev.big = t; }
+      if (recent && d >= 2) { this.hits.push({ by: this.by, t, d }); this.hits.sort((a, b) => b.d - a.d); this.hits.length = Math.min(6, this.hits.length); }
+    }
     this.hp = hp;
     if (car.dmg && car.dmg.dead) {
+      if (this.ev.dead === null) this.ev.dead = t;
       if (this.killedBy === null && this.by !== null && t - this.byT <= SCORE.killCredit) this.killedBy = this.by;
       this.finish();
       return;
@@ -66,7 +77,7 @@ export class CarStats {
     const can = grounded && !hit && kmh > D.minKmh;
     let c = this.cur;
     if (can && beta > D.minDeg) {
-      if (!c) c = this.cur = { pts: 0, sec: 0, deg: 0, low: 0 };
+      if (!c) c = this.cur = { pts: 0, sec: 0, deg: 0, low: 0, t0: t };
       c.pts += (beta - D.base) * sp * dt * D.k; c.sec += dt; c.low = 0;
       if (beta > c.deg) c.deg = beta;
     } else if (c) {
@@ -77,7 +88,8 @@ export class CarStats {
     const air = !!(out && car.tumble && car.tumble.air);
     if (air) { if (!this.air) this.air = { x: car.x, y: car.y, t: 0 }; else this.air.t += dt; }
     else if (this.air) {
-      if (this.air.t >= SCORE.jump.minT) this.jump = Math.max(this.jump, Math.hypot(car.x - this.air.x, car.y - this.air.y));
+      const L = Math.hypot(car.x - this.air.x, car.y - this.air.y);
+      if (this.air.t >= SCORE.jump.minT && L > this.jump) { this.jump = L; this.ev.jT = t; this.ev.jAir = this.air.t; }
       this.air = null;
     }
   }
@@ -85,7 +97,7 @@ export class CarStats {
   _endDrift() {
     const c = this.cur;
     this.cur = null;
-    if (c && c.pts > this.drift.pts) this.drift = { pts: c.pts, sec: c.sec, deg: c.deg };
+    if (c && c.pts > this.drift.pts) { this.drift = { pts: c.pts, sec: c.sec, deg: c.deg }; this.ev.d0 = c.t0; this.ev.d1 = this._t; }
   }
 
   // 완주·리타이어·레이스 끝: 이어지던 것 마무리하고 더는 안 셈
@@ -103,7 +115,8 @@ export class CarStats {
     const recv = {};
     for (const k in this.recv) recv[k] = r1(this.recv[k]);
     return { top: r1(this.top), drift: { pts: r1(this.drift.pts), sec: r1(this.drift.sec), deg: Math.round(this.drift.deg) }, jump: r1(this.jump), clean: Math.round(this.clean), taken: r1(this.taken), recv, killedBy: this.killedBy,
-      react: this.react == null ? null : Math.round(this.react * 1000) / 1000, jumped: this.jumped };
+      react: this.react == null ? null : Math.round(this.react * 1000) / 1000, jumped: this.jumped,
+      ev: Object.fromEntries(Object.entries(this.ev).map(([k, v]) => [k, v === null ? null : Math.round(v * 100) / 100])), hits: this.hits.map((h) => ({ by: h.by, t: Math.round(h.t * 100) / 100, d: r1(h.d) })) };
   }
 }
 
@@ -172,7 +185,9 @@ export function scoreRace(entries, raceLen) {
     val.pos = `${e.order}위`;
     let total = 0;
     for (const c of CATS) total += pts[c.key];
-    return { id: e.id, name: e.name, num: e.num, color: e.color, order: e.order, pts, val, total };
+    // (v0.057 리플레이) 그 차의 순간들 + 들어온 때·가장 빠른 바퀴가 끝난 때·나를 리타이어시킨 차·남이 나를 크게 친 것
+    const ev = { ...(st.ev || {}), hits: st.hits || [], killedBy: st.killedBy ?? null, fin: e.finT ?? null, bestAt: e.bestAt ?? null };
+    return { id: e.id, name: e.name, num: e.num, color: e.color, order: e.order, pts, val, total, ev };
   });
   // 합계 순 (같으면 순위가 앞선 차)
   const ranked = rows.slice().sort((a, b) => b.total - a.total || a.order - b.order);

@@ -13,6 +13,7 @@ import { Rails } from './rails.js';
 import { sfx, MIX, PASS_PEAK } from './audio.js';
 import { Car, phoneToSteer, steerFeel, STEER_MAP, collideCars, draftAll, BOOST, boostTap, tapState } from './car.js';
 import { START, lightsOutAt, launchFor, aiReact, reactWord } from './start.js';
+import { Recorder, replayFor } from './replay.js';
 import { World, LIVERIES } from './scene.js';
 import { Race, gridSpot, LAP } from './race.js';
 import { SCORE, CarStats, scoreRace, revealPlan } from './score.js';
@@ -281,6 +282,7 @@ function beginRace(msg, myId) {
   GAP.log.clear(); drawTower.last = '';
   lightsT = 0; finishT = 0;
   partyReset(); // (v0.055)
+  REC.list = [player, ...others]; REC.reset(REC.list.length); RPL.on = null; // (v0.057 리플레이 기록)
   // (v0.051 출발) 불이 꺼지는 때 (무작위 — 온라인은 방장이 정한 것), 사람 차마다 부정 출발·반응, AI 반응
   ST.out = msg.out ?? lightsOutAt(); ST.outAt = 0; ST.tip = true;
   ST.me = [{ k: 1, car: player, jumped: false, react: null }];
@@ -302,7 +304,7 @@ function jumpStart(m, early, lurch = true) {
   m.jumped = true;
   if (lurch) m.car.u = Math.max(m.car.u || 0, START.jump.lurch);
   m.car.penT = Math.max(m.car.penT || 0, Math.max(0, ST.out - lightsT) + START.jump.t);
-  if (m.car.stats) m.car.stats.jumped = true;
+  if (m.car.stats) { m.car.stats.jumped = true; m.car.stats.ev.jumpAt = early; } // (v0.057 리플레이: 얼마나 일찍 = 그 레이스 시각)
   reactShow(m.k, early, true);
   if (m.k === 1) buzz([90, 50, 180]);
 }
@@ -1310,6 +1312,9 @@ function frame(now) {
   botViews.length = 0;
   if (race) for (const c of others) botViews.push(jolt(viewOf(c, alpha), c, dt));
   const meView = jolt(viewOf(player, alpha), player, dt);
+  if (race && REC.list && ['grid', 'race', 'finish', 'watch'].includes(screen)) // (v0.057 리플레이: 신호부터 끝날 때까지, 레이스 시간으로)
+    REC.sample(screen === 'grid' ? lightsT - ST.out : race.time, REC.list.map((c) => (c === player ? meView : botViews[others.indexOf(c)] || null)));
+  const rp = replayTick(rdt);
   // 가드레일 뚫고 맵 밖: 복귀 직전 0.6초 어두워지고, 복귀 뒤 0.4초 밝아짐
   if (player.out) { fadeV = Math.max(fadeV, player.out.fade || 0); wasOut = true; } // (v0.038 복귀 때는 차가 구르기를 마친 뒤라 늘 3초가 아님)
   else { wasOut = false; fadeV = Math.max(0, fadeV - dt / 0.4); }
@@ -1323,7 +1328,13 @@ function frame(now) {
   const wo = winOrbit(), orb = wo && { chase: true, snap: true, orbit: { t: wo.t } }; // (v0.055 점수 발표가 끝나면 우승 차 둘레를 돎)
   const wk = wo ? wo.wk : WATCH.car && ['watch', 'finish'].includes(screen) ? others.indexOf(WATCH.car) : -1;
   const splitNow = isSplit() && driving();
-  if (splitNow) { /* (v0.042 2인용: 화면 둘은 아래 그림 단계에서 차례로) */ } else if (wk >= 0) {
+  if (rp && !splitNow) { // (v0.057) 점수 항목 리플레이: 기록한 모습으로 모든 차를 그리고, 그 항목 1등 차 둘레를 천천히 돎
+    const ov = others.map((c, i) => rp.views[REC.list.indexOf(c)] || botViews[i]), f = rp.views[rp.k], fk = others.indexOf(REC.list[rp.k]);
+    const dash = { kmh: Math.hypot(f.u, f.v) * 3.6, rpm: f.rpm, gear: f.gear, lapMs: 0, bestMs: 0, offroad: false, kerb: 0, hit: 0, driving: true, hb: f.hb, boost: f.boost, rdt };
+    const o = { chase: true, snap: true, orbit: { t: rp.ct, cam: rp.cam } };
+    if (fk >= 0) world.update(f, 0, rdt * rp.speed, ov, dash, { ...o, watch: fk, me: rp.views[0] });
+    else world.update(f, 0, rdt * rp.speed, ov, dash, o);
+  } else if (splitNow) { /* (v0.042 2인용: 화면 둘은 아래 그림 단계에서 차례로) */ } else if (wk >= 0) {
     const c = wo ? wo.car : WATCH.car;
     world.update(botViews[wk], c.steerFor(c.delta || 0) * STEER_MAP.fullLockDeg, dt, botViews,
       { kmh: c.kmh, rpm: c.rpm, gear: c.gearLabel, lapMs: 0, bestMs: 0, offroad: offRoad(c), kerb: c.kerb, hit: 0, driving: !paused, hb: botViews[wk].hb, boost: botViews[wk].boost }, { watch: wk, me: meView, ...orb });
@@ -1648,11 +1659,35 @@ function drawResults() {
 // ---------- 점수 합산 (v0.047) ----------
 // 사용자 결정: 순위가 합계의 절반쯤 · 맨 처음 차가 들어오면 15초 안에 들어와야 함 · 항목마다 모두 같은 빠르기로 올라가다 낮은 사람부터 멈춤 · 합계 1등이 우승
 // 임의로 정한 것: 사람이 다 끝나면(완주·리타이어) 남은 AI도 늦어도 15초 · 다 들어오면 2.5초 뒤 합산 (마지막 차가 들어오는 걸 보게)
+// ---------- 리플레이 (v0.057 사용자 요청 "점수 종목에 따라 리플레이 — 드리프트 점수 때 그 사람 드리프트, 빠른 출발 때 빠르게 출발한 것") ----------
+// 레이스 동안 모든 차 모습을 적어 두고(REC), 점수 발표 때 항목마다 그 항목 1등 장면을 느리게 다시 보여 줌 (js/replay.js REPLAY), 장면이 짧으면 다시 처음부터
+const REC = new Recorder();
+const RPL = { on: null, views: [] };
+function replayStart(cat) {
+  const R = cat && !isSplit() ? replayFor(cat, SC.res, REC) : null, k = R ? REC.list.findIndex((c) => c.meta && c.meta.id === R.id) : -1;
+  RPL.on = R && k >= 0 ? { ...R, k, t: R.a, ct: 0, cam: { look: 0.8, ...R.cam } } : null;
+  const tag = $('rpTag');
+  if (tag) { tag.hidden = !RPL.on; if (RPL.on) tag.querySelector('span').textContent = `${cat.name} · ${R.who}`; }
+}
+// 매 화면 프레임: 리플레이 시각을 넘기고 모든 차 모습을 만듦 → { views, k, ct, cam, speed } 또는 없음
+function replayTick(rdt) {
+  const R = RPL.on;
+  if (!R || screen !== 'score' || SC.done) return null;
+  R.t += rdt * R.speed; R.ct += rdt;
+  if (R.t > R.b) R.t = R.a;
+  for (let k = 0; k < REC.list.length; k++) {
+    const c = REC.list[k], v = (RPL.views[k] = REC.pose(k, R.t, RPL.views[k] || {}));
+    if (!v) return null;
+    v.dmg = c.dmg; v.wc = null; v.kL = v.kT = v.jR = v.jP = 0;
+  }
+  return { views: RPL.views, k: R.k, ct: R.ct, cam: R.cam, speed: R.speed };
+}
+
 // ---------- 축하 (v0.055 사용자 요청 "결승선 폭죽·꽃가루, 우승 차 둘레 카메라, 점수 발표 반짝임" — 세기 '중간') ----------
 // 결승선: 마지막 바퀴에서 결승선까지 lead초 남으면 꽃가루·폭죽 (결승선을 지날 때 하늘에 떠 있게) — 첫 차는 크게
 // 우승 발표: 곧바로 우승 차 둘레에서 폭죽, orbit초 뒤 점수 카드가 왼쪽 아래로 작아지고 카메라가 우승 차 둘레를 돎, 그동안 ring초마다 폭죽
 const PARTY_T = { lead: 1.1, orbit: 2.4, ring: 0.85 };
-const CEL = { pre: new Set(), first: false, t: -1, ringT: 0 };
+const CEL = { pre: new Set(), first: false, t: -1, ringT: 0, delay: 2.4 };
 function partyReset() { CEL.pre.clear(); CEL.first = false; CEL.t = -1; CEL.ringT = 0; $('score').classList.remove('done'); }
 function winCar() {
   if (!SC.res || !SC.res.winner) return null;
@@ -1673,15 +1708,15 @@ function partyTick(dt) {
   CEL.t += dt;
   const wc = winCar();
   if (!wc) return;
-  if (CEL.t >= PARTY_T.orbit) $('score').classList.add('done');
+  if (CEL.t >= CEL.delay) { $('score').classList.add('done'); $('score').classList.remove('rp'); }
   if ((CEL.ringT -= dt) <= 0) { CEL.ringT = PARTY_T.ring * (0.7 + Math.random() * 0.6); const v = wc === player ? viewOf(player, 1) : botViews[others.indexOf(wc)]; if (v) world.celebrate('ring', { v }); }
 }
 // 우승 둘레 카메라를 쓸 때: { car, wk (others 번호, 내 차면 −1), t }
 function winOrbit() {
-  if (screen !== 'score' || CEL.t < PARTY_T.orbit || isSplit()) return null;
+  if (screen !== 'score' || CEL.t < CEL.delay || isSplit()) return null;
   const c = winCar();
   if (!c) return null;
-  return { car: c, wk: c === player ? -1 : others.indexOf(c), t: CEL.t - PARTY_T.orbit };
+  return { car: c, wk: c === player ? -1 : others.indexOf(c), t: CEL.t - CEL.delay };
 }
 
 const SC = { res: null, plan: null, i: -1, ph: '', t: 0, cur: {}, rate: 0, done: false, max: 1, order: [], wait: null, doneT: 0, pos: {} };
@@ -1749,13 +1784,13 @@ function raceOver(order = null) {
   } else onlineNet.toHost({ t: 'stats', s: myPack(player) });
 }
 // 내 기기가 모는 차 기록 + 가장 빠른 바퀴
-const myPack = (c) => ({ ...c.stats.pack(), best: race.racer(c).best });
+const myPack = (c) => ({ ...c.stats.pack(), best: race.racer(c).best, bestAt: race.racer(c).bestAt ?? null });
 // 점수 계산 (방장·오프라인): got = 온라인 친구들이 보낸 기록 { id: pack }
 function buildScores(got = {}) {
   const entries = race.final.map((r, k) => {
     const c = r.car, mine = !c.remote, st = mine ? myPack(c) : got[c.meta.id] || null;
     return { id: c.meta.id, name: c.meta.name, num: c.meta.lv.number, color: c.meta.lv.base, order: k + 1, finished: r.finish !== null, retired: r.ret !== null,
-      best: st ? st.best ?? null : null, stats: st };
+      best: st ? st.best ?? null : null, stats: st, finT: r.finish, bestAt: st ? st.bestAt ?? r.bestAt ?? null : null };
   });
   return scoreRace(entries, race.laps * track.length);
 }
@@ -1781,6 +1816,7 @@ function scName(row) {
 function startReveal(res) {
   SC.res = res; SC.plan = revealPlan(res); SC.i = -1; SC.ph = 'gap'; SC.t = SC_T.gap; SC.done = false; SC.pos = {};
   CEL.t = -1; $('score').classList.remove('done');
+  $('score').classList.toggle('rp', REC.n > 1 && !isSplit()); // (v0.057) 리플레이가 보이게 발표 동안 카드를 왼쪽 아래로
   SC.cur = Object.fromEntries(res.rows.map((r) => [r.id, 0]));
   SC.max = Math.max(1, ...res.rows.map((r) => r.total));
   SC.order = res.rows.slice().sort((a, b) => a.order - b.order).map((r) => r.id); // 처음엔 들어온 차례로
@@ -1876,6 +1912,7 @@ function scoreTick(dt) {
     sc.classList.toggle('big', c.big);
     sc.classList.toggle('minus', c.minus);
     sc.classList.remove('in'); void sc.offsetWidth; sc.classList.add('in'); // (v0.056)
+    replayStart(c); // (v0.057)
     SC.ph = 'intro'; SC.t = SC_T.intro;
     scoreDraw();
   }
@@ -1898,6 +1935,8 @@ function scoreFinal() {
   $('scSkip').hidden = true;
   $('scBtns').hidden = false;
   CEL.t = 0; CEL.ringT = 0; // (v0.055) 우승 차 둘레 폭죽 → 카메라
+  CEL.delay = $('score').classList.contains('rp') ? 0.5 : PARTY_T.orbit; // (v0.057 카드가 이미 왼쪽 아래면 둘레 카메라를 곧바로)
+  replayStart(null); // (v0.057 리플레이 끝)
   const guest = race && race.online && onlineNet.role === 'guest';
   $('scAgain').disabled = guest;
   $('scAgain').textContent = guest ? '방장 기다리는 중' : '다시 하기';

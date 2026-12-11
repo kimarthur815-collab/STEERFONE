@@ -45,7 +45,7 @@ export class Race {
         if (r.cross === 0 || (r.seen & 0b110) === 0b110) {
           r.cross++;
           r.seen = 1;
-          if (r.cross >= 2 && r.lapT0 !== null) { const lt = this.time - r.lapT0; if (r.best === null || lt < r.best) r.best = lt; } // (v0.047 가장 빠른 바퀴)
+          if (r.cross >= 2 && r.lapT0 !== null) { const lt = this.time - r.lapT0; if (r.best === null || lt < r.best) { r.best = lt; r.bestAt = this.time; } } // (v0.047 가장 빠른 바퀴 · v0.057 끝난 때)
           r.lapT0 = this.time;
           if (r.cross > this.laps) r.finish = this.time;
         }

@@ -1279,7 +1279,7 @@ export class World {
       this.cam.position.set(this.eye.x * (1 - e) + k3.x * e, this.eye.y + (k3.up - this.eye.y) * e, this.eye.z + (k3.back - this.eye.z) * e);
       this.cam.rotation.set(p0 + (k3.pitch - p0) * e, COCKPIT.yaw * (1 - e), this.viewRoll); // (폰 한 대 모드: 폰을 돌려도 세상은 수평)
       if (opt.orbit) { // (v0.055) 우승 차 둘레를 천천히 돎
-        const O = WIN_ORBIT, th = O.from + O.speed * opt.orbit.t;
+        const O = { ...WIN_ORBIT, ...(opt.orbit.cam || {}) }, th = O.from + (O.turn ?? O.speed) * opt.orbit.t; // (v0.057 리플레이는 항목마다 카메라를 바꿈)
         this.cam.position.set(O.r * Math.sin(th), O.h, O.r * Math.cos(th));
         this.cam.rotation.set(-Math.atan2(O.h - O.look, O.r), th, 0);
       }
