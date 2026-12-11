@@ -76,6 +76,7 @@ for (const [vs, roll] of [[15, true], [4, false]]) {
   const roll = (kmh, ang) => {
     const c = new Car(); c.autoReturn = false; c.reset(0, 0, 0, 0); c.u = kmh / 3.6;
     c.goOut(0, ground, false);
+    c.tumble.exitAge = undefined; c.tumble.landT = 0; // (v0.050: 맵 밖으로 미끄러져 나간 직후의 '덜 구르게'는 빼고 — 구르면 얼마나 닳나만)
     const v = kmh / 3.6, a = (ang * Math.PI) / 180;
     c.tumble.v = [v * Math.cos(a), v * Math.sin(a), 0]; c.tumble.w = [0, 0, (ang - 90) * 0.02];
     for (let t = 0; t < 10; t += 1 / 240) { c.fly(1 / 240, ground, { steer: 0, gas: 0, brake: 0 }); if (c.tumble.settled && t > 1) break; }
@@ -91,5 +92,27 @@ for (const [vs, roll] of [[15, true], [4, false]]) {
   for (const n of ['wing', 'mirror_l', 'mirror_r']) assert.equal(rf.dmg.parts[PART[n]], 2, `지붕 → ${n} 떨어짐`);
   assert.ok(rf.dmg.dents.some((d) => d.y > 1 && d.dy < -0.9), '지붕 찌그러짐');
   console.log(`구르기 손상: 40km ${m40.d.toFixed(1)}% · 100km ${m100.d.toFixed(1)}% · 150km ${m150.d.toFixed(1)}%`);
+}
+// 7) (v0.050 사용자 결정 '떨어져도 덜 구르게') 빠르게 옆으로 미끄러지며 맵 밖으로 나간 직후엔 덜 구름 — 같은 미끄러짐에서 구른 수가 크게 줆
+{
+  const ground = { wallHalf: 6, groundAt: () => 0, ground: { near: (x, y) => ({ d: 100, px: x, py: y, nx: 0, ny: 1, tx: 1, ty: 0, z: -50, gz: 0, s: 0, i: 0 }), at: (x, y, q, out) => { out.h = 0; out.kind = 1; out.d = Infinity; out.rz = 0; return out; } } };
+  const rolls = (grace) => {
+    let n = 0;
+    for (const kmh of [100, 150]) for (const ang of [50, 65, 80, 95, 110, 125]) {
+      const c = new Car(); c.autoReturn = false; c.reset(0, 0, 0, 0);
+      const v = kmh / 3.6, a = (ang * Math.PI) / 180;
+      c.u = v * Math.cos(a); c.v = v * Math.sin(a); // 차가 옆으로 미끄러지는 채로 나감
+      c.goOut(0, ground, false);
+      if (!grace) { c.tumble.exitAge = undefined; c.tumble.landT = 0; }
+      c.tumble.v = [v * Math.cos(a), v * Math.sin(a), 0];
+      let up = 1;
+      for (let t = 0; t < 8; t += 1 / 240) { c.fly(1 / 240, ground, { steer: 0, gas: 0, brake: 0 }); up = Math.min(up, c.tumble.upDot ?? 1); if (c.tumble.settled && t > 1) break; }
+      if (up < 0.2) n++;
+    }
+    return n;
+  };
+  const before = rolls(false), after = rolls(true);
+  assert.ok(after <= before / 3, `미끄러져 나간 뒤 구른 수 ${before} → ${after}`);
+  console.log(`미끄러져 나간 뒤 구름: ${before}번 → ${after}번 (12번 중)`);
 }
 console.log('tumble ok', TUMBLE.cg);

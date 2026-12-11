@@ -15,6 +15,15 @@ export const TUMBLE = {
   buoy: 2.0, waterLin: 40, waterQuad: 8, // 물: 점마다 잠긴 만큼(0.5m에 다) 뜨는 힘 (다 잠기면 무게의 2배 → 약 0.75m 깊이부터 뜸), 물 저항 N·s/m + N·s²/m²
   hitMin: 4, hitK: 1.25, // 몸통이 초속 4m 넘게 부딪히면 화면 흔들림·소리 (가드레일·벽·나무는 그 세기로 손상, 땅은 v0.046부터 잃은 에너지로 — car.js fly)
   lowU: -0.2, roofU: 0.7, // (v0.046) 몸 좌표 높이: 이보다 낮은 점 = 바닥 귀퉁이 (쾅 떨어질 때만 손상), 높은 점 = 지붕·윙 끝
+  // (v0.050 사용자 요청 "사이드 드리프트할 때 빠르면 너무 굴러떨어지는데 좀 덜 하게" → 사용자 결정 '떨어져도 덜 구르게만', 가드레일은 그대로 뚫림)
+  //   가드레일을 뚫고 나갈 때 처음 기울어짐: 바깥쪽으로 구르는 빠르기 rad/s = 0.06 + 속도(m/s)×0.006 (최대 0.45 — 예전 0.15 + ×0.015, 최대 1.2),
+  //   앞이 숙여지는 빠르기 0.05 + ×0.002 (예전 0.1 + ×0.004), 튀어 오름 0.2 + ×0.01 m/s (예전 0.3 + ×0.015)
+  exitRoll: [0.06, 0.006, 0.45], exitPitch: [0.05, 0.002], exitUp: [0.2, 0.01],
+  //   떨어지는 공중(가드레일을 뚫고 나간 뒤 또는 0.3초 넘게 뜸)에선 구름·앞뒤 돎이 1초에 e^−2.2로 줄고, 기운 만큼(sin) 바로 서는 쪽으로 6 rad/s² 돌림 (돎은 그대로),
+  //   가드레일을 뚫고 나간 뒤 exitT초 동안, 그리고 0.3초 넘게 떴다가 내려앉으면 landT초 동안: 옆으로 미끄러져도 바퀴가 25%만 파고들고,
+  //   구름이 1초에 e^−landRoll로 줄고, 덜 기울었으면(위쪽이 아직 위를 보면) 바로 서는 쪽으로 landRight rad/s² 돌림
+  //   (뚫고 나간 뒤 5초 안엔 옆으로 초속 6m 넘게 미끄러지는 동안 계속 — 떨어지며 옆으로 미끄러지는 게 끝날 때까지)
+  airDamp: 2.2, airRight: 6, landAir: 0.3, landT: 0.8, exitT: 2.2, exitMax: 5, exitSlip: 6, landPlow: 0.25, landRoll: 3, landRight: 3,
   // v0.040 맵 밖 운전 (사용자 요청 "맵 나가도 어디 부딫히는거만 아니면 관찮게", 지름길): 바퀴마다 핸들·엔진·브레이크·사이드
   // (v0.043 사용자 질문 "맵 밖에서 커브 불편" → 도로 물리와 같은 타이어 모양·자세 보조: 미끄럼 각 peak에서 가장 세고 넘으면 조금 빠짐)
   peak: [0.12, 0.11], shape: 1.2, // 앞·뒤 타이어 힘이 최대가 되는 미끄럼 각 (rad), 모양 (CAR와 같음)
@@ -158,7 +167,7 @@ export class Tumble {
       if (ctl && i < 2 && ctl.delta) { const c = Math.cos(ctl.delta), s2 = Math.sin(ctl.delta); fw = add(scl(A[0], c), A[1], s2); }
       const d = norm(add(fw, n, -dot(fw, n))), lat = cross(n, d);
       const vt = add(vp, n, -vn), vl = dot(vt, d), vy = dot(vt, lat), kind = Pi.kind;
-      const cap = (T.mu[kind] + (kind ? Math.min(T.plowMax, T.plow * Math.max(0, Math.abs(vy) - T.plowFrom)) : 0)) * Fn * (ctl && ctl.grip ? ctl.grip : 1);
+      const cap = (T.mu[kind] + (kind ? Math.min(T.plowMax, T.plow * Math.max(0, Math.abs(vy) - T.plowFrom)) * (this.landK || 1) : 0)) * Fn * (ctl && ctl.grip ? ctl.grip : 1);
       let Fx = -Math.sign(vl) * Math.min(T.rollRes[kind] * Fn, 4000 * Math.abs(vl)), capY = cap;
       if (kind === 4) Fx -= Math.sign(vl) * Math.min(T.gravelDrag * Math.abs(vl), cap);
       if (ctl) {
@@ -227,6 +236,26 @@ export class Tumble {
     const wb = toLocal(A, this.w), Lb = [I[0] * wb[0], I[1] * wb[1], I[2] * wb[2]], gyro = cross(wb, Lb);
     this.w = add(this.w, invIw(add(tau, toWorld(A, gyro), -1)), dt);
     this.w = scl(this.w, Math.exp(-T.spinDrag * dt));
+    // (v0.050 떨어져도 덜 구르게) 공중: 구름·앞뒤 돎을 줄이고 바로 서는 쪽으로 / 내려앉은 직후: 덜 파고들고 덜 구름
+    //   (떨어질 때만: 가드레일을 뚫고·미끄러지며 맵 밖으로 나간 뒤 5초 안 — 그 밖의 구르기(v0.046)는 그대로)
+    const exitOn = this.exitAge !== undefined && this.exitAge < T.exitMax;
+    const falling = exitOn && (this.landT > 0 || (this.air && (this.airT || 0) > T.landAir));
+    if (falling) {
+      const b = toLocal(A, this.w), upB = toLocal(A, [0, 0, 1]); // 몸 좌표 돎 (앞 축 = 구름, 옆 축 = 앞뒤), 세상 위쪽
+      if (this.air && this.sub === 0) {
+        const k = Math.exp(-T.airDamp * dt);
+        b[0] = b[0] * k - upB[1] * T.airRight * dt; b[1] = b[1] * k + upB[0] * T.airRight * dt;
+      } else {
+        b[0] *= Math.exp(-T.landRoll * dt);
+        if (upB[2] > 0.2) { b[0] -= upB[1] * T.landRight * dt; b[1] += upB[0] * T.landRight * dt * 0.5; }
+      }
+      this.w = toWorld(A, b);
+    }
+    if (this.air) this.airT = (this.airT || 0) + dt;
+    else { if ((this.airT || 0) > T.landAir && exitOn) this.landT = T.landT; this.airT = 0; }
+    if (exitOn && (this.exitAge += dt) < T.exitMax && Math.abs(toLocal(A, this.v)[1]) > T.exitSlip) this.landT = Math.max(this.landT || 0, 0.25);
+    this.landT = Math.max(0, (this.landT || 0) - dt);
+    this.landK = this.landT > 0 ? T.landPlow : 1;
     // 충격: 땅·가드레일·나무·바위·기둥에 닿은 점마다 (튕김·마찰) — 몇 번 되풀이해 서로 맞춤
     this.hits.length = 0;
     // 한 점 충격: 먼저 밀어내고(튕김 e), 그 뒤 그 점이 미끄러지는 만큼 마찰 (밀어낸 충격 × mu까지) — 밀려서 돈 것까지 마찰이 잡음

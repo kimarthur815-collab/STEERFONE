@@ -17,10 +17,20 @@ const RUN = {
   exhaust: [0.99, 0.12, 0.9], exDir: [1, 0, 0.15], // 배기구 (차 모양 좌표, 오른쪽 — 왼쪽은 x 반대): 옆으로, 뒷바퀴 바로 앞 · 나가는 쪽
   popRpm: 5600, popKmh: 45, // 이보다 높게 돌다 올려 변속하거나 가속을 떼면 펑 (뗄 땐 2~4번 타닥)
   pop: { n: 9, life: [0.08, 0.18], size: [0.16, 0.6], out: [3, 6], col: [5.2, 4.3, 3.4] }, // 펑 한 번: 불꽃 덩어리 수·수명·크기(처음 → 끝)·뿜는 빠르기·밝기
-  boost: { rate: 95, life: [0.07, 0.16], size: [0.14, 0.52], out: [6, 10], col: [2.4, 3.0, 5.2] }, // 부스트: 1초에 덩어리 수 (파르스름한 불꽃)
+  boost: { rate: 95, life: [0.07, 0.16], size: [0.14, 0.42], out: [6, 10], col: [2.4, 3.0, 5.2] }, // 부스트: 1초에 덩어리 수 (파르스름한 불꽃)
   heatUp: 1.3, heatK: 45, cool: [0.1, 250], glow: [1.0, 0.24, 0.035], glowK: 2.6, // 디스크: (페달 × (속도/45)²) × 1.3 /초로 달고 (0.1 + 속도/250)/초로 식음 → 빛 = 열² × 2.6 (주황빛)
-  trail: { kmh: [110, 220], t: [0.05, 0.11], w: 0.085, col: [3.2, 0.14, 0.07], at: [0.55, 0.8, 2.2], own: 0.35 }, // 후미등 꼬리: 시속 110 → 220km에 길이 0.05 → 0.11초 간 거리, 폭(꼬리 끝은 35%), 빛, 후미등 자리, 3인칭 내 차는 길이 35% (카메라 쪽으로 뻗어서)
+  // 후미등 꼬리: 시속 110 → 220km에 길이 0.05 → 0.11초 간 거리, 빛, 3인칭 내 차는 길이 35% (카메라 쪽으로 뻗어서)
+  // (v0.050 사용자 요청 "진짜 후미등에서 잔상, 가로로 길어질수록 가로 빛이 가운데만 남게" → "왼쪽·오른쪽 후미등 따로 그 등 가운데로 모이게,
+  //   점 말고 가로로 이어지게"): 후미등 하나(차 모양 좌표: 안쪽 끝 x[0]·z[0] ~ 바깥 끝 x[1]·z[1], 높이 y)마다 가로로 이어진 빛 띠 하나 —
+  //   머리는 등 너비 그대로, 꼬리 끝은 그 등 가운데로 모여 너비 end배 (길수록 더 모임: 가장 짧을 때 end[0] → 가장 길 때 end[1]), 밝기 k,
+  //   띠의 가장 얇은 반 두께 h (등 높이 약 7.6cm의 반 — 옆에서 봐도 안 사라지게)
+  trail: { kmh: [110, 220], t: [0.05, 0.11], col: [3.2, 0.14, 0.07], own: 0.35, lamp: { x: [0.08, 0.84], z: [2.235, 2.11], y: 0.83, end: [0.55, 0.12], k: 0.5 }, h: 0.038 },
   driftSmoke: 1.6, driftLife: 1.5, driftSize: 1.3, driftAlpha: 1.35, // 드리프트 연기: 많이·오래·크게·진하게
+  // (v0.050 사용자 요청 "배기구에서 부스터 불꽃"): 부스트 중 양쪽 배기구에서 뿜는 불길 — 바깥 불길(outer)·안쪽 심(core)마다 길이(m)·반 두께(m)·
+  //   빛(배기구 쪽 → 끝 쪽). 나가는 쪽은 옆으로, 빠를수록 뒤로 꺾임 (차 모양 좌표 z 쪽 sweep[0] → 시속 sweepKmh에 sweep[1]),
+  //   켤 때 on초에 걸쳐 켜지며 burst배로 길게 뿜었다가 burstT초에 걸쳐 줄고, 끌 때 off초에 걸쳐 꺼짐, 길이는 프레임마다 ±flick 떨림
+  jet: { outer: { len: 1.05, w: 0.12, c0: [1.7, 2.5, 7.0], c1: [3.6, 0.8, 3.4] }, core: { len: 0.45, w: 0.055, c0: [4.8, 5.8, 9.0], c1: [2.1, 2.8, 7.5] },
+    sweep: [0.2, 1.0], sweepKmh: 200, on: 0.06, off: 0.12, burst: 1.45, burstT: 0.3, flick: 0.16 },
 };
 // v0.049 리타이어 = 폭발·불길 (사용자 결정, 세기 '중간') — 임시값: 불덩이 수·수명·크기(처음 → 끝)·튀는 빠르기, 검은 연기 덩어리, 불꽃 줄기,
 //   그 뒤 엔진룸(차 모양 좌표)에서 불길 (1초에 rate개 × 세기, burn초에 걸쳐 약해짐 — 그 뒤는 검은 연기만), 날아가는 부품 위로·옆으로 빠르기
@@ -407,7 +417,7 @@ class Particles {
     if (this.n >= this.max) return;
     const i = this.n++, i3 = i * 3, i4 = i * 4, { P, V, A, C, R, G } = this; // (새 배열 없이 — 모래·물은 1초에 수백 개)
     P[i3] = x; P[i3 + 1] = y; P[i3 + 2] = z; V[i3] = vx; V[i3 + 1] = vy; V[i3 + 2] = vz;
-    A[i4] = 0; A[i4 + 1] = life; A[i4 + 2] = s0; A[i4 + 3] = s1; C[i4] = r; C[i4 + 1] = g; C[i4 + 2] = b; C[i4 + 3] = a;
+    A[i4] = -1; A[i4 + 1] = life; A[i4 + 2] = s0; A[i4 + 3] = s1; C[i4] = r; C[i4 + 1] = g; C[i4 + 2] = b; C[i4 + 3] = a; // (나이 −1 = 이번 프레임에 나옴)
     R[i3] = Math.random() * 6.28; R[i3 + 1] = rand(-2, 2); R[i3 + 2] = Math.random();
     G[i * 2] = grav; G[i * 2 + 1] = floor;
   }
@@ -419,6 +429,9 @@ class Particles {
     const drag = this.mode === 'smoke' ? Math.exp(-dt * 1.6) : this.mode === 'spark' ? Math.exp(-dt * 1.2) : this.mode === 'drop' ? Math.exp(-dt * 0.8) : this.mode === 'flame' ? Math.exp(-dt * 3.5) : Math.exp(-dt * 0.3);
     for (let i = 0; i < this.n; i++) {
       const a4 = i * 4;
+      // (v0.050) 이번 프레임에 나온 건 나온 자리에 그대로 그림 — 예전엔 곧바로 한 프레임만큼 움직여서, 차 빠르기를 거의 그대로 받는 배기 불꽃이
+      //   배기구보다 앞(시속 144km·초당 60프레임이면 약 0.7m, 느린 화면일수록 더)에 떠 보였음
+      if (A[a4] < 0) { A[a4] = 0; continue; }
       A[a4] += dt;
       if (A[a4] >= A[a4 + 1]) { // 끝: 마지막 것을 이 자리로
         const j = --this.n;
@@ -456,11 +469,13 @@ class Particles {
 }
 
 // ---------- 후미등 빛 꼬리 (v0.048): 차마다 후미등 두 개에서 지나온 쪽으로 빛 띠 (카메라를 보는 납작한 띠, 더해서 그림) ----------
+// (v0.050) 후미등 하나의 빛 띠: 머리 = 등 가로 (iA ± iL), 꼬리 끝 = iB ± iL × 끝 너비 — 화면에서 등 가로가 꼬리 방향과 거의 나란하면(옆에서 봄) 적어도 uH 두께
 const TV = /* glsl */ `
-attribute vec3 iA; // 후미등 (머리)
-attribute vec3 iB; // 꼬리 끝
-attribute float iK; // 밝기
-uniform float uW;
+attribute vec3 iA; // 등 가운데 (머리)
+attribute vec3 iB; // 꼬리 끝 가운데
+attribute vec3 iL; // 등 가운데 → 바깥 끝
+attribute vec2 iK; // 밝기, 꼬리 끝 너비 (머리의 몇 배)
+uniform float uH;
 varying vec2 vUv;
 varying float vK;
 void main() {
@@ -470,38 +485,45 @@ void main() {
   if (a.z > -0.9) b = a;
   vec2 d = b.xy - a.xy;
   float L = length(d);
-  d = L > 1e-4 ? d / L : vec2(1.0, 0.0);
+  d = L > 1e-4 ? d / L : vec2(0.0, 1.0);
+  vec2 n = vec2(-d.y, d.x), w = (modelViewMatrix * vec4(iL, 0.0)).xy;
+  float p = dot(w, n);
+  w += n * (p >= 0.0 ? 1.0 : -1.0) * max(0.0, uH - abs(p));
   float t = position.x; // 0 머리 ~ 1 꼬리
-  vec2 n = vec2(-d.y, d.x) * uW * mix(1.0, 0.35, t);
   vec4 mv = mix(a, b, t);
-  mv.xy += n * position.y;
+  mv.xy += w * mix(1.0, iK.y, t) * position.y;
   gl_Position = projectionMatrix * mv;
   vUv = position.xy;
-  vK = iK;
+  vK = iK.x;
 }`;
 const TF = /* glsl */ `
 uniform vec3 uCol;
 varying vec2 vUv;
 varying float vK;
 void main() {
-  float along = 1.0 - vUv.x, across = 1.0 - abs(vUv.y);
-  float a = along * along * across * across * vK;
+  float along = 1.0 - vUv.x, across = 1.0 - smoothstep(0.45, 1.0, abs(vUv.y)); // 가로로 고르게 이어지고 가장자리만 부드럽게
+  float a = along * along * across * vK;
   gl_FragColor = vec4(uCol * a, 1.0);
 }`;
 class Trails {
-  constructor(scene, max = 24) {
+  constructor(scene, max = 48) {
     this.max = max; this.n = 0;
     const geo = new THREE.InstancedBufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0]), 3));
-    geo.setIndex([0, 1, 2, 0, 2, 3]);
+    // 길이로 8칸 (사다리꼴을 두 삼각형으로만 그리면 가로 밝기가 대각선으로 꺾여 보임)
+    const R = 8, P = [], I = [];
+    for (let r = 0; r <= R; r++) P.push(r / R, -1, 0, r / R, 1, 0);
+    for (let r = 0; r < R; r++) { const k = r * 2; I.push(k, k + 2, k + 3, k, k + 3, k + 1); }
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3));
+    geo.setIndex(I);
     this.iA = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3).setUsage(THREE.DynamicDrawUsage);
     this.iB = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3).setUsage(THREE.DynamicDrawUsage);
-    this.iK = new THREE.InstancedBufferAttribute(new Float32Array(max), 1).setUsage(THREE.DynamicDrawUsage);
-    geo.setAttribute('iA', this.iA); geo.setAttribute('iB', this.iB); geo.setAttribute('iK', this.iK);
+    this.iL = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    this.iK = new THREE.InstancedBufferAttribute(new Float32Array(max * 2), 2).setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('iA', this.iA); geo.setAttribute('iB', this.iB); geo.setAttribute('iL', this.iL); geo.setAttribute('iK', this.iK);
     geo.instanceCount = 0;
     const mat = new THREE.ShaderMaterial({
-      vertexShader: TV, fragmentShader: TF, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      uniforms: { uW: { value: RUN.trail.w }, uCol: { value: new THREE.Vector3(...RUN.trail.col) } },
+      vertexShader: TV, fragmentShader: TF, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      uniforms: { uH: { value: RUN.trail.h }, uCol: { value: new THREE.Vector3(...RUN.trail.col) } },
     });
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.frustumCulled = false;
@@ -509,16 +531,91 @@ class Trails {
     this.mesh.visible = false;
     scene.add(this.mesh);
   }
-  add(a, b, k) {
+  add(a, b, l, k, end) {
     if (this.n >= this.max) return;
     const i = this.n++;
-    this.iA.array.set([a.x, a.y, a.z], i * 3); this.iB.array.set([b.x, b.y, b.z], i * 3); this.iK.array[i] = k;
+    this.iA.array.set([a.x, a.y, a.z], i * 3); this.iB.array.set([b.x, b.y, b.z], i * 3); this.iL.array.set([l.x, l.y, l.z], i * 3);
+    this.iK.array[i * 2] = k; this.iK.array[i * 2 + 1] = end;
   }
   flush() {
     const n = this.n;
     this.mesh.visible = n > 0;
     this.mesh.geometry.instanceCount = n;
-    if (n) for (const at of [this.iA, this.iB, this.iK]) { at.clearUpdateRanges(); at.addUpdateRange(0, n * at.itemSize); at.needsUpdate = true; }
+    if (n) for (const at of [this.iA, this.iB, this.iL, this.iK]) { at.clearUpdateRanges(); at.addUpdateRange(0, n * at.itemSize); at.needsUpdate = true; }
+    this.n = 0;
+  }
+}
+
+// (v0.050) 부스트 불길: 배기구(iA) → 불길 끝(iB) 카메라를 보는 띠 — 배기구에서 조금 부풀었다가 끝으로 가늘어지고, 빛 띠가 바깥으로 흐르며 떨림
+const JV = /* glsl */ `
+attribute vec3 iA;
+attribute vec3 iB;
+attribute vec4 iW; // 반 두께, 밝기, 씨앗, 심(1)·바깥(0)
+attribute vec3 iC0;
+attribute vec3 iC1;
+varying vec2 vUv;
+varying vec4 vW;
+varying vec3 vC0;
+varying vec3 vC1;
+void main() {
+  vec4 a = modelViewMatrix * vec4(iA, 1.0), b = modelViewMatrix * vec4(iB, 1.0);
+  vec2 d = b.xy - a.xy;
+  float L = length(d);
+  d = L > 1e-4 ? d / L : vec2(1.0, 0.0);
+  float t = position.x;
+  float prof = (0.55 + 0.45 * sin(min(t / 0.3, 1.0) * 1.5708)) * pow(1.0 - t, 0.55);
+  vec4 mv = mix(a, b, t);
+  mv.xy += vec2(-d.y, d.x) * iW.x * prof * position.y;
+  // 불길이 카메라 쪽을 똑바로 보면(띠가 짧아짐) 조금 앞으로 당겨 차 몸에 덜 묻히게
+  mv.xyz += normalize(-a.xyz) * iW.x * 0.6 * (1.0 - clamp(L / max(length(b.xyz - a.xyz), 1e-4), 0.0, 1.0));
+  gl_Position = projectionMatrix * mv;
+  vUv = position.xy; vW = iW; vC0 = iC0; vC1 = iC1;
+}`;
+const JF = /* glsl */ `
+uniform float uT;
+varying vec2 vUv;
+varying vec4 vW;
+varying vec3 vC0;
+varying vec3 vC1;
+void main() {
+  float t = vUv.x, across = 1.0 - abs(vUv.y);
+  float band = 0.72 + 0.28 * sin(t * 26.0 - uT * 58.0 + vW.z * 6.283) * sin(t * 11.0 - uT * 31.0 + vW.z * 3.1);
+  float a = pow(across, mix(1.6, 2.4, vW.w)) * pow(1.0 - t, 1.25) * band * vW.y;
+  gl_FragColor = vec4(mix(vC0, vC1, smoothstep(0.0, 0.85, t)) * a, 1.0);
+}`;
+class Jets {
+  constructor(scene, max = 64) {
+    this.max = max; this.n = 0;
+    const geo = new THREE.InstancedBufferGeometry();
+    const R = 8, P = [], I = [];
+    for (let r = 0; r <= R; r++) P.push(r / R, -1, 0, r / R, 1, 0);
+    for (let r = 0; r < R; r++) { const k = r * 2; I.push(k, k + 2, k + 3, k, k + 3, k + 1); }
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3));
+    geo.setIndex(I);
+    const at = (n) => new THREE.InstancedBufferAttribute(new Float32Array(max * n), n).setUsage(THREE.DynamicDrawUsage);
+    this.att = { iA: at(3), iB: at(3), iW: at(4), iC0: at(3), iC1: at(3) };
+    for (const [k, a] of Object.entries(this.att)) geo.setAttribute(k, a);
+    geo.instanceCount = 0;
+    this.uT = { value: 0 };
+    const mat = new THREE.ShaderMaterial({ vertexShader: JV, fragmentShader: JF, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uT: this.uT } });
+    this.mesh = new THREE.Mesh(geo, mat);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 4;
+    this.mesh.visible = false;
+    scene.add(this.mesh);
+  }
+  add(a, b, w, k, seed, core, c0, c1) {
+    if (this.n >= this.max) return;
+    const i = this.n++, A = this.att;
+    A.iA.array.set([a.x, a.y, a.z], i * 3); A.iB.array.set([b.x, b.y, b.z], i * 3);
+    A.iW.array.set([w, k, seed, core], i * 4); A.iC0.array.set(c0, i * 3); A.iC1.array.set(c1, i * 3);
+  }
+  flush(t) {
+    const n = this.n;
+    this.uT.value = t;
+    this.mesh.visible = n > 0;
+    this.mesh.geometry.instanceCount = n;
+    if (n) for (const a of Object.values(this.att)) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; }
     this.n = 0;
   }
 }
@@ -536,6 +633,7 @@ export class Wreck {
     };
     this.debris = new Debris();
     this.trails = new Trails(main); // (v0.048) 후미등 빛 꼬리
+    this.jets = new Jets(main); // (v0.050) 부스트 불길
     this.skids = new Skids(main); // 바퀴 자국 (처음부터 만들어 셰이더를 미리 컴파일)
     this.cars = []; // 이번 프레임 차들 (부스러기 차기·연기)
     this.me = new THREE.Vector3(); // 내 차 자리 (가까운 건 운전석 장면에)
@@ -637,7 +735,29 @@ export class Wreck {
       if (v.boost) { L.acc += RUN.boost.rate * dt; while (L.acc >= 1) { L.acc -= 1; this._flame(v, vel, RUN.boost, 1, Math.random() < 0.5 ? 1 : -1); } }
       else L.acc = 0;
     } else L.pops = 0;
+    // (v0.050) 부스트 불길: 켤 때 확 길게 뿜었다 줄고, 끌 때 짧게 사그라듦
+    const J = RUN.jet;
+    if (v.boost && !L.bWas) L.burst = 1;
+    L.bWas = !!v.boost;
+    L.jet = Math.max(0, Math.min(1, (L.jet || 0) + (v.boost ? dt / J.on : -dt / J.off)));
+    L.burst = Math.max(0, (L.burst || 0) - dt / J.burstT);
+    if (L.jet > 0.01 && !(v.gone || v.out || this._far(pos, 160))) this._jet(L, v, kmh);
     L.gas = gas; L.gear = g; L.rpm = rpm;
+  }
+  // 부스트 불길 하나씩 (양쪽 배기구 × 바깥 불길·심): 배기구 끝에서 옆으로 나가 빠를수록 뒤로 꺾임
+  _jet(L, v, kmh) {
+    const J = RUN.jet, e = RUN.exhaust, sw = J.sweep[0] + (J.sweep[1] - J.sweep[0]) * Math.min(1, kmh / J.sweepKmh);
+    const a = this._ja || (this._ja = new THREE.Vector3()), b = this._jb || (this._jb = new THREE.Vector3());
+    const k = L.jet * L.jet * (3 - 2 * L.jet), grow = (0.35 + 0.65 * k) * (1 + (J.burst - 1) * L.burst * L.burst);
+    const dl = Math.hypot(1, 0.04, RUN.exDir[2] + sw); // 나가는 쪽 (차 모양 좌표, 길이 1로)
+    for (const side of [1, -1]) {
+      this._carPt(v, (e[0] - 0.02) * side, e[1], e[2], a);
+      for (const [core, P] of [[0, J.outer], [1, J.core]]) {
+        const len = P.len * grow * (1 + (Math.random() * 2 - 1) * J.flick);
+        this._carPt(v, (e[0] - 0.02 + len / dl) * side, e[1] + (0.04 * len) / dl, e[2] + ((RUN.exDir[2] + sw) * len) / dl, b);
+        this.jets.add(a, b, P.w * (0.8 + 0.2 * k), k * (core ? 1 : 0.9), side > 0 ? 0.13 : 0.61, core, P.c0, P.c1);
+      }
+    }
   }
   _pop(look, v, vel, k) {
     this.flashes = (this.flashes || 0) + 1;
@@ -714,14 +834,17 @@ export class Wreck {
   // 후미등 빛 꼬리 (v0.048): 시속 110km부터, 빠를수록 길고 밝게 — 후미등에서 지나온 쪽(속도 반대)으로
   _trail(v, pos, vel, own = false) {
     if (v.gone || v.out || this._far(pos, 220)) return;
-    const T = RUN.trail, kmh = Math.hypot(v.u || 0, v.v || 0) * 3.6;
+    const T = RUN.trail, Lm = T.lamp, kmh = Math.hypot(v.u || 0, v.v || 0) * 3.6;
     const s = Math.min(1, Math.max(0, (kmh - T.kmh[0]) / (T.kmh[1] - T.kmh[0])));
     if (s <= 0) return;
-    const back = (T.t[0] + (T.t[1] - T.t[0]) * s) * (own ? T.own : 1), k = 0.35 + 0.65 * s;
-    for (const side of [1, -1]) {
-      const a = this._carPt(v, T.at[0] * side, T.at[1], T.at[2], this._ta || (this._ta = new THREE.Vector3()));
-      const b = (this._tb || (this._tb = new THREE.Vector3())).copy(a).addScaledVector(vel, -back);
-      this.trails.add(a, b, k);
+    const back = (T.t[0] + (T.t[1] - T.t[0]) * s) * (own ? T.own : 1), k = (0.35 + 0.65 * s) * Lm.k, end = Lm.end[0] + (Lm.end[1] - Lm.end[0]) * s;
+    const ta = this._ta || (this._ta = new THREE.Vector3()), tb = this._tb || (this._tb = new THREE.Vector3()), tl = this._tl || (this._tl = new THREE.Vector3());
+    const xm = (Lm.x[0] + Lm.x[1]) / 2, zm = (Lm.z[0] + Lm.z[1]) / 2;
+    for (const side of [1, -1]) { // 오른쪽·왼쪽 후미등 따로
+      this._carPt(v, xm * side, Lm.y, zm, ta);
+      this._carPt(v, Lm.x[1] * side, Lm.y, Lm.z[1], tl).sub(ta); // 등 가운데 → 바깥 끝
+      tb.copy(ta).addScaledVector(vel, -back);
+      this.trails.add(ta, tb, tl, k, end);
     }
   }
 
@@ -1000,6 +1123,7 @@ export class Wreck {
     if (!this._warm) for (const set of Object.values(this.fx)) for (const p of Object.values(set)) p.update(dt);
     this.uni.uCamVel.value.copy(this.meVel);
     this.trails.flush();
+    this.jets.flush(this.t);
     this.cars.length = 0;
   }
 

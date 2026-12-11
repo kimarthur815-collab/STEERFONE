@@ -97,11 +97,15 @@ export const BOOST = {
 };
 
 // 가속 두 번 (v0.048 부스트): 짧게(press초 안) 눌렀다 떼고 gap초 안에 다시 누르면 → 그 누른 동안 arm. 누름·뗌이 생길 때마다 부름 (t: 초)
-export const TAP = { press: 0.35, gap: 0.3 };
-export const tapState = () => ({ down: false, dn: -1e9, up: -1e9, arm: false });
-export function boostTap(s, down, t = performance.now() / 1000) {
-  if (down && !s.down) { s.arm = t - s.up < TAP.gap && s.up - s.dn < TAP.press; s.dn = t; }
-  else if (!down && s.down) { s.up = t; s.arm = false; }
+// (v0.050 사용자 요청 "가끔 가속 꾹 누르다가 부스터 되는 버그": 화면 페달에서 손가락이 떨려 flick초 안에 떨어졌다 다시 붙는 건 뗀 게 아니라 계속 누른 걸로.
+//   키보드는 떨림이 없으니 flick 0 — 빠르게 두 번 누르는 걸 막지 않게)
+export const TAP = { press: 0.35, gap: 0.3, flick: 0.06 };
+export const tapState = () => ({ down: false, dn: -1e9, up: -1e9, arm: false, armWas: false });
+export function boostTap(s, down, t = performance.now() / 1000, flick = TAP.flick) {
+  if (down && !s.down) {
+    if (t - s.up < flick) { s.down = true; s.arm = s.armWas; return s.arm; } // 떨림: 그대로 누르고 있던 걸로 (누른 시각·부스트도 그대로)
+    s.arm = t - s.up < TAP.gap && s.up - s.dn < TAP.press; s.dn = t;
+  } else if (!down && s.down) { s.up = t; s.armWas = s.arm; s.arm = false; }
   s.down = down;
   return s.arm && down;
 }
@@ -121,12 +125,20 @@ export class Car {
     this.reset(0, 0, 0);
   }
 
-  boostReset(g = BOOST.start) { this.boost.g = g; this.boost.on = false; }
+  boostReset(g = BOOST.start) { const B = this.boost; B.g = g; B.on = B.was = B.reqWas = B.lock = false; }
 
   // (v0.048) 부스트: 켤지 정하고 게이지를 씀 / 안 쓰면 드리프트·슬립스트림·시간으로 채움 (점프는 fly에서)
-  _boost(dt, want, sp) {
+  //   req = 가속 두 번 누르고 있음, ok = 지금 쓸 수 있음 (가속 꽉·브레이크·사이드 아님·앞으로)
+  //   (v0.050 사용자 요청 "부족해서 끊기면 다시 두 번 꾹 눌러야": 쓰다가 끊기거나(게이지 다 닳음·브레이크·사이드) 두 번 누른 순간 못 켰으면
+  //    가속을 떼고 다시 두 번 누를 때까지 안 켬 — 예전엔 누른 채로 게이지가 조금 차면 저절로 다시 켜졌음)
+  _boost(dt, req, ok, sp) {
     const B = this.boost;
-    B.on = want && B.g > (B.on ? 0 : BOOST.min);
+    if (!req) B.lock = false;
+    const can = ok && B.g > (B.on ? 0 : BOOST.min);
+    if (req && !B.reqWas && !can) B.lock = true;
+    B.reqWas = req;
+    B.on = req && !B.lock && can;
+    if (B.was && !B.on && req) B.lock = true;
     if (B.on && !B.was) B.n++;
     B.was = B.on;
     if (B.on) { B.g = Math.max(0, B.g - dt / BOOST.dur); return; }
@@ -288,7 +300,7 @@ export class Car {
     }
     if (this.gear === -1 && !this.manual) { const t = throttle; throttle = brake; brake = t; }
     if (hbOn) { this.hbRev = throttle; throttle = 0; brake = 0; } // 사이드: 엔진 끊김(헛돎, 소리·회전수만), 발 브레이크 안 걸림
-    this._boost(dt, !!inp.boost && !dead && !inp.hold && !hbOn && throttle > 0.5 && brake < 0.3 && this.gear >= 1, sp); // (v0.048)
+    this._boost(dt, !!inp.boost, !dead && !inp.hold && !hbOn && throttle > 0.5 && brake < 0.3 && this.gear >= 1, sp); // (v0.048)
     const bst = this.boost.on ? BOOST.force : 1, bRev = this.boost.on ? BOOST.rev : 1;
 
     // --- 엔진·변속 ---
@@ -440,9 +452,18 @@ export class Car {
     if (crash && track && this.hint >= 0) {
       const side = Math.sign(this.trackD) || 1, ox = -track.ty[this.hint] * side, oy = track.tx[this.hint] * side; // 바깥쪽
       const outLeft = ox * -sh + oy * ch; // 바깥이 차의 왼쪽이면 +
-      trip = -Math.sign(outLeft || 1) * Math.min(1.2, 0.15 + sp * 0.015); // 앞 축으로 돎: 왼쪽 바깥이면 왼쪽이 내려가게 (−)
+      const E = TUMBLE.exitRoll; // (v0.050 떨어져도 덜 구르게: 예전 0.15 + 속도×0.015, 최대 1.2)
+      trip = -Math.sign(outLeft || 1) * Math.min(E[2], E[0] + sp * E[1]); // 앞 축으로 돎: 왼쪽 바깥이면 왼쪽이 내려가게 (−)
     }
-    this.tumble = new Tumble(this, [vx, vy, crash ? 0.3 + sp * 0.015 : 0], crash ? [trip, -0.1 - sp * 0.004, 0] : [0, 0, 0]);
+    const XP = TUMBLE.exitPitch, XU = TUMBLE.exitUp;
+    this.tumble = new Tumble(this, [vx, vy, crash ? XU[0] + sp * XU[1] : 0], crash ? [trip, -XP[0] - sp * XP[1], 0] : [0, 0, 0]);
+    // (v0.050 사용자 결정 '떨어져도 덜 구르게') 빠르게(초속 15m 넘게) 맵 밖으로 나가면 5초 동안: 가드레일을 뚫었거나 옆으로 미끄러지며(사이드·드리프트)
+    //   나갔으면 바로 2.2초, 그 뒤에도 옆으로 초속 6m 넘게 미끄러지는 동안은 덜 구르게 (tumble.js exitT·exitMax·exitSlip)
+    if (sp > 15) {
+      const slide = Math.abs(Math.atan2(this.v, Math.abs(this.u))) > 0.21;
+      this.tumble.exitAge = 0;
+      if (crash || slide) this.tumble.landT = TUMBLE.exitT;
+    }
     this.out = { t: 0, s, hitCd: 0, work: 0, rollDmg: 0, wMax: 0, wPt: null, roof: false, upright: !crash, kind: 1, stuckT: 0 };
     this.lockF = false; this.draft = 0; this.brkSkid = 0; this.kerb = 0;
   }
@@ -534,7 +555,7 @@ export class Car {
       if (this.gear === -1) { const t = throttle; throttle = brake; brake = t; }
     }
     if (hbOn) { this.hbRev = throttle; throttle = 0; brake = 0; }
-    this._boost(dt, !!inp.boost && !dead && !inp.hold && !hbOn && throttle > 0.5 && brake < 0.3 && this.gear >= 1, sp); // (v0.048)
+    this._boost(dt, !!inp.boost, !dead && !inp.hold && !hbOn && throttle > 0.5 && brake < 0.3 && this.gear >= 1, sp); // (v0.048)
     if (tb.air && !this.boost.on) this.boost.g = Math.min(1, this.boost.g + BOOST.air * dt); // 점프: 공중에 뜬 만큼
     const bst = this.boost.on ? BOOST.force : 1, bRev = this.boost.on ? BOOST.rev : 1;
     const ratio = this.ratio(), rpmWheels = (sp / p.wheelRadius) * (60 / (2 * Math.PI)) * ratio * p.finalDrive;

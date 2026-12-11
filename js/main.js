@@ -372,8 +372,8 @@ const KB = { w: false, a: false, s: false, d: false, steer: 0 };
 const KB_STEER = { in: 2.5, out: 5 }; // 조향이 끝까지 가는 속도·가운데로 돌아오는 속도 (1/s, 임시값)
 const KEYS = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd' }; // 한글 입력 상태여도 같은 자리 키로 인식
 window.addEventListener('keydown', (e) => {
-  if (!e.repeat && e.code === 'KeyW') boostTap(!isSplit() || !p1Phone() ? BT1 : BT2, true, e.timeStamp / 1000); // (v0.048 부스트: 2인용에서 1P가 폰이면 WASD는 2P)
-  if (!e.repeat && e.code === 'ArrowUp' && isSplit()) boostTap(BT2, true, e.timeStamp / 1000);
+  if (!e.repeat && e.code === 'KeyW') boostTap(!isSplit() || !p1Phone() ? BT1 : BT2, true, e.timeStamp / 1000, 0); // (v0.048 부스트: 2인용에서 1P가 폰이면 WASD는 2P)
+  if (!e.repeat && e.code === 'ArrowUp' && isSplit()) boostTap(BT2, true, e.timeStamp / 1000, 0);
   if (KEYS[e.code]) KB[KEYS[e.code]] = true;
   if (KEYS2[e.code]) { KB2[KEYS2[e.code]] = true; if (isSplit()) e.preventDefault(); } // (v0.042 2P 방향키)
   const p1kb = !isSplit() || !p1Phone(); // 2인용에서 1P가 폰이면 WASD·R·E·Q는 2P 것
@@ -394,7 +394,13 @@ window.addEventListener('keyup', (e) => {
   if (e.code === 'ArrowUp' && isSplit()) boostTap(BT2, false, e.timeStamp / 1000);
   if (KEYS[e.code]) KB[KEYS[e.code]] = false; if (KEYS2[e.code]) KB2[KEYS2[e.code]] = false;
 });
-window.addEventListener('blur', () => { KB.w = KB.a = KB.s = KB.d = false; KB2.up = KB2.down = KB2.left = KB2.right = false; });
+window.addEventListener('blur', () => {
+  // (v0.050) 창을 벗어나면 가속 키도 뗀 걸로 — 안 그러면 부스트가 켜진 채 남아서, 돌아와 한 번만 눌러도 부스트가 됐음
+  const t = performance.now() / 1000;
+  if (KB.w) boostTap(!isSplit() || !p1Phone() ? BT1 : BT2, false, t);
+  if (KB2.up && isSplit()) boostTap(BT2, false, t);
+  KB.w = KB.a = KB.s = KB.d = false; KB2.up = KB2.down = KB2.left = KB2.right = false;
+});
 for (const b of document.querySelectorAll('.kb')) {
   b.onclick = () => {
     kbMode = true;

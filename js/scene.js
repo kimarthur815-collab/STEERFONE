@@ -36,6 +36,9 @@ const PI = Math.PI;
 // 3인칭 (v0.036, 완주·리타이어 뒤): 차 뒤 6.6m · 위 2.3m에서 살짝 내려다봄 (임시값)
 // (v0.044 서킷, 사용자 결정 '낮 고정') 해 높이·방향 (도, 북쪽에서 시계 방향), 숲 종류를 고를 때 쓰는 '해안에서 거리' (늘 내륙)
 const SUN_FIXED = { el: 52, az: 200 }, CIRCUIT_INLAND = 600;
+// (v0.050 사용자 요청 "사이드 브레이크 할 때 카메라 진짜 조금만 빠르게 차 보는 쪽으로"): 3인칭 카메라가 차 방향을 따라가는 빠르기(1/s)와
+//   드리프트 때 가는 쪽을 섞는 몫 — 사이드를 당기는 동안(hbIn초에 걸쳐) rate → hbRate, mix → hbMix (차가 도는 만큼 약 4° 덜 늦게 따라감)
+const CAM_YAW = { rate: 7, mix: 0.55, hbRate: 9.5, hbMix: 0.45, hbIn: 0.15 };
 const CHASE = { back: 5.8, up: 2.8, pitch: -0.27 }; // (v0.040: 가까운 남의 차는 카메라가 그 차 안에 들어갈 때만 숨김 — 예전 clear 3.2m 반경은 없앰)
 // 3인칭 속도감 (v0.046 사용자 결정: 카메라가 따라오게 · 시야 넓히기 · 속도선): 시속 kmh[0]→kmh[1]에 s = 0→1
 //   빠를수록 낮게(up)·조금 멀리(back) (차는 화면 같은 자리에 오게 내려다보는 각을 맞춤), 시야 가로 +fov°까지(세로 최대 vMax°), 가장자리 흐림 blur배·안쪽 맑은 반경 blurIn
@@ -47,7 +50,7 @@ const BOOST_FEEL = { fov: 7, vMax: 4, blur: 0.55 };
 const CRASH_FEEL = { flash: [9, 0.04, 0.5], ca: [6, 18], flashFade: 9, caFade: 4.5, cam: { r: 7.2, h: 2.0, from: 1.9, turn: 0.75 } }; // (cam 각: 0 = 차 뒤, π = 차 앞)
 const CHASE_FEEL = { kmh: [40, 230], back: 0.6, up: -0.65, fov: 18, vMax: 78, blur: 1.8, blurIn: 0.27, long: 0.09, longMax: [-0.7, 1.1], lat: 0.055, latMax: 0.75, w: 5, z: 0.55 };
 // (v0.042 한 화면 2인용) 사람마다 따로인 것: 카메라·운전석 차·1인칭(팔·화면)·부서진 모습·내비·카메라 흔들림 상태
-const RIG_KEYS = ['car', 'cam', 'camera', 'fpCar', 'cockpit', 'fp', 'myLook', 'dashGlow', '_fpLv', '_chaseT', '_camYaw', '_camX', '_camY', '_camLift', 'head', '_hj',
+const RIG_KEYS = ['car', 'cam', 'camera', 'fpCar', 'cockpit', 'fp', 'myLook', 'dashGlow', '_fpLv', '_chaseT', '_camYaw', '_hbCam', '_camX', '_camY', '_camLift', 'head', '_hj',
   '_look', '_spd', '_spd3', '_cs', '_bst', '_flash', '_ca', '_fovKick', '_hbWas', '_hNow', '_vMax', '_kick', 'navOn', 'pitch0', 'navCanvas', 'navTex', '_navI', '_navR', '_navLast', '_navBg', '_navHalo'];
 // 차 안 내비 (v0.037): 캔버스 크기, 보이는 앞쪽 거리 (멈춤 near → 시속 farKmh 이상 far m), 커브로 칠 반지름·합칠 거리, 급커브 반지름, 판 여백·작은 지도 크기, 글꼴
 const NAV = { w: 512, h: 288, near: 170, far: 320, farKmh: 220, curveR: 110, merge: 40, hairpinR: 50, pad: 12, mini: 116,
@@ -584,7 +587,7 @@ export class World {
     fp.setEnabled(true); fp.slow = 4; fp.frame = 2; // (거울은 4배 드물게, 1P와 다른 프레임에)
     const nav = this._navScreen(me);
     this.rigs.push({ car, cam, camera, fpCar: me, cockpit: me, fp, myLook: look, dashGlow: { intensity: 0 }, // (계기판 불빛은 1P만 — 빛 수가 바뀌면 셰이더를 다시 만듦)
-      _fpLv: LIVERIES[1], _chaseT: 0, _camYaw: undefined, _camX: 0, _camY: 0, _camLift: 0, head: { x: 0, y: 0, z: 0, roll: 0, pitch: 0 }, _hj: null,
+      _fpLv: LIVERIES[1], _chaseT: 0, _camYaw: undefined, _hbCam: 0, _camX: 0, _camY: 0, _camLift: 0, head: { x: 0, y: 0, z: 0, roll: 0, pitch: 0 }, _hj: null,
       _look: 0, _spd: 0, _fovKick: 0, _hbWas: false, _hNow: 0, _kick: 0, navOn: true, pitch0: this.pitch0,
       navCanvas: nav.canvas, navTex: nav.tex, _navI: -1, _navR: NAV.near, _navLast: 0, _navBg: null, _navHalo: null });
   }
@@ -1037,6 +1040,7 @@ export class World {
     this._myLv = LIVERIES[0];
     this._fpLv = LIVERIES[0]; // 운전석 차 색 (관전하면 그 차 색)
     this._chaseT = 0; // 3인칭으로 빠지는 중 (0 운전석 → 1 차 뒤 위)
+    this._hbCam = 0; // (v0.050) 사이드 당기는 중 0→1 (3인칭 카메라가 차 방향을 조금 빨리 따라감)
     this.myLook = new DamageLook([me]); // v0.034 내 차 부서진 모습
     this.myLook.color = new THREE.Color(LIVERIES[0].base).toArray();
     // 실내 채움 빛 (햇빛의 75%, 실내가 새까맣게 뭉개지지 않게) + 차 둘레만 촘촘한 해 그림자 (폰도 켬)
@@ -1168,17 +1172,18 @@ export class World {
     if (outside && this._camYaw !== undefined && Math.abs(car.x - this._camX) + Math.abs(car.y - this._camY) < 8) {
       // (v0.038 맵 밖으로 굴러가는 중엔 차 방향 대신 날아가는 쪽을 봄 — 구르며 방향이 휙휙 바뀌어도 카메라는 덜 돎)
       let want = car.heading;
+      const Y = CAM_YAW, hbK = (this._hbCam += ((dash && dash.hb ? 1 : 0) - this._hbCam) * (1 - Math.exp(-dt / Y.hbIn)));
       // (v0.039 드리프트: 차 방향과 가는 쪽 사이를 봄 → 차가 옆으로 선 게 보임)
       const sp3 = Math.hypot(car.u || 0, car.v || 0);
-      if (!car.out && sp3 > 5) want += Math.max(-0.6, Math.min(0.6, Math.atan2(car.v || 0, Math.abs(car.u || 0)))) * 0.55;
+      if (!car.out && sp3 > 5) want += Math.max(-0.6, Math.min(0.6, Math.atan2(car.v || 0, Math.abs(car.u || 0)))) * (Y.mix + (Y.hbMix - Y.mix) * hbK);
       if (car.out) {
         const ch = Math.cos(car.heading), sh = Math.sin(car.heading), vx = (car.u || 0) * ch - (car.v || 0) * sh, vy = (car.u || 0) * sh + (car.v || 0) * ch;
         if (Math.hypot(vx, vy) > 2) want = Math.atan2(vy, vx); else want = this._camYaw;
       }
       let d = want - this._camYaw;
       d -= Math.round(d / (2 * PI)) * 2 * PI;
-      this._camYaw += d * (1 - Math.exp(-dt * 7));
-    } else this._camYaw = car.heading;
+      this._camYaw += d * (1 - Math.exp(-dt * (Y.rate + (Y.hbRate - Y.rate) * hbK)));
+    } else { this._camYaw = car.heading; this._hbCam = 0; }
     this._camX = car.x; this._camY = car.y;
     this.car.rotation.y = this._camYaw - PI / 2;
     if (this.rigIdx === 0) { // 헤드라이트는 1P 차에만

@@ -254,6 +254,11 @@ console.log('car brake·draft·sidebrake·brake marks ok');
   assert.equal(seq([[true, 0], [false, 0.5], [true, 0.6]]), false, '첫 번째를 길게 누르면 아님');
   assert.equal(seq([[true, 0], [false, 0.1], [true, 0.5]]), false, '뗀 뒤 늦게 누르면 아님');
   assert.equal(seq([[true, 0], [false, 0.1], [true, 0.2], [false, 0.9]]), false, '떼면 끝');
+  // (v0.050) 화면 페달 떨림: flick초 안에 다시 붙으면 계속 누른 걸로 — 꾹 누르다 떨려도 안 켜지고, 켜진 부스트는 안 끊김. 키보드(flick 0)는 빠른 두 번도 됨
+  assert.equal(seq([[true, 0], [false, 1.0], [true, 1.03]]), false, '꾹 누르다 떨림 → 부스트 아님');
+  assert.equal(seq([[true, 0], [false, 0.1], [true, 0.13], [false, 0.2], [true, 0.6]]), false, '떨림은 두 번 누름이 아님');
+  assert.equal(seq([[true, 0], [false, 0.1], [true, 0.25], [false, 1.0], [true, 1.03]]), true, '부스트 중 떨림 → 그대로');
+  { const s = tapState(); boostTap(s, true, 0, 0); boostTap(s, false, 0.08, 0); assert.equal(boostTap(s, true, 0.12, 0), true, '키보드: 빠르게 두 번'); }
   const flat = { open: true, closest: (x, y, h, z, q) => { q = q || {}; q.i = 0; q.d = 0; q.s = x; q.z = 0; q.gz = 0; q.tx = 1; q.ty = 0; q.nx = 0; q.ny = 1; return q; }, surface: () => 0, wallHalf: 99, roadHalf: 6 };
   const top = (boost) => { const c = new Car(); c.reset(0, 0, 0, 0); c.abs = false; for (let t = 0; t < 80; t += 1 / 240) { if (boost) c.boost.g = 1; c.step(1 / 240, { steer: 0, gas: 1, brake: 0, boost }, flat); } return c.kmh; };
   const t0 = top(false), t1 = top(true);
@@ -262,15 +267,26 @@ console.log('car brake·draft·sidebrake·brake marks ok');
   let on = 0;
   for (let t = 0; t < 6; t += 1 / 240) { c.step(1 / 240, { steer: 0, gas: 1, brake: 0, boost: true }, flat); if (c.boost.on) on += 1 / 240; }
   assert.ok(Math.abs(on - BOOST.dur) < 0.4, `가득 찬 게이지 ${on.toFixed(2)}초`);
-  c.boost.g = BOOST.min * 0.5;
-  c.step(1 / 240, { steer: 0, gas: 1, brake: 0, boost: true }, flat);
+  // (v0.050 사용자 요청) 다 써서 끊기면 누른 채로는 다시 안 켜짐: 게이지가 차도 그대로 → 떼고 다시 두 번 눌러야
+  const st = (boost, brake = 0, hold = false) => c.step(1 / 240, { steer: 0, gas: 1, brake, boost, hold }, flat);
+  c.boost.g = 0.5; for (let i = 0; i < 240; i++) st(true);
+  assert.ok(!c.boost.on, '끊긴 뒤 누른 채로 게이지가 차도 안 켜짐');
+  st(false); st(true);
+  assert.ok(c.boost.on, '떼고 다시 두 번 누르면 켜짐');
+  st(true, 1); st(true);
+  assert.ok(!c.boost.on, '브레이크로 끊겨도 누른 채로는 안 켜짐');
+  st(false); c.boost.g = BOOST.min * 0.5; st(true);
   assert.ok(!c.boost.on, '조금 남으면 새로 못 켬');
-  c.boost.g = 0.5; c.step(1 / 240, { steer: 0, gas: 1, brake: 1, boost: true }, flat);
+  c.boost.g = 0.5; st(true);
+  assert.ok(!c.boost.on, '두 번 누른 순간 못 켰으면 차도 안 켜짐');
+  st(false); st(true, 1);
   assert.ok(!c.boost.on, '브레이크(사이드)면 안 켬');
+  st(false); st(true, 0, true); st(true);
+  assert.ok(!c.boost.on, '출발 전(멈춤)에 두 번 누른 건 출발해도 안 켜짐');
   // 드리프트로 참: 옆으로 30° 초속 25m 1초 → (30−8)×25×0.1×0.0025 ≈ +14% (+ 시간 1.5%)
   const d = new Car(); d.reset(0, 0, 0, 0); d.boost.g = 0;
   const a = (30 * Math.PI) / 180;
-  for (let t = 0; t < 1; t += 1 / 240) { d.u = 25 * Math.cos(a); d.v = 25 * Math.sin(a); d.r = 0; d._boost(1 / 240, false, 25); }
+  for (let t = 0; t < 1; t += 1 / 240) { d.u = 25 * Math.cos(a); d.v = 25 * Math.sin(a); d.r = 0; d._boost(1 / 240, false, false, 25); }
   assert.ok(d.boost.g > 0.12 && d.boost.g < 0.2, `드리프트로 ${d.boost.g.toFixed(3)}`);
   console.log(`boost ok: 최고 속도 ${t0.toFixed(0)} → ${t1.toFixed(0)}km/h, 가득 ${on.toFixed(1)}초`);
 }
