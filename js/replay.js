@@ -115,5 +115,5 @@ export function replayFor(cat, res, rec) {
   else return null;
   a = Math.max(rec.from, a); b = Math.min(rec.to, b);
   if (b - a < 0.4) return null;
-  return { id: (focus || r).id, a, b, speed: S.speed, cam: S.cam, who: r.name };
+  return { id: (focus || r).id, rid: r.id, a, b, speed: S.speed, cam: S.cam, who: r.name }; // (v0.064 rid: 기록을 세운 차 — 리타이어시킨 차는 보여 주는 차와 다름)
 }

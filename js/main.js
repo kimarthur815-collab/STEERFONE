@@ -1740,7 +1740,7 @@ function replayStart(cat) {
   RPL.on = R && k >= 0 ? { ...R, k, t: R.a, ct: 0, cam: { look: 0.8, ...R.cam } } : null;
   RPL.dm = []; // (v0.058 장면이 바뀌면 부서짐도 처음부터)
   const tag = $('rpTag');
-  if (tag) { tag.hidden = !RPL.on; if (RPL.on) tag.querySelector('span').textContent = `${cat.name} · ${R.who}`; }
+  if (tag) { tag.hidden = !RPL.on; if (RPL.on) tag.querySelector('span').textContent = `${cat.name} · ${R.who}`; } // (v0.064 리플레이 먼저일 땐 자막이 크게 — 이 꼬리표는 점수판이 들어온 뒤에만 보임: css)
 }
 // 매 화면 프레임: 리플레이 시각을 넘기고 모든 차 모습을 만듦 → { views, k, ct, cam, speed } 또는 없음
 function replayTick(rdt) {
@@ -1804,9 +1804,11 @@ function winOrbit() {
 
 const SC = { res: null, plan: null, i: -1, ph: '', t: 0, cur: {}, rate: 0, done: false, max: 1, order: [], wait: null, doneT: 0, pos: {} };
 // (v0.056 사용자 요청 "점수 합산 때 좀 더 멋지게 점수 올라가고 좀 천천히": 예전 intro 0.4·count 1.3·countBig 2.2·settle 0.5·gap 0.35·final 0.9)
-const SC_T = { intro: 0.75, count: 2.3, countBig: 3.6, settle: 0.85, gap: 0.5, final: 1.5, ease: 0.45, allDone: 2.5, statsWait: 2.5 }; // 항목 이름 → 올라감(가장 큰 게 이 초, 처음 ease초는 점점 빨라짐) → 멈춘 뒤 → 다음까지 (순위는 countBig·final)
+// (v0.064 사용자 요청 "너무 빠르게 슥슥 지나가서 보는 맛이 없음" — 사용자 결정 '2배 느리게': 예전 intro 0.75·count 2.3·countBig 3.6·settle 0.85·gap 0.5·final 1.5·ease 0.45, 가장 느린 빠르기 90점/초)
+const SC_T = { intro: 1.2, count: 4.6, countBig: 7.2, settle: 1.5, gap: 0.8, final: 2.6, ease: 0.8, minRate: 45, allDone: 2.5, statsWait: 2.5 }; // 항목 이름 → 올라감(가장 큰 게 이 초, 처음 ease초는 점점 빨라짐) → 멈춘 뒤 → 다음까지 (순위는 countBig·final)
 function scoreReset() {
   SC.res = SC.plan = SC.wait = null; SC.i = -1; SC.ph = ''; SC.done = false; SC.doneT = 0;
+  $('score').classList.remove('rpv'); document.body.classList.remove('rpcine'); callHide(true); // (v0.064)
   $('scRows').innerHTML = ''; $('scBtns').hidden = true; $('scWait').hidden = true; $('endCd').hidden = true;
 }
 // (v0.060) 자유 주행: 드리프트 평가만 보려고 기록 (점수 합산은 없음) — 부서져 끝났다가 고쳐지면 새로
@@ -1977,10 +1979,17 @@ function scoreTick(dt) {
     if (!moving) { SC.ph = 'settle'; SC.t = cat.big ? SC_T.final : SC_T.settle; }
     return;
   }
+  if (SC.ph === 'rp') { // (v0.064) 리플레이를 다 보면 점수판이 들어오고 점수가 올라감
+    callTick(dt);
+    if (SC.t > 0) return;
+    callHide(); $('score').classList.remove('rpv'); document.body.classList.remove('rpcine'); catIn();
+    SC.ph = 'intro'; SC.t = SC_T.intro;
+    return;
+  }
   if (SC.t > 0) return;
   if (SC.ph === 'intro') { // 올라가기 시작: 이번 항목에서 가장 크게 바뀌는 차가 count초에 다 가게 (모두 같은 빠르기)
     const big = Math.max(1, ...SC.res.rows.map((r) => Math.abs(cat.after[r.id] - SC.cur[r.id])));
-    SC.rate = Math.max(90, big / (cat.big ? SC_T.countBig : SC_T.count)); // (v0.056 작은 항목도 너무 휙 끝나지 않게: 160 → 90점/초)
+    SC.rate = Math.max(SC_T.minRate, big / (cat.big ? SC_T.countBig : SC_T.count)); // (v0.056 작은 항목도 너무 휙 끝나지 않게: 160 → 90점/초 · v0.064 → 45)
     SC.ph = 'count'; SC.ct = 0;
     for (const li of $('scRows').children) { li.classList.remove('stop'); li.classList.toggle('run', cat.after[li.dataset.id] !== SC.cur[li.dataset.id]); }
     return;
@@ -2001,15 +2010,72 @@ function scoreTick(dt) {
     const sc = $('score').querySelector('.sc-cat');
     sc.classList.toggle('big', c.big);
     sc.classList.toggle('minus', c.minus);
-    sc.classList.remove('in'); void sc.offsetWidth; sc.classList.add('in'); // (v0.056)
     replayStart(c); // (v0.057)
-    SC.ph = 'intro'; SC.t = SC_T.intro;
+    const R = RPL.on;
+    if (R) { // (v0.064 사용자 결정 '리플레이 먼저 → 점수'): 점수판은 빠지고 리플레이 + 중계 자막
+      SC.ph = 'rp'; SC.t = Math.min(RP_T.max, Math.max(RP_T.min, (R.b - R.a) / R.speed));
+      $('score').classList.add('rpv'); document.body.classList.add('rpcine'); // (위아래 검은 띠 — 영화처럼)
+      callShow(c, R);
+    } else { catIn(); SC.ph = 'intro'; SC.t = SC_T.intro; }
     scoreDraw();
   }
 }
+// 항목 이름이 튀어나옴 (v0.056)
+function catIn() { const sc = $('score').querySelector('.sc-cat'); sc.classList.remove('in'); void sc.offsetWidth; sc.classList.add('in'); }
+// (v0.064 사용자 요청 "빠른 시작이면 0.몇몇초에 했다고 나오면서 보는 맛 있게") 리플레이 동안 왼쪽 아래 중계 자막: 항목 · 그 차 · 기록
+//   기록 숫자는 스톱워치처럼 0부터 올라가다 멈추면 쾅 (번쩍·빛이 훑음), 한 자리 수(순위·대수)·글자(리타이어)는 바로 쾅
+const RP_T = { min: 3.8, max: 7, num: 0.5, count: 1.2 }; // 리플레이 길이 (실제 초: 장면 한 번, 이 사이로) · 숫자가 나오기 시작하는 초 · 올라가는 초
+const RC = { t: 0, h: null, hit: false };
+function heroOf(cat, row) {
+  const v = String(row.val[cat.key] ?? ''), num = (s) => (s.split('.')[1] || '').length;
+  if (cat.key === 'lap') {
+    const m = v.match(/^(\d+):(\d+(?:\.\d+)?)$/);
+    if (m) { const d = num(m[2]); return { num: +m[1] * 60 + +m[2], fmt: (x) => `${Math.floor(x / 60)}:${(x % 60).toFixed(d).padStart(d ? d + 3 : 2, '0')}` }; }
+  }
+  if (cat.key === 'drift') {
+    const m = v.match(/([\d.]+)초 · (\d+)°/), rate = (v.match(/^(BAD|GOOD|GREAT|PERFECT)/) || [])[1];
+    if (m) return { num: +m[2], fmt: (x) => `${Math.round(x)}`, unit: '°', chip: rate || '', extra: `${m[1]}초 동안` };
+  }
+  if (cat.key === 'start' && /^\d/.test(v)) { const r = parseFloat(v); return { num: r, fmt: (x) => x.toFixed(3), pre: '반응', unit: '초', extra: reactWord(r) }; }
+  if (cat.key === 'jumpst' && row.ev && row.ev.jumpAt != null) { const e = Math.abs(row.ev.jumpAt); return { num: e, fmt: (x) => x.toFixed(2), pre: '불이 꺼지기', unit: '초 전', extra: '엔진 고장' }; }
+  const m = v.match(/^(\D*?)(\d+(?:\.\d+)?)(.*)$/);
+  if (!m) return { text: v };
+  const n = parseFloat(m[2]), d = num(m[2]);
+  return { num: n, fmt: (x) => x.toFixed(d), pre: m[1].trim(), unit: m[3].trim(), instant: d === 0 && n < 10 };
+}
+function callShow(cat, R) {
+  const el = $('rpCall'), row = SC.res.rows.find((r) => r.id === R.rid) || SC.res.rows.find((r) => r.id === R.id);
+  if (!el || !row) { RC.h = null; return; }
+  const h = (RC.h = heroOf(cat, row)), q = (s) => el.querySelector(s);
+  el.classList.toggle('minus', !!cat.minus);
+  el.style.setProperty('--c', row.color);
+  q('.rc-cat b').textContent = cat.name;
+  q('.rc-who span').textContent = scName(row);
+  q('.rc-who small').textContent = row.num;
+  q('.rc-pre').textContent = h.pre || '';
+  q('.rc-num').textContent = h.text ?? (h.instant ? h.fmt(h.num) : h.fmt(0));
+  q('.rc-unit').textContent = h.unit || '';
+  q('.rc-chip').textContent = h.chip || ''; q('.rc-chip').dataset.rate = (h.chip || '').toLowerCase();
+  q('.rc-extra').textContent = h.extra || '';
+  el.classList.remove('in', 'hit', 'out', 'run'); el.hidden = false; void el.offsetWidth; el.classList.add('in');
+  RC.t = 0; RC.hit = false;
+}
+function callTick(dt) {
+  const h = RC.h, el = $('rpCall');
+  if (!h || !el) return;
+  RC.t += dt;
+  if (RC.hit) return;
+  if (h.text != null || h.instant) { if (RC.t >= RP_T.num) { RC.hit = true; el.classList.add('hit'); } return; }
+  const x = Math.min(1, Math.max(0, (RC.t - RP_T.num) / RP_T.count));
+  el.querySelector('.rc-num').textContent = h.fmt(h.num * (1 - (1 - x) ** 3));
+  el.classList.toggle('run', x > 0 && x < 1);
+  if (x >= 1) { RC.hit = true; el.classList.remove('run'); el.classList.add('hit'); }
+}
+function callHide(now = false) { const el = $('rpCall'); if (!el) return; RC.h = null; if (now) el.hidden = true; else el.classList.add('out'); }
 // 우승 발표: 합계 1등 줄을 밝히고 버튼
 function scoreFinal() {
   SC.done = true;
+  $('score').classList.remove('rpv'); document.body.classList.remove('rpcine'); callHide(true); // (v0.064)
   for (const r of SC.res.rows) SC.cur[r.id] = r.total;
   SC.order = SC.res.rows.slice().sort((a, b) => a.rank - b.rank).map((r) => r.id);
   scorePlace();
@@ -2040,6 +2106,7 @@ function scoreUi(c) {
   return { done: SC.done, rank: r ? r.rank : 0, of: SC.res.rows.length, total: r ? r.total : 0, win: !!r && r.id === SC.res.winner };
 }
 $('scSkip').onclick = () => scoreSkip();
+$('rpSkip').onclick = () => scoreSkip(); // (v0.064 리플레이 동안 점수판이 빠져 있을 때)
 $('scAgain').onclick = () => startGame();
 $('scMenu').onclick = () => enterMenu();
 

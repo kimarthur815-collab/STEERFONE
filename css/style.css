@@ -239,10 +239,49 @@ button:focus-visible { outline:.18rem solid var(--acc); outline-offset:.15rem; }
 .rp-tag span { font:700 .95rem var(--f-ui); white-space:nowrap; }
 @keyframes rpBlink { 50% { opacity:.2; } }
 @media (prefers-reduced-motion: reduce) { .rp-tag b::before { animation:none; } }
+/* (v0.064 사용자 결정 '리플레이 먼저 → 점수'): 리플레이 동안 점수판은 왼쪽으로 빠지고, 왼쪽 아래 중계 자막 (F1 중계: 빨간 항목 띠 · 차 색 띠 + 이름 · 큰 기록 숫자) */
+#score.rpv { background-color:transparent; pointer-events:none; }
+#score.rpv .sc-card { transform:translateX(-118%) scale(.8); opacity:0; pointer-events:none; }
+#score.rpv .rp-tag span { display:none; }
+.rp-skip { position:fixed; right:1.4rem; top:1.2rem; pointer-events:auto; }
+#score:not(.rpv) .rp-skip { display:none; }
+.rp-call { position:fixed; left:2.2rem; bottom:12%; display:flex; flex-direction:column; align-items:flex-start; pointer-events:none; --c:#fff; }
+.rc-cat { padding:.32rem 1.6rem .3rem 1rem; background:var(--acc); clip-path:var(--clipR); }
+.rc-cat b { font:800 1.2rem/1.2 var(--f-ui); color:#fff; letter-spacing:.01em; }
+.rp-call.minus .rc-cat { background:#7a0a10; }
+.rc-who { display:flex; align-items:center; gap:.55rem; padding:.42rem 1.8rem .42rem .9rem; background:var(--solid); clip-path:var(--clipR); }
+.rc-who i { width:.32rem; height:1.35rem; background:var(--c); }
+.rc-who span { font:800 1.3rem/1 var(--f-ui); color:#fff; }
+.rc-who small { font:800 1.05rem/1 var(--f-num); font-style:italic; color:var(--mute); }
+.rc-val { position:relative; display:flex; align-items:baseline; gap:.45rem; margin-top:.15rem; padding:.2rem 2.4rem .35rem 1.1rem; background:rgba(10,11,14,.86); clip-path:var(--clipR); overflow:hidden; }
+.rc-pre { font:700 1.05rem/1 var(--f-ui); font-style:normal; color:#cfd3da; }
+.rc-pre:empty, .rc-unit:empty, .rc-chip:empty, .rc-extra:empty { display:none; }
+.rc-num { font:900 4.6rem/.95 var(--f-num); font-style:italic; font-variant-numeric:tabular-nums; color:#fff; letter-spacing:.01em; }
+.rc-unit { font:800 1.7rem/1 var(--f-num); font-style:italic; color:#fff; }
+.rc-chip { align-self:center; padding:.18rem .5rem .14rem; font:800 1.05rem/1 var(--f-num); font-style:italic; color:#111; background:#ffcf1a; }
+.rc-chip[data-rate="great"] { background:#22dd5e; } .rc-chip[data-rate="perfect"] { background:#b64cff; color:#fff; } .rc-chip[data-rate="bad"] { background:#ff3131; color:#fff; }
+.rc-extra { align-self:center; margin-left:.3rem; font:700 1rem/1.2 var(--f-ui); color:var(--me-pos); }
+.rp-call.minus .rc-num, .rp-call.minus .rc-unit { color:#ff5a4f; }
+.rp-call.run .rc-num { color:#ffe9a8; text-shadow:0 0 .9rem rgba(255,207,26,.55); }
+.rc-val::after { content:''; position:absolute; top:0; bottom:0; left:-40%; width:30%; transform:skewX(-20deg); background:linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent); opacity:0; }
+.rp-call.in .rc-cat { animation:rcWipe .38s cubic-bezier(.6, 0, .2, 1) both; }
+.rp-call.in .rc-who { animation:rcSlide .42s .12s cubic-bezier(.2, .9, .3, 1) both; }
+.rp-call.in .rc-val { animation:rcSlide .45s .26s cubic-bezier(.2, .9, .3, 1) both; }
+.rp-call.hit .rc-num { animation:rcStamp .45s cubic-bezier(.2, 1.6, .4, 1); text-shadow:0 0 1.1rem rgba(255,255,255,.55); }
+.rp-call.hit .rc-val::after { animation:rcSweep .7s .05s ease-out both; }
+.rp-call.hit .rc-val { box-shadow:inset 0 -.28rem 0 var(--c); }
+.rp-call.out { animation:rcOut .4s ease-in both; }
+@keyframes rcWipe { from { clip-path:polygon(0 0, 0 0, 0 100%, 0 100%); } to { clip-path:var(--clipR); } }
+@keyframes rcSlide { from { opacity:0; transform:translateX(-2.5rem); } to { opacity:1; transform:none; } }
+@keyframes rcStamp { 0% { transform:scale(1.32); filter:brightness(2); } 100% { transform:none; filter:none; } }
+@keyframes rcSweep { 0% { left:-40%; opacity:1; } 100% { left:120%; opacity:1; } }
+@keyframes rcOut { to { opacity:0; transform:translateX(-3rem); } }
+@media (max-height: 520px) { .rp-call { left:1.2rem; bottom:7%; } .rc-num { font-size:3.6rem; } }
+@media (prefers-reduced-motion: reduce) { .rp-call.in .rc-cat, .rp-call.in .rc-who, .rp-call.in .rc-val, .rp-call.hit .rc-num, .rp-call.hit .rc-val::after, .rp-call.out { animation:none; } .rp-call.out { opacity:0; } }
 /* (v0.055) 우승 발표 2.4초 뒤: 카드가 작아져 왼쪽 아래로 — 우승 차 둘레를 도는 카메라·폭죽이 보이게 */
 #score { transition:background-color .8s ease; }
 #score.done { background-color:transparent; align-items:flex-end; justify-content:flex-start; pointer-events:none; }
-.card.sc-card { transition:transform .7s cubic-bezier(.3,.8,.3,1); transform-origin:left bottom; }
+.card.sc-card { transition:transform .7s cubic-bezier(.3,.8,.3,1), opacity .45s ease; transform-origin:left bottom; } /* (v0.064 + 투명도: 리플레이 동안 빠질 때) */
 #score.done .sc-card { transform:scale(.68); pointer-events:auto; }
 @media (prefers-reduced-motion: reduce) { .sc-row.stop .sc-bar i, .sc-row.stop .sc-total, .sc-row.up, .sc-row.win::after { animation:none; } .card.sc-card { transition:none; } }
 .sc-row.me.win .sc-rank { color:#fff; }
@@ -251,6 +290,7 @@ button:focus-visible { outline:.18rem solid var(--acc); outline-offset:.15rem; }
 body::before, body::after { content:''; position:fixed; left:0; right:0; height:9vh; background:#000; z-index:4; pointer-events:none; transform:scaleY(0); transition:transform .18s ease-out; }
 body::before { top:0; transform-origin:50% 0; } body::after { bottom:0; transform-origin:50% 100%; }
 body.cine::before, body.cine::after { transform:scaleY(1); }
+body.rpcine::before, body.rpcine::after { transform:scaleY(1); transition-duration:.5s; } /* (v0.064 리플레이 먼저: 영화처럼 위아래 검은 띠) */
 @media (prefers-reduced-motion: reduce) { body::before, body::after { transition:none; } }
 /* 맨 처음 차가 들어온 뒤 남은 시간 (화면 위 가운데) */
 #endCd { position:absolute; left:50%; top:.9rem; transform:translateX(-50%); display:flex; align-items:center; gap:.65rem; padding:.35rem .95rem .4rem;
