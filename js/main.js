@@ -16,7 +16,7 @@ import { START, lightsOutAt, launchFor, aiReact, reactWord } from './start.js';
 import { Recorder, replayFor } from './replay.js';
 import { World, LIVERIES } from './scene.js';
 import { Race, gridSpot, LAP } from './race.js';
-import { SCORE, CarStats, scoreRace, revealPlan } from './score.js';
+import { SCORE, CarStats, scoreRace, revealPlan, driftRate } from './score.js';
 import { racingLine, speedPlan, Driver, parkInput } from './ai.js';
 import { OFF, FX, PART_INFO, Damage } from './damage.js';
 const DMG_OFF = OFF; // (부품 상태 '떨어짐')
@@ -1401,6 +1401,40 @@ function noteTick(d = player.dmg, box = $('notes')) {
 }
 
 const HUDD = { t: 0, deg: 0, pts: 0 }; // 드리프트 각 표시 (손 떼고도 0.6초 남김) · (v0.047) 지금 드리프트 점수
+const Q1 = (sel) => document.querySelector(sel); // 1P 계기 (2인용 2P는 #rb2 안에서 찾음: H2.q)
+// 드리프트 판 (v0.039 각 · v0.047 점수 · v0.063 사용자 요청 "UI 더 화려하게" — 드리프트 표시): 지금 드리프트가 받을 평가(점수 + 깔끔함, v0.060)를
+//   칩과 왼쪽 띠 색으로 보여 줌 (GOOD 노랑·GREAT 초록·PERFECT 보라), 아래 막대는 점수 25·70·160에 눈금 — 넘을 때마다 그 색으로,
+//   평가가 올라가면 칩이 튀며 번쩍, 각이 클수록 숫자가 더 빛남, 끝나면 남는 0.6초 동안 받은 평가 (BAD는 빨강)
+const DRIFT_RANK = { GOOD: 1, GREAT: 2, PERFECT: 3 };
+function drawDrift(q, c, H) {
+  const hbOn = c.remote ? (c.inGas || 0) > 0.5 && (c.inBrk || 0) > 0.5 : !!c.hb;
+  q('#hbLamp').hidden = !hbOn;
+  const sp = Math.hypot(c.u, c.v), beta = sp > 5 && !c.out ? Math.abs(Math.atan2(c.v, Math.abs(c.u))) * 57.3 : 0;
+  const showD = (hbOn || (c.driftT || 0) > 0 || (c.remote && beta > 15)) && beta > 8;
+  const nowT = performance.now() / 1000, dtH = Math.min(0.2, nowT - (H.at || nowT)); H.at = nowT;
+  H.t = showD ? 0.6 : Math.max(0, H.t - dtH);
+  if (showD) H.deg = beta;
+  const box = q('#drift');
+  box.hidden = H.t <= 0;
+  if (H.t <= 0) { H.pts = H.raw = 0; H.rate = null; H.n = c.stats && c.stats.rated ? c.stats.rated.n : 0; return; }
+  q('#driftDeg').textContent = `${Math.round(H.deg)}°`;
+  const st = (race ? !race.over : screen === 'free') ? c.stats : null, dc = st ? st.cur : null; // (v0.047) 지금 드리프트 점수 · (v0.060) 자유 주행도
+  let rate = H.rate;
+  if (dc) { H.raw = dc.pts; H.pts = Math.min(SCORE.drift.max, Math.round(dc.pts)); rate = driftRate(dc); }
+  else if (st && st.rated && st.rated.n !== H.n) { H.n = st.rated.n; rate = st.rated.rate; } // 막 끝남: 받은 평가 (BAD 포함)
+  if (rate !== H.rate) {
+    if (dc && (DRIFT_RANK[rate] || 0) > (DRIFT_RANK[H.rate] || 0)) { box.classList.remove('tup'); void box.offsetWidth; box.classList.add('tup'); }
+    H.rate = rate;
+    box.dataset.rate = rate ? rate.toLowerCase() : '';
+    q('#driftTier').textContent = rate ? (rate === 'GREAT' || rate === 'PERFECT' ? `${rate} ×${SCORE.drift.rate.mult[rate]}` : rate) : '';
+  }
+  q('#driftPts').textContent = H.pts > 0 ? `+${H.pts}` : '';
+  const R = SCORE.drift.rate, x = Math.min(1, H.raw / R.perfect), lv = H.raw >= R.perfect ? 'perfect' : H.raw >= R.great ? 'great' : H.raw >= R.min ? 'good' : '';
+  const bar = q('#driftBar');
+  bar.firstElementChild.style.width = `${(x * 100).toFixed(1)}%`;
+  if (bar.dataset.lv !== lv) bar.dataset.lv = lv;
+  box.style.setProperty('--a', Math.min(1, Math.max(0, (H.deg - 8) / 42)).toFixed(2));
+}
 // 드리프트 평가 (v0.060 사용자 요청 "드리프트 하는 거에 따라 bad·great·perfect 뜨게"): 차의 stats.rated가 바뀌면 띄움 (2인용은 반쪽마다)
 //   색은 F1 중계 기록 색 — PERFECT 보라(가장 빠름) · GREAT 초록(개인 최고) · GOOD 노랑 · BAD 빨강
 const DR_T = { show: 1.45, perfect: 1.9, bad: 1.25, count: 0.42 }; // 떠 있는 초 · 점수 올라가는 초
@@ -1443,21 +1477,7 @@ function hud() {
   $('rpm').classList.toggle('red', fc.rpm > fc.p.shiftUpRpm);
   drawBoost($('bst'), fc); // (v0.048)
   // 사이드 불·드리프트 각 (v0.039): 사이드를 당기면 빨간 불, 드리프트 중 옆으로 8° 넘게 미끄러지면 각도
-  {
-    const hbOn = fc.remote ? (fc.inGas || 0) > 0.5 && (fc.inBrk || 0) > 0.5 : !!fc.hb;
-    $('hbLamp').hidden = !hbOn;
-    const sp = Math.hypot(fc.u, fc.v), beta = sp > 5 && !fc.out ? Math.abs(Math.atan2(fc.v, Math.abs(fc.u))) * 57.3 : 0;
-    const showD = (hbOn || (fc.driftT || 0) > 0 || (fc.remote && beta > 15)) && beta > 8;
-    const nowT = performance.now() / 1000, dtH = Math.min(0.2, nowT - (HUDD.at || nowT)); HUDD.at = nowT;
-    HUDD.t = showD ? 0.6 : Math.max(0, HUDD.t - dtH);
-    if (showD) HUDD.deg = beta;
-    $('drift').hidden = HUDD.t <= 0;
-    if (HUDD.t > 0) $('driftDeg').textContent = `${Math.round(HUDD.deg)}°`;
-    const dc = (race ? !race.over : screen === 'free') && fc.stats ? fc.stats.cur : null; // (v0.047) 지금 드리프트 점수 (레이스 중, 점수 합산 '가장 멋진 드리프트') · (v0.060) 자유 주행도
-    if (dc) HUDD.pts = Math.min(SCORE.drift.max, Math.round(dc.pts));
-    else if (HUDD.t <= 0) HUDD.pts = 0;
-    $('driftPts').textContent = HUDD.pts > 0 ? `+${HUDD.pts}` : '';
-  }
+  drawDrift(Q1, fc, HUDD);
   // 페달 (v0.032 중계 화면처럼 가속·브레이크 막대)
   const gasOn = fc !== player ? fc.inGas || 0 : ['race', 'free'].includes(screen) && !playerDone() ? input.gas : 0;
   const brkOn = fc !== player ? fc.inBrk || 0 : input.brake;
@@ -1505,13 +1525,7 @@ function hud2() {
   q('#rpm').firstElementChild.style.width = `${(Math.min(1, c.rpm / c.p.redline) * 100).toFixed(1)}%`;
   q('#rpm').classList.toggle('red', c.rpm > c.p.shiftUpRpm);
   drawBoost(q('#bst'), c);
-  const hbOn = !!c.hb, sp = Math.hypot(c.u, c.v), beta = sp > 5 && !c.out ? Math.abs(Math.atan2(c.v, Math.abs(c.u))) * 57.3 : 0;
-  q('#hbLamp').hidden = !hbOn;
-  const showD = (hbOn || (c.driftT || 0) > 0) && beta > 8, nowT = performance.now() / 1000, dtH = Math.min(0.2, nowT - (H2.hd.at || nowT)); H2.hd.at = nowT;
-  H2.hd.t = showD ? 0.6 : Math.max(0, H2.hd.t - dtH);
-  if (showD) H2.hd.deg = beta;
-  q('#drift').hidden = H2.hd.t <= 0;
-  if (H2.hd.t > 0) q('#driftDeg').textContent = `${Math.round(H2.hd.deg)}°`;
+  drawDrift(q, c, H2.hd); // (v0.063) 1P와 같은 드리프트 판 (점수·평가도)
   const live = ['race', 'grid'].includes(screen) && !p2Done();
   q('#thr').firstElementChild.style.height = `${(live ? input2.gas : 0) * 100}%`;
   q('#brk').firstElementChild.style.height = `${(live ? input2.brake : 0) * 100}%`;

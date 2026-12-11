@@ -310,6 +310,25 @@ body.split #wrong { left:25%; }
 #drift span { font:800 1.05rem/1 var(--f-ui); font-style:italic; letter-spacing:.04em; }
 #drift b { font:800 2.1rem/1 var(--f-num); font-style:italic; color:#fff; text-shadow:0 0 .8rem rgba(255,207,26,.55); min-width:3.2ch; text-align:right; }
 #drift small { font:800 1.15rem/1 var(--f-num); font-style:italic; color:#ffcf1a; min-width:3.5ch; } #drift small:empty { display:none; }
+/* (v0.063) 드리프트 판 더 화려하게: 받을 평가 칩 + 왼쪽 띠(그 평가 색) + 점수 막대(25·70·160 눈금, 넘을 때마다 색), 평가가 오르면 칩이 튀며 번쩍, 각이 클수록 숫자가 더 빛남 */
+#drift { display:grid; grid-template-columns:auto auto auto auto; align-items:baseline; column-gap:.45rem; padding:.32rem .9rem .4rem 1.05rem;
+  --tc:#8a8f98; --a:0; box-shadow:inset .32rem 0 0 var(--tc); }
+#drift[data-rate="good"] { --tc:#ffcf1a; } #drift[data-rate="great"] { --tc:#22dd5e; } #drift[data-rate="perfect"] { --tc:#b64cff; } #drift[data-rate="bad"] { --tc:#ff3131; }
+#drift b { font-size:2.45rem; text-shadow:0 0 calc(.5rem + 1.1rem * var(--a)) rgba(255,207,26,calc(.35 + .5 * var(--a))); }
+#drift small { font-size:1.3rem; }
+#drift em { align-self:center; padding:.16rem .45rem .14rem; font:800 .95rem/1 var(--f-num); font-style:italic; letter-spacing:.03em; color:#111; background:var(--tc); white-space:nowrap; }
+#drift em:empty { display:none; }
+#drift[data-rate="perfect"] em, #drift[data-rate="bad"] em { color:#fff; }
+#drift i { grid-column:1 / -1; position:relative; height:.34rem; margin-top:.32rem; background:rgba(255,255,255,.12) linear-gradient(90deg, transparent calc(25 / 160 * 100% - 1px), rgba(255,255,255,.55) 0 calc(25 / 160 * 100% + 1px), transparent 0 calc(70 / 160 * 100% - 1px), rgba(255,255,255,.55) 0 calc(70 / 160 * 100% + 1px), transparent 0); }
+#drift i u { position:absolute; left:0; top:0; bottom:0; width:0; background:#8a8f98; text-decoration:none; }
+#drift i[data-lv="good"] u { background:#ffcf1a; } #drift i[data-lv="great"] u { background:#22dd5e; }
+#drift i[data-lv="perfect"] u { background:linear-gradient(90deg, #b64cff, #e2b8ff 50%, #b64cff) 0 0 / 4rem 100%; animation:drFlow .5s linear infinite; box-shadow:0 0 .6rem #b64cff; }
+#drift.tup em { animation:drTierUp .42s cubic-bezier(.2, 1.6, .4, 1); }
+#drift.tup { animation:drBoxUp .42s ease-out; }
+@keyframes drFlow { from { background-position:0 0; } to { background-position:4rem 0; } }
+@keyframes drTierUp { 0% { transform:scale(1.7); filter:brightness(2.2); } 100% { transform:none; filter:none; } }
+@keyframes drBoxUp { 0% { background-color:rgba(255,255,255,.28); } 100% { background-color:rgba(10,11,14,.82); } }
+@media (prefers-reduced-motion: reduce) { #drift.tup, #drift.tup em, #drift i u { animation:none !important; } }
 #rb { position:absolute; right:1.2rem; bottom:1rem; display:flex; flex-direction:column; align-items:flex-end; gap:.35rem;
   transform:scale(var(--hudK)); transform-origin:100% 100%; }
 #meter { position:relative; display:grid; grid-template-columns:auto 1fr auto; grid-template-rows:auto auto; column-gap:.75rem;
