@@ -89,16 +89,22 @@ def main():
         ph.click('#mStart')
         disp.wait_for_function("window.__sf.mode === 'grid'", timeout=20000)
         start_pos = disp.evaluate('[window.__sf.car.x, window.__sf.car.y]')
-        press(ph, '#gas')  # 신호 중에 밟아도 안 나감
+        disp.wait_for_function("window.__sf.world.gantry.userData.lit >= 1", timeout=60000)
+        disp.wait_for_timeout(600)
+        press(ph, '#gas')  # (v0.051) 신호 중에 밟으면 부정 출발: 앞으로 움찔했다가 다시 세워 둠 + 엔진 고장 (불이 꺼진 뒤 5초 힘 절반)
         # (소프트웨어 렌더라 프레임이 느려서 게임 시간도 느림: 실제 시간 대신 화면 상태를 기다림)
         disp.wait_for_function("window.__sf.world.gantry.userData.lit >= 3", timeout=60000)
         lamps = disp.evaluate("window.__sf.world.gantry.userData.lit")
         disp.screenshot(path=f'{OUT}/5-lights.png')
         moved = disp.evaluate('Math.hypot(window.__sf.car.x - %f, window.__sf.car.y - %f)' % tuple(start_pos))
-        print('lights on', lamps, 'moved during lights', round(moved, 3))
-        assert 2 <= lamps <= 4 and moved < 0.1 and disp.evaluate("!document.getElementById('lights')")
+        jump = disp.evaluate("(() => { const el = document.getElementById('react'); return { shown: !el.hidden, jump: el.classList.contains('jump'), pen: window.__sf.car.penT, stat: window.__sf.car.stats.jumped }; })()")
+        print('lights on', lamps, 'moved during lights', round(moved, 3), 'jump start', jump)
+        assert 2 <= lamps <= 5 and moved < 1.0 and disp.evaluate("!document.getElementById('lights')")
+        assert jump['shown'] and jump['jump'] and jump['stat'] and jump['pen'] > 5, jump
         disp.wait_for_function("window.__sf.mode === 'race'", timeout=60000)
         assert disp.evaluate("window.__sf.world.gantry.userData.lit") == 0  # 다 꺼지면 출발
+        pen = disp.evaluate("window.__sf.car.penT")
+        assert 4 < pen <= 5.05, pen  # 불이 꺼진 때부터 5초 엔진 고장
 
         # 가속 (신호 중부터 계속 누르고 있음): 시속 30km 넘을 때까지
         orient(ph, 0)

@@ -12,6 +12,7 @@ import { Track } from './track.js';
 import { Rails } from './rails.js';
 import { sfx, MIX, PASS_PEAK } from './audio.js';
 import { Car, phoneToSteer, steerFeel, STEER_MAP, collideCars, draftAll, BOOST, boostTap, tapState } from './car.js';
+import { START, lightsOutAt, launchFor, aiReact, reactWord } from './start.js';
 import { World, LIVERIES } from './scene.js';
 import { Race, gridSpot, LAP } from './race.js';
 import { SCORE, CarStats, scoreRace, revealPlan } from './score.js';
@@ -274,11 +275,74 @@ function beginRace(msg, myId) {
   P2.fin = false; P2.retireT = 0;
   GAP.log.clear(); drawTower.last = '';
   lightsT = 0; finishT = 0;
+  // (v0.051 출발) 불이 꺼지는 때 (무작위 — 온라인은 방장이 정한 것), 사람 차마다 부정 출발·반응, AI 반응
+  ST.out = msg.out ?? lightsOutAt(); ST.outAt = 0; ST.tip = true;
+  ST.me = [{ k: 1, car: player, jumped: false, react: null }];
+  if (race.split && p2car) ST.me.push({ k: 2, car: p2car, jumped: false, react: null });
+  drivers.forEach((d) => { d.react = aiReact(msg.level); d.go = false; });
+  reactHide();
   todMax = 0;
   world.setTime(0, true);
   lapReset();
   show('grid');
-  showTip(SOLO.on ? '가속을 두 번 누르고 있으면 부스트 · 게이지는 드리프트·슬립스트림·점프로 차요' : kbMode ? 'W를 두 번 누르고 있으면 부스트 · 게이지는 드리프트·슬립스트림·점프로 차요' : '가속을 두 번 누르고 있으면 부스트 · 게이지는 드리프트·슬립스트림·점프로 차요', 5); // (v0.048)
+  showTip(`빨간 불이 다 꺼지면 ${kbMode && !SOLO.on ? 'W' : '가속'}! 먼저 누르면 부정 출발 (엔진 고장) · 빨리 누를수록 출발 부스트`, 6.5);
+}
+
+// ---------- 출발 (v0.051): 부정 출발·반응 시간·출발 부스트 ----------
+const ST = { out: 5, outAt: 0, me: [], tip: false };
+const gasOf = (k) => (k === 1 ? input.gas : input2.gas);
+// 빨간 불이 켜진 동안 가속: 앞으로 움찔(불이 꺼질 때까지는 세워 둠) + 엔진 고장 (불이 꺼진 때부터 5초 힘 절반, 보닛 연기)
+function jumpStart(m, early, lurch = true) {
+  m.jumped = true;
+  if (lurch) m.car.u = Math.max(m.car.u || 0, START.jump.lurch);
+  m.car.penT = Math.max(m.car.penT || 0, Math.max(0, ST.out - lightsT) + START.jump.t);
+  if (m.car.stats) m.car.stats.jumped = true;
+  reactShow(m.k, early, true);
+  if (m.k === 1) buzz([90, 50, 180]);
+}
+// 불이 다 꺼짐 = 출발
+function lightsOut(now) {
+  show('race'); sfx.play('start-go', MIX.go);
+  ST.outAt = now;
+  for (const m of ST.me) if (m.jumped) m.car.penT = Math.max(m.car.penT, START.jump.t);
+}
+// 불이 꺼진 뒤: 처음 가속을 누른 때 = 반응 시간 (누른 순간 시각으로, 폰은 신호가 온 시각) → 출발 부스트
+function startTick() {
+  for (const m of ST.me) {
+    if (m.jumped || m.react !== null || gasOf(m.k) <= 0.5) continue;
+    const ev = PRESS[m.k], r = ev >= ST.outAt - 250 ? (ev - ST.outAt) / 1000 : race.time;
+    if (r < 0) { jumpStart(m, r, false); m.car.penT = START.jump.t; continue; } // 불이 꺼지는 바로 그 프레임 전에 누름
+    m.react = r;
+    m.car.launchT = launchFor(r);
+    if (m.car.stats) m.car.stats.react = r;
+    reactShow(m.k, r, false, m.car.launchT);
+  }
+  if (ST.tip && race.time > 3) { // 출발하고 나서 부스트 알림 (v0.048)
+    ST.tip = false;
+    showTip(`${kbMode && !SOLO.on ? 'W를' : '가속을'} 두 번 누르고 있으면 부스트 · 게이지는 드리프트·슬립스트림·점프로 차요`, 5);
+  }
+}
+// 반응 판: 가운데 위 (2인용은 그 사람 반쪽)
+const RX = { t: [0, 0, 0] };
+function reactShow(k, r, jump, boost = 0) {
+  const el = $(k === 1 ? 'react' : 'react2');
+  if (!el) return;
+  el.classList.toggle('jump', jump);
+  el.querySelector('small').textContent = jump ? '부정 출발' : `반응 · ${reactWord(r)}`;
+  el.querySelector('b').textContent = jump ? (r < 0 ? `−${Math.abs(r).toFixed(2)}` : '0.00') : r.toFixed(3);
+  el.querySelector('span').textContent = jump ? `엔진 고장 · 불이 꺼진 뒤 ${START.jump.t}초 동안 힘 절반` : boost > 0.05 ? `출발 부스트 ${boost.toFixed(1)}초` : '출발 부스트 없음';
+  el.classList.toggle('tp', (k === 1 ? menu.view : menu.view2) === 'tp'); // 3인칭이면 내 차를 안 가리게 위로 (1인칭은 대시보드 위)
+  el.hidden = false;
+  el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
+  RX.t[k] = jump ? Math.max(0, ST.out - lightsT) + START.show : START.show;
+}
+function reactHide() { for (const id of ['react', 'react2']) { const el = $(id); if (el) el.hidden = true; } RX.t[1] = RX.t[2] = 0; }
+function reactTick(dt) {
+  for (const k of [1, 2]) {
+    if (RX.t[k] <= 0) continue;
+    RX.t[k] -= dt;
+    if (RX.t[k] <= 0) { const el = $(k === 1 ? 'react' : 'react2'); if (el) el.hidden = true; }
+  }
 }
 
 // ---------- 메뉴 (게임 화면에서 마우스·터치로, 폰에서도) ----------
@@ -372,8 +436,8 @@ const KB = { w: false, a: false, s: false, d: false, steer: 0 };
 const KB_STEER = { in: 2.5, out: 5 }; // 조향이 끝까지 가는 속도·가운데로 돌아오는 속도 (1/s, 임시값)
 const KEYS = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd' }; // 한글 입력 상태여도 같은 자리 키로 인식
 window.addEventListener('keydown', (e) => {
-  if (!e.repeat && e.code === 'KeyW') boostTap(!isSplit() || !p1Phone() ? BT1 : BT2, true, e.timeStamp / 1000, 0); // (v0.048 부스트: 2인용에서 1P가 폰이면 WASD는 2P)
-  if (!e.repeat && e.code === 'ArrowUp' && isSplit()) boostTap(BT2, true, e.timeStamp / 1000, 0);
+  if (!e.repeat && e.code === 'KeyW') gasEdge(!isSplit() || !p1Phone() ? 1 : 2, true, e.timeStamp, 0); // (v0.048 부스트: 2인용에서 1P가 폰이면 WASD는 2P)
+  if (!e.repeat && e.code === 'ArrowUp' && isSplit()) gasEdge(2, true, e.timeStamp, 0);
   if (KEYS[e.code]) KB[KEYS[e.code]] = true;
   if (KEYS2[e.code]) { KB2[KEYS2[e.code]] = true; if (isSplit()) e.preventDefault(); } // (v0.042 2P 방향키)
   const p1kb = !isSplit() || !p1Phone(); // 2인용에서 1P가 폰이면 WASD·R·E·Q는 2P 것
@@ -390,15 +454,15 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Escape' && driving()) enterMenu();
 });
 window.addEventListener('keyup', (e) => {
-  if (e.code === 'KeyW') boostTap(!isSplit() || !p1Phone() ? BT1 : BT2, false, e.timeStamp / 1000);
-  if (e.code === 'ArrowUp' && isSplit()) boostTap(BT2, false, e.timeStamp / 1000);
+  if (e.code === 'KeyW') gasEdge(!isSplit() || !p1Phone() ? 1 : 2, false, e.timeStamp);
+  if (e.code === 'ArrowUp' && isSplit()) gasEdge(2, false, e.timeStamp);
   if (KEYS[e.code]) KB[KEYS[e.code]] = false; if (KEYS2[e.code]) KB2[KEYS2[e.code]] = false;
 });
 window.addEventListener('blur', () => {
   // (v0.050) 창을 벗어나면 가속 키도 뗀 걸로 — 안 그러면 부스트가 켜진 채 남아서, 돌아와 한 번만 눌러도 부스트가 됐음
-  const t = performance.now() / 1000;
-  if (KB.w) boostTap(!isSplit() || !p1Phone() ? BT1 : BT2, false, t);
-  if (KB2.up && isSplit()) boostTap(BT2, false, t);
+  const t = performance.now();
+  if (KB.w) gasEdge(!isSplit() || !p1Phone() ? 1 : 2, false, t);
+  if (KB2.up && isSplit()) gasEdge(2, false, t);
   KB.w = KB.a = KB.s = KB.d = false; KB2.up = KB2.down = KB2.left = KB2.right = false;
 });
 for (const b of document.querySelectorAll('.kb')) {
@@ -492,9 +556,9 @@ function phoneLost() {
   else if (!kbMode && !SOLO.on && ['grid', 'race', 'free'].includes(screen)) { paused = true; $('pause').hidden = false; }
 }
 net.on('input', (slot, s) => {
-  if (slot === 1) { const z = P2.zeroed; if (!!s.gas !== !!P2.gas) boostTap(BT2, !!s.gas); P2.angle = s.angle; P2.gas = s.gas; P2.brake = s.brake; P2.zeroed = s.zeroed; if (z !== s.zeroed) drawP2(); return; }
+  if (slot === 1) { const z = P2.zeroed; if (!!s.gas !== !!P2.gas) gasEdge(2, !!s.gas, performance.now()); P2.angle = s.angle; P2.gas = s.gas; P2.brake = s.brake; P2.zeroed = s.zeroed; if (z !== s.zeroed) drawP2(); return; }
   if (slot !== 0) return;
-  if (!!s.gas !== !!P1.gas) boostTap(BT1, !!s.gas); // (v0.048 부스트: 폰 가속 두 번)
+  if (!!s.gas !== !!P1.gas) gasEdge(1, !!s.gas, performance.now()); // (v0.048 부스트: 폰 가속 두 번)
   P1.angle = s.angle; P1.gas = s.gas; P1.brake = s.brake; P1.zeroed = s.zeroed;
   if (!s.zeroed) return;
   if (screen === 'lobby') enterMenu();
@@ -545,7 +609,7 @@ function onlineStart() {
   }
   const grid = [...cars.keys()].sort(() => Math.random() - 0.5);
   cars.forEach((e, i) => { e.grid = grid[i]; });
-  const msg = { t: 'start', online: true, laps: menu.laps, level: menu.level, cars };
+  const msg = { t: 'start', online: true, laps: menu.laps, level: menu.level, cars, out: lightsOutAt() }; // (v0.051 불이 꺼지는 때도 방장이 정해 다 같이)
   onlineNet.start(msg);
   beginRace(msg, 'p0');
 }
@@ -794,7 +858,7 @@ const soloTouches = new Map();
 function soloPedals() {
   let g = false, b = false;
   for (const side of soloTouches.values()) { if (side === 'gas') g = true; else b = true; }
-  if (g !== SOLO.gas) boostTap(BT1, g);
+  if (g !== SOLO.gas) gasEdge(1, g, performance.now());
   SOLO.gas = g;
   SOLO.brake = b;
   $('soloPad').querySelector('.gas').classList.toggle('on', g);
@@ -831,6 +895,12 @@ const input = { steer: 0, gas: 0, brake: 0, boost: false };
 // 부스트 (v0.048 사용자 결정: 가속을 두 번 누르면 → 누르고 있는 동안): 누름·뗌이 생길 때마다 boostTap (키보드·폰 신호·폰 한 대 화면 —
 //   프레임이 느려도 짧은 두 번을 놓치지 않게 신호가 올 때 바로, 키보드·터치는 그 일이 생긴 시각으로)
 const BT1 = tapState(), BT2 = tapState();
+// 가속을 누르고 뗄 때마다 (which 1 = 1P·2 = 2P, tMs = 그 일이 생긴 시각 performance.now 기준): 부스트 두 번 누름 + (v0.051) 출발 반응을 잴 누른 시각
+const PRESS = [0, -1, -1];
+function gasEdge(which, down, tMs, flick) {
+  boostTap(which === 1 ? BT1 : BT2, down, tMs / 1000, flick);
+  if (down) PRESS[which] = tMs;
+}
 const held = { steer: 0, gas: 0, brake: 1, hold: true }; // 출발 전·완주 뒤: 세워 두기
 let wheelDeg = 0;
 // ---------- 한 화면 2인용 (v0.042 사용자 결정: 좌우 반반 · 폰 두 대 / 폰 하나 + 키보드 / 키보드 하나에 둘 · AI는 메뉴에서 · 시점은 각자) ----------
@@ -865,6 +935,7 @@ function viewOf(c, a) {
   // (v0.040) out = 맵 밖에서 구르는 중(바로 서 있지 않음), offmap = 맵 밖 (바로 서서 달려도), wc = 바퀴마다 닿은 땅 (모래·물 튐)
   v.out = !!c.out && !c.out.upright; v.offmap = !!c.out; v.wc = c.out ? c.out.wc || null : null; v.inGas = c.inGas || 0; v.hint = c.hint; v.d = c.trackD;
   v.inBrk = c.inBrk || 0; v.gear = c.gear; v.rpm = c.rpm; v.boost = c.remote ? !!c.boostOn : !!(c.boost && c.boost.on); // (v0.048 배기 불꽃·디스크·부스트)
+  v.pen = c.remote ? !!c.penOn : (c.penT || 0) > 0; // (v0.051 부정 출발 엔진 고장: 보닛 연기)
   // (v0.039) 사이드브레이크·앞바퀴 잠김·길 밖·드리프트 (타이어 연기·바퀴 자국·카메라) — 온라인 다른 사람은 페달로
   v.hb = c.remote ? (c.inGas || 0) > 0.5 && (c.inBrk || 0) > 0.5 : !!c.hb; v.lockF = !!c.lockF; v.off = c.surface === 1; v.drift = (c.driftT || 0) > 0;
   // (v0.043) 급브레이크 자국 세기 — 온라인 다른 사람은 페달로 (브레이크 꽉, 가속 안 함, 앞으로 초속 6m 넘게)
@@ -961,6 +1032,11 @@ function physics(dt) {
     }
     if ((!racing && !finished) || TEST.botsHeld) { c.step(dt, held, track); continue; } // (TEST.botsHeld: 시험용 — AI 차를 세워 둠)
     if (c.dmg.dead) { c.step(dt, parkInput(c, track, PARK.bots[k]), track); continue; } // 리타이어: 길가에 섬
+    const dv = drivers[k];
+    if (racing && !dv.go) { // (v0.051 출발) AI도 반응 시간만큼 있다가 출발 — 빠를수록 출발 부스트
+      if (race.time < (dv.react || 0)) { c.step(dt, held, track); continue; }
+      dv.go = true; c.launchT = launchFor(dv.react); if (c.stats) c.stats.react = dv.react;
+    }
     const gap = myProg - race.progress(race.racer(c));
     c.step(dt, drivers[k].control(gap, allCars), track);
     drivers[k].watchdog(dt, race.time);
@@ -1188,9 +1264,10 @@ function frame(now) {
     if (screen === 'grid') {
       if (!TEST.hold) lightsT += dt;
       const n = Math.min(5, Math.floor(lightsT) + 1);
-      if (n > SND.beepN && lightsT < 5) { SND.beepN = n; sfx.play('start-beep', MIX.beep); } // 빨간 불 하나마다 삐
-      if (lightsT >= 5) { show('race'); sfx.play('start-go', MIX.go); }
-    }
+      if (n > SND.beepN && lightsT < ST.out) { SND.beepN = n; sfx.play('start-beep', MIX.beep); } // 빨간 불 하나마다 삐
+      if (lightsT >= ST.out) lightsOut(now); // (v0.051 다섯째 불 뒤 무작위로 꺼짐)
+      else if (lightsT > START.grace) for (const m of ST.me) if (!m.jumped && gasOf(m.k) > 0.5) jumpStart(m, lightsT - ST.out); // 부정 출발
+    } else if (screen === 'race' && ST.outAt) startTick();
     if (screen === 'race' && isSplit()) { // (v0.042 2인용) 둘 다 완주·리타이어하면 잠깐 뒤 결과 (관전 없음)
       const r1 = race.racer(player), r2 = race.racer(p2car), done = (r) => r.finish !== null || r.ret !== null;
       if (r1.finish !== null && !SND.fin) { SND.fin = true; sfx.play('finish', MIX.finish); }
@@ -1259,6 +1336,7 @@ function frame(now) {
   hudT -= rdt;
   if (hudT <= 0) { hud(); hudT = 1 / 20; }
   if (tipTimer > 0 && (tipTimer -= rdt) <= 0) $('tip').classList.add('off');
+  reactTick(rdt); // (v0.051 반응 판)
   requestAnimationFrame(frame);
 }
 

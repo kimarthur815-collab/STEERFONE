@@ -328,6 +328,19 @@ body.split #wrong { left:25%; }
   padding:.8rem 3.2rem .75rem; background:var(--solid); border-top:.35rem solid var(--acc); clip-path:var(--clip); color:#fff; }
 #retire b, #retire2 b { font:900 2.5rem/1 var(--f-ui); letter-spacing:.3em; margin-right:-.3em; }
 #retire span, #retire2 span { font:700 .9rem var(--f-ui); color:var(--mute); }
+/* 출발 반응 시간 (v0.051): 가운데 아래쪽 (위는 신호 불), 부정 출발은 빨강 */
+.react { position:absolute; left:50%; top:63%; transform:translate(-50%, -50%); display:flex; flex-direction:column; align-items:center; gap:.12rem;
+  padding:.5rem 2.6rem .55rem; background:var(--solid); border-top:.3rem solid var(--me-pos); clip-path:var(--clip); color:#fff; text-align:center; pointer-events:none; }
+.react small { font:700 .85rem/1.2 var(--f-ui); color:var(--mute); }
+.react b { font:800 3.3rem/1 var(--f-num); font-style:italic; font-variant-numeric:tabular-nums; letter-spacing:.01em; }
+.react span { font:700 .9rem/1.2 var(--f-ui); color:var(--me-pos); }
+.react.jump { background:var(--acc); border-top-color:#fff; }
+.react.jump small, .react.jump span { color:#fff; }
+.react.pop { animation:reactPop .32s cubic-bezier(.2, 1.5, .45, 1); }
+@keyframes reactPop { 0% { transform:translate(-50%, -50%) scale(.55); opacity:0; } 100% { transform:translate(-50%, -50%) scale(1); opacity:1; } }
+.react.tp { top:41%; }
+body.split #react { left:25%; } body.split #react2 { left:75%; }
+@media (prefers-reduced-motion: reduce) { .react.pop { animation:none; } }
 @media (prefers-reduced-motion: reduce) { #dmgBox.hit, #dmgCar .d-engine.dead { animation:none; } }
 
 /* 관전 (v0.036): 아래 가운데 띠 — ◀ 보는 차 ▶ · 결과 보기 */

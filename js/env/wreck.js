@@ -1024,8 +1024,8 @@ export class Wreck {
     }
     look.sync(dmg);
     look.animate(dt, Math.hypot(v.u || 0, v.v || 0) * 3.6, this.t);
-    // 연기: 보닛 앞쪽에서 (빠를수록 촘촘히)
-    const lvl = dmg.smoke;
+    // 연기: 보닛 앞쪽에서 (빠를수록 촘촘히) — (v0.051) 부정 출발 엔진 고장 중엔 적어도 중간 연기
+    const lvl = Math.max(dmg.smoke, v.pen ? 2 : 0);
     if (lvl > 0 && !v.gone && !this._far(pos, 250)) {
       const sp = vel.length();
       const rate = [0, 7, 14, 24][lvl] + Math.min(40, sp * 0.9);
@@ -1038,7 +1038,7 @@ export class Wreck {
       while (look._acc >= 1) {
         look._acc -= 1;
         const j = Math.random();
-        fx.emit(pos.x + src.x + vel.x * dt * j, pos.y + src.y + pitchY, pos.z + src.z + vel.z * dt * j,
+        fx.emit(pos.x + src.x - vel.x * dt * j, pos.y + src.y + pitchY, pos.z + src.z - vel.z * dt * j, // (지난 프레임에 지나온 길에 고루 — v0.051 앞이 아니라 뒤로)
           vel.x * 0.12 + rand(-0.4, 0.4), rand(0.5, 1.2), vel.z * 0.12 + rand(-0.4, 0.4),
           rand(1.6, 2.6) * (lvl === 3 ? 1.4 : 1), 0.3 * big, rand(1.6, 2.4) * big, grey, grey, grey * 1.02, alpha, 0);
       }

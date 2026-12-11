@@ -8,6 +8,7 @@
 export const SCORE = {
   endWait: 15, // 맨 처음 차가 결승선을 지난 뒤 이만큼(초) 안에 들어와야 함 (사용자 결정)
   pos: [1000, 700, 450, 250], // 순위 (사용자 결정: 합계의 절반쯤, 가장 큰 항목)
+  start: [150, 100, 60, 30], jumpStart: 150, // (v0.051 사용자 결정 '반응 순서대로') 빠른 출발: 반응이 빠른 차례대로, 부정 출발은 빼기 (js/start.js)
   top: { from: 100, k: 2, max: 360 }, // 최고 속도: 시속 100km 넘은 만큼 × 2
   lap: [200, 130, 70, 30], // 가장 빠른 바퀴: 빠른 차례대로
   drift: { minDeg: 10, endDeg: 6, endT: 0.35, minKmh: 30, base: 8, k: 0.1, max: 400 }, // 한 번 드리프트: (옆으로 미끄러진 각 − 8°) × 속도(m/s) × 초 × 0.1
@@ -34,6 +35,7 @@ export class CarStats {
     this.by = null; this.byT = -1e9; // 마지막으로 부딪힌 남의 차·때
     this.killedBy = null; // 나를 리타이어시킨 차 id
     this.tp = null; // 복귀 횟수 (복귀하면 깨끗한 주행이 끊김)
+    this.react = null; this.jumped = false; // (v0.051) 출발 반응 시간 (초) · 부정 출발
     this.done = false;
   }
 
@@ -100,12 +102,14 @@ export class CarStats {
     const r1 = (v) => Math.round(v * 10) / 10;
     const recv = {};
     for (const k in this.recv) recv[k] = r1(this.recv[k]);
-    return { top: r1(this.top), drift: { pts: r1(this.drift.pts), sec: r1(this.drift.sec), deg: Math.round(this.drift.deg) }, jump: r1(this.jump), clean: Math.round(this.clean), taken: r1(this.taken), recv, killedBy: this.killedBy };
+    return { top: r1(this.top), drift: { pts: r1(this.drift.pts), sec: r1(this.drift.sec), deg: Math.round(this.drift.deg) }, jump: r1(this.jump), clean: Math.round(this.clean), taken: r1(this.taken), recv, killedBy: this.killedBy,
+      react: this.react == null ? null : Math.round(this.react * 1000) / 1000, jumped: this.jumped };
   }
 }
 
 // 항목 (발표 차례: 비슷하게 쌓이는 것부터 → 빼기 → 마지막에 가장 큰 순위)
 export const CATS = [
+  { key: 'start', name: '빠른 출발', desc: '불이 다 꺼진 뒤 가속을 누르기까지 걸린 시간 (빠른 차례대로)' }, // (v0.051)
   { key: 'top', name: '최고 속도', desc: '레이스 중 가장 빨랐던 순간' },
   { key: 'lap', name: '가장 빠른 바퀴', desc: '한 바퀴를 가장 빨리 돈 기록' },
   { key: 'drift', name: '가장 멋진 드리프트', desc: '한 번에 가장 길고 크게 미끄러진 드리프트' },
@@ -113,6 +117,7 @@ export const CATS = [
   { key: 'clean', name: '깨끗한 주행', desc: '벽·차에 안 부딪히고 달린 가장 긴 거리' },
   { key: 'dealt', name: '부순 정도', desc: '다른 차 내구도를 깎은 만큼' },
   { key: 'kills', name: '리타이어시킨 차', desc: '내가 부딪혀 리타이어한 차' },
+  { key: 'jumpst', name: '부정 출발', desc: '불이 꺼지기 전에 출발하면 빼요', minus: true }, // (v0.051)
   { key: 'taken', name: '깎인 내구도', desc: '내 차가 닳은 만큼 빼요', minus: true },
   { key: 'retired', name: '리타이어', desc: '리타이어하면 빼요', minus: true },
   { key: 'pos', name: '순위', desc: '결승선을 지난 차례 (못 들어온 차는 그때 달리던 차례)', big: true },
@@ -132,9 +137,15 @@ export function scoreRace(entries, raceLen) {
     if (st.killedBy) kills[st.killedBy] = (kills[st.killedBy] || 0) + 1;
   }
   const laps = entries.filter((e) => e.best != null).sort((a, b) => a.best - b.best);
+  const reacts = entries.filter((e) => e.stats && e.stats.react != null && !e.stats.jumped).sort((a, b) => a.stats.react - b.stats.react); // (v0.051)
   const rows = entries.map((e) => {
     const st = e.stats || { top: 0, drift: { pts: 0, sec: 0, deg: 0 }, jump: 0, clean: 0, taken: 0 };
     const pts = {}, val = {};
+    const ri = reacts.indexOf(e); // (v0.051 빠른 출발·부정 출발)
+    pts.start = ri >= 0 ? S.start[ri] ?? 0 : 0;
+    val.start = st.jumped ? '부정 출발' : st.react != null ? `${st.react.toFixed(3)}초` : '기록 없음';
+    pts.jumpst = st.jumped ? -S.jumpStart : 0;
+    val.jumpst = st.jumped ? '부정 출발' : '없음';
     pts.top = Math.min(S.top.max, Math.max(0, Math.round((st.top - S.top.from) * S.top.k)));
     val.top = `시속 ${Math.round(st.top)}km`;
     const li = laps.indexOf(e);

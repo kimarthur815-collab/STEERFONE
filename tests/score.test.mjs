@@ -103,4 +103,21 @@ const dt = 1 / 240;
   cars[1].dmg.dead = true; steps(0.05);
   assert.ok(race.allDone(), '완주 + 리타이어 = 다 끝남');
 }
+// 4) 빠른 출발 (v0.051 사용자 결정 '반응 순서대로'): 반응이 빠른 차례대로 150·100·60·30, 부정 출발은 그 항목 0 + '부정 출발' −150, 기록 없으면 0
+{
+  const mk = (id, order, react, jumped = false) => ({ id, name: id, num: 1, color: '#fff', order, finished: true, retired: false, best: null,
+    stats: { top: 0, drift: { pts: 0, sec: 0, deg: 0 }, jump: 0, clean: 0, taken: 0, recv: {}, killedBy: null, react, jumped } });
+  const res = scoreRace([mk('a', 1, 0.31), mk('b', 2, 0.18), mk('c', 3, null), mk('d', 4, 0.05, true)], 5700);
+  const R = Object.fromEntries(res.rows.map((r) => [r.id, r]));
+  assert.equal(R.b.pts.start, 150); assert.equal(R.a.pts.start, 100); assert.equal(R.c.pts.start, 0); assert.equal(R.d.pts.start, 0);
+  assert.equal(R.d.pts.jumpst, -150); assert.equal(R.a.pts.jumpst, 0);
+  assert.equal(R.b.val.start, '0.180초'); assert.equal(R.d.val.start, '부정 출발'); assert.equal(R.c.val.start, '기록 없음');
+  for (const r of res.rows) assert.equal(r.total, CATS.reduce((sum, c) => sum + r.pts[c.key], 0), '합계');
+  const plan = revealPlan(res).map((c) => c.key);
+  assert.ok(plan[0] === 'start' && plan.includes('jumpst') && plan[plan.length - 1] === 'pos', `발표 ${plan}`);
+  const st = new CarStats(); st.react = 0.2346; st.jumped = true;
+  const pk = st.pack();
+  assert.ok(pk.react === 0.235 && pk.jumped === true, `pack ${JSON.stringify(pk)}`);
+  st.reset(); assert.ok(st.react === null && st.jumped === false, '새 판');
+}
 console.log('score ok', SCORE.pos.join('/'));

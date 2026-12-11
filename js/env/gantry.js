@@ -10,10 +10,12 @@ export const GANTRY = {
   depth: 0.7, // 들보 앞뒤 폭 (m)
   bay: 0.8, // 트러스 칸 길이 (m)
   units: [2.6, -1.8], // 신호판 가운데 자리 (도로 가운데에서 왼쪽 +, m): 차선 가운데보다 0.4m 왼쪽 — 운전석 오른쪽 위 후방 카메라 화면에 안 가리게
-  unitW: 2.1, unitH: 1.02, // 신호판 크기 (m)
-  pitch: 0.4, // 불 줄 사이 (m)
-  lampR: 0.125, // 불 반지름 (m): 맨 뒤 자리(28m)에서도 알아보게
-  row: 0.215, // 위·아래 불이 가운데에서 떨어진 거리 (m)
+  // (v0.051 사용자 요청 "f1 스타팅 라이트 좀 더 크게": 신호판·불을 1.6배 — 예전 2.1 × 1.02m, 불 반지름 12.5cm)
+  unitW: 3.36, unitH: 1.63, // 신호판 크기 (m)
+  pitch: 0.64, // 불 줄 사이 (m)
+  lampR: 0.2, // 불 반지름 (m): 맨 뒤 자리(28m)에서도 알아보게
+  row: 0.344, // 위·아래 불이 가운데에서 떨어진 거리 (m)
+  visor: 0.21, // 불 위 차양 길이 (m)
   on: [4.2, 0.09, 0.05], // 켜진 불 색 (빛 번짐이 생길 만큼 밝되, 너무 밝으면 주황·흰색으로 보여서 이 정도)
   off: [0.09, 0.012, 0.01], // 꺼진 불 (어두운 빨간 LED)
 };
@@ -113,9 +115,9 @@ export function buildGantry(track, terrain, mat, span = null) {
       for (const ry of [G.row, -G.row]) {
         const ly = cy + ry;
         // 차양: 불 위쪽 반 원통 (앞으로 13cm)
-        const hood = new THREE.CylinderGeometry(G.lampR + 0.025, G.lampR + 0.025, 0.13, 14, 1, true, Math.PI / 2, Math.PI); // 뒤쪽 반 → 세우면 위쪽 반
+        const hood = new THREE.CylinderGeometry(G.lampR + 0.03, G.lampR + 0.03, G.visor, 14, 1, true, Math.PI / 2, Math.PI); // 뒤쪽 반 → 세우면 위쪽 반
         hood.rotateX(Math.PI / 2);
-        hood.translate(px, ly, front + 0.1 + 0.065);
+        hood.translate(px, ly, front + 0.1 + G.visor / 2);
         dark.push(hood);
         lamps.push({ c, x: px, y: ly, z: front + 0.104 });
       }

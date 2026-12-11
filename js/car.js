@@ -96,6 +96,11 @@ export const BOOST = {
   air: 0.25, // 맵 밖에서 공중에 뜬 1초에
 };
 
+// (v0.051 사용자 요청 "먼저 출발하면 엔진 고장나서 느려지고, 빨리 알맞게 누르면 0.몇몇 뜨면서 가속") 출발 — 차 쪽:
+//   부정 출발 = penT초 동안 엔진 힘 pen배 (사용자 결정 '잠깐 고장': 5초 동안 절반), 빠른 출발 = launchT초 동안 부스트처럼(게이지 안 씀) +
+//   굴리는 힘 한계 grip배 (출발할 땐 바퀴 마찰이 한계라 부스트 힘만으로는 안 빨라짐 — 잘 맞춘 출발 = 덜 헛돎)
+export const LAUNCH = { pen: 0.5, grip: 1.3 };
+
 // 가속 두 번 (v0.048 부스트): 짧게(press초 안) 눌렀다 떼고 gap초 안에 다시 누르면 → 그 누른 동안 arm. 누름·뗌이 생길 때마다 부름 (t: 초)
 // (v0.050 사용자 요청 "가끔 가속 꾹 누르다가 부스터 되는 버그": 화면 페달에서 손가락이 떨려 flick초 안에 떨어졌다 다시 붙는 건 뗀 게 아니라 계속 누른 걸로.
 //   키보드는 떨림이 없으니 flick 0 — 빠르게 두 번 누르는 걸 막지 않게)
@@ -122,10 +127,11 @@ export class Car {
     this.dmg = new Damage(); // 손상 (v0.034): 복귀·맵 밖 복귀(reset)로는 안 없어짐 — 새 판에 dmg.reset()
     this.autoReturn = true; // 맵 밖으로 나가면 저절로 복귀 (AI). 사람 차는 false: 맵 밖에서도 운전하고 R(복귀)로만 돌아옴 (v0.040)
     this.boost = { g: BOOST.start, on: false, n: 0 }; // (v0.048) 게이지 0~1 · 지금 켜짐 · 켠 횟수 — 복귀(R)로는 그대로, 새 판에 boostReset()
+    this.launchT = 0; this.penT = 0; // (v0.051 출발) 빠른 출발 부스트 남은 초 · 부정 출발 엔진 고장 남은 초
     this.reset(0, 0, 0);
   }
 
-  boostReset(g = BOOST.start) { const B = this.boost; B.g = g; B.on = B.was = B.reqWas = B.lock = false; }
+  boostReset(g = BOOST.start) { const B = this.boost; B.g = g; B.on = B.was = B.reqWas = B.lock = false; this.launchT = 0; this.penT = 0; } // (v0.051 새 판: 출발 부스트·엔진 고장도 없앰)
 
   // (v0.048) 부스트: 켤지 정하고 게이지를 씀 / 안 쓰면 드리프트·슬립스트림·시간으로 채움 (점프는 fly에서)
   //   req = 가속 두 번 누르고 있음, ok = 지금 쓸 수 있음 (가속 꽉·브레이크·사이드 아님·앞으로)
@@ -133,6 +139,14 @@ export class Car {
   //    가속을 떼고 다시 두 번 누를 때까지 안 켬 — 예전엔 누른 채로 게이지가 조금 차면 저절로 다시 켜졌음)
   _boost(dt, req, ok, sp) {
     const B = this.boost;
+    if (this.penT > 0) this.penT = Math.max(0, this.penT - dt);
+    if (this.launchT > 0) { // (v0.051) 빠른 출발 부스트: 정해진 시간 동안 (가속을 누르고 있을 때), 게이지는 그대로
+      this.launchT = Math.max(0, this.launchT - dt);
+      B.on = ok; B.reqWas = req;
+      if (B.on && !B.was) B.n++;
+      B.was = B.on;
+      if (B.on) return;
+    }
     if (!req) B.lock = false;
     const can = ok && B.g > (B.on ? 0 : BOOST.min);
     if (req && !B.reqWas && !can) B.lock = true;
@@ -302,6 +316,7 @@ export class Car {
     if (hbOn) { this.hbRev = throttle; throttle = 0; brake = 0; } // 사이드: 엔진 끊김(헛돎, 소리·회전수만), 발 브레이크 안 걸림
     this._boost(dt, !!inp.boost, !dead && !inp.hold && !hbOn && throttle > 0.5 && brake < 0.3 && this.gear >= 1, sp); // (v0.048)
     const bst = this.boost.on ? BOOST.force : 1, bRev = this.boost.on ? BOOST.rev : 1;
+    const pwr = pw * (this.penT > 0 ? LAUNCH.pen : 1), lGrip = this.launchT > 0 && this.boost.on ? LAUNCH.grip : 1; // (v0.051 출발)
 
     // --- 엔진·변속 ---
     const ratio = this.ratio();
@@ -324,8 +339,8 @@ export class Car {
     const slipOver = Math.max(0, Math.abs(beta) - p.assistSlip * D2R);
     let drive = 0;
     if (throttle > 0 && this.shiftT <= 0 && !limiter) {
-      drive = (throttle * pw * bst * torqueCurve(p, rpmEff) * ratio * p.finalDrive * p.efficiency) / p.wheelRadius;
-      drive = Math.min(drive, (p.tractionShare + (p.driftTraction - p.tractionShare) * drift) * capR) * dir;
+      drive = (throttle * pwr * bst * torqueCurve(p, rpmEff) * ratio * p.finalDrive * p.efficiency) / p.wheelRadius;
+      drive = Math.min(drive, (p.tractionShare + (p.driftTraction - p.tractionShare) * drift) * capR * lGrip) * dir;
       if (p.assist > 0) drive *= clamp(1 - slipOver / (10 * D2R), 0.3, 1) * (1 - drift) + drift; // 미끄러지면 힘 줄임 (드리프트 중엔 안 줄임)
     }
     const sgnU = this.u > 0.05 ? 1 : this.u < -0.05 ? -1 : 0;
@@ -572,7 +587,7 @@ export class Car {
     const launch = (this.gear === 1 || this.gear === -1) && throttle > 0.05 ? p.launchRpm : p.idleRpm;
     const dir = this.gear === -1 ? -1 : 1;
     let drive = 0;
-    if (throttle > 0 && this.shiftT <= 0 && rpmWheels < p.redline * bRev) drive = ((throttle * pw * bst * torqueCurve(p, Math.max(rpmWheels, launch)) * ratio * p.finalDrive * p.efficiency) / p.wheelRadius) * dir;
+    if (throttle > 0 && this.shiftT <= 0 && rpmWheels < p.redline * bRev) drive = ((throttle * pw * (this.penT > 0 ? LAUNCH.pen : 1) * bst * torqueCurve(p, Math.max(rpmWheels, launch)) * ratio * p.finalDrive * p.efficiency) / p.wheelRadius) * dir;
     const sgnU = this.u > 0.05 ? 1 : this.u < -0.05 ? -1 : 0;
     drive += -sgnU * (1 - throttle) * p.engineBrake * clamp(rpmWheels / p.redline, 0, 1); // 엔진 브레이크
     // 회전수 (헛돌면 높게: 모래에서 바퀴가 미끄러지는 만큼)

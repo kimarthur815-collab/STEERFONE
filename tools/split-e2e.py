@@ -56,6 +56,11 @@ def main():
         disp.keyboard.down('w')
         press(ph, '#gas')
         orient(ph, 0)
+        # (v0.051) 불이 꺼진 뒤 누름 → 1P·2P 반응 시간 판 (각자 반쪽)
+        disp.wait_for_function("!document.getElementById('react').hidden && !document.getElementById('react2').hidden", timeout=60000)
+        rx = disp.evaluate("[document.getElementById('react').textContent, document.getElementById('react2').textContent, window.__sf.car.stats.react]")
+        print('react 1P/2P', rx)
+        assert rx[2] is not None and rx[2] >= 0
         disp.wait_for_function("(() => { const s = window.__sf, q = s.others.find((c) => c.p2); return s.car.kmh > 25 && q.kmh > 25; })()", timeout=120000)
         print('both driving', json.dumps(disp.evaluate(ST), ensure_ascii=False))
         # 2P 폰을 오른쪽으로 30° → 2P 차만 시계 방향으로 돎
