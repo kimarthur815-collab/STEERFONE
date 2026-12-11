@@ -22,6 +22,10 @@ const RUN = {
   trail: { kmh: [110, 220], t: [0.05, 0.11], w: 0.085, col: [3.2, 0.14, 0.07], at: [0.55, 0.8, 2.2], own: 0.35 }, // 후미등 꼬리: 시속 110 → 220km에 길이 0.05 → 0.11초 간 거리, 폭(꼬리 끝은 35%), 빛, 후미등 자리, 3인칭 내 차는 길이 35% (카메라 쪽으로 뻗어서)
   driftSmoke: 1.6, driftLife: 1.5, driftSize: 1.3, driftAlpha: 1.35, // 드리프트 연기: 많이·오래·크게·진하게
 };
+// v0.049 리타이어 = 폭발·불길 (사용자 결정, 세기 '중간') — 임시값: 불덩이 수·수명·크기(처음 → 끝)·튀는 빠르기, 검은 연기 덩어리, 불꽃 줄기,
+//   그 뒤 엔진룸(차 모양 좌표)에서 불길 (1초에 rate개 × 세기, burn초에 걸쳐 약해짐 — 그 뒤는 검은 연기만), 날아가는 부품 위로·옆으로 빠르기
+const BOOM = { fire: { n: 46, life: [0.45, 0.95], size: [0.7, 2.9], out: [3, 9], col: [3.4, 2.1, 1.0], a: 0.6 }, smoke: { n: 24, life: [2.5, 4.8], size: [1.4, 5.2] }, sparks: 46,
+  flame: { at: [0, 0.75, -1.35], rate: 26, life: [0.45, 0.9], size: [0.4, 1.15], burn: 45, col: [3.0, 1.55, 0.6], a: 0.5 }, part: { up: [6, 10], side: 5 } };
 const TIRE = { brakeMark: 0.55, sandSp: 14, sand: 110, sandDust: 16, dirtSp: 16, dirt: 60, dirtDust: 13, waterSp: 8, water: 130, gravelSp: 18, gravel: 40, gravelDust: 11 };
 
 // ---------- 차 한 대의 부서진 모습 (같은 차의 여러 등급 모양에 똑같이) ----------
@@ -60,6 +64,7 @@ export class DamageLook {
     if (this.paint.userData.uDentN) this.paint.userData.uDentN.value = 0;
     if (this.glass.userData.uCrackN) this.glass.userData.uCrackN.value = 0;
     this.ver = -1;
+    this.fire = 0; this.boomT = -1e9; // (v0.049 폭발·불길)
   }
 
   // 손상 값이 바뀌었으면: 떨어진 부품 숨김, 찌그러짐·금 값
@@ -649,6 +654,49 @@ export class Wreck {
       rand(P.life[0], P.life[1]) * (0.8 + 0.4 * k), P.size[0] * (0.8 + 0.4 * k), P.size[1] * (0.7 + 0.5 * k), c[0] * b, c[1] * b, c[2] * b, 1, 0);
   }
 
+  // 리타이어 = 폭발 (v0.049): 불덩이·검은 연기·불꽃 줄기가 사방으로, 날아가는 부품은 위·옆으로 세게 → 그 뒤 불길 (_burn)
+  _boom(look, v, pos, vel) {
+    look.boomT = this.t; look.fire = 1;
+    this.booms = (this.booms || 0) + 1;
+    const B = BOOM, fx = this.fx.main, cx = pos.x, cy = pos.y + 0.7, cz = pos.z;
+    for (let i = 0; i < B.fire.n; i++) {
+      const a = Math.random() * Math.PI * 2, up = Math.random(), sp = rand(B.fire.out[0], B.fire.out[1]);
+      fx.flame.emit(cx + rand(-0.8, 0.8), cy + rand(-0.2, 0.6), cz + rand(-0.8, 0.8),
+        vel.x * 0.6 + Math.cos(a) * sp * (1 - up * 0.6), sp * (0.3 + up), vel.z * 0.6 + Math.sin(a) * sp * (1 - up * 0.6),
+        rand(B.fire.life[0], B.fire.life[1]), B.fire.size[0] * rand(0.7, 1.2), B.fire.size[1] * rand(0.75, 1.25), B.fire.col[0], B.fire.col[1], B.fire.col[2], B.fire.a, 0);
+    }
+    for (let i = 0; i < B.smoke.n; i++) {
+      const a = Math.random() * Math.PI * 2, sp = rand(1, 4.5), g = rand(0.05, 0.12);
+      fx.smoke.emit(cx + rand(-1, 1), cy + rand(0, 1.2), cz + rand(-1, 1), vel.x * 0.4 + Math.cos(a) * sp, rand(1.5, 4.5), vel.z * 0.4 + Math.sin(a) * sp,
+        rand(B.smoke.life[0], B.smoke.life[1]), B.smoke.size[0] * rand(0.8, 1.2), B.smoke.size[1] * rand(0.8, 1.2), g, g, g, 0.55, -0.02);
+    }
+    for (let i = 0; i < B.sparks; i++) {
+      const a = Math.random() * Math.PI * 2, sp = rand(6, 16), hot = Math.random();
+      fx.spark.emit(cx, cy, cz, vel.x * 0.5 + Math.cos(a) * sp, rand(3, 11), vel.z * 0.5 + Math.sin(a) * sp,
+        rand(0.5, 1.2), rand(0.05, 0.08), 0.015, 5 + 3 * hot, 1.6 + 1.6 * hot, 0.3 + 0.35 * hot, 1, 1, pos.y - 0.05);
+    }
+  }
+  // 폭발에 날아가는 부품 빠르기: 차 빠르기 + 위로·옆으로
+  _blast(vel) {
+    const P = BOOM.part, a = Math.random() * Math.PI * 2;
+    return new THREE.Vector3(vel.x + Math.cos(a) * P.side * rand(0.5, 1), rand(P.up[0], P.up[1]), vel.z + Math.sin(a) * P.side * rand(0.5, 1));
+  }
+  // 불길 (v0.049): 리타이어한 차 엔진룸에서 불이 넘실 (burn초에 걸쳐 약해짐, 새 차·새 판이면 꺼짐)
+  _burn(look, v, pos, vel, dt) {
+    const F = BOOM.flame;
+    look.fire = Math.max(0, look.fire - dt / F.burn);
+    if (v.gone || this._far(pos, 180)) return;
+    look.fAcc = (look.fAcc || 0) + F.rate * (0.35 + 0.65 * look.fire) * dt;
+    const at = this._carPt(v, F.at[0], F.at[1], F.at[2], this._bp || (this._bp = new THREE.Vector3()));
+    const k = 0.5 + 0.5 * look.fire;
+    while (look.fAcc >= 1) {
+      look.fAcc -= 1;
+      this.fx.main.flame.emit(at.x + rand(-0.55, 0.55), at.y + rand(-0.1, 0.25), at.z + rand(-0.55, 0.55),
+        vel.x * 0.9 + rand(-0.6, 0.6), rand(1.2, 3.2), vel.z * 0.9 + rand(-0.6, 0.6),
+        rand(F.life[0], F.life[1]), F.size[0] * k, F.size[1] * k * rand(0.8, 1.2), F.col[0], F.col[1], F.col[2], F.a, 0);
+    }
+  }
+
   // 브레이크 디스크 달아오름 (v0.048): 세게·빨리 밟을수록 달고 달리면서 식음 → 디스크가 주황빛 (차마다 따로인 디스크 재질)
   _brakeGlow(look, v, dt) {
     const sp = Math.hypot(v.u || 0, v.v || 0), pedal = (v.gear || 1) >= 1 && !v.out ? v.inBrk || 0 : 0;
@@ -836,13 +884,15 @@ export class Wreck {
     this._tires(look, v, pos, vel, dt);
     this._offFx(look, v, pos, vel, dt);
     this._exhaust(look, v, pos, vel, dt); // (v0.048 달릴 때 이펙트) 배기 불꽃·부스트 불꽃
+    if (look.fire > 0) this._burn(look, v, pos, vel, dt); // (v0.049) 리타이어한 차 불길
     this._brakeGlow(look, v, dt); // 브레이크 디스크 달아오름
     if (!(mine && this.inside)) this._trail(v, pos, vel, focus); // 후미등 빛 꼬리 (운전석에선 내 차 꼬리는 안 보임)
     // 새로 생긴 일: 떨어진 부품 → 조각, 부딪힘 → 부스러기
     if (dmg.fx.length) {
       for (const e of dmg.fx) {
         if (e[0] === '0') { look.reset(); continue; }
-        if (e[0] === 'p' && e[2] === OFF && look.state[e[1]] !== OFF) this._detach(look, model, e[1], vel, v);
+        if (e[0] === 'x') this._boom(look, v, pos, vel); // (v0.049 리타이어 = 폭발 → 불길)
+        if (e[0] === 'p' && e[2] === OFF && look.state[e[1]] !== OFF) this._detach(look, model, e[1], this.t - (look.boomT ?? -1e9) < 0.3 ? this._blast(vel) : vel, v);
         if (e[0] === 'h' && e[3] >= 2) this._chips(look, v, e[1], e[2], e[3], vel);
         if (e[0] === 'C') this.sounds.push({ k: 'glass-crack', x: v.x, y: v.y, gain: 1, rate: 0.9 + Math.random() * 0.2 });
         if (e[0] === 'x') this.sounds.push({ k: 'engine-die', x: v.x, y: v.y, gain: 1, rate: 0.95 + Math.random() * 0.1 });

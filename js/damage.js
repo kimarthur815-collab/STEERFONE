@@ -205,7 +205,7 @@ export class Damage {
     for (let z = 0; z < 8; z++) this.zone[z] += amt * 0.3;
     if (this.cracks.length < DMG.crackMax) this._crack(F, amt, rnd);
     this._parts();
-    if (this.hp <= 0) { this.hp = 0; this.dead = true; this._ev(['x']); }
+    if (this.hp <= 0) { this.hp = 0; this.dead = true; this._ev(['x']); this._blowOff(); }
     this.ver++;
     return amt;
   }
@@ -216,8 +216,18 @@ export class Damage {
     this.zone[zone] += amt;
     this.zone[(zone + 1) % 8] += amt * DMG.spread;
     this.zone[(zone + 7) % 8] += amt * DMG.spread;
-    if (this.hp <= 0 && !this.dead) { this.dead = true; this._ev(['x']); }
+    if (this.hp <= 0 && !this.dead) { this.dead = true; this._ev(['x']); this._blowOff(); }
     this.ver++;
+  }
+
+  // v0.049 리타이어 = 폭발 (사용자 결정 '리타이어하면 폭발·불길'): 보닛·트렁크·양쪽 문이 날아감 (온라인도 같은 소식으로)
+  _blowOff() {
+    for (const n of ['hood', 'trunk', 'door_l', 'door_r']) {
+      const r = RULES.find((x) => x.part === n);
+      if (!r || this.parts[r.id] === OFF) continue;
+      this.parts[r.id] = OFF; this._ev(['p', r.id, OFF]);
+      for (const w of r.with) if (this.parts[w] !== OFF) { this.parts[w] = OFF; this._ev(['p', w, OFF]); }
+    }
   }
 
   _level(r) { let s = 0; for (const [z, w] of r.z) s += this.zone[z] * w; return s; }

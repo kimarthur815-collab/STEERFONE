@@ -188,15 +188,21 @@ const GRADE = {
     tDiffuse: { value: null }, tAdapt: { value: null },
     uExpE: { value: 1 }, uNight: { value: 0 }, uClamp: { value: POST.clampLum },
     uKey: { value: POST.autoKey }, uBright: { value: POST.brightKey }, uRange: { value: new THREE.Vector2(...POST.autoRange) },
+    uCA: { value: 0 }, uFlash: { value: 0 }, // (v0.049 세게 부딪힘: 가장자리 색 갈라짐 · 번쩍)
   },
   vertexShader: QUAD_VERT,
   fragmentShader: /* glsl */ `
 uniform sampler2D tDiffuse, tAdapt;
-uniform float uExpE, uNight, uClamp, uKey, uBright;
+uniform float uExpE, uNight, uClamp, uKey, uBright, uCA, uFlash;
 uniform vec2 uRange;
 varying vec2 vUv;
 void main() {
-  vec3 col = texture2D(tDiffuse, vUv).rgb;
+  vec3 col;
+  // 색 번짐 (v0.049): 세게 부딪힌 순간 화면 가장자리일수록 빨강·파랑이 바깥·안쪽으로 갈라짐
+  if (uCA > 0.0005) {
+    vec2 d = vUv - 0.5, o = d * (dot(d, d) * 4.0) * uCA * 0.035;
+    col = vec3(texture2D(tDiffuse, vUv + o).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - o).b);
+  } else col = texture2D(tDiffuse, vUv).rgb;
   // 시간대 노출(uExpE)을 기준으로, 보는 곳 밝기에 맞춰 정해진 폭 안에서만 자동 조절
   vec2 a = texture2D(tAdapt, vec2(0.5)).rg;
   float want = min(uKey / exp2(a.x), uBright / exp2(a.y));
@@ -208,6 +214,7 @@ void main() {
     float rod = dot(col, vec3(0.12, 0.45, 0.43));
     col = mix(col, rod * vec3(0.55, 0.82, 1.4), 0.3 * uNight);
   }
+  col += uFlash * vec3(2.6, 2.45, 2.25); // 번쩍 (밝게 더해서 번짐·톤 매핑으로 하얗게)
   float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
   if (!(l < 1e20) || !(l >= 0.0)) col = vec3(0.0); // 기기에 따라 생길 수 있는 NaN·무한대는 검게 (번짐으로 퍼지지 않게)
   else if (l > uClamp) col *= uClamp / l;

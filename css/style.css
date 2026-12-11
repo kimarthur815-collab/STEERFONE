@@ -207,6 +207,11 @@ button:focus-visible { outline:.18rem solid var(--acc); outline-offset:.15rem; }
 .sc-row.win .sc-rank { color:#ffcf1a; }
 .sc-row.me.win .sc-rank { color:#fff; }
 #scWait { margin:.4rem 0 .8rem; }
+/* 큰 사고 슬로모션 (v0.049): 화면 위아래 검은 띠 (영화처럼) */
+body::before, body::after { content:''; position:fixed; left:0; right:0; height:9vh; background:#000; z-index:4; pointer-events:none; transform:scaleY(0); transition:transform .18s ease-out; }
+body::before { top:0; transform-origin:50% 0; } body::after { bottom:0; transform-origin:50% 100%; }
+body.cine::before, body.cine::after { transform:scaleY(1); }
+@media (prefers-reduced-motion: reduce) { body::before, body::after { transition:none; } }
 /* 맨 처음 차가 들어온 뒤 남은 시간 (화면 위 가운데) */
 #endCd { position:absolute; left:50%; top:.9rem; transform:translateX(-50%); display:flex; align-items:center; gap:.65rem; padding:.35rem .95rem .4rem;
   background:var(--panel); border-radius:var(--rad); box-shadow:0 0 0 1px rgba(255,255,255,.08); }

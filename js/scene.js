@@ -42,10 +42,13 @@ const CHASE = { back: 5.8, up: 2.8, pitch: -0.27 }; // (v0.040: 가까운 남의
 //   스프링: 가속하면 뒤로 밀리고(앞뒤 가속도 1m/s²마다 long m, 최대 longMax) 브레이크면 다가감, 코너에선 바깥으로(옆 가속도 1m/s²마다 lat m) — 진동수 w(1/s)·감쇠 z
 // 부스트 느낌 (v0.048, 세기 '중간'): 켜면 시야 가로 +fov°(세로 한도도 +vMax°), 가장자리 흐림 +blur
 const BOOST_FEEL = { fov: 7, vMax: 4, blur: 0.55 };
+// 사고 연출 (v0.049, 세기 '중간'): 초속 flash[0]m 넘게 부딪히면 번쩍 (1m/s마다 flash[1], 최대 flash[2]) · 초속 ca[0]m부터 색 갈라짐 (ca[1]m에 최대)
+//   줄어드는 빠르기 (1/s) · 사고 카메라 (슬로모션 동안: 차 옆 앞에서 반지름 r m · 높이 h m · 이만큼 돌며 봄)
+const CRASH_FEEL = { flash: [9, 0.04, 0.5], ca: [6, 18], flashFade: 9, caFade: 4.5, cam: { r: 7.2, h: 2.0, from: 1.9, turn: 0.75 } }; // (cam 각: 0 = 차 뒤, π = 차 앞)
 const CHASE_FEEL = { kmh: [40, 230], back: 0.6, up: -0.65, fov: 18, vMax: 78, blur: 1.8, blurIn: 0.27, long: 0.09, longMax: [-0.7, 1.1], lat: 0.055, latMax: 0.75, w: 5, z: 0.55 };
 // (v0.042 한 화면 2인용) 사람마다 따로인 것: 카메라·운전석 차·1인칭(팔·화면)·부서진 모습·내비·카메라 흔들림 상태
 const RIG_KEYS = ['car', 'cam', 'camera', 'fpCar', 'cockpit', 'fp', 'myLook', 'dashGlow', '_fpLv', '_chaseT', '_camYaw', '_camX', '_camY', '_camLift', 'head', '_hj',
-  '_look', '_spd', '_spd3', '_cs', '_bst', '_fovKick', '_hbWas', '_hNow', '_vMax', '_kick', 'navOn', 'pitch0', 'navCanvas', 'navTex', '_navI', '_navR', '_navLast', '_navBg', '_navHalo'];
+  '_look', '_spd', '_spd3', '_cs', '_bst', '_flash', '_ca', '_fovKick', '_hbWas', '_hNow', '_vMax', '_kick', 'navOn', 'pitch0', 'navCanvas', 'navTex', '_navI', '_navR', '_navLast', '_navBg', '_navHalo'];
 // 차 안 내비 (v0.037): 캔버스 크기, 보이는 앞쪽 거리 (멈춤 near → 시속 farKmh 이상 far m), 커브로 칠 반지름·합칠 거리, 급커브 반지름, 판 여백·작은 지도 크기, 글꼴
 const NAV = { w: 512, h: 288, near: 170, far: 320, farKmh: 220, curveR: 110, merge: 40, hairpinR: 50, pad: 12, mini: 116,
   num: "'Saira Condensed', 'Arial Narrow', sans-serif", ui: "'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', sans-serif" };
@@ -1130,6 +1133,16 @@ export class World {
     hz.uBlur.value = on ? Math.pow(this._spd, 1.3) * (1 - tp) + CF.blur * Math.pow(this._spd3, 1.2) * tp + BOOST_FEEL.blur * this._bst : 0;
     hz.uBlurIn.value = 0.18 + (CF.blurIn - 0.18) * tp;
     if (dash && dash.hit > 1) this._kick = Math.max(this._kick || 0, Math.min(0.05, dash.hit * 0.006)); // (v0.038 세게 부딪히면 더 크게)
+    // (v0.049) 세게 부딪힘: 번쩍 + 가장자리 색 갈라짐 (그 화면만 — 2인용은 반쪽마다)
+    const CF2 = CRASH_FEEL, hitV = dash && dash.hit ? dash.hit : 0;
+    if (hitV > CF2.flash[0]) this._flash = Math.max(this._flash || 0, Math.min(CF2.flash[2], (hitV - CF2.flash[0]) * CF2.flash[1]));
+    if (hitV > CF2.ca[0]) this._ca = Math.max(this._ca || 0, Math.min(1, (hitV - CF2.ca[0]) / (CF2.ca[1] - CF2.ca[0])));
+    const fdt = dash && dash.rdt !== undefined ? dash.rdt : dt; // (슬로모션이어도 진짜 시간으로 사라짐)
+    this._flash = (this._flash || 0) * Math.exp(-fdt * CF2.flashFade);
+    this._ca = (this._ca || 0) * Math.exp(-fdt * CF2.caFade);
+    const gu = this.post.grade.uniforms;
+    gu.uFlash.value = this._flash > 0.003 ? this._flash : 0;
+    gu.uCA.value = this._ca > 0.003 ? this._ca : 0;
     this._kick = (this._kick || 0) * Math.exp(-dt * 9);
     const ride = on ? Math.min(1, kmh / 40) * (0.00035 + 0.0013 * this._spd) : 0;
     const rough = on && (dash.offroad || dash.kerb) ? (dash.offroad ? 0.0055 : 0.003) * Math.min(1, kmh / 50) : 0; // (v0.044 서킷 연석: 잘게)
@@ -1249,6 +1262,11 @@ export class World {
       const C = CHASE, p0 = this.pitch0 || -0.1, k3 = this._chaseFeel(dt, car, dash);
       this.cam.position.set(this.eye.x * (1 - e) + k3.x * e, this.eye.y + (k3.up - this.eye.y) * e, this.eye.z + (k3.back - this.eye.z) * e);
       this.cam.rotation.set(p0 + (k3.pitch - p0) * e, COCKPIT.yaw * (1 - e), this.viewRoll); // (폰 한 대 모드: 폰을 돌려도 세상은 수평)
+      if (opt.crash) { // (v0.049 큰 사고 슬로모션) 차 옆 앞에서 차를 보며 천천히 돎 — 왼쪽·오른쪽은 사고마다
+        const CC = CRASH_FEEL.cam, th = opt.crash.side * (CC.from + CC.turn * opt.crash.k);
+        this.cam.position.set(CC.r * Math.sin(th), CC.h, CC.r * Math.cos(th)); // (차 기준: 각 0 = 바로 뒤)
+        this.cam.rotation.set(-Math.atan2(CC.h - 0.6, CC.r), th, 0); // 차 가운데를 봄
+      }
       if (outside) {
         this.car.updateMatrixWorld(true);
         let cp = this.cam.getWorldPosition(this._chaseP || (this._chaseP = new THREE.Vector3()));
