@@ -582,6 +582,22 @@ body.split #dRate { left:25%; } body.split #dRate2 { left:75%; } body.split .dra
 #soloShift .up { right:calc(1rem + env(safe-area-inset-right)); }
 #soloShift .shiftBtn.on { background:var(--me); }
 #soloShift .shiftBtn.on::before { background:var(--me-ink); }
+/* 버튼 운전 (v0.066 사용자 요청 "폰에서 버튼만으로", 폰 조향 '버튼'): 왼쪽 아래 ◀ ▶, 오른쪽 아래(속도판 왼쪽) 사이드·부스트 / 브레이크·가속 */
+#soloBtnMode { display:block; width:100%; margin-top:.6rem; }
+.bpad { position:fixed; inset:0; z-index:2; touch-action:none; }
+.bpad button { position:relative; border:0; padding:0; background:rgba(13,14,17,.45); clip-path:var(--clip); color:var(--ink); font:800 1.05rem/1 var(--f-ui); touch-action:none; }
+.bpad button::after { content:''; position:absolute; left:0; right:0; bottom:0; height:.3rem; background:var(--bc, var(--ink)); opacity:.85; }
+.bpad button.on { background:var(--bc, var(--ink)); color:#0b0c0f; }
+.bpad .bp-l { position:fixed; left:calc(1rem + env(safe-area-inset-left)); bottom:calc(1rem + env(safe-area-inset-bottom)); display:flex; gap:.55rem; }
+.bpad .bp-l button { width:7.6rem; height:6.6rem; --bc:#e9ebef; }
+.bpad .bp-l i { position:absolute; left:50%; top:50%; width:0; height:0; margin:-1.1rem 0 0 -.8rem; border:1.1rem solid transparent; border-left:1.6rem solid currentColor; border-right:0; }
+.bpad [data-b="left"] i { transform:scaleX(-1); }
+.bpad .bp-r { position:fixed; right:calc(14.8rem + env(safe-area-inset-right)); bottom:calc(1rem + env(safe-area-inset-bottom)); display:grid; grid-template-columns:repeat(2, 6.8rem); grid-template-rows:4.2rem 6.6rem; gap:.5rem; }
+.bpad [data-b="gas"] { --bc:var(--gas); }
+.bpad [data-b="brake"] { --bc:var(--brk); }
+.bpad [data-b="boost"] { --bc:#3fb4ff; }
+.bpad [data-b="side"] { --bc:#ffcf1a; }
+body.solobtn #tip { bottom:calc(8.6rem + env(safe-area-inset-bottom)); } /* 도움말이 ◀ ▶를 가리지 않게 */
 
 #rotate { display:none; }
 @media (orientation: portrait) { #rotate { display:flex; background:#0b0c0f; z-index:10; } }

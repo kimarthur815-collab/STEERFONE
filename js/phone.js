@@ -2,6 +2,7 @@
 import { PhoneNet, packState, makeEventSender } from './net.js';
 import { upFromBetaGamma, rollAngle, steerAngle, holdFromUp, upright, uiRotation } from './steer.js';
 import { goFullscreen } from './device.js';
+import { bindBtnPad } from './btnpad.js';
 import { VERSION } from './version.js';
 
 const $ = (id) => document.getElementById(id);
@@ -11,7 +12,7 @@ const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform 
 const [hostId, slotStr] = decodeURIComponent(location.hash.slice(1)).split('.');
 const slot = slotStr === '1' ? 1 : 0;
 
-const S = { angle: 0, gas: false, brake: false, zeroed: false, flat: false };
+const S = { angle: 0, gas: false, brake: false, zeroed: false, flat: false, btn: false, left: false, right: false, boost: false, side: false }; // (v0.066 btn: 버튼 운전)
 let liveUp = null; // 하늘 방향 (기기 좌표)
 let zeroDeg = null; // 가운데 맞춘 각도
 let hold = null; // 가로로 쥔 방향 (90 = 폰 머리 왼쪽, 270 = 오른쪽)
@@ -94,9 +95,9 @@ if (!hostId) {
 
 $('go').onclick = async () => {
   if (!hostId) return;
-  const ok = await askPermission();
-  if (!ok) { $('startHint').textContent = '모션 센서 권한이 필요해요. 설정에서 허용한 뒤 다시 눌러 주세요'; return; }
-  window.addEventListener('deviceorientation', onOrient);
+  const ok = await askPermission(); // (v0.066 권한이 없어도 '버튼으로 하기'는 됨)
+  if (ok) window.addEventListener('deviceorientation', onOrient);
+  else $('zeroHint').textContent = '모션 센서 권한이 없어요. 아래 "버튼으로 하기"로 할 수 있어요';
   goFullscreen('landscape').then(() => setTimeout(layout, 300));
   keepAwake();
   $('start').hidden = true;
@@ -114,12 +115,12 @@ $('go').onclick = async () => {
   });
   net.start();
   setTimeout(() => {
-    if (!liveUp) $('zeroHint').textContent = '모션 센서 값이 안 들어와요. 이 기기는 센서가 없거나 권한이 꺼져 있어요';
+    if (!liveUp && !S.btn) $('zeroHint').textContent = '모션 센서 값이 안 들어와요. 아래 "버튼으로 하기"로 할 수 있어요';
   }, 2500);
 };
 
 function setStatus(text, ok) {
-  for (const id of ['status', 'status2']) {
+  for (const id of ['status', 'status2', 'status3']) {
     $(id).textContent = text;
     $(id).classList.toggle('ok', ok);
   }
@@ -139,28 +140,46 @@ function setZero() {
   send();
   return true;
 }
-$('zero').onclick = () => {
+$('zero').onclick = async () => {
+  if (!liveUp) { const ok = await askPermission(); if (ok) window.addEventListener('deviceorientation', onOrient); } // (버튼으로 하다가 기울이기로 바꿀 때)
   if (!setZero()) return;
   $('zeroScreen').hidden = true;
   applyUi();
 };
+// (v0.066) 버튼 운전: 센서 없이 바로 (게임 쪽 '폰 조향' 설정도 버튼으로)
+function btnMode(on) {
+  if (on === S.btn && (!on || S.zeroed)) return;
+  S.btn = on;
+  if (on) { S.zeroed = true; S.angle = 0; S.flat = false; $('zeroScreen').hidden = true; }
+  else { btnPad.release(); if (zeroDeg === null) { S.zeroed = false; $('zeroScreen').hidden = false; } }
+  send();
+  applyUi();
+}
+$('zeroBtn').onclick = () => { btnPick = performance.now(); sendEvent({ kind: 'set', key: 'steer', value: 'btn' }); btnMode(true); };
+let btnPick = 0; // 폰에서 고른 직후엔 (오가는 중인) 예전 설정 알림으로 되돌리지 않음
+const btnPad = bindBtnPad($('bpad'), (st) => {
+  S.gas = st.gas; S.brake = st.brake; S.left = st.left; S.right = st.right; S.boost = st.boost; S.side = st.side;
+  send();
+});
 
 // ---------- 게임 화면이 알려 주는 지금 화면: 메뉴·결과·주행 ----------
 let ui = { screen: 'race', menu: null, result: null }, lastSc = '';
 // 메뉴 안 '설정' 판 (v0.045): 변속·시점·음악·그래픽
 function pPanel(on) { $('pMain').hidden = on; $('pSet').hidden = !on; }
 function applyUi() {
-  if (zeroDeg === null) return; // 가운데 맞추기 전엔 그 화면 그대로
+  if (ui.menu && ui.menu.steer && performance.now() - btnPick > 1500) { const b = ui.menu.steer === 'btn'; if (b !== S.btn) { btnMode(b); return; } } // (v0.066 게임 쪽 설정을 따름)
+  if (!S.zeroed) return; // 가운데 맞추기 전엔 그 화면 그대로
   const sc = ui.screen;
   const padOn = sc !== 'menu' && sc !== 'finish' && sc !== 'watch' && sc !== 'score';
   $('menuScreen').hidden = sc !== 'menu';
   $('finishScreen').hidden = sc !== 'finish' && sc !== 'score'; // (v0.047 점수 합산도 같은 판)
   $('watchScreen').hidden = sc !== 'watch';
   if (!padOn && !$('pad').hidden) releasePedals(); // 페달을 누른 채 화면이 바뀌면 떼어 줌
-  $('pad').hidden = !padOn;
+  if (!(padOn && S.btn) && !$('bwrap').hidden) btnPad.release();
+  $('pad').hidden = !padOn || S.btn;
+  $('bwrap').hidden = !padOn || !S.btn; // (v0.066 버튼 운전 판)
   const man = !!(ui.menu && ui.menu.gearbox === 'manual'); // 수동일 때만 변속 버튼
-  $('shUp').hidden = !man;
-  $('shDown').hidden = !man;
+  for (const id of ['shUp', 'shDown', 'bShUp', 'bShDown']) $(id).hidden = !man;
   if (sc === 'menu' && lastSc !== 'menu') pPanel(false); // (v0.045 메뉴로 올 때마다 처음 판부터 — 1초마다 오는 화면 알림엔 그대로)
   lastSc = sc;
   if (sc === 'menu' && ui.menu) {
@@ -200,10 +219,12 @@ $('wNextP').onclick = () => sendEvent({ kind: 'watch', d: 1 });
 $('wResP').onclick = () => sendEvent({ kind: 'results' });
 $('wMenuP').onclick = () => sendEvent({ kind: 'menu' });
 $('padMenu').onclick = () => sendEvent({ kind: 'menu' });
+$('bMenu').onclick = () => sendEvent({ kind: 'menu' });
+$('bReset').onclick = () => sendEvent({ kind: 'reset' });
 $('rezero').onclick = () => setZero();
 $('reset').onclick = () => sendEvent({ kind: 'reset' }); // 도로 가운데로 다시 놓기
 // 수동 변속: 누르는 순간 바로 보냄
-for (const [id, d] of [['shUp', 1], ['shDown', -1]]) {
+for (const [id, d] of [['shUp', 1], ['shDown', -1], ['bShUp', 1], ['bShDown', -1]]) {
   const el = $(id);
   el.addEventListener('pointerdown', (e) => { e.preventDefault(); el.classList.add('on'); sendEvent({ kind: 'shift', d }); });
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(ev, () => el.classList.remove('on'));

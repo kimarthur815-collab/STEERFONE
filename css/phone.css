@@ -89,3 +89,25 @@ section { position:absolute; inset:0; padding:1.2rem 1.8rem; }
 #fRank { font-size:3rem; }
 #fRank::before { background:repeating-conic-gradient(#fff 0 25%, #121418 0 50%) 0 0 / .22em .22em; width:.66em; }
 #ver { position:absolute; right:.6rem; bottom:.4rem; font:600 .7rem var(--f-num); color:var(--mute); }
+
+/* 버튼 운전 (v0.066 사용자 요청 "폰에서 버튼만으로", 폰 조향 '버튼'): 왼쪽 아래 ◀ ▶ · 오른쪽 사이드·부스트 / 브레이크·가속 · 가운데 위 상태·변속·복귀·메뉴 */
+#bwrap { padding:0; }
+.bpad { position:absolute; inset:0; touch-action:none; }
+.bpad button { position:absolute; border:0; padding:0; background:var(--pn); clip-path:var(--clip); color:var(--ink); font:800 1.05rem/1 var(--f-ui); touch-action:none; }
+.bpad button::after { content:''; position:absolute; left:0; right:0; bottom:0; height:.35rem; background:var(--bc, var(--ink)); }
+.bpad button.on { background:var(--bc, var(--ink)); color:#0b0c0f; }
+.bpad .bp-l, .bpad .bp-r { position:absolute; bottom:1rem; top:1rem; width:40%; }
+.bpad .bp-l { left:1rem; } .bpad .bp-r { right:1rem; }
+.bpad .bp-l button { top:28%; bottom:0; width:48%; --bc:#e9ebef; }
+.bpad [data-b="left"] { left:0; } .bpad [data-b="right"] { right:0; }
+.bpad .bp-l i { position:absolute; left:50%; top:50%; width:0; height:0; margin:-1.3rem 0 0 -.9rem; border:1.3rem solid transparent; border-left:1.9rem solid currentColor; border-right:0; }
+.bpad [data-b="left"] i { transform:scaleX(-1); }
+.bpad .bp-r button { width:48%; }
+.bpad [data-b="side"], .bpad [data-b="boost"] { top:0; height:30%; }
+.bpad [data-b="brake"], .bpad [data-b="gas"] { top:34%; bottom:0; }
+.bpad [data-b="side"], .bpad [data-b="brake"] { left:0; } .bpad [data-b="boost"], .bpad [data-b="gas"] { right:0; }
+.bpad [data-b="gas"] { --bc:var(--gas); } .bpad [data-b="brake"] { --bc:var(--brk); }
+.bpad [data-b="boost"] { --bc:#3fb4ff; } .bpad [data-b="side"] { --bc:#ffcf1a; }
+.bp-c { position:absolute; left:calc(40% + 1.6rem); right:calc(40% + 1.6rem); top:1rem; display:flex; flex-direction:column; align-items:center; gap:.5rem; }
+.bp-c .shift { flex:1; height:3.4rem; }
+#status3 { font-size:.78rem; text-align:center; }

@@ -22,8 +22,10 @@ export function peerOptions() {
 
 // 폰 상태 묶음: ['c', 순번, 핸들 각도(도), 플래그]
 export const F_GAS = 1, F_BRAKE = 2, F_ZEROED = 4, F_FLAT = 8;
+export const F_BTN = 16, F_LEFT = 32, F_RIGHT = 64, F_BOOST = 128, F_SIDE = 256; // (v0.066 버튼 운전: 버튼 모드 · ◀ · ▶ · 부스트 · 사이드)
 export function packState(seq, s) {
-  const f = (s.gas ? F_GAS : 0) | (s.brake ? F_BRAKE : 0) | (s.zeroed ? F_ZEROED : 0) | (s.flat ? F_FLAT : 0);
+  const f = (s.gas ? F_GAS : 0) | (s.brake ? F_BRAKE : 0) | (s.zeroed ? F_ZEROED : 0) | (s.flat ? F_FLAT : 0)
+    | (s.btn ? F_BTN : 0) | (s.left ? F_LEFT : 0) | (s.right ? F_RIGHT : 0) | (s.boost ? F_BOOST : 0) | (s.side ? F_SIDE : 0);
   return ['c', seq, Math.round(s.angle * 10) / 10, f];
 }
 export function unpackState(d) {
@@ -31,6 +33,7 @@ export function unpackState(d) {
   return {
     seq: d[1], angle: +d[2] || 0,
     gas: !!(f & F_GAS), brake: !!(f & F_BRAKE), zeroed: !!(f & F_ZEROED), flat: !!(f & F_FLAT),
+    btn: !!(f & F_BTN), left: !!(f & F_LEFT), right: !!(f & F_RIGHT), boost: !!(f & F_BOOST), side: !!(f & F_SIDE),
   };
 }
 
