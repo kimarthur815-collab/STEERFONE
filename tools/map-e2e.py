@@ -35,7 +35,7 @@ def main():
         # (v0.067) 시작 → 맵 고르기 → 다른 맵 카드 → 다시 불러온 뒤 바로 출발
         pg.click('#menu button[data-k="mode"][data-v="free"]')
         pg.click('#startBtn')
-        pg.wait_for_function("!document.getElementById('mMap').hidden && document.querySelectorAll('#mapCards .mapcard').length === 2", timeout=30000)
+        pg.wait_for_function("!document.getElementById('mMap').hidden && document.querySelectorAll('#mapCards .mapcard').length === 3", timeout=30000)
         pg.screenshot(path=f'{OUT}/map-pick.png')
         with pg.expect_navigation(timeout=60000):
             pg.click('#mapCards [data-map="circuit"]')

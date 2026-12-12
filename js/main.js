@@ -463,8 +463,12 @@ const mapCard = (id, art) => `<span class="mc-img" style="background-image:url(i
   + `<circle class="mc-dot" r="2.4"><animateMotion dur="${(art.km * 3.2).toFixed(1)}s" repeatCount="indefinite" path="${art.d}"/></circle></svg></span>`;
 function mapCards() {
   $('mapCards').innerHTML = Object.values(MAPS).map((m) => `<button class="mapcard${m.id === menu.map ? ' on' : ''}" data-map="${m.id}">${mapCard(m.id, MAP_ART[m.id])}`
-    + `<span class="mc-text"><b>${m.name}</b><small>${m.desc}</small></span>${m.id === menu.map ? '<em>지금 맵</em>' : ''}</button>`).join('');
+    + `<span class="mc-text"><b>${m.name}</b><small>${m.desc}</small></span>${m.id === menu.map ? '<em>지금 맵</em>' : ''}</button>`).join('') + randCard();
 }
+// (v0.068 사용자 요청 "랜덤맵 추가" — 사용자 결정: 있는 맵 중 무작위) 랜덤 카드: 맵 사진들을 비스듬히 나눠 붙이고 가운데 '?'
+const randCard = () => { const ids = Object.keys(MAPS), n = ids.length;
+  return `<button class="mapcard rand" data-map="random"><span class="mc-img mc-rand">${ids.map((id, k) => `<i style="background-image:url(img/maps/${id}.jpg);--a:${(k * 100 / n).toFixed(1)}%;--b:${((k + 1) * 100 / n).toFixed(1)}%"></i>`).join('')}<b>?</b></span>`
+    + `<span class="mc-text"><b>랜덤</b><small>${ids.map((id) => MAPS[id].name).join(' · ')} 중 하나</small></span></button>`; };
 function mapPicker(on) {
   MP.open = on;
   if (on) mapCards();
@@ -478,6 +482,7 @@ function startPress() {
   mapPicker(true);
 }
 function pickMap(v) {
+  if (v === 'random') { const ids = Object.keys(MAPS); v = ids[Math.floor(Math.random() * ids.length)]; showTip(`랜덤 → ${MAPS[v].name}`, 2.5); } // (v0.068)
   if (!MP.open || !MAPS[v] || screen !== 'menu') return;
   if (v === menu.map) { mapPicker(false); startGame(); return; }
   if (menu.mode === 'online' && onlineNet.role === 'guest') { showTip('맵은 방장이 골라요', 2); return; }

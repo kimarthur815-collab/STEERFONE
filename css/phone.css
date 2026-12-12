@@ -114,7 +114,7 @@ section { position:absolute; inset:0; padding:1.2rem 1.8rem; }
 
 /* 맵 고르기 (v0.067): 게임 화면과 같은 카드 */
 #mapScreen { justify-content:flex-start; overflow:auto; }
-.mapcards { display:grid; grid-template-columns:repeat(auto-fit, minmax(13rem, 1fr)); gap:.7rem; width:min(100%, 40rem); }
+.mapcards { display:grid; grid-template-columns:repeat(auto-fit, minmax(11rem, 1fr)); gap:.7rem; width:min(100%, 46rem); }
 .mapcard { position:relative; display:flex; flex-direction:column; padding:0; background:var(--well); text-align:left; overflow:hidden; clip-path:var(--clip); }
 .mapcard.on { box-shadow:inset 0 0 0 .2rem var(--acc); }
 .mapcard:active { transform:translateY(1px); }
@@ -128,3 +128,10 @@ section { position:absolute; inset:0; padding:1.2rem 1.8rem; }
 .mc-text b { font-weight:800; font-size:1.1rem; }
 .mc-text small { font-size:.78rem; color:var(--mute); }
 .mapcard em { position:absolute; z-index:2; left:.6rem; top:.5rem; padding:.18rem .5rem; font-weight:800; font-size:.7rem; font-style:normal; color:#fff; background:var(--acc); }
+
+/* 랜덤 카드 (v0.068): 맵 사진들을 비스듬히 나눠 붙이고 가운데 큰 '?' */
+.mc-rand i { position:absolute; inset:0; background:center / cover no-repeat; clip-path:polygon(calc(var(--a) + 12%) 0, calc(var(--b) + 12%) 0, calc(var(--b) - 12%) 100%, calc(var(--a) - 12%) 100%); filter:saturate(.7) brightness(.75); }
+.mc-rand i:first-child { clip-path:polygon(0 0, calc(var(--b) + 12%) 0, calc(var(--b) - 12%) 100%, 0 100%); }
+.mc-rand i:last-of-type { clip-path:polygon(calc(var(--a) + 12%) 0, 100% 0, 100% 100%, calc(var(--a) - 12%) 100%); }
+.mc-rand::after { background:radial-gradient(circle at 50% 50%, rgba(8,9,12,.15), rgba(8,9,12,.6)); }
+.mc-rand b { position:absolute; z-index:1; left:50%; top:50%; transform:translate(-50%, -52%) skewX(-12deg); font:900 4.6rem/1 var(--f-num); color:#fff; text-shadow:0 .2rem 0 var(--acc), 0 0 1.4rem rgba(0,0,0,.7); }

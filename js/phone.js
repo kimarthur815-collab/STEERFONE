@@ -172,7 +172,9 @@ function pMapCards(list, cur) {
   $('pMapCards').innerHTML = list.map((m) => { const a = MAP_ART[m.id];
     return `<button class="mapcard${m.id === cur ? ' on' : ''}" data-map="${m.id}"><span class="mc-img" style="background-image:url(img/maps/${m.id}.jpg)">`
       + (a ? `<svg viewBox="0 0 160 90" aria-hidden="true"><path class="mc-road" d="${a.d}"/><path class="mc-line" d="${a.d}"/><circle class="mc-dot" r="2.4"><animateMotion dur="${(a.km * 3.2).toFixed(1)}s" repeatCount="indefinite" path="${a.d}"/></circle></svg>` : '')
-      + `</span><span class="mc-text"><b>${m.name}</b><small>${m.desc}</small></span>${m.id === cur ? '<em>지금 맵</em>' : ''}</button>`; }).join('');
+      + `</span><span class="mc-text"><b>${m.name}</b><small>${m.desc}</small></span>${m.id === cur ? '<em>지금 맵</em>' : ''}</button>`; }).join('')
+    + `<button class="mapcard rand" data-map="random"><span class="mc-img mc-rand">${list.map((m, k) => `<i style="background-image:url(img/maps/${m.id}.jpg);--a:${(k * 100 / list.length).toFixed(1)}%;--b:${((k + 1) * 100 / list.length).toFixed(1)}%"></i>`).join('')}<b>?</b></span>`
+    + `<span class="mc-text"><b>랜덤</b><small>${list.map((m) => m.name).join(' · ')} 중 하나</small></span></button>`; // (v0.068 랜덤)
 }
 $('pMapCards').onclick = (e) => { const b = e.target.closest('[data-map]'); if (b) sendEvent({ kind: 'map', value: b.dataset.map }); };
 $('pMapBack').onclick = () => sendEvent({ kind: 'map', value: 'back' });

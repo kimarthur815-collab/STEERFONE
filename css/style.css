@@ -104,9 +104,9 @@ button:focus-visible { outline:.18rem solid var(--acc); outline-offset:.15rem; }
 .m-foot .ghost { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.15rem; padding:.6rem .8rem; }
 .m-foot .ghost small { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:600 .72rem/1.2 var(--f-ui); color:var(--mute); }
 /* 맵 고르기 (v0.067): 카드 = 경치 사진 + 오른쪽 위 코스 모양(빨간 점이 돎) + 이름·설명, 지금 맵은 빨간 테 */
-.card.wide:has(#mMap:not([hidden])) { width:min(calc(var(--vw) * 94), 46rem); }
+.card.wide:has(#mMap:not([hidden])) { width:min(calc(var(--vw) * 94), 54rem); }
 #mMap .m-foot { grid-template-columns:1fr; }
-.mapcards { display:grid; grid-template-columns:repeat(auto-fit, minmax(15rem, 1fr)); gap:.8rem; }
+.mapcards { display:grid; grid-template-columns:repeat(auto-fit, minmax(12.5rem, 1fr)); gap:.8rem; }
 .mapcard { position:relative; display:flex; flex-direction:column; padding:0; border:0; background:var(--well, #1c1e23); color:var(--ink); text-align:left; cursor:pointer; overflow:hidden; clip-path:var(--clipR); transition:transform .15s; }
 .mapcard:hover, .mapcard:focus-visible { transform:translateY(-.15rem); }
 .mapcard:active { transform:translateY(1px); }
@@ -689,3 +689,10 @@ body.solobtn #tip { bottom:calc(8.6rem + env(safe-area-inset-bottom)); } /* 도�
 @keyframes rpmBlink { 0% { background:#6cb4ff; } 50% { background:#1d4a96; } }
 @media (prefers-reduced-motion: reduce) { #gear b, #gear::after, #gear.lim, #rpm.red i { animation:none !important; } }
 #tip { border-left-width:.6rem; }
+
+/* 랜덤 카드 (v0.068): 맵 사진들을 비스듬히 나눠 붙이고 가운데 큰 '?' */
+.mc-rand i { position:absolute; inset:0; background:center / cover no-repeat; clip-path:polygon(calc(var(--a) + 12%) 0, calc(var(--b) + 12%) 0, calc(var(--b) - 12%) 100%, calc(var(--a) - 12%) 100%); filter:saturate(.7) brightness(.75); }
+.mc-rand i:first-child { clip-path:polygon(0 0, calc(var(--b) + 12%) 0, calc(var(--b) - 12%) 100%, 0 100%); }
+.mc-rand i:last-of-type { clip-path:polygon(calc(var(--a) + 12%) 0, 100% 0, 100% 100%, calc(var(--a) - 12%) 100%); }
+.mc-rand::after { background:radial-gradient(circle at 50% 50%, rgba(8,9,12,.15), rgba(8,9,12,.6)); }
+.mc-rand b { position:absolute; z-index:1; left:50%; top:50%; transform:translate(-50%, -52%) skewX(-12deg); font:900 4.6rem/1 var(--f-num); color:#fff; text-shadow:0 .2rem 0 var(--acc), 0 0 1.4rem rgba(0,0,0,.7); }
