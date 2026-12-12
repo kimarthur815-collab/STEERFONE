@@ -45,7 +45,7 @@ def main():
         disp.wait_for_function("document.getElementById('p2State').textContent.includes('폰 핸들')", timeout=20000)
         print('menu p2:', disp.evaluate("document.getElementById('p2State').textContent"))
         disp.screenshot(path=f'{OUT}/sp-1-menu.png')
-        disp.click('#startBtn')
+        disp.click('#startBtn'); disp.click('#mapCards .mapcard.on', timeout=120000)
         disp.wait_for_function("window.__sf.mode === 'grid'", timeout=60000)
         st = disp.evaluate(ST)
         print('grid', json.dumps(st, ensure_ascii=False))
@@ -105,7 +105,7 @@ def main():
         # 키보드 하나에 둘: 2P 폰을 끊고 WASD + 방향키
         ph.close()
         disp.wait_for_function("!document.getElementById('p2State').textContent.includes('폰')", timeout=30000)
-        disp.click('#startBtn')
+        disp.click('#startBtn'); disp.click('#mapCards .mapcard.on', timeout=120000)
         disp.wait_for_function("window.__sf.mode === 'race'", timeout=180000)
         disp.keyboard.down('w'); disp.keyboard.down('ArrowUp')
         disp.wait_for_function("(() => { const s = window.__sf, q = s.others.find((c) => c.p2); return s.car.kmh > 25 && q.kmh > 25; })()", timeout=120000)

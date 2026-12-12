@@ -27,7 +27,7 @@ def main():
         pg.click('.kb >> nth=0', timeout=180000)
         pg.wait_for_function("window.__sf.mode === 'menu'", timeout=60000)
         pg.evaluate("window.__sf.TEST.hold = true")
-        pg.click('#startBtn', timeout=120000)
+        pg.click('#startBtn', timeout=120000); pg.click('#mapCards .mapcard.on', timeout=120000)
         pg.wait_for_function("window.__sf.mode === 'grid'", timeout=60000)
         pg.evaluate("window.__sf.world.debugTod = 0.15")
         shot = lambda name, clip=CLIP: pg.screenshot(path=f'{OUT}/{name}.png', timeout=120000, clip=clip)

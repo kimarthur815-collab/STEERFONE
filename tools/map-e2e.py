@@ -10,7 +10,7 @@ from playwright.sync_api import sync_playwright
 OUT = sys.argv[1] if len(sys.argv) > 1 else '/tmp'
 BASE = 'http://127.0.0.1:8000/index.html?peer=127.0.0.1:9000&q=low'
 ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-features=WebRtcHideLocalIpsWithMdns', '--autoplay-policy=no-user-gesture-required']
-MAPINFO = "({ open: window.__sf.track.open, title: document.getElementById('mapTitle').textContent, map: window.__sf.menu.map, mode: window.__sf.mode })"
+MAPINFO = "({ open: window.__sf.track.open, map: window.__sf.menu.map, mode: window.__sf.mode })"
 
 
 def ready(pg):
@@ -32,26 +32,33 @@ def main():
         a = pg.evaluate(MAPINFO)
         print('start', a)
         assert a['map'] == 'coast' and not a['open']
-        with pg.expect_navigation(timeout=60000):
-            pg.click('#menu button[data-k="map"][data-v="circuit"]')
-        ready(pg)
-        pg.wait_for_function("window.__sf && window.__sf.mode === 'menu'", timeout=120000)
-        a = pg.evaluate(MAPINFO)
-        print('after switch', a)
-        assert a['map'] == 'circuit' and a['open'] and '서킷' in a['title']
+        # (v0.067) 시작 → 맵 고르기 → 다른 맵 카드 → 다시 불러온 뒤 바로 출발
         pg.click('#menu button[data-k="mode"][data-v="free"]')
         pg.click('#startBtn')
-        pg.wait_for_function("window.__sf.mode === 'free'", timeout=120000)
-        pg.keyboard.down('w'); time.sleep(2); kmh = pg.evaluate("window.__sf.car.kmh"); pg.keyboard.up('w')
+        pg.wait_for_function("!document.getElementById('mMap').hidden && document.querySelectorAll('#mapCards .mapcard').length === 2", timeout=30000)
+        pg.screenshot(path=f'{OUT}/map-pick.png')
+        with pg.expect_navigation(timeout=60000):
+            pg.click('#mapCards [data-map="circuit"]')
+        ready(pg)
+        pg.wait_for_function("window.__sf && window.__sf.mode === 'free'", timeout=180000)
+        a = pg.evaluate(MAPINFO)
+        print('after switch (바로 출발)', a)
+        assert a['map'] == 'circuit' and a['open']
+        pg.keyboard.down('w'); time.sleep(4); kmh = pg.evaluate("window.__sf.car.kmh"); pg.keyboard.up('w')
         print('circuit free drive kmh', round(kmh))
         assert kmh > 15
         pg.screenshot(path=f'{OUT}/map-circuit.png')
         pg.keyboard.press('Escape')
         pg.wait_for_function("window.__sf.mode === 'menu'", timeout=60000)
+        pg.click('#startBtn')
+        pg.wait_for_function("!document.getElementById('mMap').hidden", timeout=30000)
+        pg.click('#mapBack')
+        assert pg.evaluate("document.getElementById('mMap').hidden && !document.getElementById('mMain').hidden")
+        pg.click('#startBtn')
         with pg.expect_navigation(timeout=60000):
-            pg.click('#menu button[data-k="map"][data-v="coast"]')
+            pg.click('#mapCards [data-map="coast"]')
         ready(pg)
-        pg.wait_for_function("window.__sf.mode === 'menu'", timeout=120000)
+        pg.wait_for_function("window.__sf && window.__sf.mode === 'free'", timeout=180000)
         a = pg.evaluate(MAPINFO)
         print('back to coast', a)
         assert a['map'] == 'coast' and not a['open']

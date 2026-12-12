@@ -23,7 +23,7 @@ def main():
         pg.wait_for_function("window.__sf && window.__sf.net", timeout=120000)
         pg.click('.kb >> nth=0', timeout=180000)
         pg.wait_for_function("window.__sf.mode === 'menu'", timeout=60000)
-        pg.click('#startBtn', timeout=120000)
+        pg.click('#startBtn', timeout=120000); pg.click('#mapCards .mapcard.on', timeout=120000)
         pg.wait_for_function("window.__sf.mode === 'race'", timeout=120000)
         pg.keyboard.down('w')
         pg.wait_for_function("window.__sf.car.kmh > 60", timeout=90000)

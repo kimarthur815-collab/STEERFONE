@@ -3,6 +3,7 @@ import { PhoneNet, packState, makeEventSender } from './net.js';
 import { upFromBetaGamma, rollAngle, steerAngle, holdFromUp, upright, uiRotation } from './steer.js';
 import { goFullscreen } from './device.js';
 import { bindBtnPad } from './btnpad.js';
+import { MAP_ART } from './mapart.js';
 import { VERSION } from './version.js';
 
 const $ = (id) => document.getElementById(id);
@@ -162,6 +163,20 @@ const btnPad = bindBtnPad($('bpad'), (st) => {
   send();
 });
 
+// (v0.067) 맵 고르기 카드: 게임 화면이 보낸 맵 목록 + 코스 모양 (바뀔 때만 다시 그림)
+let pMapKey = '';
+function pMapCards(list, cur) {
+  const key = list.map((m) => m.id).join() + cur;
+  if (key === pMapKey) return;
+  pMapKey = key;
+  $('pMapCards').innerHTML = list.map((m) => { const a = MAP_ART[m.id];
+    return `<button class="mapcard${m.id === cur ? ' on' : ''}" data-map="${m.id}"><span class="mc-img" style="background-image:url(img/maps/${m.id}.jpg)">`
+      + (a ? `<svg viewBox="0 0 160 90" aria-hidden="true"><path class="mc-road" d="${a.d}"/><path class="mc-line" d="${a.d}"/><circle class="mc-dot" r="2.4"><animateMotion dur="${(a.km * 3.2).toFixed(1)}s" repeatCount="indefinite" path="${a.d}"/></circle></svg>` : '')
+      + `</span><span class="mc-text"><b>${m.name}</b><small>${m.desc}</small></span>${m.id === cur ? '<em>지금 맵</em>' : ''}</button>`; }).join('');
+}
+$('pMapCards').onclick = (e) => { const b = e.target.closest('[data-map]'); if (b) sendEvent({ kind: 'map', value: b.dataset.map }); };
+$('pMapBack').onclick = () => sendEvent({ kind: 'map', value: 'back' });
+
 // ---------- 게임 화면이 알려 주는 지금 화면: 메뉴·결과·주행 ----------
 let ui = { screen: 'race', menu: null, result: null }, lastSc = '';
 // 메뉴 안 '설정' 판 (v0.045): 변속·시점·음악·그래픽
@@ -171,7 +186,10 @@ function applyUi() {
   if (!S.zeroed) return; // 가운데 맞추기 전엔 그 화면 그대로
   const sc = ui.screen;
   const padOn = sc !== 'menu' && sc !== 'finish' && sc !== 'watch' && sc !== 'score';
-  $('menuScreen').hidden = sc !== 'menu';
+  const pick = sc === 'menu' && Array.isArray(ui.pick); // (v0.067 맵 고르기)
+  $('menuScreen').hidden = sc !== 'menu' || pick;
+  $('mapScreen').hidden = !pick;
+  if (pick) pMapCards(ui.pick, ui.menu && ui.menu.map);
   $('finishScreen').hidden = sc !== 'finish' && sc !== 'score'; // (v0.047 점수 합산도 같은 판)
   $('watchScreen').hidden = sc !== 'watch';
   if (!padOn && !$('pad').hidden) releasePedals(); // 페달을 누른 채 화면이 바뀌면 떼어 줌

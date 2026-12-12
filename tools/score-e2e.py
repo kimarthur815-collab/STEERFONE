@@ -27,7 +27,7 @@ def main():
         pg.wait_for_function("window.__sf.mode === 'menu'", timeout=60000)
         pg.click('#menu button[data-k="mode"][data-v="race"]')
         pg.click('#menu button[data-k="laps"][data-v="1"]')
-        pg.click('#startBtn')
+        pg.click('#startBtn'); pg.click('#mapCards .mapcard.on', timeout=120000)
         pg.wait_for_function("window.__sf.mode === 'race'", timeout=60000)
         t0 = time.time()
         # 맨 처음 AI가 들어올 때까지 (나는 가만히)

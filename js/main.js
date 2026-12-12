@@ -5,6 +5,7 @@ import { makeGround } from './terrain.js';
 import { circuitLayout, makeCircuitGround } from './circuit.js';
 import { gantrySpan } from './env/circuitview.js';
 import { MAPS, MAP_KEY, mapChoice } from './maps.js';
+import { MAP_ART } from './mapart.js';
 import { buildObstacles } from './obstacles.js';
 import { TREE } from './env/trees.js';
 import { Online, packCar, applyCar, proxyStep, MAX_PLAYERS } from './online.js';
@@ -104,14 +105,13 @@ const manual = () => menu.gearbox === 'manual';
 // 그래픽 등급 (메뉴): 자동 · 낮음 · 중간 · 높음. 바꾸면 기기에 기억하고 화면을 다시 불러옴 (나무·그림자 등을 새로 만들어야 해서)
 menu.gfx = qualityChoice();
 menu.map = MAP.id; // (v0.044) 맵: 바꾸면 기억하고 다시 불러옴 (나무·땅·벽을 새로 만들어야 해서)
-$('mapTitle').textContent = MAP.desc;
 const GFX_NAME = { low: '낮음', mid: '중간', high: '높음' };
 // 다시 불러오기 전 상태 (메뉴 값·조작 방식·방 코드·핸들 가운데) → 불러온 뒤 이어서
 let resume = null;
 try { resume = JSON.parse(sessionStorage.getItem('steerfone.resume') || 'null'); sessionStorage.removeItem('steerfone.resume'); } catch (e) { /* */ }
 if (resume && resume.menu) {
   const m = resume.menu;
-  if (['race', 'free'].includes(m.mode)) menu.mode = m.mode;
+  if (['race', 'free', 'split'].includes(m.mode)) menu.mode = m.mode;
   if ([1, 3, 5].includes(m.laps)) menu.laps = m.laps;
   if (['easy', 'normal', 'hard'].includes(m.level)) menu.level = m.level;
 }
@@ -199,8 +199,10 @@ function enterMenu() {
   setOthers([]);
   world.setOpponents(0);
   world.setTime(FREE_TOD, true);
+  if (MP.open) mapPicker(false);
   show('menu');
   if (pendingJoin && net.peer) { const c = pendingJoin; pendingJoin = null; menu.mode = 'online'; drawMenu(); doJoin(c); }
+  if (resume && resume.start) { resume.start = false; setTimeout(() => { if (screen === 'menu') startGame(); }, 700); } // (v0.067 맵 바꾼 뒤 바로 출발)
 }
 
 function startGame() {
@@ -407,8 +409,10 @@ function setMenu(key, value) {
   sendUi();
 }
 // 다시 불러오기 전 상태 저장 (그래픽·맵을 바꿀 때): 메뉴 값·조작 방식·방 코드·핸들 가운데, join = 불러온 뒤 들어갈 친구 방 코드
+let RESUME_START = false; // (v0.067) 맵 고르기에서 다른 맵을 골라 다시 불러옴 → 메뉴에 오면 바로 출발
 function saveResume(join = null) {
   sessionStorage.setItem('steerfone.resume', JSON.stringify({
+    start: RESUME_START,
     menu: { mode: menu.mode, laps: menu.laps, level: menu.level },
     input: SOLO.on ? 'solo' : kbMode ? 'kb' : 'phone', code: net.code, zero: SOLO.zero, join,
   }));
@@ -449,7 +453,39 @@ function drawMenu() {
   drawOnline();
 }
 for (const b of document.querySelectorAll('#menu .mrow button')) b.onclick = () => setMenu(b.dataset.k, b.dataset.v);
-$('startBtn').onclick = () => startGame();
+$('startBtn').onclick = () => startPress();
+// 맵 고르기 (v0.067 사용자 요청 "맵 선택을 좀 나중에 하고 그림이랑 같이 보게" — 사용자 결정: '시작'을 누르면 맵 고르기 판, 경치 사진 + 코스 모양)
+//   카드를 누르면 바로 출발. 다른 맵이면 맵을 바꿔 다시 불러온 뒤 메뉴에 오면 바로 출발 (온라인은 친구들이 다시 들어와야 해서 메뉴에서 멈춤)
+const MP = { open: false };
+const mapCard = (id, art) => `<span class="mc-img" style="background-image:url(img/maps/${id}.jpg)"><svg viewBox="0 0 160 90" aria-hidden="true">`
+  + `<path class="mc-road" d="${art.d}"/><path class="mc-line" d="${art.d}"/>`
+  + `<g transform="translate(${art.start[0]} ${art.start[1]}) rotate(${art.dir + 90})"><rect class="mc-start" x="-4" y="-1" width="8" height="2"/></g>`
+  + `<circle class="mc-dot" r="2.4"><animateMotion dur="${(art.km * 3.2).toFixed(1)}s" repeatCount="indefinite" path="${art.d}"/></circle></svg></span>`;
+function mapCards() {
+  $('mapCards').innerHTML = Object.values(MAPS).map((m) => `<button class="mapcard${m.id === menu.map ? ' on' : ''}" data-map="${m.id}">${mapCard(m.id, MAP_ART[m.id])}`
+    + `<span class="mc-text"><b>${m.name}</b><small>${m.desc}</small></span>${m.id === menu.map ? '<em>지금 맵</em>' : ''}</button>`).join('');
+}
+function mapPicker(on) {
+  MP.open = on;
+  if (on) mapCards();
+  $('mMain').hidden = on; $('mMap').hidden = !on;
+  if (on) $('mSet').hidden = true;
+  sendUi();
+}
+function startPress() {
+  if (screen !== 'menu') return;
+  if (menu.mode === 'online' && onlineNet.role !== 'host') return startGame(); // (방장만 — 그대로 안내)
+  mapPicker(true);
+}
+function pickMap(v) {
+  if (!MP.open || !MAPS[v] || screen !== 'menu') return;
+  if (v === menu.map) { mapPicker(false); startGame(); return; }
+  if (menu.mode === 'online' && onlineNet.role === 'guest') { showTip('맵은 방장이 골라요', 2); return; }
+  RESUME_START = menu.mode !== 'online'; // 다시 불러온 뒤 바로 출발
+  changeMap(v);
+}
+$('mapCards').onclick = (e) => { const b = e.target.closest('[data-map]'); if (b) pickMap(b.dataset.map); };
+$('mapBack').onclick = () => mapPicker(false);
 $('setBtn').onclick = () => setPanel(true, true);
 $('setDone').onclick = () => setPanel(false, true);
 $('againBtn').onclick = () => startGame();
@@ -599,7 +635,8 @@ net.on('event', (slot, ev) => {
     if (ev.kind === 'reset') doReset2();
     else if (ev.kind === 'shift') doShift2(ev.d > 0 ? 1 : -1);
     else if (ev.kind === 'set' && (screen === 'menu' || ev.key === 'steer')) setMenu(ev.key, ev.value);
-    else if (ev.kind === 'start' && screen === 'menu') startGame();
+    else if (ev.kind === 'start' && screen === 'menu') startPress();
+    else if (ev.kind === 'map' && screen === 'menu') { if (ev.value === 'back') mapPicker(false); else pickMap(ev.value); } // (v0.067)
     else if (ev.kind === 'again' && (screen === 'finish' || (screen === 'score' && SC.done))) startGame();
     else if (ev.kind === 'skip' && screen === 'score') scoreSkip();
     else if (ev.kind === 'menu' && driving()) enterMenu();
@@ -609,7 +646,8 @@ net.on('event', (slot, ev) => {
   if (ev.kind === 'reset') doReset();
   else if (ev.kind === 'shift') doShift(ev.d > 0 ? 1 : -1);
   else if (ev.kind === 'set' && (screen === 'menu' || ev.key === 'steer')) setMenu(ev.key, ev.value);
-  else if (ev.kind === 'start' && screen === 'menu') startGame();
+  else if (ev.kind === 'start' && screen === 'menu') startPress();
+  else if (ev.kind === 'map' && screen === 'menu') { if (ev.value === 'back') mapPicker(false); else pickMap(ev.value); } // (v0.067)
   else if (ev.kind === 'again' && (screen === 'finish' || (screen === 'score' && SC.done))) startGame();
   else if (ev.kind === 'skip' && screen === 'score') scoreSkip();
   else if (ev.kind === 'watch' && screen === 'watch') watchStep(ev.d > 0 ? 1 : -1);
@@ -728,6 +766,7 @@ $('onLeave').onclick = () => { onlineNet.leave(); onMsg('방에서 나왔어요'
 function sendUi() {
   if (!P1.link && !P2.link) return;
   const msg = { t: 'ui', screen, menu };
+  if (screen === 'menu' && MP.open) msg.pick = Object.values(MAPS).map((m) => ({ id: m.id, name: m.name, desc: m.desc })); // (v0.067 맵 고르기)
   if (screen === 'finish' && race) {
     const r = race.racer(player);
     msg.result = { rank: race.rankOf(player), of: race.racers.length, time: r.finish, ret: r.ret !== null, canWatch: watchList().length > 0 };

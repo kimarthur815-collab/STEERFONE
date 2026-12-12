@@ -28,7 +28,7 @@ def main():
         pg.click('.kb >> nth=0', timeout=180000)
         pg.wait_for_function("window.__sf.mode === 'menu'", timeout=60000)
         pg.evaluate("window.__sf.TEST.hold = true; window.__sf.TEST.lights = 3")
-        pg.click('#startBtn', timeout=120000)
+        pg.click('#startBtn', timeout=120000); pg.click('#mapCards .mapcard.on', timeout=120000)
         pg.wait_for_function("window.__sf.mode === 'grid'", timeout=60000)
         for k in range(4):
             pg.evaluate(f"({SEAT})({k})")

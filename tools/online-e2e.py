@@ -43,7 +43,7 @@ def main():
         host.screenshot(path=f'{OUT}/on-1-host-room.png')
         guest.screenshot(path=f'{OUT}/on-1-guest-room.png')
 
-        host.click('#startBtn')
+        host.click('#startBtn'); host.click('#mapCards .mapcard.on', timeout=120000)
         for pg in pages:
             pg.wait_for_function("window.__sf.mode === 'grid'", timeout=30000)
         ids = [pg.evaluate("window.__sf.others.map((c) => c.meta.id + (c.remote ? '*' : ''))") for pg in pages]

@@ -26,7 +26,7 @@ def main():
 
         # 자유 주행: 큰 사고 한 번 → 66% → R → 81%, 바로 또 R → 그대로 + 안내
         pg.click('#menu button[data-k="mode"][data-v="free"]')
-        pg.click('#startBtn')
+        pg.click('#startBtn'); pg.click('#mapCards .mapcard.on', timeout=120000)
         pg.wait_for_function("window.__sf.mode === 'free'", timeout=60000)
         pg.evaluate(BIG)
         pg.wait_for_function("document.getElementById('dmgPct').textContent === '67'", timeout=20000)
@@ -52,7 +52,7 @@ def main():
         pg.wait_for_function("window.__sf.mode === 'menu'", timeout=20000)
         pg.click('#menu button[data-k="mode"][data-v="race"]')
         pg.click('#menu button[data-k="laps"][data-v="1"]')
-        pg.click('#startBtn')
+        pg.click('#startBtn'); pg.click('#mapCards .mapcard.on', timeout=120000)
         pg.wait_for_function("window.__sf.mode === 'race'", timeout=90000)
         pg.keyboard.down('w')
         pg.wait_for_function("window.__sf.car.kmh > 40", timeout=60000)

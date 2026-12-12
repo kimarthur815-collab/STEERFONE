@@ -103,6 +103,26 @@ button:focus-visible { outline:.18rem solid var(--acc); outline-offset:.15rem; }
 .m-foot .go, .m-foot .ghost { margin:0; }
 .m-foot .ghost { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.15rem; padding:.6rem .8rem; }
 .m-foot .ghost small { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:600 .72rem/1.2 var(--f-ui); color:var(--mute); }
+/* 맵 고르기 (v0.067): 카드 = 경치 사진 + 오른쪽 위 코스 모양(빨간 점이 돎) + 이름·설명, 지금 맵은 빨간 테 */
+.card.wide:has(#mMap:not([hidden])) { width:min(calc(var(--vw) * 94), 46rem); }
+#mMap .m-foot { grid-template-columns:1fr; }
+.mapcards { display:grid; grid-template-columns:repeat(auto-fit, minmax(15rem, 1fr)); gap:.8rem; }
+.mapcard { position:relative; display:flex; flex-direction:column; padding:0; border:0; background:var(--well, #1c1e23); color:var(--ink); text-align:left; cursor:pointer; overflow:hidden; clip-path:var(--clipR); transition:transform .15s; }
+.mapcard:hover, .mapcard:focus-visible { transform:translateY(-.15rem); }
+.mapcard:active { transform:translateY(1px); }
+.mapcard.on { box-shadow:inset 0 0 0 .2rem var(--acc); }
+.mc-img { position:relative; display:block; aspect-ratio:16 / 9; background:#111 center / cover no-repeat; }
+.mc-img::after { content:''; position:absolute; inset:0; background:linear-gradient(200deg, rgba(8,9,12,.78) 0 30%, rgba(8,9,12,0) 62%); }
+.mc-img svg { position:absolute; z-index:1; right:3%; top:5%; width:56%; overflow:visible; }
+.mc-road { fill:none; stroke:rgba(0,0,0,.6); stroke-width:5; stroke-linejoin:round; }
+.mc-line { fill:none; stroke:#fff; stroke-width:2.2; stroke-linejoin:round; }
+.mc-start { fill:#fff; stroke:#111; stroke-width:.5; }
+.mc-dot { fill:var(--acc); stroke:#fff; stroke-width:.9; }
+.mc-text { display:flex; flex-direction:column; gap:.2rem; padding:.6rem .9rem .75rem; }
+.mc-text b { font:800 1.25rem/1.1 var(--f-ui); }
+.mc-text small { font:500 .82rem/1.35 var(--f-ui); color:var(--mute); }
+.mapcard em { position:absolute; z-index:2; left:.7rem; top:.6rem; padding:.2rem .55rem; font:800 .72rem/1 var(--f-ui); font-style:normal; color:#fff; background:var(--acc); }
+@media (prefers-reduced-motion: reduce) { .mc-dot { display:none; } }
 
 /* 온라인 (v0.033): 방 만들기 · 코드 넣는 칸 · 들어가기 / 방 코드 · 자리 넷 */
 .m-inline { display:flex; gap:.4rem; min-width:0; }

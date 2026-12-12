@@ -86,7 +86,7 @@ def main():
         print('menu synced: laps 1 (phone), easy (display)')
 
         # 폰에서 시작 → 출발선 위 3D 신호 문에 빨간 불이 한 줄씩 → 다 꺼지면 출발 (v0.035)
-        ph.click('#mStart')
+        ph.click('#mStart'); ph.click('#pMapCards .mapcard.on', timeout=120000)
         disp.wait_for_function("window.__sf.mode === 'grid'", timeout=20000)
         start_pos = disp.evaluate('[window.__sf.car.x, window.__sf.car.y]')
         disp.wait_for_function("window.__sf.world.gantry.userData.lit >= 1", timeout=60000)
@@ -188,7 +188,7 @@ def main():
         ph.click('#menuScreen button[data-k="gearbox"][data-v="manual"]')
         ph.click('#pSetDone')
         disp.wait_for_function("window.__sf.menu.gearbox === 'manual' && window.__sf.car.manual", timeout=20000)
-        ph.click('#mStart')
+        ph.click('#mStart'); ph.click('#pMapCards .mapcard.on', timeout=120000)
         disp.wait_for_function("window.__sf.mode === 'free'", timeout=20000)
         ph.wait_for_function("!document.getElementById('shUp').hidden && !document.getElementById('shDown').hidden", timeout=20000)
         ph.click('#shUp')
@@ -213,7 +213,7 @@ def main():
         kb.click('#lobby .kb')
         kb.wait_for_function("window.__sf.mode === 'menu'", timeout=20000)
         kb.click('#menu button[data-k="mode"][data-v="free"]')
-        kb.click('#startBtn')
+        kb.click('#startBtn'); kb.click('#mapCards .mapcard.on', timeout=120000)
         assert kb.evaluate('window.__sf.mode') == 'free'
         kb.keyboard.down('KeyW')
         kb.wait_for_function("window.__sf.car.kmh > 30", timeout=120000)
@@ -244,7 +244,7 @@ def main():
         kb.click('#menu button[data-k="gearbox"][data-v="manual"]')
         assert '수동 변속' in kb.evaluate("document.getElementById('setSum').textContent")  # 설정 단추 밑 한 줄에 바로 보임
         kb.click('#setDone')
-        kb.click('#startBtn')
+        kb.click('#startBtn'); kb.click('#mapCards .mapcard.on', timeout=120000)
         assert kb.evaluate('window.__sf.mode') == 'free' and kb.evaluate('window.__sf.car.gearLabel') == '1'
         kb.keyboard.press('KeyE')
         kb.keyboard.press('KeyE')
@@ -287,7 +287,7 @@ def main():
         so.click('#soloZeroBtn')
         so.wait_for_function("window.__sf.mode === 'menu'", timeout=20000)
         so.click('#menu button[data-k="mode"][data-v="free"]')
-        so.click('#startBtn')
+        so.click('#startBtn'); so.click('#mapCards .mapcard.on', timeout=120000)
         so.wait_for_function("window.__sf.mode === 'free'", timeout=20000)
         assert so.is_visible('#soloPad') and so.is_visible('#soloBtns')
         press_at(so, '#soloPad', 0.8)  # 오른쪽 절반 = 가속
@@ -317,7 +317,7 @@ def main():
         so.click('#setBtn')
         so.click('#menu button[data-k="gearbox"][data-v="manual"]')
         so.click('#setDone')
-        so.click('#startBtn')
+        so.click('#startBtn'); so.click('#mapCards .mapcard.on', timeout=120000)
         so.wait_for_function("window.__sf.mode === 'free'", timeout=20000)
         assert so.is_visible('#soloUp') and so.is_visible('#soloDown')
         so.evaluate("document.getElementById('soloUp').dispatchEvent(new PointerEvent('pointerdown', { pointerId: 21, bubbles: true }))")

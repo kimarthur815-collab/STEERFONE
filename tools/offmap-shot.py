@@ -40,7 +40,7 @@ def main():
         def start(view):
             pg.click('#menu button[data-k="mode"][data-v="free"]')
             pg.eval_on_selector(f'#menu button[data-k="view"][data-v="{view}"]', 'b => b.click()')  # (v0.045 설정 판 안)
-            pg.click('#startBtn', timeout=120000)
+            pg.click('#startBtn', timeout=120000); pg.click('#mapCards .mapcard.on', timeout=120000)
             pg.wait_for_function("window.__sf.mode === 'free'", timeout=120000)
             pg.evaluate("window.__sf.world.debugTod = 0.42")
 

@@ -38,7 +38,7 @@ def main():
         host.wait_for_function("window.__sf.online.players.length === 2", timeout=30000)
         host.click('#menu button[data-k="laps"][data-v="1"]')
         guest.wait_for_function("window.__sf.menu.laps === 1", timeout=10000)
-        host.click('#startBtn')
+        host.click('#startBtn'); host.click('#mapCards .mapcard.on', timeout=120000)
         for pg in pages: pg.wait_for_function("window.__sf.mode === 'race'", timeout=90000)
         for pg in pages: pg.keyboard.down('w')
         time.sleep(6)
