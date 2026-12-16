@@ -102,14 +102,14 @@ const dt = 1 / 240;
   // 차 0: 출발선 지남 → 40초에 한 바퀴 → 35초에 또 한 바퀴(완주)
   const go = (c, s) => { c.trackS = ((s % L) + L) % L; };
   const steps = (sec) => { for (let i = 0; i < sec / 0.05; i++) race.update(0.05); };
+  // (v0.073 바퀴는 도로 위로 지난 칸을 셈) 코스를 따라 고르게 달림: a → b를 sec초 동안
+  const drive = (c, a, b, sec) => { const n = Math.round(sec / 0.05); for (let i = 1; i <= n; i++) { go(c, a + ((b - a) * i) / n); race.update(0.05); } };
   go(cars[0], 2); go(cars[1], 2); steps(0.05); // 둘 다 출발선 지남 (cross 1)
-  for (const k of [0.33, 0.66, 0.95]) { go(cars[0], L * k); steps(40 / 4); }
-  go(cars[0], L - 10); steps(40 / 4 - 0.05);
+  drive(cars[0], 2, L - 10, 40 - 0.05);
   go(cars[0], 3); steps(0.05); // 한 바퀴
   const r0 = race.racers[0];
   assert.equal(r0.cross, 2); assert.ok(Math.abs(r0.best - 40) < 0.2, `첫 바퀴 ${r0.best}`);
-  for (const k of [0.33, 0.66, 0.95]) { go(cars[0], L * k); steps(35 / 4); }
-  go(cars[0], L - 10); steps(35 / 4 - 0.05);
+  drive(cars[0], 3, L - 10, 35 - 0.05);
   go(cars[0], 3); steps(0.05);
   assert.ok(r0.finish !== null && Math.abs(r0.best - 35) < 0.2, `가장 빠른 바퀴 ${r0.best}`);
   assert.ok(!race.allDone(), '차 1은 아직');
@@ -134,3 +134,27 @@ const dt = 1 / 240;
   st.reset(); assert.ok(st.react === null && st.jumped === false, '새 판');
 }
 console.log('score ok', SCORE.pos.join('/'));
+
+// 4) (v0.073 사용자 결정) 지름길: 도로 밖으로 질러가 코스 앞쪽에서 들어오면 건너뛴 거리 − 간 거리만큼 (1m에 2점, 최대 300), 복귀·거꾸로·작은 건 없음
+{
+  const tr = { length: 2000, wallHalf: 6 };
+  const mk = () => ({ trackS: 100, trackD: 0, u: 20, v: 0, teleported: 0, dmg: { hp: 100, dead: false }, out: null });
+  const run = (car, st, s0, s1, offDist, tp = false) => {
+    let t = 0; const step = (dt) => { st.update(dt, car, (t += dt), tr); };
+    car.trackS = s0; car.trackD = 0; step(0.05);
+    car.trackD = 40; const n = Math.round(offDist / (20 * 0.05)); // 초속 20m로 offDist m를 맵 밖에서
+    for (let i = 0; i < n; i++) { if (tp && i === 2) car.teleported++; step(0.05); }
+    car.trackS = s1; car.trackD = 0; step(0.05);
+  };
+  const a = new CarStats(), ca = mk(); run(ca, a, 500, 800, 120); // 300m 건너뛰며 120m 감 → 약 180m 줄임
+  assert.ok(Math.abs(a.cut - 180) < 3, `지름길 ${a.cut}`);
+  const b = new CarStats(), cb = mk(); run(cb, b, 500, 520, 60); // 20m 건너뛰며 60m 감 → 없음
+  assert.equal(b.cut, 0);
+  const c = new CarStats(), cc = mk(); run(cc, c, 500, 300, 40); // 뒤쪽으로 들어옴 → 없음
+  assert.equal(c.cut, 0);
+  const d = new CarStats(), cd = mk(); run(cd, d, 500, 800, 120, true); // 복귀(R) 중엔 없음
+  assert.equal(d.cut, 0);
+  const res = scoreRace([{ id: 'x', name: 'x', order: 1, finished: true, retired: false, best: 60, stats: { ...a.pack(), cut: 400 } }], 6000);
+  assert.equal(res.rows[0].pts.cut, 300, '최대 300점');
+  console.log('cut ok', Math.round(a.cut), 'm');
+}

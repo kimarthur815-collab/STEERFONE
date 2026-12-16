@@ -106,8 +106,9 @@ const offAt = (i, d, yaw, kmh = 0, auto = false) => {
   };
   at(L - 30); at(L - 2); at(1); // 출발: 선을 처음 넘음 → 1바퀴째
   assert.equal(r.cross, 1);
-  for (let s = 2; s < L * 0.4; s += 0.5) at(s); // 코스 앞쪽만 감
-  at(L * 0.62, 60); // 맵 밖 지름길 (코스 가운데 근처를 지남)
+  for (let s = 2; s < L * 0.55; s += 0.5) at(s); // 코스 앞쪽 절반 남짓
+  at(L * 0.62, 60); // 맵 밖 지름길 (코스 가운데 근처를 지남) — (v0.073) 건너뛴 게 절반 밑이라 인정
+  for (let s = L * 0.7; s < L * 0.9; s += 0.5) at(s);
   for (let s = L * 0.9; s < L - 2; s += 0.5) at(s, 18);
   c.resetToTrack(tr); race.update(dt); // 결승선 바로 앞에서 R (예전엔 이때 코스 위치가 0이 되어 한 바퀴로 셈)
   assert.equal(r.cross, 1, 'R은 선을 넘은 게 아님');

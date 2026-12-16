@@ -12,6 +12,7 @@ export const REPLAY = {
     lap: { speed: 0.8, at: 0.75, cam: { from: -0.4, turn: 0.12, r: 6.8, h: 1.6 } },
     drift: { speed: 0.7, at: 0.5, cam: { from: 1.1, turn: 0.22, r: 7.0, h: 1.6 } },
     jump: { speed: 0.5, at: 0.6, cam: { from: 1.5, turn: 0.15, r: 8.5, h: 1.4 } },
+    cut: { speed: 0.7, at: 0.5, cam: { from: 1.2, turn: 0.14, r: 8.5, h: 2.2 } }, // (v0.073 지름길: 도로 밖으로 나가서 들어올 때까지)
     clean: { speed: 0.9, at: 0.9, cam: { from: -0.3, turn: 0.1, r: 6.8, h: 1.6 } },
     dealt: { speed: 0.5, at: 0.55, cam: { from: 0.8, turn: 0.15, r: 7.0, h: 1.8 } },
     kills: { speed: 0.5, at: 0.6, cam: { from: 0.9, turn: 0.15, r: 7.5, h: 1.9 } },
@@ -94,6 +95,7 @@ export function replayFor(cat, res, rec) {
   else if (key === 'lap') { r = top((x) => x.pts.lap); t = ev(r).bestAt; }
   else if (key === 'drift') { r = top((x) => x.pts.drift); const e = ev(r); if (e.d0 != null) span = [e.d0, Math.min(e.d1 ?? e.d0 + 3, e.d0 + 6)]; }
   else if (key === 'jump') { r = top((x) => x.pts.jump); const e = ev(r); if (e.jT != null) span = [e.jT - (e.jAir || 1) - 0.6, e.jT + 0.9]; }
+  else if (key === 'cut') { r = top((x) => x.pts.cut); const e = ev(r); if (e.c0 != null) span = [e.c0 - 0.5, (e.c1 ?? e.c0 + 3) + 0.6]; }
   else if (key === 'clean') { r = top((x) => x.pts.clean); t = ev(r).fin ?? null; }
   else if (key === 'dealt') { // 그 차가 남에게 준 가장 큰 한 방
     r = top((x) => x.pts.dealt);

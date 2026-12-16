@@ -17,6 +17,9 @@ export const SCORE = {
   //   min 넘게 쌓였는데 벽·차에 닿거나 구르거나 복귀하거나 스핀(뒤로 미끄러짐)하면 BAD = 그 드리프트 0점. min 밑은 평가 없이 그대로
     rate: { min: 25, great: 70, perfect: 160, hold: 0.4, lag: 0.4, measure: 0.3, steady: 4, sloppy: 9, mult: { GOOD: 1, GREAT: 1.5, PERFECT: 2, BAD: 0 } } },
   jump: { minT: 0.25, k: 4, max: 300 }, // 가장 긴 점프: 0.25초 넘게 공중에 뜬 동안 간 거리(m) × 4
+  // (v0.073 사용자 결정 '지름길 보너스: 줄인 거리만큼, 1m에 2점, 한 판 최대 300점'): 도로(가드레일 + road m) 밖으로 나가 코스 앞쪽에서 다시 들어오면
+  //   건너뛴 코스 거리 − 실제로 간 거리 = 줄인 거리 (min m 넘을 때만, 건너뛴 게 코스의 skip배 넘으면 지름길로 안 봄 — 거꾸로 간 것과 헷갈리지 않게). 복귀하면 없던 걸로
+  cut: { k: 2, max: 300, min: 10, road: 1.5, skip: 0.45 },
   clean: { k: 300 }, // 깨끗한 주행: 벽·차에 안 부딪히고 달린 가장 긴 거리 ÷ 레이스 거리 × 300
   dealt: { k: 3, max: 500 }, // 부순 정도: 남의 차 내구도를 깎은 % × 3
   kill: 250, // 리타이어시킨 차 하나마다
@@ -33,6 +36,7 @@ export class CarStats {
     this.drift = { pts: 0, sec: 0, deg: 0 }; // 가장 멋진 드리프트
     this.cur = null; // 지금 드리프트 { pts, sec, deg, low }
     this.jump = 0; this.air = null; // 가장 긴 점프 (m), 지금 공중 { x, y, t }
+    this.cut = 0; this.cutBest = 0; this.off = null; this.lastS = null; this._cutTp = null; // (v0.073) 지름길로 줄인 거리 합 · 가장 큰 한 번 · 지금 도로 밖 { s0, dist, t0 } · 마지막 도로 위 코스 위치
     this.clean = 0; this.run = 0; // 깨끗한 주행: 가장 긴 거리, 지금 이어지는 거리 (m)
     this.taken = 0; this.hp = 100; // 깎인 내구도 (%, 수리한 건 안 빼 줌)
     this.recv = {}; // 남의 차 id → 그 차 때문에 닳은 %
@@ -42,7 +46,7 @@ export class CarStats {
     this.react = null; this.jumped = false; // (v0.051) 출발 반응 시간 (초) · 부정 출발
     this.rated = null; // (v0.060) 마지막 드리프트 평가 { n, rate, pts, raw }
     // (v0.057 리플레이) 순간들 (레이스 시간 초): 최고 속도 · 가장 멋진 드리프트 처음·끝 · 가장 긴 점프 내려앉은 때·뜬 시간 · 가장 크게 다친 때·그만큼 · 리타이어 · 부정 출발
-    this.ev = { top: null, d0: null, d1: null, jT: null, jAir: 0, big: null, bigD: 0, dead: null, jumpAt: null };
+    this.ev = { top: null, d0: null, d1: null, jT: null, jAir: 0, big: null, bigD: 0, dead: null, jumpAt: null, c0: null, c1: null }; // (v0.073 c0·c1: 가장 큰 지름길 나간 때·들어온 때)
     this.hits = []; // 남이 나를 크게 친 것 (큰 차례로 6개) { by, t, d }
     this._t = 0;
     this.done = false;
@@ -51,7 +55,7 @@ export class CarStats {
   // 남의 차(id)와 부딪힘 (t = 레이스 시간)
   contact(id, t) { if (!this.done) { this.by = id; this.byT = t; } }
 
-  update(dt, car, t) {
+  update(dt, car, t, track = null) {
     if (this.done) return;
     const out = car.out, grounded = !out || !!out.upright, sp = Math.hypot(car.u || 0, car.v || 0), kmh = sp * 3.6;
     this._t = t;
@@ -91,6 +95,7 @@ export class CarStats {
       if (hit) this._badDrift('hit'); // (v0.060 예전엔 조용히 없던 걸로 → 이제 BAD)
       else if (!can || beta < D.endDeg || (c.low += dt) > D.endT) this._endDrift();
     }
+    if (track) this._cut(car, t, track, sp, dt); // (v0.073 지름길)
     // 점프: 맵 밖에서 바퀴·몸통이 다 땅에서 떨어진 동안 간 거리 (0.25초 넘게)
     const air = !!(out && car.tumble && car.tumble.air);
     if (air) { if (!this.air) this.air = { x: car.x, y: car.y, t: 0 }; else this.air.t += dt; }
@@ -98,6 +103,27 @@ export class CarStats {
       const L = Math.hypot(car.x - this.air.x, car.y - this.air.y);
       if (this.air.t >= SCORE.jump.minT && L > this.jump) { this.jump = L; this.ev.jT = t; this.ev.jAir = this.air.t; }
       this.air = null;
+    }
+  }
+
+  // (v0.073) 지름길: 도로 밖으로 나간 코스 위치 s0부터 실제로 간 거리를 재다가, 도로로 들어온 코스 위치가 앞쪽이면 줄인 만큼 더함
+  _cut(car, t, track, sp, dt) {
+    const C = SCORE.cut, L = track.length, tp = car.teleported || 0;
+    if (this._cutTp !== null && tp !== this._cutTp) { this.off = null; this.lastS = null; } // 복귀(R·떨어져 돌아옴)는 지름길 아님
+    this._cutTp = tp;
+    if (Math.abs(car.trackD || 0) < track.wallHalf + C.road) {
+      if (this.off) {
+        const skip = (car.trackS - this.off.s0 + L) % L, saved = skip - this.off.dist;
+        if (skip < L * C.skip && saved > C.min) {
+          this.cut += saved;
+          if (saved > this.cutBest) { this.cutBest = saved; this.ev.c0 = this.off.t0; this.ev.c1 = t; }
+        }
+        this.off = null;
+      }
+      this.lastS = car.trackS;
+    } else if (this.lastS !== null) {
+      if (!this.off) this.off = { s0: this.lastS, dist: 0, t0: t };
+      this.off.dist += sp * dt;
     }
   }
 
@@ -146,7 +172,7 @@ export class CarStats {
     const r1 = (v) => Math.round(v * 10) / 10;
     const recv = {};
     for (const k in this.recv) recv[k] = r1(this.recv[k]);
-    return { top: r1(this.top), drift: { pts: r1(this.drift.pts), sec: r1(this.drift.sec), deg: Math.round(this.drift.deg), rate: this.drift.rate || null }, jump: r1(this.jump), clean: Math.round(this.clean), taken: r1(this.taken), recv, killedBy: this.killedBy,
+    return { cut: r1(this.cut), top: r1(this.top), drift: { pts: r1(this.drift.pts), sec: r1(this.drift.sec), deg: Math.round(this.drift.deg), rate: this.drift.rate || null }, jump: r1(this.jump), clean: Math.round(this.clean), taken: r1(this.taken), recv, killedBy: this.killedBy,
       react: this.react == null ? null : Math.round(this.react * 1000) / 1000, jumped: this.jumped,
       ev: Object.fromEntries(Object.entries(this.ev).map(([k, v]) => [k, v === null ? null : Math.round(v * 100) / 100])), hits: this.hits.map((h) => ({ by: h.by, t: Math.round(h.t * 100) / 100, d: r1(h.d) })) };
   }
@@ -175,6 +201,7 @@ export const CATS = [
   { key: 'lap', name: '가장 빠른 바퀴', desc: '한 바퀴를 가장 빨리 돈 기록' },
   { key: 'drift', name: '가장 멋진 드리프트', desc: '한 번에 가장 길고 크게 미끄러진 드리프트' },
   { key: 'jump', name: '가장 긴 점프', desc: '공중에 떠서 날아간 거리' },
+  { key: 'cut', name: '지름길', desc: '도로 밖으로 질러가서 줄인 거리 (1m에 2점)' }, // (v0.073)
   { key: 'clean', name: '깨끗한 주행', desc: '벽·차에 안 부딪히고 달린 가장 긴 거리' },
   { key: 'dealt', name: '부순 정도', desc: '다른 차 내구도를 깎은 만큼' },
   { key: 'kills', name: '리타이어시킨 차', desc: '내가 부딪혀 리타이어한 차' },
@@ -216,6 +243,8 @@ export function scoreRace(entries, raceLen) {
     val.drift = st.drift.pts > 0 ? `${st.drift.rate ? `${st.drift.rate} · ` : ''}${st.drift.sec.toFixed(1)}초 · ${Math.round(st.drift.deg)}°` : '없음';
     pts.jump = Math.min(S.jump.max, Math.round(st.jump * S.jump.k));
     val.jump = st.jump > 0 ? `${Math.round(st.jump)}m` : '없음';
+    pts.cut = Math.min(S.cut.max, Math.round((st.cut || 0) * S.cut.k)); // (v0.073)
+    val.cut = st.cut > 0 ? `${Math.round(st.cut)}m 줄임` : '없음';
     pts.clean = Math.round(S.clean.k * Math.min(1, raceLen > 0 ? st.clean / raceLen : 0));
     val.clean = st.clean >= 1000 ? `${(st.clean / 1000).toFixed(1)}km` : `${Math.round(st.clean)}m`;
     const dl = dealt[e.id] || 0;

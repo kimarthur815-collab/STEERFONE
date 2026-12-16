@@ -63,9 +63,39 @@ console.log(`AI lap: easy ${easy.finish.toFixed(1)}s, normal ${lap.toFixed(1)}s,
   assert.equal(r.cross, 1);
   at(L - 3); at(3); // 뒤로 갔다 다시 넘음
   assert.equal(r.cross, 1, 'no lap without going around');
-  for (const s of [300, 700, 1100, 1500, L - 2, 1]) at(s); // 한 바퀴 제대로
+  for (let s = 5; s < L - 2; s += 5) at(s); at(L - 2); at(1); // 한 바퀴 제대로 (도로 위로 5m씩 — v0.073 지난 칸을 셈)
   assert.equal(r.cross, 2);
   assert.equal(race.lapOf(car), 2);
+}
+// 4-2) (v0.073 사용자 결정) 지름길: 코스 절반 넘게 건너뛰면 한 바퀴가 아니고, 그보다 작으면 인정
+{
+  const car = new Car();
+  const race = new Race(t, [car], 5);
+  const r = race.racers[0], L = t.length;
+  const at = (s, d = 0) => { car.trackS = s; car.trackD = d; race.update(0.1); };
+  const lap = (cut0, cut1) => { // cut0~cut1 비율은 맵 밖(도로에서 60m)으로 질러감
+    for (let s = 5; s < L - 2; s += 5) at(s, s > L * cut0 && s < L * cut1 ? 60 : 0);
+    at(L - 2); at(1);
+  };
+  at(L - 5); at(2);
+  assert.equal(r.cross, 1);
+  lap(0.3, 0.7); // 40% 건너뜀
+  assert.equal(r.cross, 2, '40% 지름길은 인정');
+  lap(0.2, 0.8); // 60% 건너뜀
+  assert.equal(r.cross, 2, '60% 건너뛰면 인정 안 함');
+  lap(0.9, 0.95); // 그다음 제대로 한 바퀴 (작은 지름길)
+  assert.equal(r.cross, 3);
+}
+// 4-3) 출발하자마자 뒤로 가서 가드레일을 뚫고 결승선으로 다시 들어옴 → 한 바퀴가 아님 (사용자가 말한 길)
+{
+  const car = new Car();
+  const race = new Race(t, [car], 3);
+  const r = race.racers[0], L = t.length;
+  const at = (s, d = 0) => { car.trackS = s; car.trackD = d; race.update(0.1); };
+  at(L - 5); at(2); at(6);
+  for (const [s, d] of [[L - 15, 30], [L - 40, 45], [L - 60, 30], [L - 50, 0]]) at(s, d); // 맵 밖으로 뒤로 돌아 결승선 뒤 도로로
+  for (let s = L - 45; s < L - 2; s += 5) at(s); at(L - 2); at(1);
+  assert.equal(r.cross, 1, '건너뛴 바퀴는 안 셈');
 }
 
 // 5) 순위: 더 많이 간 차가 앞

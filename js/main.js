@@ -2004,7 +2004,7 @@ const FREE_ST = { t: 0 };
 function freeStats(dt) {
   const st = player.stats;
   if (!st || (st.done && !(player.dmg && player.dmg.dead))) { player.stats = new CarStats(); FREE_ST.t = 0; }
-  player.stats.update(dt, player, (FREE_ST.t += dt));
+  player.stats.update(dt, player, (FREE_ST.t += dt), track);
 }
 // 물리 스텝마다: 이 기기가 모는 차의 기록 (완주·리타이어하면 마무리)
 function statsTick(dt) {
@@ -2012,7 +2012,7 @@ function statsTick(dt) {
     if (c.remote || !c.stats) continue;
     const r = race.racer(c);
     if (r.finish !== null || r.ret !== null) c.stats.finish();
-    else if (screen !== 'grid') c.stats.update(dt, c, race.time);
+    else if (screen !== 'grid') c.stats.update(dt, c, race.time, track); // (v0.073 track: 지름길)
   }
 }
 const humanCar = (c) => c === player || c.p2 || (race && race.online && c.meta && c.meta.id[0] === 'p');

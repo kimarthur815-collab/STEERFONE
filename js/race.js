@@ -13,8 +13,10 @@ export function gridSpot(track, slot) {
   };
 }
 
-// 바퀴 세기 (v0.040 사용자 결정: 맵 밖 지름길도 레이스에서 인정 — 결승선을 앞으로 지나면 한 바퀴, 코스 가운데 구간은 가까이라도 지나야 함)
-export const LAP = { near: 20, jump: 40 }; // 결승선 둘레: 도로 가운데에서 가드레일 + 20m 안, 한 스텝에 코스 위치가 40m 넘게 뛰면 선을 지난 게 아님
+// 바퀴 세기 (v0.040 사용자 결정: 맵 밖 지름길도 레이스에서 인정 — 결승선을 앞으로 지나면 한 바퀴)
+// (v0.073 사용자 결정 "코스 절반 넘게 건너뛰면 인정 안 함, 그보다 작은 지름길은 다 인정" — 예전엔 코스 가운데 구간을 꼭 지나야 했음):
+//   코스를 bin m 칸으로 나눠 이번 바퀴에 도로 위(가드레일 + road m 안)로 지난 칸이 need(절반) 넘어야 한 바퀴
+export const LAP = { near: 20, jump: 40, bin: 10, need: 0.5, road: 1.5 }; // 결승선 둘레: 도로 가운데에서 가드레일 + 20m 안, 한 스텝에 코스 위치가 40m 넘게 뛰면 선을 지난 게 아님
 
 export class Race {
   // cars: 레이스에 나가는 차들, laps: 몇 바퀴
@@ -22,7 +24,8 @@ export class Race {
     this.track = track;
     this.laps = laps;
     this.time = 0;
-    this.racers = cars.map((car, k) => ({ car, k, cross: 0, seen: 0, lastS: car.trackS, finish: null, ret: null, retProg: 0, lapT0: null, best: null }));
+    this.nBins = Math.max(1, Math.round(track.length / LAP.bin));
+    this.racers = cars.map((car, k) => ({ car, k, cross: 0, bins: new Uint8Array(this.nBins), cov: 0, lastS: car.trackS, finish: null, ret: null, retProg: 0, lapT0: null, best: null }));
     this.endAt = null; // (v0.047) 맨 처음 차가 들어온 뒤 레이스가 끝나는 때 (main.js가 정함)
     this.over = false;
   }
@@ -40,17 +43,20 @@ export class Race {
       // v0.040: 복귀(R·AI 복귀)로 옮겨진 건 선을 지난 게 아님 (예전엔 결승선 바로 앞에서 R을 누르면 한 바퀴로 셈)
       if ((c.teleported || 0) !== (r.tp || 0)) { r.tp = c.teleported || 0; continue; }
       const near = Math.abs(c.trackD) < this.track.wallHalf + LAP.near; // 결승선 둘레 (맵 밖이어도 이 안이면 선을 지난 셈 — 지름길 인정)
-      r.seen |= 1 << Math.min(2, Math.floor((s / L) * 3)); // 세 구간 중 어디를 지났나 (맵 밖이면 가장 가까운 도로로)
+      if (Math.abs(c.trackD) < this.track.wallHalf + LAP.road) { // (v0.073) 도로 위로 지난 칸
+        const b = Math.min(this.nBins - 1, Math.floor((s / L) * this.nBins));
+        if (!r.bins[b]) { r.bins[b] = 1; r.cov++; }
+      }
       if (near && last > L * 0.8 && s < L * 0.2 && L - last + s < LAP.jump) { // 출발선을 앞으로 지남
-        if (r.cross === 0 || (r.seen & 0b110) === 0b110) {
+        if (r.cross === 0 || r.cov >= this.nBins * LAP.need) {
           r.cross++;
-          r.seen = 1;
+          r.bins.fill(0); r.cov = 0;
           if (r.cross >= 2 && r.lapT0 !== null) { const lt = this.time - r.lapT0; if (r.best === null || lt < r.best) { r.best = lt; r.bestAt = this.time; } } // (v0.047 가장 빠른 바퀴 · v0.057 끝난 때)
           r.lapT0 = this.time;
           if (r.cross > this.laps) r.finish = this.time;
         }
       } else if (near && last < L * 0.2 && s > L * 0.8 && last + L - s < LAP.jump) {
-        r.seen = 0; // 거꾸로 넘으면 이번 바퀴는 처음부터 다시 돌아야 함
+        r.bins.fill(0); r.cov = 0; // 거꾸로 넘으면 이번 바퀴는 처음부터 다시 돌아야 함
       }
     }
   }
