@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>STEERFONE 클래식 미리보기</title>
+<style>
+  html, body { margin:0; height:100%; overflow:hidden; background:#000; color:#f1f1ee; overscroll-behavior:none;
+    font:15px/1.4 -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif; -webkit-user-select:none; user-select:none;
+    -webkit-tap-highlight-color:transparent; -webkit-text-size-adjust:100%; }
+  #gl { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; }
+  #ui { position:fixed; left:50%; bottom:calc(10px + env(safe-area-inset-bottom)); transform:translateX(-50%);
+    width:min(calc(100vw - 20px - env(safe-area-inset-left) - env(safe-area-inset-right)), 820px); box-sizing:border-box;
+    background:rgba(8,10,14,.55); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); border-radius:16px; padding:10px 14px; }
+  #ui.hide { display:none; }
+  .row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .row + .row { margin-top:8px; }
+  button { font:inherit; font-weight:700; color:#f1f1ee; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.18);
+    border-radius:10px; padding:7px 11px; cursor:pointer; white-space:nowrap; touch-action:manipulation; }
+  button.on { background:#f1f1ee; color:#111; }
+  button.go { background:#d0101a; border-color:#d0101a; min-width:72px; }
+  .sw { width:30px; height:30px; padding:0; border-radius:50%; border:2px solid rgba(255,255,255,.35); }
+  .sw.on { border-color:#fff; box-shadow:0 0 0 2px rgba(255,255,255,.5); }
+  input[type=range] { flex:1; min-width:80px; height:28px; margin:0; accent-color:#ffb066; touch-action:pan-x; }
+  #tlabel { min-width:64px; text-align:right; font-weight:800; }
+  .lab { font-weight:700; opacity:.85; white-space:nowrap; }
+  #hint { position:fixed; left:calc(12px + env(safe-area-inset-left)); top:calc(8px + env(safe-area-inset-top)); font-size:12px; opacity:.75; text-shadow:0 1px 3px #000; }
+  #ver { position:fixed; right:calc(12px + env(safe-area-inset-right)); top:calc(8px + env(safe-area-inset-top)); font-size:12px; opacity:.6; text-align:right; text-shadow:0 1px 3px #000; }
+  #perf { display:block; font-size:11px; opacity:.85; }
+  #load { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; background:#07080b;
+    transition:opacity .6s; z-index:10; padding:24px; box-sizing:border-box; text-align:center; }
+  #load.done { opacity:0; pointer-events:none; }
+  #load .spin { width:34px; height:34px; border-radius:50%; border:3px solid rgba(255,176,102,.25); border-top-color:#ffb066; animation:spin 1s linear infinite; }
+  #load.err .spin { display:none; }
+  #load.err #loadMsg { color:#ffb4a0; }
+  #loadTitle { font-weight:800; letter-spacing:.08em; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  /* 폰 가로처럼 낮은 화면: 메뉴를 얇게, 줄이 넘치면 옆으로 밀어서 */
+  @media (max-height: 520px) {
+    body { font-size:12px; }
+    #ui { padding:5px 8px; border-radius:12px; bottom:calc(5px + env(safe-area-inset-bottom)); }
+    .row { gap:5px; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; }
+    .row::-webkit-scrollbar { display:none; }
+    .row + .row { margin-top:4px; }
+    button { padding:4px 8px; border-radius:8px; }
+    .sw { width:22px; height:22px; flex:none; }
+    #hint { display:none; }
+  }
+</style>
+<script type="importmap" id="vmap">{"imports": {"three": "../vendor/three.module.min.js?v=33469ef0", "../js/ai.js": "../js/ai.js?v=33469ef0", "../js/audio.js": "../js/audio.js?v=33469ef0", "../js/btnpad.js": "../js/btnpad.js?v=33469ef0", "../js/car.js": "../js/car.js?v=33469ef0", "../js/carmodel/body.js": "../js/carmodel/body.js?v=33469ef0", "../js/carmodel/cabin.js": "../js/carmodel/cabin.js?v=33469ef0", "../js/carmodel/car.js": "../js/carmodel/car.js?v=33469ef0", "../js/carmodel/details.js": "../js/carmodel/details.js?v=33469ef0", "../js/carmodel/driver.js": "../js/carmodel/driver.js?v=33469ef0", "../js/carmodel/features.js": "../js/carmodel/features.js?v=33469ef0", "../js/carmodel/fp.js": "../js/carmodel/fp.js?v=33469ef0", "../js/carmodel/geom.js": "../js/carmodel/geom.js?v=33469ef0", "../js/carmodel/internals.js": "../js/carmodel/internals.js?v=33469ef0", "../js/carmodel/kit.js": "../js/carmodel/kit.js?v=33469ef0", "../js/carmodel/labels.js": "../js/carmodel/labels.js?v=33469ef0", "../js/carmodel/layout.js": "../js/carmodel/layout.js?v=33469ef0", "../js/carmodel/livery.js": "../js/carmodel/livery.js?v=33469ef0", "../js/carmodel/materials.js": "../js/carmodel/materials.js?v=33469ef0", "../js/carmodel/math.js": "../js/carmodel/math.js?v=33469ef0", "../js/carmodel/mesh.js": "../js/carmodel/mesh.js?v=33469ef0", "../js/carmodel/partlist.js": "../js/carmodel/partlist.js?v=33469ef0", "../js/carmodel/shapes.js": "../js/carmodel/shapes.js?v=33469ef0", "../js/carmodel/surface.js": "../js/carmodel/surface.js?v=33469ef0", "../js/circuit.js": "../js/circuit.js?v=33469ef0", "../js/classic/classic.js": "../js/classic/classic.js?v=33469ef0", "../js/classic/geo.js": "../js/classic/geo.js?v=33469ef0", "../js/classic/robot.js": "../js/classic/robot.js?v=33469ef0", "../js/classic/sedan.js": "../js/classic/sedan.js?v=33469ef0", "../js/damage.js": "../js/damage.js?v=33469ef0", "../js/device.js": "../js/device.js?v=33469ef0", "../js/env/atmo.js": "../js/env/atmo.js?v=33469ef0", "../js/env/circuitview.js": "../js/env/circuitview.js?v=33469ef0", "../js/env/coast.js": "../js/env/coast.js?v=33469ef0", "../js/env/daytime.js": "../js/env/daytime.js?v=33469ef0", "../js/env/forest.js": "../js/env/forest.js?v=33469ef0", "../js/env/gantry.js": "../js/env/gantry.js?v=33469ef0", "../js/env/grass.js": "../js/env/grass.js?v=33469ef0", "../js/env/ground.js": "../js/env/ground.js?v=33469ef0", "../js/env/lamps.js": "../js/env/lamps.js?v=33469ef0", "../js/env/ocean.js": "../js/env/ocean.js?v=33469ef0", "../js/env/post.js": "../js/env/post.js?v=33469ef0", "../js/env/props.js": "../js/env/props.js?v=33469ef0", "../js/env/quality.js": "../js/env/quality.js?v=33469ef0", "../js/env/railview.js": "../js/env/railview.js?v=33469ef0", "../js/env/skids.js": "../js/env/skids.js?v=33469ef0", "../js/env/sky.js": "../js/env/sky.js?v=33469ef0", "../js/env/treegen.js": "../js/env/treegen.js?v=33469ef0", "../js/env/trees.js": "../js/env/trees.js?v=33469ef0", "../js/env/treetex.js": "../js/env/treetex.js?v=33469ef0", "../js/env/wreck.js": "../js/env/wreck.js?v=33469ef0", "../js/main.js": "../js/main.js?v=33469ef0", "../js/mapart.js": "../js/mapart.js?v=33469ef0", "../js/maps.js": "../js/maps.js?v=33469ef0", "../js/net.js": "../js/net.js?v=33469ef0", "../js/obstacles.js": "../js/obstacles.js?v=33469ef0", "../js/online.js": "../js/online.js?v=33469ef0", "../js/phone.js": "../js/phone.js?v=33469ef0", "../js/preview-bg.js": "../js/preview-bg.js?v=33469ef0", "../js/preview-car.js": "../js/preview-car.js?v=33469ef0", "../js/preview-classic.js": "../js/preview-classic.js?v=33469ef0", "../js/preview-trees.js": "../js/preview-trees.js?v=33469ef0", "../js/race.js": "../js/race.js?v=33469ef0", "../js/rails.js": "../js/rails.js?v=33469ef0", "../js/replay.js": "../js/replay.js?v=33469ef0", "../js/scene.js": "../js/scene.js?v=33469ef0", "../js/score.js": "../js/score.js?v=33469ef0", "../js/start.js": "../js/start.js?v=33469ef0", "../js/steer.js": "../js/steer.js?v=33469ef0", "../js/terrain.js": "../js/terrain.js?v=33469ef0", "../js/track.js": "../js/track.js?v=33469ef0", "../js/tumble.js": "../js/tumble.js?v=33469ef0", "../js/version.js": "../js/version.js?v=33469ef0", "../vendor/qrcode.js": "../vendor/qrcode.js?v=33469ef0", "../vendor/addons/extras/PMREMGenerator.js": "../vendor/addons/extras/PMREMGenerator.js?v=33469ef0", "../vendor/addons/postprocessing/EffectComposer.js": "../vendor/addons/postprocessing/EffectComposer.js?v=33469ef0", "../vendor/addons/postprocessing/FXAAPass.js": "../vendor/addons/postprocessing/FXAAPass.js?v=33469ef0", "../vendor/addons/postprocessing/MaskPass.js": "../vendor/addons/postprocessing/MaskPass.js?v=33469ef0", "../vendor/addons/postprocessing/OutputPass.js": "../vendor/addons/postprocessing/OutputPass.js?v=33469ef0", "../vendor/addons/postprocessing/Pass.js": "../vendor/addons/postprocessing/Pass.js?v=33469ef0", "../vendor/addons/postprocessing/RenderPass.js": "../vendor/addons/postprocessing/RenderPass.js?v=33469ef0", "../vendor/addons/postprocessing/ShaderPass.js": "../vendor/addons/postprocessing/ShaderPass.js?v=33469ef0", "../vendor/addons/postprocessing/UnrealBloomPass.js": "../vendor/addons/postprocessing/UnrealBloomPass.js?v=33469ef0", "../vendor/addons/shaders/CopyShader.js": "../vendor/addons/shaders/CopyShader.js?v=33469ef0", "../vendor/addons/shaders/FXAAShader.js": "../vendor/addons/shaders/FXAAShader.js?v=33469ef0", "../vendor/addons/shaders/LuminosityHighPassShader.js": "../vendor/addons/shaders/LuminosityHighPassShader.js?v=33469ef0", "../vendor/addons/shaders/OutputShader.js": "../vendor/addons/shaders/OutputShader.js?v=33469ef0"}}</script>
+<script type="module" src="../js/preview-classic.js?v=33469ef0"></script>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="hint">클래식 미리보기 · 끌면 돌려 보기 · 두 손가락으로 가까이 · 톡 치면 메뉴 숨기기</div>
+<div id="ver"><span id="vtext"></span><span id="perf"></span></div>
+<div id="ui">
+  <div class="row"><button id="go" class="go">변신</button><span class="lab">단계</span><input id="step" type="range" min="0" max="1000" value="0" aria-label="변신 단계"><button id="spin">⟳ 돌리기</button></div>
+  <div class="row" id="views"><button data-view="34f">앞 비스듬히</button><button data-view="side">옆</button><button data-view="34r">뒤 비스듬히</button><button data-view="front">앞</button><button data-view="rear">뒤</button><button data-view="low">아래에서</button><button data-view="top">위</button><button data-view="face">얼굴</button></div>
+  <div class="row"><span class="lab">시간</span><input id="tod" type="range" min="200" max="500" value="440" aria-label="시간"></div>
+</div>
+<div id="load"><div id="loadTitle">STEERFONE</div><div class="spin"></div><div id="loadMsg">클래식 준비 중…</div></div>
+</body>
+</html>
