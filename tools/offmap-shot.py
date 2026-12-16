@@ -8,6 +8,7 @@
 """
 import sys, time, json
 from playwright.sync_api import sync_playwright
+from seen import SEEN  # (v0.075) 튜토리얼은 본 걸로 — 바로 메뉴
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else '/tmp'
 Q = sys.argv[2] if len(sys.argv) > 2 else 'mid'
@@ -29,7 +30,7 @@ def main():
     with sync_playwright() as p:
         b = p.chromium.launch(executable_path='/usr/bin/google-chrome', headless=True, args=[
             '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
-        pg = b.new_context(viewport={'width': 1280, 'height': 720}).new_page()
+        pg = b.new_context(storage_state=SEEN, viewport={'width': 1280, 'height': 720}).new_page()
         pg.on('console', lambda m: m.type == 'error' and errors.append(m.text[:300]))
         pg.on('pageerror', lambda e: errors.append(str(e)[:300]))
         pg.goto(URL, wait_until='domcontentloaded', timeout=180000)

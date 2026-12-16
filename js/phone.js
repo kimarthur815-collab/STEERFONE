@@ -206,6 +206,7 @@ function applyUi() {
     for (const b of document.querySelectorAll('#menuScreen .mrow button')) b.classList.toggle('on', String(ui.menu[b.dataset.k]) === b.dataset.v);
     for (const r of document.querySelectorAll('#menuScreen .race-only')) r.hidden = ui.menu.mode === 'free';
     for (const r of document.querySelectorAll('#menuScreen .online-note')) r.hidden = ui.menu.mode !== 'online'; // 온라인 방은 게임 화면에서
+    $('pTut').hidden = ui.menu.mode === 'online'; // (v0.075 튜토리얼은 혼자)
   }
   if (sc === 'finish' && ui.result) {
     const { rank, of, time, ret, canWatch } = ui.result;
@@ -228,6 +229,7 @@ for (const b of document.querySelectorAll('#menuScreen .mrow button')) {
   b.onclick = () => sendEvent({ kind: 'set', key: b.dataset.k, value: b.dataset.v });
 }
 $('mStart').onclick = () => sendEvent({ kind: 'start' });
+$('pTut').onclick = () => sendEvent({ kind: 'tutorial' }); // (v0.075)
 $('pSetBtn').onclick = () => pPanel(true);
 $('pSetDone').onclick = () => pPanel(false);
 $('fAgain').onclick = () => sendEvent({ kind: 'again' });

@@ -5,6 +5,7 @@
 """
 import math, sys, time
 from playwright.sync_api import sync_playwright
+from seen import SEEN  # (v0.075) 튜토리얼은 본 걸로 — 바로 메뉴
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else '/tmp'
 BASE = 'http://localhost:8000'
@@ -47,7 +48,7 @@ def main():
         b = p.chromium.launch(executable_path='/usr/bin/google-chrome', headless=True, args=[
             '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist',
             '--disable-features=WebRtcHideLocalIpsWithMdns'])
-        disp = b.new_context(viewport={'width': 960, 'height': 540}).new_page()
+        disp = b.new_context(storage_state=SEEN, viewport={'width': 960, 'height': 540}).new_page()
         disp.on('console', lambda m: m.type == 'error' and errors.append(('display', m.text)))
         disp.on('pageerror', lambda e: errors.append(('display', str(e))))
         disp.goto(f'{BASE}/index.html?peer={PEER}&q=low')
@@ -57,7 +58,7 @@ def main():
         print('phone url', url)
 
         # 폰: 세로로 잠긴 아이폰처럼 (390x844, 브라우저 방향 0)
-        ph = b.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, device_scale_factor=2).new_page()
+        ph = b.new_context(storage_state=SEEN, viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, device_scale_factor=2).new_page()
         ph.on('console', lambda m: m.type == 'error' and errors.append(('phone', m.text)))
         ph.on('pageerror', lambda e: errors.append(('phone', str(e))))
         ph.goto(url)
@@ -205,7 +206,7 @@ def main():
 
         # 키보드: 폰 없이 '키보드로 하기' → 메뉴에서 자유 주행 → W 가속, D 오른쪽, S 브레이크, Esc 메뉴
         disp.close()  # 소프트웨어 렌더가 두 화면을 같이 그리면 너무 느려서
-        kb = b.new_context(viewport={'width': 960, 'height': 540}).new_page()
+        kb = b.new_context(storage_state=SEEN, viewport={'width': 960, 'height': 540}).new_page()
         kb.on('console', lambda m: m.type == 'error' and errors.append(('keyboard', m.text)))
         kb.on('pageerror', lambda e: errors.append(('keyboard', str(e))))
         kb.goto(f'{BASE}/index.html?peer={PEER}&q=low')
@@ -272,7 +273,7 @@ def main():
 
         # 폰 한 대 모드: 폰 화면(가로)에서 '이 폰으로 하기' → 가운데 맞추기 → 자유 주행
         #   → 오른쪽 절반 누르면 가속, 폰을 오른쪽으로 30° 돌리면 오른쪽으로 돌고 화면 속 세상은 수평(카메라가 같이 돎), 왼쪽 절반 브레이크
-        so = b.new_context(viewport={'width': 844, 'height': 390}, is_mobile=True, has_touch=True, device_scale_factor=2).new_page()
+        so = b.new_context(storage_state=SEEN, viewport={'width': 844, 'height': 390}, is_mobile=True, has_touch=True, device_scale_factor=2).new_page()
         so.on('console', lambda m: m.type == 'error' and errors.append(('solo', m.text)))
         so.on('pageerror', lambda e: errors.append(('solo', str(e))))
         so.goto(f'{BASE}/index.html?peer={PEER}&q=low')

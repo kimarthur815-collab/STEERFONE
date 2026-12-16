@@ -5,6 +5,7 @@
 """
 import sys, time
 from playwright.sync_api import sync_playwright
+from seen import SEEN  # (v0.075) 튜토리얼은 본 걸로 — 바로 메뉴
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else '/tmp'
 URL = 'http://127.0.0.1:8000/index.html?peer=127.0.0.1:9000&q=low'
@@ -18,7 +19,7 @@ def main():
             '--disable-features=WebRtcHideLocalIpsWithMdns', '--autoplay-policy=no-user-gesture-required'])
         pages = []
         for name in ('host', 'guest'):
-            pg = b.new_context(viewport={'width': 960, 'height': 540}).new_page()
+            pg = b.new_context(storage_state=SEEN, viewport={'width': 960, 'height': 540}).new_page()
             pg.on('console', lambda m, n=name: m.type == 'error' and errors.append((n, m.text)))
             pg.on('pageerror', lambda e, n=name: errors.append((n, str(e))))
             pg.goto(URL, wait_until='domcontentloaded', timeout=120000)

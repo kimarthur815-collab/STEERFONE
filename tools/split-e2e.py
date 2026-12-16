@@ -6,6 +6,7 @@
 """
 import sys, time, json, os
 from playwright.sync_api import sync_playwright
+from seen import SEEN  # (v0.075) 튜토리얼은 본 걸로 — 바로 메뉴
 sys.path.insert(0, os.path.dirname(__file__))
 from e2e import orient, press  # 폰 자세·누르기 (e2e.py와 같은 것)
 
@@ -19,7 +20,7 @@ def main():
     errors = []
     with sync_playwright() as p:
         b = p.chromium.launch(executable_path='/usr/bin/google-chrome', headless=True, args=['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
-        disp = b.new_context(viewport={'width': 1280, 'height': 720}).new_page()
+        disp = b.new_context(storage_state=SEEN, viewport={'width': 1280, 'height': 720}).new_page()
         disp.on('console', lambda m: m.type == 'error' and errors.append(('display', m.text[:200])))
         disp.on('pageerror', lambda e: errors.append(('display', str(e)[:200])))
         disp.goto(f'{BASE}/index.html?peer={PEER}&q=low')
@@ -32,7 +33,7 @@ def main():
         assert disp.evaluate("!!document.querySelector('#qrP2 img')")
         # 2P 폰 (자리 1)
         url = disp.evaluate('window.__sf.net.phoneUrl(1)')
-        ph = b.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, device_scale_factor=2).new_page()
+        ph = b.new_context(storage_state=SEEN, viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, device_scale_factor=2).new_page()
         ph.on('console', lambda m: m.type == 'error' and errors.append(('phone2', m.text[:200])))
         ph.on('pageerror', lambda e: errors.append(('phone2', str(e)[:200])))
         ph.goto(url)
