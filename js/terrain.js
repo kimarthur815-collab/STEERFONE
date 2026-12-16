@@ -118,6 +118,7 @@ export function makeGround(track, terrain) {
     const q = track.closest(x, y, hint, z, out);
     q.px = x; q.py = y;
     q.bridge = track.bridge[q.i] === 1;
+    q.gapS = track.gap ? q.s : null; // (v0.074) 끊긴 자리: 바퀴마다 코스 위치로 봄
     return q;
   }
   // (x, y)의 땅: out.h 높이, out.kind 종류, out.d 도로 가운데에서 옆 거리(q 기준, 없으면 Infinity), out.rz 그 자리 도로 높이
@@ -130,6 +131,10 @@ export function makeGround(track, terrain) {
     const rz = q.z + q.gz * (ox * q.tx + oy * q.ty);
     out.d = d; out.rz = rz;
     if (zRef !== null && rz > zRef + 1.2) return out; // 도로가 머리 위 (다리 밑)
+    if (q.gapS !== null && q.gapS !== undefined) { // (v0.074) 틈: 도로 없음 → 맨땅. 건너편 끝은 도로보다 많이 낮게 온 차에겐 벽 (위로 올려 주지 않음)
+      const sa = q.gapS + ox * q.tx + oy * q.ty;
+      if (track.inGap(sa) || (zRef !== null && track.inGap(sa - track.jump.edge) && rz > zRef + track.jump.face)) return out;
+    }
     const edge = q.bridge ? W + 0.4 : W + 0.3; // 다리는 상판 끝에서 뚝 떨어짐
     if (ad <= edge) { out.h = rz + (ad <= R ? 0.03 : 0.02); out.kind = KIND.road; }
     else if (!q.bridge && ad < edge + V && th < rz) { // 갓길 → 땅 비탈

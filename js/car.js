@@ -78,6 +78,11 @@ export const CAR = {
   skidBrakeG: 0.8, skidBrakeSpan: 0.4, skidBrakeSpeed: 6,
 };
 
+// (v0.074 점프대) 사용자 결정: 못 넘고 틈으로 떨어지면 fallT초 뒤 틈 앞 도로로 복귀 → 틈 back m 앞 (다시 속도를 낼 수 있게), 멈춘 채
+//   도로 높이보다 fall m 넘게 내려가면 떨어진 것 (건너편 끝 벽에 박혀도 — track.jump.edge·face: 그 자리에서 앞으로 가던 빠르기를 잃고 떨어짐).
+//   점프 착지 손상은 land배 (사용자 결정 '절반' — 공중에 airT초 넘게 떠 있다 바로 서서 내려앉은 뒤 landT초 동안 구르기 손상)
+export const JUMP = { fallT: 3, back: 150, fall: 2.5, land: 0.5, airT: 0.25, landT: 0.5 };
+
 const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
 
 export function torqueCurve(p, rpm) {
@@ -268,6 +273,7 @@ export class Car {
       this.kerb = kw > 0 && ad + 0.8 > track.roadHalf && ad - 0.8 < track.roadHalf + kw ? 1 : 0;
       this.z = q.z;
       grade = q.gz * (ch0 * q.tx + sh0 * q.ty); // 차가 향한 쪽의 기울기 (+ = 오르막)
+      if (track.gap && track.ground && track.inGap(q.s) && Math.abs(q.d) < track.wallHalf + 1) { this.launch(track, q); this.fly(dt, track, inp); return; } // (v0.074 점프대 — 땅이 없는 시험용 코스에선 그냥 도로처럼)
       this.vAlong = (this.u * ch0 - this.v * sh0) * q.tx + (this.u * sh0 + this.v * ch0) * q.ty;
     }
     this.pitch = Math.atan(grade);
@@ -494,23 +500,53 @@ export class Car {
     this.lockF = false; this.draft = 0; this.brkSkid = 0; this.kerb = 0;
   }
 
+  // (v0.074 점프대) 끊긴 자리로 들어섬: 지금 빠르기 그대로 + 솟은 끝 기울기만큼 위로 (틈 앞 3m 평균) → 3D 강체로 날아감.
+  //   복귀 자리는 틈 JUMP.back m 앞, AI도 바로 서서 도로에 내려앉으면 보통 물리로 (점프마다 jumps +1 — 화면 연출)
+  launch(track, q) {
+    const N = track.count, fwd = (this.vAlong || 0) >= 0;
+    let j = q.i; // 들어선 쪽 틈 가장자리 도로 점 (그 기울기로 뜸 — 거꾸로 들어서면 vAlong·기울기 부호가 같이 바뀌어 같은 식)
+    for (let k = 0; k < 40 && track.inGap(track.s[j]); k++) j = (j + (fwd ? -1 : 1) + N) % N;
+    this.z = track.z[j];
+    this.goOut(track.gap[0] - JUMP.back, track, false);
+    this.tumble.v[2] = Math.max(0, (this.vAlong || 0) * track.gz[j]);
+    this.out.jump = true;
+    this.jumps = (this.jumps || 0) + 1;
+  }
+
   // 맵 밖 (3D 강체). AI(autoReturn): 적어도 outTime초 뒤 구르기가 끝나면(늦어도 +3초) 0.6초 어두워지며 뚫은 자리로 복귀
   // 사람 차 (v0.040): 맵 밖에서도 그대로 운전 (풀·흙·모래·얕은 물), 부딪히는 것만 닳음, 복귀는 R로만. 도로로 다시 들어오면 보통 물리로
   fly(dt, track, inp = null) {
     const o = this.out, R = track && track.rails, tb = this.tumble;
     o.t += dt;
-    if (this.autoReturn) {
+    if (o.fell && o.end === undefined) o.end = o.t + JUMP.fallT; // (v0.074) 틈으로 떨어짐 → 3초 뒤 틈 앞 도로로 (사람 차도)
+    if (this.autoReturn || o.fell) {
       const minT = R ? R.p.outTime : 3, maxT = minT + 3;
       if (o.end === undefined && ((o.t >= minT - 0.6 && tb.settled) || o.t >= maxT - 0.6)) o.end = o.t + 0.6;
       if (o.end !== undefined && o.t >= o.end) { this.respawn(track); return; }
       o.fade = o.end === undefined ? 0 : Math.min(1, Math.max(0, 1 - (o.end - o.t) / 0.6));
-      tb.ctl = null;
-    } else tb.ctl = this._offControl(dt, inp || {}, tb);
+    }
+    // (v0.074) 점프해서 나는 동안은 AI도 사람처럼 운전 (공기 힘·다운포스가 같아야 같은 빠르기로 같은 거리를 남)
+    tb.ctl = o.fell || (this.autoReturn && !o.jump) ? null : this._offControl(dt, inp || {}, tb);
+    // (v0.074 점프 착지 손상 절반) 공중에 JUMP.airT초 넘게 떠 있다 바로 선 채 내려앉으면 JUMP.landT초 동안 구르기 손상을 JUMP.land배로
+    if (tb.air) o.airT = (o.airT || 0) + dt;
+    else { if ((o.airT || 0) > JUMP.airT) o.landT = JUMP.landT; o.airT = 0; }
+    o.landT = Math.max(0, (o.landT || 0) - dt);
     tb.onRail = this._railCb || (this._railCb = (side, s, vn, csp, info) => this._railHit3d(track, side, s, vn, csp, info));
     const v0x = tb.v[0], v0y = tb.v[1];
     this.railHit = null;
     tb.step(dt, track, this.p.mass);
     tb.pose(this);
+    // (v0.074) 틈으로 떨어짐 → 3초 뒤 틈 앞으로. 떨어졌거나 아직 틈 위면 손상 없음 (못 넘어 건너편 끝에 박아도 시간 손해만)
+    const gq = tb._q;
+    if (o.jump && !o.fell && gq) {
+      const J = track.jump, past = (((gq.s + J.edge * 0.5 - track.gap[1]) % track.length) + track.length) % track.length, wall = past < J.edge && this.z < track.z[track.lip[1]] - J.face;
+      if (wall || this.z < gq.z - JUMP.fall) { o.fell = true; o.s = track.gap[0] - JUMP.back; }
+      if (wall) { // 건너편 끝 벽: 앞으로 가던 빠르기를 잃음 (부딪힌 소리·흔들림은 그 세기로 — 손상은 없음)
+        const va = tb.v[0] * gq.tx + tb.v[1] * gq.ty;
+        if (va > 0) { tb.v[0] -= va * gq.tx * 0.9; tb.v[1] -= va * gq.ty * 0.9; this.hit = Math.max(this.hit || 0, va * 0.6); }
+      }
+    }
+    const safe = o.fell || (o.jump && gq && track.inGap(gq.s));
     // 세게 부딪힌 곳: 화면 흔들림·충돌 소리 (한 번 부딪힘에 한 번만) + 가드레일·벽·나무는 그 세기로 그 자리 손상 (땅은 아래 구르기 손상)
     this.hit = 0;
     o.hitCd -= dt;
@@ -520,14 +556,14 @@ export class Car {
       this.hit = sp;
       o.hitCd = 0.15;
       const L = Math.hypot(f, l) || 1;
-      if (this.dmg && !this.remote && !ground) this.dmg.hit(sp * k, f, l, f / L, l / L);
+      if (this.dmg && !this.remote && !ground && !safe) this.dmg.hit(sp * k, f, l, f / L, l / L);
       if (!ground && sp > 2.5) spark(this.x + Math.cos(this.heading) * f - Math.sin(this.heading) * l, this.y + Math.sin(this.heading) * f + Math.cos(this.heading) * l, this.z + 0.4, tb.v[0], tb.v[1], Math.min(1, sp / 15));
     }
     // v0.046 구르기 손상 (사용자 결정 '크게' — 예전엔 땅에 수직으로 박힌 세기만 세고 한 번 나간 동안 15%까지라 시속 140km로 굴러도 약 4%):
     //   몸통이 땅에 끌리고 부딪혀 잃은 운동 에너지만큼 → 시속 100km로 구르면 약 35%, 150km면 약 70% (바퀴로 미끄러진 건 안 닳음)
     //   뒤집힌 채 지붕으로 떨어지면 리어 윙·거울이 떨어지고 지붕이 찌그러짐. 많이 구르면 리타이어
-    if (this.dmg && !this.remote) {
-      o.work += tb.work;
+    if (this.dmg && !this.remote && !safe) {
+      o.work += tb.work * (o.landT > 0 && tb.upright ? JUMP.land : 1);
       if (tb.workPt && tb.work > o.wMax) { o.wMax = tb.work; o.wPt = tb.workPt; }
       const want = DMG.roll * (o.work / DMG.rollJ) ** DMG.rollP, d = want - o.rollDmg;
       if (o.wPt && (d >= 0.5 || (d > 0.02 && tb.settled))) { o.rollDmg = want; this.dmg.roll(d, o.wPt[0], o.wPt[1], o.wPt[2]); o.wMax = 0; }
@@ -542,12 +578,14 @@ export class Car {
     if (q) {
       this.hint = q.i; this.trackD = q.d; this.trackS = q.s; this.surface = 1;
       this.vAlong = tb.v[0] * q.tx + tb.v[1] * q.ty;
+      // (v0.074) 점프해서 건너편 도로까지 갔으면 복귀 자리는 거기 (떨어지면 다시 틈 앞)
+      if (o.jump && !o.fell && Math.abs(q.d) < track.wallHalf && (((q.s - track.gap[1]) % track.length) + track.length) % track.length < 300) o.s = q.s;
     }
     o.upright = tb.upright; o.kind = tb.kind; o.floating = tb.floating; o.far = tb.far; o.wc = tb.wc; o.bush = tb.bush;
     // 멈춰서 못 움직임 (뒤집힘·물에 뜸·박힘) → 화면에 'R로 복귀' (사람 차)
     o.stuckT = (!tb.upright || tb.floating) && this.speed < 2 ? o.stuckT + dt : 0;
-    // 도로로 다시 들어옴: 바로 서서 네 바퀴가 도로 위, 차 귀퉁이가 다 가드레일 안 → 보통 물리로
-    if (!this.autoReturn && q && tb.upright && tb.wheelsRoad === 4 && Math.abs(tb.v[2]) < 1.5) {
+    // 도로로 다시 들어옴: 바로 서서 네 바퀴가 도로 위, 차 귀퉁이가 다 가드레일 안 → 보통 물리로 (v0.074 점프는 AI도)
+    if ((!this.autoReturn || (o.jump && !o.fell)) && q && tb.upright && tb.wheelsRoad === 4 && Math.abs(tb.v[2]) < 1.5) {
       const W = track.wallHalf, p = this.p;
       let inside = true;
       for (const [i, j] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {

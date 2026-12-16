@@ -58,7 +58,7 @@ export function buildObstacles(track, terrain, { trees = null, treeVariants = 5,
   const W = track.wallHalf;
   let last = -1e9;
   for (let i = 0; i < track.count; i++) {
-    if (!track.bridge[i] || track.s[i] - last < 14) continue;
+    if (!track.bridge[i] || track.s[i] - last < 14 || (track.inGap && track.inGap(track.s[i]))) continue; // (v0.074 틈엔 기둥 없음 — 그림과 같게)
     let clear = true;
     for (let j = 0; j < track.count && clear; j++) if (track.z[j] < track.z[i] - 4 && Math.hypot(track.x[j] - track.x[i], track.y[j] - track.y[i]) < W + 2.5) clear = false;
     if (!clear) continue;

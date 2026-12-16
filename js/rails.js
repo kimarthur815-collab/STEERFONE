@@ -23,11 +23,20 @@ export class Rails {
     this.dent = [new Float32Array(this.n), new Float32Array(this.n)];
     this.broken = [new Uint8Array(this.n), new Uint8Array(this.n)];
     this.events = []; // 화면이 가져감: { t: 'dent' | 'break' | 'reset', side, k, ... }
+    // (v0.074 점프대) 끊긴 자리에 걸친 판은 처음부터 없음 (늘 뚫린 것처럼 — 그림도 기둥도 없고 막지도 않음)
+    this.gone = new Uint8Array(this.n);
+    if (track.gap) for (let k = 0; k < this.n; k++) {
+      const a = k * this.len, b = a + this.len;
+      if (b > track.gap[0] - 0.5 && a < track.gap[1] + 0.5) this.gone[k] = 1;
+    }
+    this._gone();
   }
+  _gone() { for (let s = 0; s < 2; s++) for (let k = 0; k < this.n; k++) if (this.gone[k]) this.broken[s][k] = 1; }
 
   // 새 판 (레이스·자유 주행 시작)
   reset() {
     for (let s = 0; s < 2; s++) { this.dent[s].fill(0); this.broken[s].fill(0); }
+    this._gone();
     this.events.length = 0;
     this.events.push({ t: 'reset' });
   }
@@ -38,7 +47,7 @@ export class Rails {
   // 코스 위치 s에서 가드레일이 바깥으로 밀려난 깊이 (m). 판 가운데 값 사이를 부드럽게 이음 (찌그러짐이 옆 판으로 번짐)
   offsetAt(side, s) {
     const x = s / this.len - 0.5, k0 = Math.floor(x), f = x - k0, t = f * f * (3 - 2 * f);
-    const v = (k) => { k = this.wrap(k); return this.broken[side][k] ? this.p.brokenBend : this.dent[side][k]; };
+    const v = (k) => { k = this.wrap(k); return this.gone[k] ? 0 : this.broken[side][k] ? this.p.brokenBend : this.dent[side][k]; }; // (끊긴 자리 옆 판은 안 휨)
     const a = v(k0), b = v(k0 + 1);
     return a + (b - a) * t;
   }

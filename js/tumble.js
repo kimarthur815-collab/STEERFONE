@@ -133,7 +133,14 @@ export class Tumble {
     this.kind = gi.kind; this.dRoad = gi.d;
     let n = [0, 0, 1];
     if (gi.h > -1e8) {
-      const e = 1.5, gx = (gAt(x + e, y, gi).h - gAt(x - e, y, gi).h) / (2 * e), gy = (gAt(x, y + e, gi).h - gAt(x, y - e, gi).h) / (2 * e);
+      // (v0.074) 두 점 중 하나는 도로(종류 0)인데 다른 하나는 도로 끝 밖으로 뚝 떨어진 땅이면(점프대 틈·다리 끝) 그 방향은 평평하게 —
+      //   아니면 면이 크게 기울어 끝에 닿은 차를 벽처럼 뒤로 밀침
+      const dh = (ax, ay, bx, by) => {
+        gAt(ax, ay, gi); const ha = gi.h, ka = gi.kind;
+        gAt(bx, by, gi); const hb = gi.h, kb = gi.kind;
+        return (ka === 0 && kb !== 0 && hb < ha - 0.5) || (kb === 0 && ka !== 0 && ha < hb - 0.5) ? 0 : ha - hb;
+      };
+      const e = 1.5, gx = dh(x + e, y, x - e, y) / (2 * e), gy = dh(x, y + e, x, y - e) / (2 * e);
       n = norm([-gx, -gy, 1]);
     }
     // 닿는 점마다 (바퀴 4 + 몸통): 세상 위치·땅 높이·종류·도로 옆 거리

@@ -7,6 +7,10 @@ export const TRACK = {
   roadHalf: 4.5, // 2차선 도로 폭 9m (임시값)
   wallHalf: 6, // 중심선에서 가드레일까지 → 갓길 1.5m (임시값)
   // 중심선 제어점 [x, y, 높이], 달리는 순서. (0,0)에서 한 번은 아래(10m), 한 번은 다리 위(22m)로 지나감
+  // (v0.074 사용자 요청 "공중에서 차가 뒷 배경으로 석양 지나는 장면 — 도로 중간에 끊고 살짝 위로 솟게 해서 점프") 사용자 결정: 8자 다리 앞 언덕길,
+  //   시속 110km는 돼야 넘음 → 출발선부터 s m에서 끊김(gap m), 그 앞 ramp m 동안 도로가 rise m까지 솟음 (끝 기울기 = 솟는 평균 기울기 × kick),
+  //   끊긴 자리 앞뒤 span m는 고가(다리 상판 + 기둥, 밑은 맨땅). 건너편 끝 edge m 안에선 도로보다 face m 넘게 낮게 온 차에겐 도로가 없음 (끝 벽에 박혀 떨어짐)
+  jump: { s: 1150, gap: 15, ramp: 40, rise: 0.92, kick: 1.2, span: 50, edge: 2.5, face: 0.2 },
   points: [
     [-300, -60, 8], [-150, -80, 9], [-60, -50, 10], [0, 0, 10], [70, 60, 12], [150, 140, 18], [250, 160, 24],
     [320, 110, 30], [330, 20, 34], [280, -50, 33], [200, -80, 30], [130, -110, 26], [60, -60, 23], [0, 0, 22],
@@ -86,12 +90,42 @@ export class Track {
       this.s[i] = target;
     }
     this.seg = total / N; // 표본 사이 거리
+    // (v0.074) 점프대: 끊긴 자리 앞 도로가 살짝 솟음 (3차 곡선 — 처음 기울기 0, 끝 기울기 kick배)
+    this.jump = def.jump || null;
+    this.gap = null;
+    if (this.jump) {
+      const J = this.jump, m = J.kick;
+      for (let i = 0; i < N; i++) {
+        const t = (this.s[i] - (J.s - J.ramp)) / J.ramp;
+        if (t > 0 && t <= 1) this.z[i] += J.rise * ((m - 2) * t ** 3 + (3 - m) * t * t);
+      }
+      this.gap = [J.s, J.s + J.gap];
+      // 틈 속 점 높이는 양쪽 끝을 잇는 직선 (가까운 도로 찾기가 솟은 끝에서 머뭇거리지 않게 — 틈 속엔 도로가 없음)
+      let a = 0;
+      while (!this.inGap(this.s[a])) a = (a + 1) % N;
+      a = (a - 1 + N) % N;
+      let b = (a + 1) % N;
+      while (this.inGap(this.s[b])) b = (b + 1) % N;
+      const span = ((this.s[b] - this.s[a]) % total + total) % total;
+      for (let i = (a + 1) % N; i !== b; i = (i + 1) % N) {
+        const k = (((this.s[i] - this.s[a]) % total + total) % total) / span;
+        this.z[i] = this.z[a] + (this.z[b] - this.z[a]) * k;
+      }
+      this.lip = [a, b]; // 틈 앞뒤 마지막 도로 점
+    }
     for (let i = 0; i < N; i++) {
       const a = (i - 1 + N) % N, b = (i + 1) % N;
       const dx = this.x[b] - this.x[a], dy = this.y[b] - this.y[a];
       const l = Math.hypot(dx, dy) || 1;
       this.tx[i] = dx / l; this.ty[i] = dy / l;
       this.gz[i] = (this.z[b] - this.z[a]) / l;
+    }
+    // (v0.074) 틈 가장자리 점은 틈 쪽 점을 빼고 한쪽으로 기울기 (안 그러면 솟은 끝과 틈 속 점 사이 높이 차가 기울기로 들어감)
+    if (this.gap) for (let i = 0; i < N; i++) {
+      if (this.inGap(this.s[i])) continue;
+      const a = (i - 1 + N) % N, b = (i + 1) % N;
+      if (this.inGap(this.s[b])) this.gz[i] = (this.z[i] - this.z[a]) / (Math.hypot(this.x[i] - this.x[a], this.y[i] - this.y[a]) || 1);
+      else if (this.inGap(this.s[a])) this.gz[i] = (this.z[b] - this.z[i]) / (Math.hypot(this.x[b] - this.x[i], this.y[b] - this.y[i]) || 1);
     }
     // 다리: 다른 구간 위를 지나가는 곳 (수평으로는 가깝고 높이는 4m 넘게 위)
     this.bridge = new Uint8Array(N);
@@ -105,6 +139,15 @@ export class Track {
         }
       }
     }
+    // (v0.074) 끊긴 자리 앞뒤는 고가 (상판 + 기둥, 밑은 맨땅 — 떨어지면 아래로)
+    if (this.gap) for (let i = 0; i < N; i++) if (this.s[i] > this.gap[0] - this.jump.span && this.s[i] < this.gap[1] + this.jump.span) this.bridge[i] = 1;
+  }
+
+  // (v0.074) 코스 위치 s가 끊긴 자리(점프대 틈) 안인가
+  inGap(s) {
+    if (!this.gap) return false;
+    const L = this.length, d = (((s - this.gap[0]) % L) + L) % L;
+    return d < this.gap[1] - this.gap[0];
   }
 
   // 출발 위치·방향

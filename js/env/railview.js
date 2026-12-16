@@ -193,6 +193,7 @@ export class RailView {
       const s = (k + h * 0.5) * this.len, f = this._at(s);
       const off = this._off(side, s);
       const tilt = h === 1 && R && R.broken[side][k] ? 1.35 : Math.atan2(off, L.hMid);
+      if (R && R.gone[k] && (h === 1 || R.gone[R.wrap(k - 1)])) { this._m4.makeScale(0, 0, 0); ch.mesh.setMatrixAt((side * ch.np + k - ch.k0) * 2 + h, this._m4); continue; } // (v0.074) 끊긴 자리: 기둥 없음 (양 끝 도로 위 기둥만)
       const c = Math.cos(tilt), sn = Math.sin(tilt);
       const ox = -f.ty * sg, oz = -f.tx * sg; // 바깥 (화면 좌표: z = −y)
       X.set(ox * c, -sn, oz * c);

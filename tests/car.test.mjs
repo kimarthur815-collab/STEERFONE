@@ -139,7 +139,7 @@ for (const kmh of [30, 60, 100, 150]) {
 {
   const tr = new Track();
   let i = 0;
-  for (let k = 0; k < tr.count; k++) if (Math.abs(tr.gz[k]) > Math.abs(tr.gz[i])) i = k;
+  for (let k = 0; k < tr.count; k++) if (!tr.inGap(tr.s[k]) && Math.abs(tr.gz[k]) > Math.abs(tr.gz[i])) i = k; // (v0.074 점프대 틈 속은 도로가 아님)
   assert.ok(Math.abs(tr.gz[i]) > 0.05, 'course has a real slope');
   const place = (c) => c.reset(tr.x[i], tr.y[i], Math.atan2(tr.ty[i], tr.tx[i]), tr.z[i]);
   const c = new Car();

@@ -11,6 +11,8 @@ export const AI = {
   bandGap: 150, // 플레이어와 이만큼(m) 벌어지면 보정 최대
   margin: 1.4, // 레이싱 라인이 도로 끝에서 떨어지는 거리 (m)
   brake: 10, // 속도 계획에 쓰는 제동 감속 (m/s²)
+  // (v0.074 해안 맵 점프대 — 시속 110km는 돼야 넘음) 끊긴 자리 앞 jumpZone m 안에선 초속 jumpV m(시속 125km) 아래로 늦추지 않음
+  jumpZone: 200, jumpV: 34.7,
 };
 
 // 레이싱 라인: 중심선에서 옆으로 얼마나(+ = 왼쪽) — 고무줄처럼 당겨서 덜 꺾이는 선
@@ -154,6 +156,7 @@ export class Driver {
     // 쓰는 동안: 계획 최고 + 초속 7m까지 / 끈 뒤 3초: 계획을 넘지 않는 만큼은 빨라진 속도 그대로 (부스트로 번 걸 바로 브레이크로 버리지 않게)
     if (boost) { this.carry = 3; target = Math.max(target, ahead + 7); }
     else if (this.carry > 0) { this.carry -= 1 / 240; target = Math.max(target, Math.min(v, ahead * 0.99)); }
+    if (t.gap && (((t.gap[0] - c.trackS) % t.length) + t.length) % t.length < AI.jumpZone) target = Math.max(target, AI.jumpV);
     target = Math.min(target, follow);
     const err = target - v;
     let gas = 0, brake = 0;

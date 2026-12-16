@@ -55,6 +55,10 @@ const WIN_ORBIT = { r: 7.6, h: 2.1, speed: 0.22, from: 0.6, look: 1.5 }; // (v0.
 const BOOST_FEEL = { fov: 7, vMax: 4, blur: 0.55 };
 // 사고 연출 (v0.049, 세기 '중간'): 초속 flash[0]m 넘게 부딪히면 번쩍 (1m/s마다 flash[1], 최대 flash[2]) · 초속 ca[0]m부터 색 갈라짐 (ca[1]m에 최대)
 //   줄어드는 빠르기 (1/s) · 사고 카메라 (슬로모션 동안: 차 옆 앞에서 반지름 r m · 높이 h m · 이만큼 돌며 봄)
+// (v0.074 해안 맵 점프대 첫 점프) 틈 가운데에서 해 반대쪽(수평)으로 r m, 높이 h m에 멈춰 선 카메라가 차를 봄 → 날아가는 차 뒤로 노을.
+//   해가 도로 방향과 가까우면 옆(도로와 직각)에서 maxAng rad까지만 돌림. 차 가운데보다 look m 위를 봄 (해가 높으면 차와 해 사이 쪽으로 lookMax m까지 더),
+//   시야 가로 fov° (속도감 흐림·넓힘 없이) (전부 임시값)
+export const JUMP_CAM = { r: 13, h: 1.2, maxAng: 0.6, look: 0.5, lookMax: 2.5, fov: 65 };
 const CRASH_FEEL = { flash: [9, 0.04, 0.5], ca: [6, 18], flashFade: 9, caFade: 4.5, cam: { r: 7.2, h: 2.0, from: 1.9, turn: 0.75 } }; // (cam 각: 0 = 차 뒤, π = 차 앞)
 const CHASE_FEEL = { kmh: [40, 230], back: 0.6, up: -0.65, fov: 18, vMax: 78, blur: 1.8, blurIn: 0.27, long: 0.09, longMax: [-0.7, 1.1], lat: 0.055, latMax: 0.75, w: 5, z: 0.55 };
 // (v0.042 한 화면 2인용) 사람마다 따로인 것: 카메라·운전석 차·1인칭(팔·화면)·부서진 모습·내비·카메라 흔들림 상태
@@ -328,12 +332,15 @@ export function buildRoad(tr, terrain, mat) {
     g.fillStyle = '#d9b84a';
     g.fillRect(w / 2 - lw * 0.6, 0, lw * 1.2, h);
   });
-  group.add(new THREE.Mesh(ribbon(tr, -R, R, 0.03, 0.03, 24), mat({ map: road })));
+  // (v0.074 점프대) 끊긴 자리엔 도로가 없음: 앞뒤 점이 다 도로인 칸만 (ribbon은 점이나 다음 점이 맞으면 그 점을 쓰니 틈 가장자리에서 딱 끝나게)
+  const N0 = tr.count, solid = (i) => !tr.inGap || !tr.inGap(tr.s[i]);
+  const paved = tr.gap ? (i) => solid(i) && solid((i - 1 + N0) % N0) : null;
+  group.add(new THREE.Mesh(ribbon(tr, -R, R, 0.03, 0.03, 24, paved), mat({ map: road })));
 
   // 갓길 (도로 끝 ~ 가드레일)
   const mShoulder = mat({ color: 0x77786f });
-  group.add(new THREE.Mesh(ribbon(tr, R, W + 0.3, 0.02, 0.02, 10), mShoulder));
-  group.add(new THREE.Mesh(ribbon(tr, -W - 0.3, -R, 0.02, 0.02, 10), mShoulder));
+  group.add(new THREE.Mesh(ribbon(tr, R, W + 0.3, 0.02, 0.02, 10, paved), mShoulder));
+  group.add(new THREE.Mesh(ribbon(tr, -W - 0.3, -R, 0.02, 0.02, 10, paved), mShoulder));
 
   // 갓길 끝 → 땅 비탈 (v0.040 맵 밖 운전): 도로 판이 땅보다 33cm 높아 맵 밖에서 보면 떠 있고 턱이 졌음 → 2.5m 비탈로 이음
   // (모양은 물리 js/terrain.js makeGround와 같음, 재질은 땅 재질이 있으면 그것 — 땅과 이어져 보이게)
@@ -345,17 +352,31 @@ export function buildRoad(tr, terrain, mat) {
   group.userData.railView = rails;
 
   // 다리: 상판 두께 1.4m (옆면 + 밑면) + 기둥
-  const isBridge = (i) => tr.bridge[i] === 1;
+  const isBridge = tr.gap ? (i) => tr.bridge[i] === 1 && paved(i) : (i) => tr.bridge[i] === 1;
   const mDeck = mat({ color: 0x9a9b97, side: THREE.DoubleSide });
   const B = W + 0.4;
   group.add(new THREE.Mesh(ribbon(tr, B, B, -1.4, 0.02, 10, isBridge), mDeck));
   group.add(new THREE.Mesh(ribbon(tr, -B, -B, -1.4, 0.02, 10, isBridge), mDeck));
   group.add(new THREE.Mesh(ribbon(tr, -B, B, -1.4, -1.4, 10, isBridge), mDeck));
+  // (v0.074) 끊긴 상판 끝: 두께가 보이는 끝면 (깨진 콘크리트 결은 없이 판판하게) — 틈 앞 마지막 점·틈 뒤 첫 점
+  if (tr.gap) {
+    const pos = [], idx = [];
+    for (let i = 0; i < N0; i++) {
+      const prevGap = !solid((i - 1 + N0) % N0), nextGap = !solid((i + 1) % N0);
+      if (!solid(i) || (!prevGap && !nextGap)) continue;
+      const nx = -tr.ty[i], ny = tr.tx[i], b = pos.length / 3;
+      for (const [d, y] of [[-B, -1.4], [B, -1.4], [B, 0.03], [-B, 0.03]]) pos.push(tr.x[i] + nx * d, tr.z[i] + y, -(tr.y[i] + ny * d));
+      idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    group.add(new THREE.Mesh(g, mDeck));
+  }
   const pillar = new THREE.BoxGeometry(1.6, 1, 1.6);
   const mPillar = mat({ color: 0x8a8b87 });
   let lastPillar = -1e9;
   for (let i = 0; i < tr.count; i++) {
-    if (!tr.bridge[i] || tr.s[i] - lastPillar < 14) continue;
+    if (!tr.bridge[i] || tr.s[i] - lastPillar < 14 || (tr.gap && !solid(i))) continue; // (v0.074 틈엔 기둥 없음)
     // 아래 도로를 막지 않는 곳에만
     let clear = true;
     for (let j = 0; j < tr.count && clear; j++) {
@@ -1141,8 +1162,9 @@ export class World {
   // 속도감 (v0.025, 사용자 요청 "속도감·몰입감"): 시속 80km부터 250km까지 s = 0→1
   //   시야: 가로 90° → 98° (서서히), 떨림: 빠를수록 잘게 + 길 밖(갓길·흙)에선 덜컹 + 벽에 부딪히면 한 번 크게, 화면 가장자리 바깥 세상 흐림
   //   (v0.046) tp = 3인칭으로 빠진 정도 0~1: 3인칭은 더 낮은 속도부터, 시야 더 넓게, 가장자리 흐림 더 길게 (CHASE_FEEL)
-  _speedFeel(dt, dash, tp = 0) {
-    const kmh = dash ? dash.kmh : 0, on = dash && dash.driving, CF = CHASE_FEEL;
+  _speedFeel(dt, dash, tp = 0, calm = false) {
+    const kmh = dash ? dash.kmh : 0, on = dash && dash.driving && !calm, CF = CHASE_FEEL;
+    if (calm) { this._spd = 0; this._spd3 = 0; this._bst = 0; this._fovKick = 0; } // (v0.074 점프 장면: 멈춰 선 카메라라 속도감 없음)
     const target = on ? Math.min(1, Math.max(0, (kmh - 80) / 170)) : 0;
     this._spd = (this._spd || 0) + (target - (this._spd || 0)) * (1 - Math.exp(-dt * 2.5));
     const t3 = on ? Math.min(1, Math.max(0, (kmh - CF.kmh[0]) / (CF.kmh[1] - CF.kmh[0]))) : 0;
@@ -1154,7 +1176,7 @@ export class World {
     // (v0.048) 부스트: 켜면 시야가 확 넓어지고 가장자리가 더 흐름 (켜질 때 빨리, 꺼지면 천천히)
     const bTo = dash && dash.boost && on ? 1 : 0;
     this._bst = (this._bst || 0) + (bTo - (this._bst || 0)) * (1 - Math.exp(-dt * (bTo ? 6 : 2.2)));
-    const h = this.hFov + 8 * this._spd * (1 - tp) + CF.fov * this._spd3 * tp + 6 * this._fovKick + BOOST_FEEL.fov * this._bst, vMax = 70 + (CF.vMax - 70) * tp + BOOST_FEEL.vMax * this._bst;
+    const h = calm ? JUMP_CAM.fov : this.hFov + 8 * this._spd * (1 - tp) + CF.fov * this._spd3 * tp + 6 * this._fovKick + BOOST_FEEL.fov * this._bst, vMax = 70 + (CF.vMax - 70) * tp + BOOST_FEEL.vMax * this._bst;
     if (Math.abs(h - (this._hNow || 0)) > 0.04 || vMax !== this._vMax) { this._hNow = h; this._vMax = vMax; this._applyFov(h, vMax); }
     const hz = this.post.haze.uniforms;
     hz.uBlur.value = on ? Math.pow(this._spd, 1.3) * (1 - tp) + CF.blur * Math.pow(this._spd3, 1.2) * tp + BOOST_FEEL.blur * this._bst : 0;
@@ -1282,7 +1304,7 @@ export class World {
       J.xv += (-w * w * J.x - 2 * z * w * J.xv) * s; J.x = Math.max(-0.09, Math.min(0.09, J.x + J.xv * s));
       J.zv += (-w * w * J.z - 2 * z * w * J.zv) * s; J.z = Math.max(-0.09, Math.min(0.09, J.z + J.zv * s));
     }
-    const sh = this._speedFeel(dt, dash, e);
+    const sh = this._speedFeel(dt, dash, e, !!opt.jump);
     this.cam.position.set(this.eye.x + h.x + sh.x + J.x, this.eye.y + sh.y, this.eye.z + h.z + J.z);
     // 드리프트 때 가는 쪽을 봄 (v0.039): 옆으로 미끄러진 각의 40%, 최대 20°
     const spd = Math.hypot(car.u || 0, car.v || 0), beta = spd > 5 && !car.out ? Math.atan2(car.v || 0, Math.abs(car.u || 0)) : 0;
@@ -1306,12 +1328,31 @@ export class World {
         this.cam.position.set(r * Math.sin(to), S.h, r * Math.cos(to));
         this.cam.rotation.set(S.pitch, face, 0);
       }
-      if (opt.crash) { // (v0.049 큰 사고 슬로모션) 차 옆 앞에서 차를 보며 천천히 돎 — 왼쪽·오른쪽은 사고마다
+      if (opt.jump) { // (v0.074 점프대 첫 점프) 세상에 멈춰 선 옆 카메라 (차에 붙은 카메라 자리로 바꿔 넣음)
+        const J = JUMP_CAM, a = opt.jump, sd = this.sky.uniforms.uSunDir.value;
+        let sx = sd.x, sy = -sd.z; // 해 수평 방향 (코스 좌표: x 동쪽, y 북쪽)
+        const sl = Math.hypot(sx, sy) || 1; sx /= sl; sy /= sl;
+        const nx = -a.ty, ny = a.tx, ux = -sx, uy = -sy; // 도로 왼쪽, 해 반대쪽
+        const lat = ux * nx + uy * ny, side = lat >= 0 ? 1 : -1;
+        const th = Math.max(-J.maxAng, Math.min(J.maxAng, Math.atan2(ux * a.tx + uy * a.ty, Math.abs(lat))));
+        const dx = (nx * side * Math.cos(th) + a.tx * Math.sin(th)) * J.r, dy = (ny * side * Math.cos(th) + a.ty * Math.sin(th)) * J.r;
+        const wx = a.x + dx, wy = a.y + dy, wz = Math.max(a.z + J.h, this.terrain.heightAt(wx, wy) + 1.2);
+        const wp = (this._jcP || (this._jcP = new THREE.Vector3())).set(wx, wz, -wy);
+        const tg = (this._jcT || (this._jcT = new THREE.Vector3())).copy(this.car.position);
+        tg.y += J.look + Math.min(J.lookMax, J.r * Math.tan(Math.max(0, Math.asin(Math.min(1, sd.y))) * 0.5)); // 해가 높으면 차와 해 사이를 봄
+        const m4 = (this._jcM || (this._jcM = new THREE.Matrix4())).lookAt(wp, tg, this.cam.up);
+        const qw = (this._jcQ || (this._jcQ = new THREE.Quaternion())).setFromRotationMatrix(m4);
+        this.car.updateMatrixWorld(true);
+        const qc = this.car.getWorldQuaternion(this._jcQ2 || (this._jcQ2 = new THREE.Quaternion())).invert();
+        this.cam.quaternion.copy(qc.multiply(qw));
+        this.cam.position.copy(this.car.worldToLocal(wp));
+        this._camLift = 0;
+      } else if (opt.crash) { // (v0.049 큰 사고 슬로모션) 차 옆 앞에서 차를 보며 천천히 돎 — 왼쪽·오른쪽은 사고마다
         const CC = CRASH_FEEL.cam, th = opt.crash.side * (CC.from + CC.turn * opt.crash.k);
         this.cam.position.set(CC.r * Math.sin(th), CC.h, CC.r * Math.cos(th)); // (차 기준: 각 0 = 바로 뒤)
         this.cam.rotation.set(-Math.atan2(CC.h - 0.6, CC.r), th, 0); // 차 가운데를 봄
       }
-      if (outside) {
+      if (outside && !opt.jump) {
         this.car.updateMatrixWorld(true);
         let cp = this.cam.getWorldPosition(this._chaseP || (this._chaseP = new THREE.Vector3()));
         // (v0.040 맵 밖) 비탈을 내려갈 때 카메라가 뒤쪽 땅 속으로 들어가지 않게: 땅보다 1m 위로 올리고 그만큼 더 내려다봄
