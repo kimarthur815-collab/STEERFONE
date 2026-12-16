@@ -42,6 +42,10 @@ const RUN = {
   //   띠의 가장 얇은 반 두께 h (등 높이 약 7.6cm의 반 — 옆에서 봐도 안 사라지게)
   trail: { kmh: [110, 220], t: [0.05, 0.11], col: [3.2, 0.14, 0.07], own: 0.35, lamp: { x: [0.08, 0.84], z: [2.235, 2.11], y: 0.83, end: [0.55, 0.12], k: 0.5 }, h: 0.038 },
   driftSmoke: 1.6, driftLife: 1.5, driftSize: 1.3, driftAlpha: 1.35, // 드리프트 연기: 많이·오래·크게·진하게
+  // (v0.072 사용자 요청 "드리프트 이펙트 멋있게" — 사용자 결정: 타이어 연기 더 크고 풍성하게 + 뒷바퀴 불티) 드리프트 각이 ang[0] → ang[1]°일 때 k = 0 → 1:
+  //   연기는 그만큼 더 많이(rate)·오래(life)·크게(size, 처음 크기 size0)·진하게(alpha), 더 넓은 자리에서 나옴(spread m),
+  //   불티는 도로 위 뒷바퀴에서 1초에 sparks × k개 (초속 sparkSp m 넘을 때), 수명 sLife초 — 해를 마주 보면 연기가 노을빛에 환하게 비침 (PF 앞쪽 산란)
+  drift: { ang: [8, 40], rate: 0.6, life: 0.25, size: 0.4, size0: 0.3, alpha: 0.12, spread: 0.3, cap: 24, sparks: 120, sparkSp: 8, sLife: [0.3, 0.6], sOut: [2, 5.5], sUp: [1, 3.6] },
   // (v0.050 사용자 요청 "배기구에서 부스터 불꽃"): 부스트 중 양쪽 배기구에서 뿜는 불길 — 바깥 불길(outer)·안쪽 심(core)마다 길이(m)·반 두께(m)·
   //   빛(배기구 쪽 → 끝 쪽). 배기구가 나가는 쪽으로 (v0.052 뒤로 곧게),
   //   켤 때 on초에 걸쳐 켜지며 burst배로 길게 뿜었다가 burstT초에 걸쳐 줄고, 끌 때 off초에 걸쳐 꺼짐, 길이는 프레임마다 ±flick 떨림
@@ -403,7 +407,9 @@ void main() {
   if (a < 0.003) discard;
   vec3 n = normalize(vec3(p, sqrt(max(0.0, 1.0 - r * r)) + 0.2));
   float l = 0.35 + 0.65 * max(dot(n, uSunV), 0.0);
-  gl_FragColor = vec4(vCol.rgb * (uAmb + uSun * l * 0.8) * RECIPROCAL_PI, a); // 확산면처럼 (빛 ÷ π)
+  // (v0.072 '노을빛에 물듦') 해를 마주 보면 연기가 햇빛에 환하게 비침 (앞쪽 산란 — 얇은 가장자리일수록)
+  float fs = pow(max(-uSunV.z, 0.0), 5.0) * (1.25 - a);
+  gl_FragColor = vec4(vCol.rgb * (uAmb + uSun * (l * 0.8 + fs * 1.4)) * RECIPROCAL_PI, a); // 확산면처럼 (빛 ÷ π)
 #endif
 }`;
 
@@ -781,10 +787,11 @@ export class Wreck {
     const wheel = (lx, ly) => [v.x + lx * ch - ly * sh, v.y + lx * sh + ly * ch]; // 차 기준 앞 lx·왼쪽 ly → 게임 좌표
     const keys = look._skidKeys || (look._skidKeys = ['rl', 'rr', 'fl', 'fr'].map((k) => ({ k })));
     const mR = Math.max(rear, bk), mF = Math.max(front, bk);
-    const W = [[-1.4, 0.8, mR], [-1.4, -0.8, mR], [1.2, 0.8, mF], [1.2, -0.8, mF]];
+    const W = [[-1.4, 0.8, mR], [-1.4, -0.8, mR], [1.2, 0.8, mF], [1.2, -0.8, mF]], paved = look._rPaved || (look._rPaved = [false, false]);
     for (let i = 0; i < 4; i++) {
       const [lx, ly, s] = W[i], key = keys[i];
       const dw = this._wheelD(v, lx, ly, ch, sh), onRoad = dw === null ? !v.off : this._paved(v, dw);
+      if (i < 2) paved[i] = onRoad; // (v0.072 불티는 도로 위 뒷바퀴만)
       if (s <= 0.05 || !onRoad) { this.skids.cut(key); continue; }
       const [wx, wy] = wheel(lx, ly);
       this.skids.add(key, wx, v.z, -wy, Math.min(1, 0.35 + s), sp * dt * 2 + 0.5);
@@ -794,15 +801,29 @@ export class Wreck {
     const amt = rear + front * 0.5;
     if (amt <= 0.05 || this._far(pos, 160)) return;
     const thick = v.hb || v.drift ? RUN.driftSmoke : 1; // (v0.048 사용자 결정 '드리프트 연기 진하게': 사이드·드리프트 중엔 더 많이·오래·크게)
-    look._tAcc = (look._tAcc || 0) + amt * Math.min(46, 10 + sp * 1.2) * thick * dt;
-    const fx = this.fx.main.smoke;
+    const D = RUN.drift, beta = sp > 3 ? Math.atan2(lat, Math.abs(v.u || 0)) * 57.3 : 0;
+    const k = thick > 1 ? Math.min(1, Math.max(0, (beta - D.ang[0]) / (D.ang[1] - D.ang[0]))) : 0; // (v0.072) 드리프트 각이 클수록 0 → 1
+    look._tAcc = (look._tAcc || 0) + amt * Math.min(46 + D.cap * k, 10 + sp * 1.2) * thick * (1 + D.rate * k) * dt;
+    const fx = this.fx.main.smoke, sw = 0.15 + D.spread * k;
     while (look._tAcc >= 1) {
       look._tAcc -= 1;
       const side = Math.random() < 0.5 ? 0.8 : -0.8, fr = front > rear ? 1.2 : -1.4;
       const [wx, wy] = wheel(fr, side), g = 0.8 + Math.random() * 0.1;
-      fx.emit(wx + rand(-0.15, 0.15), v.z + rand(0.08, 0.25), -wy + rand(-0.15, 0.15),
-        vel.x * rand(0.15, 0.35) + rand(-0.7, 0.7), rand(0.25, 0.9), vel.z * rand(0.15, 0.35) + rand(-0.7, 0.7),
-        rand(1.5, 2.6) * (thick > 1 ? RUN.driftLife : 1), rand(0.35, 0.55), rand(2.0, 3.2) * (0.6 + 0.4 * amt) * (thick > 1 ? RUN.driftSize : 1), g, g, g * 1.03, (0.16 + 0.2 * amt) * (thick > 1 ? RUN.driftAlpha : 1), 0);
+      fx.emit(wx + rand(-sw, sw), v.z + rand(0.08, 0.25), -wy + rand(-sw, sw),
+        vel.x * rand(0.15, 0.35) + rand(-0.7, 0.7), rand(0.25, 0.9) * (1 + 0.6 * k), vel.z * rand(0.15, 0.35) + rand(-0.7, 0.7),
+        rand(1.5, 2.6) * (thick > 1 ? RUN.driftLife : 1) * (1 + D.life * k), rand(0.35, 0.55) * (1 + D.size0 * k),
+        rand(2.0, 3.2) * (0.6 + 0.4 * amt) * (thick > 1 ? RUN.driftSize : 1) * (1 + D.size * k), g, g, g * 1.03, (0.16 + 0.2 * amt) * (thick > 1 ? RUN.driftAlpha : 1) * (1 + D.alpha * k), -0.03 * k); // (커진 연기가 땅에 덜 묻히게 조금 떠오름)
+    }
+    // (v0.072 뒷바퀴 불티) 도로 위에서 미끄러지는 뒷바퀴 바닥에서 작은 불꽃이 차 뒤·바깥으로 튐 (각이 클수록 많이)
+    if (k <= 0 || sp < D.sparkSp || !(look._rPaved[0] || look._rPaved[1]) || this._far(pos, 90)) return;
+    look._dsAcc = (look._dsAcc || 0) + D.sparks * k * Math.min(1, sp / 25) * dt; // (_sAcc는 갓길 자갈이 씀)
+    const fs = this.fx.main.spark;
+    while (look._dsAcc >= 1) {
+      look._dsAcc -= 1;
+      const w = look._rPaved[0] && (!look._rPaved[1] || Math.random() < 0.5) ? 0 : 1, [wx, wy] = wheel(-1.4 + rand(-0.15, 0.15), w === 0 ? 0.85 : -0.85), hot = Math.random();
+      const out = Math.sign(v.v || 0) * rand(D.sOut[0], D.sOut[1]); // 미끄러지는 쪽(바깥)으로 튐: 차 왼쪽 방향(게임 좌표 −sin, cos → 화면 x, −y)
+      fs.emit(wx, v.z + 0.04, -wy, vel.x * rand(0.2, 0.55) - sh * out + rand(-1.2, 1.2), rand(D.sUp[0], D.sUp[1]), vel.z * rand(0.2, 0.55) - ch * out + rand(-1.2, 1.2),
+        rand(D.sLife[0], D.sLife[1]), rand(0.05, 0.08), 0.015, 5 + 3 * hot, 1.6 + 1.6 * hot, 0.3 + 0.35 * hot, 1, 1, v.z + 0.01);
     }
   }
 
