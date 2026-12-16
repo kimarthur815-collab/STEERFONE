@@ -603,7 +603,9 @@ varying vec4 vW;
 varying vec3 vC0;
 varying vec3 vC1;
 void main() {
-  float t = vUv.x, across = 1.0 - abs(vUv.y);
+  // (v0.069 그래픽 높음에서 부스트 때 화면이 검게 되던 것) MSAA는 띠 가장자리 픽셀을 띠 밖 값으로 칠할 수 있어서
+  // 1 - t·across가 음수 → pow가 NaN → 빛 번짐이 화면 전체로 퍼뜨렸음: 0~1로 묶음
+  float t = clamp(vUv.x, 0.0, 1.0), across = clamp(1.0 - abs(vUv.y), 0.0, 1.0);
   float band = 0.72 + 0.28 * sin(t * 26.0 - uT * 58.0 + vW.z * 6.283) * sin(t * 11.0 - uT * 31.0 + vW.z * 3.1);
   float a = pow(across, mix(1.6, 2.4, vW.w)) * pow(1.0 - t, 1.25) * band * vW.y;
   gl_FragColor = vec4(mix(vC0, vC1, smoothstep(0.0, 0.85, t)) * a, 1.0);

@@ -90,17 +90,19 @@ let kbMode = false; // '키보드로 하기'로 시작했으면 폰이 없어도
 // 폰 한 대 모드: 이 폰이 화면이자 핸들. 폰을 돌린 각도(가운데 기준)로 조향, 화면 오른쪽 절반 가속·왼쪽 절반 브레이크
 const SOLO = { on: false, up: null, zero: null, angle: 0, flat: false, gas: false, brake: false, hold: null };
 const SOLO_FULL_DEG = 45; // 폰을 이만큼 돌리면 끝까지 꺾임 (사용자 결정)
-const menu = { mode: 'race', laps: 3, level: 'normal', gearbox: 'auto', aifill: 'on', view: 'fp', ai2: 'on', view2: 'fp' }; // 처음 고른 값 (임시). view: 시점 1인칭(fp)·3인칭(tp), ai2·view2: 2인용 AI 차·2P 시점
+const menu = { mode: 'race', laps: 3, level: 'normal', gearbox: 'auto', aifill: 'on', view: 'tp', ai2: 'on', view2: 'tp' }; // 처음 고른 값 (임시). view: 시점 1인칭(fp)·3인칭(tp) — v0.069 사용자 결정 3인칭이 기본, ai2·view2: 2인용 AI 차·2P 시점
 // 변속(자동/수동)은 고른 걸 다음에도 기억
 try { if (localStorage.getItem('steerfone.gearbox') === 'manual') menu.gearbox = 'manual'; } catch (e) { /* 저장 안 되는 브라우저 */ }
-try { if (localStorage.getItem('steerfone.view') === 'tp') menu.view = 'tp'; } catch (e) { /* */ } // v0.037 시점 (메뉴에서 고름)
+// (v0.069 사용자 결정 "3인칭을 기본으로", 전에 고른 기기도 이번에 한 번 모두 3인칭으로): 예전에 기억한 시점(1P·2P)은 한 번 지우고, 그 뒤엔 고른 대로 기억
+try { if (!localStorage.getItem('steerfone.tpDefault')) { localStorage.removeItem('steerfone.view'); localStorage.removeItem('steerfone.view2'); localStorage.setItem('steerfone.tpDefault', '1'); } } catch (e) { /* */ }
+try { if (localStorage.getItem('steerfone.view') === 'fp') menu.view = 'fp'; } catch (e) { /* */ } // v0.037 시점 (메뉴에서 고름)
 menu.steer = 'tilt'; try { if (localStorage.getItem('steerfone.steer') === 'btn') menu.steer = 'btn'; } catch (e) { /* */ } // (v0.066) 폰 조향: 기울이기 · 버튼
 // (v0.054 사용자 요청 "카메라가 차를 따라가는 감도 설정 가능하게") 3인칭 카메라가 차 방향을 따라가는 빠르기: 느리게·보통·빠르게
 menu.camk = 'mid';
 try { const v = localStorage.getItem('steerfone.camk'); if (['low', 'mid', 'high'].includes(v)) menu.camk = v; } catch (e) { /* */ }
 const CAMK = { low: 0.7, mid: 1, high: 1.4 };
 world.camK = CAMK[menu.camk];
-try { if (localStorage.getItem('steerfone.view2') === 'tp') menu.view2 = 'tp'; } catch (e) { /* */ } // v0.042 2P 시점
+try { if (localStorage.getItem('steerfone.view2') === 'fp') menu.view2 = 'fp'; } catch (e) { /* */ } // v0.042 2P 시점
 const manual = () => menu.gearbox === 'manual';
 // 그래픽 등급 (메뉴): 자동 · 낮음 · 중간 · 높음. 바꾸면 기기에 기억하고 화면을 다시 불러옴 (나무·그림자 등을 새로 만들어야 해서)
 menu.gfx = qualityChoice();
@@ -1942,7 +1944,8 @@ function winOrbit() {
 const SC = { res: null, plan: null, i: -1, ph: '', t: 0, cur: {}, rate: 0, done: false, max: 1, order: [], wait: null, doneT: 0, pos: {} };
 // (v0.056 사용자 요청 "점수 합산 때 좀 더 멋지게 점수 올라가고 좀 천천히": 예전 intro 0.4·count 1.3·countBig 2.2·settle 0.5·gap 0.35·final 0.9)
 // (v0.064 사용자 요청 "너무 빠르게 슥슥 지나가서 보는 맛이 없음" — 사용자 결정 '2배 느리게': 예전 intro 0.75·count 2.3·countBig 3.6·settle 0.85·gap 0.5·final 1.5·ease 0.45, 가장 느린 빠르기 90점/초)
-const SC_T = { intro: 1.2, count: 4.6, countBig: 7.2, settle: 1.5, gap: 0.8, final: 2.6, ease: 0.8, minRate: 45, allDone: 2.5, statsWait: 2.5 }; // 항목 이름 → 올라감(가장 큰 게 이 초, 처음 ease초는 점점 빨라짐) → 멈춘 뒤 → 다음까지 (순위는 countBig·final)
+// (v0.069 사용자 요청 "마지막 점수 합산 템포 25%정도만 빠르게": 시간 ×0.8, 가장 느린 빠르기 ×1.25 — 예전 intro 1.2·count 4.6·countBig 7.2·settle 1.5·gap 0.8·final 2.6·ease 0.8·minRate 45·allDone 2.5)
+const SC_T = { intro: 0.96, count: 3.68, countBig: 5.76, settle: 1.2, gap: 0.64, final: 2.08, ease: 0.64, minRate: 56, allDone: 2, statsWait: 2.5 }; // 항목 이름 → 올라감(가장 큰 게 이 초, 처음 ease초는 점점 빨라짐) → 멈춘 뒤 → 다음까지 (순위는 countBig·final)
 function scoreReset() {
   SC.res = SC.plan = SC.wait = null; SC.i = -1; SC.ph = ''; SC.done = false; SC.doneT = 0;
   $('score').classList.remove('rpv'); document.body.classList.remove('rpcine'); callHide(true); // (v0.064)
@@ -2161,7 +2164,8 @@ function scoreTick(dt) {
 function catIn() { const sc = $('score').querySelector('.sc-cat'); sc.classList.remove('in'); void sc.offsetWidth; sc.classList.add('in'); }
 // (v0.064 사용자 요청 "빠른 시작이면 0.몇몇초에 했다고 나오면서 보는 맛 있게") 리플레이 동안 왼쪽 아래 중계 자막: 항목 · 그 차 · 기록
 //   기록 숫자는 스톱워치처럼 0부터 올라가다 멈추면 쾅 (번쩍·빛이 훑음), 한 자리 수(순위·대수)·글자(리타이어)는 바로 쾅
-const RP_T = { min: 3.8, max: 7, num: 0.5, count: 1.2 }; // 리플레이 길이 (실제 초: 장면 한 번, 이 사이로) · 숫자가 나오기 시작하는 초 · 올라가는 초
+// (v0.069 사용자 결정 '리플레이도 25% 짧게' — 느린 재생은 그대로: 예전 min 3.8·max 7·num 0.5·count 1.2, 장면 길이는 js/replay.js REPLAY.real)
+const RP_T = { min: 2.85, max: 5.25, num: 0.38, count: 0.9 }; // 리플레이 길이 (실제 초: 장면 한 번, 이 사이로) · 숫자가 나오기 시작하는 초 · 올라가는 초
 const RC = { t: 0, h: null, hit: false };
 function heroOf(cat, row) {
   const v = String(row.val[cat.key] ?? ''), num = (s) => (s.split('.')[1] || '').length;

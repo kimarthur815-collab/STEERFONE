@@ -90,7 +90,9 @@ uniform float uMinY; // 이 아래(운전석 등)는 재지 않음
 varying vec2 vUv;
 void main() {
   vec3 c = texture2D(tDiffuse, vUv).rgb;
-  float l = log2(max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 1e-7));
+  float y = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  if ((floatBitsToUint(y) & 0x7f800000u) == 0x7f800000u) y = 0.0; // (v0.069) NaN·무한대는 어둡게 잼 — 한 번 섞이면 노출이 계속 NaN이라 화면이 내내 검게 됨
+  float l = log2(max(y, 1e-7));
   vec2 d = (vUv - vec2(0.5, 0.45)) * vec2(1.6, 2.0);
   float w = (exp(-dot(d, d) * 1.4) + 0.15) * step(uMinY, vUv.y);
   gl_FragColor = vec4(w * l, w, w * min(exp2(l), 64.0), 1.0);
@@ -216,7 +218,9 @@ void main() {
   }
   col += uFlash * vec3(2.6, 2.45, 2.25); // 번쩍 (밝게 더해서 번짐·톤 매핑으로 하얗게)
   float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
-  if (!(l < 1e20) || !(l >= 0.0)) col = vec3(0.0); // 기기에 따라 생길 수 있는 NaN·무한대는 검게 (번짐으로 퍼지지 않게)
+  // 기기에 따라 생길 수 있는 NaN·무한대는 검게 (번짐으로 퍼지지 않게). (v0.069) 비교식 !(l < 1e20)은 Windows(D3D) 셰이더 컴파일러가
+  // NaN이 없다고 보고 지워 버릴 수 있어서 (부스트 때 화면 전체가 검게 된 까닭) 비트로 봄: 지수 비트가 다 1이면 NaN·무한대
+  if ((floatBitsToUint(l) & 0x7f800000u) == 0x7f800000u || l < 0.0) col = vec3(0.0);
   else if (l > uClamp) col *= uClamp / l;
   gl_FragColor = vec4(col, 1.0);
 }`,

@@ -70,6 +70,9 @@ export const CAR = {
   // 핸들이 원하는 만큼 — 돈 쪽으로 꺾었을 때만, 아니면 0 — 으로 맞춰지고, 되돌리는 자세 보조는 끔) 가는 방향도 차 방향으로 빨리 따라감
   // (옆으로 미끄러지는 각이 초당 hbAlign로 줄어듦). 마지막 0.3초는 서서히 끝남
   hbExit: 1.0, hbAlign: 4, hbHold: 7, hbHoldBack: 30,
+  // v0.069 사용자 결정 "현실처럼 조금만 원래 방향으로": 놓은 뒤 도는 게 멈추면, 당긴 때부터 돈 각도의 hbBack(10%)만큼 원래 방향으로
+  // 되돌아 돎 (남은 각을 hbBackT초 시간 상수로 줄여 0.4초쯤에 끝남) → 그 뒤엔 그 방향 그대로
+  hbBack: 0.1, hbBackT: 0.13,
   // v0.043 사용자 요청 "급 브레이크해도 사이드 브레이크처럼 자국남게": 발 브레이크로 skidBrakeG(g)보다 세게 서면 네 바퀴에 자국
   // (skidBrakeSpan g 더 세면 가장 진하게, 초속 skidBrakeSpeed m 밑에선 안 남음). ABS 차 꽉 = 약 1.17g, 내 차(ABS 없음) 꽉 = 약 1.4~1.6g
   skidBrakeG: 0.8, skidBrakeSpan: 0.4, skidBrakeSpeed: 6,
@@ -180,6 +183,7 @@ export class Car {
     this.lockF = false; // 앞바퀴 잠김 (진동·표시용)
     this.brkSkid = 0; // 급브레이크 자국 세기 (v0.043)
     this.hb = false; this.driftT = 0; this.hbRev = 0; this.hbExitT = 0; this.hbDir = 0; // 사이드브레이크 (v0.039), 놓은 뒤 방향 유지 (v0.040)
+    this.hbYaw = 0; this.hbBack = 0; // (v0.069) 당긴 뒤 돈 각도 · 되돌아 돌 남은 각 (−1 = 아직 도는 중)
     this.draft = 0; // 슬립스트림 세기 0~1 (draftAll이 정함)
     this.roll = 0; // 옆으로 기운 각 (rad, 맵 밖으로 날아갈 때만)
     this.breach = null; // 방금 가드레일을 뚫음 { side, t: 남은 초 }
@@ -281,6 +285,7 @@ export class Car {
     if (hbOn && !this.hb) { // 당김: 횟수(소리·진동·화면) + 앞이 살짝 숙여짐 (화면 출렁임)
       this.hbPulled = (this.hbPulled || 0) + 1;
       if (sp > p.hbMinSpeed) this.kickL = (this.kickL || 0) - Math.min(2.2, sp * 0.07);
+      this.hbYaw = 0; this.hbBack = -1; // (v0.069)
     }
     if (!hbOn && this.hb && sp > p.hbMinSpeed && Math.abs(this.r) > 0.15) { this.hbExitT = p.hbExit; this.hbDir = Math.sign(this.r); } // 놓음: 돈 쪽 기억 (v0.040)
     if (hbOn) this.hbExitT = 0;
@@ -418,8 +423,13 @@ export class Car {
     if (exitK > 0) {
       this.hbExitT -= dt;
       // 회전: 핸들이 돈 쪽으로 꺾여 있으면 그만큼만 돌고(보통 코너처럼), 아니면 멈춤 — 원래 방향으로 되돌아 돌지도, 계속 돌아 스핀하지도 않게
-      const rMax = aMax / Math.max(Math.abs(this.u), 1), rDes = clamp((this.u * Math.tan(this.delta)) / L, -rMax, rMax), want = rDes * this.hbDir > 0 ? rDes : 0;
-      this.r = want + (this.r - want) * Math.exp(-(this.r * this.hbDir < 0 ? p.hbHoldBack : p.hbHold) * exitK * dt); // 되돌아 도는 건 세게 막음
+      const rMax = aMax / Math.max(Math.abs(this.u), 1), rDes = clamp((this.u * Math.tan(this.delta)) / L, -rMax, rMax);
+      let want = rDes * this.hbDir > 0 ? rDes : 0;
+      // (v0.069) 도는 게 멈추면 돈 각도의 10%만 원래 방향으로 되돌아 돎 (끝날 때까지 세게 붙잡는 시간을 늘림)
+      if (this.hbBack < 0 && this.r * this.hbDir < 0.05) { this.hbBack = p.hbBack * Math.max(0, this.hbYaw * this.hbDir); this.hbExitT = Math.max(this.hbExitT, 0.3 + 5 * p.hbBackT); }
+      if (this.hbBack > 0.003) want = -this.hbDir * this.hbBack / p.hbBackT;
+      this.r = want + (this.r - want) * Math.exp(-(this.r * this.hbDir < 0 ? p.hbHoldBack : p.hbHold) * exitK * dt); // 되돌아 도는 건 세게 막음 (정한 만큼만)
+      if (this.hbBack > 0) this.hbBack = Math.max(0, this.hbBack - Math.max(0, -this.r * this.hbDir) * dt);
       const spd = Math.hypot(this.u, this.v);
       if (spd > 2 && this.u > 0) { const b = Math.atan2(this.v, this.u) * Math.exp(-p.hbAlign * exitK * dt); this.u = spd * Math.cos(b); this.v = spd * Math.sin(b); }
     }
@@ -432,6 +442,7 @@ export class Car {
     this.x += (this.u * ch - this.v * sh) * dt;
     this.y += (this.u * sh + this.v * ch) * dt;
     this.heading += this.r * dt;
+    if (this.hb || (this.hbExitT > 0 && this.hbBack < 0)) this.hbYaw += this.r * dt; // (v0.069) 당긴 때부터 도는 게 멈출 때까지 돈 각도
 
     // --- 엔진 회전수 (화면 표시용) ---
     let shown = dead ? 0 : this.gear >= 1 ? Math.max(rpmWheels, throttle > 0.05 ? Math.min(launch, rpmWheels + 2500) : p.idleRpm) : rpmWheels;

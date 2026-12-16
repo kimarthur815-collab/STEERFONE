@@ -53,7 +53,6 @@ button:focus-visible { outline:.18rem solid var(--acc); outline-offset:.15rem; }
 .mark { margin:0; font:900 3.6rem/.95 var(--f-num); letter-spacing:.01em; display:inline-block; transform:skewX(var(--slant)); white-space:nowrap; }
 .mark::before { content:''; display:inline-block; width:.2em; height:.7em; margin-right:.28em; background:var(--acc); vertical-align:-.03em; }
 .mark.small { font-size:1.6rem; }
-.sub { margin:.75rem 0 0; font-weight:500; font-size:1.05rem; color:var(--mute); }
 
 /* 첫 화면: 왼쪽 로고·하기 단추, 오른쪽 QR (흰 바탕) + 상태 한 줄 + 주소 복사 */
 .card.lobby { display:grid; grid-template-columns:1fr auto; gap:3rem; align-items:stretch; width:min(calc(var(--vw) * 94), 50rem); padding:2.6rem 2.8rem; }

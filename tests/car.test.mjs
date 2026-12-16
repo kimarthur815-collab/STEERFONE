@@ -228,6 +228,21 @@ console.log('car ok');
   assert.ok(a.h > a.hRel - 12, `역핸들 꺾어도 덜 되돌아감 ${a.hRel.toFixed(0)}° → ${a.h.toFixed(0)}°`);
   assert.ok(Math.abs(b.h - b.hRel) < 25 && b.beta < 3, `핸들 가운데: 그 방향 그대로 ${b.hRel.toFixed(0)}° → ${b.h.toFixed(0)}°, 미끄러짐 ${b.beta.toFixed(1)}°`);
 }
+// v0.069 사용자 결정 "현실처럼 조금만 원래 방향으로": 핸들 가운데로 놓으면 당긴 때부터 돈 각도의 약 10%만 되돌아 돌고 그 방향 그대로
+{
+  for (const [kmh, hbT] of [[60, 0.3], [60, 0.8], [100, 0.5]]) {
+    const c = new Car(); c.reset(0, 0, 0, 0); c.u = kmh / 3.6; c.gear = 2;
+    let h0 = null, peak = -1e9;
+    for (let i = 0; i < 4 * 240; i++) {
+      const t = i / 240, inp = t < 0.25 ? { steer: -1, gas: 0.3, brake: 0 } : t < 0.25 + hbT ? { steer: -1, gas: 1, brake: 1 } : { steer: 0, gas: 1, brake: 0 };
+      if (h0 === null && t >= 0.25) h0 = c.heading;
+      c.step(1 / 240, inp, null);
+      peak = Math.max(peak, c.heading);
+    }
+    const back = (peak - c.heading) / (peak - h0);
+    assert.ok(back > 0.06 && back < 0.14, `${kmh}km/h ${hbT}초: 돈 각도의 ${(back * 100).toFixed(0)}% 되돌아옴`);
+  }
+}
 // v0.043 사용자 요청 "급 브레이크해도 사이드 브레이크처럼 자국남게": 꽉 밟으면 자국 세기가 생기고, 살살 밟거나 사이드·느릴 땐 안 생김
 {
   const brk = (abs, b, kmh = 100) => {
