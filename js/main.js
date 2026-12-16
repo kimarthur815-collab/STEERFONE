@@ -16,7 +16,8 @@ import { Car, phoneToSteer, steerFeel, STEER_MAP, STEER_FEEL, collideCars, draft
 import { bindBtnPad, btnRamp } from './btnpad.js';
 import { START, lightsOutAt, launchFor, aiReact, reactWord } from './start.js';
 import { Recorder, replayFor } from './replay.js';
-import { World, LIVERIES } from './scene.js';
+import { World, LIVERIES, SHOW } from './scene.js';
+import { sunAngles } from './env/daytime.js';
 import { Race, gridSpot, LAP } from './race.js';
 import { SCORE, CarStats, scoreRace, revealPlan, driftRate } from './score.js';
 import { racingLine, speedPlan, Driver, parkInput } from './ai.js';
@@ -60,6 +61,9 @@ function setOthers(list) {
 const line = racingLine(track);
 const plan = speedPlan(track, line);
 const drivers = bots.map((c, k) => new Driver(c, track, line, plan, { seed: k + 1 }));
+// (v0.071 로딩 화면) 세상을 만드는 동안(몇 초 멈춤)에도 막대 위 차가 달리게: 목표 자리를 주고 한 프레임 그린 뒤 만듦 (움직임은 화면 합성 쪽에서 이어짐)
+const loadStep = (p, sec) => new Promise((r) => { if (window.__load) window.__load(p, sec); requestAnimationFrame(() => setTimeout(r, 0)); setTimeout(r, 120); });
+await loadStep(0.82, 4.5);
 const world = new World($('gl'), track, { phone: PHONE_DISPLAY });
 track.groundAt = (x, y) => world.terrain.heightAt(x, y); // 맵 밖으로 날아간 차가 떨어질 땅
 track.ground = track.edge ? makeCircuitGround(track, world.terrain) : makeGround(track, world.terrain); // (v0.040) 도로·갓길 비탈·지형·바다 + 땅 종류 (맵 밖 운전·모래·물 튐), 서킷은 탈출로·자갈
@@ -147,10 +151,29 @@ function placeAtStart() {
   player.reset(s.x, s.y, s.heading, s.z);
   player.hint = 0;
 }
+// (v0.071 처음 화면) 해안: 출발선 근처 모래사장에 세우고 (노을·바다가 가드레일에 안 가리게), 카메라(해 쪽을 봄) 쪽을 보다가
+//   왼쪽으로 SHOW.turn만큼 돌려 앞이 화면 가운데를 향하게 (사용자 요청 "차는 왼쪽에서 대각선으로 카메라 쪽을 보게").
+//   서킷(이어서 할 때만 처음 화면)은 출발선 40m 앞 오른쪽 차선 (출발 신호 문이 카메라 뒤로 가게). 메뉴로 갈 때 출발선으로
+const LOBBY_SPOT = { x: -182, y: -112 };
+function lobbyPlace() {
+  if (MAP.id === 'coast') {
+    const a = (sunAngles(FREE_TOD).az * Math.PI) / 180, hd = a - SHOW.shift + Math.PI - SHOW.turn; // 나침반 각 (북쪽에서 시계 방향)
+    const { x, y } = LOBBY_SPOT, th = Math.PI / 2 - hd, c = Math.cos(th), sn = Math.sin(th);
+    const g = (f, l) => track.groundAt(x + c * f - sn * l, y + sn * f + c * l); // 차 앞(f)·왼쪽(l) m 자리 모래 높이
+    player.reset(x, y, th, (g(1.4, 0.8) + g(1.4, -0.8) + g(-1.4, 0.8) + g(-1.4, -0.8)) / 4);
+    player.pitch = Math.atan((g(1.4, 0) - g(-1.4, 0)) / 2.8); // 비탈에 맞춰 앞뒤로 기울임
+    player.hint = 0;
+    return;
+  }
+  const i = Math.round((track.length - 40) / track.seg) % track.count, d = -2.2;
+  player.reset(track.x[i] - track.ty[i] * d, track.y[i] + track.tx[i] * d, Math.atan2(track.ty[i], track.tx[i]), track.z[i]);
+  player.hint = i;
+}
 
 // ---------- 화면 전환 ----------
 function show(name) {
   screen = name;
+  world.lobbySun(name === 'lobby'); // (v0.071 처음 화면은 노을 — 서킷도)
   $('lobby').hidden = name !== 'lobby';
   $('menu').hidden = name !== 'menu';
   $('finish').hidden = name !== 'finish';
@@ -192,6 +215,7 @@ function splitMode(on) {
 }
 
 function enterMenu() {
+  if (screen === 'lobby') placeAtStart(); // (v0.071 처음 화면에선 출발선 앞에 세워 뒀음)
   if (onlineNet && onlineNet.role === 'host' && race && race.online) onlineNet.toRoom(); // 방장이 메뉴로 → 다들 방으로
   if (isSplit()) splitMode(false);
   race = null;
@@ -594,6 +618,10 @@ function lobbyMsg(text, cls = '') {
   $('lobbyMsg').textContent = text;
   $('lobbyMsg').className = cls;
 }
+// (v0.071 사용자 결정 "기본이 키보드나 폰이고 설정으로 QR 뜨게") 처음 화면 '설정' → 폰 핸들 연결 QR 판, '돌아가기'로 닫음
+function lobbyQr(on) { $('lbMain').hidden = on; $('lbSet').hidden = !on; $('lobby').classList.toggle('qr', on); }
+$('lbSetBtn').onclick = () => lobbyQr(true);
+$('lbBack').onclick = () => lobbyQr(false);
 
 const net = new DisplayNet();
 net.open(resume && resume.code).then(() => {
@@ -603,7 +631,7 @@ net.open(resume && resume.code).then(() => {
   $('url').textContent = url;
   $('urlCopy').hidden = !navigator.clipboard; // (v0.045 긴 주소 대신 '주소 복사' — 카메라로 못 찍을 때)
   $('urlCopy').onclick = () => navigator.clipboard.writeText(url).then(() => { $('urlCopy').textContent = '복사했어요'; setTimeout(() => { $('urlCopy').textContent = '주소 복사'; }, 2000); }).catch(() => { $('url').hidden = false; $('urlCopy').hidden = true; });
-  if (resume && resume.input === 'phone' && !P1.link) lobbyMsg('다시 불러왔어요 — 핸들 폰이 다시 연결되는 중…');
+  if (resume && resume.input === 'phone' && !P1.link) { lobbyMsg('다시 불러왔어요 — 핸들 폰이 다시 연결되는 중…'); lobbyQr(true); }
   else lobbyMsg('폰 카메라로 QR을 찍으세요');
   if (pendingJoin && screen === 'menu') { const c = pendingJoin; pendingJoin = null; menu.mode = 'online'; drawMenu(); doJoin(c); } // (v0.044 방장 맵으로 바꿔 다시 불러온 뒤: 메뉴가 연결보다 먼저 떴으면 여기서 들어감)
 }).catch((e) => {
@@ -614,7 +642,7 @@ net.on('phone', (slot, link) => {
   if (slot === 1) { P2.link = link; P2.zeroed = false; drawP2(); sendUi(); return; } // (v0.042 2P 폰)
   if (slot !== 0) return;
   P1.link = link;
-  if (screen === 'lobby') lobbyMsg("폰 연결됨 — 폰을 가로로 두 손에 쥐고 '가운데 맞추기'를 누르세요", 'ok');
+  if (screen === 'lobby') { lobbyMsg("폰 연결됨 — 폰을 가로로 두 손에 쥐고 '가운데 맞추기'를 누르세요", 'ok'); lobbyQr(true); }
   sendUi();
 });
 net.on('phone-lost', (slot) => {
@@ -1342,7 +1370,11 @@ function slomoEnd() { if (SM.t >= 0) SM.cool = SLOMO.cool; SM.t = -1; SM.car = n
 // 그 차 화면의 사고 카메라 (슬로모션 동안만): 얼마나 지났나(0~1)·왼쪽/오른쪽
 const crashCam = (c) => (SM.car && SM.car === c && SM.t >= 0 ? { k: Math.min(1, SM.t / SLOMO.dur), side: SM.side } : null);
 
+// (v0.071 처음 화면) 차 바깥 낮은 카메라 — 차는 화면 왼쪽, 노을은 뒤로 (js/scene.js SHOW)
+const LOBBY_CAM = { chase: true, snap: true, show: true };
+let loadFrames = 0; // (v0.071 로딩 화면: 처음 몇 프레임(셰이더 준비)을 그린 뒤 걷음)
 function frame(now) {
+  if (loadFrames < 3 && ++loadFrames === 3 && window.__load) window.__load(1, 0.5);
   const realMs = Math.max(0, now - last); // (첫 프레임 시각이 앞설 때 음수가 되지 않게)
   const rdt = Math.min(0.1, realMs / 1000);
   realDt = rdt;
@@ -1454,7 +1486,7 @@ function frame(now) {
       { kmh: c.kmh, rpm: c.rpm, gear: c.gearLabel, lapMs: 0, bestMs: 0, offroad: offRoad(c), kerb: c.kerb, hit: 0, driving: !paused, hb: botViews[wk].hb, boost: botViews[wk].boost }, { watch: wk, me: meView, ...orb });
   } else {
     world.update(meView, wheelDeg, dt, botViews, { kmh: player.kmh, rpm: player.rpm, gear: player.gearLabel, lapMs: lapClock.t * 1000, bestMs: lapClock.best * 1000, offroad, kerb: player.kerb, hit: hitMax, driving: driving() && !paused, hb: player.hb, boost: player.boost.on, rdt },
-      orb || { chase: tpView() || SM.car === player || (!!race && (screen === 'score' || (['race', 'finish', 'watch'].includes(screen) && playerDone()))), snap: tpView() || SM.car === player, crash: crashCam(player) });
+      orb || (screen === 'lobby' ? LOBBY_CAM : { chase: tpView() || SM.car === player || (!!race && (screen === 'score' || (['race', 'finish', 'watch'].includes(screen) && playerDone()))), snap: tpView() || SM.car === player, crash: crashCam(player) }));
   }
   world.setTime(timeOfDay());
   navT -= dt;
@@ -2268,11 +2300,13 @@ $('scAgain').onclick = () => startGame();
 $('scMenu').onclick = () => enterMenu();
 
 show('lobby');
+lobbyPlace();
+await loadStep(0.97, 3.5); // (v0.071) 첫 그림(셰이더 준비)도 몇 초 걸려서 그동안 막대 끝 가까이까지
 requestAnimationFrame(frame);
 // 그래픽을 바꿔 다시 불러왔으면 이어서: 키보드는 바로 메뉴, 폰 한 대는 한 번 눌러서(전체화면·센서), 핸들 폰은 같은 방으로 다시 붙기를 기다림
 if (resume && resume.input === 'kb') { kbMode = true; enterMenu(); }
 else if (resume && resume.input === 'solo') { $('lobby').hidden = true; $('resumeSolo').hidden = false; }
-else if (resume && resume.input === 'phone') lobbyMsg('다시 불러왔어요 — 핸들 폰이 다시 연결되는 중…');
+else if (resume && resume.input === 'phone') { lobbyMsg('다시 불러왔어요 — 핸들 폰이 다시 연결되는 중…'); lobbyQr(true); }
 
 // 자동 테스트용 (게임에는 영향 없음): hold = 출발 신호를 멈춰 둠 (스크린샷)
 window.__sf = { TEST, gridSpot, WATCH, car: player, bots, track, FX, get drivers() { return drivers; }, get online() { return onlineNet; }, get others() { return others; }, P1, KB, SOLO, net, menu, world, sfx, get race() { return race; }, get mode() { return screen; }, get paused() { return paused; }, get score() { return SC; }, BT1, input, slomo: SM, DR, BTN1, BTN2 };

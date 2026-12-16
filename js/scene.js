@@ -41,6 +41,12 @@ const SUN_FIXED = { el: 52, az: 200 }, CIRCUIT_INLAND = 600;
 const CAM_YAW = { rate: 7, mix: 0.55, hbRate: 9.5, hbMix: 0.45, hbIn: 0.15, fast: [60, 200, 0.3] }; // (v0.054 사용자 요청 "빠르게 달릴 때 카메라가 살짝 더 빨리 좌우로 쫓아가게": 시속 fast[0] → fast[1]km에 빠르기 +fast[2]배까지, 메뉴 감도 world.camK를 곱함)
 const CHASE = { back: 5.8, up: 2.8, pitch: -0.27 };
 // (v0.055 사용자 요청 "우승 차 둘레 카메라") 점수 발표가 끝나면 우승 차 둘레를 천천히 돎: 반지름·높이(m)·1초에 도는 각(rad)·처음 각(0 = 바로 뒤)·보는 높이(m, 폭죽이 보이게 차보다 조금 위)
+// 처음 화면 (v0.071 사용자 결정 '차는 왼쪽에 가만히 멋진 각도로, 배경 노을'): 해 쪽을 보는 낮은 카메라 — 차까지 r m, 높이 h m,
+//   차는 보는 쪽에서 shift rad만큼 왼쪽 (화면 왼쪽에 서고 노을은 가운데·오른쪽), pitch = 살짝 올려 봄
+//   (사용자 요청 "꼭 도로 아니어도 되니 노을이 가드레일에 안 가리게, 차는 왼쪽에서 대각선으로 카메라 쪽을 보게": 해안은 모래사장 위 — js/main.js lobbyPlace)
+//   (사용자 요청 "카메라 좀 더 가까이, 차 앞 라이트 꺼줘": 6.4 → 5.0m, 처음 화면에선 헤드라이트 끔 — World.lampsOff)
+//   (사용자 요청 "'조금만' 밝게": 노출 ×1.2 — 약 ¼스톱)
+export const SHOW = { r: 5.0, h: 1.1, shift: 0.34, pitch: 0.02, turn: 0.25, bright: 1.2 };
 const WIN_ORBIT = { r: 7.6, h: 2.1, speed: 0.22, from: 0.6, look: 1.5 }; // (v0.040: 가까운 남의 차는 카메라가 그 차 안에 들어갈 때만 숨김 — 예전 clear 3.2m 반경은 없앰)
 // 3인칭 속도감 (v0.046 사용자 결정: 카메라가 따라오게 · 시야 넓히기 · 속도선): 시속 kmh[0]→kmh[1]에 s = 0→1
 //   빠를수록 낮게(up)·조금 멀리(back) (차는 화면 같은 자리에 오게 내려다보는 각을 맞춤), 시야 가로 +fov°까지(세로 최대 vMax°), 가장자리 흐림 blur배·안쪽 맑은 반경 blurIn
@@ -485,6 +491,15 @@ export class World {
 
   // 새 판: 길에 떨어진 조각·연기 치움 (차 모습은 각 차 손상이 처음으로 돌아갈 때 같이)
   clearWreck() { this.wreck.clear(); }
+
+  // (v0.071 처음 화면은 노을) 서킷은 '낮 고정'이라 처음 화면 동안만 해를 풀어 노을로, 나가면 다시 낮
+  lobbySun(on) {
+    this.lampsOff = on; // (처음 화면은 헤드라이트도 끔)
+    if (!this.circuit || this._lobbySun === on) return;
+    this._lobbySun = on;
+    fixSun(on ? null : SUN_FIXED);
+    this.post.snap();
+  }
 
   // 하루 중 때 (0~1). jump: 크게 바뀌었으면 노출을 바로 맞춤
   setTime(t, jump = false) {
@@ -1283,6 +1298,14 @@ export class World {
         this.cam.position.set(O.r * Math.sin(th), O.h, O.r * Math.cos(th));
         this.cam.rotation.set(-Math.atan2(O.h - O.look, O.r), th, 0);
       }
+      if (opt.show) { // (v0.071 처음 화면) 해 쪽(수평)을 보고, 차는 그 왼쪽 shift만큼 — 맵·출발 방향이 달라도 노을이 차 뒤로
+        const S = SHOW, sd = this.sky.uniforms.uSunDir.value;
+        const q = this.car.getWorldQuaternion(this._shQ || (this._shQ = new THREE.Quaternion())).invert();
+        const ld = (this._shV || (this._shV = new THREE.Vector3())).set(sd.x, 0, sd.z).applyQuaternion(q);
+        const face = Math.atan2(-ld.x, -ld.z), to = face + S.shift, r = S.r * Math.max(1, this.camera.aspect / (16 / 9)); // (폰처럼 넓은 화면은 위아래가 좁아서 조금 멀리)
+        this.cam.position.set(r * Math.sin(to), S.h, r * Math.cos(to));
+        this.cam.rotation.set(S.pitch, face, 0);
+      }
       if (opt.crash) { // (v0.049 큰 사고 슬로모션) 차 옆 앞에서 차를 보며 천천히 돎 — 왼쪽·오른쪽은 사고마다
         const CC = CRASH_FEEL.cam, th = opt.crash.side * (CC.from + CC.turn * opt.crash.k);
         this.cam.position.set(CC.r * Math.sin(th), CC.h, CC.r * Math.cos(th)); // (차 기준: 각 0 = 바로 뒤)
@@ -1372,7 +1395,7 @@ export class World {
     // 헤드라이트: 해가 지면 서서히
     const [e0, e1] = LAMPS.on;
     const x = Math.min(1, Math.max(0, (e0 - light.el) / (e0 - e1)));
-    const amt = (this.lampAmt = x * x * (3 - 2 * x));
+    const amt = (this.lampAmt = this.lampsOff ? 0 : x * x * (3 - 2 * x)); // (v0.071 처음 화면은 끔 — 사용자 요청)
     this.headlight.intensity = LAMPS.spot * amt;
     this.dashGlow.intensity = LAMPS.dash * amt;
     // 빛 웅덩이: 내 차 + AI 차 (차 앞 끝 위치, 앞 방향)
@@ -1413,6 +1436,7 @@ export class World {
     this.ground.cull(mainF); this.farGround.cull(mainF); // 앞 화면에 보이는 것만
     this.forest.layout('main');
     this.post.exposure = exposureFor(this.sky.illuminance(light.el), light.el);
+    this.post.grade.uniforms.uLift.value = this.lampsOff ? SHOW.bright : 1; // (v0.071 처음 화면은 '조금만' 밝게 — 사용자 요청, 자동 노출 뒤에 곱함)
     this.post.night = nightFor(light.el);
     this.post.render(dt);
   }

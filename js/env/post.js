@@ -191,11 +191,12 @@ const GRADE = {
     uExpE: { value: 1 }, uNight: { value: 0 }, uClamp: { value: POST.clampLum },
     uKey: { value: POST.autoKey }, uBright: { value: POST.brightKey }, uRange: { value: new THREE.Vector2(...POST.autoRange) },
     uCA: { value: 0 }, uFlash: { value: 0 }, // (v0.049 세게 부딪힘: 가장자리 색 갈라짐 · 번쩍)
+    uLift: { value: 1 }, // (v0.071) 자동 노출 뒤에 곱하는 밝기 (처음 화면만 조금 밝게)
   },
   vertexShader: QUAD_VERT,
   fragmentShader: /* glsl */ `
 uniform sampler2D tDiffuse, tAdapt;
-uniform float uExpE, uNight, uClamp, uKey, uBright, uCA, uFlash;
+uniform float uExpE, uNight, uClamp, uKey, uBright, uCA, uFlash, uLift;
 uniform vec2 uRange;
 varying vec2 vUv;
 void main() {
@@ -209,7 +210,7 @@ void main() {
   vec2 a = texture2D(tAdapt, vec2(0.5)).rg;
   float want = min(uKey / exp2(a.x), uBright / exp2(a.y));
   float stops = clamp(log2(want / uExpE), uRange.x, uRange.y * (1.0 - uNight));
-  col *= uExpE * exp2(stops);
+  col *= uExpE * exp2(stops) * uLift;
   // 푸른 저녁: 어두워질수록 화이트밸런스를 차갑게 + 살짝 막대세포(푸르고 옅은 색) 느낌
   if (uNight > 0.0) {
     col *= mix(vec3(1.0), vec3(0.68, 0.9, 1.4), uNight);
