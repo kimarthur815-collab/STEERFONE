@@ -1301,12 +1301,15 @@ function splitRender(dt, ms, meView, offroad) {
   world.useRig(0);
   world.update(meView, wheelDeg, dt, botViews, { kmh: player.kmh, rpm: player.rpm, gear: player.gearLabel, lapMs: 0, bestMs: 0, offroad, hit: hitMax, driving: live, hb: player.hb, boost: player.boost.on, rdt: realDt },
     { chase: menu.view === 'tp' || playerDone() || SM.car === player, snap: menu.view === 'tp' || SM.car === player, crash: crashCam(player) });
-  if (navT <= 0 && world.navOn) world.drawNav(player, navOthers2(player));
+  const mm1 = menu.view === 'tp' && !playerDone() && SM.car !== player, mm2 = menu.view2 === 'tp' && !p2Done() && SM.car !== c2; // (v0.070 3인칭 미니맵, 반쪽마다)
+  if (navT <= 0 && (world.navOn || mm1)) { world.drawNav(player, navOthers2(player)); if (mm1) mmCopy('mmap'); }
+  mmShow('mmap', mm1);
   world.splitView(0); world.render(dt, ms, false);
   world.useRig(1);
   world.update(v2, wheelDeg2, dt, botViews, { kmh: c2.kmh, rpm: c2.rpm, gear: c2.gearLabel, lapMs: 0, bestMs: 0, offroad: offRoad(c2), kerb: c2.kerb, hit: hitMax2, driving: live, hb: c2.hb, boost: c2.boost.on, rdt: realDt },
     { split: true, watch: j, me: meView, shared: false, chase: menu.view2 === 'tp' || p2Done() || SM.car === c2, snap: menu.view2 === 'tp' || SM.car === c2, crash: crashCam(c2) });
-  if (navT <= 0 && world.navOn) world.drawNav(c2, navOthers2(c2));
+  if (navT <= 0 && (world.navOn || mm2)) { world.drawNav(c2, navOthers2(c2)); if (mm2) mmCopy('mmap2'); }
+  mmShow('mmap2', mm2);
   world.splitView(1); world.render(dt, ms, true);
   world.splitView(-1); world.useRig(0);
   if (navT <= 0) navT = 1 / 20; // (둘이라 조금 덜 자주)
@@ -1458,11 +1461,14 @@ function frame(now) {
   const navOthers = (fc) => (race ? allCars.filter((c) => c !== fc && !c.gone).map((c) => ({ x: c.x, y: c.y, color: c.meta.lv.base })) : []);
   if (splitNow) splitRender(dt, realMs, meView, offroad);
   else {
-    if (navT <= 0 && world.navOn) { // (3인칭이면 운전석이 안 보여서 안 그림)
+    const mm = mmWant(); // (v0.070) 3인칭이면 운전석 내비 대신 화면 미니맵
+    if (navT <= 0 && (world.navOn || mm)) {
       const fc = focusCar(); // 관전 중이면 보는 차가 화살표
       world.drawNav(fc, navOthers(fc));
+      if (mm) mmCopy('mmap');
       navT = 1 / 30; // v0.037: 초당 10 → 30번 (돌아가는 지도가 덜 끊기게)
     }
+    mmShow('mmap', mm); mmShow('mmap2', false);
     world.render(dt, realMs);
   }
   hitMax = 0; hitMax2 = 0;
@@ -1747,6 +1753,16 @@ function gapTo(r, ahead) {
 // 순위표: 순위·팀 색·이름·번호·앞차와 차이 (선두는 '선두', 완주하면 '완주')
 // 3인칭 모드 (v0.037, 메뉴에서 고름): 달리는 화면에서만 (메뉴 뒤 배경은 운전석 그대로)
 const tpView = () => menu.view === 'tp' && ['grid', 'race', 'free', 'finish', 'watch', 'score'].includes(screen);
+// 3인칭 미니맵 (v0.070 사용자 요청 "3인칭 미니맵 추가" — 사용자 결정: 운전석 내비와 같은 그림, PC 왼쪽 아래 · 폰 오른쪽 위):
+//   3인칭으로 내 차를 모는 동안만 (1인칭·관전은 운전석 내비가 보임, 사고 슬로모션·리플레이·점수 발표 땐 숨김). 그림은 운전석 내비 그림판을 그대로 베낌
+const mmWant = () => tpView() && ['grid', 'race', 'free'].includes(screen) && !playerDone() && !SM.car;
+function mmCopy(id) { const c = $(id), g = c._g || (c._g = c.getContext('2d')); g.drawImage(world.navCanvas, 0, 0, c.width, c.height); }
+function mmShow(id, on) {
+  const el = $(id);
+  if (el.hidden === !on) return;
+  el.hidden = !on;
+  if (id === 'mmap') document.body.classList.toggle('mmOn', on);
+}
 
 // ---------- 관전 (v0.036) ----------
 const playerDone = () => !!race && (race.racer(player).finish !== null || race.racer(player).ret !== null);
