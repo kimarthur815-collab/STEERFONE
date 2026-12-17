@@ -1414,7 +1414,7 @@ const crashCam = (c) => (SM.car && SM.car === c && SM.t >= 0 ? { k: Math.min(1, 
 // 카메라 자리는 js/scene.js JUMP_CAM (전부 임시값)
 // (v0.081 점프대가 커져 나는 시간이 길어짐(시속 130km 약 2.2초): 느리기 0.4배·길게는 9초, again: 같은 차가 이만큼(진짜 초) 안에 또 걸리지 않게,
 //  at: 카메라를 끊긴 자리 시작에서 이만큼 앞 (보통 빠르기로 나는 길 가운데쯤),
-//  cut: 건너편 도로 위로 내려가다 도로에서 이만큼(m) 남으면 뒤 카메라로 돌아옴 — 내려앉는 곳을 보고 바로 몰 수 있게 (느린 시간은 내려앉고 나서까지 그대로))
+//  cut: 건너편 도로 위로 내려가다 도로에서 이만큼(m) 남으면 뒤 카메라로 돌아옴 — 내려앉는 곳을 보고 바로 몰 수 있게 (느린 시간·위아래 검은 띠는 내려앉고 나서까지 그대로))
 const JCINE = { pre: 0.3, minV: 15, scale: 0.4, in: 0.15, out: 0.45, hold: 0.25, dur: 9, online: 2, again: 8, at: 35, cut: 6 };
 const JC = { t: -1, car: null, at: null, j0: 0, hit: -1, end: -1, cam: false, done: new Map() };
 function jumpCheck(c) {
@@ -1451,7 +1451,7 @@ function jumpCut(c) { // (v0.081) 내려앉기 직전 뒤 카메라로 (JCINE.cu
   const L = track.length, d = (((c.trackS - track.gap[1]) % L) + L) % L;
   if (d > L / 2) return; // 아직 틈 앞이나 틈 위
   const i = Math.round(c.trackS / track.seg) % track.count;
-  if (c.z - track.z[i] < JCINE.cut) { JC.cam = false; if (SM.t < 0) document.body.classList.remove('cine'); }
+  if (c.z - track.z[i] < JCINE.cut) JC.cam = false; // (v0.087 사용자 "기본맵 뛰어오르는 거 마지막에 레터박스 나오게": 위아래 검은 띠는 느린 시간이 끝날 때까지 — jumpEnd)
 }
 function jumpEnd() { if (JC.t < 0) return; JC.t = -1; JC.car = null; if (SM.t < 0) document.body.classList.remove('cine'); }
 function jumpReset() { jumpEnd(); JC.done.clear(); } // 새 판
