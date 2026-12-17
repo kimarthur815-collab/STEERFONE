@@ -18,6 +18,7 @@ import { MeshoptEncoder, MeshoptDecoder, MeshoptSimplifier } from 'meshoptimizer
 import sharp from 'sharp';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { carFair, FAIR_PARTS } from './tripo-normals.mjs';
 
 const [,, IN, OUT] = process.argv;
 if (!IN || !OUT) { console.log('node tools/classic-crisp.mjs car-tripo.glb car.glb'); process.exit(1); }
@@ -675,6 +676,15 @@ await lamp('tail', 51, new THREE.Vector3(-1, 0, 0.6), { color: (r, g, b) => r > 
   }
   const gg = merge([frame, ...bars]); gg.computeVertexNormals();
   addPart(NEW.grille, gg, satin);
+}
+
+// ---------- 5) 칠한 큰 판 법선 고르게 (점 자리는 그대로 — tools/tripo-normals.mjs) ----------
+{
+  const t0 = Date.now(), parts = [...nodes.entries()].map(([n, node]) => ({ n, node, prim: node.getMesh().listPrimitives()[0] }));
+  const { F, apply } = carFair(parts, LENGTH, process.env.FAIR ? JSON.parse(process.env.FAIR) : {}, (n) => DROP.wheel.includes(n) || DROP.grille.includes(n));
+  let add = 0;
+  for (const p of parts) if (FAIR_PARTS.includes(p.n)) add += apply(doc, p);
+  console.log('판 법선 고르게', JSON.stringify(F.opt), '표본', F.samples, '모서리에서 나눈 점', add, ((Date.now() - t0) / 1000).toFixed(1) + '초');
 }
 
 // ---------- 뺄 부품 ----------

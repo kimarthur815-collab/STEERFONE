@@ -9,7 +9,7 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { weld, dequantize, simplifyPrimitive, prune, dedup, quantize, meshopt, cloneDocument } from '@gltf-transform/functions';
 import { MeshoptSimplifier, MeshoptEncoder, MeshoptDecoder } from 'meshoptimizer';
 import sharp from 'sharp';
-import { smoothNormals } from './tripo-normals.mjs';
+import { smoothNormals, carFair, FAIR_PARTS } from './tripo-normals.mjs';
 
 const [,, KIND, IN, OUT_NEAR, OUT_FAR] = process.argv;
 // 삼각형 수 (가까운 · 먼), 아틀라스 크기, 덜 중요한 부품 텍스처 몫 (차 밑판 · 타이어). 먼 모양엔 텍스처를 안 넣음 (게임이 가까운 모양 아틀라스를 같이 씀)
@@ -24,17 +24,24 @@ const PAD = 4; // 아틀라스 칸 둘레 (가장자리 색을 늘려 채움: �
 // 부품마다 기본 오차 (tools/tripo-prep.mjs 와 같은 비율): 차 유리·큰 흰 판은 덜 줄임
 const FINE = { car: { glass: [14, 17, 32, 41, 42, 47, 48, 56, 67], panel: [1, 7, 9, 10, 12, 13, 15, 21, 23, 24, 25, 26, 27, 30, 33, 46, 50, 55, 57] } }[KIND];
 const num = (name) => +name.replace(/\D+/g, '');
-const baseErr = (n) => (FINE?.glass.includes(n) ? 0.15 : FINE?.panel.includes(n) || n >= (SET.keep ?? Infinity) ? 0.35 : KIND === 'car' ? 0.8 : 1) * 1e-3;
+// (v0.091) 뒤 — 늘 보이는 쪽: 뒤 범퍼·트렁크·뒷유리는 덜 줄임 (큰 삼각형에 걸친 반사가 별 모양으로 꺾이고, 뒷유리 아래로 속이 비쳐 보였음). 전체 삼각형 수는 그대로
+const REAR = KIND === 'car' ? { 7: 0.1, 21: 0.12, 14: 0.04 } : {};
+const baseErr = (n) => (REAR[n] ?? (FINE?.glass.includes(n) ? 0.15 : FINE?.panel.includes(n) || n >= (SET.keep ?? Infinity) ? 0.35 : KIND === 'car' ? 0.8 : 1)) * 1e-3;
 // (v0.084) 유리는 오차를 이만큼(부품 크기 대비)까지만 — 많이 줄이면 섬 가장자리를 집어 흰 조각이 보였음
 const GLASS_MAX = 0.8e-3;
 
 await Promise.all([MeshoptSimplifier.ready, MeshoptEncoder.ready, MeshoptDecoder.ready]);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
 const doc = await io.read(IN);
-await doc.transform(dequantize(), weld());
+await doc.transform(dequantize());
+// (v0.091) 칠한 큰 판은 줄인 뒤 고른 법선을 새로 넣음 (tools/tripo-normals.mjs) → 여기선 법선을 떼고 이어 붙임 (모서리에서 나눈 점이 줄이기를 막지 않게)
+if (KIND === 'car') for (const n of doc.getRoot().listNodes()) if (n.getMesh() && FAIR_PARTS.includes(+n.getName().replace(/\D+/g, ''))) for (const p of n.getMesh().listPrimitives()) p.setAttribute('NORMAL', null);
+await doc.transform(weld());
 const prims = (d) => d.getRoot().listNodes().filter((n) => n.getMesh()).flatMap((n) => n.getMesh().listPrimitives().map((p) => ({ node: n, prim: p, n: num(n.getName()) })));
 const trisOf = (d) => prims(d).reduce((s, { prim }) => s + prim.getIndices().getCount() / 3, 0);
 console.log(KIND, '삼각형', trisOf(doc));
+
+const FAIR = KIND === 'car' ? carFair(prims(doc), 4.5, process.env.FAIR ? JSON.parse(process.env.FAIR) : {}, (n) => n >= SET.keep && n < 80) : null; // (4.5m = CLASSIC.carLength)
 
 // ---------- 아틀라스: 2의 거듭제곱 정사각형 칸을 큰 것부터 4분할 나무에 넣음 ----------
 // (v0.084) 칸 크기 = 그 텍스처를 쓰는 겉넓이의 제곱근 × K × imp (화소 밀도가 고르게 — 예전엔 원래 텍스처 크기 순이라 큰 판 두 장이 반을 차지하고 나머지는 256),
@@ -122,7 +129,8 @@ function shrink(d, target, keepNew) {
       smoothNormals(e.prim);
       continue;
     }
-    simplifyPrimitive(e.prim, { simplifier: MeshoptSimplifier, ratio: minIdx(e) / e.idx.length, error: errOf(e, g), lockBorder: false }); smoothNormals(e.prim);
+    simplifyPrimitive(e.prim, { simplifier: MeshoptSimplifier, ratio: minIdx(e) / e.idx.length, error: errOf(e, g), lockBorder: false });
+    if (FAIR && FAIR_PARTS.includes(e.n)) FAIR.apply(d, e); else smoothNormals(e.prim); // (v0.091 칠한 큰 판은 고른 법선)
   }
   return g;
 }
