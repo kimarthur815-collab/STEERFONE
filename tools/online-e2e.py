@@ -82,6 +82,8 @@ def main():
             for pg in list(left):
                 if pg.evaluate("Math.abs(window.__sf.car.kmh)") < 3: pg.keyboard.up('s'); left.remove(pg)
             time.sleep(0.1)
+        # (v0.092) 맞붙어 서면 화면마다 따로 밀어서 자리가 어긋남 → 비교 전에 친구 차를 60m 뒤 도로 가운데로
+        guest.evaluate("(() => { const c = window.__sf.car, t = window.__sf.track, i = ((c.hint - Math.round(60 / t.seg)) % t.count + t.count) % t.count; c.reset(t.x[i], t.y[i], Math.atan2(t.ty[i], t.tx[i]), t.z[i]); c.hint = i; })()")
         time.sleep(4)
         print('speeds after stop', [pg.evaluate("[window.__sf.car.u, window.__sf.car.gear, window.__sf.car.kmh]") for pg in pages])
         gpos = guest.evaluate("[window.__sf.car.x, window.__sf.car.y]")
@@ -108,7 +110,7 @@ def main():
         print('guest tower:', tower.replace('\n', ' | '))
 
         # 친구가 나가면 방장 화면에서 '나감'
-        # 관전 (v0.036): 친구가 먼저 끝나면(리타이어) → 3인칭 → 방장·AI 차 관전, 차를 바꾸면 그 차 운전석
+        # 관전 (v0.036): 친구가 먼저 끝나면(리타이어) → 3인칭 → 방장·AI 차 관전, 차를 바꾸면 그 차 뒤
         guest.evaluate("(() => { const d = window.__sf.car.dmg; for (let i = 0; i < 4; i++) d.hit(150/3.6, 2.25, 0, 1, 0); })()")
         guest.wait_for_function("window.__sf.mode === 'watch'", timeout=120000)
         w0 = guest.evaluate("window.__sf.WATCH.car.meta.id")

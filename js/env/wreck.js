@@ -1,6 +1,5 @@
 // 부서짐 그림 (v0.034): 차마다 덜렁·떨어진 부품(뼈)·찌그러짐·유리 금, 떨어져 나간 조각(굴러가다 섬, 지나가는 차에 차임),
 // 연기(내구도가 낮을수록 짙게, 리타이어는 검게)·불꽃(긁히거나 박을 때)·잔해 부스러기
-// 내 차 가까이(10m)는 운전석 장면에 그림: 운전석은 따로 그려서 덮으니, 보닛 위 연기·조각이 보닛에 가려지지 않게
 import * as THREE from 'three';
 import { PART, PARTS } from '../carmodel/partlist.js';
 import { DENT_N, CRACK_N } from '../carmodel/materials.js';
@@ -255,7 +254,7 @@ class Debris {
     if (wheel) { d.w.crossVectors(_up, vel).divideScalar(0.33); d.axle = new THREE.Vector3(1, 0, 0); } // 굴러감 (바퀴 축 = 조각의 x)
     this._pose(d);
     this.list.push(d);
-    this.place(d, scene);
+    scene.add(d.group); d.scene = scene;
     while (this.list.length > this.max) this.remove(this.list[0]);
     return d;
   }
@@ -266,13 +265,6 @@ class Debris {
     d.group.matrixWorldNeedsUpdate = true;
   }
 
-  place(d, scene) {
-    if (d.scene === scene) return;
-    if (d.scene) d.scene.remove(d.group);
-    scene.add(d.group);
-    d.scene = scene;
-  }
-
   remove(d) {
     if (d.scene) d.scene.remove(d.group);
     this.list.splice(this.list.indexOf(d), 1);
@@ -281,7 +273,7 @@ class Debris {
   clear() { while (this.list.length) this.remove(this.list[0]); }
 
   // ground(x, z, y) = 그 자리 바닥 높이 (화면 좌표), wall(d) = 가드레일 안으로 되돌림, cars: [{ p: 위치, v: 속도 }] 지나가며 참
-  update(dt, ground, wall, cars, near) {
+  update(dt, ground, wall, cars) {
     for (const d of this.list) {
       d.age += dt;
       if (d.rest) {
@@ -329,7 +321,6 @@ class Debris {
       wall(d);
       this._pose(d);
     }
-    for (const d of this.list) near(d);
   }
 
   // 멀리(150m 넘게) 있는 조각은 안 그림
@@ -346,13 +337,12 @@ varying vec2 vUv;
 varying vec4 vCol;
 varying vec4 vData;
 varying vec3 vNv;
-uniform vec3 uCamVel;
 void main() {
   vec4 mv = modelViewMatrix * vec4(iPos, 1.0);
   vec2 q = position.xy;
   float size = iData.y;
 #if defined(SPARK) || defined(DROP)
-  vec3 vv = (viewMatrix * vec4(iVel - uCamVel, 0.0)).xyz;
+  vec3 vv = (viewMatrix * vec4(iVel, 0.0)).xyz;
   vec2 dir = vv.xy;
   float L = length(dir);
   dir = L > 1e-4 ? dir / L : vec2(1.0, 0.0);
@@ -675,14 +665,13 @@ class Jets {
 
 // ---------- 모두 묶음 (scene.js가 씀) ----------
 export class Wreck {
-  // main / cockpit: 바깥 장면·운전석 장면, kit: 조각 그물을 잘라 올 차 등급, track: 바닥·가드레일
-  constructor({ main, cockpit, kit, track }) {
-    this.main = main; this.cockpit = cockpit; this.kit = kit; this.track = track;
-    this.uni = { uSun: { value: new THREE.Vector3(1, 1, 1) }, uAmb: { value: new THREE.Vector3(0.3, 0.3, 0.3) }, uSunV: { value: new THREE.Vector3(0, 1, 0) }, uCamVel: { value: new THREE.Vector3() } };
+  // main: 장면, kit: 조각 그물을 잘라 올 차 등급, track: 바닥·가드레일
+  constructor({ main, kit, track }) {
+    this.main = main; this.kit = kit; this.track = track;
+    this.uni = { uSun: { value: new THREE.Vector3(1, 1, 1) }, uAmb: { value: new THREE.Vector3(0.3, 0.3, 0.3) }, uSunV: { value: new THREE.Vector3(0, 1, 0) } };
     const mk = (max, mode, sc) => { const p = new Particles(max, mode, this.uni); sc.add(p.mesh); return p; };
     this.fx = {
       main: { smoke: mk(1900, 'smoke', main), spark: mk(700, 'spark', main), chip: mk(260, 'chip', main), dirt: mk(1800, 'chip', main), drop: mk(2200, 'drop', main), flame: mk(600, 'flame', main), conf: mk(900, 'conf', main), fw: mk(1400, 'spark', main) }, // (v0.055 꽃가루·폭죽) // (v0.040 dirt 모래·흙 알갱이, drop 물방울 — v0.043 더 많이 · v0.048 flame 배기 불꽃, 연기 1300 → 1900)
-      near: { smoke: mk(200, 'smoke', cockpit), spark: mk(16, 'spark', cockpit), chip: mk(160, 'chip', cockpit) }, // (불꽃은 늘 바깥 장면)
     };
     this.debris = new Debris();
     this.trails = new Trails(main); // (v0.048) 후미등 빛 꼬리
@@ -691,9 +680,6 @@ export class Wreck {
     this.finishLine = null; // 결승 문 { g: 그룹, span: [왼쪽, 오른쪽] } (scene.js가 넣음)
     this.skids = new Skids(main); // 바퀴 자국 (처음부터 만들어 셰이더를 미리 컴파일)
     this.cars = []; // 이번 프레임 차들 (부스러기 차기·연기)
-    this.me = new THREE.Vector3(); // 내 차 자리 (가까운 건 운전석 장면에)
-    this.inside = true; // 카메라가 운전석 안인지
-    this.meVel = new THREE.Vector3();
     this.view = new THREE.Vector3(); // (v0.044) 화면이 따라가는 차 자리 — 멀면 효과를 안 냄 (예전엔 3인칭에서 '내 차' 자리가 안 바뀌어 출발선에서 멀면 모래·연기가 안 나왔음)
     this._q = {};
     this.t = 0;
@@ -711,17 +697,13 @@ export class Wreck {
     for (const n of ['aCut', 'aEdge', 'aPart']) g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(3), 1));
     const mats = Object.keys(this.kit.geos).filter((k) => k !== 'paint' && k !== 'glass' && k !== 'helmet').map((k) => this.kit.materials.get(k));
     mats.push(paint);
-    const groups = [];
-    for (const sc of [this.main, this.cockpit]) {
-      const grp = new THREE.Group();
-      for (const m of mats) { const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.receiveShadow = true; grp.add(mesh); }
-      sc.add(grp);
-      groups.push([sc, grp]);
-    }
-    const parts = [...Object.values(this.fx.main), ...Object.values(this.fx.near)];
+    const grp = new THREE.Group();
+    for (const m of mats) { const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.receiveShadow = true; grp.add(mesh); }
+    this.main.add(grp);
+    const parts = Object.values(this.fx.main);
     for (const p of parts) if (!p.n) { p.mesh.visible = true; p.mesh.geometry.instanceCount = 1; }
     this._warm = { frames, done: () => {
-      for (const [sc, grp] of groups) sc.remove(grp);
+      this.main.remove(grp);
       for (const p of parts) { p.mesh.visible = p.n > 0; p.mesh.geometry.instanceCount = p.n; }
       g.dispose();
     } };
@@ -1157,19 +1139,16 @@ export class Wreck {
     return g < 0 ? Math.max(g, -1.3) : g;
   }
 
-  _set(sc) { return sc === 'near' ? this.fx.near : this.fx.main; }
   _far(p, r) { return !this.split && p.distanceToSquared(this.view) > r * r; } // 보는 차에서 멀면 효과를 안 냄 (2인용은 둘 다 봐야 해서 안 거름)
-  _near(p) { return this.inside && p.distanceToSquared(this.me) < 100; } // 내 차 10m 안 (v0.036: 밖에서 볼 땐(3인칭) 운전석 장면을 안 씀)
 
-  // 차 한 대 (매 프레임): look = DamageLook, model = 조각을 떼어 낼 모양, v = 그 차 보이는 상태 (dmg, x, y, z, heading, u, v …), mine = 내 차
-  car(look, model, v, dt, mine = false, focus = mine) { // focus: 화면이 따라가는 차 (3인칭 내 차)
+  // 차 한 대 (매 프레임): look = DamageLook, model = 조각을 떼어 낼 모양, v = 그 차 보이는 상태 (dmg, x, y, z, heading, u, v …), focus = 화면이 따라가는 내 차
+  car(look, model, v, dt, focus = false) {
     const dmg = v.dmg;
     if (!dmg || !look) return;
     const ch = Math.cos(v.heading), sh = Math.sin(v.heading);
     const vel = new THREE.Vector3((v.u || 0) * ch - (v.v || 0) * sh, 0, -((v.u || 0) * sh + (v.v || 0) * ch));
     const pos = this._w(v.x, v.y, v.z, new THREE.Vector3());
-    if (mine) { this.me.copy(pos); this.meVel.copy(vel); }
-    if (mine || focus) this.view.copy(pos);
+    if (focus) this.view.copy(pos);
     this.cars.push({ p: pos, v: vel });
     this._tires(look, v, pos, vel, dt);
     this._offFx(look, v, pos, vel, dt);
@@ -1177,7 +1156,7 @@ export class Wreck {
     if (look.fire > 0) this._burn(look, v, pos, vel, dt); // (v0.049) 리타이어한 차 불길
     if (look.steps && look.steps.length) this._steps(look, v, vel); // (v0.081 클래식 로봇 발 디딤 먼지)
     this._brakeGlow(look, v, dt); // 브레이크 디스크 달아오름
-    if (!(mine && this.inside) && !look.noFx) this._trail(v, pos, vel, focus, look.trailLamp); // 후미등 빛 꼬리 (운전석에선 내 차 꼬리는 안 보임)
+    if (!look.noFx) this._trail(v, pos, vel, focus, look.trailLamp); // 후미등 빛 꼬리
     // 새로 생긴 일: 떨어진 부품 → 조각, 부딪힘 → 부스러기
     if (dmg.fx.length) {
       for (const e of dmg.fx) {
@@ -1200,11 +1179,10 @@ export class Wreck {
       const sp = vel.length();
       const rate = [0, 7, 14, 24][lvl] + Math.min(40, sp * 0.9);
       look._acc = (look._acc || 0) + rate * dt;
-      const fx = this._set(!this.split && (mine || pos.distanceToSquared(this.me) < 100) ? 'near' : 'main').smoke; // (2인용은 늘 바깥 장면)
-      const src = _v.set(0, 0.8, mine ? -1.55 : -1.3).applyAxisAngle(_up, v.heading - PI / 2);
+      const fx = this.fx.main.smoke;
+      const src = _v.set(0, 0.8, -1.3).applyAxisAngle(_up, v.heading - PI / 2);
       const pitchY = Math.sin(v.pitch || 0) * 1.3;
-      // 내 차 연기는 앞이 안 보일 만큼 짙지 않게 (45%)
-      const grey = [0, 0.62, 0.38, 0.08][lvl], alpha = [0, 0.22, 0.36, 0.55][lvl] * (mine ? 0.45 : 1), big = lvl === 3 ? 1.5 : 1;
+      const grey = [0, 0.62, 0.38, 0.08][lvl], alpha = [0, 0.22, 0.36, 0.55][lvl], big = lvl === 3 ? 1.5 : 1;
       while (look._acc >= 1) {
         look._acc -= 1;
         const j = Math.random();
@@ -1227,9 +1205,8 @@ export class Wreck {
     let at;
     if (look.partAt) at = look.partAt(id); // (v0.080 클래식)
     else { model.updateMatrixWorld(true); at = new THREE.Vector3().setFromMatrixPosition(model.bones[name].matrixWorld); }
-    const sc = this._near(at) ? 'near' : 'main';
-    if (!glass) { const scene = sc === 'near' ? this.cockpit : this.main; if (look.detach) look.detach(this.debris, id, vel, scene); else this.debris.spawn(model, this.kit, id, vel, scene); } // (v0.080 클래식은 제 조각)
-    const fx = this._set(sc).chip;
+    if (!glass) { if (look.detach) look.detach(this.debris, id, vel, this.main); else this.debris.spawn(model, this.kit, id, vel, this.main); } // (v0.080 클래식은 제 조각)
+    const fx = this.fx.main.chip;
     const lamp = /^head_|^tail_/.test(name), red = /^tail_/.test(name);
     const n = glass ? 26 : lamp ? 16 : 10;
     const col = look.color;
@@ -1247,7 +1224,7 @@ export class Wreck {
   _chips(look, v, lx, ly, amt, vel) {
     const ch = Math.cos(v.heading), sh = Math.sin(v.heading);
     const p = this._w(v.x + lx * ch - ly * sh, v.y + lx * sh + ly * ch, v.z + 0.45, new THREE.Vector3());
-    const fx = this._set(this._near(p) ? 'near' : 'main').chip;
+    const fx = this.fx.main.chip;
     const col = look.color;
     const n = Math.min(18, Math.round(3 + amt * 0.6));
     for (let i = 0; i < n; i++) {
@@ -1263,7 +1240,7 @@ export class Wreck {
     this.t += dt;
     if (this.skids) this.skids.update();
     if (this._warm && --this._warm.frames <= 0) { this._warm.done(); this._warm = null; }
-    // 불꽃 (v0.037: 크게·많이·위로, 늘 바깥 장면에 — 1인칭에서도 옆 유리창·옆 거울로 보이게)
+    // 불꽃 (v0.037: 크게·많이·위로)
     for (const s of FX.sparks) {
       const p = this._w(s.x, s.y, s.z, new THREE.Vector3());
       const fx = this.fx.main.spark;
@@ -1288,11 +1265,10 @@ export class Wreck {
       d.c.x -= nx * over; d.c.z -= nz * over;
       const vn = d.v.x * nx + d.v.z * nz;
       if (vn > 0) { d.v.x -= nx * vn * 1.3; d.v.z -= nz * vn * 1.3; }
-    }, this.cars, (d) => this.debris.place(d, this._near(d.c) ? this.cockpit : this.main));
+    }, this.cars);
     this.debris.cull(this.view, this.split ? 1e5 : 150);
     this._partyTick(dt);
     if (!this._warm) for (const set of Object.values(this.fx)) for (const p of Object.values(set)) p.update(dt);
-    this.uni.uCamVel.value.copy(this.meVel);
     this.trails.flush();
     this.jets.flush(this.t);
     this.cars.length = 0;

@@ -2,7 +2,7 @@
 """3인칭 속도감 확인 (v0.046): 긴 직선에서 시속 60·150·230km, 가속 직후, 급브레이크, 코너
   카메라 자리(차 기준 뒤·위·옆)와 시야각·가장자리 흐림 세기를 함께 찍어 냄
 준비: python3 -m http.server 8000, npx peerjs --port 9000 --host 127.0.0.1
-실행: python3 tools/tp-speed-shot.py [출력 폴더] [그래픽 low|mid|high] [맵 coast|circuit] [시점 tp|fp]
+실행: python3 tools/tp-speed-shot.py [출력 폴더] [그래픽 low|mid|high] [맵 coast|circuit]
 """
 import sys, time
 from playwright.sync_api import sync_playwright
@@ -11,7 +11,6 @@ from seen import SEEN  # (v0.075) 튜토리얼은 본 걸로 — 바로 메뉴
 OUT = sys.argv[1] if len(sys.argv) > 1 else '/tmp'
 Q = sys.argv[2] if len(sys.argv) > 2 else 'mid'
 MAP = sys.argv[3] if len(sys.argv) > 3 else 'coast'
-VIEW = sys.argv[4] if len(sys.argv) > 4 else 'tp'
 URL = f'http://127.0.0.1:8000/index.html?peer=127.0.0.1:9000&q={Q}&map={MAP}'
 # 코스 i번 점에 시속 kmh로 놓음 (도로 가운데, 코스 방향)
 PLACE = """(a) => { const s = window.__sf, c = s.car, t = s.track, i = a.i;
@@ -41,12 +40,11 @@ def main():
         pg.click('.kb >> nth=0', timeout=180000)
         pg.wait_for_function("window.__sf.mode === 'menu'", timeout=60000)
         pg.click('#menu button[data-k="mode"][data-v="free"]')
-        pg.eval_on_selector(f'#menu button[data-k="view"][data-v="{VIEW}"]', 'b => b.click()')
         pg.click('#startBtn', timeout=120000); pg.click('#mapCards .mapcard.on', timeout=120000)
         pg.wait_for_function("window.__sf.mode === 'free'", timeout=120000)
         pg.evaluate("window.__sf.world.debugTod = 0.45")
         f = pg.evaluate(f"({FIND})()")
-        shot = lambda name: pg.screenshot(path=f'{OUT}/{name.replace("tp-", VIEW + "-")}.png', timeout=120000)
+        shot = lambda name: pg.screenshot(path=f'{OUT}/{name}.png', timeout=120000)
         place = lambda i, kmh, gear=5: pg.evaluate(f"({PLACE})({{i: {i}, kmh: {kmh}, gear: {gear}}})")
         cam = lambda: pg.evaluate(f"({CAM})()")
         # 1) 곧은 길 정속: 60 · 150 · 230 (가속을 잠깐 놓아 스프링이 가라앉게)

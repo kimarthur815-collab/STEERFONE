@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
-"""시점·불꽃·글자판·내비 확인 (v0.037)
-  1인칭: 운전석 화면 (글자판 60%, 대시보드 내비) → 오른쪽 가드레일을 비스듬히 긁음 (왼쪽으로 굽는 곳) → 옆 유리창·옆 거울로 불꽃
-  3인칭: 메뉴에서 '3인칭' → 같은 자리 긁기 → 바깥에서 불꽃
+"""불꽃·글자판·미니맵 확인 (v0.037): 자유 주행에서 오른쪽 가드레일을 비스듬히 긁음 (왼쪽으로 굽는 곳) → 불꽃
 준비: python3 -m http.server 8000, npx peerjs --port 9000 --host 127.0.0.1
 실행: python3 tools/view-shot.py [출력 폴더] [그래픽 low|mid|high]
 """
@@ -45,20 +43,17 @@ def main():
             pg.keyboard.up('w')
             return sparks
 
-        for view in ['fp', 'tp']:
+        for view in ['tp']:
             pg.click(f'#menu button[data-k="mode"][data-v="free"]')
-            pg.eval_on_selector(f'#menu button[data-k="view"][data-v="{view}"]', 'b => b.click()')  # (v0.045 설정 판 안)
             pg.click('#startBtn', timeout=120000); pg.click('#mapCards .mapcard.on', timeout=120000)
             pg.wait_for_function("window.__sf.mode === 'free'", timeout=120000)
             pg.evaluate("window.__sf.world.debugTod = 0.45")
             place(200, 0, 0, 70)
             pg.keyboard.down('w'); time.sleep(2.5); pg.keyboard.up('w')
             shot(f'v-{view}-drive')
-            print(view, 'chaseT', round(pg.evaluate("window.__sf.world._chaseT"), 2), 'fp on', pg.evaluate("window.__sf.world.fp.enabled"))
             print(view, 'sparks alive (max)', scrape(f'v-{view}-scrape'), 'hp', round(pg.evaluate("window.__sf.car.dmg.hp"), 1))
             pg.keyboard.press('Escape')
             pg.wait_for_function("window.__sf.mode === 'menu'", timeout=60000)
-        print('saved view', pg.evaluate("localStorage.getItem('steerfone.view')"))
         b.close()
     bad = [e for e in errors if 'requestFullscreen' not in e]
     print('errors', bad[:6])

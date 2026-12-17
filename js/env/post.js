@@ -46,7 +46,11 @@ uniform vec2 uBlurC;
 varying vec2 vUv;
 void main() {
   vec3 col = texture2D(tDiffuse, vUv).rgb;
+#ifdef FLAT
+  float z = 1.0;
+#else
   float z = texture2D(tDepth, vUv).x;
+#endif
   if (z < 0.999999) {
     vec4 v = uInvProj * vec4(vUv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
     v /= v.w;
@@ -73,7 +77,11 @@ void main() {
       vec3 acc = col; float wsum = 1.0;
       for (int i = 1; i <= 8; i++) {
         vec2 q = vUv + st * (float(i) - j) / 8.0;
+#ifdef FLAT
+        float w = 1.0;
+#else
         float w = step(0.999999, texture2D(tDepth, q).x);
+#endif
         acc += texture2D(tDiffuse, q).rgb * w; wsum += w;
       }
       col = acc / wsum;
@@ -229,8 +237,9 @@ void main() {
 
 export class Post {
   // samples: MSAA (PC), fxaa: 폰·태블릿은 MSAA 대신 FXAA (깊이 복사 문제·대역폭 줄이기)
-  // overlay: { scene, near, far } 가까운 것(운전석)을 따로 그릴 때. meterMinY: 화면 아래 이만큼은 측광에서 뺌
-  constructor(renderer, scene, camera, sky, { samples = 4, fxaa = false, overlay = null, meterMinY = 0 } = {}) {
+  // overlay: { scene, near, far } 가까운 것(운전석)을 따로 그릴 때 (차 미리보기 1인칭). flat: 깊이를 안 봄 — 먼 곳 공기 없이, 속도 흐림은 화면 전체에 (게임)
+  //   meterMinY: 화면 아래 이만큼은 측광에서 뺌
+  constructor(renderer, scene, camera, sky, { samples = 4, fxaa = false, overlay = null, flat = false, meterMinY = 0 } = {}) {
     this.renderer = renderer;
     this.camera = camera;
     this.sky = sky;
@@ -242,6 +251,7 @@ export class Post {
     this.composer.addPass(new RenderPass(scene, camera));
     if (overlay) this.composer.addPass(new OverlayPass(overlay.scene, camera, overlay.near, overlay.far));
     this.haze = new ShaderPass(HAZE);
+    if (flat) this.haze.material.defines.FLAT = 1; // (v0.092 예전 게임은 운전석을 따로 그리며 깊이를 지워서 늘 이 모습이었음 — 그대로)
     this.haze.uniforms.uSkyLut.value = sky.lut.texture;
     this.composer.addPass(this.haze);
     this.meter = new MeterPass();

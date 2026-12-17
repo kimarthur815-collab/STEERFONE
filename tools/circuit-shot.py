@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """서킷 맵 확인 (v0.044)
   ?map=circuit 으로 열어 자유 주행: 메인 직선(피트·관중석·출발 문)·T1(제동 판·자갈·타이어 벽)·에스·뒷직선 육교·헤어핀·마지막 코너를
-  3인칭으로 찍고, 1인칭 출발선, 자갈밭으로 달려 나가 자갈 튐, 레이스 출발 그리드까지
+  3인칭으로 찍고, 자갈밭으로 달려 나가 자갈 튐, 레이스 출발 그리드까지
 준비: python3 -m http.server 8000, npx peerjs --port 9000 --host 127.0.0.1
 실행: python3 tools/circuit-shot.py [출력 폴더] [그래픽 low|mid|high]
 """
@@ -37,7 +37,6 @@ def main():
         pg.screenshot(path=f'{OUT}/circ-menu.png', timeout=60000)
         print('menu title', pg.evaluate("document.getElementById('mapTitle').textContent"), 'map on', pg.evaluate("[...document.querySelectorAll('#menu button[data-k=map]')].map(b => b.dataset.v + ':' + b.classList.contains('on'))"))
         pg.click('#menu button[data-k="mode"][data-v="free"]')
-        pg.eval_on_selector('#menu button[data-k="view"][data-v="tp"]', 'b => b.click()')  # (v0.045 설정 판 안)
         pg.click('#startBtn', timeout=120000); pg.click('#mapCards .mapcard.on', timeout=120000)
         pg.wait_for_function("window.__sf.mode === 'free'", timeout=120000)
         L = pg.evaluate("window.__sf.track.length")
@@ -61,20 +60,8 @@ def main():
         kb.down('w'); time.sleep(0.6); print('kerb', json.dumps(pg.evaluate(STATE))); kb.up('w')
         pg.keyboard.press('Escape')
         pg.wait_for_function("window.__sf.mode === 'menu'", timeout=60000)
-        # 1인칭 출발선
-        pg.eval_on_selector('#menu button[data-k="view"][data-v="fp"]', 'b => b.click()')  # (v0.045 설정 판 안)
-        pg.click('#startBtn', timeout=120000); pg.click('#mapCards .mapcard.on', timeout=120000)
-        pg.wait_for_function("window.__sf.mode === 'free'", timeout=120000)
-        time.sleep(1.5)
-        pg.screenshot(path=f'{OUT}/circ-fp-start.png', timeout=60000)
-        pg.evaluate(f"({PLACE})({{s: 150, d: 0, kmh: 0}})")
-        time.sleep(1.2)
-        pg.screenshot(path=f'{OUT}/circ-fp-t1.png', timeout=60000)
-        pg.keyboard.press('Escape')
-        pg.wait_for_function("window.__sf.mode === 'menu'", timeout=60000)
         # 레이스 그리드 (3인칭)
         pg.click('#menu button[data-k="mode"][data-v="race"]')
-        pg.eval_on_selector('#menu button[data-k="view"][data-v="tp"]', 'b => b.click()')  # (v0.045 설정 판 안)
         pg.click('#startBtn', timeout=120000); pg.click('#mapCards .mapcard.on', timeout=120000)
         pg.wait_for_function("window.__sf.mode === 'grid'", timeout=120000)
         time.sleep(1.5)

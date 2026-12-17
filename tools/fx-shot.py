@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """달릴 때 이펙트·부스트 확인 (v0.048): 3인칭 자유 주행 — 부스트(W 두 번 누르고 있기) 불꽃·게이지·시야 → 가속을 떼면 배기 불꽃 타닥
-  → 시속 200km에서 급브레이크 (디스크 달아오름) → 사이드 드리프트 연기 → 레이스에서 앞차 후미등 빛 꼬리 (1인칭)
+  → 시속 200km에서 급브레이크 (디스크 달아오름) → 사이드 드리프트 연기 → 레이스에서 앞차 후미등 빛 꼬리
 준비: python3 -m http.server 8000, npx peerjs --port 9000 --host 127.0.0.1
 실행: python3 tools/fx-shot.py [출력 폴더] [그래픽 low|mid|high]
 """
@@ -32,7 +32,6 @@ def main():
         pg.click('.kb >> nth=0', timeout=180000)
         pg.wait_for_function("window.__sf.mode === 'menu'", timeout=60000)
         pg.click('#menu button[data-k="mode"][data-v="free"]')
-        pg.eval_on_selector('#menu button[data-k="view"][data-v="tp"]', 'b => b.click()')
         pg.click('#startBtn', timeout=120000); pg.click('#mapCards .mapcard.on', timeout=120000)
         pg.wait_for_function("window.__sf.mode === 'free'", timeout=120000)
         pg.evaluate("window.__sf.world.debugTod = 0.45")
@@ -67,10 +66,9 @@ def main():
         place(200, 6); pg.keyboard.down('w'); time.sleep(1.0)
         print('trail', st()); shot('fx-5-trail')
         pg.keyboard.up('w')
-        # 6) 레이스 1인칭: 앞서 달리는 AI 차 후미등 꼬리
+        # 6) 레이스: 앞서 달리는 AI 차 후미등 꼬리
         pg.keyboard.press('Escape'); pg.wait_for_function("window.__sf.mode === 'menu'", timeout=60000)
         pg.click('#menu button[data-k="mode"][data-v="race"]')
-        pg.eval_on_selector('#menu button[data-k="view"][data-v="fp"]', 'b => b.click()')
         pg.click('#startBtn'); pg.click('#mapCards .mapcard.on', timeout=120000); pg.wait_for_function("window.__sf.mode === 'race'", timeout=120000)
         pg.wait_for_function("window.__sf.others.some((c) => c.kmh > 170)", timeout=240000, polling=200)
         # 그 AI 차 22m 뒤 같은 빠르기로 내 차를 옮겨 놓고 따라감

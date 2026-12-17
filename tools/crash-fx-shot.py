@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""사고 연출 확인 (v0.049): 1) 1인칭 자유 주행에서 머리핀 바깥 가드레일을 시속 165km·40°로 뚫음 → 슬로모션 (사고 카메라·위아래 검은 띠·번쩍·색 번짐)
+"""사고 연출 확인 (v0.049): 1) 자유 주행에서 머리핀 바깥 가드레일을 시속 165km·40°로 뚫음 → 슬로모션 (사고 카메라·위아래 검은 띠·번쩍·색 번짐)
   2) 레이스에서 내 차를 리타이어시킴 → 폭발 (불덩이·검은 연기·불꽃·보닛·문이 날아감) → 불길
 준비: python3 -m http.server 8000, npx peerjs --port 9000 --host 127.0.0.1
 실행: python3 tools/crash-fx-shot.py [출력 폴더] [그래픽 low|mid|high]
@@ -30,7 +30,6 @@ def main():
         pg.click('.kb >> nth=0', timeout=180000)
         pg.wait_for_function("window.__sf.mode === 'menu'", timeout=60000)
         pg.click('#menu button[data-k="mode"][data-v="free"]')
-        pg.eval_on_selector('#menu button[data-k="view"][data-v="fp"]', 'b => b.click()')
         pg.click('#startBtn', timeout=120000); pg.click('#mapCards .mapcard.on', timeout=120000)
         pg.wait_for_function("window.__sf.mode === 'free'", timeout=120000)
         pg.evaluate("window.__sf.world.debugTod = 0.4")
@@ -49,7 +48,6 @@ def main():
         # 2) 레이스에서 리타이어 → 폭발 → 불길 (3인칭)
         pg.keyboard.press('Escape'); pg.wait_for_function("window.__sf.mode === 'menu'", timeout=60000)
         pg.click('#menu button[data-k="mode"][data-v="race"]')
-        pg.eval_on_selector('#menu button[data-k="view"][data-v="tp"]', 'b => b.click()')
         pg.click('#startBtn'); pg.click('#mapCards .mapcard.on', timeout=120000); pg.wait_for_function("window.__sf.mode === 'race'", timeout=120000)
         time.sleep(2.5)
         pg.evaluate("(() => { const c = window.__sf.car; c.dmg.hit(80, 2.2, 0, 1, 0); })()")

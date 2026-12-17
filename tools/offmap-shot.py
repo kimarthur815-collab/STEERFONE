@@ -2,7 +2,7 @@
 """맵 밖 운전 확인 (v0.040)
   자유 주행 3인칭: ① 출발선 근처 남쪽 가드레일을 뚫어 두고 모래사장 → 바다 (모래 튐·물보라·물에 뜸)
                   ② 왼쪽 풀밭으로 나가 달리기 (흙 튐), 도로 가장자리 비탈이 이어져 보이는지
-                  ③ 부품 알림 (리어 윙을 떨어뜨림) · 1인칭에서 맵 밖
+                  ③ 부품 알림 (리어 윙을 떨어뜨림)
 준비: python3 -m http.server 8000, npx peerjs --port 9000 --host 127.0.0.1
 실행: python3 tools/offmap-shot.py [출력 폴더] [그래픽 low|mid|high]
 """
@@ -38,9 +38,8 @@ def main():
         pg.click('.kb >> nth=0', timeout=180000)
         pg.wait_for_function("window.__sf.mode === 'menu'", timeout=60000)
 
-        def start(view):
+        def start():
             pg.click('#menu button[data-k="mode"][data-v="free"]')
-            pg.eval_on_selector(f'#menu button[data-k="view"][data-v="{view}"]', 'b => b.click()')  # (v0.045 설정 판 안)
             pg.click('#startBtn', timeout=120000); pg.click('#mapCards .mapcard.on', timeout=120000)
             pg.wait_for_function("window.__sf.mode === 'free'", timeout=120000)
             pg.evaluate("window.__sf.world.debugTod = 0.42")
@@ -51,7 +50,7 @@ def main():
 
         kb = pg.keyboard
         # ① 모래사장 → 바다
-        start('tp')
+        start()
         pg.evaluate(f"({PLACE})({{i: 60, side: -1, kmh: 45}})")
         kb.down('w')
         seen = []
@@ -66,7 +65,7 @@ def main():
         print('after R', json.dumps(pg.evaluate(STATE), ensure_ascii=False))
         menu()
         # ② 풀밭 (왼쪽) + 도로 가장자리
-        start('tp')
+        start()
         pg.evaluate(f"({PLACE})({{i: 1740, side: 1, kmh: 35}})")
         kb.down('w')
         seen = []
@@ -84,15 +83,6 @@ def main():
         time.sleep(0.5)
         pg.screenshot(path=f'{OUT}/off-notes.png', timeout=60000)
         print('notes', pg.evaluate("[...document.querySelectorAll('#notes .note')].map(n => n.textContent)"))
-        menu()
-        # ④ 1인칭 맵 밖
-        start('fp')
-        pg.evaluate(f"({PLACE})({{i: 60, side: -1, kmh: 45}})")
-        kb.down('w'); time.sleep(1.6)
-        pg.screenshot(path=f'{OUT}/off-fp-0.png', timeout=60000)
-        time.sleep(1.2)
-        pg.screenshot(path=f'{OUT}/off-fp-1.png', timeout=60000)
-        kb.up('w')
         menu()
         b.close()
     print('errors', [e for e in errors if 'requestFullscreen' not in e][:6])

@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """사이드브레이크 드리프트 확인 (v0.039)
   자유 주행 시속 100km 직선에서: 왼쪽으로 꺾으며 W+S(사이드) → 놓고 역핸들 + 가속 → 타이어 연기·바퀴 자국·드리프트 각 표시·사이드 불
-  1인칭·3인칭 둘 다 (메뉴 '시점')
 준비: python3 -m http.server 8000, npx peerjs --port 9000 --host 127.0.0.1
 실행: python3 tools/drift-shot.py [출력 폴더] [그래픽 low|mid|high]
 """
@@ -29,9 +28,8 @@ def main():
         pg.wait_for_function("window.__sf && window.__sf.net", timeout=120000)
         pg.click('.kb >> nth=0', timeout=180000)
         pg.wait_for_function("window.__sf.mode === 'menu'", timeout=60000)
-        for view in ['tp', 'fp']:
+        for view in ['tp']:
             pg.click('#menu button[data-k="mode"][data-v="free"]')
-            pg.eval_on_selector(f'#menu button[data-k="view"][data-v="{view}"]', 'b => b.click()')  # (v0.045 설정 판 안)
             pg.click('#startBtn', timeout=120000); pg.click('#mapCards .mapcard.on', timeout=120000)
             pg.wait_for_function("window.__sf.mode === 'free'", timeout=120000)
             pg.evaluate("window.__sf.world.debugTod = 0.42")

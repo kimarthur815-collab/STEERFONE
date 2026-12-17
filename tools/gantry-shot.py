@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""출발 신호 문 확인 (v0.035): 출발 자리 1~4번 운전석에서 신호가 보이는지, 켜짐·꺼짐, 멀리서 본 모습
+"""출발 신호 문 확인 (v0.035): 출발 자리 1~4번에서 신호가 보이는지, 켜짐·꺼짐, 멀리서 본 모습
 준비: python3 -m http.server 8000, npx peerjs --port 9000 --host 127.0.0.1
 실행: python3 tools/gantry-shot.py [출력 폴더] [그래픽 low|mid|high]
 """
