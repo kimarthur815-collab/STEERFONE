@@ -171,8 +171,11 @@ export class Online extends Emitter {
     return new Promise((resolve, reject) => {
       const ctl = peer.connect(PREFIX + code, { reliable: true, serialization: 'json', metadata: { role: 'racer', ch: 'ctl', ver: this.ver, map: this.map, car: this.car } });
       let done = false;
-      const fail = (why, map = null) => { if (done) return; done = true; try { ctl.close(); } catch (e) { /* */ } const err = new Error(why); if (map) err.map = map; reject(err); };
-      const timer = setTimeout(() => fail('방을 찾을 수 없어요. 코드를 확인해 주세요'), 9000);
+      const fail = (why, map = null) => { clearInterval(timer); if (done) return; done = true; try { ctl.close(); } catch (e) { /* */ } const err = new Error(why); if (map) err.map = map; reject(err); };
+      // 9초 기다려도 답이 없으면 못 찾음. (v0.089) 화면이 멈추지 않은 시간만 셈 (0.5초마다 하나씩 — 멈춘 동안 밀린 건 한 번만 옴):
+      // 방장 맵으로 바꿔 다시 불러온 직후엔 맵을 만드느라 기기가 몇 초씩 멈춰서, 방장 답이 오기 전에 9초가 지나 '방을 찾을 수 없어요'가 뜨던 것
+      let left = 9 / 0.5;
+      const timer = setInterval(() => { if (--left <= 0) fail('방을 찾을 수 없어요. 코드를 확인해 주세요'); }, 500);
       const onErr = (e) => { if (e && e.type === 'peer-unavailable') fail('방을 찾을 수 없어요. 코드를 확인해 주세요'); };
       peer.on('error', onErr);
       ctl.on('open', () => {
@@ -186,9 +189,9 @@ export class Online extends Emitter {
       });
       ctl.on('data', (d) => {
         if (!d) return;
-        if (d.t === 'deny') { clearTimeout(timer); fail(d.why, d.map || null); return; }
+        if (d.t === 'deny') { fail(d.why, d.map || null); return; }
         if (d.t === 'room') {
-          if (!done) { done = true; clearTimeout(timer); this.role = 'guest'; resolve(); }
+          if (!done) { done = true; clearInterval(timer); this.role = 'guest'; resolve(); }
           this.slot = d.you; this.players = d.players; this.set = d.set;
           this.emit('room');
         } else if (d.t === 'ping') this._send(ctl, { t: 'pong', t0: d.t0 });
@@ -196,7 +199,7 @@ export class Online extends Emitter {
         else this.emit('ctl', d);
       });
       const closed = () => {
-        clearTimeout(timer);
+        clearInterval(timer);
         if (!done) { fail('방에 들어갈 수 없어요'); return; }
         if (this.role !== 'guest' || this.host.ctl !== ctl) return;
         this._reset();
