@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""튜토리얼 확인 (v0.075): 처음 열면 '키보드로 하기' 뒤 바로 튜토리얼 → 키보드로 일곱 단계를 해냄 → 메뉴로,
+"""튜토리얼 확인 (v0.075): 처음 열면 '키보드로 하기' 뒤 바로 튜토리얼 → 키보드로 여덟 단계를 해냄 → 메뉴로,
    다시 열면 저절로 안 나옴, 메뉴 '튜토리얼'로 다시 시작 → Esc로 끝. 단계마다 스크린샷.
    핸들 폰: 처음 연결하면 튜토리얼 (핸들 폰 문구) → 폰 '메뉴'로 끝 → 폰 메뉴 '튜토리얼'로 다시 → 폰 '복귀'로 복귀 단계까지 세는지
 준비: python3 -m http.server 8000, npx peerjs --port 9000 --host 127.0.0.1
@@ -82,10 +82,17 @@ def main():
         # 7) 복귀
         s = until(lambda s: s['i'] == 6 and not s['ok'], 30, '복귀 단계'); print(s['title'], '|', s['text'])
         shot('7-reset'); pg.keyboard.press('r')
+        # 8) 출발 신호 (v0.111): 먼저 누르면 부정 출발 → 떼면 처음부터 → 꺼지면 바로
+        s = until(lambda s: s['i'] == 7 and not s['ok'], 30, '출발 신호 단계'); print(s['title'], '|', s['text'])
+        pg.wait_for_function("window.__sf.tut.lamps >= 2", timeout=60000, polling=20); pg.keyboard.down('w')
+        pg.wait_for_function("window.__sf.tut.badT >= 0", timeout=20000); shot('8-jump'); pg.keyboard.up('w')
+        pg.wait_for_function("window.__sf.tut.badT < 0 && window.__sf.tut.lamps >= 1", timeout=60000)
+        pg.wait_for_function("window.__sf.tut.outAt > 0", timeout=90000, polling=20); pg.keyboard.down('w')
+        s = until(lambda s: s['ok'] or s['end'], 30, '출발'); pg.keyboard.up('w'); print('출발 신호 끝', s['val'])
         s = until(lambda s: s['end'], 60, '끝 판'); time.sleep(0.8); shot('7b-end'); print('끝 판', s['title'], '|', s['text'])
         s = until(lambda s: s['mode'] == 'menu' and not s['panel'], 120, '메뉴로'); print('메뉴로', s['mode'])
         print('저장', pg.evaluate("localStorage.getItem('steerfone.tut')"))
-        shot('8-menu')
+        shot('9-menu')
         # 다시 열면 저절로 안 나옴 → 메뉴 '튜토리얼' → Esc
         pg.evaluate("window.__sf.TEST.rdt = null")
         pg.reload(wait_until='domcontentloaded', timeout=180000)
@@ -94,7 +101,7 @@ def main():
         time.sleep(3); s = st(); print('다시 열기', s['mode'], s['on'])
         assert s['mode'] == 'menu' and not s['on']
         pg.eval_on_selector('#tutBtn', 'b => b.click()')
-        s = until(lambda s: s['mode'] == 'free' and s['on'] and s['num'] == '1/7', 60, '메뉴 튜토리얼'); print('메뉴 튜토리얼', s['num'])
+        s = until(lambda s: s['mode'] == 'free' and s['on'] and s['num'] == '1/8', 60, '메뉴 튜토리얼'); print('메뉴 튜토리얼', s['num'])
         pg.keyboard.press('Escape')
         s = until(lambda s: s['mode'] == 'menu' and not s['on'] and not s['panel'], 60, 'Esc'); print('Esc → 메뉴')
         pg.close(); ctx.close()
@@ -121,7 +128,7 @@ def main():
         ph.wait_for_function("!document.getElementById('menuScreen').hidden && !document.getElementById('pTut').hidden", timeout=30000)
         ph.screenshot(path=f'{OUT}/tut-10-phone-menu.png')
         ph.click('#pTut')
-        s = until(lambda s: s['mode'] == 'free' and s['on'] and s['num'] == '1/7', 60, '폰 메뉴 튜토리얼'); print('폰 메뉴 튜토리얼', s['num'])
+        s = until(lambda s: s['mode'] == 'free' and s['on'] and s['num'] == '1/8', 60, '폰 메뉴 튜토리얼'); print('폰 메뉴 튜토리얼', s['num'])
         pg.evaluate("window.__sf.tut.i = 6; window.__sf.tut.ok = -1; window.__sf.tut.resets = 0")  # (복귀 단계로 건너뛰어 폰 '복귀' 확인)
         ph.wait_for_function("!document.getElementById('pad').hidden", timeout=30000)
         time.sleep(1); ph.click('#reset')
