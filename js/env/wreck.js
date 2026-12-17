@@ -907,7 +907,7 @@ export class Wreck {
     const hs = !!look.horse, S = hs ? HOOF : STEP, fx = this.fx.main.smoke, chip = this.fx.main.chip, c = v.offmap ? S.sand : S.road; // (v0.095 말발굽: 작고 가볍게)
     const spd = Math.hypot(v.u || 0, v.v || 0);
     for (const p of look.steps) {
-      if (hs) this.sounds.push({ k: v.offmap ? 'horse-step-soft' : 'horse-step', x: p.x, y: -p.z, gain: Math.min(1, 0.4 + spd / 25), rate: 0.9 + Math.random() * 0.2 });
+      if (hs) this.sounds.push({ k: v.offmap ? 'horse-step-soft' : Math.random() < 0.5 ? 'horse-step' : 'horse-step-b', x: p.x, y: -p.z, gain: Math.min(1, 0.4 + spd / 25), rate: 0.9 + Math.random() * 0.2 });
       else this.sounds.push({ k: 'robot-step', x: p.x, y: -p.z, gain: 1, rate: 0.9 + Math.random() * 0.15 }); // (v0.086 쿵)
       if (hs && spd < 4) continue;
       if (this._far(p, 160)) continue;

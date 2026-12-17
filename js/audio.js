@@ -6,7 +6,7 @@ const FILES = ['engine-start', 'engine-loop', 'tire-loop', 'wind-loop', 'scrape-
   // (v0.086 사용자 요청 "일레븐 랩스 커넥터 한걸로 부족한 오디오들 좀 만들어줘" — tools/audio-eleven.py)
   'boost-start', 'boost-loop', 'exhaust-pop', 'jump-air', 'jump-land', 'splash', 'transform', 'robot-step', 'stomp', 'explosion', 'firework',
   'score-tick', 'score-hit', 'score-win', 'drift-rate', 'slowmo', 'boost-full',
-  'horse-step', 'horse-step-soft', 'horse-neigh', 'horse-snort', 'horse-fall']; // (v0.095 말 — 일레븐랩스)
+  'horse-step', 'horse-step-b', 'horse-step-soft', 'horse-neigh', 'horse-snort', 'horse-fall']; // (v0.095 말 — 일레븐랩스)
 const PAD = 0.25;
 const LOOP = { 'engine-loop': 8.0, 'tire-loop': 0.5, 'wind-loop': 1.9, 'scrape-loop': 1.2, 'offroad-loop': 1.6, 'boost-loop': 2.0 }; // 반복 몸통 길이 (초)
 export const PASS_PEAK = 1.15; // 지나가는 소리가 가장 클 때 (초, 파일 처음부터)

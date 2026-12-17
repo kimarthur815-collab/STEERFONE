@@ -1306,7 +1306,7 @@ function sounds(now, dt, offroad, hit) {
     const S = world.wreck.sounds, ch = Math.cos(fc.heading), sh = Math.sin(fc.heading);
     const base = { 'part-metal': MIX.part, 'part-light': MIX.part, 'glass-break': MIX.glass, 'glass-crack': MIX.crack, 'engine-die': MIX.die,
       'exhaust-pop': MIX.pop, stomp: MIX.stomp, explosion: MIX.boom, 'robot-step': MIX.step, splash: MIX.splash, // (v0.086)
-      'horse-step': MIX.hoof, 'horse-step-soft': MIX.hoof, 'horse-fall': MIX.fall, 'horse-neigh': MIX.neigh, 'horse-snort': MIX.snort }; // (v0.095 말)
+      'horse-step': MIX.hoof, 'horse-step-b': MIX.hoof, 'horse-step-soft': MIX.hoof, 'horse-fall': MIX.fall, 'horse-neigh': MIX.neigh, 'horse-snort': MIX.snort }; // (v0.095 말)
     // (v0.086) 차마다: 클래식 변신(로봇이 되거나 차로 돌아올 때) · 점프 착지 — 보는 차에서 멀수록 작게
     for (const c of allCars) {
       if (!c || c.gone) continue;
