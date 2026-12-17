@@ -35,7 +35,7 @@ def main():
         assert a['map'] == 'coast' and not a['open']
         # (v0.067) 시작 → 맵 고르기 → 다른 맵 카드 → 다시 불러온 뒤 바로 출발
         pg.click('#menu button[data-k="mode"][data-v="free"]')
-        pg.click('#startBtn')
+        pg.click('#startBtn'); pg.click('#pkNext')  # (v0.098 탈것 고르기 → 맵 고르기)
         pg.wait_for_function("!document.getElementById('mMap').hidden && document.querySelectorAll('#mapCards .mapcard').length === 3", timeout=30000)
         pg.screenshot(path=f'{OUT}/map-pick.png')
         with pg.expect_navigation(timeout=60000):
@@ -51,11 +51,13 @@ def main():
         pg.screenshot(path=f'{OUT}/map-circuit.png')
         pg.keyboard.press('Escape')
         pg.wait_for_function("window.__sf.mode === 'menu'", timeout=60000)
-        pg.click('#startBtn')
+        pg.click('#startBtn'); pg.click('#pkNext')
         pg.wait_for_function("!document.getElementById('mMap').hidden", timeout=30000)
         pg.click('#mapBack')
-        assert pg.evaluate("document.getElementById('mMap').hidden && !document.getElementById('mMain').hidden")
-        pg.click('#startBtn')
+        assert pg.evaluate("document.getElementById('menu').hidden && !document.getElementById('pick').hidden")
+        pg.click('#pkBack')
+        assert pg.evaluate("document.getElementById('pick').hidden && !document.getElementById('mMain').hidden")
+        pg.click('#startBtn'); pg.click('#pkNext')
         with pg.expect_navigation(timeout=60000):
             pg.click('#mapCards [data-map="coast"]')
         ready(pg)

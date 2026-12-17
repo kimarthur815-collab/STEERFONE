@@ -165,7 +165,7 @@ export class HorseCar extends THREE.LOD {
   // 매 프레임 (자리·방향을 넣은 뒤). o: 보이는 상태 { u, v, z, air, down, dmg, accLat, accLong }
   drive(o, dt) {
     const M = this.motion, s = this._s, L = this.userData.look;
-    const u = o ? o.u || 0 : 0, vl = o ? o.v || 0 : 0, down = !!(o && (o.down || (o.dmg && o.dmg.dead)));
+    const u = o ? o.wu ?? o.u ?? 0 : 0, vl = o ? o.v || 0 : 0, down = !!(o && (o.down || (o.dmg && o.dmg.dead)));
     // 위로 빠르기 (그려지는 높이에서), 한순간에 빠르기가 바뀌면 비틀거림
     if (dt > 0) {
       const z = this.position.y, vz = this._z === undefined || Math.abs(z - this._z) > 3 ? 0 : (z - this._z) / dt;

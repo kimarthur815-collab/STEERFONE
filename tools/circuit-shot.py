@@ -37,7 +37,7 @@ def main():
         pg.screenshot(path=f'{OUT}/circ-menu.png', timeout=60000)
         print('menu title', pg.evaluate("document.getElementById('mapTitle').textContent"), 'map on', pg.evaluate("[...document.querySelectorAll('#menu button[data-k=map]')].map(b => b.dataset.v + ':' + b.classList.contains('on'))"))
         pg.click('#menu button[data-k="mode"][data-v="free"]')
-        pg.click('#startBtn', timeout=120000); pg.click('#mapCards .mapcard.on', timeout=120000)
+        pg.click('#startBtn', timeout=120000); pg.click('#pkNext', timeout=120000); pg.click('#mapCards .mapcard.on', timeout=120000)
         pg.wait_for_function("window.__sf.mode === 'free'", timeout=120000)
         L = pg.evaluate("window.__sf.track.length")
         spots = [('main', -120, 0, 0, 0), ('t1', 200, -1, 0, 0), ('esses', 640, 0, 0, 0), ('bridge', 1530, 0, 0, 0), ('chicane', 2010, 0, 0, 0),
@@ -62,7 +62,7 @@ def main():
         pg.wait_for_function("window.__sf.mode === 'menu'", timeout=60000)
         # 레이스 그리드 (3인칭)
         pg.click('#menu button[data-k="mode"][data-v="race"]')
-        pg.click('#startBtn', timeout=120000); pg.click('#mapCards .mapcard.on', timeout=120000)
+        pg.click('#startBtn', timeout=120000); pg.click('#pkNext', timeout=120000); pg.click('#mapCards .mapcard.on', timeout=120000)
         pg.wait_for_function("window.__sf.mode === 'grid'", timeout=120000)
         time.sleep(1.5)
         pg.screenshot(path=f'{OUT}/circ-grid.png', timeout=60000)

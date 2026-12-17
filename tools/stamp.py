@@ -21,23 +21,23 @@ def block(prefix):
     return '<script type="importmap" id="vmap">' + json.dumps({'imports': imap}, ensure_ascii=False) + '</script>'
 
 
-# (페이지, importmap 기준 경로, src 기준 경로, 시작 모듈, css)
+# (페이지, importmap 기준 경로, src 기준 경로, 시작 모듈, css들)
 PAGES = (
-    ('index.html', './', '', 'js/main.js', 'css/style.css'),
-    ('phone.html', './', '', 'js/phone.js', 'css/phone.css'),
-    ('preview/background.html', '../', '../', 'js/preview-bg.js', None),
-    ('preview/trees.html', '../', '../', 'js/preview-trees.js', None),
-    ('preview/car.html', '../', '../', 'js/preview-car.js', None),
-    ('preview/classic.html', '../', '../', 'js/preview-classic.js', None),
-    ('preview/sfx.html', '../', '../', 'js/preview-sfx.js', None),
+    ('index.html', './', '', 'js/main.js', ('css/style.css', 'css/pick.css')),
+    ('phone.html', './', '', 'js/phone.js', ('css/phone.css', 'css/pick.css')),
+    ('preview/background.html', '../', '../', 'js/preview-bg.js', ()),
+    ('preview/trees.html', '../', '../', 'js/preview-trees.js', ()),
+    ('preview/car.html', '../', '../', 'js/preview-car.js', ()),
+    ('preview/classic.html', '../', '../', 'js/preview-classic.js', ()),
+    ('preview/sfx.html', '../', '../', 'js/preview-sfx.js', ()),
 )
 for page, prefix, src, entry, css in PAGES:
     p = root / page
     s = p.read_text()
     b = block(prefix)
     s = re.sub(r'<script type="importmap" id="vmap">.*?</script>', lambda m: b, s, flags=re.S)
-    if css:
-        s = re.sub(re.escape(css) + r'(\?v=\w+)?"', f'{css}?v={v}"', s)
+    for c in css:
+        s = re.sub(re.escape(c) + r'(\?v=\w+)?"', f'{c}?v={v}"', s)
     s = re.sub(r'src="' + re.escape(src) + r'vendor/peerjs\.min\.js(\?v=\w+)?"', f'src="{src}vendor/peerjs.min.js?v={v}"', s)
     s = re.sub(r'src="' + re.escape(src + entry) + r'(\?v=\w+)?"', f'src="{src}{entry}?v={v}"', s)
     p.write_text(s)

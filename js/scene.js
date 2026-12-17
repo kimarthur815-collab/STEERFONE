@@ -1129,10 +1129,8 @@ export class World {
     }
     if (this.rigs) this.useRig(cur);
     // 1m 앞 1m가 화면 몇 픽셀인지 (해상도 자동 조절 전 원래 크기 기준): 멀리 단순한 모양으로 바꾸는 거리에 씀 (v0.029)
-    this._lodK = (h * this.baseDpr) / (2 * Math.tan((this.camera.fov * PI) / 360));
+    this._lodFor((h * this.baseDpr) / (2 * Math.tan((this.camera.fov * PI) / 360)));
     this._postCull = (this._lodK * 0.14) / 0.5; // 가드레일 기둥(지름 14cm)이 0.5픽셀 밑이 되는 거리
-    for (const g of this._oppPool || []) g.setDistances(this._lodDists());
-    for (const g of [...(this._clsPool || []), this._meCls, ...(this._hrsPool || []), this._meHrs]) if (g) g.setLodK(this._lodK);
     this.post.haze.uniforms.uAspect.value = aspect;
     const s = this.renderer.getDrawingBufferSize(new THREE.Vector2());
     if (this.split) s.x = Math.floor(s.x / 2);
@@ -1141,6 +1139,12 @@ export class World {
     this.post.setSize(s.x, s.y);
   }
 
+  // 멀리 단순한 모양으로 바꾸는 거리 (k = 1m 앞 1m가 몇 픽셀인지)
+  _lodFor(k) {
+    this._lodK = k;
+    for (const g of [...(this._oppPool || []), this._meSport]) if (g) g.setDistances(this._lodDists());
+    for (const g of [...(this._clsPool || []), this._meCls, ...(this._hrsPool || []), this._meHrs]) if (g) g.setLodK(k);
+  }
   // 가로 시야각 h(도) → 세로 시야각 (42~vMax°, 보통 70°)
   _applyFov(h, vMax = 70) {
     const v = 2 * Math.atan(Math.tan((h * PI) / 360) / this.camera.aspect) * (180 / PI);
@@ -1179,7 +1183,7 @@ export class World {
     const bTo = dash && dash.boost && on && kmh > 5 ? 1 : 0; // (v0.093 멈춰 선 로봇은 화면이 안 흐르게)
     this._bst = (this._bst || 0) + (bTo - (this._bst || 0)) * (1 - Math.exp(-dt * (bTo ? 6 : 2.2)));
     const h = calm ? JUMP_CAM.fov : this.hFov + CF.fov * this._spd3 + 6 * this._fovKick + BOOST_FEEL.fov * this._bst, vMax = CF.vMax + BOOST_FEEL.vMax * this._bst;
-    if (Math.abs(h - (this._hNow || 0)) > 0.04 || vMax !== this._vMax) { this._hNow = h; this._vMax = vMax; this._applyFov(h, vMax); }
+    if (!this.pick && (Math.abs(h - (this._hNow || 0)) > 0.04 || vMax !== this._vMax)) { this._hNow = h; this._vMax = vMax; this._applyFov(h, vMax); }
     const hz = this.post.haze.uniforms;
     hz.uBlur.value = on ? CF.blur * Math.pow(this._spd3, 1.2) + BOOST_FEEL.blur * this._bst : 0;
     hz.uBlurIn.value = CF.blurIn;
@@ -1249,7 +1253,7 @@ export class World {
       if (meV) {
         mo.position.set(meV.x, meV.z + 0.03, -meV.y);
         mo.rotation.set(meV.pitch, meV.heading - PI / 2, meV.roll || 0);
-        spin(mo, meV.u);
+        spin(mo, meV.wu ?? meV.u); // (wu: v0.098 선택창 무대에서 제자리로 도는 바퀴)
         mo.setWheels(mo.userData.spin, meV.delta || 0);
         if (mo.classic || mo.horse) { mo.drive(meV, mo.userData.driveF === fno ? 0 : dt, this.time); mo.userData.driveF = fno; }
         this._flat(mo);
@@ -1267,7 +1271,7 @@ export class World {
       this.wreck.update(dt);
     } else if (split && mo && opt.me) { this._bind(mo.userData.look, opt.me.dmg); mo.userData.look.sync(opt.me.dmg); } // (두 번째 화면: 조각·연기는 첫 화면에서 이미)
     if (shared) this._rails(dt);
-    this._speedFeel(dt, dash, !!opt.jump);
+    this._speedFeel(dt, dash, !!(opt.jump || opt.pick));
     // 3인칭 (v0.036): 차 뒤 위
     const k3 = this._chaseFeel(dt, car, dash);
     this.cam.position.set(k3.x, k3.up + 2.4 * (this._tall || 0), k3.back + 3.2 * (this._tall || 0)); // (v0.080 클래식 로봇: 위·뒤로)
@@ -1309,7 +1313,8 @@ export class World {
       this.cam.position.set(CC.r * Math.sin(th), CC.h, CC.r * Math.cos(th)); // (차 기준: 각 0 = 바로 뒤)
       this.cam.rotation.set(-Math.atan2(CC.h - 0.6, CC.r), th, 0); // 차 가운데를 봄
     }
-    if (!opt.jump) {
+    if (opt.pick) this._pickCam(opt.pick); // (v0.098 탈것 고르기 무대)
+    if (!opt.jump && !opt.pick) {
       this.car.updateMatrixWorld(true);
       let cp = this.cam.getWorldPosition(this._chaseP || (this._chaseP = new THREE.Vector3()));
       // (v0.040 맵 밖) 비탈을 내려갈 때 카메라가 뒤쪽 땅 속으로 들어가지 않게: 땅보다 1m 위로 올리고 그만큼 더 내려다봄
@@ -1333,6 +1338,22 @@ export class World {
         if (Math.abs(lp.x) < 1.0 + 0.8 && lp.y < 1.25 + 0.8 && lp.y > -0.8 && Math.abs(lp.z) < 2.35 + 0.8) g.visible = false;
       }
     }
+  }
+
+  // (v0.098) 탈것 고르기 무대 (js/pick/stage.js): 세상 좌표로 정한 카메라·조명을 차에 붙은 자리로 바꿔 넣음
+  _pickCam(P) {
+    this.car.updateMatrixWorld(true);
+    const qc = this.car.getWorldQuaternion(this._pkQ || (this._pkQ = new THREE.Quaternion())).invert();
+    this.cam.quaternion.copy(qc.multiply(P.quat));
+    this.cam.position.copy(this.car.worldToLocal((this._pkV || (this._pkV = new THREE.Vector3())).copy(P.pos)));
+    this.headlight.position.copy(this.car.worldToLocal(this._pkV.copy(P.keyPos)));
+    this.headlight.target.position.copy(this.car.worldToLocal(this._pkV.copy(P.keyTo)));
+    this._camLift = 0;
+    const v = this.camera.view, a = this.camera.aspect, ox = (-P.nx / 2) * a, oy = P.ny / 2; // (탈것을 화면 빈자리로 미는 렌즈 이동)
+    if (!v || !v.enabled || v.fullWidth !== a || v.offsetX !== ox || v.offsetY !== oy) this.camera.setViewOffset(a, 1, ox, oy, a, 1);
+    if (this.camera.fov !== P.fov) { this.camera.fov = P.fov; this.camera.updateProjectionMatrix(); this._lodFor(((document.body.clientHeight || window.innerHeight) * this.baseDpr) / (2 * Math.tan((P.fov * PI) / 360))); }
+    const mo = this.meOut;
+    if (mo && mo.rider) { mo.rider.visible = true; if (mo.horse) mo.rider.far(false); }
   }
 
   // 그림자 상자: 카메라 조금 앞을 가운데로, 그림자 지도 한 칸 단위로 맞춰서 (움직일 때 그림자 가장자리가 떨리지 않게)
@@ -1385,7 +1406,7 @@ export class World {
     const [e0, e1] = LAMPS.on;
     const x = Math.min(1, Math.max(0, (e0 - light.el) / (e0 - e1)));
     const amt = (this.lampAmt = this.lampsOff ? 0 : x * x * (3 - 2 * x)); // (v0.071 처음 화면은 끔 — 사용자 요청)
-    this.headlight.intensity = LAMPS.spot * amt;
+    this.headlight.intensity = this.pick ? this.pick.keyI : LAMPS.spot * amt; // (v0.098 탈것 고르기: 이 등 하나를 무대 조명으로 — 등을 더 만들면 셰이더를 다시 만들어야 해서)
     // 빛 웅덩이: 내 차 + AI 차 (차 앞 끝 위치, 앞 방향)
     const P = this.lampU.uLampP.value, D = this.lampU.uLampD.value;
     const cars = [this.rigs && this.rigs.length > 1 && this.rigIdx !== 0 ? this.rigs[0].car : this.car, ...this.opponents]; // (2인용: 헤드라이트 웅덩이는 1P 차)

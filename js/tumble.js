@@ -105,6 +105,7 @@ export class Tumble {
     this.v = vel.slice();
     this.w = add([0, 0, car.r || 0], toWorld(axes(this.q), spin)); // 세상 각속도 (+ 몸 축 회전 spin)
     this.horse = car.kind === 'horse'; // (v0.095) 험지에서도 도로 접지, 늘 바로 섬
+    this.offRoll = (car.p && car.p.offRoll) || 1; // (v0.098) 탈것마다 맵 밖 굴림 저항
     this.shape = this.horse ? HORSE_SHAPE : CAR_SHAPE;
     this.hits = []; // 이번 스텝 세게 부딪힌 곳 [앞, 왼쪽, 세기, 손상 배율, 땅이면 1] (손상용)
     this.hint = car.hint ?? -1; // 가까운 도로 찾기 (코스 표본 번호)
@@ -183,7 +184,7 @@ export class Tumble {
       const d = norm(add(fw, n, -dot(fw, n))), lat = cross(n, d);
       const vt = add(vp, n, -vn), vl = dot(vt, d), vy = dot(vt, lat), kind = horse && Pi.kind !== 3 ? 0 : Pi.kind; // (v0.095 말: 풀·모래·자갈도 도로처럼)
       const cap = (T.mu[kind] + (kind ? Math.min(T.plowMax, T.plow * Math.max(0, Math.abs(vy) - T.plowFrom)) * (this.landK || 1) : 0)) * Fn * (ctl && ctl.grip ? ctl.grip : 1);
-      let Fx = -Math.sign(vl) * Math.min(T.rollRes[kind] * Fn, 4000 * Math.abs(vl)), capY = cap;
+      let Fx = -Math.sign(vl) * Math.min(T.rollRes[kind] * (Pi.kind ? this.offRoll : 1) * Fn, 4000 * Math.abs(vl)), capY = cap;
       if (kind === 4) Fx -= Math.sign(vl) * Math.min(T.gravelDrag * Math.abs(vl), cap);
       if (ctl) {
         const rear = i >= 2;

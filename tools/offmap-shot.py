@@ -40,7 +40,7 @@ def main():
 
         def start():
             pg.click('#menu button[data-k="mode"][data-v="free"]')
-            pg.click('#startBtn', timeout=120000); pg.click('#mapCards .mapcard.on', timeout=120000)
+            pg.click('#startBtn', timeout=120000); pg.click('#pkNext', timeout=120000); pg.click('#mapCards .mapcard.on', timeout=120000)
             pg.wait_for_function("window.__sf.mode === 'free'", timeout=120000)
             pg.evaluate("window.__sf.world.debugTod = 0.42")
 

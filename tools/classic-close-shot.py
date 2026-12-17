@@ -44,6 +44,7 @@ def main():
         pg.wait_for_function("window.__sf.mode === 'menu'", timeout=90000)
         pg.eval_on_selector('#menu button[data-k="mode"][data-v="free"]', 'b => b.click()')
         pg.eval_on_selector('#startBtn', 'b => b.click()')
+        pg.eval_on_selector('#pkNext', 'b => b.click()')  # (v0.098 탈것 고르기)
         pg.wait_for_selector('#mapCards .mapcard.on', timeout=90000)
         pg.eval_on_selector('#mapCards .mapcard.on', 'b => b.click()')
         pg.wait_for_function("window.__sf.mode === 'free' && window.__sf.world.classicKit", timeout=240000)

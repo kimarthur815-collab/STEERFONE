@@ -1,0 +1,126 @@
+// 탈것 고르기 화면 (v0.098 사용자 요청 "탈 것 선택창 … 육각형 표같은 거 오른쪽에 뜨고 왼쪽에 탈 것 외형 … UI 최대한 공들여서")
+//   '시작'을 누를 때마다: 시작 → 탈것 고르기 → 맵 고르기 → 출발 (2인용은 1P 다음 2P). 흐름은 js/main.js, 3D는 js/pick/stage.js, 모양은 css/pick.css
+import { VEHICLES } from '../vehicles.js';
+import { PickStage } from './stage.js';
+import { Hexagon, SkillCard } from './hexagon.js';
+
+export const IDS = Object.keys(VEHICLES);
+const $ = (id) => document.getElementById(id);
+const CALM = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+// 육각형·받침대 불빛 색: 도색 색을 어두운 바탕에서 잘 보이게 밝힌 것
+const HEX = { '#a8121c': '#f0303b', '#1f4fa6': '#4b8cff', '#f0b20c': '#ffc52b', '#ecebe6': '#f3f4f6', '#16171a': '#9aa1ad', '#0f5b3e': '#2bbf83' };
+export const hexColor = (lv) => HEX[lv.base] || lv.base;
+
+export class Picker {
+  // o: { world, map, sfx, mix, rot() 페이지를 돌려 세운 각, onPick(kind), onNext(), onBack() }
+  constructor(o) {
+    Object.assign(this, o);
+    this.on = false; this.kind = 'sport'; this.stage = null; this.paint = 0; this.el = $('pick');
+    this.hex = new Hexagon($('pkHex')); this.card = new SkillCard($('pkSkill'));
+    $('pkCars').innerHTML = IDS.map((id) => `<button type="button" class="vc" role="radio" data-car="${id}"><img alt="" draggable="false"><span>${VEHICLES[id].name}</span><em></em></button>`).join('');
+    this.cards = [...$('pkCars').children];
+    $('pkCars').onclick = (e) => { const b = e.target.closest('[data-car]'); if (b) this.pick(b.dataset.car); };
+    $('pkSkill').onclick = () => this.skill();
+    $('pkNext').onclick = () => this.next();
+    $('pkBack').onclick = () => this.back();
+    this._drag();
+    addEventListener('resize', () => { if (this.on) this._frame(); });
+  }
+
+  get live() { return !!(this.stage && this.stage.on); } // 3D 무대가 켜져 있나 (맵 고르기 판 뒤에서도)
+
+  // who 1·2, kind 지금 탈것, paint 색 번호·lv 그 도색, tag '1P'·'2P'(2인용만), next 다음 단추 밑 작은 글, other 2인용에서 1P가 고른 것 { kind, lv }
+  open({ who = 1, kind, paint = 0, lv, tag = '', next = '', other = null }) {
+    const again = this.live; // (2인용: 1P → 2P는 화면을 그대로 두고 색·탈것만)
+    if (!this.stage) this.stage = new PickStage(this.world, this.map, !!this.world.Q && this.world.Q.name === 'low');
+    this.on = true; this.who = who; this.lv = lv; this.paint = paint;
+    this.el.hidden = false; this.el.style.setProperty('--hc', hexColor(lv));
+    $('pkTag').textContent = tag; this.el.classList.toggle('duo', !!tag);
+    $('pkNext').innerHTML = `${next === '완료' ? '이걸로 하기' : '다음'}${next && next !== '완료' ? `<small>${next}</small>` : ''}`;
+    this.cards.forEach((b) => { const o = other && other.kind === b.dataset.car; b.lastChild.textContent = o ? '1P' : ''; b.lastChild.style.background = o ? hexColor(other.lv) : ''; });
+    this.hex.compare(other && other.kind, other && hexColor(other.lv));
+    this._frame();
+    if (!again) { this.stage.open(kind, lv); this._anim('in'); } else if (kind === this.kind) this._anim('turn');
+    this._show(kind, !again ? 0 : 1);
+    if (again) this.stage.swap(kind, 1, lv);
+    const c = this.cards.find((b) => b.dataset.car === kind); if (c) c.focus({ preventScroll: true });
+  }
+  hide() { this.on = false; this.el.hidden = true; this.el.classList.remove('in', 'turn'); } // 글자·표만 감춤 (맵 고르기 — 3D는 뒤에 그대로)
+  close() {
+    if (!this.live) return;
+    this.hide(); this.stage.close(); this._hush(); this.sfx.update({ active: false });
+  }
+  _anim(c) { const l = this.el.classList; l.remove('in', 'turn'); void this.el.offsetWidth; l.add(c); }
+
+  // 화면 글자·표를 이 탈것으로 (dir 0 = 처음)
+  _show(kind, dir = 1) {
+    const V = VEHICLES[kind]; this.kind = kind;
+    $('pkName').textContent = V.name; $('pkLine').textContent = V.line;
+    if (dir) { const h = $('pkHead'); h.classList.remove('sw'); void h.offsetWidth; h.style.setProperty('--d', dir); h.classList.add('sw'); }
+    this.hex.set(kind, !CALM.matches); this.card.set(kind);
+    this.cards.forEach((b) => { const on = b.dataset.car === kind; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; const src = `img/vehicles/${b.dataset.car}-${this.paint ?? 0}.webp`; if (!b.firstChild.src.endsWith(src)) b.firstChild.src = src; });
+  }
+  pick(kind, dir) {
+    if (!this.on || !VEHICLES[kind] || kind === this.kind) return;
+    const a = IDS.indexOf(this.kind), b = IDS.indexOf(kind); dir = dir || Math.sign(b - a);
+    this._hush(); this._show(kind, dir); this.stage.swap(kind, dir);
+    this.onPick(kind);
+  }
+  _click() { this.sfx.play('ui-click', this.mix.ui); } // (키보드·폰으로 누를 때 — 마우스·터치는 단추 소리가 저절로)
+  step(d, snd) { if (snd) this._click(); const i = (IDS.indexOf(this.kind) + d + IDS.length) % IDS.length; this.pick(IDS[i], d); const c = this.cards[i]; if (this.cards.includes(document.activeElement)) c.focus({ preventScroll: true }); }
+  skill(snd) { if (snd) this._click(); if (this.on && this.stage.play()) { this._hush(); if (this.onDemo) this.onDemo(); } }
+  next() { if (this.on) this.onNext(); }
+  back() { if (this.on) this.onBack(); }
+
+  // 키보드: ← → (A·D) 고르기 · 스페이스 능력 · Enter 다음 · Esc 뒤로. 처리했으면 true
+  key(e) {
+    const c = e.code, f = document.activeElement, btn = f && f.tagName === 'BUTTON' && this.el.contains(f) && !this.cards.includes(f);
+    if (c === 'ArrowLeft' || c === 'KeyA') this.step(-1, true);
+    else if (c === 'ArrowRight' || c === 'KeyD') this.step(1, true);
+    else if (e.repeat) return c === 'Space' || c === 'Enter';
+    else if (c === 'Escape') this.back();
+    else if (btn && (c === 'Space' || c === 'Enter')) return false; // (단추에 초점이 있으면 그 단추)
+    else if (c === 'Space') this.skill(true);
+    else if (c === 'Enter' || c === 'NumpadEnter') { this._click(); this.next(); }
+    else return false;
+    return true;
+  }
+
+  // 탈것이 들어갈 빈자리 → 화면에 대한 비율 (페이지를 돌려 세워도 맞게 offset으로)
+  _frame() {
+    const v = $('pkView'), W = this.el.offsetWidth || 1, H = this.el.offsetHeight || 1;
+    this.el.classList.toggle('low', H < 470); // 폰 가로
+    if (this.stage) this.stage.frame = { x: v.offsetLeft / W, y: v.offsetTop / H, w: v.offsetWidth / W, h: v.offsetHeight / H };
+  }
+  // 끌어서 돌리기: 단추가 아닌 곳 아무 데나
+  _drag() {
+    let id = null, x = 0, y = 0, t = 0;
+    const el = this.el;
+    el.addEventListener('pointerdown', (e) => {
+      if (id !== null || e.button > 0 || e.target.closest('button')) return;
+      id = e.pointerId; x = e.clientX; y = e.clientY; t = e.timeStamp; this.stage.grab(); el.classList.add('drag');
+      try { el.setPointerCapture(id); } catch (err) { /* */ }
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== id) return;
+      const a = (this.rot() * Math.PI) / 180, d = (e.clientX - x) * Math.cos(a) + (e.clientY - y) * Math.sin(a); // (페이지를 돌려 세웠을 때)
+      this.stage.move(d / Math.max(300, el.offsetWidth), (e.timeStamp - t) / 1000); x = e.clientX; y = e.clientY; t = e.timeStamp;
+    });
+    const up = (e) => { if (e.pointerId !== id) return; id = null; el.classList.remove('drag'); this.stage.drop(); };
+    for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(n, up);
+  }
+
+  // 매 프레임: 무대를 움직이고 그릴 탈것 상태를 돌려줌
+  tick(dt) {
+    const S = this.stage, v = S.tick(dt, CALM.matches), M = this.mix;
+    if (S.appeared) { S.appeared = false; this.voice = S.kind === 'horse' ? this.sfx.play('horse-neigh', M.neigh * 0.6) : this.sfx.play('engine-start', M.start * 0.5, S.kind === 'classic' ? 0.84 : 1); } // 새 탈것의 첫 소리
+    const G = { 'boost-start': M.boost, transform: M.transform, 'horse-snort': M.snort, 'horse-step': M.hoof, 'horse-step-b': M.hoof, 'horse-step-soft': M.hoof, 'robot-step': M.step * 0.8, 'exhaust-pop': M.pop };
+    for (const e of [...S.sounds.splice(0), ...this.world.wreck.sounds.splice(0)]) if (G[e.k]) this.sfx.play(e.k, G[e.k] * e.gain, e.rate);
+    const run = S.demo && S.demo.k === 'sport';
+    this.sfx.update(run ? { active: true, rpm: v.rpm, redline: 8200, throttle: v.inGas, kmh: 0, slip: S.shake * 0.5, scrape: 0, offroad: 0, startT: 99, engineOff: false, boost: v.boost, horse: false } : { active: false });
+    this.card.gauge(S.gauge, !!S.demo);
+    this.el.classList.toggle('demo', !!S.demo);
+    return v;
+  }
+  _hush() { if (this.voice) { this.voice.stop(); this.voice = null; } }
+}

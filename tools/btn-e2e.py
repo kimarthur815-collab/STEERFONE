@@ -33,7 +33,7 @@ def main():
         so.wait_for_function("window.__sf.mode === 'menu'", timeout=20000)
         assert so.evaluate("localStorage.getItem('steerfone.steer')") == 'btn'
         so.click('#menu button[data-k="mode"][data-v="free"]')
-        so.click('#startBtn'); so.click('#mapCards .mapcard.on', timeout=120000)
+        so.click('#startBtn'); so.click('#pkNext'); so.click('#mapCards .mapcard.on', timeout=120000)
         so.wait_for_function("window.__sf.mode === 'free'", timeout=60000)
         assert so.is_visible('#soloBtnPad') and not so.is_visible('#soloPad') and not so.is_visible('#soloRezero')
         touch(so, 'gas', 'pointerdown', 21)

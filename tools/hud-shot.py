@@ -49,7 +49,8 @@ def main():
                 print(who, tag, '겹침:', r['hit'] or '없음')
 
             def start(mode):
-                ck(f'#menu button[data-k="mode"][data-v="{mode}"]'); ck('#startBtn')
+                ck(f'#menu button[data-k="mode"][data-v="{mode}"]'); ck('#startBtn'); ck('#pkNext')
+                if mode == 'split': ck('#pkNext')
                 pg.wait_for_selector('#mapCards .mapcard.on', timeout=60000); ck('#mapCards .mapcard.on')
             pg.evaluate("window.__sf.TEST.hold = true"); start('split' if who == 'split' else 'race')
             pg.wait_for_function("window.__sf.mode === 'grid'", timeout=120000); pg.evaluate("window.__sf.TEST.lights = 3"); time.sleep(1.5); shot('grid')

@@ -5,6 +5,8 @@ import { goFullscreen } from './device.js';
 import { bindBtnPad } from './btnpad.js';
 import { MAP_ART } from './mapart.js';
 import { VERSION } from './version.js';
+import { VEHICLES } from './vehicles.js';
+import { Hexagon, SkillCard } from './pick/hexagon.js';
 
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `v${VERSION}`;
@@ -179,6 +181,28 @@ function pMapCards(list, cur) {
 $('pMapCards').onclick = (e) => { const b = e.target.closest('[data-map]'); if (b) sendEvent({ kind: 'map', value: b.dataset.map }); };
 $('pMapBack').onclick = () => sendEvent({ kind: 'map', value: 'back' });
 
+// (v0.098 사용자 결정 '폰에도 넣기') 탈것 고르기: 그림 + 육각형 + 능력. 고르는 것은 게임 화면이 정하고 폰은 따라 그림
+const pHex = new Hexagon($('pcHex')), pSkill = new SkillCard($('pcSkill'), '화면에서 보기'), veh = (value) => sendEvent({ kind: 'veh', value });
+let pCar = { kind: '', demo: 0 };
+function pCars(v) {
+  const V = VEHICLES[v.kind]; if (!V) return;
+  const first = $('carScreen').hidden, dir = first || !pCar.kind ? 0 : Math.sign(Object.keys(VEHICLES).indexOf(v.kind) - Object.keys(VEHICLES).indexOf(pCar.kind));
+  $('carScreen').style.setProperty('--hc', v.hc); $('carScreen').classList.toggle('duo', !!v.tag); $('pcTag').textContent = v.tag;
+  if (v.kind !== pCar.kind) { $('pcName').textContent = V.name; $('pcLine').textContent = V.line; pHex.set(v.kind); pSkill.set(v.kind); }
+  const src = `img/vehicles/${v.kind}-${v.paint}.webp`, im = $('pcImg');
+  if (!im.src.endsWith(src)) { im.src = src; if (dir) { im.style.setProperty('--d', dir); im.classList.remove('sw'); void im.offsetWidth; im.classList.add('sw'); } }
+  $('pcGo').innerHTML = v.next === '완료' ? '이걸로 하기' : `다음<small>${v.next}</small>`;
+  $('pcWait').hidden = v.mine; $('pcWait').textContent = v.mine ? '' : `${v.who}P가 고르는 중이에요`; $('carScreen').classList.toggle('wait', !v.mine);
+  if (v.demo && !pCar.demo) pSkill.play(v.demo);
+  pCar = { kind: v.kind, demo: v.demo };
+}
+$('pcL').onclick = () => veh('l'); $('pcR').onclick = () => veh('r'); $('pcGo').onclick = () => veh('next'); $('pcBack').onclick = () => veh('back'); $('pcSkill').onclick = () => veh('demo');
+{ // 그림을 옆으로 밀어서 넘기기 (화면을 돌려 세웠어도 내가 보는 왼쪽·오른쪽)
+  let s = null; const el = $('pcPic');
+  el.addEventListener('pointerdown', (e) => { s = [e.clientX, e.clientY]; });
+  addEventListener('pointerup', (e) => { if (!s) return; const a = (lastRot * Math.PI) / 180, d = (e.clientX - s[0]) * Math.cos(a) + (e.clientY - s[1]) * Math.sin(a); s = null; if (Math.abs(d) > 45) veh(d < 0 ? 'r' : 'l'); });
+}
+
 // ---------- 게임 화면이 알려 주는 지금 화면: 메뉴·결과·주행 ----------
 let ui = { screen: 'race', menu: null, result: null }, lastSc = '';
 // 메뉴 안 '설정' 판 (v0.045): 변속·폰 조향·음악·그래픽
@@ -189,7 +213,10 @@ function applyUi() {
   const sc = ui.screen;
   const padOn = sc !== 'menu' && sc !== 'finish' && sc !== 'watch' && sc !== 'score';
   const pick = sc === 'menu' && Array.isArray(ui.pick); // (v0.067 맵 고르기)
-  $('menuScreen').hidden = sc !== 'menu' || pick;
+  const cars = sc === 'menu' && !!ui.veh; // (v0.098 탈것 고르기)
+  if (cars) pCars(ui.veh); else pCar.demo = 0;
+  $('menuScreen').hidden = sc !== 'menu' || pick || cars;
+  $('carScreen').hidden = !cars;
   $('mapScreen').hidden = !pick;
   if (pick) pMapCards(ui.pick, ui.menu && ui.menu.map);
   $('finishScreen').hidden = sc !== 'finish' && sc !== 'score'; // (v0.047 점수 합산도 같은 판)

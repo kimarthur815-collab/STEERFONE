@@ -116,7 +116,15 @@ export const ROBOT = { dur: 10, mass: 12 };
 //   험지 질주: 풀·모래·자갈에서 도로와 같은 접지·저항 (바다는 그대로 느려짐)
 //   세게 부딪히면(벽·차에 초속 fall m 넘게) 힘없이 쓰러져(레그돌) down초 뒤 일어나 다시 달림 (그중 마지막 up초는 일어나는 동작), 일어나고 grace초는 또 안 쓰러짐
 export const HORSE = { cost: 1 / 3, v: 7.4, fall: 8, down: 2.6, up: 0.8, grace: 1.5 };
-const HORSE_P = { halfLength: 1.5, halfWidth: 0.5, offGrip: 1, offDrag: 0 };
+// (v0.098 사용자 결정 '실제 성능도 조금씩 다르게' — 선택창 육각형에 이 값으로 잰 성능이 그대로 나옴, js/vehicles.js)
+//   스포츠카: 최고 시속 259km · 시속 200에서 99m 만에 섬 · 내구성 100 (그대로)
+//   클래식: 시속 250km · 105m · 내구성 130 (닳는 양 ÷ tough) / 말: 시속 245km · 112m · 내구성 100
+//   brakeForce = AI(ABS), brakeManual = 사람, offRoll = 맵 밖(풀·모래) 굴림 저항 배율 (모래에서 8초 뒤 시속 69 · 66 · 150km)
+const KIND_P = {
+  classic: { drag: 0.6916, brakeForce: 14600, brakeManual: 19000, offRoll: 1.3 },
+  horse: { drag: 0.7444, brakeForce: 13700, brakeManual: 17480, halfLength: 1.5, halfWidth: 0.5, offGrip: 1, offDrag: 0, offRoll: 2.8 },
+};
+const TOUGH = { classic: 1.3 };
 const LIE = { steer: 0, gas: 0, brake: 0.6, hold: true, boost: false }; // 쓰러져 있는 동안: 끌리며 섬
 
 // (v0.051 사용자 요청 "먼저 출발하면 엔진 고장나서 느려지고, 빨리 알맞게 누르면 0.몇몇 뜨면서 가속") 출발 — 차 쪽:
@@ -158,9 +166,9 @@ export class Car {
   get kind() { return this._kind; }
   set kind(k) {
     this._kind = k;
-    const b = this.p.base || this.p;
-    this.p = k === 'horse' ? { ...b, ...HORSE_P, base: b } : b;
-    this.dmg.simple = k === 'horse';
+    const b = this.p.base || this.p, o = KIND_P[k];
+    this.p = o ? { ...b, ...o, base: b } : b;
+    this.dmg.simple = k === 'horse'; this.dmg.tough = TOUGH[k] || 1;
   }
   // 수동 변속 (말은 기어가 없어서 늘 저절로 — 메뉴에서 수동을 골라 둬도)
   get manual() { return this._manual && this._kind !== 'horse'; }

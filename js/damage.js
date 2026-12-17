@@ -102,6 +102,7 @@ const DENT_N = 8;
 
 export class Damage {
   constructor() {
+    this.tough = 1;
     this.fx = []; // 그림 쪽이 읽어 감: ['0'] 처음으로 · ['p', 부품, 상태] · ['D', 찌그러짐…] · ['C', 금…] · ['x'] 리타이어 · ['h', lx, ly, 세기, 부위] 부딪힘
     this.net = []; // 온라인으로 보낼 것 (내 기기가 모는 차만: 'p', 'D', 'C', 'x')
     this.notes = []; // 화면 알림 (v0.040): { part 이름, st 상태 } · { hp 문턱 }
@@ -127,6 +128,7 @@ export class Damage {
   }
 
   // (v0.095) simple: 말 — 내구도만 닳고 떨어질 부품·찌그러짐·유리가 없음
+  // (v0.098) tough: 튼튼함 (1 = 보통) — 부딪힘·구르기·긁힘으로 닳는 양을 이만큼 나눔 (로봇에게 밟히는 −50%는 그대로)
   // 물리에 쓰는 값
   get power() { return (1 - DMG.power * (1 - this.hp / 100)) * (this.wheelOff ? WHEEL_OFF.power : 1); }
   get dragK() {
@@ -168,7 +170,7 @@ export class Damage {
   hit(v, lx, ly, nx, ny, rnd = Math.random) {
     if (this.dead || this.god || v <= DMG.minV) return 0;
     const vb = DMG.bigKmh / 3.6;
-    const amt = (100 / DMG.bigHits) * 1.0001 * ((v - DMG.minV) / (vb - DMG.minV)) ** 2;
+    const amt = ((100 / DMG.bigHits) * 1.0001 * ((v - DMG.minV) / (vb - DMG.minV)) ** 2) / this.tough;
     const zone = zoneOf(lx, ly, nx, ny);
     const wasDead = this.dead;
     this._wear(amt, zone);
@@ -183,6 +185,7 @@ export class Damage {
   // v0.046 구르기: 몸통이 땅에 끌리고 부딪혀 닳은 양(%) — 닿은 자리 (몸 좌표 f 앞 · l 왼쪽 · u 위, 무게중심 기준 m)
   roll(amt, f, l, u) {
     if (this.dead || this.god || !(amt > 0)) return 0;
+    amt /= this.tough;
     const L = Math.hypot(f, l) || 1, zone = zoneOf(f, l, f / L, l / L);
     this._wear(amt, zone);
     this.fx.push(['h', f, l, amt, zone]);
@@ -209,7 +212,7 @@ export class Damage {
   // 벽에 대고 긁힘 (물리 스텝마다): v = 벽을 따라 미끄러지는 속도 (m/s)
   scrape(dt, v, lx, ly, nx, ny) {
     if (this.dead || this.god || v < DMG.scrapeMinV) return 0;
-    const amt = DMG.scrape * dt * (v / 27.8);
+    const amt = (DMG.scrape * dt * (v / 27.8)) / this.tough;
     this._wear(amt, zoneOf(lx, ly, nx, ny));
     this._parts();
     return amt;

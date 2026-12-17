@@ -327,7 +327,7 @@ export class ClassicCar extends THREE.LOD {
 
   // 달리기 한 순간: 속도에 맞춰 돌린 뒤, 부품마다 붙은 뼈가 쉰 자세에서 움직인 만큼 부품도 (통째로)
   _run(o, dt) {
-    const R = this.kit.run, sp = o ? Math.hypot(o.u || 0, o.v || 0) : 0, k = sp / R.v0, G = GAME.run, I = GAME.idle;
+    const R = this.kit.run, sp = o ? Math.hypot(o.wu ?? o.u ?? 0, o.v || 0) : 0, k = sp / R.v0, G = GAME.run, I = GAME.idle;
     const go = clamp01((sp - I[0]) / (I[1] - I[0]));
     this._mv += (go - this._mv) * (1 - Math.exp((-dt * 3) / I[2]));
     if (Math.abs(go - this._mv) < 0.003) this._mv = go;

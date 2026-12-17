@@ -1,0 +1,53 @@
+// 탈것 자료 (v0.098 탈것 고르기) — 게임 화면(js/main.js)과 핸들 폰(js/phone.js)이 같이 씀
+// real = 실제 물리로 잰 값 (tests/vehicles.test.mjs가 다시 재서 다르면 알려 줌) → 육각형의 속력·제동력·기동성·내구성은 이 값에서 나옴
+//   speed 부스트 없이 최고 시속 km · brake 시속 200km에서 멈추는 거리 m · sand 모래밭에서 8초 밟은 뒤 시속 km · tough 내구성
+// feel = 잴 수 없는 것 (10점 만점): style 간지 (사용자 결정 '클래식 조금 더 높게, 스포츠카도 좀 높게'), skill 능력 (임시값)
+export const AXES = [ // 육각형 꼭짓점: 위에서부터 시계 방향 (맨 아래 '능력' 바로 밑에 능력 단추가 옴)
+  { key: 'speed', name: '속력' },
+  { key: 'brake', name: '제동력' }, // (사용자가 정한 이름)
+  { key: 'move', name: '기동성' }, // (사용자가 정한 이름 — 모래·풀밭에서 얼마나 잘 달리는지)
+  { key: 'skill', name: '능력' },
+  { key: 'style', name: '간지' },
+  { key: 'tough', name: '내구성' },
+];
+
+// line = 소개 한 줄 (사용자 요청 "평범한 자동차 입니다 로봇으로 변하는 것만 빼면요 이런 느낌으로" → 셋 다 같은 말투)
+export const VEHICLES = {
+  sport: {
+    id: 'sport', name: '스포츠카', line: '셋 중 가장 빠릅니다. 모래밭만 빼면요.',
+    real: { speed: 259, brake: 99, sand: 69, tough: 100 }, feel: { style: 9, skill: 7 },
+    skill: { name: '부스트', text: '가속을 두 번 누르고 있으면 불을 뿜으며 더 빨라져요', gauge: 1 },
+    note: { style: '낮은 차체에 커다란 날개', skill: '게이지가 있는 만큼 나눠 쓸 수 있어요' },
+  },
+  classic: {
+    id: 'classic', name: '클래식', line: '평범한 자동차입니다. 로봇으로 변하는 것만 빼면요.',
+    real: { speed: 250, brake: 105, sand: 66, tough: 130 }, feel: { style: 10, skill: 9 },
+    skill: { name: '변신', text: '게이지가 가득 차면 10초 동안 로봇이 돼서 차를 밟아요', gauge: 1 },
+    note: { style: '멀쩡한 세단이 로봇이 되니까', skill: '로봇일 때는 부딪혀도 안 다쳐요' },
+  },
+  horse: {
+    id: 'horse', name: '말', line: '바퀴가 없습니다. 그래서 모래에도 안 빠져요.',
+    real: { speed: 245, brake: 112, sand: 150, tough: 100 }, feel: { style: 7, skill: 8 },
+    skill: { name: '점프', text: '게이지 3분의 1로 차와 가드레일을 뛰어넘어요', gauge: 1 / 3 },
+    note: { style: '갈기 휘날리는 기수와 말', skill: '게이지가 가득이면 세 번 뛰어요' },
+  },
+};
+
+// 잰 값 → 10점 만점
+const clamp = (v) => Math.max(1, Math.min(10, Math.round(v)));
+const SCALE = {
+  speed: (r) => 10 - (259 - r.speed) * 0.22, // 시속 4.5km에 1점
+  brake: (r) => 9 - (r.brake - 99) * 0.31, // 3.2m에 1점
+  move: (r) => r.sand / 15,
+  tough: (r) => 7 + (r.tough - 100) / 10,
+};
+export const scores = (id) => { const V = VEHICLES[id]; return Object.fromEntries(AXES.map(({ key }) => [key, SCALE[key] ? clamp(SCALE[key](V.real)) : V.feel[key]])); };
+// 꼭짓점 하나의 설명 (누르거나 가리키면)
+export function axisNote(id, key) {
+  const { real: r, note } = VEHICLES[id];
+  return key === 'speed' ? `부스트 없이 최고 시속 ${r.speed}km`
+    : key === 'brake' ? `시속 200km에서 ${r.brake}m 만에 멈춰요`
+      : key === 'move' ? (r.sand > 100 ? `모래밭에서도 시속 ${r.sand}km까지 나와요` : `모래밭에서는 시속 ${r.sand}km밖에 못 내요`)
+        : key === 'tough' ? (r.tough > 100 ? `다른 탈것보다 ${r.tough - 100}% 더 버텨요` : '세게 세 번 부딪히면 부서져요')
+          : note[key];
+}

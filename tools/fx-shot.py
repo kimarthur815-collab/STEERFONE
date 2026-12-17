@@ -32,7 +32,7 @@ def main():
         pg.click('.kb >> nth=0', timeout=180000)
         pg.wait_for_function("window.__sf.mode === 'menu'", timeout=60000)
         pg.click('#menu button[data-k="mode"][data-v="free"]')
-        pg.click('#startBtn', timeout=120000); pg.click('#mapCards .mapcard.on', timeout=120000)
+        pg.click('#startBtn', timeout=120000); pg.click('#pkNext', timeout=120000); pg.click('#mapCards .mapcard.on', timeout=120000)
         pg.wait_for_function("window.__sf.mode === 'free'", timeout=120000)
         pg.evaluate("window.__sf.world.debugTod = 0.45")
         i0 = pg.evaluate(f"({FIND})()")
@@ -69,7 +69,7 @@ def main():
         # 6) 레이스: 앞서 달리는 AI 차 후미등 꼬리
         pg.keyboard.press('Escape'); pg.wait_for_function("window.__sf.mode === 'menu'", timeout=60000)
         pg.click('#menu button[data-k="mode"][data-v="race"]')
-        pg.click('#startBtn'); pg.click('#mapCards .mapcard.on', timeout=120000); pg.wait_for_function("window.__sf.mode === 'race'", timeout=120000)
+        pg.click('#startBtn'); pg.click('#pkNext'); pg.click('#mapCards .mapcard.on', timeout=120000); pg.wait_for_function("window.__sf.mode === 'race'", timeout=120000)
         pg.wait_for_function("window.__sf.others.some((c) => c.kmh > 170)", timeout=240000, polling=200)
         # 그 AI 차 22m 뒤 같은 빠르기로 내 차를 옮겨 놓고 따라감
         pg.evaluate("(() => { const s = window.__sf, a = s.others.find((c) => c.kmh > 170), c = s.car, ch = Math.cos(a.heading), sh = Math.sin(a.heading); c.reset(a.x - ch * 22, a.y - sh * 22, a.heading, a.z); c.hint = a.hint; c.u = a.u; c.gear = a.gear; })()")

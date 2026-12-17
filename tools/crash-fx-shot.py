@@ -30,7 +30,7 @@ def main():
         pg.click('.kb >> nth=0', timeout=180000)
         pg.wait_for_function("window.__sf.mode === 'menu'", timeout=60000)
         pg.click('#menu button[data-k="mode"][data-v="free"]')
-        pg.click('#startBtn', timeout=120000); pg.click('#mapCards .mapcard.on', timeout=120000)
+        pg.click('#startBtn', timeout=120000); pg.click('#pkNext', timeout=120000); pg.click('#mapCards .mapcard.on', timeout=120000)
         pg.wait_for_function("window.__sf.mode === 'free'", timeout=120000)
         pg.evaluate("window.__sf.world.debugTod = 0.4")
         time.sleep(1)
@@ -48,7 +48,7 @@ def main():
         # 2) 레이스에서 리타이어 → 폭발 → 불길 (3인칭)
         pg.keyboard.press('Escape'); pg.wait_for_function("window.__sf.mode === 'menu'", timeout=60000)
         pg.click('#menu button[data-k="mode"][data-v="race"]')
-        pg.click('#startBtn'); pg.click('#mapCards .mapcard.on', timeout=120000); pg.wait_for_function("window.__sf.mode === 'race'", timeout=120000)
+        pg.click('#startBtn'); pg.click('#pkNext'); pg.click('#mapCards .mapcard.on', timeout=120000); pg.wait_for_function("window.__sf.mode === 'race'", timeout=120000)
         time.sleep(2.5)
         pg.evaluate("(() => { const c = window.__sf.car; c.dmg.hit(80, 2.2, 0, 1, 0); })()")
         for k, t in enumerate([0.12, 0.45, 1.6, 4.0]):

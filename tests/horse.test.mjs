@@ -19,10 +19,10 @@ for (let i = 0; i < tr.count; i += 3) { const m = (i + Math.round(120 / tr.seg))
 const put = (c, i, kmh, off = 0, yaw = 0) => { c.reset(tr.x[i] - tr.ty[i] * off, tr.y[i] + tr.tx[i] * off, Math.atan2(tr.ty[i], tr.tx[i]) + yaw, tr.z[i]); c.hint = i; c.u = kmh / 3.6; c.gear = 4; };
 const horse = () => { const c = new Car(); c.kind = 'horse'; c.autoReturn = false; return c; };
 
-// 1) 빠르기는 스포츠카와 같음 (도로), 종류를 바꿔도 값이 되돌아옴
+// 1) 빠르기는 스포츠카보다 조금 느림 (v0.098 — 숫자는 vehicles.test.mjs), 종류를 바꿔도 값이 되돌아옴
 {
   const run = (k) => { const c = new Car(); c.kind = k; c.reset(0, 0, 0); for (let t = 0; t < 20; t += dt) c.step(dt, { steer: 0, gas: 1, brake: 0 }); return c.kmh; };
-  assert.ok(Math.abs(run('horse') - run('sport')) < 0.5, '같은 빠르기');
+  const d = run('sport') - run('horse'); assert.ok(d > 1 && d < 20, `조금 느림 ${d.toFixed(1)}`);
   const c = horse(); assert.equal(c.p.halfLength, 1.5); c.kind = 'sport'; assert.equal(c.p.halfLength, 2.25); assert.equal(c.dmg.simple, false);
 }
 // 2) 점프: 게이지 1/3, 높이 2~3m, 도로에 다시 내려앉음, 누르고 있어도 한 번, 공중에선 게이지가 안 참

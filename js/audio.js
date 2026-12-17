@@ -117,9 +117,9 @@ class Sfx {
     if (rate) L.src.playbackRate.setTargetAtTime(rate, t, k);
   }
 
-  // 한 번 트는 소리. pan −1(왼쪽) ~ 1(오른쪽)
+  // 한 번 트는 소리. pan −1(왼쪽) ~ 1(오른쪽). 돌려준 것의 stop()으로 도중에 줄여 끌 수 있음 (v0.098)
   play(f, gain = 1, rate = 1, pan = 0) {
-    if (!this.ctx || !this.buf[f] || !this.on || this.ctx.state !== 'running') return;
+    if (!this.ctx || !this.buf[f] || !this.on || this.ctx.state !== 'running') return null;
     const c = this.ctx, src = c.createBufferSource(), g = c.createGain();
     src.buffer = this.buf[f];
     src.playbackRate.value = rate;
@@ -127,6 +127,7 @@ class Sfx {
     src.connect(g);
     if (pan && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = clamp(pan, -1, 1); g.connect(p); p.connect(this.out); } else g.connect(this.out);
     src.start();
+    return { stop: () => { g.gain.setTargetAtTime(0, c.currentTime, 0.05); src.stop(c.currentTime + 0.3); } };
   }
 
   // 매 프레임: 내 차 상태로 반복 소리 맞춤. s = { active, rpm, redline, throttle, kmh, slip·scrape·offroad(0~1), startT(시동 뒤 초) }
