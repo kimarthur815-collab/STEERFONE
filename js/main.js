@@ -2412,7 +2412,7 @@ function catIn() { const sc = $('score').querySelector('.sc-cat'); sc.classList.
 //   기록 숫자는 스톱워치처럼 0부터 올라가다 멈추면 쾅 (번쩍·빛이 훑음), 한 자리 수(순위·대수)·글자(리타이어)는 바로 쾅
 // (v0.069 사용자 결정 '리플레이도 25% 짧게' — 느린 재생은 그대로: 예전 min 3.8·max 7·num 0.5·count 1.2, 장면 길이는 js/replay.js REPLAY.real)
 const RP_T = { min: 2.85, max: 5.25, num: 0.38, count: 0.9 }; // 리플레이 길이 (실제 초: 장면 한 번, 이 사이로) · 숫자가 나오기 시작하는 초 · 올라가는 초
-const RC = { t: 0, h: null, hit: false };
+const RC = { t: 0, h: null, hit: false, big: false, tickT: 0 };
 function heroOf(cat, row) {
   const v = String(row.val[cat.key] ?? ''), num = (s) => (s.split('.')[1] || '').length;
   if (cat.key === 'lap') {
@@ -2445,18 +2445,21 @@ function callShow(cat, R) {
   q('.rc-chip').textContent = h.chip || ''; q('.rc-chip').dataset.rate = (h.chip || '').toLowerCase();
   q('.rc-extra').textContent = h.extra || '';
   el.classList.remove('in', 'hit', 'out', 'run'); el.hidden = false; void el.offsetWidth; el.classList.add('in');
-  RC.t = 0; RC.hit = false;
+  RC.t = 0; RC.hit = false; RC.big = !!cat.big; RC.tickT = 0;
 }
 function callTick(dt) {
   const h = RC.h, el = $('rpCall');
   if (!h || !el) return;
   RC.t += dt;
   if (RC.hit) return;
-  if (h.text != null || h.instant) { if (RC.t >= RP_T.num) { RC.hit = true; el.classList.add('hit'); } return; }
+  // (v0.090 사용자 결정 "걍 있는 거 써": 점수판과 같은 소리 — 올라가는 동안 째깍(점점 높게), 멈추면 쾅)
+  const hit = () => sfx.play('score-hit', MIX.scoreHit * (RC.big ? 1 : 0.7), 0.95 + Math.random() * 0.1);
+  if (h.text != null || h.instant) { if (RC.t >= RP_T.num) { RC.hit = true; el.classList.add('hit'); hit(); } return; }
   const x = Math.min(1, Math.max(0, (RC.t - RP_T.num) / RP_T.count));
   el.querySelector('.rc-num').textContent = h.fmt(h.num * (1 - (1 - x) ** 3));
   el.classList.toggle('run', x > 0 && x < 1);
-  if (x >= 1) { RC.hit = true; el.classList.remove('run'); el.classList.add('hit'); }
+  if (x > 0 && x < 1 && (RC.tickT -= dt) <= 0) { RC.tickT = 0.075; sfx.play('score-tick', MIX.tick, 0.9 + Math.min(0.5, (RC.t - RP_T.num) * 0.25)); }
+  if (x >= 1) { RC.hit = true; el.classList.remove('run'); el.classList.add('hit'); hit(); }
 }
 function callHide(now = false) { const el = $('rpCall'); if (!el) return; RC.h = null; if (now) el.hidden = true; else el.classList.add('out'); }
 // 우승 발표: 합계 1등 줄을 밝히고 버튼
