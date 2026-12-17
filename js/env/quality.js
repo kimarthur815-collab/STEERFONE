@@ -63,7 +63,8 @@ export function pickQuality() {
 
 // 프레임이 느리면 그리는 해상도를 단계적으로 낮추고, 여유 있으면 다시 올림 (화면 크기는 그대로, 브라우저가 늘려 보여 줌)
 // (v0.102) 컴퓨터의 낮음·아주 낮음은 60fps를 목표로 (폰·중간·높음은 예전 기준 그대로). 올려 봤다가 느려지면 도로 내리고 한동안 다시 안 올림.
-//   (v0.104) 픽셀을 절반 가까이 줄여도 안 빨라지면 그래픽이 아니라 다른 것(50Hz 모니터·느린 CPU)이 막는 것 → 원래 해상도로 되돌리고 2분 동안 안 내림
+//   (v0.104) 픽셀을 절반 가까이 줄여도 안 빨라지면 그래픽이 아니라 다른 것(느린 CPU·30fps 제한)이 막는 것 → 내려오기 시작한 해상도로 되돌리고 한동안 안 내림
+//   (v0.105) 다른 창을 보고 온 시간·한두 번 멈칫한 프레임은 느린 걸로 안 침. 50Hz 모니터는 50fps가 목표 (예전엔 맨 아래까지 흐려져서 안 돌아옴)
 //   맞춘 단계는 기기에 기억 → 다음엔 그 해상도에서 시작 (예전엔 켤 때마다 20초쯤 느리게 시작)
 const RES_KEY = 'steerfone.res';
 export class DynRes {
@@ -73,64 +74,81 @@ export class DynRes {
     this.keep = keep; // 맞춘 단계를 기억 (게임만 — 미리보기 페이지는 안 함)
     this.steps = [1, 0.88, 0.76, 0.66, 0.57, 0.5, 0.45, 0.39, 0.33].filter((s) => s >= q.minScale - 1e-6);
     this.i = 0;
-    this.acc = 0;
-    this.n = 0;
+    this.acc = 0; this.dts = []; // 이번 2초 동안의 프레임 간격들(ms)
     this.fastFor = 0;
     this.slowFor = 0;
     this.wait = 1.5; // 처음 셰이더 준비 동안은 재지 않음
     this.fps = 0;
     this.frozen = false;
     this.age = 0; // 처음 20초는 빨리 맞춰 가고, 그 뒤로는 천천히
-    const pc = !(typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches), sixty = pc && q.base === 'low' || pc && q.name === 'low';
+    this.gap = 0; // 1초 넘는 프레임이 이어진 수
+    this.hz = Infinity; // 지금까지 본 가장 짧은 간격(ms) = 화면이 한 번 바뀌는 시간 (60Hz 16.7, 50Hz 20)
+    const pc = !(typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches), sixty = pc && (q.base === 'low' || q.name === 'low');
     this.slowMs = sixty ? 18.6 : q.slowMs; this.fastMs = sixty ? 17.3 : q.fastMs;
-    this.from = null; this.noDown = 0; // 내리기 시작한 자리 { i, avg }, 내리지 않을 시간
+    this.path = []; // 내려온 자리들 [{ i, avg }] (안 빨라졌으면 그리로 되돌림)
+    this.back = 0; // 되돌리기 바로 전의 시간(ms)
+    this.noDown = 0; this.still = 120; this.floor = 0; // 안 내릴 시간(초), 다음번엔 두 배, 그때의 시간(ms): 이보다 훨씬 느려지면 바로 내림
     this.lock = 0; this.upT = -1; this.hold = 60; // 올린 뒤 느려져 도로 내리면 hold초(다음엔 두 배) 동안 안 올림
-    this.key = typeof innerWidth === 'number' ? `${q.name}-${innerWidth}x${innerHeight}` : q.name;
-    if (keep) try { const r = JSON.parse(localStorage.getItem(RES_KEY) || 'null'); if (r && r.k === this.key && r.i > 0 && r.i < this.steps.length) this.i = r.i; } catch (e) { /* 저장 안 되는 브라우저 */ }
+    if (keep) try { // 지난번과 같은 등급·거의 같은 창 크기(넓이 15% 안: 전체 화면으로 켜고 끄는 정도)면 그때 맞춘 해상도에서 시작
+      const r = JSON.parse(localStorage.getItem(RES_KEY) || 'null');
+      if (r && r.q === q.name && Math.abs(Math.log(r.a / this._area())) < 0.16 && r.i > 0 && r.i < this.steps.length) this.i = r.i;
+    } catch (e) { /* 저장 안 되는 브라우저 */ }
   }
   get scale() { return this.steps[this.i]; }
+  _area() { return typeof innerWidth === 'number' ? innerWidth * innerHeight : 1; }
   _set(i, wait) {
     this.i = i; this.apply(this.scale); this.wait = wait;
-    if (this.keep) try { localStorage.setItem(RES_KEY, JSON.stringify({ k: this.key, i })); } catch (e) { /* */ }
+    if (this.keep) try { localStorage.setItem(RES_KEY, JSON.stringify({ q: this.q.name, a: this._area(), i })); } catch (e) { /* */ }
   }
   // dtMs: 실제 프레임 간격(ms)
   frame(dtMs) {
-    this.age += dtMs / 1000;
-    if (this.upT >= 0) this.upT += dtMs / 1000;
-    if (this.lock > 0) this.lock -= dtMs / 1000;
-    if (this.noDown > 0) this.noDown -= dtMs / 1000;
-    if (this.wait > 0) { this.wait -= dtMs / 1000; return; }
-    this.acc += dtMs;
-    this.n++;
+    // 1초 넘는 프레임 = 다른 창·탭을 보고 온 것: 빼고 처음부터 다시 잼 (세 번 이어지면 정말 느린 것)
+    if (dtMs > 1000) { if (++this.gap < 3) { this.acc = this.dts.length = 0; return; } } else this.gap = 0;
+    const s = dtMs / 1000;
+    this.age += s;
+    if (this.upT >= 0) this.upT += s;
+    if (this.lock > 0) this.lock -= s;
+    if (this.noDown > 0) this.noDown -= s;
+    if (this.wait > 0) { this.wait -= s; return; }
+    this.acc += dtMs; this.dts.push(dtMs);
     if (this.acc < 2000) return; // 2초씩 재서
-    const avg = this.acc / this.n;
+    const L = this.dts.sort((a, b) => a - b), n = L.length, top = L[n >> 1] * 3;
+    let m = n, avg = 0;
+    while (m > 1 && m > n - 3 && L[m - 1] > top) m--; // 한두 번 크게 멈칫한 것(셰이더 준비 등, 보통의 3배 넘게 걸린 프레임)은 뺌
+    for (let k = 0; k < m; k++) avg += L[k] / m;
+    this.hz = Math.min(this.hz, L[Math.floor(n * 0.1)]);
+    this.acc = this.dts.length = 0;
     this.fps = 1000 / avg;
-    this.acc = 0;
-    this.n = 0;
     if (this.frozen) return;
+    const lim = this.hz > 19.3 && this.hz < 21.5 ? this.hz : 0; // 60fps를 못 보여 주는 모니터(48·50Hz)면 그 모니터의 최고 속도가 목표
+    const slow = Math.max(this.slowMs, lim * 1.1), fast = Math.max(this.fastMs, lim * 1.04);
     // 바꿀 때마다 화면 버퍼를 새로 만들어서 잠깐 멈칫하니, 자주 바꾸지 않게: 내릴 땐 두 번 연속 느릴 때
     // (처음 20초는 한 번만 느려도), 올릴 땐 네 번(8초) 연속 여유 있을 때, 바꾼 뒤 5초(처음엔 1초)는 그대로
-    const early = this.age < 20, F = this.from;
-    if (F && avg > F.avg * 0.95 && (this.scale / this.steps[F.i]) ** 2 < 0.6) { this.from = null; this.noDown = 120; this.slowFor = 0; this._set(F.i, 5); return; }
-    if (avg > this.slowMs && this.i < this.steps.length - 1 && this.noDown <= 0) {
+    const early = this.age < 20, quick = early || avg > slow * 1.5; // (v0.105 전체 화면으로 키웠을 때처럼 갑자기 많이 느려져도 빨리)
+    if (this.back) { // 되돌린 뒤 처음 잰 것: 그대로면 해상도 탓이 아님 → 한동안 안 내림. 더 느려졌으면 그사이 장면이 무거워졌던 것 → 바로 다시 내림
+      if (avg < this.back * 1.12) { this.noDown = this.still; this.still = Math.min(1800, this.still * 2); this.floor = avg; } else this.slowFor = 9;
+      this.back = 0;
+    }
+    if (avg > slow) {
       this.fastFor = 0;
-      if (++this.slowFor >= (early ? 1 : 2)) {
+      const P = this.path.find((p) => avg > p.avg * 0.95 && (this.scale / this.steps[p.i]) ** 2 < 0.6);
+      if (P) { this.back = avg; this.path = []; this.slowFor = 0; this._set(P.i, 1); return; }
+      if (this.i < this.steps.length - 1 && (this.noDown <= 0 || avg > this.floor * 1.2) && ++this.slowFor >= (quick ? 1 : 2)) {
         this.slowFor = 0;
         if (this.upT >= 0 && this.upT < 30) { this.lock = this.hold; this.hold = Math.min(600, this.hold * 2); } // 올린 게 무리였음
         this.upT = -1;
+        this.path.push({ i: this.i, avg });
         // 많이 느리면 몇 단계를 한 번에 (픽셀 수에 비례한다고 보고 조금 덜)
+        const want = this.scale * Math.sqrt(slow / avg) * 1.08;
         let k = this.i + 1;
-        if (!F) this.from = { i: this.i, avg };
-        const want = this.scale * Math.sqrt(this.slowMs / avg) * 1.08;
         while (k < this.steps.length - 1 && this.steps[k] > want) k++;
-        this._set(k, early ? 1 : 5);
+        this._set(k, quick ? 1 : 5);
       }
-    } else if (avg < this.fastMs && this.i > 0 && this.lock <= 0) {
-      this.slowFor = 0;
-      if (++this.fastFor >= 4) {
-        this.fastFor = 0; this.upT = 0; this.from = null;
-        this._set(this.i - 1, 5);
-      }
-    } else { this.fastFor = this.slowFor = 0; if (avg <= this.slowMs) this.from = null; }
+      return;
+    }
+    this.slowFor = 0; this.path = [];
+    if (avg < fast && this.i > 0 && this.lock <= 0) {
+      if (++this.fastFor >= 4) { this.fastFor = 0; this.upT = 0; this._set(this.i - 1, 5); }
+    } else this.fastFor = 0;
   }
 }
