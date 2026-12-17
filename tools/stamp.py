@@ -29,6 +29,7 @@ PAGES = (
     ('preview/trees.html', '../', '../', 'js/preview-trees.js', None),
     ('preview/car.html', '../', '../', 'js/preview-car.js', None),
     ('preview/classic.html', '../', '../', 'js/preview-classic.js', None),
+    ('preview/sfx.html', '../', '../', 'js/preview-sfx.js', None),
 )
 for page, prefix, src, entry, css in PAGES:
     p = root / page

@@ -47,8 +47,8 @@ class Sfx {
       this.out = this.ctx.createGain();
       this.out.gain.value = MIX.master;
       this.out.connect(this.ctx.destination);
-      for (const f of FILES) {
-        fetch(`audio/sfx/${f}.mp3`).then((r) => r.arrayBuffer()).then((a) => new Promise((ok, no) => this.ctx.decodeAudioData(a, ok, no)))
+      for (const f of FILES) { // (v0.088 파일 주소는 이 파일 기준 — preview/sfx.html에서도)
+        fetch(new URL(`../audio/sfx/${f}.mp3`, import.meta.url)).then((r) => r.arrayBuffer()).then((a) => new Promise((ok, no) => this.ctx.decodeAudioData(a, ok, no)))
           .then((b) => { this.buf[f] = b; if (LOOP[f]) for (const v of this._allVoices()) this._startLoop(f, v); })
           .catch(() => { /* 못 불러오면 그 소리만 빠짐 */ });
       }
