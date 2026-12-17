@@ -70,6 +70,7 @@ export class Grass {
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
     geo.setIndex(I);
     const map = grassTexture();
+    const back = Math.ceil(grid * 0.14); // 카메라 뒤로 심는 줄 수 (축에서 45° 벗어나 봐도 화면 옆 끝까지 닿게)
     const m = new THREE.MeshStandardMaterial({ color: 0xffffff, map, roughness: 0.85, metalness: 0, side: THREE.DoubleSide, alphaTest: 0.5 });
     m.customProgramCacheKey = () => `grass-${forest ? 1 : 0}`;
     if (forest) m.defines = { FOREST: 1 };
@@ -77,7 +78,7 @@ export class Grass {
       tTerrain: { value: tex },
       uTer: { value: new THREE.Vector4(T.x0, T.y0, T.cell, 0) },
       uTerN: { value: new THREE.Vector2(T.nx, T.ny) },
-      uGrid: { value: grid }, uCell: { value: cell },
+      uGrid: { value: grid }, uCell: { value: cell }, uBack: { value: back },
       uRoadClear: { value: roadClear },
       uSize: { value: new THREE.Vector3(GRASS.height[0], GRASS.height[1], GRASS.width) },
       uSway: { value: GRASS.sway },
@@ -93,7 +94,7 @@ export class Grass {
 uniform sampler2D tTerrain;
 uniform vec4 uTer;
 uniform vec2 uTerN;
-uniform float uGrid, uCell, uRoadClear, uSway, uTime;
+uniform float uGrid, uCell, uRoadClear, uSway, uTime, uBack;
 uniform vec3 uSize;
 #ifdef FOREST
 uniform sampler2D tForest;
@@ -119,11 +120,20 @@ vec3 gWP; vec3 objectNormal;
 {
   float id = float(gl_InstanceID);
   vec2 camP = vec2(cameraPosition.x, -cameraPosition.z);
-  vec2 cell = floor(camP / uCell) - floor(uGrid * 0.5) + vec2(mod(id, uGrid), floor(id / uGrid));
+  // (v0.101 빠르게, 모습 그대로) 보는 쪽 축을 따라 가까운 줄부터 (앞의 풀에 가린 뒤 풀은 안 칠하게). 뒤쪽은 uBack줄만
+  vec2 fw2 = -vec2(viewMatrix[0].z, -viewMatrix[2].z); // 카메라가 보는 쪽 (x 동쪽, y 북쪽)
+  fw2 = abs(fw2.x) > abs(fw2.y) ? vec2(sign(fw2.x), 0.0) : vec2(0.0, fw2.y < 0.0 ? -1.0 : 1.0);
+  vec2 cell = floor(camP / uCell) + fw2 * (floor(id / uGrid) - uBack) + vec2(fw2.y, fw2.x) * (mod(id, uGrid) - floor(uGrid * 0.5));
   vec2 rnd = vec2(hash12(cell), hash12(cell + 17.31));
   vec2 P = (cell + rnd) * uCell;
   vec2 xz = vec2(P.x, -P.y);
   vec2 tr = terr(P);
+  // 도로 위·끝보다 먼 곳·화면 밖(1.5m 여유)인 포기는 여기서 그만 (땅 덮개 셈이 무거움)
+  vec4 gc = projectionMatrix * (viewMatrix * vec4(P.x, tr.x + 0.3, -P.y, 1.0));
+  vec2 gm = vec2(projectionMatrix[0][0], projectionMatrix[1][1]) * 1.5;
+  bool gOn = tr.y >= uRoadClear && length(P - camP) < uGrid * uCell * 0.475 && gc.w > -1.5 && abs(gc.x) < gc.w + gm.x && abs(gc.y) < gc.w + gm.y;
+  if (!gOn) { gWP = vec3(P.x, tr.x - 0.04, -P.y); vWPos = gWP; vGCol = vec3(0.0); vTip = 0.0; objectNormal = vec3(0.0, 1.0, 0.0); }
+  else {
   float e = 1.5;
   float hx = terr(P + vec2(e, 0.0)).x - terr(P - vec2(e, 0.0)).x, hy = terr(P + vec2(0.0, e)).x - terr(P - vec2(0.0, e)).x;
   vec3 nrm = normalize(vec3(-hx, 2.0 * e, hy)); // 세계 법선 (three z = -Y)
@@ -157,6 +167,7 @@ vec3 gWP; vec3 objectNormal;
   vWPos = wp;
   vTip = position.y;
   objectNormal = normalize(mix(nrm, vec3(0.0, 1.0, 0.0), 0.25)); // 땅과 같은 빛 (풀은 조금 더 위를 봄)
+  }
 }`)
         .replace('#include <begin_vertex>', 'vec3 transformed = gWP;')
         .replace('#include <project_vertex>', `vec4 mvPosition = viewMatrix * vec4(transformed, 1.0);
@@ -185,7 +196,7 @@ vec3 nonPerturbedNormal = normal;`)
 }
 #endif`);
     };
-    this.mesh = new THREE.InstancedMesh(geo, m, grid * grid);
+    this.mesh = new THREE.InstancedMesh(geo, m, grid * (Math.floor(grid / 2) + back + 1));
     this.mesh.frustumCulled = false;
     this.material = m;
     this.radius = grid * cell * 0.5;

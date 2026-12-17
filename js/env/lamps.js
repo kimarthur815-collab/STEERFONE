@@ -4,6 +4,13 @@ import * as THREE from 'three';
 
 export const MAX_LAMPS = 4;
 
+// (v0.101 빠르게, 모습 그대로) 내 차 스포트라이트: 빛이 안 닿는 픽셀(낮엔 전부)은 재질 셈을 건너뜀 — three 기본은 꺼진 등도 다 셈함
+{
+  const C = THREE.ShaderChunk, key = 'lights_fragment_begin', s = C[key], at = s.indexOf('NUM_SPOT_LIGHTS > 0 ) && defined( RE_Direct )'), call = 'RE_Direct( directLight, geometryPosition';
+  const k = at < 0 ? -1 : s.indexOf(call, at);
+  if (k > 0 && !s.includes('if ( directLight.visible ) RE_Direct')) C[key] = s.slice(0, k) + 'if ( directLight.visible ) ' + s.slice(k);
+}
+
 // 재질들이 같이 쓰는 uniforms
 export function makeLampUniforms() {
   return {

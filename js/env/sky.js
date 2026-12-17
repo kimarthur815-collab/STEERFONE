@@ -393,7 +393,7 @@ export class Sky {
     });
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(10, 96, 48), mat(0));
     this.dome.frustumCulled = false;
-    this.dome.renderOrder = -1000;
+    this.dome.renderOrder = 1000; // (v0.101 빠르게: 불투명한 것들 다음에, 아무것도 없는 픽셀만 — 정점 깊이는 맨 뒤)
     this.envScene = new THREE.Scene();
     this.envScene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 64, 32), mat(1)));
     // 밉맵 없이 (폰 GPU 중에 반정밀 실수 텍스처 밉맵을 제대로 못 만드는 것이 있음). 흐린 반사는 PMREM이 맡음.

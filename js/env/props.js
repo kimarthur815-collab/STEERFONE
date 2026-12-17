@@ -130,6 +130,7 @@ class NearSet {
     }
     for (const list of this.meshes) {
       for (const m of list) {
+        m.visible = m.count > 0;
         if (!m.count) continue;
         m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, m.count * 16); m.instanceMatrix.needsUpdate = true;
         m.instanceColor.clearUpdateRanges(); m.instanceColor.addUpdateRange(0, m.count * 3); m.instanceColor.needsUpdate = true;

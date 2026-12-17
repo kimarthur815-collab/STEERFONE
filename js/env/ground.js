@@ -22,7 +22,7 @@ vec3 landCover(vec2 xz, float slope, vec3 nrm, float fd, float h, float fw, out 
   vec3 grn = mix(vec3(0.06, 0.085, 0.035), vec3(0.12, 0.15, 0.06), n3) * (0.85 + 0.25 * g1);
   vec3 col = mix(dry, grn, green);
   // 덤불 (짙은 올리브 무리)
-  float b2 = fw < 2.0 ? vnoise(xz * 0.8 + 2.0) : 0.5; // 멀면 잔무늬 생략 (가벼움)
+  float b2 = 0.5; if (fw < 2.0) b2 = vnoise(xz * 0.8 + 2.0); // 멀면 잔무늬 생략 (가벼움)
   bush = smoothstep(0.56, 0.76, vnoise(xz * 0.19) * 0.65 + b2 * 0.35) * (1.0 - rock);
   col = mix(col, vec3(0.03, 0.045, 0.022) * (0.8 + 0.4 * g1), bush * 0.85);
   // 흙 (바위 둘레·드문드문)
@@ -87,18 +87,19 @@ uniform vec3 uCirc;
 float sandBump(vec2 p, float fw) {
   // 바람에 쓸린 낮은 둔덕 + 불규칙한 잔물결 + 모래 알갱이. 멀어서 픽셀보다 잘아지면 흐리게 (깜빡임 방지)
   float mound = vnoise(p * 0.33) * 0.03 + vnoise(p * 0.9 + 3.7) * 0.012;
-  float w = vnoise(p * 0.7) * 6.0;
-  float rip = (sin(dot(p, vec2(0.55, 0.83)) * 9.5 + w) * 0.5 + 0.5) * 0.0045 * (1.0 - smoothstep(0.05, 0.2, fw));
-  float grain = vnoise(p * 24.0) * 0.0025 * (1.0 - smoothstep(0.01, 0.04, fw));
-  return mound + rip + grain;
+  if (fw < 0.2) mound += (sin(dot(p, vec2(0.55, 0.83)) * 9.5 + vnoise(p * 0.7) * 6.0) * 0.5 + 0.5) * 0.0045 * (1.0 - smoothstep(0.05, 0.2, fw));
+  if (fw < 0.04) mound += vnoise(p * 24.0) * 0.0025 * (1.0 - smoothstep(0.01, 0.04, fw));
+  return mound;
 }
 // 땅 덮개 색 (풀 grass.js도 같은 식으로 색을 맞춤)
 ${LANDCOVER_GLSL}
 // 땅 잔굴곡 (덤불·돌 느낌)
 float landBump(vec2 p, float fw) {
   // 풀밭은 잔잔한 둔덕 + 풀포기 (낮은 해에 얼룩지지 않게 작게)
-  return vnoise(p * 0.45) * 0.08 + vnoise(p * 1.7 + 5.1) * 0.045 * (1.0 - smoothstep(0.3, 1.2, fw))
-    + vnoise(p * 6.0) * 0.015 * (1.0 - smoothstep(0.05, 0.3, fw));
+  float b = vnoise(p * 0.45) * 0.08;
+  if (fw < 1.2) b += vnoise(p * 1.7 + 5.1) * 0.045 * (1.0 - smoothstep(0.3, 1.2, fw));
+  if (fw < 0.3) b += vnoise(p * 6.0) * 0.015 * (1.0 - smoothstep(0.05, 0.3, fw));
+  return b;
 }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
 #ifdef CIRCUIT
@@ -111,22 +112,27 @@ float landBump(vec2 p, float fw) {
   float st = smoothstep(-0.3, 0.3, sin((xz.x * 0.82 + xz.y * 0.57) * 0.196));
   lawn *= 1.0 + (st - 0.5) * 0.18 * (1.0 - smoothstep(0.6, 4.0, fwL));
   float farF = smoothstep(uCirc.z, uCirc.z + 260.0, length(xz - uCirc.xy));
-  vec2 fq = xz / 190.0 + vec2(vnoise(xz * 0.004) * 0.6, vnoise(xz * 0.0037 + 7.0) * 0.6);
-  vec2 cell = floor(fq);
-  float hs = fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
-  vec3 field = hs < 0.4 ? vec3(0.06, 0.12, 0.032) : hs < 0.65 ? vec3(0.12, 0.15, 0.048) : hs < 0.85 ? vec3(0.27, 0.22, 0.09) : vec3(0.15, 0.11, 0.065);
-  field *= 0.85 + 0.25 * n1;
-  vec2 fe = abs(fract(fq) - 0.5);
-  field = mix(field, vec3(0.022, 0.04, 0.016), smoothstep(0.465, 0.495, max(fe.x, fe.y)) * (1.0 - smoothstep(4.0, 14.0, fwL)));
-  vec3 col = mix(lawn, field, farF);
+  vec3 col = lawn;
+  if (farF > 0.0) { // (v0.101: 서킷 둘레에선 안 보이는 밭 무늬를 안 셈)
+    vec2 fq = xz / 190.0 + vec2(vnoise(xz * 0.004) * 0.6, vnoise(xz * 0.0037 + 7.0) * 0.6);
+    vec2 cell = floor(fq);
+    float hs = fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
+    vec3 field = hs < 0.4 ? vec3(0.06, 0.12, 0.032) : hs < 0.65 ? vec3(0.12, 0.15, 0.048) : hs < 0.85 ? vec3(0.27, 0.22, 0.09) : vec3(0.15, 0.11, 0.065);
+    field *= 0.85 + 0.25 * n1;
+    vec2 fe = abs(fract(fq) - 0.5);
+    field = mix(field, vec3(0.022, 0.04, 0.016), smoothstep(0.465, 0.495, max(fe.x, fe.y)) * (1.0 - smoothstep(4.0, 14.0, fwL)));
+    col = mix(lawn, field, farF);
+  }
   gRock = smoothstep(0.42, 0.62, slope + (n1 - 0.5) * 0.16);
   col = mix(col, vec3(0.2, 0.18, 0.15) * (0.8 + 0.3 * g1), gRock);
 #ifdef FOREST
   {
     vec2 fuv = vec2(xz.x - uForest.x, -xz.y - uForest.y) / uForest.z + 0.5;
     float fd = texture2D(tForest, fuv).r, farK = smoothstep(uForestFade.x, uForestFade.y, length(xz - cameraPosition.xz));
-    float mott = vnoise(xz * 0.07) * 0.55 + vnoise(xz * 0.21 + 3.0) * 0.45;
-    col = mix(col, mix(vec3(0.016, 0.03, 0.012), vec3(0.045, 0.07, 0.028), mott), fd * farK * 0.95 * (1.0 - gRock * 0.6));
+    if (fd * farK > 0.0) {
+      float mott = vnoise(xz * 0.07) * 0.55 + vnoise(xz * 0.21 + 3.0) * 0.45;
+      col = mix(col, mix(vec3(0.016, 0.03, 0.012), vec3(0.045, 0.07, 0.028), mott), fd * farK * 0.95 * (1.0 - gRock * 0.6));
+    }
     col *= 1.0 - 0.15 * fd * (1.0 - farK);
   }
 #endif
@@ -136,10 +142,10 @@ float landBump(vec2 p, float fw) {
 #else
 {
   vec2 xz = vWPos.xz;
+  // (v0.101 빠르게, 모습 그대로) 모래는 낮은 바닷가에만: 높은 땅은 모래·파도 셈을, 모래만 있는 곳은 풀·흙 셈을 건너뜀
   float c = landDist(xz);
-  float n1 = vnoise(xz * 0.15), g1 = vnoise(xz * 3.1), g2 = vnoise(xz * 0.37);
-  gSand = (1.0 - smoothstep(2.7, 3.7, vWPos.y + (n1 - 0.5) * 0.9)) * (1.0 - smoothstep(38.0, 62.0, c));
-  vec3 sandCol = vec3(0.56, 0.46, 0.34) * (0.9 + 0.12 * g1 + 0.1 * g2);
+  gSand = 0.0; gWet = 0.0; gRock = 0.0;
+  if (vWPos.y < 4.16 && c < 62.0) gSand = (1.0 - smoothstep(2.7, 3.7, vWPos.y + (vnoise(xz * 0.15) - 0.5) * 0.9)) * (1.0 - smoothstep(38.0, 62.0, c));
   // 땅 덮개 (한여름 해안 언덕): 햇볕 드는 비탈은 금빛 마른 풀, 숲 그늘·북쪽 비탈은 초록이 섞임, 덤불·흙·바위
   float slope = 1.0 - normalize(vWNor).y;
   float fd = 0.0, farK = 0.0;
@@ -149,25 +155,30 @@ float landBump(vec2 p, float fw) {
   farK = smoothstep(uForestFade.x, uForestFade.y, length(xz - cameraPosition.xz));
 #endif
   float fwL = length(fwidth(xz));
-  float bushK;
-  vec3 landCol = landCover(xz, slope, normalize(vWNor), fd, vWPos.y, fwL, gRock, bushK);
+  vec3 alb = vec3(0.0);
+  if (gSand < 1.0) {
+    float bushK;
+    alb = landCover(xz, slope, normalize(vWNor), fd, vWPos.y, fwL, gRock, bushK);
 #ifdef FOREST
-  {
     // 멀리 있는 숲: 나무 그림이 끝나는 거리부터 땅을 숲 색(짙은 초록 얼룩)으로, 가까이는 숲 무리 아래가 살짝 그늘
-    float mott = vnoise(xz * 0.07) * 0.55 + vnoise(xz * 0.21 + 3.0) * 0.45;
-    vec3 canopy = mix(vec3(0.018, 0.03, 0.014), vec3(0.05, 0.07, 0.03), mott);
-    landCol = mix(landCol, canopy, fd * farK * 0.95 * (1.0 - gRock * 0.6));
-    landCol *= 1.0 - 0.15 * fd * (1.0 - farK);
-  }
+    if (fd * farK > 0.0) {
+      float mott = vnoise(xz * 0.07) * 0.55 + vnoise(xz * 0.21 + 3.0) * 0.45;
+      alb = mix(alb, mix(vec3(0.018, 0.03, 0.014), vec3(0.05, 0.07, 0.03), mott), fd * farK * 0.95 * (1.0 - gRock * 0.6));
+    }
+    alb *= 1.0 - 0.15 * fd * (1.0 - farK);
 #endif
-  // 젖은 모래: 파도가 닿는 곳 (물 끝 바로 뒤는 막 젖어 더 반짝임)
-  float fresh;
-  float tip = swashTip(xz, fresh);
-  float band = 5.5 + (vnoise(vec2(alongShore(xz) * 0.05, 1.3)) - 0.5) * 3.5;
-  gWet = 1.0 - smoothstep(band - 1.5, band + 1.5, c);
-  gWet = max(gWet, 1.0 - smoothstep(0.0, 2.5, c - tip));
-  gWet *= gSand;
-  vec3 alb = mix(landCol, sandCol, gSand) * mix(1.0, 0.5, gWet);
+  }
+  if (gSand > 0.0) {
+    vec3 sandCol = vec3(0.56, 0.46, 0.34) * (0.9 + 0.12 * vnoise(xz * 3.1) + 0.1 * vnoise(xz * 0.37));
+    // 젖은 모래: 파도가 닿는 곳 (물 끝 바로 뒤는 막 젖어 더 반짝임)
+    float fresh;
+    float tip = swashTip(xz, fresh);
+    float band = 5.5 + (vnoise(vec2(alongShore(xz) * 0.05, 1.3)) - 0.5) * 3.5;
+    gWet = 1.0 - smoothstep(band - 1.5, band + 1.5, c);
+    gWet = max(gWet, 1.0 - smoothstep(0.0, 2.5, c - tip));
+    gWet *= gSand;
+    alb = mix(alb, sandCol, gSand) * mix(1.0, 0.5, gWet);
+  }
   diffuseColor.rgb = alb;
 }
 #endif`)
@@ -183,7 +194,7 @@ roughnessFactor = mix(mix(0.95, 0.82, gRock), mix(0.9, 0.1, gWet), gSand);`)
     float b0 = sandBump(xz, fw), bx = sandBump(xz + vec2(e, 0.0), fw), bz = sandBump(xz + vec2(0.0, e), fw);
     wn = normalize(wn + vec3(b0 - bx, 0.0, b0 - bz) / e * gSand * (1.0 - 0.8 * gWet));
   }
-  if (gSand < 0.99) {
+  if (gSand < 0.99 && fw < 12.0) {
     float e2 = max(0.15, fw * 0.5);
     float b0 = landBump(xz, fw), bx = landBump(xz + vec2(e2, 0.0), fw), bz = landBump(xz + vec2(0.0, e2), fw);
     wn = normalize(wn + vec3(b0 - bx, 0.0, b0 - bz) / e2 * (1.0 - gSand) * (1.0 - smoothstep(2.0, 12.0, fw)));
@@ -196,7 +207,7 @@ roughnessFactor = mix(mix(0.95, 0.82, gRock), mix(0.9, 0.1, gWet), gSand);`)
   float fw = length(fwidth(xz));
   float b = 0.0;
   if (gSand > 0.01) b += sandBump(xz, fw) * gSand * (1.0 - 0.8 * gWet);
-  if (gSand < 0.99) b += landBump(xz, fw) * (1.0 - gSand) * (1.0 - smoothstep(2.0, 12.0, fw));
+  if (gSand < 0.99 && fw < 12.0) b += landBump(xz, fw) * (1.0 - gSand) * (1.0 - smoothstep(2.0, 12.0, fw));
   vec3 wn = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
   vec3 dpx = dFdx(vWPos), dpy = dFdy(vWPos);
   float dbx = dFdx(b), dby = dFdy(b);

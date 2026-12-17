@@ -886,6 +886,9 @@ export class World {
     };
     this.farGround = new TileGroup().addTiles(splitGeometry(farTerrainGeometry(T, { fine, mid, coarse }), farKey, center), this.groundMat);
     this.scene.add(this.farGround);
+    // (v0.101 빠르게, 모습 그대로) 넓고 무거운 땅은 차·길·나무 다음에 — 가려진 픽셀을 안 칠하게 (불투명한 것끼리라 순서가 바뀌어도 그림은 같음)
+    for (const m of this.ground.children) m.renderOrder = 5;
+    for (const m of this.farGround.children) m.renderOrder = 6;
     if (this.circuit) { this.ocean = null; return; } // (서킷: 바다 없음)
     this.ocean = new Ocean(this.renderer, {
       detailSize: Q.oceanDet, detailWaves: Q.oceanWaves, every: Q.oceanEvery, lace: Q.lace, fragWaves: Q.fragWaves, nearDeriv: Q.nearDeriv,
@@ -906,7 +909,7 @@ export class World {
     const road = buildRoad(this.track, this.terrain, (o) => addLampPools(new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, ...o }), this.lampU));
     road.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     this.scene.add(road);
-    if (road.userData.verge) { const m = new THREE.Mesh(road.userData.verge, this.groundMat); m.receiveShadow = true; m.name = 'verge'; this.scene.add(m); } // (v0.040) 갓길 → 땅 비탈
+    if (road.userData.verge) { const m = new THREE.Mesh(road.userData.verge, this.groundMat); m.receiveShadow = true; m.name = 'verge'; m.renderOrder = 5; this.scene.add(m); } // (v0.040) 갓길 → 땅 비탈
     this.railView = road.userData.railView;
     this._buildRoadside();
     // 출발 신호 문 (v0.035): 출발선 위 F1식 철골 문 + 빨간 불
@@ -1070,7 +1073,7 @@ export class World {
     // 가까운 풀 (가드레일 바깥부터)
     this.grass = new Grass(T, { roadClear: this.track.wallHalf + 0.4, grid: Q.grass.grid, cell: Q.grass.cell, forest: this.forestInfo, shared: this.shared });
     addLampPools(this.grass.material, this.lampU, 'lamp-grass');
-    this.grass.mesh.receiveShadow = true;
+    this.grass.mesh.receiveShadow = true; this.grass.mesh.renderOrder = 2;
     this.scene.add(this.grass.mesh);
     // 3D 덤불·바위 (가까운 것만)
     this.props = new Props(kit, T, this.track.wallHalf, { ...Q.props, leafDensity: QT.leafDensity || 1, a2c: Q.samples > 0, shadows: !!Q.shadow });

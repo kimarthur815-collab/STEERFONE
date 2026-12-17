@@ -105,14 +105,23 @@ void main() {
   float w = (exp(-dot(d, d) * 1.4) + 0.15) * step(uMinY, vUv.y);
   gl_FragColor = vec4(w * l, w, w * min(exp2(l), 64.0), 1.0);
 }`;
+// (v0.101) 64×32 → 8×4 (칸마다 8×8 평균): 한 픽셀이 2048번 읽으면 그래픽 카드가 나눠 일하지 못해서
+const SUM_FRAG = /* glsl */ `
+uniform sampler2D tMeter;
+void main() {
+  ivec2 o = ivec2(gl_FragCoord.xy) * 8;
+  vec4 m = vec4(0.0);
+  for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) m += texelFetch(tMeter, o + ivec2(x, y), 0);
+  gl_FragColor = m / 64.0;
+}`;
 const ADAPT_FRAG = /* glsl */ `
 uniform sampler2D tMeter, tPrev;
 uniform float uK, uSnap;
 varying vec2 vUv;
 void main() {
   vec4 m = vec4(0.0);
-  for (int y = 0; y < 32; y++) for (int x = 0; x < 64; x++) m += texelFetch(tMeter, ivec2(x, y), 0);
-  m /= 2048.0;
+  for (int y = 0; y < 4; y++) for (int x = 0; x < 8; x++) m += texelFetch(tMeter, ivec2(x, y), 0);
+  m /= 32.0;
   // r: 로그 평균, g: 밝기 평균(로그로 저장)
   vec2 now = vec2(m.x / max(m.y, 1e-6), log2(max(m.z / max(m.y, 1e-6), 1e-7)));
   vec2 prev = texture2D(tPrev, vec2(0.5)).rg;
@@ -126,12 +135,14 @@ class MeterPass extends Pass {
     this.meter = new THREE.WebGLRenderTarget(64, 32, {
       type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false,
     });
+    this.sum = new THREE.WebGLRenderTarget(8, 4, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
+    this.sumQuad = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { tMeter: { value: this.meter.texture } }, vertexShader: QUAD_VERT, fragmentShader: SUM_FRAG }));
     const one = () => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
     this.adapt = [one(), one()];
     this.cur = 0;
     this.meterQuad = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { tDiffuse: { value: null }, uMinY: { value: 0 } }, vertexShader: QUAD_VERT, fragmentShader: METER_FRAG }));
     this.adaptQuad = new FullScreenQuad(new THREE.ShaderMaterial({
-      uniforms: { tMeter: { value: this.meter.texture }, tPrev: { value: null }, uK: { value: 0.1 }, uSnap: { value: 1 } },
+      uniforms: { tMeter: { value: this.sum.texture }, tPrev: { value: null }, uK: { value: 0.1 }, uSnap: { value: 1 } },
       vertexShader: QUAD_VERT, fragmentShader: ADAPT_FRAG,
     }));
     this.dt = 1 / 60;
@@ -142,6 +153,8 @@ class MeterPass extends Pass {
     this.meterQuad.material.uniforms.tDiffuse.value = readBuffer.texture;
     renderer.setRenderTarget(this.meter);
     this.meterQuad.render(renderer);
+    renderer.setRenderTarget(this.sum);
+    this.sumQuad.render(renderer);
     const next = 1 - this.cur, u = this.adaptQuad.material.uniforms;
     u.tPrev.value = this.adapt[this.cur].texture;
     u.uK.value = 1 - Math.exp(-this.dt * POST.adaptSpeed);
@@ -193,27 +206,11 @@ void main() {
 }`;
 
 // 3) 노출·색감
-const GRADE = {
-  uniforms: {
-    tDiffuse: { value: null }, tAdapt: { value: null },
-    uExpE: { value: 1 }, uNight: { value: 0 }, uClamp: { value: POST.clampLum },
-    uKey: { value: POST.autoKey }, uBright: { value: POST.brightKey }, uRange: { value: new THREE.Vector2(...POST.autoRange) },
-    uCA: { value: 0 }, uFlash: { value: 0 }, // (v0.049 세게 부딪힘: 가장자리 색 갈라짐 · 번쩍)
-    uLift: { value: 1 }, // (v0.071) 자동 노출 뒤에 곱하는 밝기 (처음 화면만 조금 밝게)
-  },
-  vertexShader: QUAD_VERT,
-  fragmentShader: /* glsl */ `
-uniform sampler2D tDiffuse, tAdapt;
+const GRADE_GLSL = /* glsl */ `
+uniform sampler2D tAdapt;
 uniform float uExpE, uNight, uClamp, uKey, uBright, uCA, uFlash, uLift;
 uniform vec2 uRange;
-varying vec2 vUv;
-void main() {
-  vec3 col;
-  // 색 번짐 (v0.049): 세게 부딪힌 순간 화면 가장자리일수록 빨강·파랑이 바깥·안쪽으로 갈라짐
-  if (uCA > 0.0005) {
-    vec2 d = vUv - 0.5, o = d * (dot(d, d) * 4.0) * uCA * 0.035;
-    col = vec3(texture2D(tDiffuse, vUv + o).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - o).b);
-  } else col = texture2D(tDiffuse, vUv).rgb;
+vec3 gradeCol(vec3 col) {
   // 시간대 노출(uExpE)을 기준으로, 보는 곳 밝기에 맞춰 정해진 폭 안에서만 자동 조절
   vec2 a = texture2D(tAdapt, vec2(0.5)).rg;
   float want = min(uKey / exp2(a.x), uBright / exp2(a.y));
@@ -231,9 +228,125 @@ void main() {
   // NaN이 없다고 보고 지워 버릴 수 있어서 (부스트 때 화면 전체가 검게 된 까닭) 비트로 봄: 지수 비트가 다 1이면 NaN·무한대
   if ((floatBitsToUint(l) & 0x7f800000u) == 0x7f800000u || l < 0.0) col = vec3(0.0);
   else if (l > uClamp) col *= uClamp / l;
-  gl_FragColor = vec4(col, 1.0);
+  return col;
+}
+`;
+const GRADE = {
+  uniforms: {
+    tDiffuse: { value: null }, tAdapt: { value: null },
+    uExpE: { value: 1 }, uNight: { value: 0 }, uClamp: { value: POST.clampLum },
+    uKey: { value: POST.autoKey }, uBright: { value: POST.brightKey }, uRange: { value: new THREE.Vector2(...POST.autoRange) },
+    uCA: { value: 0 }, uFlash: { value: 0 }, // (v0.049 세게 부딪힘: 가장자리 색 갈라짐 · 번쩍)
+    uLift: { value: 1 }, // (v0.071) 자동 노출 뒤에 곱하는 밝기 (처음 화면만 조금 밝게)
+  },
+  vertexShader: QUAD_VERT,
+  fragmentShader: /* glsl */ `
+uniform sampler2D tDiffuse;
+${GRADE_GLSL}
+varying vec2 vUv;
+void main() {
+  vec3 col;
+  // 색 번짐 (v0.049): 세게 부딪힌 순간 화면 가장자리일수록 빨강·파랑이 바깥·안쪽으로 갈라짐
+  if (uCA > 0.0005) {
+    vec2 d = vUv - 0.5, o = d * (dot(d, d) * 4.0) * uCA * 0.035;
+    col = vec3(texture2D(tDiffuse, vUv + o).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - o).b);
+  } else col = texture2D(tDiffuse, vUv).rgb;
+  gl_FragColor = vec4(gradeCol(col), 1.0);
 }`,
 };
+
+// ---------- 게임용 묶은 후처리 (v0.101 빠르게, 모습 그대로) ----------
+// 예전엔 화면 전체를 여섯 번 그렸음: 복사(+속도 흐림) → 노출·색감 → 번짐 더하기 → 톤 매핑 → FXAA (높음은 MSAA 풀기까지 매번)
+// 지금은 두 번: [속도 흐림 + 색 번짐 + 노출·색감 + 번짐 더하기 + 톤 매핑]을 한 번에 → FXAA. 번짐에 쓸 밝은 곳은 반 크기에서 노출을 같이 셈
+const BLUR_GLSL = /* glsl */ `
+uniform float uBlur, uAspect, uBlurIn;
+uniform vec2 uBlurC;
+vec3 src(vec2 uv) {
+  vec3 col = texture2D(tDiffuse, uv).rgb;
+  // 속도 흐림 (v0.025·v0.046): HAZE의 FLAT과 같은 식 — 빠를수록 가장자리가 가운데 쪽으로 길게 번짐
+  if (uBlur > 0.001) {
+    vec2 d = uv - uBlurC;
+    float e = smoothstep(uBlurIn, uBlurIn + 0.44, length(d * vec2(uAspect, 1.0)));
+    if (e > 0.003) {
+      vec2 st = -d * uBlur * e * 0.05;
+      float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+      for (int i = 1; i <= BLUR_N; i++) col += texture2D(tDiffuse, uv + st * (float(i) - j) / float(BLUR_N)).rgb;
+      col /= float(BLUR_N + 1);
+    }
+  }
+  return col;
+}
+`;
+const FINAL_FRAG = /* glsl */ `
+#include <tonemapping_pars_fragment>
+uniform sampler2D tDiffuse, tBloom;
+${GRADE_GLSL}
+varying vec2 vUv;
+#define BLUR_N 8
+${BLUR_GLSL}
+void main() {
+  vec3 col;
+  if (uCA > 0.0005) {
+    vec2 d = vUv - 0.5, o = d * (dot(d, d) * 4.0) * uCA * 0.035;
+    col = vec3(src(vUv + o).r, src(vUv).g, src(vUv - o).b);
+  } else col = src(vUv);
+  col = gradeCol(col) + texture2D(tBloom, vUv).rgb;
+  gl_FragColor = sRGBTransferOETF(vec4(ACESFilmicToneMapping(col), 1.0));
+}`;
+const BRIGHT_FRAG = /* glsl */ `
+uniform sampler2D tDiffuse;
+uniform float luminosityThreshold, smoothWidth;
+${GRADE_GLSL}
+varying vec2 vUv;
+#define BLUR_N 4
+${BLUR_GLSL}
+void main() {
+  vec3 c = gradeCol(src(vUv)); // (번짐도 속도 흐림이 들어간 그림에서 — 예전과 같게)
+  float a = smoothstep(luminosityThreshold, luminosityThreshold + smoothWidth, luminance(c));
+  gl_FragColor = vec4(c * a, a);
+}`;
+class FinalPass extends Pass {
+  // haze·grade: 값(uniforms)을 같이 쓰는 예전 패스들, bloom: 번짐 패스 (더하기 앞까지만 씀), fxaa: FXAAPass 또는 null
+  constructor(haze, grade, bloom, fxaa, meter) {
+    super();
+    const h = haze.uniforms, g = grade.uniforms, shared = { tAdapt: g.tAdapt, uExpE: g.uExpE, uNight: g.uNight, uClamp: g.uClamp, uKey: g.uKey, uBright: g.uBright, uRange: g.uRange, uCA: g.uCA, uFlash: g.uFlash, uLift: g.uLift, uBlur: h.uBlur, uBlurC: h.uBlurC, uBlurIn: h.uBlurIn, uAspect: h.uAspect };
+    Object.assign(this, { bloom, fxaa, meter });
+    bloom.materialHighPassFilter.dispose();
+    bloom.highPassUniforms = { ...shared, tDiffuse: { value: null }, luminosityThreshold: { value: bloom.threshold }, smoothWidth: { value: 0.01 } };
+    bloom.materialHighPassFilter = new THREE.ShaderMaterial({ uniforms: bloom.highPassUniforms, vertexShader: QUAD_VERT, fragmentShader: BRIGHT_FRAG });
+    bloom.blendMaterial.dispose(); bloom.blendMaterial = { isSkip: true }; // (더하기는 아래에서 같이)
+    this.u = { ...shared, tDiffuse: { value: null }, tBloom: { value: bloom.renderTargetsHorizontal[0].texture }, toneMappingExposure: { value: 1 } };
+    this.quad = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: QUAD_VERT, fragmentShader: FINAL_FRAG, toneMapped: false, depthTest: false, depthWrite: false }));
+    if (fxaa) this.ldr = new THREE.WebGLRenderTarget(4, 4, { type: THREE.UnsignedByteType, depthBuffer: false });
+  }
+  setSize(w, h) { this.bloom.setSize(w, h); if (this.fxaa) { this.ldr.setSize(w, h); this.fxaa.setSize(w, h); } }
+  // UnrealBloomPass.render에서 마지막 '화면에 더하기'만 뺀 것 (결과 = renderTargetsHorizontal[0])
+  _bloom(r, src) {
+    const B = this.bloom, q = B._fsQuad, auto = r.autoClear, draw = (m, rt) => { q.material = m; r.setRenderTarget(rt); q.render(r); };
+    r.autoClear = false; // (화면을 다 덮는 그림이라 지울 필요가 없음)
+    B.highPassUniforms.tDiffuse.value = src; B.highPassUniforms.luminosityThreshold.value = B.threshold;
+    draw(B.materialHighPassFilter, B.renderTargetBright);
+    let inp = B.renderTargetBright;
+    for (let i = 0; i < B.nMips; i++) {
+      const m = B.separableBlurMaterials[i], u = m.uniforms, H = B.renderTargetsHorizontal[i], V = B.renderTargetsVertical[i];
+      u.colorTexture.value = inp.texture; u.direction.value = UnrealBloomPass.BlurDirectionX; draw(m, H);
+      u.colorTexture.value = H.texture; u.direction.value = UnrealBloomPass.BlurDirectionY; draw(m, V);
+      inp = V;
+    }
+    const c = B.compositeMaterial.uniforms;
+    c.bloomStrength.value = B.strength; c.bloomRadius.value = B.radius; c.bloomTintColors.value = B.bloomTintColors;
+    draw(B.compositeMaterial, B.renderTargetsHorizontal[0]);
+    r.autoClear = auto;
+  }
+  render(renderer, writeBuffer, readBuffer) {
+    this._bloom(renderer, readBuffer.texture);
+    this.u.tDiffuse.value = readBuffer.texture; this.u.toneMappingExposure.value = renderer.toneMappingExposure;
+    const out = this.renderToScreen ? null : writeBuffer;
+    renderer.setRenderTarget(this.fxaa ? this.ldr : out);
+    this.quad.render(renderer);
+    if (this.fxaa) { this.fxaa.renderToScreen = this.renderToScreen; this.fxaa.render(renderer, writeBuffer, this.ldr); }
+  }
+}
 
 export class Post {
   // samples: MSAA (PC), fxaa: 폰·태블릿은 MSAA 대신 FXAA (깊이 복사 문제·대역폭 줄이기)
@@ -250,6 +363,7 @@ export class Post {
     this.composer = new EffectComposer(renderer, rt);
     this.composer.addPass(new RenderPass(scene, camera));
     if (overlay) this.composer.addPass(new OverlayPass(overlay.scene, camera, overlay.near, overlay.far));
+    if (flat && !overlay) { this._fast(renderer, sky, size, fxaa, meterMinY); return; } // (v0.101 게임)
     this.haze = new ShaderPass(HAZE);
     if (flat) this.haze.material.defines.FLAT = 1; // (v0.092 예전 게임은 운전석을 따로 그리며 깊이를 지워서 늘 이 모습이었음 — 그대로)
     this.haze.uniforms.uSkyLut.value = sky.lut.texture;
@@ -269,6 +383,18 @@ export class Post {
     }
     this.exposure = 1; // 시간대 노출 (daytime.exposureFor)
     this.night = 0;
+  }
+
+  // (v0.101) 게임: 묶은 후처리. haze·grade는 값만 (scene.js가 uBlur·uLift 등을 씀)
+  _fast(renderer, sky, size, fxaa, meterMinY) {
+    this.haze = new ShaderPass(HAZE); this.grade = new ShaderPass(GRADE);
+    this.meter = new MeterPass(); this.meter.meterQuad.material.uniforms.uMinY.value = meterMinY;
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), ...POST.bloom);
+    this.fxaa = fxaa ? new FXAAPass() : null;
+    this.composer.addPass(this.meter);
+    this.final = new FinalPass(this.haze, this.grade, this.bloom, this.fxaa, this.meter);
+    this.composer.addPass(this.final);
+    this.exposure = 1; this.night = 0;
   }
 
   setSize(w, h) {
