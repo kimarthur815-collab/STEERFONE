@@ -7,8 +7,9 @@
 //      (흰 판은 그대로 — 판 틈 선이 섬 가장자리에 그려져 있어 바꾸면 들쭉날쭉해짐)
 //   2) 바퀴 4개 (타이어 + 5스포크 휠 + 브레이크 디스크)를 새 3D 모양으로 (트리포 바퀴 11조각을 뺌)
 //   3) 그릴: 은색 테 + 가로 바 2개 + 벌집 망 (트리포 그릴 5조각과 가운데 뭉개진 엠블럼을 뺌)
-//   4) 앞등·뒷등: 원래 등 위에 4mm 띄운 새 렌즈 (모양은 원래 오른쪽 등, 왼쪽은 거울로) + 또렷한 등 그림
-//      (앞: 짙은 은색 안쪽 + 프로젝터 두 개 + 위 가장자리 LED, 뒤: 붉은 렌즈 + 가장자리 따라 빛 띠 + 가운데 맑은 띠)
+//   4) 뒷등: 원래 등 위에 5mm 띄운 새 렌즈 (모양은 원래 등 붉은 곳, 왼쪽·오른쪽 같게) + 또렷한 그림 (붉은 렌즈 + 가장자리 따라 빛 띠 + 가운데 맑은 띠)
+//      (v0.085 사용자 "앞 LED등은 전이 더 나은 것 같은데" → 앞등은 원래 트리포 앞등 그대로. "왼쪽 LED등이 오른쪽보다 약간 검은 부분" →
+//       왼쪽 앞등(35) 텍스처를 오른쪽 앞등(53)을 거울로 비춘 것으로: 35 겉면 점마다 거울 자리에서 가장 가까운 53 겉면의 색)
 // 좌표: 게임 좌표(앞 +x, 위 +y, 오른쪽 +z, 미터)에서 만들고 트리포 좌표로 바꿔 넣음 (js/classic/tripo.js partsOf와 같은 맞춤)
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
@@ -23,7 +24,7 @@ if (!IN || !OUT) { console.log('node tools/classic-crisp.mjs car-tripo.glb car.g
 const LENGTH = 4.5; // js/classic/classic.js CLASSIC.carLength
 const DROP = { wheel: [2, 3, 4, 5, 6, 8, 11, 16, 22, 40, 44], grille: [18, 34, 37, 38, 39] };
 // 새 부품 번호 (js/classic/classic.js CAR · js/classic/game.js DMG_PARTS 와 맞춤)
-const NEW = { tire: { fl: 70, fr: 72, rl: 74, rr: 76 }, rim: { fl: 71, fr: 73, rl: 75, rr: 77 }, grille: 78, grilleBack: 79, head: { l: 80, r: 81 }, tail: { l: 82, r: 83 } };
+const NEW = { tire: { fl: 70, fr: 72, rl: 74, rr: 76 }, rim: { fl: 71, fr: 73, rl: 75, rr: 77 }, grille: 78, grilleBack: 79, tail: { l: 82, r: 83 } }; // (80·81 앞등 렌즈는 v0.085에 뺌)
 const WHEEL = { R: 0.3195, W: 0.245, rim: 0.222, x: { f: 1.3435, r: -1.315 }, z: 0.8625, seg: 12 }; // 반지름·폭·휠 반지름, 앞·뒤 축 자리, 가운데에서 옆, 4분의 1 바퀴마다 조각
 const LAMP = { lift: 0.005, cell: 0.006, fine: 0.0015, smooth: 12, skirt: 0.007 };
 
@@ -123,6 +124,63 @@ for (const [tex, list] of byTex) {
   fixed++;
 }
 console.log('텍스처 섬 가장자리 고침', fixed, '장');
+
+// ---------- 1c) 왼쪽 앞등(35) 텍스처 = 오른쪽 앞등(53)을 거울로 ----------
+{
+  const L = soup.get(35), Rr = soup.get(53);
+  const texL = nodes.get(35).getMesh().listPrimitives()[0].getMaterial().getBaseColorTexture(), texR = nodes.get(53).getMesh().listPrimitives()[0].getMaterial().getBaseColorTexture();
+  const dec = async (t) => { const { data, info } = await sharp(Buffer.from(t.getImage())).removeAlpha().raw().toBuffer({ resolveWithObject: true }); return { data, W: info.width, H: info.height }; };
+  const A = await dec(texL), B = await dec(texR);
+  // 53 삼각형 (거울 쪽 좌표로 비교: 35 점 p를 z → −z 하여 53 겉면에서 가장 가까운 점)
+  const RI = Rr.idx, RP = Rr.pos, RU = Rr.uv, nT = RI.length / 3;
+  const cen = new Float32Array(nT * 3);
+  for (let t = 0; t < nT; t++) for (let q = 0; q < 3; q++) cen[t * 3 + q] = (RP[RI[t * 3] * 3 + q] + RP[RI[t * 3 + 1] * 3 + q] + RP[RI[t * 3 + 2] * 3 + q]) / 3;
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), tri = new THREE.Triangle(), cp = new THREE.Vector3(), bc = new THREE.Vector3(), P = new THREE.Vector3();
+  const nearestUV = (p) => {
+    // 가운데가 가까운 삼각형 24개만 자세히 (점 대 삼각형)
+    const cand = [];
+    for (let t = 0; t < nT; t++) { const d = (cen[t * 3] - p.x) ** 2 + (cen[t * 3 + 1] - p.y) ** 2 + (cen[t * 3 + 2] - p.z) ** 2; if (cand.length < 24 || d < cand[cand.length - 1][0]) { cand.push([d, t]); cand.sort((x, y) => x[0] - y[0]); if (cand.length > 24) cand.pop(); } }
+    let best = Infinity, uv = null;
+    for (const [, t] of cand) {
+      a.fromArray(RP, RI[t * 3] * 3); b.fromArray(RP, RI[t * 3 + 1] * 3); c.fromArray(RP, RI[t * 3 + 2] * 3);
+      tri.set(a, b, c); tri.closestPointToPoint(p, cp);
+      const d = cp.distanceToSquared(p);
+      if (d < best) { best = d; tri.getBarycoord(cp, bc); uv = [bc.x * RU[RI[t * 3] * 2] + bc.y * RU[RI[t * 3 + 1] * 2] + bc.z * RU[RI[t * 3 + 2] * 2], bc.x * RU[RI[t * 3] * 2 + 1] + bc.y * RU[RI[t * 3 + 1] * 2 + 1] + bc.z * RU[RI[t * 3 + 2] * 2 + 1]]; }
+    }
+    return uv && [uv[0], uv[1], Math.sqrt(best)];
+  };
+  const sampleB = (u, v) => { // 겹선형
+    const cl = (q, lo, hi) => Math.min(hi, Math.max(lo, q)), x = cl(u * B.W - 0.5, 0, B.W - 1.001), y = cl(v * B.H - 0.5, 0, B.H - 1.001), i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, o = [0, 0, 0];
+    for (const [di, dj, w] of [[0, 0, (1 - fx) * (1 - fy)], [1, 0, fx * (1 - fy)], [0, 1, (1 - fx) * fy], [1, 1, fx * fy]]) { const q = ((j + dj) * B.W + i + di) * 3; o[0] += B.data[q] * w; o[1] += B.data[q + 1] * w; o[2] += B.data[q + 2] * w; }
+    return o;
+  };
+  // 35 텍스처 화소마다: UV 삼각형 안이면 그 3D 점 → 거울 → 53 색
+  const out = Buffer.from(A.data), LI = L.idx, LP = L.pos, LU = L.uv, done = new Uint8Array(A.W * A.H);
+  let n = 0;
+  for (let t = 0; t < LI.length; t += 3) {
+    const ia = LI[t], ib = LI[t + 1], ic = LI[t + 2];
+    const ax = LU[ia * 2] * A.W, ay = LU[ia * 2 + 1] * A.H, bx = LU[ib * 2] * A.W, by = LU[ib * 2 + 1] * A.H, cx = LU[ic * 2] * A.W, cy = LU[ic * 2 + 1] * A.H;
+    const ar = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+    if (Math.abs(ar) < 1e-9) continue;
+    const x0 = Math.max(0, Math.floor(Math.min(ax, bx, cx) - 1)), x1 = Math.min(A.W - 1, Math.ceil(Math.max(ax, bx, cx) + 1)), y0 = Math.max(0, Math.floor(Math.min(ay, by, cy) - 1)), y1 = Math.min(A.H - 1, Math.ceil(Math.max(ay, by, cy) + 1));
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      if (done[y * A.W + x]) continue;
+      const X = x + 0.5, Y = y + 0.5, w0 = ((bx - X) * (cy - Y) - (by - Y) * (cx - X)) / ar, w1 = ((cx - X) * (ay - Y) - (cy - Y) * (ax - X)) / ar, w2 = 1 - w0 - w1;
+      if (w0 < -0.15 || w1 < -0.15 || w2 < -0.15) continue; // (섬 가장자리 조금 밖까지)
+      P.set(0, 0, 0);
+      for (const [iv, w] of [[ia, w0], [ib, w1], [ic, w2]]) { P.x += LP[iv * 3] * w; P.y += LP[iv * 3 + 1] * w; P.z += LP[iv * 3 + 2] * w; }
+      P.z = -P.z;
+      const uv = nearestUV(P);
+      if (!uv) continue;
+      // 53 겉면에서 먼 곳(35가 더 넓은 가장자리)은 원래 색 그대로 (3~8mm 사이 섞음)
+      const col = sampleB(uv[0], uv[1]), q = (y * A.W + x) * 3, k = 1 - Math.min(1, Math.max(0, (uv[2] - 0.003) / 0.005));
+      out[q] = A.data[q] + (col[0] - A.data[q]) * k; out[q + 1] = A.data[q + 1] + (col[1] - A.data[q + 1]) * k; out[q + 2] = A.data[q + 2] + (col[2] - A.data[q + 2]) * k;
+      done[y * A.W + x] = 1; n++;
+    }
+  }
+  texL.setImage(new Uint8Array(await sharp(out, { raw: { width: A.W, height: A.H, channels: 3 } }).webp({ quality: 92 }).toBuffer())).setMimeType('image/webp');
+  console.log('왼쪽 앞등 텍스처를 오른쪽 거울로', n, '화소 (', A.W, '·', B.W, ')');
+}
 
 // ---------- 그림 도우미 ----------
 const clamp = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x);
@@ -516,7 +574,6 @@ async function lamp(kind, src, outward, mask, extM = 0.75) {
   }
   for (const p of parts) addPart(NEW[kind][p.side], p.geo, tex);
 }
-await lamp('head', 53, new THREE.Vector3(1, 0, 0.6), { right: [53], left: [35] });
 // 뒷등: 둘레 부품의 붉은 텍스처 (왼쪽 바깥 등은 트렁크 부품(21)에, 안쪽은 62 — 트리포가 나눈 대로)
 await lamp('tail', 51, new THREE.Vector3(-1, 0, 0.6), { color: (r, g, b) => r > 0.3 && r > 2.2 * g && r > 2 * b, close: 0.012 }, 1.4);
 

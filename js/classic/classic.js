@@ -21,13 +21,13 @@ export const CLASSIC = {
   inside: { h: 0.12, sx: 0.5, sz: 0.6, sy: 0.27, s0: 0.9, swing: 0.45, fold: 0.5, pop: 0.05, squash: 0.22, footY: 0.75, footFold: 1.2, show: 0.06 },
 };
 // 차 부품 종류 (트리포 부품 이름 — 이 차 모델에만 맞음; 모델을 바꾸면 다시 봐야 함)
-// (v0.084 tools/classic-crisp.mjs: 트리포 바퀴·그릴을 빼고 새로 만든 70~79, 원래 등 위에 새 렌즈 80~83)
+// (v0.084 tools/classic-crisp.mjs: 트리포 바퀴·그릴을 빼고 새로 만든 70~79, 원래 뒷등 위에 새 렌즈 82·83 — v0.085 앞등 렌즈 80·81은 뺌)
 const CAR = {
   wheel: [70, 71, 72, 73, 74, 75, 76, 77], // 타이어·휠 (돎) — 앞왼 70·71, 앞오 72·73, 뒤왼 74·75, 뒤오 76·77 (타이어·휠)
   tire: [70, 72, 74, 76],
   trim: [0, 28, 64, 45, 54, 36, 31, 58, 61, 52, 49, 29, 60, 65, 79], // 검은 플라스틱 (그릴 벌집·밑·창틀)
   satin: [78], // 은색 (그릴 테·가로 바) — 휠 재질, 안 돎
-  head: [35, 53, 80, 81], tail: [51, 62, 82, 83], // 앞등·뒷등 (깜빡임) — 80·82 왼쪽, 81·83 오른쪽 새 렌즈
+  head: [35, 53], tail: [51, 62, 82, 83], // 앞등·뒷등 (깜빡임) — 82 왼쪽, 83 오른쪽 새 뒷등 렌즈
   mirror: { 19: 1, 20: -1 }, // 거울 (값 = 오른쪽(+z) +1 / 왼쪽 −1; 트리포 x → 게임 −z)
   plain: [43], // 번호판 (차 색을 바꿔도 흰색 그대로)
 };
@@ -84,7 +84,7 @@ export function classicMaterial(kind, map, tint = null) {
     case 'tire': return tripoMaterial(map, { rough: 0.5, cc: 0, dark: { metal: 0, rough: 0.88, cc: 0 } });
     case 'wheel': return tripoMaterial(map, { rough: 0.28, cc: 0.4, dark: { metal: 0.6, rough: 0.45, cc: 0 } });
     case 'trim': return tripoMaterial(map, { rough: 0.42, cc: 0.3, dark: { metal: 0, rough: 0.55, cc: 0.15 } });
-    case 'head': case 'tail': return tripoMaterial(map, { rough: 0.15, cc: 1, ccRough: 0.03, dark: { metal: 0, rough: 0.12, cc: 1 }, emissive: kind === 'head' ? 0xfff4e0 : 0xff2a1a });
+    case 'head': case 'tail': return tripoMaterial(map, { rough: 0.15, cc: 1, ccRough: 0.03, dark: { metal: 0, rough: 0.12, cc: 1 }, emissive: kind === 'head' ? 0xfff4e0 : 0xff2a1a, emPow: kind === 'tail' ? 2 : 1 }); // (v0.085 뒷등만 밝은 곳이 빛남)
     case 'rtire': return tripoMaterial(map, { rough: 0.3, cc: 0.4, dark: { metal: 0.15, rough: 0.72, cc: 0 } });
     case 'armor': return tripoMaterial(map, { rough: 0.36, cc: 0.7, ccRough: 0.1, dark: { metal: 0.62, rough: 0.4, cc: 0.1 }, tint }); // 흰 갑옷 + 짙은 쇠
     default: return tripoMaterial(map, { rough: 0.3, cc: 1, ccRough: 0.05, dark: { metal: 0, rough: 0.16, cc: 0.9 }, tint: kind === 'paint' ? tint : null }); // 페인트 (짙은 곳은 유리처럼)

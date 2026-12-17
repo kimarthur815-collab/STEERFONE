@@ -45,7 +45,7 @@ export function partsOf(gltf, fit, base = null) {
 // ---------- 재질: 텍스처 밝기로 흰 페인트 ↔ 짙은 부분(유리·쇠)을 화소마다 나눔 ----------
 // 트리포 텍스처는 색만 있어서(거칠기·금속 없음), 밝은 곳은 클리어코트 페인트, 어두운 곳은 dark 값으로
 // tint (v0.080 게임 클래식 자리마다 색): 밝은(페인트) 곳에 곱하는 색 — 안 주면 흰색 (모든 재질이 같은 셰이더를 쓰게 늘 넣음)
-export function tripoMaterial(map, { rough = 0.34, cc = 1, ccRough = 0.06, dark = { metal: 0, rough: 0.2, cc: 0.8 }, emissive = null, tint = null } = {}) {
+export function tripoMaterial(map, { rough = 0.34, cc = 1, ccRough = 0.06, dark = { metal: 0, rough: 0.2, cc: 0.8 }, emissive = null, tint = null, emPow = 1 } = {}) {
   const m = new THREE.MeshPhysicalMaterial({ map, roughness: rough, metalness: 0, clearcoat: cc, clearcoatRoughness: ccRough, side: THREE.DoubleSide });
   if (emissive) { m.emissive = new THREE.Color(emissive); m.emissiveMap = map; m.emissiveIntensity = 0; }
   m.userData.dark = dark;
@@ -53,13 +53,14 @@ export function tripoMaterial(map, { rough = 0.34, cc = 1, ccRough = 0.06, dark 
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uDark = { value: new THREE.Vector3(dark.metal, dark.rough, dark.cc) };
     sh.uniforms.uTint = { value: m.userData.tint };
-    sh.fragmentShader = 'uniform vec3 uDark;\nuniform vec3 uTint;\n' + sh.fragmentShader
+    sh.uniforms.uEmPow = { value: emPow };
+    sh.fragmentShader = 'uniform vec3 uDark;\nuniform vec3 uTint;\nuniform float uEmPow;\n' + sh.fragmentShader
       .replace('#include <map_fragment>', '#include <map_fragment>\n float paintK = smoothstep(0.08, 0.28, dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)));\n diffuseColor.rgb *= mix(vec3(1.0), uTint, paintK);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor = mix(uDark.x, metalnessFactor, paintK);')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(uDark.y, roughnessFactor, paintK);')
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n #ifdef USE_CLEARCOAT\n material.clearcoat *= mix(uDark.z, 1.0, paintK);\n #endif')
-      // (v0.084) 등 빛은 밝은 곳만 (텍스처 색의 제곱 — 은색 반사판·붉은 렌즈 바탕은 덜, LED·빛 띠·렌즈는 환하게)
-      .replace('#include <emissivemap_fragment>', '#ifdef USE_EMISSIVEMAP\n vec4 emissiveColor = texture2D(emissiveMap, vEmissiveMapUv);\n totalEmissiveRadiance *= emissiveColor.rgb * emissiveColor.rgb;\n#endif');
+      // (v0.084) 등 빛 = 텍스처 색의 emPow제곱 (v0.085: 뒷등만 2 — 붉은 렌즈 바탕은 덜, 빛 띠는 환하게. 앞등은 1 = 예전 그대로)
+      .replace('#include <emissivemap_fragment>', '#ifdef USE_EMISSIVEMAP\n vec4 emissiveColor = texture2D(emissiveMap, vEmissiveMapUv);\n totalEmissiveRadiance *= pow(emissiveColor.rgb, vec3(uEmPow));\n#endif');
   };
   m.customProgramCacheKey = () => 'tripo';
   return m;
