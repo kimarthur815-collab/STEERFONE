@@ -252,7 +252,7 @@ function applyUi() {
   if (!(padOn && S.btn) && !$('bwrap').hidden) btnPad.release();
   $('pad').hidden = !padOn || S.btn;
   $('bwrap').hidden = !padOn || !S.btn; // (v0.066 버튼 운전 판)
-  const man = !!(ui.menu && ui.menu.gearbox === 'manual'); // 수동일 때만 변속 버튼
+  const man = !!(ui.menu && ui.menu.gearbox === 'manual') && ui.kind !== 'horse'; // 수동일 때만 변속 버튼 (말은 단이 없음)
   for (const id of ['shUp', 'shDown', 'bShUp', 'bShDown']) $(id).hidden = !man;
   for (const b of document.querySelectorAll('[data-b="boost"]')) { const t = skillName(ui.kind); if (b.textContent !== t) b.textContent = t; } // (v0.081 클래식: 부스트 자리가 변신)
   if (sc === 'menu' && lastSc !== 'menu') pPanel(false); // (v0.045 메뉴로 올 때마다 처음 판부터 — 1초마다 오는 화면 알림엔 그대로)

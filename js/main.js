@@ -112,6 +112,8 @@ try { for (const k of ['car', 'car2']) { const v = localStorage.getItem(`steerfo
 menu.color = 0; menu.color2 = 1;
 try { for (const k of ['color', 'color2']) { const v = localStorage.getItem(`steerfone.${k}`); if (v !== null && LIVERIES[+v]) menu[k] = +v; } } catch (e) { /* */ }
 const freeColors = (...used) => [1, 2, 3, 4, 5, 0].filter((i) => !used.includes(i));
+// (v0.107) 순위표·점수판·미니맵·방 이름표에 쓰는 색: 검정·초록은 어두운 판에 묻혀서 탈것 고르기처럼 밝힌 색
+const uiColor = (lv) => (['#16171a', '#0f5b3e'].includes(lv.base) ? hexColor(lv) : lv.base);
 const myColor = () => (menu.mode === 'online' && onlineNet.inRoom ? onlineNet.myColor : menu.color);
 const aiCar = () => KINDS[Math.floor(Math.random() * KINDS.length)]; // (v0.095 사용자 결정 '세 가지를 똑같이 섞기')
 const manual = () => menu.gearbox === 'manual';
@@ -607,6 +609,7 @@ window.addEventListener('keydown', (e) => {
     const cs = [...document.querySelectorAll('#mapCards .mapcard')], i = cs.indexOf(document.activeElement), d = e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : e.code === 'ArrowRight' || e.code === 'KeyD' ? 1 : 0;
     if (d) { cs[(Math.max(0, i) + d + cs.length) % cs.length].focus(); e.preventDefault(); return; }
     if (e.code === 'Escape') { mapBack(); e.preventDefault(); return; }
+    if (e.repeat && ['Enter', 'NumpadEnter', 'Space'].includes(e.code)) { e.preventDefault(); return; } // (v0.107 탈것 고르기에서 Enter를 누르고 있으면 맵까지 골라져 바로 출발하던 것)
   }
   if (!e.repeat && e.code === 'KeyW') gasEdge(!isSplit() || !p1Phone() ? 1 : 2, true, e.timeStamp, 0); // (v0.048 부스트: 2인용에서 1P가 폰이면 WASD는 2P)
   if (!e.repeat && e.code === 'ArrowUp' && isSplit()) gasEdge(2, true, e.timeStamp, 0);
@@ -868,7 +871,7 @@ function drawOnline() {
   const mine = onlineNet.slot;
   $('onPlayers').innerHTML = [0, 1, 2, 3].map((sl) => {
     const p = onlineNet.players.find((x) => x.slot === sl), lv = LIVERIES[p ? p.color ?? sl : sl];
-    return p ? `<i class="pl${sl === mine ? ' me' : ''}" style="--c:${lv.base}">${sl === mine ? '나' : `P${sl + 1}`}${sl === 0 ? '<small>방장</small>' : ''}</i>` : `<i class="pl empty">${menu.aifill === 'on' ? 'AI' : '빈자리'}</i>`;
+    return p ? `<i class="pl${sl === mine ? ' me' : ''}" style="--c:${uiColor(lv)}">${sl === mine ? '나' : `P${sl + 1}`}${sl === 0 ? '<small>방장</small>' : ''}</i>` : `<i class="pl empty">${menu.aifill === 'on' ? 'AI' : '빈자리'}</i>`;
   }).join('');
   for (const b of document.querySelectorAll('#menu .race-only button, #menu .host-set button')) b.disabled = R === 'guest';
   const st = $('startBtn');
@@ -1504,7 +1507,7 @@ function splitRender(dt, ms, meView) {
   world.splitView(-1); world.useRig(0);
   if (navT <= 0) navT = 1 / 20; // (둘이라 조금 덜 자주)
 }
-const navOthers2 = (fc) => allCars.filter((c) => c !== fc && !c.gone).map((c) => ({ x: c.x, y: c.y, color: c.meta.lv.base }));
+const navOthers2 = (fc) => allCars.filter((c) => c !== fc && !c.gone).map((c) => ({ x: c.x, y: c.y, color: uiColor(c.meta.lv) }));
 
 // ---------- 큰 사고 슬로모션 (v0.049 사용자 결정: 혼자·2인용만 — 온라인은 다 같이 시간이 흘러야 해서 뺌) ----------
 // 내 차(2인용은 1P·2P)가 초속 hit m 넘게 부딪히거나(가드레일을 세게 뚫는 것도), 시속 rollKmh 넘게 구르기 시작하면(초당 roll rad 넘게 돎)
@@ -1833,7 +1836,7 @@ function frame(now) {
   }
   world.setTime(PK.live ? PK.stage.tod : timeOfDay());
   navT -= dt;
-  const navOthers = (fc) => (!race && GH.gv ? [{ x: GH.gv.x, y: GH.gv.y, color: '#bfe2ff' }] : race ? allCars.filter((c) => c !== fc && !c.gone).map((c) => ({ x: c.x, y: c.y, color: c.meta.lv.base })) : []);
+  const navOthers = (fc) => (!race && GH.gv ? [{ x: GH.gv.x, y: GH.gv.y, color: '#bfe2ff' }] : race ? allCars.filter((c) => c !== fc && !c.gone).map((c) => ({ x: c.x, y: c.y, color: uiColor(c.meta.lv) })) : []);
   if (splitNow) splitRender(dt, realMs, meView);
   else {
     const mm = mmWant(); // (v0.070) 화면 미니맵
@@ -2134,7 +2137,7 @@ const fmt = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')
 const fmt2 = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`; // 랩 시간 (0.01초)
 const fmtGap = (g) => (g < 60 ? `+${g.toFixed(1)}` : `+${fmt(g)}`);
 // 차 이름·번호·색 (결과·순위표): 내 차 = LIVERIES 0번, AI = 1번부터
-const who = (car) => ({ name: car === player && !isSplit() ? '나' : car.meta.name, num: car.meta.lv.number, color: car.meta.lv.base, gone: !!car.gone });
+const who = (car) => ({ name: car === player && !isSplit() ? '나' : car.meta.name, num: car.meta.lv.number, color: uiColor(car.meta.lv), gone: !!car.gone });
 
 // 앞차와 시간 차 (v0.032 중계 순위표): 차마다 10m 지날 때마다 시각을 적어 두고, 내가 지금 있는 자리를 앞차가 언제 지났는지로 셈
 const GAP = { step: 10, log: new Map() };
@@ -2447,7 +2450,7 @@ const myPack = (c) => ({ ...c.stats.pack(), best: race.racer(c).best, bestAt: ra
 function buildScores(got = {}) {
   const entries = race.final.map((r, k) => {
     const c = r.car, mine = !c.remote, st = mine ? myPack(c) : got[c.meta.id] || null;
-    return { id: c.meta.id, name: c.meta.name, num: c.meta.lv.number, color: c.meta.lv.base, order: k + 1, finished: r.finish !== null, retired: r.ret !== null,
+    return { id: c.meta.id, name: c.meta.name, num: c.meta.lv.number, color: uiColor(c.meta.lv), order: k + 1, finished: r.finish !== null, retired: r.ret !== null,
       best: st ? st.best ?? null : null, stats: st, finT: r.finish, bestAt: st ? st.bestAt ?? r.bestAt ?? null : null };
   });
   return scoreRace(entries, race.laps * track.length);
