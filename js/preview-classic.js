@@ -147,7 +147,7 @@ function placeCamera() {
   const k = Math.max(classic.robotK(), classic.standK()), far = view.dist > 5 ? 1 : 0;
   const ty = view.ty + (view.ty < 2 ? 1.45 * k : 0), dist = view.dist * (1 + 0.16 * k * far);
   const off = new THREE.Vector3(Math.cos(view.pitch) * Math.sin(view.yaw), Math.sin(view.pitch), Math.cos(view.pitch) * Math.cos(view.yaw)).multiplyScalar(dist); // (yaw 0 = 오른쪽(+z) 옆, +π/2 = 앞(+x))
-  const tl = new THREE.Vector3(classic.robotX * k, ty, 0), lp = tl.clone().add(off); // (로봇은 뒤 차축 근처에 섬)
+  const tl = new THREE.Vector3(classic.robotX * k, ty, 0), lp = tl.clone().add(off); // (로봇은 코로 선 차 자리 = 차 앞쪽에 섬)
   stage.updateMatrixWorld();
   camera.position.copy(lp.applyMatrix4(stage.matrixWorld));
   const gh = STUDIO ? 0 : groundAt(camera.position.x, -camera.position.z);
@@ -189,7 +189,7 @@ $('gl').addEventListener('pointercancel', endPt);
 $('gl').addEventListener('wheel', (e) => { view.dist = Math.max(2.4, Math.min(30, view.dist * Math.exp(e.deltaY * 0.001))); e.preventDefault(); }, { passive: false });
 
 // ---------- 변신 단추·단계 막대 ----------
-const DUR = 6.4; // 차 → 로봇 (초) — 반대도 같음
+const DUR = 5.0; // 차 → 로봇 (초) — 반대도 같음 (v0.079 사용자 "더 빠르게")
 const setGoal = (g) => { goal = g; playing = g > stepT ? 1 : -1; $('go').textContent = g > 0.5 ? '차로' : '변신'; };
 $('go').onclick = () => setGoal(goal > 0.5 ? 0 : 1);
 $('step').oninput = () => { playing = 0; stepT = +$('step').value / 1000; goal = stepT > 0.5 ? 1 : 0; $('go').textContent = goal > 0.5 ? '차로' : '변신'; };
