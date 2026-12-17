@@ -21,6 +21,7 @@ export const DMG = {
   dentMin: 1.5, dentY: 0.55, dentMax: 0.12, // 찌그러짐: 이만큼(%) 넘게 닳는 사고부터, 높이 0.55m, 가장 깊게 12cm
   crackMin: 5, crackMax: 5, // 앞유리 금: 앞·옆을 이만큼(%) 넘게 박으면, 최대 5군데
   wheelOnDeath: 10, // 리타이어시킨 사고가 이만큼(%) 넘게 세면 그쪽 바퀴가 빠짐
+  stomp: 50, flat: 3, // (v0.081 사용자 결정) 클래식 로봇에게 밟히면 내구도 −50% · 납작한 시간(초, 그동안은 또 안 밟힘 — 끝에 다시 펴짐)
   smoke: [50, 25], // 내구도 50% 밑 옅은 연기, 25% 밑 짙은 연기 (리타이어 = 검은 연기)
 };
 
@@ -110,6 +111,7 @@ export class Damage {
 
   reset() {
     this.hp = 100;
+    this.flatT = 0; // (v0.081) 밟혀 납작한 남은 시간
     this.dead = false;
     this.zone = new Float32Array(8);
     this.parts = new Uint8Array(PARTS.length);
@@ -147,9 +149,23 @@ export class Damage {
     if (e[0] === 'p' && e[2] !== OK && this.notes) this.notes.push({ part: PARTS[e[1]] && PARTS[e[1]].name, st: e[2] }); // (v0.040 화면 알림)
   }
 
+  // (v0.081) 클래식 로봇에게 밟힘: 납작 ('S' — 그림·온라인) + 내구도 −DMG.stomp% (사방이 조금씩, 0이면 리타이어)
+  stomp() {
+    if (this.dead || this.god || this.flatT > 0) return 0;
+    this.flatT = DMG.flat;
+    this._ev(['S']);
+    const amt = Math.min(DMG.stomp, this.hp);
+    for (let z = 0; z < 8; z++) this.zone[z] += amt * 0.15;
+    this._wear(amt * 0.4, F); this.hp = Math.max(0, this.hp - amt * 0.6); // (_wear가 알림·리타이어를 맡음 — 나머지는 그대로 뺌)
+    if (this.hp <= 0 && !this.dead) { this.dead = true; this._ev(['x']); this._blowOff(); }
+    this._parts();
+    this.ver++;
+    return amt;
+  }
+
   // 부딪힘: v = 벽에 박은 셈 치는 속도 (m/s), 닿은 곳·방향은 zoneOf와 같음. 닳은 양(%)을 돌려줌
   hit(v, lx, ly, nx, ny, rnd = Math.random) {
-    if (this.dead || v <= DMG.minV) return 0;
+    if (this.dead || this.god || v <= DMG.minV) return 0;
     const vb = DMG.bigKmh / 3.6;
     const amt = (100 / DMG.bigHits) * 1.0001 * ((v - DMG.minV) / (vb - DMG.minV)) ** 2;
     const zone = zoneOf(lx, ly, nx, ny);
@@ -165,7 +181,7 @@ export class Damage {
 
   // v0.046 구르기: 몸통이 땅에 끌리고 부딪혀 닳은 양(%) — 닿은 자리 (몸 좌표 f 앞 · l 왼쪽 · u 위, 무게중심 기준 m)
   roll(amt, f, l, u) {
-    if (this.dead || !(amt > 0)) return 0;
+    if (this.dead || this.god || !(amt > 0)) return 0;
     const L = Math.hypot(f, l) || 1, zone = zoneOf(f, l, f / L, l / L);
     this._wear(amt, zone);
     this.fx.push(['h', f, l, amt, zone]);
@@ -176,7 +192,7 @@ export class Damage {
 
   // v0.046 뒤집힌 채 지붕으로 떨어짐: 리어 윙·양쪽 거울이 떨어지고, 지붕 가운데가 찌그러지고, 앞유리에 금
   roof(rnd = Math.random) {
-    if (this.dead) return;
+    if (this.dead || this.god) return;
     for (const n of ['wing', 'mirror_l', 'mirror_r']) { const id = PART[n]; if (this.parts[id] !== OFF) { this.parts[id] = OFF; this._ev(['p', id, OFF]); } }
     this._roofDent(-0.27 + (rnd() - 0.5) * 0.5, (rnd() - 0.5) * 0.5, 30);
     this._crack(rnd() < 0.5 ? FL : FR, 20, rnd);
@@ -191,7 +207,7 @@ export class Damage {
 
   // 벽에 대고 긁힘 (물리 스텝마다): v = 벽을 따라 미끄러지는 속도 (m/s)
   scrape(dt, v, lx, ly, nx, ny) {
-    if (this.dead || v < DMG.scrapeMinV) return 0;
+    if (this.dead || this.god || v < DMG.scrapeMinV) return 0;
     const amt = DMG.scrape * dt * (v / 27.8);
     this._wear(amt, zoneOf(lx, ly, nx, ny));
     this._parts();
@@ -200,7 +216,7 @@ export class Damage {
 
   // 가드레일을 뚫고 맵 밖으로 떨어짐: 사방이 조금씩
   fall(rnd = Math.random) {
-    if (this.dead) return 0;
+    if (this.dead || this.god) return 0;
     const amt = Math.min(DMG.fall, this.hp);
     this.hp -= amt;
     for (let z = 0; z < 8; z++) this.zone[z] += amt * 0.3;
@@ -312,6 +328,7 @@ export class Damage {
     else if (e[0] === 'D') { this.dents = []; for (let i = 1; i + 7 < e.length; i += 8) this.dents.push({ x: e[i], y: e[i + 1], z: e[i + 2], r: e[i + 3], dx: e[i + 4], dy: e[i + 5], dz: e[i + 6], d: e[i + 7] }); }
     else if (e[0] === 'C') { this.cracks = []; for (let i = 1; i + 3 < e.length; i += 4) this.cracks.push({ x: e[i], z: e[i + 1], s: e[i + 2], seed: e[i + 3] }); }
     else if (e[0] === 'x') { this.dead = true; this.hp = 0; }
+    else if (e[0] === 'S') this.flatT = DMG.flat; // (v0.081 남의 차가 밟힘 — 그림만, 내구도는 setHp로)
     else return;
     this.fx.push(e);
     this.ver++;

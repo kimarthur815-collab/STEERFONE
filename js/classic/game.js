@@ -127,7 +127,8 @@ async function buildKit() {
   const p0 = [], q0i = [], _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3();
   for (const name of jn) { rr.scene.getObjectByName(name).matrixWorld.decompose(_p, _q, _s); p0.push(_p.clone().applyMatrix4(A)); q0i.push(_q.clone().invert()); }
   const scale = new THREE.Vector3().setFromMatrixColumn(A, 0).length();
-  kit.run = { scene: rr.scene, clip: rr.animations[0], A, qG, qGi: qG.clone().invert(), jn, p0, q0i, v0: (RG.stride * scale) / RG.dur };
+  const feet = ['mixamorigLeftToeBase', 'mixamorigRightToeBase'];
+  kit.run = { scene: rr.scene, clip: rr.animations[0], A, qG, qGi: qG.clone().invert(), jn, p0, q0i, v0: (RG.stride * scale) / RG.dur, feet, footRest: feet.map((n) => _p.setFromMatrixPosition(rr.scene.getObjectByName(n).matrixWorld).applyMatrix4(A).y) };
   // 등 (모든 클래식이 같이): 주간등·미등은 늘 조금, 해 지면 밝게
   kit.setLamps = (a) => { kit.mats.head.emissiveIntensity = 0.5 + 1.6 * a; kit.mats.tail.emissiveIntensity = 0.7 + 1.8 * a; };
   kit.setLamps(0);
@@ -163,10 +164,11 @@ class ClassicLook {
     // 배기구 (차 모양 좌표: 오른쪽 x·위 y·뒤 z — 오른쪽 하나) · 후미등 빛 꼬리 (안쪽 끝 ~ 바깥 끝)
     this.exPt = [0.293, 0.234, 1.995];
     this.trailLamp = { x: [0.42, 0.86], z: [2.24, 2.12], y: 0.9, end: [0.55, 0.12], k: 0.5 };
+    this.steps = []; // 로봇 발 디딤 (화면 좌표 — wreck.js가 먼지를 내고 비움)
     this.reset();
   }
   get noFx() { return this.car.k > 0.05; } // 변신 중·로봇: 배기 불꽃·빛 꼬리 없음
-  reset() { this.state.fill(0); this.ver = -1; this.fire = 0; this.boomT = -1e9; this.car._dirty = true; } // (다음 프레임에 모든 부품을 제자리로)
+  reset() { this.state.fill(0); this.ver = -1; this.fire = 0; this.boomT = -1e9; this.flatT = 0; this.car._dirty = true; } // (다음 프레임에 모든 부품을 제자리로)
   sync(dmg) {
     if (dmg.ver === this.ver) return;
     this.ver = dmg.ver;
@@ -236,6 +238,8 @@ export class ClassicCar extends THREE.LOD {
     this.mixer.clipAction(R.clip).play();
     this.joints = R.jn.map((n) => this.rigRoot.getObjectByName(n));
     this.upLegs = ['mixamorigLeftUpLeg', 'mixamorigRightUpLeg'].map((n) => this.rigRoot.getObjectByName(n)).filter(Boolean);
+    this.feet = R.feet.map((n) => ({ J: this.rigRoot.getObjectByName(n), min: Infinity, on: false, y: 0 })).filter((f) => f.J);
+    this.steps = []; // 발 디딤 (클래식 좌표 + 로봇 자리) → drive()가 화면 좌표로 바꿔 look.steps에
     this._lean = 0;
     this.pose = { pos: kit.robot.parts.map(() => new THREE.Vector3()), quat: kit.robot.parts.map(() => new THREE.Quaternion()) };
     this.k = 0; // 변신 0 차 ~ 1 로봇
@@ -251,12 +255,12 @@ export class ClassicCar extends THREE.LOD {
   setWheels(spin, steer = 0) { this._drv.spin = spin; this._drv.steer = steer; }
   setLamps(a) { this.kit.setLamps(a); }
 
-  // 매 프레임 (자리·방향·바퀴를 넣은 뒤): o.boost 쪽으로 변신, 부서진 부품, 로봇이면 똑바로 섬
+  // 매 프레임 (자리·방향·바퀴를 넣은 뒤): o.robot(v0.081 변신 게이지로 켠 로봇) 쪽으로 변신, 부서진 부품, 로봇이면 똑바로 섬
   drive(o, dt, time) {
-    const kit = this.kit, want = o && o.boost ? 1 : 0;
+    const kit = this.kit, want = o && o.robot ? 1 : 0;
     this.k += Math.max(-dt / GAME.morph, Math.min(dt / GAME.morph, want - this.k));
     const t = this.k;
-    const run = t > 0.25 ? this._run(o, dt) : null; // (로봇이 나올 때부터 달림)
+    const run = t > 0.1 ? this._run(o, dt) : null; // (로봇이 일어나기 시작할 때부터 달림)
     if (t > 0 || this._dirty) { kit.tf.apply(t, time, this.carBones, this.robotBones, this._drv, run); this._dirty = t > 0; }
     else { // 차: 바퀴만 (굴림 + 앞바퀴 조향)
       const q = this._q, q2 = this._q2;
@@ -274,7 +278,13 @@ export class ClassicCar extends THREE.LOD {
     const lean = o ? Math.max(-GAME.lean[1], Math.min(GAME.lean[1], (o.accLat || 0) * GAME.lean[0])) : 0; // 도는 쪽으로 몸을 기울임 (달리는 사람처럼)
     this._lean += (lean - this._lean) * (1 - Math.exp(-dt * 5));
     this.rotation.z += this._lean * rk;
-    const robotOn = t > 0.2, carOn = t < 0.995;
+    // 발 디딤 → 화면 좌표 (wreck.js가 먼지를 냄)
+    const L = this.userData.look;
+    if (this.steps.length) {
+      if (t > 0.9) { this.updateMatrixWorld(true); for (const p of this.steps) if (L.steps.length < 4) L.steps.push(p.applyMatrix4(this.rig.matrixWorld)); }
+      this.steps.length = 0;
+    }
+    const robotOn = t > 0.02, carOn = t < 0.995;
     for (const m of this.robotMesh) m.visible = robotOn;
     for (const m of this.carMesh) m.visible = carOn;
   }
@@ -292,6 +302,15 @@ export class ClassicCar extends THREE.LOD {
       L.quaternion.premultiply(pq.setFromAxisAngle(ax, side * GAME.legOut));
     }
     if (this.upLegs.length) this.rigRoot.updateMatrixWorld(true);
+    // 발 디딤: 발끝 뼈가 (지금까지 가장 낮았던 높이 + 18cm) 밑으로 내려오는 순간 (먼지 — wreck.js)
+    if (dt > 0) for (const f of this.feet) {
+      const p = this._fp || (this._fp = new THREE.Vector3());
+      p.setFromMatrixPosition(f.J.matrixWorld).applyMatrix4(R.A);
+      f.y = p.y; f.min = Math.min(f.min, p.y);
+      const on = p.y < f.min + 0.18;
+      if (on && !f.on && this.steps.length < 4) this.steps.push(p.clone().setX(p.x + this.kit.tf.robotX));
+      f.on = on;
+    }
     const P = this._v, Q = this._q, S = this._s || (this._s = new THREE.Vector3()), rest = this.kit.robot.rest;
     this.joints.forEach((J, j) => {
       J.matrixWorld.decompose(P, Q, S);

@@ -12,7 +12,7 @@ import { Online, packCar, applyCar, proxyStep, MAX_PLAYERS } from './online.js';
 import { Track } from './track.js';
 import { Rails } from './rails.js';
 import { sfx, MIX, PASS_PEAK } from './audio.js';
-import { Car, phoneToSteer, steerFeel, STEER_MAP, STEER_FEEL, collideCars, draftAll, BOOST, boostTap, tapState } from './car.js';
+import { Car, phoneToSteer, steerFeel, STEER_MAP, STEER_FEEL, collideCars, draftAll, BOOST, ROBOT, boostTap, tapState } from './car.js';
 import { bindBtnPad, btnRamp } from './btnpad.js';
 import { START, lightsOutAt, launchFor, aiReact, reactWord } from './start.js';
 import { Recorder, replayFor } from './replay.js';
@@ -256,7 +256,7 @@ function startGame(tut = false) { // tut: (v0.075) 튜토리얼 — 자유 주�
     player.stats = null; // (v0.060) 자유 주행 드리프트 평가는 새로
     setOthers([]);
     world.setPlayerLivery(LIVERIES[0]);
-    player.kind = menu.car; world.setPlayerKind(menu.car); // (v0.080)
+    player.kind = menu.car; world.setPlayerKind(menu.car); boostLabel(); // (v0.080)
     world.setOpponents(0);
     world.setTime(FREE_TOD, true);
     placeAtStart();
@@ -266,7 +266,7 @@ function startGame(tut = false) { // tut: (v0.075) 튜토리얼 — 자유 주�
     show('free');
     if (tut) { tutStart(); return; }
     const sh = manual() ? (SOLO.on ? ' · 위쪽 ▲▼ = 변속' : kbMode ? ' · E·Q = 변속' : ' · ▲▼ = 변속') : '';
-    showTip((soloBtn() ? '◀ ▶ = 조향 · 사이드 = 드리프트 · 부스트 = 가속하며 부스트' : SOLO.on ? '폰을 돌려 조향 · 오른쪽 누르면 가속 · 왼쪽 누르면 브레이크 · 둘 다 = 사이드' : kbMode ? 'W = 가속 · S = 브레이크 · W+S = 사이드 · A·D = 조향 · R = 복귀' : '오른쪽 엄지 = 가속 · 왼쪽 엄지 = 브레이크 · 둘 다 = 사이드') + sh + ' · 가속 두 번 누르고 있기 = 부스트', 6);
+    showTip((soloBtn() ? '◀ ▶ = 조향 · 사이드 = 드리프트 · 부스트 = 가속하며 부스트' : SOLO.on ? '폰을 돌려 조향 · 오른쪽 누르면 가속 · 왼쪽 누르면 브레이크 · 둘 다 = 사이드' : kbMode ? 'W = 가속 · S = 브레이크 · W+S = 사이드 · A·D = 조향 · R = 복귀' : '오른쪽 엄지 = 가속 · 왼쪽 엄지 = 브레이크 · 둘 다 = 사이드') + sh + (player.kind === 'classic' ? ' · 변신 게이지가 차면 가속 두 번 = 로봇' : ' · 가속 두 번 누르고 있기 = 부스트'), 6);
     return;
   }
   if (menu.mode === 'online') { onlineStart(); return; }
@@ -321,6 +321,7 @@ function beginRace(msg, myId) {
   world.setOpponents(others.length, others.map((c) => c.meta.lv), others.map((c) => c.kind));
   world.setPlayerLivery(player.meta.lv);
   world.setPlayerKind(player.kind);
+  boostLabel();
   race = new Race(track, [player, ...others], msg.laps);
   for (const c of [player, ...others]) { c.stats = new CarStats(); c.boostReset(); } // (v0.047 점수 합산) 그 차를 모는 기기가 셈 · (v0.048) 부스트 게이지 처음으로
   scoreReset();
@@ -380,7 +381,8 @@ function startTick() {
   }
   if (ST.tip && race.time > 3) { // 출발하고 나서 부스트 알림 (v0.048)
     ST.tip = false;
-    showTip(`${kbMode && !SOLO.on ? 'W를' : '가속을'} 두 번 누르고 있으면 부스트 · 게이지는 드리프트·슬립스트림·점프로 차요`, 5);
+    showTip(player.kind === 'classic' ? `변신 게이지가 가득 차면 ${kbMode && !SOLO.on ? 'W를' : '가속을'} 두 번 → ${ROBOT.dur}초 로봇 (무적 · 다른 차를 밟아 납작하게) · 게이지는 드리프트·슬립스트림·점프로 차요`
+      : `${kbMode && !SOLO.on ? 'W를' : '가속을'} 두 번 누르고 있으면 부스트 · 게이지는 드리프트·슬립스트림·점프로 차요`, 5);
   }
 }
 // 반응 판: 가운데 위 (2인용은 그 사람 반쪽)
@@ -819,7 +821,7 @@ $('onLeave').onclick = () => { onlineNet.leave(); onMsg('방에서 나왔어요'
 // 폰에 지금 화면을 알려 줌 (바뀔 때 + 1초마다)
 function sendUi() {
   if (!P1.link && !P2.link) return;
-  const msg = { t: 'ui', screen, menu };
+  const msg = { t: 'ui', screen, menu, kind: player.kind }; // (v0.081 kind: 모는 차 — 클래식이면 폰 '부스트' 단추가 '변신')
   if (screen === 'menu' && MP.open) msg.pick = Object.values(MAPS).map((m) => ({ id: m.id, name: m.name, desc: m.desc })); // (v0.067 맵 고르기)
   if (screen === 'finish' && race) {
     const r = race.racer(player);
@@ -829,7 +831,7 @@ function sendUi() {
   if (screen === 'score') msg.score = scoreUi(player);
   if (P1.link) net.send(0, msg);
   if (P2.link) { // (v0.042 2P 폰: 2P 결과)
-    const m2 = { ...msg };
+    const m2 = { ...msg, kind: p2car ? p2car.kind : menu.car2 };
     if (screen === 'finish' && race && p2car) { const r = race.racer(p2car); m2.result = { rank: race.rankOf(p2car), of: race.racers.length, time: r.finish, ret: r.ret !== null, canWatch: false }; }
     if (screen === 'score' && p2car) m2.score = scoreUi(p2car);
     net.send(1, m2);
@@ -1093,6 +1095,7 @@ function viewOf(c, a) {
   v.out = !!c.out && !c.out.upright; v.offmap = !!c.out; v.wc = c.out ? c.out.wc || null : null; v.inGas = c.inGas || 0; v.hint = c.hint; v.d = c.trackD;
   v.inBrk = c.inBrk || 0; v.gear = c.gear; v.rpm = c.rpm; v.boost = c.remote ? !!c.boostOn : !!(c.boost && c.boost.on); // (v0.048 배기 불꽃·디스크·부스트)
   v.pen = c.remote ? !!c.penOn : (c.penT || 0) > 0; // (v0.051 부정 출발 엔진 고장: 보닛 연기)
+  v.robot = !!c.robotOn; // (v0.081 클래식 로봇)
   // (v0.039) 사이드브레이크·앞바퀴 잠김·길 밖·드리프트 (타이어 연기·바퀴 자국·카메라) — 온라인 다른 사람은 페달로
   v.hb = c.remote ? (c.inGas || 0) > 0.5 && (c.inBrk || 0) > 0.5 : !!c.hb; v.lockF = !!c.lockF; v.off = c.surface === 1; v.drift = (c.driftT || 0) > 0;
   // (v0.043) 급브레이크 자국 세기 — 온라인 다른 사람은 페달로 (브레이크 꽉, 가속 안 함, 앞으로 초속 6m 넘게)
@@ -1371,7 +1374,7 @@ const SLOMO = { hit: 15, roll: 3.0, rollKmh: 45, scale: 0.28, dur: 1.6, in: 0.12
 const SM = { t: -1, car: null, side: 1, cool: 0 };
 let realDt = 1 / 60; // 이번 프레임 진짜 시간 (번쩍·색 번짐은 슬로모션이어도 진짜 시간으로 사라짐)
 function slomoCheck(c, hit) {
-  if (SM.t >= 0 || SM.cool > 0 || JC.t >= 0 || (race && race.online) || paused) return;
+  if (SM.t >= 0 || SM.cool > 0 || JC.t >= 0 || (race && race.online) || paused || c.robotOn) return; // (v0.081 무적 로봇은 밟고 지나가도 사고 연출 없음)
   const kmh = c.kmh, tb = c.tumble;
   const roll = !!c.out && !c.out.upright && !!tb && Math.hypot(tb.w[0], tb.w[1], tb.w[2]) > SLOMO.roll && kmh > SLOMO.rollKmh;
   if (hit > SLOMO.hit || roll) { SM.t = 0; SM.car = c; SM.side = Math.random() < 0.5 ? 1 : -1; document.body.classList.add('cine'); }
@@ -1439,6 +1442,8 @@ const TUT_STEPS = [
   { key: 'boost', title: '부스트', text: { kb: `${K('W')}를 빠르게 두 번 누르고 꾹 — 게이지는 가득 채워 뒀어요 (드리프트·슬립스트림·점프로 참)`, wheel: '가속을 빠르게 두 번 누르고 꾹 — 게이지는 가득 채워 뒀어요 (드리프트·슬립스트림·점프로 참)', solo: '화면 오른쪽을 빠르게 두 번 누르고 꾹 — 게이지는 가득 채워 뒀어요 (드리프트·슬립스트림·점프로 참)', btn: `${K('부스트')}를 누르고 있기 — 게이지는 가득 채워 뒀어요 (드리프트·슬립스트림·점프로 참)` } },
   { key: 'reset', title: '복귀', text: { kb: `${K('R')}을 눌러 보세요 — 길 밖에서 헤매거나 뒤집혔을 때 도로 가운데로 돌아와요`, wheel: `핸들 폰의 ${K('복귀')}를 눌러 보세요 — 길 밖에서 헤매거나 뒤집혔을 때 도로 가운데로 돌아와요`, solo: `화면의 ${K('복귀')}를 눌러 보세요 — 길 밖에서 헤매거나 뒤집혔을 때 도로 가운데로 돌아와요` } },
 ];
+// (v0.081) 클래식 튜토리얼 '변신' (부스트 자리): 게이지는 가득 채워 둠
+const TUT_ROBOT = { key: 'boost', text: { kb: `${K('W')}를 빠르게 두 번 누르면 변신 — 게이지는 가득 채워 뒀어요 (드리프트·슬립스트림·점프로 참, ${ROBOT.dur}초 동안 무적)`, wheel: `가속을 빠르게 두 번 누르면 변신 — 게이지는 가득 채워 뒀어요 (드리프트·슬립스트림·점프로 참, ${ROBOT.dur}초 동안 무적)`, solo: `화면 오른쪽을 빠르게 두 번 누르면 변신 — 게이지는 가득 채워 뒀어요 (${ROBOT.dur}초 동안 무적)`, btn: `${K('변신')}을 누르면 변신 — 게이지는 가득 채워 뒀어요 (${ROBOT.dur}초 동안 무적)` } };
 // 조작 방법: kb 키보드 · wheel 핸들 폰(기울이기) · solo 이 폰(기울이기) · btn 버튼 운전 (복귀 문구는 핸들 폰/이 폰으로)
 const tutDev = () => (SOLO.on ? (soloBtn() ? 'sbtn' : 'solo') : P1.link ? (BTN1.btn ? 'wbtn' : 'wheel') : 'kb');
 function tutText(st, dev) {
@@ -1461,8 +1466,9 @@ function tutStep(i) {
   el.hidden = false; el.classList.remove('ok', 'end', 'in'); void el.offsetWidth; el.classList.add('in');
   $('tuNum').textContent = `${i + 1}/${TUT_STEPS.length}`;
   [...$('tuDots').children].forEach((d, k) => { d.className = k < i ? 'done' : k === i ? 'now' : ''; });
-  $('tuTitle').textContent = TUT_STEPS[i].title;
-  $('tuText').innerHTML = tutText(TUT_STEPS[i], TUT.dev);
+  const robot = TUT_STEPS[i].key === 'boost' && player.kind === 'classic'; // (v0.081 클래식은 부스트 대신 변신)
+  $('tuTitle').textContent = robot ? '변신' : TUT_STEPS[i].title;
+  $('tuText').innerHTML = robot ? tutText(TUT_ROBOT, TUT.dev) : tutText(TUT_STEPS[i], TUT.dev);
   if (TUT_STEPS[i].key === 'boost') { player.boost.g = 1; } // 게이지를 채워 둠
   tutBar(0, '');
 }
@@ -1862,10 +1868,14 @@ function drawGear(el, c, lim) {
   el._g = g; b.textContent = g;
   el.classList.remove('up', 'dn'); void el.offsetWidth; el.classList.add(up ? 'up' : 'dn');
 }
+// (v0.081) 폰 한 대 버튼 판의 '부스트' 단추: 클래식이면 '변신'
+function boostLabel() { for (const b of document.querySelectorAll('#soloBtnPad [data-b="boost"]')) b.textContent = player.kind === 'classic' ? '변신' : '부스트'; }
 function drawBoost(el, c) {
   const B = c.boost, show = !!B && !c.remote;
   if (el.hidden === show) el.hidden = !show;
   if (!show) return;
+  const cls = c.kind === 'classic'; // (v0.081 클래식: '변신' 게이지 — 가득 차야 씀)
+  if (el._cls !== cls) { el._cls = cls; el.querySelector('span').textContent = cls ? '변신' : '부스트'; el.classList.toggle('robot', cls); }
   // (v0.061) 10칸: 칸이 찰 때마다 번쩍 · 켜는 순간 번쩍 · 가득이면 빛남 · 쓰는 동안 속도판도
   const S = el._s || (el._s = { car: null, g: 0, on: false, n: -1, kick: 0, fill: el.querySelector('b'), seg: el.querySelector('u'), num: el.querySelector('em'), m: el.parentElement });
   const g = B.g, now = performance.now();
@@ -1880,7 +1890,7 @@ function drawBoost(el, c) {
   S.g = g; S.on = B.on;
   el.classList.toggle('on', B.on);
   el.classList.toggle('full', !B.on && g >= 0.995);
-  el.classList.toggle('low', !B.on && g <= BOOST.min);
+  el.classList.toggle('low', !B.on && (cls ? g < 0.995 : g <= BOOST.min));
   S.m.classList.toggle('boost', B.on);
 }
 

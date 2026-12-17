@@ -104,6 +104,11 @@ export const BOOST = {
   air: 0.25, // 맵 밖에서 공중에 뜬 1초에
 };
 
+// (v0.081 사용자 결정) 클래식 변신: 부스트 게이지 자리가 '변신 게이지' — 드리프트·슬립스트림·점프로만 참 (시간으로는 안 참),
+//   가득 차면 가속 두 번 → dur초 로봇 (부스트처럼 빠름 · 무적 · 다른 차를 밟으면 그 차는 납작 + 내구도 −50%), 클래식엔 부스트 없음
+//   mass: 로봇과 차가 부딪힐 때 로봇이 몇 배 무거운 셈 (로봇은 거의 안 밀리고 밟고 지나감)
+export const ROBOT = { dur: 10, mass: 12 };
+
 // (v0.051 사용자 요청 "먼저 출발하면 엔진 고장나서 느려지고, 빨리 알맞게 누르면 0.몇몇 뜨면서 가속") 출발 — 차 쪽:
 //   부정 출발 = penT초 동안 엔진 힘 pen배 (사용자 결정 '잠깐 고장': 5초 동안 절반), 빠른 출발 = launchT초 동안 부스트처럼(게이지 안 씀) +
 //   굴리는 힘 한계 grip배 (출발할 땐 바퀴 마찰이 한계라 부스트 힘만으로는 안 빨라짐 — 잘 맞춘 출발 = 덜 헛돎)
@@ -139,7 +144,7 @@ export class Car {
     this.reset(0, 0, 0);
   }
 
-  boostReset(g = BOOST.start) { const B = this.boost; B.g = g; B.on = B.was = B.reqWas = B.lock = false; this.launchT = 0; this.penT = 0; } // (v0.051 새 판: 출발 부스트·엔진 고장도 없앰)
+  boostReset(g = BOOST.start) { const B = this.boost; B.g = g; B.on = B.was = B.reqWas = B.lock = false; B.robotT = 0; this.robotOn = false; this.launchT = 0; this.penT = 0; } // (v0.051 새 판: 출발 부스트·엔진 고장도 없앰 · v0.081 로봇도)
 
   // (v0.048) 부스트: 켤지 정하고 게이지를 씀 / 안 쓰면 드리프트·슬립스트림·시간으로 채움 (점프는 fly에서)
   //   req = 가속 두 번 누르고 있음, ok = 지금 쓸 수 있음 (가속 꽉·브레이크·사이드 아님·앞으로)
@@ -155,6 +160,7 @@ export class Car {
       B.was = B.on;
       if (B.on) return;
     }
+    if (this.kind === 'classic') { this._robot(dt, req, ok, sp); return; } // (v0.081 클래식은 부스트 대신 변신)
     if (!req) B.lock = false;
     const can = ok && B.g > (B.on ? 0 : BOOST.min);
     if (req && !B.reqWas && !can) B.lock = true;
@@ -165,6 +171,24 @@ export class Car {
     B.was = B.on;
     if (B.on) { B.g = Math.max(0, B.g - dt / BOOST.dur); return; }
     let add = BOOST.time + BOOST.draft * (this.draft || 0);
+    const beta = sp > 3 ? Math.abs(Math.atan2(this.v, Math.abs(this.u))) * (180 / Math.PI) : 0;
+    if (beta > 10 && sp > 8.3) add += (beta - 8) * sp * 0.1 * BOOST.drift;
+    B.g = Math.min(1, B.g + add * dt);
+  }
+
+  // (v0.081) 클래식 변신: 로봇인 동안 게이지가 dur초에 걸쳐 닳고 그동안 부스트 힘 (가속을 떼도 로봇은 그대로), 끝나면 드리프트·슬립스트림으로만 참
+  _robot(dt, req, ok, sp) {
+    const B = this.boost;
+    if (B.robotT > 0) {
+      B.robotT = Math.max(0, B.robotT - dt);
+      B.g = B.robotT / ROBOT.dur;
+      B.on = this.robotOn = B.robotT > 0;
+      B.was = B.on; B.reqWas = req;
+      return;
+    }
+    if (req && ok && B.g >= 0.999) { B.robotT = ROBOT.dur; B.on = B.was = this.robotOn = true; B.n++; B.reqWas = req; return; }
+    B.on = B.was = this.robotOn = false; B.reqWas = req;
+    let add = BOOST.draft * (this.draft || 0);
     const beta = sp > 3 ? Math.abs(Math.atan2(this.v, Math.abs(this.u))) * (180 / Math.PI) : 0;
     if (beta > 10 && sp > 8.3) add += (beta - 8) * sp * 0.1 * BOOST.drift;
     B.g = Math.min(1, B.g + add * dt);
@@ -252,6 +276,8 @@ export class Car {
   // inp: { steer: -1..1 (+ = 오른쪽), gas: 0~1, brake: 0~1, hold: 출발 전·완주 뒤처럼 브레이크로 세워만 둠(후진 안 함) }
   step(dt, inp, track) {
     this.touched = false; // (v0.047 깨끗한 주행) 이번 스텝 벽·가드레일·나무·남의 차에 닿았나
+    this.dmg.god = !!this.robotOn; // (v0.081 클래식 로봇은 무적)
+    if (this.dmg.flatT > 0) this.dmg.flatT = Math.max(0, this.dmg.flatT - dt); // (밟혀 납작한 동안은 또 안 밟힘)
     if (this.out) { this.fly(dt, track, inp); return; }
     const p = this.p;
     const m = p.mass, L = p.a + p.b;
@@ -837,9 +863,11 @@ export function collideCars(a, b) {
     const cs = corners(a, ca, sa);
     [px, py] = cs.reduce((m, q) => (q[0] * nx + q[1] * ny > m[0] * nx + m[1] * ny ? q : m));
   }
-  // 겹친 만큼 반씩 밀어냄
-  a.x -= nx * best / 2; a.y -= ny * best / 2;
-  b.x += nx * best / 2; b.y += ny * best / 2;
+  // (v0.081) 클래식 로봇이 차를 밟음: 로봇은 ROBOT.mass배 무거운 셈 (거의 안 밀림), 차는 납작 + 내구도 −50% (그 차를 모는 기기가)
+  const ra = !!a.robotOn, rb = !!b.robotOn, wa = ra && !rb ? 1 / ROBOT.mass : 1, wb = rb && !ra ? 1 / ROBOT.mass : 1, ws = wa + wb;
+  // 겹친 만큼 밀어냄 (가벼운 쪽이 더)
+  a.x -= (nx * best * wa) / ws; a.y -= (ny * best * wa) / ws;
+  b.x += (nx * best * wb) / ws; b.y += (ny * best * wb) / ws;
   const vel = (car, c, s) => [car.u * c - car.v * s, car.u * s + car.v * c];
   let [avx, avy] = vel(a, ca, sa), [bvx, bvy] = vel(b, cb, sb);
   let aw = a.r, bw = b.r;
@@ -849,25 +877,28 @@ export function collideCars(a, b) {
   if (vn >= 0) return 0; // 이미 멀어지는 중
   const m = a.p.mass, I = a.p.yawInertia, k = a.p.carSpin;
   const ran = rax * ny - ray * nx, rbn = rbx * ny - rby * nx;
-  const j = (-(1 + a.p.carBounce) * vn) / (2 / m + (k * (ran * ran + rbn * rbn)) / I);
+  const j = (-(1 + a.p.carBounce) * vn) / (ws / m + (k * (wa * ran * ran + wb * rbn * rbn)) / I);
   const tx = -ny, ty = nx;
   const vt = rvx * tx + rvy * ty;
   const rat = rax * ty - ray * tx, rbt = rbx * ty - rby * tx;
-  let jt = -vt / (2 / m + (k * (rat * rat + rbt * rbt)) / I);
+  let jt = -vt / (ws / m + (k * (wa * rat * rat + wb * rbt * rbt)) / I);
   jt = clamp(jt, -a.p.carFric * j, a.p.carFric * j);
   const ix = j * nx + jt * tx, iy = j * ny + jt * ty;
-  avx -= ix / m; avy -= iy / m; bvx += ix / m; bvy += iy / m;
+  avx -= (ix * wa) / m; avy -= (iy * wa) / m; bvx += (ix * wb) / m; bvy += (iy * wb) / m;
   // 받은 속도 변화 (차 기준 앞·왼쪽) → 화면 출렁임·머리 쏠림, 부딪힌 세기 → 진동·카메라 흔들림 (v0.038)
-  const kick = (car, c, s, sg) => { const dx = (sg * ix) / m, dy = (sg * iy) / m; car.kickL = (car.kickL || 0) + dx * c + dy * s; car.kickT = (car.kickT || 0) - dx * s + dy * c; car.hit = Math.max(car.hit || 0, -vn); };
+  const kick = (car, c, s, sg) => { const w = car === a ? wa : wb, dx = (sg * ix * w) / m, dy = (sg * iy * w) / m; car.kickL = (car.kickL || 0) + dx * c + dy * s; car.kickT = (car.kickT || 0) - dx * s + dy * c; car.hit = Math.max(car.hit || 0, -vn); };
   kick(a, ca, sa, -1); kick(b, cb, sb, 1);
-  aw -= (k * (rax * iy - ray * ix)) / I;
-  bw += (k * (rbx * iy - rby * ix)) / I;
+  aw -= (k * wa * (rax * iy - ray * ix)) / I;
+  bw += (k * wb * (rbx * iy - rby * ix)) / I;
   a.u = avx * ca + avy * sa; a.v = -avx * sa + avy * ca; a.r = aw;
   b.u = bvx * cb + bvy * sb; b.v = -bvx * sb + bvy * cb; b.r = bw;
   // 손상 (v0.034): 둘 다 (온라인 남의 차는 그 기기가 계산), 닿은 곳에 불꽃
   const veff = -vn * DMG.carK;
-  if (a.dmg && !a.remote) a.dmg.hit(veff, rax * ca + ray * sa, -rax * sa + ray * ca, nx * ca + ny * sa, -nx * sa + ny * ca);
-  if (b.dmg && !b.remote) b.dmg.hit(veff, rbx * cb + rby * sb, -rbx * sb + rby * cb, -nx * cb - ny * sb, nx * sb - ny * cb);
+  if (ra !== rb) { const v = ra ? b : a; if (v.dmg && !v.remote) v.dmg.stomp(); } // (밟힌 차: 부딪힘 손상 대신 납작 −50%, 로봇은 무적)
+  else {
+    if (a.dmg && !a.remote) a.dmg.hit(veff, rax * ca + ray * sa, -rax * sa + ray * ca, nx * ca + ny * sa, -nx * sa + ny * ca);
+    if (b.dmg && !b.remote) b.dmg.hit(veff, rbx * cb + rby * sb, -rbx * sb + rby * cb, -nx * cb - ny * sb, nx * sb - ny * cb);
+  }
   if (-vn > 3) spark(px, py, (a.z + b.z) / 2 + 0.4, (avx + bvx) / 2, (avy + bvy) / 2, Math.min(1, -vn / 12));
   return -vn;
 }

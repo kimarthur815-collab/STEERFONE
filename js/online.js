@@ -19,7 +19,7 @@ const r2 = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 
 export function packCar(c, race) {
   const rc = race && race.racer(c);
   return [r2(c.x), r2(c.y), r2(c.z), r3(c.heading), r3(c.pitch), r3(c.roll || 0), r2(c.u), r2(c.v), r3(c.r), r3(c.delta), c.gear, Math.round(c.rpm),
-    (c.out ? 1 : 0) | (c.lockF ? 2 : 0) | (c.out && c.out.upright ? 4 : 0) | (c.boost && c.boost.on ? 8 : 0) | (c.penT > 0 ? 16 : 0), rc ? rc.cross : 0, rc && rc.finish !== null ? r3(rc.finish) : -1, // (v0.040 4 = 맵 밖을 바로 서서 달림 · v0.048 8 = 부스트 · v0.051 16 = 부정 출발 엔진 고장)
+    (c.out ? 1 : 0) | (c.lockF ? 2 : 0) | (c.out && c.out.upright ? 4 : 0) | (c.boost && c.boost.on ? 8 : 0) | (c.penT > 0 ? 16 : 0) | (c.robotOn ? 32 : 0), rc ? rc.cross : 0, rc && rc.finish !== null ? r3(rc.finish) : -1, // (v0.040 4 = 맵 밖을 바로 서서 달림 · v0.048 8 = 부스트 · v0.051 16 = 부정 출발 엔진 고장)
     c.dmg ? Math.round(c.dmg.hp * 10) / 10 : 100, c.dmg && c.dmg.dead ? 1 : 0, // v0.034 내구도·리타이어
     Math.round((c.inGas || 0) * 10) / 10, Math.round((c.inBrk || 0) * 10) / 10]; // v0.036 페달 (관전 화면·엔진 소리)
 }
@@ -33,6 +33,7 @@ export function applyCar(c, a, lag = 0.05) {
   c.lockF = !!(a[12] & 2);
   c.boostOn = !!(a[12] & 8); // (v0.048 남의 차 부스트 불꽃)
   c.penOn = !!(a[12] & 16); // (v0.051 남의 차 부정 출발 연기)
+  c.robotOn = !!(a[12] & 32); // (v0.081 남의 클래식 로봇 — 그림, 밟기)
   c.out = a[12] & 1 ? (c.out || { t: 0 }) : null;
   if (c.out) c.out.upright = !!(a[12] & 4);
   t.cross = a[13]; t.finish = a[14] >= 0 ? a[14] : null;

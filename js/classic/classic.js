@@ -12,11 +12,13 @@ export const CLASSIC = {
   carUrl: '../assets/classic/car.glb', robotUrl: '../assets/classic/robot.glb',
   carLength: 4.5, // 스포츠카(4.5m)와 비슷하게 — 바퀴 지름 64cm, 축간 2.66m
   robotHeight: 4.6, // 서 있는 차(4.5m)와 비슷한 키
-  flip: [0.04, 0.3], // 차가 코로 서는 때
-  fly: [0.3, 0.46, 0.22], // 부품 바꾸기: 시작 = fly[0] + fly[1] × (로봇 부품 높이 / 키), 길이 fly[2]
-  // 차 속에 웅크린 로봇: 부품 자리를 가운데로 모으고(앞뒤 sx·좌우 sz) 위아래로 눌러(y0 + y × sy) 서 있는 차 몸(실내 쪽) 안에, 크기 s0 (나오며 1로 — 거의 그대로)
+  // (v0.081 사용자 "달리며 할 때 차가 세로로 서는 게 부자연스러워" → '알아서 자연스럽게') 차는 바닥에 붙은 채(서지 않음) 갑옷처럼 열리고,
+  //   그 속에 웅크려 있던 로봇이 차 자리에서 그대로 일어섬 (다리부터 펴지며 몸이 올라옴). lift: 로봇이 속에서 밀어 올리는 동안 차 껍데기가 살짝 들림 (m)
+  lift: 0.22,
+  fly: [0.1, 0.45, 0.3], // 부품 바꾸기: 시작 = fly[0] + fly[1] × (로봇 부품 높이 / 키), 길이 fly[2] (발 → 머리)
+  // 차 속에 웅크린 로봇: 부품 자리를 가운데로 모으고(앞뒤 sx·좌우 sz) 위아래로 눌러(h + y × sy) 차 안에, 크기 s0
   // swing: 나올 때 젖혀지는 각(라디안), fold: 패널이 안으로 꺾이는 각, pop: 패널이 딸깍 떨어질 때 밖으로, squash: 붙으러 가며 조금 작아짐, footFold: 발끝 접힘
-  inside: { dx: 0.05, sx: 0.5, sz: 0.6, y0: 1.25, sy: 0.65, s0: 0.9, swing: 0.45, fold: 0.5, pop: 0.05, squash: 0.22, footY: 0.75, footFold: 1.2, show: 0.08 },
+  inside: { h: 0.12, sx: 0.5, sz: 0.6, sy: 0.27, s0: 0.9, swing: 0.45, fold: 0.5, pop: 0.05, squash: 0.22, footY: 0.75, footFold: 1.2, show: 0.06 },
 };
 // 차 부품 종류 (트리포 부품 이름 — 이 차 모델에만 맞음; 모델을 바꾸면 다시 봐야 함)
 const CAR = {
@@ -89,79 +91,60 @@ export function classicMaterial(kind, map, tint = null) {
 
 // ---------- 변신 (미리보기·게임 같이): 부품 기록(c 가운데·size 크기, 게임 좌표)으로 짝·차례를 한 번 정하고, apply(t)가 손잡이(부품마다 position·quaternion·scale·visible)를 움직임 ----------
 export function makeTransform(car, robot) {
-  // ---------- 차 자세: 급브레이크처럼 코(앞범퍼 아래 모서리)를 땅에 댄 채 뒤가 들려 올라가 코로 섬 (지붕이 앞(+x)을 봄) ----------
-  // (v0.079 사용자 "차가 뛰어올라 서는 게 부자연스러움" → 뛰기·옆으로 구르기 없이 땅에서 굴러 섬, 끝에 살짝 넘었다 돌아와 균형)
-  const ext = car.box.getSize(new THREE.Vector3()).multiplyScalar(0.5), cc = car.box.getCenter(new THREE.Vector3());
-  const F = new THREE.Vector3(car.box.max.x, car.box.min.y, 0); // 코 아래 모서리 (돌 때 미끄러지지 않는 점)
-  const qCar = new THREE.Quaternion(), vz = new THREE.Vector3(0, 0, 1), vy = new THREE.Vector3(0, 1, 0);
-  const ONE = new THREE.Vector3(1, 1, 1), _k = new THREE.Vector3(), _p = new THREE.Vector3(), TF = new THREE.Matrix4().makeTranslation(-F.x, -F.y, 0);
-  const standAngle = (t) => { // 0 → 1 (= 90°), 끝에 6° 넘었다 돌아옴
-    const u = clamp01((t - CLASSIC.flip[0]) / (CLASSIC.flip[1] - CLASSIC.flip[0]));
-    return ease(u) + 0.07 * Math.sin(Math.PI * smooth(0.55, 1, u));
-  };
-  const carPose = (t, out = new THREE.Matrix4()) => {
-    qCar.setFromAxisAngle(vz, -(Math.PI / 2) * standAngle(t));
-    // 코 모서리 F는 x 그대로, 차에서 가장 낮은 점(모서리 8개 중)이 땅에 닿게 높이 맞춤 (처음엔 앞바퀴, 곧 코 모서리)
-    let low = Infinity;
-    for (let i = 0; i < 8; i++) { _k.set(cc.x + (i & 1 ? ext.x : -ext.x), cc.y + (i & 2 ? ext.y : -ext.y), i & 4 ? ext.z : -ext.z).sub(F).applyQuaternion(qCar); low = Math.min(low, _k.y); }
-    _p.set(F.x, -low, 0);
-    return out.compose(_p, qCar, ONE).multiply(TF);
-  };
-  // ---------- 로봇: 서 있는 차 한가운데에 섬. 차가 서면 그 속에 웅크려 있음 (크기 그대로, 가운데로 모이고 위아래로 눌려서) ----------
-  // (v0.079 사용자 "로봇 부품이 커지며 나오는 게 부자연스러움" → 크기는 안 바뀌고 미끄러지며 젖혀져 나옴: 다리는 아래로 뻗고 팔은 밖으로)
-  const stand = carPose(1);
-  const vb = new THREE.Box3();
-  for (const p of car.parts) vb.expandByPoint(_k.copy(p.c).applyMatrix4(stand));
-  const AX = (vb.min.x + vb.max.x) / 2 + CLASSIC.inside.dx; // 로봇 가운데 x (서 있는 차 가운데)
-  const IN = CLASSIC.inside, H = CLASSIC.robotHeight, T0 = CLASSIC.flip[1];
+  const IN = CLASSIC.inside, H = CLASSIC.robotHeight, d = CLASSIC.fly[2];
+  const vz = new THREE.Vector3(0, 0, 1), vy = new THREE.Vector3(0, 1, 0);
+  // ---------- 차 자세: 바닥에 붙은 채 (로봇이 속에서 밀어 올리는 동안 살짝 들렸다 내려옴) ----------
+  const qCar = new THREE.Quaternion(), _p = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1);
+  const carPose = (t, out = new THREE.Matrix4()) => out.compose(_p.set(0, CLASSIC.lift * Math.sin(Math.PI * smooth(0.04, 0.55, t)), 0), qCar, ONE);
+  // ---------- 로봇: 차 자리 그대로 섬. 차 속에 웅크려 있다가 (발부터) 펴지며 일어남 ----------
   robot.parts.forEach((r) => {
-    r.c = r.c.clone(); r.c.x += AX; // (로봇 자리 — 게임은 그 자리를 다시 차 가운데로 옮김)
-    r.p0 = new THREE.Vector3(AX + (r.c.x - AX) * IN.sx, IN.y0 + r.c.y * IN.sy, r.c.z * IN.sz);
+    r.c = r.c.clone();
+    r.p0 = new THREE.Vector3(r.c.x * IN.sx, IN.h + r.c.y * IN.sy, r.c.z * IN.sz);
     const out = new THREE.Vector3(r.c.x - r.p0.x, 0, r.c.z - r.p0.z);
     r.q0 = new THREE.Quaternion();
     if (out.lengthSq() > 1e-6) r.q0.setFromAxisAngle(out.normalize().cross(vy).normalize(), IN.swing); // (윗부분이 안쪽으로 기울어 있음)
-    // 발·발목: 발끝을 위로 접고 있다가 나오며 땅으로 펴짐 (길쭉한 발이 차 밖으로 삐져나오지 않게)
-    if (r.c.y < IN.footY) r.q0.premultiply(new THREE.Quaternion().setFromAxisAngle(vz, IN.footFold));
+    if (r.c.y < IN.footY) r.q0.premultiply(new THREE.Quaternion().setFromAxisAngle(vz, IN.footFold)); // 발끝 접힘
   });
-  // ---------- 짝 짓기: 서 있는 차의 패널 ↔ 가까운 로봇 부품 (패널은 그 부품에 붙어 그 속으로 들어감) ----------
-  const cs = car.parts.map((p) => p.c.clone().applyMatrix4(stand)), diag = (v) => v.length();
-  const flip = car.parts.length > robot.parts.length;
+  // ---------- 짝 짓기: 차 패널 ↔ 차 속 웅크린 로봇의 가까운 부품 (패널은 그 부품에 붙어 그 속으로) ----------
+  const diag = (v) => v.length(), flip = car.parts.length > robot.parts.length;
   const A = flip ? robot.parts : car.parts, B = flip ? car.parts : robot.parts;
-  const posA = flip ? robot.parts.map((p) => p.p0) : cs, posB = flip ? cs : robot.parts.map((p) => p.p0);
+  const posA = flip ? robot.parts.map((p) => p.p0) : car.parts.map((p) => p.c), posB = flip ? car.parts.map((p) => p.c) : robot.parts.map((p) => p.p0);
   const cost = A.map((a, i) => B.map((b, j) => posA[i].distanceTo(posB[j]) + 0.6 * Math.abs(Math.log((diag(a.size) + 0.15) / (diag(b.size) + 0.15)))));
   const asg = hungarian(cost);
   for (const p of robot.parts) p.from = null;
   asg.forEach((j, i) => {
     if (j < 0) return;
     const c = flip ? B[j] : A[i], r = flip ? A[i] : B[j];
-    r.from = c; c.to = r;
+    r.from = c; c.to = r; c.toIdx = robot.parts.indexOf(r);
   });
   robot.parts.forEach((r, i) => {
     const jit = ((i * 37) % 11) / 11 - 0.5; // 조금씩 어긋나게 (같은 높이 부품이 한꺼번에 안 나오게)
     r.win = CLASSIC.fly[0] + CLASSIC.fly[1] * clamp01(r.c.y / H) + 0.015 * jit;
   });
-  // 차 패널: 짝 로봇 부품이 나오기 조금 전에 딸깍 떨어져(밖으로 살짝) 안으로 조금 꺾이며 그 부품 쪽으로 붙어 그 속으로 들어감
-  car.parts.forEach((c, i) => {
-    const r = c.to;
-    c.win = (r ? r.win : CLASSIC.fly[0] + CLASSIC.fly[1] * clamp01(cs[i].y / H)) - 0.02;
-    c.sink = r ? r.c.clone().add(new THREE.Vector3(-0.08, 0, 0)) : new THREE.Vector3(AX - 0.2, cs[i].y, cs[i].z * 0.4);
-    const out = cs[i].clone().sub(new THREE.Vector3(AX, cs[i].y, 0)); out.y = 0;
-    c.out = out.lengthSq() > 1e-6 ? out.normalize() : new THREE.Vector3(1, 0, 0);
-    c.foldAxis = c.out.clone().cross(vy).normalize(); // (바깥 방향 × 위: 이 축으로 돌면 판 위쪽이 안으로 꺾임)
+  // 차 패널: 짝 로봇 부품이 나오기 조금 전에 딸깍 떨어져(밖으로 살짝) 안으로 꺾이며 그 부품(지금 자리) 쪽으로 붙어 그 속으로
+  const mid = new THREE.Vector3(0, 0.7, 0);
+  car.parts.forEach((c) => {
+    c.win = (c.to ? c.to.win : CLASSIC.fly[0]) - 0.03;
+    c.out = c.c.clone().sub(mid); c.out.x *= 0.5; // (옆·위로 — 앞뒤는 덜)
+    if (c.out.lengthSq() < 1e-6) c.out.set(0, 1, 0);
+    c.out.normalize();
+    c.foldAxis = c.out.clone().cross(vy);
+    if (c.foldAxis.lengthSq() < 1e-4) c.foldAxis.set(0, 0, 1); else c.foldAxis.normalize();
   });
-  const neck = new THREE.Vector3(AX, 0.885 * H, 0);
+  const neck = new THREE.Vector3(0, 0.885 * H, 0);
   // ---------- 한 순간 ----------
   const M = new THREE.Matrix4(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), Q3 = new THREE.Quaternion(), HG = new THREE.Vector3();
-  const P0 = new THREE.Vector3(), Q0 = new THREE.Quaternion(), TW = new THREE.Quaternion(), QI = new THREE.Quaternion(), TP = new THREE.Vector3();
+  const P0 = new THREE.Vector3(), Q0 = new THREE.Quaternion(), TW = new THREE.Quaternion(), QI = new THREE.Quaternion();
+  const RP = robot.parts.map(() => new THREE.Vector3()), RQ = robot.parts.map(() => new THREE.Quaternion());
   let poseT = NaN;
   const NO_DRIVE = { spin: 0, steer: 0 };
-  // 차에 붙어 있는 부품의 자리·돌림 (바퀴 돎·거울 접힘 포함). drive: 달릴 때 바퀴 (게임) — spin 굴린 각(누적), steer 앞바퀴 각(+ 왼쪽)
+  // 차에 붙어 있는 부품의 자리·돌림 (바퀴 굴림·조향·거울 접힘 포함). drive: 달릴 때 바퀴 (게임) — spin 굴린 각(누적), steer 앞바퀴 각(+ 왼쪽)
   const carAt = (p, t, outP, outQ, drive) => {
     if (t !== poseT) { carPose(t, M); poseT = t; }
     const lq = Q2.identity();
     outP.copy(p.c);
     if (p.kind === 'wheel') {
-      lq.setFromAxisAngle(vz, -drive.spin - 9 * clamp01((t - 0.04) / 0.4) ** 1.5); // (뒤가 들리면 헛돎)
+      lq.setFromAxisAngle(vz, -drive.spin);
       if (p.c.x > 0 && drive.steer) lq.premultiply(Q3.setFromAxisAngle(vy, drive.steer));
     } else if (p.kind === 'mirror') {
       const a = -p.side * 1.2 * smooth(0.01, 0.07, t), hinge = HG.set(p.c.x, p.c.y, p.c.z - p.side * p.size.z * 0.45);
@@ -173,35 +156,31 @@ export function makeTransform(car, robot) {
   };
   const hide = (o) => { o.visible = false; o.scale.setScalar(0); };
   // carT[i] · robotT[j]: car.parts · robot.parts 차례대로의 손잡이 (미리보기 = 부품 그룹, 게임 = 뼈)
-  // pose (게임 v0.080 달리기): 로봇 부품마다 서 있을 자리·돌림 { pos[j] (로봇을 옮기기 전 좌표), quat[j] } — 없으면 차렷 (+ 고개 돌림)
+  // pose (게임 v0.080 달리기): 로봇 부품마다 서 있을 자리·돌림 { pos[j], quat[j] } — 없으면 차렷 (+ 고개 돌림)
   function apply(t, time, carT, robotT, drive = NO_DRIVE, pose = null) {
     t = clamp01(t);
-    const d = CLASSIC.fly[2];
-    // 차 패널: 제 차례 전엔 차에 붙어 있음 → 딸깍 떨어져 안으로 꺾이며 짝 로봇 부품 속으로 (조금만 작아지다가 다 들어갈 즈음에야 줄어듦)
+    // 로봇 부품 (숨은 것도 자리는 셈 — 차 패널이 따라 붙으러 감): 웅크림 → 제자리(또는 달리기 자세)
+    robot.parts.forEach((r, j) => {
+      const tp = pose ? pose.pos[j] : r.c, tq = pose ? pose.quat[j] : QI;
+      const e = ease(smooth(0, 0.9, clamp01((t - r.win) / d)));
+      RP[j].lerpVectors(r.p0, tp, e);
+      RQ[j].slerpQuaternions(r.q0, tq, e);
+      const o = robotT[j];
+      if (t < r.win - IN.show) { hide(o); return; } // (제 차례 조금 전부터 — 그 전엔 차 속에 숨어 있음)
+      o.visible = true; o.position.copy(RP[j]); o.quaternion.copy(RQ[j]); o.scale.setScalar(IN.s0 + (1 - IN.s0) * e);
+    });
+    // 차 패널: 제 차례 전엔 차에 붙어 있음 → 딸깍 떨어져 안으로 꺾이며 짝 로봇 부품(지금 자리) 속으로 (조금만 작아지다가 다 들어갈 즈음에야 줄어듦)
     car.parts.forEach((c, i) => {
       const o = carT[i], u = clamp01((t - c.win) / d);
       if (u <= 0) { carAt(c, t, P, Q, drive); o.position.copy(P); o.quaternion.copy(Q); o.scale.setScalar(1); o.visible = true; return; }
       const s = (1 - IN.squash * smooth(0.15, 0.6, u)) * (1 - smooth(0.62, 0.9, u));
       if (s <= 0.002) { hide(o); return; }
       o.visible = true;
-      carAt(c, c.win, P0, Q0, drive); // (그땐 차가 서 있음)
+      carAt(c, c.win, P0, Q0, drive);
       const e = ease(smooth(0.1, 0.85, u));
-      o.position.lerpVectors(P0, c.sink, e).addScaledVector(c.out, IN.pop * Math.sin(Math.PI * smooth(0, 0.35, u)));
+      o.position.lerpVectors(P0, c.toIdx !== undefined ? RP[c.toIdx] : mid, e).addScaledVector(c.out, IN.pop * Math.sin(Math.PI * smooth(0, 0.35, u)));
       o.quaternion.copy(Q0).premultiply(TW.setFromAxisAngle(c.foldAxis, -IN.fold * e));
       o.scale.setScalar(s);
-    });
-    // 로봇 부품: 차가 다 서면 차 속에 웅크려 있음 → 제 차례에 미끄러져 나오며 문처럼 젖혀져 제자리 (크기 그대로)
-    robot.parts.forEach((r, j) => {
-      const o = robotT[j];
-      if (t < Math.max(T0, r.win - IN.show)) { hide(o); return; } // (제 차례 조금 전부터 — 그 전엔 차 속에 숨어 있음)
-      o.visible = true;
-      const tp = pose ? TP.copy(pose.pos[j]).setX(pose.pos[j].x + AX) : r.c, tq = pose ? pose.quat[j] : QI;
-      const k = smooth(0, 0.9, clamp01((t - r.win) / d));
-      if (k >= 1) { o.position.copy(tp); o.quaternion.copy(tq); o.scale.setScalar(1); return; }
-      const e = ease(k);
-      o.position.lerpVectors(r.p0, tp, e);
-      o.quaternion.slerpQuaternions(r.q0, tq, e);
-      o.scale.setScalar(IN.s0 + (1 - IN.s0) * e);
     });
     // 가만히 선 로봇: 고개를 천천히 좌우로
     const idle = pose ? 0 : smooth(0.96, 1, t);
@@ -211,9 +190,9 @@ export function makeTransform(car, robot) {
     }
   }
   return {
-    apply, robotX: AX,
-    robotK: (t) => smooth(0.35, 0.85, t), // 로봇 쪽 (카메라가 올려다봄)
-    standK: (t) => smooth(0.06, 0.26, t) * (1 - smooth(0.6, 0.85, t)), // 차가 코로 서 있는 동안
+    apply, robotX: 0, // (로봇은 차 자리 그대로 섬)
+    robotK: (t) => smooth(0.2, 0.8, t), // 로봇 쪽 (카메라가 올려다봄)
+    standK: (t) => smooth(0.1, 0.3, t) * (1 - smooth(0.6, 0.85, t)), // 일어나는 동안
   };
 }
 

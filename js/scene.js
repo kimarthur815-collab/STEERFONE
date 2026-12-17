@@ -22,7 +22,7 @@ import { FirstPerson } from './carmodel/fp.js';
 import { COCKPIT, NAV_SCREEN } from './carmodel/layout.js';
 import { RailView } from './env/railview.js';
 import { buildGantry } from './env/gantry.js';
-import { Wreck, DamageLook } from './env/wreck.js';
+import { Wreck, DamageLook, flatScale } from './env/wreck.js';
 import { loadClassicKit, ClassicCar } from './classic/game.js';
 import { PART } from './carmodel/partlist.js';
 import { OFF } from './damage.js';
@@ -602,6 +602,11 @@ export class World {
     this.meOut = m;
     if (m.userData.lv !== this._myLv) { m.setLivery(this._myLv); m.userData.lv = this._myLv; m.userData.look.color = new THREE.Color(this._myLv.base).toArray(); }
     return m;
+  }
+  // (v0.081) 클래식 로봇에게 밟힌 차: 납작하게 (끝에 다시 펴짐)
+  _flat(g) {
+    const s = flatScale(g.userData.look, this._fs || (this._fs = new THREE.Vector2()));
+    g.scale.set(s.y, s.x, s.y);
   }
   setPlayerKind(kind) {
     this._myKind = kind;
@@ -1301,6 +1306,7 @@ export class World {
       spin(g, o.u);
       g.setWheels(g.userData.spin, o.delta || 0);
       if (g.classic) { g.drive(o, g.userData.driveF === fno ? 0 : dt, this.time); g.userData.driveF = fno; } // (v0.080 부스트 = 로봇 변신, 한 프레임에 한 번)
+      this._flat(g);
     });
     // 내 차 바깥 모습: 3인칭이면 지금 차, 관전 중이면 내 차 (2인용 2P 화면이면 늘 1P 차)
     const meV = split || watchOut ? opt.me : outside ? car : watch >= 0 ? opt.me : null, mo = meV ? this._meOutside() : this.meOut;
@@ -1312,6 +1318,7 @@ export class World {
         spin(mo, meV.u);
         mo.setWheels(mo.userData.spin, meV.delta || 0);
         if (mo.classic) { mo.drive(meV, mo.userData.driveF === fno ? 0 : dt, this.time); mo.userData.driveF = fno; }
+        this._flat(mo);
       }
     }
     // (v0.080) 3인칭 카메라가 따라가는 차가 클래식 로봇이면 카메라를 위·뒤로 (키 4.6m)
