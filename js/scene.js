@@ -516,7 +516,7 @@ export class World {
   setTime(t, jump = false) {
     if (this.debugTod != null) t = this.debugTod; // 자동 테스트·스크린샷용
     this.tod = Math.max(0, Math.min(1, t));
-    if (jump) this.post.snap();
+    if (jump) { this.post.snap(); this._envJump = true; } // (하늘 반사 그림도 다음 프레임에 바로 — 예전엔 몇 프레임 동안 앞 장면의 노을빛이 바다에 남았음)
   }
 
   // AI 차 (v0.023: 새 차, 색·번호만 다르게 — LIVERIES 1번부터). 한 번 만들어 두고 n대만 보임
@@ -1427,7 +1427,7 @@ export class World {
     this.scene.updateMatrixWorld();
     const camPos = this.camera.getWorldPosition(this._v3 || (this._v3 = new THREE.Vector3()));
     this.shared.uTime.value = this.time;
-    this.sky.update(light, camPos, this.time);
+    this.sky.update(light, camPos, this.time, !!this._envJump && Math.abs(light.el - this.sky._env.el) > 2); this._envJump = false;
     this.scene.environment = this.sky.envMap;
     const [dx, dy, dz] = light.dir;
     this.sun.position.set(camPos.x + dx * 1000, camPos.y + dy * 1000, camPos.z + dz * 1000);

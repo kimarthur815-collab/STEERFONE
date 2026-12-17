@@ -19,7 +19,7 @@ import { Recorder, replayFor } from './replay.js';
 import { LapTape, loadBest, saveBest } from './ghost.js';
 import { World, LIVERIES, SHOW } from './scene.js';
 import { sunAngles } from './env/daytime.js';
-import { Picker, hexColor } from './pick/picker.js';
+import { Picker, hexColor, COLOR_NAME } from './pick/picker.js';
 import { VEHICLES } from './vehicles.js';
 import { Race, gridSpot, LAP } from './race.js';
 import { SCORE, CarStats, scoreRace, revealPlan, driftRate } from './score.js';
@@ -49,7 +49,6 @@ const player = new Car();
 player.abs = false; // 브레이크 손맛 (사용자 결정: ABS 없음 — 꽉 밟으면 앞바퀴 잠김). AI 차는 ABS
 player.autoReturn = false; // v0.040 사용자 요청: 맵 밖으로 나가도 그대로 운전, 복귀는 R(복귀 버튼)로만. AI는 저절로 복귀
 const AI_COUNT = 3;
-const AI_COLORS = LIVERIES.slice(1, 1 + AI_COUNT).map((l) => l.base); // 내비 점·결과 표 (AI 차 색과 같음: 파랑·노랑·흰색)
 const bots = Array.from({ length: AI_COUNT }, () => new Car()); // 남의 차 자리 3개 (오프라인 AI, 온라인은 사람·AI)
 // 이번 판에 나온 남의 차 (오프라인 = AI 셋, 온라인 = 방 사람 + 빈자리 AI). 차마다 meta = { id, name, lv(색·번호) },
 // remote = 다른 기기가 모는 차(받은 상태로 움직임), 아니면 이 기기가 AI로 몲
@@ -109,6 +108,11 @@ world.camK = CAMK[menu.camk];
 // (v0.080 사용자 요청 "클래식 인게임에 넣어줘") 차: 스포츠카 · 클래식 (2인용은 1P·2P 따로) — 고른 걸 다음에도 기억. AI는 대마다 반반 (사용자 결정)
 menu.car = 'sport'; menu.car2 = 'sport';
 try { for (const k of ['car', 'car2']) { const v = localStorage.getItem(`steerfone.${k}`); if (KINDS.includes(v)) menu[k] = v; } } catch (e) { /* */ }
+// (v0.103 사용자 요청 '색 6가지') 1P·2P 색 (LIVERIES 번호) — 고른 걸 기억. 같은 색은 먼저 고른 사람 것 (사용자 결정), AI는 남은 색
+menu.color = 0; menu.color2 = 1;
+try { for (const k of ['color', 'color2']) { const v = localStorage.getItem(`steerfone.${k}`); if (v !== null && LIVERIES[+v]) menu[k] = +v; } } catch (e) { /* */ }
+const freeColors = (...used) => [1, 2, 3, 4, 5, 0].filter((i) => !used.includes(i));
+const myColor = () => (menu.mode === 'online' && onlineNet.inRoom ? onlineNet.myColor : menu.color);
 const aiCar = () => KINDS[Math.floor(Math.random() * KINDS.length)]; // (v0.095 사용자 결정 '세 가지를 똑같이 섞기')
 const manual = () => menu.gearbox === 'manual';
 // 그래픽 등급 (메뉴): 자동 · 낮음 · 중간 · 높음. 바꾸면 기기에 기억하고 화면을 다시 불러옴 (나무·그림자 등을 새로 만들어야 해서)
@@ -125,7 +129,7 @@ if (resume && resume.menu) {
   if (['easy', 'normal', 'hard'].includes(m.level)) menu.level = m.level;
 }
 player.manual = manual();
-player.kind = menu.car; world.setPlayerKind(menu.car); // (v0.080 메뉴 뒤 배경 차도 고른 차로)
+player.kind = menu.car; world.setPlayerKind(menu.car); world.setPlayerLivery(LIVERIES[menu.color]); // (v0.080 메뉴 뒤 배경 차도 고른 차로)
 // 배경 음악 (v0.024, 사용자가 준 "Sunstruck Drive" — 앞뒤 빈 소리 자르고 소리 크기 맞춤): 첫 터치·클릭·키 뒤부터 계속 반복
 // 메뉴 '음악'으로 켜고 끔 (이 기기에 기억). 브라우저는 사용자가 한 번 건드리기 전엔 소리를 못 냄
 const bgm = new Audio('audio/sunstruck-drive.mp3');
@@ -183,6 +187,7 @@ function show(name) {
   world.lobbySun(name === 'lobby'); // (v0.071 처음 화면은 노을 — 서킷도)
   $('lobby').hidden = name !== 'lobby';
   $('menu').hidden = name !== 'menu';
+  paintMe();
   $('finish').hidden = name !== 'finish';
   $('score').hidden = name !== 'score'; // (v0.047 점수 합산)
   $('hud').hidden = !['grid', 'race', 'free', 'finish', 'watch'].includes(name);
@@ -246,8 +251,9 @@ function startGame(tut = false) { // tut: (v0.075) 튜토리얼 — 자유 주�
   if (isSplit() && (tut || menu.mode !== 'split')) splitMode(false);
   if (!tut && menu.mode === 'split') { // (v0.042) 한 화면 2인용: 1P·2P + AI 0·2대, 출발 자리는 섞음
     const n = menu.ai2 === 'on' ? 4 : 2, grid = [...Array(n).keys()].sort(() => Math.random() - 0.5);
-    const cars = [{ id: 'me', grid: grid[0], lv: 0, car: menu.car }, { id: 'p1', grid: grid[1], lv: 1, car: menu.car2 }];
-    for (let a = 0; a < n - 2; a++) cars.push({ id: `a${a}`, grid: grid[a + 2], lv: a + 2, car: aiCar() });
+    const c2 = menu.color2 === menu.color ? freeColors(menu.color)[0] : menu.color2, rest = freeColors(menu.color, c2);
+    const cars = [{ id: 'me', grid: grid[0], lv: menu.color, car: menu.car }, { id: 'p1', grid: grid[1], lv: c2, car: menu.car2 }];
+    for (let a = 0; a < n - 2; a++) cars.push({ id: `a${a}`, grid: grid[a + 2], lv: rest[a], car: aiCar() });
     startSound(menu.car);
     beginRace({ laps: menu.laps, level: menu.level, cars, split: true }, 'me');
     return;
@@ -261,7 +267,7 @@ function startGame(tut = false) { // tut: (v0.075) 튜토리얼 — 자유 주�
     race = null;
     player.stats = null; // (v0.060) 자유 주행 드리프트 평가는 새로
     setOthers([]);
-    world.setPlayerLivery(LIVERIES[0]);
+    player.meta = { id: 'me', name: '나', lv: LIVERIES[menu.color] }; world.setPlayerLivery(player.meta.lv);
     player.kind = menu.car; world.setPlayerKind(menu.car); boostLabel(); // (v0.080)
     world.setOpponents(0);
     world.setTime(FREE_TOD, true);
@@ -279,10 +285,10 @@ function startGame(tut = false) { // tut: (v0.075) 튜토리얼 — 자유 주�
   if (menu.mode === 'online') { onlineStart(); return; }
   // 레이스: 내 자리는 무작위, 나머지 자리는 AI
   const mySlot = Math.floor(Math.random() * (AI_COUNT + 1));
-  const slots = [...Array(AI_COUNT + 1).keys()].filter((k) => k !== mySlot);
+  const slots = [...Array(AI_COUNT + 1).keys()].filter((k) => k !== mySlot), rest = freeColors(menu.color);
   beginRace({
     laps: menu.laps, level: menu.level,
-    cars: [{ id: 'me', grid: mySlot, lv: 0, car: menu.car }, ...bots.map((c, k) => ({ id: `a${k}`, grid: slots[k], lv: k + 1, car: aiCar() }))],
+    cars: [{ id: 'me', grid: mySlot, lv: menu.color, car: menu.car }, ...bots.map((c, k) => ({ id: `a${k}`, grid: slots[k], lv: rest[k], car: aiCar() }))],
   }, 'me');
 }
 
@@ -429,6 +435,12 @@ function setMenu(key, value) {
     try { localStorage.setItem(`steerfone.${key}`, value); } catch (e) { /* */ }
     if (key === 'car') { onlineNet.setCar(value); if (screen === 'menu' || screen === 'lobby') { player.kind = value; if (!PK.live) world.setPlayerKind(value); } } // (메뉴 뒤 배경 차도 바로)
   }
+  else if ((key === 'color' || key === 'color2') && LIVERIES[+value]) { // (v0.103) 색
+    menu[key] = +value;
+    try { localStorage.setItem(`steerfone.${key}`, value); } catch (e) { /* */ }
+    if (key === 'color') { onlineNet.setCar(menu.car, +value); paintMe(); }
+    return;
+  }
   else if (key === 'laps' && [1, 3, 5].includes(+value)) { if (guest) return; menu.laps = +value; onlineNet.setOption('laps', menu.laps); }
   else if (key === 'level' && ['easy', 'normal', 'hard'].includes(value)) { if (guest) return; menu.level = value; onlineNet.setOption('level', value); }
   else if (key === 'aifill' && ['on', 'off'].includes(value)) { if (guest) return; menu.aifill = value; onlineNet.setOption('ai', value === 'on'); }
@@ -490,7 +502,10 @@ function changeGfx(v) {
   showTip('그래픽 바꾸는 중…', 5);
   setTimeout(() => location.reload(), 150);
 }
+// (v0.103) 메뉴·처음 화면 뒤의 내 차 색 (온라인 방이면 방장이 정한 색)
+function paintMe() { if (!PK.live && (screen === 'menu' || screen === 'lobby')) world.setPlayerLivery(LIVERIES[myColor()]); }
 function drawMenu() {
+  paintMe();
   const autoBtn = document.querySelector('#menu button[data-k="gfx"][data-v="auto"]');
   if (autoBtn) autoBtn.innerHTML = `자동 <small>${GFX_NAME[autoTier()]}</small>`;
   for (const b of document.querySelectorAll('#menu .mrow button')) b.classList.toggle('on', String(menu[b.dataset.k]) === b.dataset.v);
@@ -532,7 +547,7 @@ function mapPicker(on) {
 }
 // 탈것 고르기 (v0.098 사용자 요청 "탈 것 선택창좀 만들어줘 캐릭터 선택창 …" — 사용자 결정: '시작'을 누를 때마다, 왼쪽 3D·오른쪽 육각형, 능력을 누르면 3D에서, 폰에도)
 //   시작 → 탈것 고르기 (2인용은 1P 다음 2P) → 맵 고르기 → 출발. 온라인 친구는 '시작'이 없어서 메뉴의 '탈것' 단추로 같은 화면을 엶
-const PK = new Picker({ world, map: MAP.id, sfx, mix: MIX, rot: () => SL.rot, onDemo: () => sendUi(), onNext: () => carNext(), onBack: () => carBack(),
+const PK = new Picker({ world, map: MAP.id, sfx, mix: MIX, liveries: LIVERIES, onPaint: (i) => { setMenu(PK.who === 2 ? 'color2' : 'color', i); sendUi(); }, rot: () => SL.rot, onDemo: () => sendUi(), onNext: () => carNext(), onBack: () => carBack(),
   onPick: (kind) => setMenu(PK.who === 2 ? 'car2' : 'car', kind) });
 let pkFrom = 'start';
 function carPicker(who = 1, from = 'start') {
@@ -541,10 +556,13 @@ function carPicker(who = 1, from = 'start') {
   if (MP.open) mapPicker(false);
   $('menu').hidden = true;
   if (!PK.live) fadeV = 1; // (3D가 어둠에서 떠오름)
-  PK.open({ who, kind: who === 2 ? menu.car2 : menu.car, paint: who - 1, lv: LIVERIES[who - 1], tag: duo ? `${who}P` : '', next: from !== 'start' ? '완료' : duo && who === 1 ? '2P 고르기' : '맵 고르기',
-    other: who === 2 ? { kind: menu.car, lv: LIVERIES[0] } : null });
+  if (who === 2 && menu.color2 === menu.color) menu.color2 = freeColors(menu.color)[0]; // (1P가 먼저 고른 색)
+  PK.open({ who, kind: who === 2 ? menu.car2 : menu.car, paint: who === 2 ? menu.color2 : myColor(), taken: who === 2 ? { [menu.color]: '1P' } : takenInRoom(), tag: duo ? `${who}P` : '', next: from !== 'start' ? '완료' : duo && who === 1 ? '2P 고르기' : '맵 고르기',
+    other: who === 2 ? { kind: menu.car, lv: LIVERIES[menu.color] } : null });
   sendUi();
 }
+// 온라인 방에서 남이 쓰는 색 { 번호: 'P2' }
+function takenInRoom() { return menu.mode === 'online' && onlineNet.inRoom ? Object.fromEntries(Object.entries(onlineNet.takenColors()).map(([c, sl]) => [c, `P${sl + 1}`])) : {}; }
 function carNext() {
   if (pkFrom !== 'start') { carClose(); return; }
   if (menu.mode === 'split' && PK.who === 1) { carPicker(2); return; }
@@ -716,7 +734,7 @@ function btnFrom(b, s) { b.btn = !!s.btn; b.left = !!s.left; b.right = !!s.right
 const vehMine = (slot) => (PK.who === 2 && P2.link ? slot === 1 : slot === 0);
 function vehEvent(slot, v) {
   if (!PK.on || !vehMine(slot)) return;
-  if (v === 'next' || v === 'back') { PK._click(); PK[v](); } else if (v === 'demo') PK.skill(true); else if (v === 'l' || v === 'r') PK.step(v === 'l' ? -1 : 1, true); else { PK._click(); PK.pick(v); }
+  if (/^c\d$/.test(v)) PK.color(+v[1], true); else if (v === 'next' || v === 'back') { PK._click(); PK[v](); } else if (v === 'demo') PK.skill(true); else if (v === 'l' || v === 'r') PK.step(v === 'l' ? -1 : 1, true); else { PK._click(); PK.pick(v); }
 }
 function phoneLost() {
   if (screen === 'lobby') lobbyMsg('폰 연결이 끊겼어요. QR을 다시 찍으세요', 'err');
@@ -762,7 +780,7 @@ net.on('event', (slot, ev) => {
 
 // ---------- 온라인 (v0.033): 방 만들기·코드로 들어가기, 방장이 출발 신호, 상태 주고받기 ----------
 const onlineNet = new Online(net, VERSION, MAP.id);
-onlineNet.car = menu.car; // (v0.080 방에 알릴 내 차)
+onlineNet.car = menu.car; onlineNet.color = menu.color; // (v0.080 방에 알릴 내 차 · v0.103 색)
 let pendingJoin = new URLSearchParams(location.search).get('join') || (resume && resume.join) || null; // 친구가 보낸 링크로 열었으면(또는 방장 맵으로 바꿔 다시 불러왔으면) 메뉴에 들어가자마자 그 방으로
 const onMsg = (t, cls = '') => { $('onMsg').textContent = t; $('onMsg').className = `hint online-only ${cls}`; };
 function doJoin(code) {
@@ -775,9 +793,9 @@ function doJoin(code) {
 function onlineStart() {
   if (onlineNet.role !== 'host') return;
   const people = onlineNet.players.map((p) => p.slot).sort((a, b) => a - b);
-  const cars = people.map((sl) => ({ id: `p${sl}`, lv: sl, car: (onlineNet.players.find((p) => p.slot === sl) || {}).car || 'sport' })); // (v0.080 사람마다 고른 차)
+  const of = (sl) => onlineNet.players.find((p) => p.slot === sl) || {}, cars = people.map((sl) => ({ id: `p${sl}`, lv: of(sl).color ?? sl, car: of(sl).car || 'sport' })); // (v0.080 사람마다 고른 차 · v0.103 색)
   if (menu.aifill === 'on') {
-    const free = [0, 1, 2, 3, 4, 5].filter((l) => !people.includes(l));
+    const free = freeColors(...cars.map((c) => c.lv));
     for (let a = 0; cars.length < MAX_PLAYERS; a++) cars.push({ id: `a${a}`, lv: free[a], car: aiCar() });
   }
   const grid = [...cars.keys()].sort(() => Math.random() - 0.5);
@@ -819,6 +837,7 @@ onlineNet.on('closed', (why) => { if (race && race.online) enterMenu(); drawMenu
 onlineNet.on('room', () => {
   if (onlineNet.role === 'guest') { menu.laps = onlineNet.set.laps; menu.level = onlineNet.set.level; menu.aifill = onlineNet.set.ai ? 'on' : 'off'; }
   if (screen === 'menu') drawMenu();
+  if (menu.mode === 'online' && screen === 'menu') { if (PK.on) PK.setTaken(takenInRoom(), myColor()); } // (v0.103 색은 방장이 정함)
   sendUi();
 });
 onlineNet.on('left', (slot) => { const c = race && race.online ? carById(`p${slot}`) : null; if (c) goneCar(c); });
@@ -848,7 +867,7 @@ function drawOnline() {
   $('onCodeShow').textContent = onlineNet.code || '-';
   const mine = onlineNet.slot;
   $('onPlayers').innerHTML = [0, 1, 2, 3].map((sl) => {
-    const p = onlineNet.players.find((x) => x.slot === sl), lv = LIVERIES[sl];
+    const p = onlineNet.players.find((x) => x.slot === sl), lv = LIVERIES[p ? p.color ?? sl : sl];
     return p ? `<i class="pl${sl === mine ? ' me' : ''}" style="--c:${lv.base}">${sl === mine ? '나' : `P${sl + 1}`}${sl === 0 ? '<small>방장</small>' : ''}</i>` : `<i class="pl empty">${menu.aifill === 'on' ? 'AI' : '빈자리'}</i>`;
   }).join('');
   for (const b of document.querySelectorAll('#menu .race-only button, #menu .host-set button')) b.disabled = R === 'guest';
@@ -871,7 +890,7 @@ $('onLeave').onclick = () => { onlineNet.leave(); onMsg('방에서 나왔어요'
 function sendUi() {
   if (!P1.link && !P2.link) return;
   const msg = { t: 'ui', screen, menu, kind: player.kind }; // (v0.081 kind: 모는 차 — 클래식이면 폰 '부스트' 단추가 '변신')
-  if (screen === 'menu' && PK.on) msg.veh = { kind: PK.kind, who: PK.who, tag: $('pkTag').textContent, next: pkFrom !== 'start' ? '완료' : PK.who === 1 && menu.mode === 'split' ? '2P 고르기' : '맵 고르기', paint: PK.paint, hc: hexColor(PK.lv), demo: PK.stage.demo ? PK.stage.demoDur : 0, mine: vehMine(0) }; // (v0.098)
+  if (screen === 'menu' && PK.on) msg.veh = { kind: PK.kind, who: PK.who, tag: $('pkTag').textContent, next: pkFrom !== 'start' ? '완료' : PK.who === 1 && menu.mode === 'split' ? '2P 고르기' : '맵 고르기', paint: PK.paint, hc: hexColor(PK.lv), cols: LIVERIES.map((l) => l.base), taken: PK.taken, demo: PK.stage.demo ? PK.stage.demoDur : 0, mine: vehMine(0) }; // (v0.098)
   if (screen === 'menu' && MP.open) msg.pick = Object.values(MAPS).map((m) => ({ id: m.id, name: m.name, desc: m.desc })); // (v0.067 맵 고르기)
   if (screen === 'finish' && race) {
     const r = race.racer(player);
@@ -889,6 +908,19 @@ function sendUi() {
   }
 }
 setInterval(sendUi, 1000);
+// (v0.103 사용자 요청) 폰 핸들에도 속도·순위·능력 게이지: 달리는 동안 바뀐 때만, 1초에 10번까지
+const PH = { t: 0, link: [null, null], last: ['', ''] };
+function phoneHud(now) {
+  if (now - PH.t < 100) return;
+  PH.t = now;
+  if (!['grid', 'race', 'free'].includes(screen)) { PH.last = ['', '']; return; }
+  [[P1, player], [P2, p2car]].forEach(([P, c], i) => {
+    if (PH.link[i] !== P.link) { PH.link[i] = P.link; PH.last[i] = ''; }
+    if (!P.link || !c) return;
+    const B = c.boost, d = { t: 'hud', v: Math.round(Math.abs(c.kmh)), g: B ? Math.round(B.g * 100) : 0, b: B && B.on ? 1 : 0, k: c.kind, r: race ? race.rankOf(c) : 0, n: race ? race.racers.length : 0 }, s = JSON.stringify(d);
+    if (s !== PH.last[i]) { PH.last[i] = s; net.send(i, d); }
+  });
+}
 
 function showTip(text, secs) {
   $('tip').textContent = text;
@@ -1771,6 +1803,7 @@ function frame(now) {
   if (player.boost.n !== (VIB.bn ?? player.boost.n)) buzz([35]); // (v0.048) 부스트 켜질 때 폰 진동
   VIB.bn = player.boost.n;
   feel(now, offroad, hitMax);
+  phoneHud(now);
   if (!PK.live) sounds(now, rdt, offroad, hitMax);
   // 카메라 (늘 3인칭): 관전 중이면 그 차 뒤, 우승 발표·리플레이면 그 차 둘레, 아니면 내 차 뒤
   const wo = winOrbit(), orb = wo && { orbit: { t: wo.t } }; // (v0.055 점수 발표가 끝나면 우승 차 둘레를 돎)

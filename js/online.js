@@ -7,6 +7,7 @@ import { PREFIX, peerOptions } from './net.js';
 
 export const MAX_PLAYERS = 4;
 export const KINDS = ['sport', 'classic', 'horse']; // 탈것 (v0.095 말)
+const COLORS = 6; // 색 수 (scene.js LIVERIES)
 const RATE = 1 / 30; // 상태 보내는 간격 (초)
 
 class Emitter {
@@ -76,8 +77,8 @@ export class Online extends Emitter {
     this.map = map; // (v0.044) 맵: 방장과 같아야 들어감 (다르면 친구 쪽이 방장 맵으로 바꿔 다시 들어옴)
     this.role = null; // 'host' | 'guest' | null
     this.slot = 0; // 내 자리 (방장 0)
-    this.players = []; // [{ slot, car }] — car: 그 사람이 고른 차 (v0.080)
-    this.car = 'sport'; // 내가 고른 차 (main.js가 넣음)
+    this.players = []; // [{ slot, car, color }] — car: 그 사람이 고른 차 (v0.080), color: 색 번호 (v0.103, 방장이 안 겹치게 정함)
+    this.car = 'sport'; this.color = 0; // 내가 고른 차·바라는 색 (main.js가 넣음)
     this.set = { laps: 3, ai: true, level: 'normal' }; // 방장이 정함
     this.links = new Map(); // 방장: slot → { ctl, st, rtt, last }
     this.host = null; // 친구: { ctl, st, rtt }
@@ -87,6 +88,11 @@ export class Online extends Emitter {
   }
 
   get inRoom() { return this.role !== null; }
+  // (v0.103 사용자 결정 '먼저 고른 사람 색') 다른 사람이 쓰는 색 { 색 번호: 자리 }, 지금 내 색 (방에 들어와 있으면 방장이 정한 것)
+  takenColors(slot = this.slot) { const o = {}; for (const p of this.players) if (p.slot !== slot) o[p.color] = p.slot; return o; }
+  get myColor() { const p = this.players.find((x) => x.slot === this.slot); return p ? p.color : this.color; }
+  // 방장: 바라는 색이 비어 있으면 그것, 아니면 keep(지금 색) 또는 비어 있는 첫 색
+  _colorFor(want, slot, keep = null) { const t = this.takenColors(slot), ok = (c) => Number.isInteger(c) && c >= 0 && c < COLORS && !(c in t); return ok(want) ? want : keep !== null ? keep : [...Array(COLORS).keys()].find(ok); }
   get code() { return this.role === 'guest' ? this.hostCode : this.net.code; }
 
   // 방 만들기: 내 방 코드 그대로 (친구는 이 코드로 들어옴)
@@ -94,7 +100,7 @@ export class Online extends Emitter {
     this.leave(true);
     this.role = 'host';
     this.slot = 0;
-    this.players = [{ slot: 0, car: this.car }];
+    this.players = [{ slot: 0, car: this.car, color: this.color }];
     this._roomChanged();
   }
 
@@ -124,7 +130,7 @@ export class Online extends Emitter {
       if (slot >= MAX_PLAYERS) { conn.send({ t: 'deny', why: '방이 꽉 찼어요 (4명)' }); setTimeout(() => conn.close(), 300); return; }
       const L = { slot, peer: conn.peer, ctl: conn, st: null, rtt: 80, last: performance.now(), seq: -1 };
       this.links.set(slot, L);
-      this.players.push({ slot, car: KINDS.includes(m.car) ? m.car : 'sport' });
+      this.players.push({ slot, car: KINDS.includes(m.car) ? m.car : 'sport', color: this._colorFor(m.color, slot) });
       L.timer = setInterval(() => {
         // 창을 그냥 닫으면 연결 끊김 알림이 한참 늦게 와서: 6초 동안 아무 소식 없으면 나간 걸로
         if (performance.now() - L.last > 6000) { try { L.ctl.close(); } catch (e) { /* */ } lost(); return; }
@@ -142,7 +148,7 @@ export class Online extends Emitter {
       else if (d.t === 'fin') this.emit('fin', L.slot, d);
       else if (d.t === 'stats') this.emit('stats', L.slot, d.s); // (v0.047 점수 합산: 친구 차 기록)
       else if (d.t === 'bye') lost();
-      else if (d.t === 'car') { const p = this.players.find((x) => x.slot === L.slot); if (p) { p.car = KINDS.includes(d.car) ? d.car : 'sport'; this._roomChanged(); } } // (v0.080 친구가 차를 바꿈)
+      else if (d.t === 'car') { const p = this.players.find((x) => x.slot === L.slot); if (p) { p.car = KINDS.includes(d.car) ? d.car : 'sport'; p.color = this._colorFor(d.color, p.slot, p.color); this._roomChanged(); } } // (v0.080 친구가 차를 바꿈 · v0.103 색)
       else if (d.t === 'dmg' && Array.isArray(d.e)) { // 친구 차 손상 (v0.034): 받고, 다른 친구들에게 전함
         const m = { t: 'dmg', id: `p${L.slot}`, e: d.e };
         this.emit('dmg', m.id, m.e);
@@ -171,7 +177,7 @@ export class Online extends Emitter {
     const peer = this.net.peer;
     if (!peer) return Promise.reject(new Error('아직 연결 준비 중이에요'));
     return new Promise((resolve, reject) => {
-      const ctl = peer.connect(PREFIX + code, { reliable: true, serialization: 'json', metadata: { role: 'racer', ch: 'ctl', ver: this.ver, map: this.map, car: this.car } });
+      const ctl = peer.connect(PREFIX + code, { reliable: true, serialization: 'json', metadata: { role: 'racer', ch: 'ctl', ver: this.ver, map: this.map, car: this.car, color: this.color } });
       let done = false;
       const fail = (why, map = null) => { clearInterval(timer); if (done) return; done = true; try { ctl.close(); } catch (e) { /* */ } const err = new Error(why); if (map) err.map = map; reject(err); };
       // 9초 기다려도 답이 없으면 못 찾음. (v0.089) 화면이 멈추지 않은 시간만 셈 (0.5초마다 하나씩 — 멈춘 동안 밀린 건 한 번만 옴):
@@ -238,10 +244,10 @@ export class Online extends Emitter {
   }
 
   // 내 차 바꿈 (v0.080): 방장은 자리 목록에 넣어 다들에게, 친구는 방장에게
-  setCar(car) {
-    this.car = car;
-    if (this.role === 'host') { const p = this.players.find((x) => x.slot === 0); if (p) p.car = car; this._roomChanged(); }
-    else if (this.role === 'guest' && this.host) this._send(this.host.ctl, { t: 'car', car });
+  setCar(car, color = this.color) {
+    this.car = car; this.color = color;
+    if (this.role === 'host') { const p = this.players.find((x) => x.slot === 0); if (p) { p.car = car; p.color = this._colorFor(color, 0, p.color); } this._roomChanged(); }
+    else if (this.role === 'guest' && this.host) this._send(this.host.ctl, { t: 'car', car, color });
   }
 
   // 방장: 설정 바꿈 → 다들에게
