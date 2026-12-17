@@ -5,7 +5,7 @@ const FILES = ['engine-start', 'engine-loop', 'tire-loop', 'wind-loop', 'scrape-
   'part-metal', 'part-light', 'glass-break', 'glass-crack', 'engine-die', 'handbrake',
   // (v0.086 사용자 요청 "일레븐 랩스 커넥터 한걸로 부족한 오디오들 좀 만들어줘" — tools/audio-eleven.py)
   'boost-start', 'boost-loop', 'exhaust-pop', 'jump-air', 'jump-land', 'splash', 'transform', 'robot-step', 'stomp', 'explosion', 'firework',
-  'score-tick', 'score-hit', 'score-win', 'drift-rate', 'slowmo'];
+  'score-tick', 'score-hit', 'score-win', 'drift-rate', 'slowmo', 'boost-full'];
 const PAD = 0.25;
 const LOOP = { 'engine-loop': 8.0, 'tire-loop': 0.5, 'wind-loop': 1.9, 'scrape-loop': 1.2, 'offroad-loop': 1.6, 'boost-loop': 2.0 }; // 반복 몸통 길이 (초)
 export const PASS_PEAK = 1.15; // 지나가는 소리가 가장 클 때 (초, 파일 처음부터)
@@ -25,6 +25,7 @@ export const MIX = {
   // v0.086 일레븐랩스 소리: 부스트 켤 때·도는 동안, 배기 펑, 점프 바람·착지, 물보라, 변신, 로봇 발소리, 밟기, 폭발, 폭죽, 점수(틱·쾅·우승), 드리프트 평가, 슬로모션
   boost: 0.55, boostLoop: 0.32, pop: 0.55, jumpAir: 0.6, jumpLand: 0.85, splash: 0.75, transform: 0.8, step: 0.75, stomp: 1.0, boom: 1.0,
   firework: 0.5, tick: 0.22, scoreHit: 0.45, win: 0.6, rate: 0.45, slowmo: 0.55,
+  boostFull: 0.5, // v0.093 부스트·변신 게이지가 가득 찬 순간
 };
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));

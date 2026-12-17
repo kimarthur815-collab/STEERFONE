@@ -340,14 +340,14 @@ body.cine::before, body.cine::after { transform:scaleY(1); }
 body.rpcine::before, body.rpcine::after { transform:scaleY(1); transition-duration:.5s; } /* (v0.064 리플레이 먼저: 영화처럼 위아래 검은 띠) */
 @media (prefers-reduced-motion: reduce) { body::before, body::after { transition:none; } }
 /* 맨 처음 차가 들어온 뒤 남은 시간 (화면 위 가운데) */
-#endCd { position:absolute; left:50%; top:2.9rem; transform:translateX(-50%); /* (v0.070 가운데 위 메뉴 버튼 밑) */ display:flex; align-items:center; gap:.65rem; padding:.35rem .95rem .4rem;
+#endCd { position:absolute; left:50%; top:.7rem; transform:translateX(-50%); /* (v0.093 메뉴·복귀가 왼쪽 위로 가서 가운데 위는 신호등·남은 시간만) */ display:flex; align-items:center; gap:.65rem; padding:.35rem .95rem .4rem;
   background:var(--panel); border-radius:var(--rad); box-shadow:0 0 0 1px rgba(255,255,255,.08); }
 #endCd span { font:700 .85rem var(--f-ui); color:var(--mute); }
 #endCd b { font:800 2rem/1 var(--f-num); font-variant-numeric:tabular-nums; min-width:2ch; text-align:center; }
 #endCd.hurry { background:var(--acc); } #endCd.hurry span { color:#fff; }
 #endCd.hurry b { animation:cdBeat 1s ease-out infinite; }
 @keyframes cdBeat { 0% { transform:scale(1.25); } 40% { transform:scale(1); } }
-body.split #endCd { top:auto; bottom:1rem; }
+body.split #endCd { top:2.9rem; } /* (2인용은 메뉴가 가운데 위라 그 밑에 — 아래는 속도판과 겹쳤음) */
 @media (prefers-reduced-motion: reduce) { .sc-row { transition:none; } .sc-row.stop .sc-delta b, #endCd.hurry b { animation:none; } }
 .tRow.ret .tGap, #results .rTime.ret { font:800 .8rem var(--f-ui); color:var(--brk); }
 .tRow.me.ret .tGap, #results tr.me .rTime.ret { color:inherit; }
@@ -476,8 +476,19 @@ body.touch.mmOn:not(.split) #notes { right:calc(1.4rem + var(--mmW)); }
 #bst.on em { color:#fff; text-shadow:0 0 .6rem #3fb4ff; }
 #bst.kick i { animation:bstKick .38s cubic-bezier(.2, 1.4, .4, 1); }
 #bst.low b { opacity:.4; } #bst.low em { color:var(--mute); }
+/* (v0.093) 가득 찬 순간: 게이지가 크게 번쩍 + 빛이 훑고 지나감 + 속도판 테두리가 빛남 → 그 뒤엔 쓸 때까지 환하게 숨 쉬듯 (부스트 파랑 · 변신 보라) */
+#bst { --bg:63,180,255; } #bst.robot { --bg:182,76,255; }
+#bst.full b { background:linear-gradient(100deg, rgb(var(--bg)) 0 35%, #fff 50%, rgb(var(--bg)) 65%) 0 0 / 250% 100%; animation:bstShine 1.5s linear infinite; }
+#bst.full span, #bst.full em { color:#fff; text-shadow:0 0 .6rem rgb(var(--bg)), 0 0 .2rem rgb(var(--bg)); }
+#bst.filled i { animation:bstFill 1.2s cubic-bezier(.2, 1.4, .4, 1); }
+#bst.filled span, #bst.filled em { animation:bstPop .6s cubic-bezier(.2, 1.6, .4, 1); }
+#meter.filled::after { content:''; position:absolute; inset:0; pointer-events:none; background:linear-gradient(100deg, transparent 30%, rgba(255,255,255,.75) 50%, transparent 70%) 130% 0 / 250% 100% no-repeat; animation:mtSweep .8s ease-out forwards; }
+@keyframes bstShine { from { background-position:125% 0; } to { background-position:-25% 0; } }
+@keyframes bstFill { 0% { transform:skewX(-20deg) scaleY(2.6); filter:brightness(3); box-shadow:0 0 2.2rem rgb(var(--bg)); } 35% { transform:skewX(-20deg) scaleY(1); filter:brightness(1); } 55% { filter:brightness(2.4); box-shadow:0 0 1.8rem rgb(var(--bg)); } 75% { filter:brightness(1); } 88% { filter:brightness(1.8); } 100% { filter:none; box-shadow:0 0 .6rem rgb(var(--bg)); } }
+@keyframes bstPop { 0% { transform:scale(1.9); } 100% { transform:none; } }
+@keyframes mtSweep { from { background-position:130% 0; } to { background-position:-40% 0; } }
 @keyframes bstSeg { 0% { opacity:.95; } 100% { opacity:0; } }
-@keyframes bstReady { 0%, 100% { box-shadow:0 0 .15rem rgba(63,180,255,.25); } 50% { box-shadow:0 0 1rem rgba(63,180,255,.95); } }
+@keyframes bstReady { 0%, 100% { box-shadow:0 0 .3rem rgba(var(--bg),.45); } 50% { box-shadow:0 0 1.3rem rgba(var(--bg),1); } }
 @keyframes bstFlow { from { background-position:0 0; } to { background-position:3.2rem 0; } }
 @keyframes bstJit { 0% { transform:skewX(-20deg) translateY(-.05rem); } 100% { transform:skewX(-20deg) translateY(.05rem); } }
 @keyframes bstKick { 0% { transform:skewX(-20deg) scaleY(2); filter:brightness(2.4); } 100% { transform:skewX(-20deg); filter:none; } }
@@ -487,7 +498,7 @@ body.touch.mmOn:not(.split) #notes { right:calc(1.4rem + var(--mmW)); }
 #meter.boost::before { opacity:1; animation:mtBoost .45s ease-in-out infinite alternate; }
 #meter.boost #speed { text-shadow:0 0 .9rem rgba(63,180,255,.85); }
 @keyframes mtBoost { from { opacity:.6; } to { opacity:1; } }
-@media (prefers-reduced-motion: reduce) { #bst i, #bst b, #bst u, #meter::before { animation:none !important; } }
+@media (prefers-reduced-motion: reduce) { #bst i, #bst b, #bst u, #bst span, #bst em, #meter::before, #meter::after { animation:none !important; } #meter.filled::after { display:none; } }
 
 /* 차 손상 (v0.034): 위에서 본 차 + 남은 내구도 */
 #dmgBox { display:flex; align-items:center; gap:.7rem; height:5.1rem; padding:.35rem 1.3rem .35rem 1.6rem; background:var(--pn); clip-path:var(--clip);
@@ -595,6 +606,8 @@ body.split #dRate { left:25%; } body.split #dRate2 { left:75%; } body.split .dra
   border-left:.32rem solid var(--acc); clip-path:var(--clipR); font:700 .95rem/1.35 var(--f-ui); transition:opacity .45s, transform .45s; }
 #tip.off { opacity:0; transform:translateX(-1.2rem); }
 .touch #tip { bottom:4.2rem; }
+body:not(.touch) #hud:has(#watchBar:not([hidden])) #tip { bottom:5.6rem; } /* (v0.093 관전 막대 위로) */
+body.split #tip { max-width:calc(50vw - 14.2rem); } /* (v0.093 2인용: 1P 내구도·속도판 왼쪽까지만) */
 /* 튜토리얼 (v0.075): 아래 가운데 판 — 몇 번째·점·건너뛰기 / 할 일 이름 / 할 일 / 진행 막대·값. 해내면 초록으로 번쩍 (.ok), 끝나면 .end */
 #tut { position:absolute; left:50%; bottom:1.2rem; translate:-50% 0; width:min(36rem, calc(var(--vw) * 48)); padding:.7rem 1.4rem .8rem 1.1rem;
   background:var(--pn); color:var(--ink); border-left:.32rem solid var(--acc); clip-path:var(--clip); pointer-events:none; z-index:3;
@@ -634,9 +647,14 @@ body.mmOn:not(.touch) #tut { left:calc(50% + var(--mmW) * .25); width:min(34rem,
 #wrong::before { left:1rem; } #wrong::after { right:1rem; transform:scaleX(-1); }
 .chip { border:0; padding:.42rem 1rem; clip-path:var(--clip); background:var(--pn); color:var(--ink); font:700 .82rem/1.2 var(--f-ui); }
 .chip small { margin-left:.3rem; font:700 .7rem var(--f-num); color:var(--mute); }
-/* (v0.070 사용자 요청 "메뉴 버튼 가운데 위") 폰 한 대 모드의 복귀·가운데는 그 밑에 가로로 (오른쪽 위는 터치 기기에서 미니맵·속도판 자리) */
-#menuBtn { position:absolute; left:50%; top:.6rem; translate:-50% 0; pointer-events:auto; }
-#soloBtns { position:absolute; left:50%; top:2.75rem; translate:-50% 0; display:flex; gap:.35rem; pointer-events:auto; }
+/* (v0.093 사용자 결정 '버튼을 왼쪽 위로' — 신호등·남은 시간을 가려서) 순위표 바로 오른쪽에 위에서부터 메뉴·복귀·가운데. 2인용은 화면 가운데 위 그대로 */
+:root { --btnX:calc(1.1rem + 15.5rem * var(--hudK) + .45rem); }
+body.touch.tut { --btnX:calc(1.1rem + min(24rem, var(--vw) * 40) + .5rem); } /* (폰 튜토리얼 판이 왼쪽 위라 그 오른쪽) */
+#menuBtn { position:absolute; left:var(--btnX); top:2.1rem; pointer-events:auto; }
+body.split #menuBtn { left:50%; top:.6rem; translate:-50% 0; }
+#soloBtns { position:absolute; left:var(--btnX); top:4.25rem; display:flex; flex-direction:column; align-items:flex-start; gap:.35rem; pointer-events:auto; }
+.touch #menuBtn small { display:none; } /* (폰엔 Esc가 없음) */
+@media (max-width: 720px) { .touch .tower { --hudK:.58; } body.touch { --btnX:calc(1.1rem + 15.5rem * .58 + .3rem); } .touch #menuBtn, .touch #soloBtns .chip { padding-left:.75rem; padding-right:.75rem; } } /* (작은 폰: 순위표를 줄여 메뉴가 신호등에 안 걸리게) */
 
 /* 출발 신호: 신호대 5칸 (칸마다 불 둘) + 숫자 */
 
@@ -657,7 +675,14 @@ body.mmOn:not(.touch) #tut { left:calc(50% + var(--mmW) * .25); width:min(34rem,
 #soloShift .up { right:calc(1rem + env(safe-area-inset-right)); }
 #soloShift .shiftBtn.on { background:var(--me); }
 #soloShift .shiftBtn.on::before { background:var(--me-ink); }
-/* 버튼 운전 (v0.066 사용자 요청 "폰에서 버튼만으로", 폰 조향 '버튼'): 왼쪽 아래 ◀ ▶, 오른쪽 아래(속도판 왼쪽) 사이드·부스트 / 브레이크·가속 */
+/* (v0.093 사용자 요청 "버튼 모드로 할 때 속도 ui 좀 작게(내구도 ui보단 크게), 내구도 ui는 그 왼쪽에 붙여서, 가속·사이드 버튼은 더 오른쪽으로"):
+   미니맵 밑에 [내구도][속도판]을 한 줄로 붙이고 (드리프트 판은 그 왼쪽), 가속 쪽 단추는 오른쪽 끝으로 */
+body.sbtn:not(.split) #rb { display:grid; grid-template-columns:auto auto; justify-content:end; align-items:stretch; gap:.35rem 0; }
+body.sbtn:not(.split) { --mmW:clamp(8.5rem, 46vh, 12.4rem); }
+body.sbtn:not(.split) #rb #dmgBox { height:auto; margin-right:-.85rem; zoom:.88; }
+body.sbtn:not(.split) #rb #meter { zoom:.78; }
+body.sbtn:not(.split) #rb #fxRow { position:absolute; right:calc(100% + .5rem); top:0; } /* (밑은 단추 자리라 드리프트 판은 왼쪽으로) */
+/* 버튼 운전 (v0.066 사용자 요청 "폰에서 버튼만으로", 폰 조향 '버튼'): 왼쪽 아래 ◀ ▶, 오른쪽 아래 끝 사이드·부스트 / 브레이크·가속 */
 #soloBtnMode { display:block; width:100%; margin-top:.6rem; }
 .bpad { position:fixed; inset:0; z-index:2; touch-action:none; }
 .bpad button { position:relative; border:0; padding:0; background:rgba(13,14,17,.45); clip-path:var(--clip); color:var(--ink); font:800 1.05rem/1 var(--f-ui); touch-action:none; }
@@ -667,7 +692,7 @@ body.mmOn:not(.touch) #tut { left:calc(50% + var(--mmW) * .25); width:min(34rem,
 .bpad .bp-l button { width:7.6rem; height:6.6rem; --bc:#e9ebef; }
 .bpad .bp-l i { position:absolute; left:50%; top:50%; width:0; height:0; margin:-1.1rem 0 0 -.8rem; border:1.1rem solid transparent; border-left:1.6rem solid currentColor; border-right:0; }
 .bpad [data-b="left"] i { transform:scaleX(-1); }
-.bpad .bp-r { position:fixed; right:calc(14.8rem + env(safe-area-inset-right)); bottom:calc(1rem + env(safe-area-inset-bottom)); display:grid; grid-template-columns:repeat(2, 6.8rem); grid-template-rows:4.2rem 6.6rem; gap:.5rem; }
+.bpad .bp-r { position:fixed; right:calc(1rem + env(safe-area-inset-right)); bottom:calc(1rem + env(safe-area-inset-bottom)); display:grid; grid-template-columns:repeat(2, 6.8rem); grid-template-rows:3.7rem 6.3rem; gap:.45rem; }
 .bpad [data-b="gas"] { --bc:var(--gas); }
 .bpad [data-b="brake"] { --bc:var(--brk); }
 .bpad [data-b="boost"] { --bc:#3fb4ff; }

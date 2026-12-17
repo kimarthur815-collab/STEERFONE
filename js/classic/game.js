@@ -20,6 +20,7 @@ export const GAME = {
   lean: [0.012, 0.2], // 로봇이 도는 쪽으로 기울기 (옆 가속도 1m/s²마다 rad, 최대)
   morph: 1.5, // 변신 시간 (초) — 사용자 결정. 부스트가 켜져 있는 동안 로봇 쪽으로, 꺼지면 같은 빠르기로 되돌아옴
   back: 0.083, // 모델을 이만큼 뒤로: 뒷바퀴 축이 물리(스포츠카) 뒷바퀴 자리(가운데에서 1.4m 뒤)에 오게
+  idle: [0.8, 3, 0.35], // (v0.093 사용자 "로봇 상태에서 가만히 있으면 멈추게") 초속 idle[0]m 밑이면 똑바로 서고 idle[1]m부터 달리기, 바뀌는 데 idle[2]초쯤
   farPx: 90, // 차 길이가 화면에서 이만큼(픽셀) 밑으로 작아지면 먼 모양
 };
 // (v0.083) 보폭을 키우는 뼈: 넓적다리·무릎·위팔·아래팔
@@ -74,6 +75,7 @@ const LOOK_IDS = [...new Set([...RULES.map((r) => r.id), ...RULES.flatMap((r) =>
 const CAR_KINDS = ['paint', 'plain', 'trim', 'wheel', 'tire', 'head', 'tail'], ROBOT_KINDS = ['armor', 'rtire'];
 const AX = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
 const SPHERE = new THREE.Sphere(new THREE.Vector3(0, 2, -0.5), 6.5); // 차·변신·로봇을 다 감쌈 (그릴지 판단)
+const STAND = new THREE.Quaternion();
 const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
 
 // ---------- 모든 클래식이 같이 쓰는 것 (한 번만 불러옴) ----------
@@ -274,7 +276,7 @@ export class ClassicCar extends THREE.LOD {
     this.mixer.setTime(0);
     this.feet = R.feet.map((n) => ({ J: this.rigRoot.getObjectByName(n), min: Infinity, on: false, y: 0 })).filter((f) => f.J);
     this.steps = []; // 발 디딤 (클래식 좌표 + 로봇 자리) → drive()가 화면 좌표로 바꿔 look.steps에
-    this._lean = 0;
+    this._lean = 0; this._mv = 0; // (_mv: 0 서 있음 ~ 1 달리기)
     this.pose = { pos: kit.robot.parts.map(() => new THREE.Vector3()), quat: kit.robot.parts.map(() => new THREE.Quaternion()) };
     this.k = 0; // 변신 0 차 ~ 1 로봇
     this._drv = { spin: 0, steer: 0 };
@@ -325,8 +327,12 @@ export class ClassicCar extends THREE.LOD {
 
   // 달리기 한 순간: 속도에 맞춰 돌린 뒤, 부품마다 붙은 뼈가 쉰 자세에서 움직인 만큼 부품도 (통째로)
   _run(o, dt) {
-    const R = this.kit.run, sp = o ? Math.abs(o.u || 0) : 0, k = sp / R.v0, G = GAME.run;
-    this.mixer.update(dt * (k < 1 ? Math.max(G[0], k) : Math.min(G[1], 1 + G[2] * Math.log(k))));
+    const R = this.kit.run, sp = o ? Math.hypot(o.u || 0, o.v || 0) : 0, k = sp / R.v0, G = GAME.run, I = GAME.idle;
+    const go = clamp01((sp - I[0]) / (I[1] - I[0]));
+    this._mv += (go - this._mv) * (1 - Math.exp((-dt * 3) / I[2]));
+    if (Math.abs(go - this._mv) < 0.003) this._mv = go;
+    const mv = this._mv * this._mv * (3 - 2 * this._mv);
+    this.mixer.update(dt * Math.min(1, this._mv * 2) * (k < 1 ? Math.max(G[0], k) : Math.min(G[1], 1 + G[2] * Math.log(k))));
     // 보폭: 제 속도부터 strideK배까지 점점 크게 (평균 자세에서 벗어난 돌림 각을 f배)
     const f = 1 + GAME.stride * Math.min(1, Math.max(0, (k - 1) / (GAME.strideK - 1)));
     if (f > 1.001) this.swing.forEach((J, j) => amplify(J.quaternion, R.mean[j], f));
@@ -345,7 +351,7 @@ export class ClassicCar extends THREE.LOD {
       p.setFromMatrixPosition(f.J.matrixWorld).applyMatrix4(R.A);
       f.y = p.y; f.min = Math.min(f.min, p.y);
       const on = p.y < f.min + 0.18;
-      if (on && !f.on && this.steps.length < 4) this.steps.push(p.clone().setX(p.x + this.kit.tf.robotX));
+      if (on && !f.on && mv > 0.3 && this.steps.length < 4) this.steps.push(p.clone().setX(p.x + this.kit.tf.robotX));
       f.on = on;
     }
     const P = this._v, Q = this._q, S = this._s || (this._s = new THREE.Vector3()), rest = this.kit.robot.rest;
@@ -353,6 +359,7 @@ export class ClassicCar extends THREE.LOD {
       J.matrixWorld.decompose(P, Q, S);
       const q = this.pose.quat[j].copy(R.qG).multiply(Q).multiply(R.q0i[j]).multiply(R.qGi); // 리깅 좌표의 돌림을 게임 로봇 좌표로
       this.pose.pos[j].copy(rest[j]).sub(R.p0[j]).applyQuaternion(q).add(P.applyMatrix4(R.A));
+      if (mv < 1) { this.pose.pos[j].lerpVectors(rest[j], this.pose.pos[j], mv); q.slerpQuaternions(STAND, q, mv); } // 서 있는 자세(차렷)와 섞음
     });
     return this.pose;
   }

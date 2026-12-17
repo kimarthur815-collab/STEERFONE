@@ -18,6 +18,7 @@ const ROWS = [
   { key: 'jumpAir', name: '점프 뛸 때 (바람)', btns: [['▶', () => sfx.play('jump-air', MIX.jumpAir, 0.8)]] },
   { key: 'jumpLand', name: '점프 착지', btns: [['▶', () => sfx.play('jump-land', MIX.jumpLand, rnd(0.95, 1.05))]] },
   { key: 'splash', name: '물보라 (바다에 시속 60km)', btns: [['▶', () => sfx.play('splash', MIX.splash * Math.min(1.2, 0.5 + 16.7 / 30), rnd(0.9, 1.05))]] },
+  { key: 'boostFull', name: '게이지 가득 (v0.093 · 임시 소리)', btns: [['▶ 부스트', () => sfx.play('boost-full', MIX.boostFull, 1)], ['▶ 변신', () => sfx.play('boost-full', MIX.boostFull, 0.86)]] },
   ['클래식 · 사고'],
   { key: 'transform', name: '변신', btns: [['▶ 로봇으로', () => sfx.play('transform', MIX.transform, 1)], ['▶ 차로', () => sfx.play('transform', MIX.transform, 1.12)]] },
   { key: 'step', name: '로봇 발소리 (3초 달리기)', btns: [['▶', () => { for (let i = 0; i < 6; i++) later(i * 0.55, () => sfx.play('robot-step', MIX.step, rnd(0.9, 1.05))); }]] },
@@ -37,7 +38,7 @@ const ROWS = [
   { name: '벽에 쾅 · 유리 깨짐 · 완주 · 출발', btns: [['쾅', () => sfx.play('crash', MIX.wall, rnd(0.95, 1.1))], ['유리', () => sfx.play('glass-break', MIX.glass)], ['완주', () => sfx.play('finish', MIX.finish)], ['출발', () => sfx.play('start-go', MIX.go)]] },
 ];
 const USED = ['boost-start', 'boost-loop', 'exhaust-pop', 'jump-air', 'jump-land', 'splash', 'transform', 'robot-step', 'stomp', 'explosion', 'firework',
-  'score-tick', 'score-hit', 'score-win', 'drift-rate', 'slowmo', 'glass-break', 'crash', 'finish', 'start-go', 'engine-loop', 'wind-loop'];
+  'score-tick', 'score-hit', 'score-win', 'drift-rate', 'slowmo', 'boost-full', 'glass-break', 'crash', 'finish', 'start-go', 'engine-loop', 'wind-loop'];
 
 const BASE = {}, VOL = {}, REDO = new Set(), playBtns = [];
 for (const r of ROWS) {

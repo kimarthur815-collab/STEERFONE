@@ -600,6 +600,7 @@ function doShift(d) {
 // v0.034: 복귀하면 조금 수리 (15%, 10초에 한 번 — 떨어진 부품은 그대로). 리타이어하면 복귀도 안 됨
 function doReset() {
   if (!['race', 'free'].includes(screen) || paused || player.dmg.dead) return;
+  if (TUT.on && TUT.ok < 0 && TUT_STEPS[TUT.i].key === 'long') { tutRunUp(); return; } // (v0.093)
   if (TUT.on) TUT.resets++; // (v0.075 튜토리얼 '복귀')
   player.resetToTrack(track);
   const fix = player.dmg.repair(performance.now() / 1000);
@@ -1005,6 +1006,7 @@ function soloPads() {
   $('soloBtnPad').hidden = !(on && b);
   $('soloRezero').hidden = b;
   document.body.classList.toggle('solobtn', on && b); // (도움말을 ◀ ▶ 위로)
+  document.body.classList.toggle('sbtn', SOLO.on && b); // (v0.093 내구도·속도판을 한 줄로 — 관전 때도)
   if (!(on && b) && soloBtnPad) soloBtnPad.release();
   if (!(on && !b) && soloTouches.size) { soloTouches.clear(); soloPedals(); }
 }
@@ -1455,17 +1457,20 @@ function jumpEnd() { if (JC.t < 0) return; JC.t = -1; JC.car = null; if (SM.t < 
 function jumpReset() { jumpEnd(); JC.done.clear(); } // 새 판
 const jumpCam = (c) => (JC.car && JC.car === c && JC.t >= 0 && JC.cam ? JC.at : null);
 
-// ---------- (v0.075 튜토리얼) 사용자 결정: 직접 달리며 배우기 (조향·가속·브레이크·사이드 드리프트·부스트·복귀), 처음 한 번 자동 + 메뉴 '튜토리얼' ----------
+// ---------- (v0.075 튜토리얼) 사용자 결정: 직접 달리며 배우기 (v0.093 순서: 가속·조향·브레이크·사이드 드리프트·길게 드리프트·부스트·복귀), 처음 한 번 자동 + 메뉴 '튜토리얼' ----------
 // 자유 주행처럼 혼자 달리며 아래 가운데 판의 할 일을 해내면 초록으로 번쩍 → 다음. 건너뛰기·메뉴(Esc·폰 '메뉴')로 언제든 끝.
 // 끝나거나 건너뛰면 다시 저절로 나오지 않음 (localStorage). 할 일 문구는 조작 방법(키보드·핸들 폰·이 폰·버튼)마다 (전부 임시값)
-const TUTV = { steer: 0.6, gasKmh: 80, brakeFrom: 35, brakeKmh: 30, driftDeg: 20, driftKmh: 25, driftT: 0.15, boostT: 0.6, okT: 1.1, endT: 3 };
+const TUTV = { steer: 0.6, gasKmh: 80, brakeFrom: 35, brakeKmh: 30, driftDeg: 20, driftKmh: 25, driftT: 0.15, steerKmh: 15, longKmh: 80, boostT: 0.6, okT: 1.1, endT: 3 };
 const TUT = { on: false, i: 0, ok: -1, end: -1, l: false, r: false, vb: 0, acc: 0, best: 0, resets: 0, dev: '' };
 const K = (k) => `<kbd>${k}</kbd>`;
 const TUT_STEPS = [
-  { key: 'steer', title: '조향', text: { kb: `${K('A')} ${K('D')}로 왼쪽·오른쪽 끝까지 꺾어 보세요`, tilt: '폰을 핸들처럼 왼쪽·오른쪽으로 크게 돌려 보세요', btn: `${K('◀')} ${K('▶')}를 꾹 눌러 왼쪽·오른쪽 끝까지 꺾어 보세요` } },
   { key: 'gas', title: '가속', text: { kb: `${K('W')}를 누르고 있어 시속 ${TUTV.gasKmh}km까지`, wheel: `오른쪽 엄지(가속)를 누르고 있어 시속 ${TUTV.gasKmh}km까지`, solo: `화면 오른쪽을 누르고 있어 시속 ${TUTV.gasKmh}km까지`, btn: `${K('가속')}을 누르고 있어 시속 ${TUTV.gasKmh}km까지` } },
+  // (v0.093 사용자 "처음 조향 할 때 안 움직여서 이상해 보여" → '가속을 먼저 배우기': 달리면서 꺾어야 셈)
+  { key: 'steer', title: '조향', text: { kb: `${K('W')}로 달리면서 ${K('A')} ${K('D')}로 왼쪽·오른쪽 끝까지 꺾어 보세요`, wheel: '오른쪽 엄지(가속)로 달리면서 폰을 핸들처럼 왼쪽·오른쪽으로 크게 돌려 보세요', solo: '화면 오른쪽(가속)을 누르고 달리면서 폰을 핸들처럼 왼쪽·오른쪽으로 크게 돌려 보세요', btn: `${K('가속')}으로 달리면서 ${K('◀')} ${K('▶')}를 꾹 눌러 왼쪽·오른쪽 끝까지 꺾어 보세요` } },
   { key: 'brake', title: '브레이크', text: { kb: `달리다가 ${K('S')}로 브레이크 — 시속 ${TUTV.brakeKmh}km 아래로`, wheel: `달리다가 왼쪽 엄지(브레이크)로 시속 ${TUTV.brakeKmh}km 아래로`, solo: `달리다가 화면 왼쪽을 눌러 브레이크 — 시속 ${TUTV.brakeKmh}km 아래로`, btn: `달리다가 ${K('브레이크')}로 시속 ${TUTV.brakeKmh}km 아래로` } },
   { key: 'drift', title: '사이드 드리프트', text: { kb: `달리다 꺾으면서 ${K('W')}+${K('S')}를 같이 (사이드) — 차 꼬리를 ${TUTV.driftDeg}° 넘게 미끄러뜨려 보세요`, wheel: `달리다 돌리면서 두 엄지를 같이 (사이드) — 차 꼬리를 ${TUTV.driftDeg}° 넘게 미끄러뜨려 보세요`, solo: `달리다 돌리면서 화면 양쪽을 같이 (사이드) — 차 꼬리를 ${TUTV.driftDeg}° 넘게 미끄러뜨려 보세요`, btn: `달리다 ${K('◀')}나 ${K('▶')}와 ${K('사이드')}를 같이 — 차 꼬리를 ${TUTV.driftDeg}° 넘게 미끄러뜨려 보세요` } },
+  // (v0.093 사용자 결정 '길게 드리프트 단계 추가') 드리프트 평가(js/score.js) GOOD 이상을 한 번
+  { key: 'long', title: '길게 드리프트', text: { kb: `시속 ${TUTV.longKmh}km 넘게 달리다 꺾으면서 ${K('W')}+${K('S')}를 1초쯤 길게 — GOOD 이상이면 성공 (너무 오래 잡으면 돌아 버려요)`, wheel: `시속 ${TUTV.longKmh}km 넘게 달리다 돌리면서 두 엄지를 1초쯤 길게 — GOOD 이상이면 성공 (너무 오래 잡으면 돌아 버려요)`, solo: `시속 ${TUTV.longKmh}km 넘게 달리다 돌리면서 화면 양쪽을 1초쯤 길게 — GOOD 이상이면 성공 (너무 오래 잡으면 돌아 버려요)`, btn: `시속 ${TUTV.longKmh}km 넘게 달리다 ${K('◀')}나 ${K('▶')}와 ${K('사이드')}를 1초쯤 길게 — GOOD 이상이면 성공 (너무 오래 잡으면 돌아 버려요)` } },
   { key: 'boost', title: '부스트', text: { kb: `${K('W')}를 빠르게 두 번 누르고 꾹 — 게이지는 가득 채워 뒀어요 (드리프트·슬립스트림·점프로 참)`, wheel: '가속을 빠르게 두 번 누르고 꾹 — 게이지는 가득 채워 뒀어요 (드리프트·슬립스트림·점프로 참)', solo: '화면 오른쪽을 빠르게 두 번 누르고 꾹 — 게이지는 가득 채워 뒀어요 (드리프트·슬립스트림·점프로 참)', btn: `${K('부스트')}를 누르고 있기 — 게이지는 가득 채워 뒀어요 (드리프트·슬립스트림·점프로 참)` } },
   { key: 'reset', title: '복귀', text: { kb: `${K('R')}을 눌러 보세요 — 길 밖에서 헤매거나 뒤집혔을 때 도로 가운데로 돌아와요`, wheel: `핸들 폰의 ${K('복귀')}를 눌러 보세요 — 길 밖에서 헤매거나 뒤집혔을 때 도로 가운데로 돌아와요`, solo: `화면의 ${K('복귀')}를 눌러 보세요 — 길 밖에서 헤매거나 뒤집혔을 때 도로 가운데로 돌아와요` } },
 ];
@@ -1488,7 +1493,7 @@ function tutStart() {
   tutStep(0);
 }
 function tutStep(i) {
-  TUT.i = i; TUT.ok = -1; TUT.l = TUT.r = false; TUT.vb = 0; TUT.acc = 0; TUT.best = 0; TUT.resets = 0; TUT.dev = tutDev();
+  TUT.i = i; TUT.ok = -1; TUT.l = TUT.r = false; TUT.vb = 0; TUT.acc = 0; TUT.best = 0; TUT.resets = 0; TUT.dev = tutDev(); TUT.n0 = player.stats && player.stats.rated ? player.stats.rated.n : 0;
   const el = $('tut');
   el.hidden = false; el.classList.remove('ok', 'end', 'in'); void el.offsetWidth; el.classList.add('in');
   $('tuNum').textContent = `${i + 1}/${TUT_STEPS.length}`;
@@ -1496,8 +1501,19 @@ function tutStep(i) {
   const robot = TUT_STEPS[i].key === 'boost' && player.kind === 'classic'; // (v0.081 클래식은 부스트 대신 변신)
   $('tuTitle').textContent = robot ? '변신' : TUT_STEPS[i].title;
   $('tuText').innerHTML = robot ? tutText(TUT_ROBOT, TUT.dev) : tutText(TUT_STEPS[i], TUT.dev);
-  if (TUT_STEPS[i].key === 'boost') { player.boost.g = 1; } // 게이지를 채워 둠
+  if (TUT_STEPS[i].key === 'boost') { player.boost.g = 1; } // 게이지를 채워 둠 (가득 알림도 이때 보임)
+  if (TUT_STEPS[i].key === 'long') tutRunUp();
+  else if (TUT_STEPS[i].key === 'boost' && (player.kmh < 30 || player.out)) { player.resetToTrack(track); fadeV = 1; } // (드리프트 끝에 가드레일을 보고 섰으면 도로 가운데에서)
   tutBar(0, '');
+}
+// (v0.093) '길게 드리프트'는 성공하기 쉬운 커브 앞에서 시작 (시속 75km로 굴러 옴 — 자리는 여러 곳을 물리로 몰아 보고 고름).
+//   부딪혀 BAD가 되거나 드리프트하다 멈춰 서면 저절로 다시 그 자리로, 이 단계에선 복귀(R)도 그 자리로
+const TUT_RUN = { s: track.open ? 880 : 540, kmh: 75, again: 1.1 };
+function tutRunUp() {
+  const i = Math.round(TUT_RUN.s / track.seg) % track.count;
+  player.reset(track.x[i], track.y[i], Math.atan2(track.ty[i], track.tx[i]), track.z[i]);
+  player.hint = i; player.u = TUT_RUN.kmh / 3.6; player.gear = 3; player.teleported = (player.teleported || 0) + 1;
+  TUT.redo = 0; TUT.tried = false; fadeV = 1; // (잠깐 어두웠다 밝아짐)
 }
 function tutBar(k, v) {
   const w = `${Math.round(Math.max(0, Math.min(1, k)) * 100)}%`, b = $('tuBar').firstChild;
@@ -1529,8 +1545,8 @@ function tutTick(rdt) {
   const c = player, kmh = c.kmh;
   let k = 0, v = '', done = false;
   if (st.key === 'steer') {
-    if (input.steer < -TUTV.steer) TUT.l = true;
-    if (input.steer > TUTV.steer) TUT.r = true;
+    if (kmh > TUTV.steerKmh && input.steer < -TUTV.steer) TUT.l = true;
+    if (kmh > TUTV.steerKmh && input.steer > TUTV.steer) TUT.r = true;
     k = (TUT.l + TUT.r) / 2; v = `◀ ${TUT.l ? '✓' : '·'}   ${TUT.r ? '✓' : '·'} ▶`; done = TUT.l && TUT.r;
   } else if (st.key === 'gas') {
     k = kmh / TUTV.gasKmh; v = `${Math.round(kmh)} / ${TUTV.gasKmh} km/h`; done = kmh >= TUTV.gasKmh;
@@ -1541,6 +1557,15 @@ function tutTick(rdt) {
     const b = Math.abs(Math.atan2(c.v || 0, Math.abs(c.u || 0))) * 180 / Math.PI;
     if (!c.out && kmh > TUTV.driftKmh) { if (b > TUTV.driftDeg) TUT.acc += rdt; TUT.best = Math.max(TUT.best, b); }
     k = Math.min(TUT.best / TUTV.driftDeg, 1); v = kmh > 5 ? `${Math.round(b)}°` : ''; done = TUT.acc >= TUTV.driftT; // (막대: 이번 단계 가장 큰 각 / 20°)
+  } else if (st.key === 'long') {
+    const S = c.stats, r = S ? S.rated : null, min = SCORE.drift.rate.min;
+    if (r && r.n < TUT.n0) TUT.n0 = 0; // (새로 셈)
+    if (r && r.n > TUT.n0) { TUT.n0 = r.n; if (r.rate !== 'BAD') { done = true; TUT.best = min; } else TUT.redo = TUT_RUN.again; }
+    const raw = S && S.cur ? S.cur.pts : 0;
+    if (raw > 3) TUT.tried = true;
+    if (!done && !TUT.redo && TUT.tried && raw === 0 && (kmh < 30 || c.out)) TUT.redo = TUT_RUN.again;
+    if (!done && TUT.redo > 0 && (TUT.redo -= rdt) <= 0) tutRunUp();
+    k = done ? 1 : Math.min(1, raw / min); v = done ? r.rate : raw > 0 ? `${Math.round(raw)} / ${min}` : `${Math.round(kmh)} km/h`;
   } else if (st.key === 'boost') {
     if (c.boost.on) TUT.acc += rdt;
     k = TUT.acc / TUTV.boostT; v = `${Math.round(c.boost.g * 100)}%`; done = TUT.acc >= TUTV.boostT;
@@ -1907,7 +1932,7 @@ function drawBoost(el, c) {
   // (v0.061) 10칸: 칸이 찰 때마다 번쩍 · 켜는 순간 번쩍 · 가득이면 빛남 · 쓰는 동안 속도판도
   const S = el._s || (el._s = { car: null, g: 0, on: false, n: -1, kick: 0, fill: el.querySelector('b'), seg: el.querySelector('u'), num: el.querySelector('em'), m: el.parentElement });
   const g = B.g, now = performance.now();
-  if (S.car !== c) { S.car = c; S.g = g; S.on = B.on; } // 다른 차를 보게 됨: 번쩍 없이
+  if (S.car !== c) { S.car = c; S.g = g; S.on = B.on; S.full = g >= 0.995; } // 다른 차를 보게 됨: 번쩍 없이
   S.fill.style.width = `${(g * 100).toFixed(1)}%`;
   const pct = Math.round(g * 100);
   if (pct !== S.n) { S.n = pct; S.num.textContent = pct; }
@@ -1915,6 +1940,14 @@ function drawBoost(el, c) {
   if (!B.on && k > Math.floor(S.g * 10 + 1e-6) && k >= 1) { S.seg.style.left = `${(k - 1) * 10}%`; S.seg.classList.remove('bs-go'); void S.seg.offsetWidth; S.seg.classList.add('bs-go'); } // ('go'는 단추 이름이라 안 씀)
   if (B.on && !S.on) { el.classList.remove('kick'); void el.offsetWidth; el.classList.add('kick'); S.kick = now; }
   else if (S.kick && now - S.kick > 380) { el.classList.remove('kick'); S.kick = 0; }
+  // (v0.093 사용자 "가속이나 변신 같은 거 꽉 차면 이펙트 같은 걸로 알려주기" → '게이지가 번쩍이며 빛남' + '소리·폰 진동') 가득 차는 순간
+  const full = !B.on && g >= 0.995;
+  if (full && !S.full && S.g < 0.995 && S.g > 0 && ['race', 'free'].includes(screen)) {
+    el.classList.remove('filled'); S.m.classList.remove('filled'); void el.offsetWidth; el.classList.add('filled'); S.m.classList.add('filled'); S.fillAt = now;
+    if (c === player || c === p2car) sfx.play('boost-full', MIX.boostFull, cls ? 0.86 : 1, isSplit() ? (c === player ? -0.55 : 0.55) : 0); // (변신은 조금 낮게)
+    if (c === player) buzz([45, 60, 45, 60, 120]);
+  } else if (S.fillAt && now - S.fillAt > 1300) { el.classList.remove('filled'); S.m.classList.remove('filled'); S.fillAt = 0; }
+  S.full = full;
   S.g = g; S.on = B.on;
   el.classList.toggle('on', B.on);
   el.classList.toggle('full', !B.on && g >= 0.995);

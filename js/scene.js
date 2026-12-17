@@ -1157,7 +1157,7 @@ export class World {
     this._hbWas = !!(dash && dash.hb);
     this._fovKick = (this._fovKick || 0) * Math.exp(-dt * 3.5);
     // (v0.048) 부스트: 켜면 시야가 확 넓어지고 가장자리가 더 흐름 (켜질 때 빨리, 꺼지면 천천히)
-    const bTo = dash && dash.boost && on ? 1 : 0;
+    const bTo = dash && dash.boost && on && kmh > 5 ? 1 : 0; // (v0.093 멈춰 선 로봇은 화면이 안 흐르게)
     this._bst = (this._bst || 0) + (bTo - (this._bst || 0)) * (1 - Math.exp(-dt * (bTo ? 6 : 2.2)));
     const h = calm ? JUMP_CAM.fov : this.hFov + CF.fov * this._spd3 + 6 * this._fovKick + BOOST_FEEL.fov * this._bst, vMax = CF.vMax + BOOST_FEEL.vMax * this._bst;
     if (Math.abs(h - (this._hNow || 0)) > 0.04 || vMax !== this._vMax) { this._hNow = h; this._vMax = vMax; this._applyFov(h, vMax); }
