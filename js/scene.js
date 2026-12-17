@@ -1280,7 +1280,7 @@ export class World {
     others.forEach((o, k) => {
       const g = this.opponents[k];
       if (!g) return;
-      g.visible = !(o.blink && blinkOff);
+      g.visible = !o.hide && !(o.blink && blinkOff); // (hide: v0.115 시상대에 안 선 차)
       g.position.set(o.x, o.z + 0.03, -o.y);
       g.rotation.set(o.pitch, o.heading - PI / 2, o.roll || 0);
       spin(g, o.u);
@@ -1397,7 +1397,7 @@ export class World {
     if (!v || !v.enabled || v.fullWidth !== a || v.offsetX !== ox || v.offsetY !== oy) this.camera.setViewOffset(a, 1, ox, oy, a, 1);
     if (this.camera.fov !== P.fov) { this.camera.fov = P.fov; this.camera.updateProjectionMatrix(); this._lodFor(((document.body.clientHeight || window.innerHeight) * this.baseDpr) / (2 * Math.tan((P.fov * PI) / 360))); }
     const mo = this.meOut;
-    if (mo && mo.rider) { mo.rider.visible = true; if (mo.horse) mo.rider.far(false); }
+    for (const g of P.podium ? [mo, ...this.opponents] : [mo]) if (g && g.rider) { g.rider.visible = true; if (g.horse) g.rider.far(false); }
   }
 
   // 그림자 상자: 카메라 조금 앞을 가운데로, 그림자 지도 한 칸 단위로 맞춰서 (움직일 때 그림자 가장자리가 떨리지 않게)

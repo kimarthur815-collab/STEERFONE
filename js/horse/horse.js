@@ -176,6 +176,7 @@ export class HorseCar extends THREE.LOD {
     }
     s.v = u; s.air = !!(o && o.air); s.vz = this._vz || 0; s.steer = (this._steer || 0) * 2.2; s.accLat = o ? o.accLat : 0; s.accLong = o ? o.accLong : 0;
     s.low = !down && this.up < 1 ? 0.8 * (1 - ease(0.3, 1, this.up)) : 0; // 일어날 때: 다리를 몸 밑에 접고 웅크렸다 펴며 섬
+    s.rear = (o && o.rear) || 0; s.paw = (o && o.paw) || 0; s.cheer = (o && o.cheer) || 0; // (v0.115 시상대)
     const P = M.update(dt, s);
     // 부딪히기 전 빠르기 (레그돌이 그 힘으로 날아감): 0.12초 전
     const q = _q.setFromAxisAngle(AY, this.rotation.y), now = new THREE.Vector3(-vl, 0, -u).applyQuaternion(q);

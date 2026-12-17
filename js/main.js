@@ -19,6 +19,7 @@ import { Recorder, replayFor } from './replay.js';
 import { LapTape, loadBest, saveBest } from './ghost.js';
 import { World, LIVERIES, SHOW } from './scene.js';
 import { sunAngles } from './env/daytime.js';
+import { Podium } from './pick/podium.js';
 import { Picker, hexColor, COLOR_NAME } from './pick/picker.js';
 import { VEHICLES } from './vehicles.js';
 import { Race, gridSpot, LAP } from './race.js';
@@ -185,6 +186,7 @@ function lobbyPlace() {
 // ---------- 화면 전환 ----------
 function show(name) {
   screen = name;
+  if (PD.on && name !== 'score') { PD.s.close(); fadeV = 0.9; } // (v0.115 시상대를 치움)
   if (PK.live) { PK.close(); fadeV = 0.9; } // (v0.098 탈것 고르기 무대를 치움 — 장면이 바뀌니 잠깐 어둠에서)
   world.lobbySun(name === 'lobby'); // (v0.071 처음 화면은 노을 — 서킷도)
   $('lobby').hidden = name !== 'lobby';
@@ -1862,12 +1864,13 @@ function tickFrame(now) {
   VIB.bn = player.boost.n;
   feel(now, offroad, hitMax);
   phoneHud(now);
-  if (!PK.live) sounds(now, rdt, offroad, hitMax);
+  if (!PK.live && !PD.on) sounds(now, rdt, offroad, hitMax);
   // 카메라 (늘 3인칭): 관전 중이면 그 차 뒤, 우승 발표·리플레이면 그 차 둘레, 아니면 내 차 뒤
   const wo = winOrbit(), orb = wo && { orbit: { t: wo.t, cam: wo.cam } }; // (v0.055 점수 발표가 끝나면 우승 차 둘레를 돎)
   const wk = wo ? wo.wk : WATCH.car && ['watch', 'finish'].includes(screen) ? others.indexOf(WATCH.car) : -1;
   const splitNow = isSplit() && driving();
   if (PK.live) world.update(PK.tick(rdt), rdt, botViews, { kmh: 0, hit: 0, driving: false, rdt }, { pick: PK.stage }); // (v0.098 탈것 고르기 무대)
+  else if (PD.on) podiumTick(rdt); // (v0.115 시상대)
   else if (rp && !splitNow) { // (v0.057) 점수 항목 리플레이: 기록한 모습으로 모든 차를 그리고, 그 항목 1등 차 둘레를 천천히 돎
     const ov = others.map((c, i) => rp.views[REC.list.indexOf(c)] || botViews[i]), f = rp.views[rp.k], fk = others.indexOf(REC.list[rp.k]);
     const dash = { kmh: Math.hypot(f.u, f.v) * 3.6, hit: 0, driving: true, hb: f.hb, boost: f.boost, rdt };
@@ -1882,7 +1885,7 @@ function tickFrame(now) {
     world.update(meView, dt, botViews, { kmh: player.kmh, hit: hitMax, driving: driving() && !paused, hb: player.hb, boost: player.boost.on, rdt },
       orb || (screen === 'lobby' ? LOBBY_CAM : { crash: crashCam(player), jump: jumpCam(player), ghost: ghostView(meView) })); // (v0.080 1인칭 뺌: 메뉴 뒤 배경도 3인칭)
   }
-  world.setTime(PK.live ? PK.stage.tod : timeOfDay());
+  world.setTime(PK.live ? PK.stage.tod : PD.on ? PD.s.tod : timeOfDay());
   navT -= dt;
   const navOthers = (fc) => (!race && GH.gv ? [{ x: GH.gv.x, y: GH.gv.y, color: '#bfe2ff' }] : race ? allCars.filter((c) => c !== fc && !c.gone).map((c) => ({ x: c.x, y: c.y, color: uiColor(c.meta.lv) })) : []);
   if (splitNow) splitRender(dt, realMs, meView);
@@ -2418,6 +2421,10 @@ function partyTick(dt) {
   }
   if (CEL.t < 0 || screen !== 'score') return;
   CEL.t += dt;
+  if (PD.on) { // (v0.115) 시상대 뒤 바다 위로 폭죽
+    if ((CEL.ringT -= dt) <= 0) { CEL.ringT = PARTY_T.ring * (0.7 + Math.random() * 0.6); world.celebrate('ring', { v: PD.s.mid, spread: 0.75 }); fireworkSound(1); }
+    return;
+  }
   const wc = winCar();
   if (!wc) return;
   if (CEL.t >= CEL.delay && !$('score').classList.contains('rp')) $('score').classList.add('done'); // (v0.112 리플레이가 있으면 왼쪽 판 그대로)
@@ -2425,10 +2432,38 @@ function partyTick(dt) {
 }
 // 우승 둘레 카메라를 쓸 때: { car, wk (others 번호, 내 차면 −1), t }
 function winOrbit() {
-  if (screen !== 'score' || CEL.t < CEL.delay || isSplit()) return null;
+  if (screen !== 'score' || CEL.t < CEL.delay || isSplit() || PD.on) return null;
   const c = winCar();
   if (!c) return null;
   return { car: c, wk: c === player ? -1 : others.indexOf(c), t: CEL.t - CEL.delay, cam: { shift: SC.shift || 0 } };
+}
+
+// ---------- 시상대 (v0.115 사용자 결정 '3D 시상대', js/pick/podium.js) ----------
+const PD = { s: null, get on() { return !!(this.s && this.s.on); } };
+// 왼쪽 순위판을 뺀 빈자리 (화면에 대한 비율)
+function podiumFrame() {
+  const el = $('score'), c = el.querySelector('.sc-card'), x = (c.offsetLeft + c.offsetWidth) / Math.max(1, el.offsetWidth) + 0.012;
+  return { x, y: 0.07, w: Math.max(0.3, 0.985 - x), h: 0.85 };
+}
+function podiumOpen() {
+  if (!$('score').classList.contains('rp')) return; // (2인용은 화면이 둘이라 없음)
+  const cars = [player, ...others], list = SC.res.rows.slice().sort((a, b) => a.rank - b.rank).map((r) => {
+    const c = cars.find((o) => o.meta.id === r.id);
+    return c && { k: c === player ? -1 : others.indexOf(c), kind: c.kind, lv: c.meta.lv, name: scName(r), title: r.title };
+  }).filter(Boolean).slice(0, 3);
+  if (!list.length) return;
+  if (!PD.s) PD.s = new Podium(world, MAP.id);
+  PD.s.open(list, others.length, podiumFrame());
+  fadeV = 1; // (장면이 바뀌니 어둠에서 떠오름)
+}
+addEventListener('resize', () => { if (PD.on) PD.s.frame = podiumFrame(); });
+const STILL = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+function podiumTick(rdt) {
+  const S = PD.s, f = S.tick(rdt, STILL.matches), me = f.me, rev = me && player.kind === 'sport';
+  world.update(f.car, rdt, f.others, { kmh: 0, hit: 0, driving: false, rdt }, { pick: S, watch: f.watch, me });
+  const G = { 'boost-start': MIX.boost, transform: MIX.transform, 'horse-neigh': MIX.neigh, 'horse-step': MIX.hoof, 'horse-step-b': MIX.hoof, 'robot-step': MIX.step, 'exhaust-pop': MIX.pop * 0.6 };
+  for (const e of [...S.sounds.splice(0), ...world.wreck.sounds.splice(0)]) if (G[e.k]) sfx.play(e.k, G[e.k] * e.gain * 0.8, e.rate);
+  sfx.update(rev ? { active: true, rpm: me.rpm, redline: 8200, throttle: me.inGas, kmh: 0, slip: 0, scrape: 0, offroad: 0, startT: 99, engineOff: false, boost: me.boost, horse: false } : { active: false });
 }
 
 const SC = { res: null, plan: null, i: -1, ph: '', t: 0, cur: {}, rate: 0, done: false, max: 1, order: [], wait: null, doneT: 0, pos: {} };
@@ -2739,6 +2774,7 @@ function scoreFinal() {
   CEL.t = 0; CEL.ringT = 0; // (v0.055) 우승 차 둘레 폭죽 → 카메라
   CEL.delay = $('score').classList.contains('rp') ? 0 : PARTY_T.orbit; // (v0.057 판이 이미 왼쪽이면 둘레 카메라를 곧바로)
   SC.shift = boardShift(); // (v0.112)
+  podiumOpen(); // (v0.115)
   replayStart(null); // (v0.057 리플레이 끝)
   const guest = race && race.online && onlineNet.role === 'guest';
   $('scAgain').disabled = guest;
@@ -2777,4 +2813,4 @@ else if (resume && resume.input === 'solo') { $('lobby').hidden = true; $('resum
 else if (resume && resume.input === 'phone') { lobbyMsg('다시 불러왔어요 — 핸들 폰이 다시 연결되는 중…'); lobbyQr(true); }
 
 // 자동 테스트용 (게임에는 영향 없음): hold = 출발 신호를 멈춰 둠 (스크린샷)
-window.__sf = { TEST, frame, PK, jc: JC, tut: TUT, gridSpot, WATCH, car: player, bots, track, FX, get drivers() { return drivers; }, get online() { return onlineNet; }, get others() { return others; }, P1, KB, SOLO, net, menu, world, sfx, get race() { return race; }, get mode() { return screen; }, get paused() { return paused; }, get score() { return SC; }, BT1, input, slomo: SM, DR, BTN1, BTN2 };
+window.__sf = { TEST, frame, PK, PD, jc: JC, tut: TUT, gridSpot, WATCH, car: player, bots, track, FX, get drivers() { return drivers; }, get online() { return onlineNet; }, get others() { return others; }, P1, KB, SOLO, net, menu, world, sfx, get race() { return race; }, get mode() { return screen; }, get paused() { return paused; }, get score() { return SC; }, BT1, input, slomo: SM, DR, BTN1, BTN2 };

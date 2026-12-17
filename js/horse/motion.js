@@ -68,6 +68,7 @@ export class HorseMotion {
   }
   stumble(s = 1) { if (this.stT > 0.5) { this.stT = 0; this.stS = s; } }
 
+  // s.rear: (v0.115 시상대) 앞발을 들고 서기 0~1, s.paw: 앞발을 휘젓는 때 (초)
   // s: { v 앞으로 빠르기 m/s, air 공중, vz 위로 빠르기 m/s, steer -1~1 (+ 왼쪽), accLat m/s², accLong, low 몸을 낮춤 m }
   update(dt, s) {
     const o = this.out, J = this.J, v = Math.abs(s.v), back = s.v < -0.3 ? -1 : 1;
@@ -89,10 +90,13 @@ export class HorseMotion {
     o.z = 0;
     o.pitch = g0 * (G.pitch * mv * Math.sin(p + 2.5) + 0.012 * clamp(s.accLong || 0, -8, 8) * 0.6) + air * (vz > 0 ? 0.36 : 0.3) * vz - 0.16 * st;
     o.roll = clamp((s.accLat || 0) * 0.02, -0.3, 0.3) * g0 + 0.16 * st * Math.sin(this.stT * 13) * 1.4;
+    const rr = s.rear || 0; // 앞발 들기: 몸통을 뒤로 세우고, 엉덩이가 뒷발 위에 오게 올리며 뒤로
+    if (rr) { o.pitch += 0.92 * rr; o.y += 0.3 * rr; o.z += 0.46 * rr; }
     const tuck = G.flex * mv * g0 * (0.25 + Math.cos(p - 0.15)) + air * 0.12 * (1 - Math.abs(vz)); // 뒷다리가 앞으로 올 때 허리를 굽힘 (+)
     const a = o.a, piv = [1.42, -0.1], at = (q, base) => add(add(piv, rot(sub(q, piv), base)), [o.y, o.z]);
     const body = o.pitch;
     a.spine1 = body + tuck * 0.35; a.pelvis = body + tuck; a.spine2 = body - tuck * 0.12; a.chest = body - tuck * 0.35;
+    if (rr) { a.pelvis -= 0.16 * rr; a.spine1 -= 0.06 * rr; a.chest += 0.08 * rr; } // (등이 활처럼)
     // 뼈대 순서: 몸통(가운데) → 허리 → 골반 / 가슴. 자리: 가운데(spine2 자리)에서 앞뒤로 이어 감
     const Pm = at(J.spine2, body); // spine2 자리
     const Pc = add(Pm, rot(sub(J.chest, J.spine2), a.spine2)), Ps = sub(Pm, rot(sub(J.spine2, J.spine1), a.spine1)), Pp = sub(Ps, rot(sub(J.spine1, J.pelvis), a.pelvis));
@@ -129,6 +133,10 @@ export class HorseMotion {
         const q = add(hip, rot(A, body)), hf = f ? mix(-2.0, 0.05, kD) : mix(-0.9, -0.2, kD);
         ty = mix(ty, q[0], air); tz = mix(tz, q[1], air); hoof = mix(hoof, hf, air); past = mix(past, hf * 0.8, air);
       }
+      if (rr && f) { // 앞발 들기: 앞다리를 접어 가슴 앞으로, 번갈아 휘저음
+        const pw = Math.sin((s.paw || 0) * 9 + (L[1] === 'l' ? 0 : Math.PI)), q = add(hip, rot([-0.4 + 0.13 * pw, -0.4 - 0.1 * pw], body));
+        ty = mix(ty, q[0], rr); tz = mix(tz, q[1], rr);
+      }
       if (f) { // 어깨뼈: 앞다리가 나가고 들어오는 쪽으로 어깨가 밀림 (사람 눈엔 어깨가 도는 것)
         const sh = clamp((tz - home[1]) * 0.27, -0.2, 0.16) ;
         o.dz[L + '0'] = sh; hip = add(hip, [Math.abs(sh) * 0.12, sh]);
@@ -137,6 +145,7 @@ export class HorseMotion {
       a[L + 0] = R[0]; a[L + 1] = R[1]; a[L + 2] = R[2];
       a[L + 3] = mix(past, R[2] + past, st0 ? 0.0 : Math.min(1, Math.sin(Math.PI * w) * 1.4) * mv * (1 - air) + air);
       a[L + 4] = mix(hoof, a[L + 3] + hoof * 0.35, st0 ? 0 : Math.min(1, Math.sin(Math.PI * w) * 1.4) * mv * (1 - air) + air);
+      if (rr && f) { a[L + 3] = mix(a[L + 3], R[2] - 0.75, rr); a[L + 4] = mix(a[L + 4], R[2] - 1.1, rr); } // (발목은 늘어뜨림)
     });
     // ---------- 목·머리: 빠를수록 낮고 앞으로, 앞발이 닿을 때 끄덕 ----------
     const nod = G.neck * mv * g0 * Math.sin(p - (gal > 0.5 ? 2.2 : 0) + (gal > 0.5 ? 0 : p)), look = this.turn;
@@ -144,13 +153,14 @@ export class HorseMotion {
     a.neck1 = -low * 0.75 + nod * 0.7 + idle + body * 0.45 - 0.5 * Math.max(0, st) + air * (-0.12 * (1 - vz * vz) - 0.1 * vz);
     a.neck2 = -low + nod + idle * 1.5 + body * 0.3 - 0.6 * Math.max(0, st) + air * -0.1;
     a.head = -low * 0.15 + nod * 0.5 + idle * 1.2 + body * 0.15 + 0.12 * gal - 0.3 * Math.max(0, st) + air * 0.1;
+    if (rr) { const tw = 0.1 * Math.sin((s.paw || 0) * 7); a.neck1 -= (0.05 - tw) * rr; a.neck2 -= (0.12 - tw) * rr; a.head -= (0.42 - tw) * rr; } // 목을 둥글게 말고 턱을 당김, 조금 흔듦
     o.s.neck1 = look * 0.1; o.s.neck2 = look * 0.22 + (1 - mv) * 0.06 * Math.sin(this.t * 0.31); o.s.head = look * 0.3 + (1 - mv) * 0.12 * Math.sin(this.t * 0.31);
     o.s.spine2 = look * 0.03; o.s.pelvis = -look * 0.05;
     // ---------- 꼬리: 빠르면 뒤로 날리고 물결침 ----------
     const flow = ss(2, 22, this.vs), N = this.tail.length;
     for (let i = 0; i < N; i++) {
       const T = this.tail[i], wv = Math.sin(p - i * 0.85 + 0.6), sw = (1 - mv) * 0.22 * Math.pow(Math.max(0, Math.sin(this.t * 0.7)), 6) * Math.sin(this.t * 5 - i * 0.5);
-      const ta = a.pelvis - [0.35, 0.75, 0.95, 1.0, 0.95][i] * flow * (0.95 + 0.1 * Math.sin(this.t * 3.1)) + wv * (0.05 + 0.05 * i) * mv * (0.4 + 0.6 * flow) + air * vz * 0.3 + br * 0.01;
+      const ta = a.pelvis - [0.35, 0.75, 0.95, 1.0, 0.95][i] * flow * (0.95 + 0.1 * Math.sin(this.t * 3.1)) + wv * (0.05 + 0.05 * i) * mv * (0.4 + 0.6 * flow) + air * vz * 0.3 + br * 0.01 - 0.62 * rr;
       const ts = -look * 0.12 * (i + 1) * 0.6 + sw * (i + 1) * 0.5 + Math.sin(this.t * 4.3 - i * 0.9) * 0.05 * flow * i;
       const w = 16 - i * 1.8, z = 0.6;
       for (let h = dt; h > 1e-6; h -= 1 / 120) { const q = Math.min(h, 1 / 120); T.av += (w * w * (ta - T.a) - 2 * z * w * T.av) * q; T.a += T.av * q; T.sv += (w * w * (ts - T.s) - 2 * z * w * T.sv) * q; T.s += T.sv * q; }

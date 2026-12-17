@@ -109,7 +109,8 @@ export class Rider extends THREE.Group {
     const inv = _m.copy(h.matrixWorld).invert(), at = (n, x, y, z, out) => out.set(x, y, z).sub(_b.fromArray(h.kit.rest[n])).applyMatrix4(h.bone[n].matrixWorld).applyMatrix4(inv);
     const P = M.out, air = M.air, K = (r) => 1 - Math.exp(-dt * r), fast = ease(4, 16, M.vs), trot = ease(1.5, 4, M.vs);
     this.lean += (0.07 + 0.1 * trot + 0.78 * fast + 0.12 * air - this.lean) * K(5); this.rise += (Math.max(fast * 0.1, air * 0.14) - this.rise) * K(7);
-    const th = -this.lean, body = P.pitch, post = trot * (1 - fast) * 0.035 * Math.max(0, Math.sin(M.ph * Math.PI * 4));
+    const rr = s.rear || 0, ch = s.cheer || 0; // (v0.115 시상대) 말이 앞발을 들면 몸을 앞으로 숙여 버티고, 오른손을 번쩍
+    const th = -this.lean - 0.2 * rr, body = P.pitch * (1 - 0.55 * rr), post = trot * (1 - fast) * 0.035 * Math.max(0, Math.sin(M.ph * Math.PI * 4));
     const B = _q2.setFromAxisAngle(v3(0, 0, 1), P.roll * 0.9).clone();
     const hip = at('spine2', 0, 1.72 + this.rise + post, -0.18 + 0.3 * this.lean, v3());
     this.torso(hip, B, th * 0.75 + body * 0.5, th * 0.95 + body * 0.35, th * 1.1 + body * 0.25, th * 0.7, th * 0.12 - 0.05 + body * 0.1, M.turn * 0.35);
@@ -119,6 +120,10 @@ export class Rider extends THREE.Group {
       at('spine2', sd * 0.36, 1.06 + 0.13 * k, -0.38 + 0.2 * k, T); this.limb('leg' + q, 'shin' + q, 'foot' + q, T, pole.set(sd * 0.75, 0.25, -1), this.L.leg, this.L.shin);
       this.b['foot' + q].quaternion.copy(B).multiply(_q.setFromAxisAngle(AX, body + 0.12)).multiply(new Q().setFromAxisAngle(UP, sd * 0.12));
       at('neck1', sd * 0.12, mix(1.79, 1.82, k), mix(-0.66, -0.98, k), T); this.limb('arm' + q, 'fore' + q, 'hand' + q, T, pole.set(sd * 0.7, -0.5, 0.9), this.L.arm, this.L.fore);
+      if (ch && sd > 0) { // 손 흔들기
+        const C = this.b.chest.position, wv = 0.1 * Math.sin((s.paw || 0) * 8);
+        T.lerp(v3(C.x + 0.34 + wv, C.y + 0.78, C.z - 0.1), ch); this.limb('arm' + q, 'fore' + q, 'hand' + q, T, pole.set(0.9, -0.3, 0.35), this.L.arm, this.L.fore);
+      }
       this.b['hand' + q].quaternion.copy(this.b['fore' + q].quaternion);
     }
     if (up < 1) { // 일어나는 말에 다시 올라탐

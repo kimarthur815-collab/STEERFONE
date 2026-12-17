@@ -716,7 +716,7 @@ export class Wreck {
     const P = PARTY, rnd = (a) => a[0] + Math.random() * (a[1] - a[0]);
     if (kind === 'ring' && o.v) {
       const at = this._carPt(o.v, 0, 0, 0, new THREE.Vector3()), r = rnd(P.ring.r);
-      const a = (o.dir ? Math.atan2(o.dir.z, o.dir.x) : 0) + (Math.random() - 0.5) * (o.dir ? P.ring.spread : Math.PI * 2); // 카메라가 보는 쪽 ±spread/2
+      const a = (o.dir ? Math.atan2(o.dir.z, o.dir.x) : 0) + (Math.random() - 0.5) * (o.dir ? o.spread ?? P.ring.spread : Math.PI * 2); // 카메라가 보는 쪽 ±spread/2
       this._shell(at.x + Math.cos(a) * r, at.y - 1, at.z + Math.sin(a) * r);
       return;
     }
