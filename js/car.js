@@ -113,7 +113,7 @@ export const ROBOT = { dur: 10, mass: 12 };
 //   점프: 가속 두 번 → 게이지(부스트와 같이 참) cost만큼 쓰고 초속 v m로 뛰어오름 (높이 약 2.5m — 차와 가드레일을 넘음). 제 점프로 뜬 동안은 게이지가 안 참
 //   험지 질주: 풀·모래·자갈에서 도로와 같은 접지·저항 (바다는 그대로 느려짐)
 //   세게 부딪히면(벽·차에 초속 fall m 넘게) 힘없이 쓰러져(레그돌) down초 뒤 일어나 다시 달림 (그중 마지막 up초는 일어나는 동작), 일어나고 grace초는 또 안 쓰러짐
-export const HORSE = { cost: 1 / 3, v: 7.4, fall: 8, down: 2.6, up: 0.8, grace: 1.5 };
+export const HORSE = { cost: 1 / 3, v: 7.4, push: 3.4, fall: 8, down: 2.6, up: 0.8, grace: 1.5 }; // push: (v0.114 사용자 요청 "말 점프하면 이속 살짝 상승") 뛰는 순간 앞으로 더해지는 빠르기 (m/s, 시속 약 12km)
 // (v0.098 사용자 결정 '실제 성능도 조금씩 다르게' — 선택창 육각형에 이 값으로 잰 성능이 그대로 나옴, js/vehicles.js)
 //   스포츠카: 최고 시속 259km · 시속 200에서 99m 만에 섬 · 내구성 100 (그대로)
 //   클래식: 시속 250km · 105m · 내구성 130 (닳는 양 ÷ tough) / 말: 시속 245km · 112m · 내구성 100
@@ -561,6 +561,8 @@ export class Car {
   _hop() {
     this.hopReq = false;
     this.tumble.v[2] = Math.max(0, this.tumble.v[2]) + HORSE.v + Math.max(0, (this.vAlong || 0) * Math.tan(this.pitch || 0)) * 0.5;
+    const push = HORSE.push * clamp(this.u / 8, 0, 1), v = this.tumble.v; // (거의 서 있을 땐 그만큼 덜)
+    v[0] += push * Math.cos(this.heading); v[1] += push * Math.sin(this.heading);
     this.out.hop = true; this.hops = (this.hops || 0) + 1;
   }
 

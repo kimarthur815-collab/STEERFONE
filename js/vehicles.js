@@ -29,7 +29,7 @@ export const VEHICLES = {
     id: 'horse', name: '말', line: '모래밭도 풀밭도 도로처럼 달려요',
     real: { speed: 245, brake: 112, sand: 150, tough: 100 }, feel: { style: 7, skill: 8 },
     skill: { name: '점프', text: '게이지 3분의 1로 차와 가드레일을 뛰어넘어요', gauge: 1 / 3 },
-    note: { style: '갈기 휘날리는 기수와 말', skill: '게이지가 가득이면 세 번 뛰어요' },
+    note: { style: '갈기 휘날리는 기수와 말', skill: '가득이면 세 번, 뛸 때마다 조금 빨라져요' },
   },
 };
 
