@@ -16,7 +16,7 @@ export const STAGE = {
   spin: 0.14, idle: 1.4, // 저절로 도는 빠르기 (rad/s), 손을 떼고 다시 돌기 시작할 때까지 (초)
   key: 150, keyAng: 0.46, env: 1.7, // 조명 세기·폭 (rad), 하늘빛이 탈것에 비치는 세기
   // 탈것마다: top 꼭대기 높이 (받침대 앞 끝부터 여기까지 빈자리에 들어오게, m), eye 카메라 높이 (받침대 위 m)
-  view: { sport: { top: 1.3, eye: 1.35 }, classic: { top: 1.5, eye: 1.4 }, horse: { top: 2.8, eye: 1.4 }, robot: { top: 5.1, eye: 1.5 }, jump: { top: 5.05, eye: 1.6 } },
+  view: { sport: { top: 1.3, eye: 1.35 }, classic: { top: 1.5, eye: 1.4 }, horse: { top: 2.8, eye: 1.4 }, robot: { top: 5.5, eye: 1.5 }, jump: { top: 5.05, eye: 1.6 } },
   wide: 1.04, // 받침대가 빈자리 폭보다 이만큼 넓어도 됨 (양 끝이 살짝 넘침)
   ring: 0.9, // 받침대 둘레 불빛 세기
   swap: { off: 0.13, on: 0.5 }, // 바꿀 때 조명이 꺼지고 켜지는 시간 (초)
