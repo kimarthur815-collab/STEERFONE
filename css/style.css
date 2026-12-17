@@ -504,6 +504,13 @@ body.touch.mmOn:not(.split) #notes { right:calc(1.4rem + var(--mmW)); }
 #dmgBox { display:flex; align-items:center; gap:.7rem; height:5.1rem; padding:.35rem 1.3rem .35rem 1.6rem; background:var(--pn); clip-path:var(--clip);
   border-top:.25rem solid var(--acc); color:var(--ink); }
 #dmgCar { height:4.3rem; width:auto; overflow:visible; }
+/* (v0.095) 말: 위에서 본 말 그림 한 덩어리 (남은 내구도 색) */
+#dmgCar .d-horse { display:none; fill:#dfe2e7; }
+.horse > #dmgCar > * { display:none; }
+.horse > #dmgCar > .d-horse { display:block; }
+#dmgCar .d-engine.z1 ~ .d-horse { fill:#ffcf1a; }
+#dmgCar .d-engine.z2 ~ .d-horse { fill:#ff8a1a; }
+#dmgCar .d-engine.z3 ~ .d-horse { fill:var(--brk); }
 #dmgCar .d-z { fill:none; stroke-width:3.4; stroke-linecap:round; }
 #dmgCar .d-cabin { fill:rgba(255,255,255,.09); }
 #dmgCar .d-glass { fill:rgba(160,185,210,.28); }

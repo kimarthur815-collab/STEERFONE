@@ -111,6 +111,14 @@ export const BOOST = {
 //   mass: 로봇과 차가 부딪힐 때 로봇이 몇 배 무거운 셈 (로봇은 거의 안 밀리고 밟고 지나감)
 export const ROBOT = { dur: 10, mass: 12 };
 
+// (v0.095 사용자 결정) 말: 빠르기·내구도는 스포츠카와 같고, 특수 능력 = 점프 + 험지 질주 (부스트 없음)
+//   점프: 가속 두 번 → 게이지(부스트와 같이 참) cost만큼 쓰고 초속 v m로 뛰어오름 (높이 약 2.5m — 차와 가드레일을 넘음). 제 점프로 뜬 동안은 게이지가 안 참
+//   험지 질주: 풀·모래·자갈에서 도로와 같은 접지·저항 (바다는 그대로 느려짐)
+//   세게 부딪히면(벽·차에 초속 fall m 넘게) 힘없이 쓰러져(레그돌) down초 뒤 일어나 다시 달림 (그중 마지막 up초는 일어나는 동작), 일어나고 grace초는 또 안 쓰러짐
+export const HORSE = { cost: 1 / 3, v: 7.4, fall: 8, down: 2.6, up: 0.8, grace: 1.5 };
+const HORSE_P = { halfLength: 1.5, halfWidth: 0.5, offGrip: 1, offDrag: 0 };
+const LIE = { steer: 0, gas: 0, brake: 0.6, hold: true, boost: false }; // 쓰러져 있는 동안: 끌리며 섬
+
 // (v0.051 사용자 요청 "먼저 출발하면 엔진 고장나서 느려지고, 빨리 알맞게 누르면 0.몇몇 뜨면서 가속") 출발 — 차 쪽:
 //   부정 출발 = penT초 동안 엔진 힘 pen배 (사용자 결정 '잠깐 고장': 5초 동안 절반), 빠른 출발 = launchT초 동안 부스트처럼(게이지 안 씀) +
 //   굴리는 힘 한계 grip배 (출발할 땐 바퀴 마찰이 한계라 부스트 힘만으로는 안 빨라짐 — 잘 맞춘 출발 = 덜 헛돎)
@@ -146,6 +154,19 @@ export class Car {
     this.reset(0, 0, 0);
   }
 
+  // (v0.095) 탈것 종류: 'sport' | 'classic' | 'horse' — 말은 몸 크기·땅 성질이 다르고, 떨어질 부품이 없음
+  get kind() { return this._kind; }
+  set kind(k) {
+    this._kind = k;
+    const b = this.p.base || this.p;
+    this.p = k === 'horse' ? { ...b, ...HORSE_P, base: b } : b;
+    this.dmg.simple = k === 'horse';
+  }
+  // 쓰러지는 중 (일어나는 동작 전까지 — 그림·온라인·리플레이)
+  get down() { return this.remote ? !!this.downOn : (this.downT || 0) > HORSE.up; }
+  get air() { return this.remote ? !!this.airOn : !!(this.out && this.tumble && this.tumble.air); }
+  _spark(...a) { if (this.kind !== 'horse') spark(...a); } // (말은 불꽃이 안 튐)
+
   boostReset(g = BOOST.start) { const B = this.boost; B.g = g; B.on = B.was = B.reqWas = B.lock = false; B.robotT = 0; this.robotOn = false; this.launchT = 0; this.penT = 0; } // (v0.051 새 판: 출발 부스트·엔진 고장도 없앰 · v0.081 로봇도)
 
   // (v0.048) 부스트: 켤지 정하고 게이지를 씀 / 안 쓰면 드리프트·슬립스트림·시간으로 채움 (점프는 fly에서)
@@ -163,6 +184,7 @@ export class Car {
       if (B.on) return;
     }
     if (this.kind === 'classic') { this._robot(dt, req, ok, sp); return; } // (v0.081 클래식은 부스트 대신 변신)
+    if (this.kind === 'horse') { this._jump(dt, req, ok, sp); return; } // (v0.095 말은 부스트 대신 점프)
     if (!req) B.lock = false;
     const can = ok && B.g > (B.on ? 0 : BOOST.min);
     if (req && !B.reqWas && !can) B.lock = true;
@@ -196,6 +218,29 @@ export class Car {
     B.g = Math.min(1, B.g + add * dt);
   }
 
+  // (v0.095) 말 점프: 두 번 누른 순간 한 번 (누르고 있어도 또 안 뜀). 게이지는 부스트와 같은 법으로 참
+  _jump(dt, req, ok, sp) {
+    const B = this.boost;
+    B.on = B.was = false;
+    if (req && !B.reqWas && ok && !this.air && B.g >= HORSE.cost - 1e-6) { B.g = Math.max(0, B.g - HORSE.cost); B.n++; this.hopReq = true; }
+    B.reqWas = req;
+    let add = BOOST.time + BOOST.draft * (this.draft || 0);
+    const beta = sp > 3 ? Math.abs(Math.atan2(this.v, Math.abs(this.u))) * (180 / Math.PI) : 0;
+    if (beta > 10 && sp > 8.3) add += (beta - 8) * sp * 0.1 * BOOST.drift;
+    B.g = Math.min(1, B.g + add * dt);
+  }
+  // 쓰러짐: 세게 부딪힌 다음 스텝에 시작 → 그동안 조종이 안 됨 (리타이어면 그대로 누워 있음)
+  _fall(dt, inp) {
+    const v = this.slam || 0; this.slam = 0;
+    this.downCd = Math.max(0, (this.downCd || 0) - dt);
+    if (this.dmg.dead) { this.downT = Math.max(this.downT || 0, HORSE.up + 0.1); return LIE; }
+    if (v > HORSE.fall && !(this.downT > 0) && !this.downCd) { this.downT = HORSE.down; this.falls = (this.falls || 0) + 1; }
+    if (!(this.downT > 0)) return inp;
+    this.downT = Math.max(0, this.downT - dt);
+    if (!this.downT) this.downCd = HORSE.grace;
+    return LIE;
+  }
+
   reset(x, y, heading, z = 0) {
     this.x = x; this.y = y; this.heading = heading; this.z = z;
     this.pitch = 0; // 앞이 들리면 + (rad)
@@ -220,6 +265,7 @@ export class Car {
     this.breach = null; // 방금 가드레일을 뚫음 { side, t: 남은 초 }
     this.out = null; // 가드레일을 뚫고 맵 밖: { t: 지난 시간, s: 뚫은 코스 위치, hitCd } (움직임은 this.tumble 강체)
     this.tumble = null;
+    this.downT = 0; this.downCd = 0; this.slam = 0; this.hopReq = false; // (v0.095 말)
   }
 
   get speed() { return Math.hypot(this.u, this.v); }
@@ -280,6 +326,7 @@ export class Car {
     this.touched = false; // (v0.047 깨끗한 주행) 이번 스텝 벽·가드레일·나무·남의 차에 닿았나
     this.dmg.god = !!this.robotOn; // (v0.081 클래식 로봇은 무적)
     if (this.dmg.flatT > 0) this.dmg.flatT = Math.max(0, this.dmg.flatT - dt); // (밟혀 납작한 동안은 또 안 밟힘)
+    if (this.kind === 'horse') inp = this._fall(dt, inp); // (v0.095 쓰러져 있으면 조종이 안 됨)
     if (this.out) { this.fly(dt, track, inp); return; }
     const p = this.p;
     const m = p.mass, L = p.a + p.b;
@@ -499,7 +546,14 @@ export class Car {
         const q = track.closest(this.x, this.y, this.hint, this.z, this._qs || (this._qs = {}));
         if (Math.abs(q.d) > track.wallHalf) this.goOut(q.s, track, false);
       }
+      if (this.hopReq && track.ground) { if (!this.out) this.goOut(this.trackS, track, false); this._hop(); } // (v0.095 말 점프)
     }
+    this.hopReq = false;
+  }
+  _hop() {
+    this.hopReq = false;
+    this.tumble.v[2] = Math.max(0, this.tumble.v[2]) + HORSE.v + Math.max(0, (this.vAlong || 0) * Math.tan(this.pitch || 0)) * 0.5;
+    this.out.hop = true; this.hops = (this.hops || 0) + 1;
   }
 
   // 맵 밖으로 (가드레일 뚫린 자리로 차 가운데가 빠져나감): 3D 강체 (js/tumble.js) — 무게·관성·땅 닿는 점마다 충격·마찰로 저절로 구르고 튐
@@ -554,7 +608,9 @@ export class Car {
       o.fade = o.end === undefined ? 0 : Math.min(1, Math.max(0, 1 - (o.end - o.t) / 0.6));
     }
     // (v0.074) 점프해서 나는 동안은 AI도 사람처럼 운전 (공기 힘·다운포스가 같아야 같은 빠르기로 같은 거리를 남)
-    tb.ctl = o.fell || (this.autoReturn && !o.jump) ? null : this._offControl(dt, inp || {}, tb);
+    tb.ctl = o.fell || (this.autoReturn && !o.jump && !o.hop) ? null : this._offControl(dt, inp || {}, tb);
+    if (this.hopReq && !o.fell && !tb.air) this._hop(); // (v0.095 맵 밖에서 점프)
+    this.hopReq = false;
     // (v0.074 점프 착지 손상 절반) 공중에 JUMP.airT초 넘게 떠 있다 바로 선 채 내려앉으면 JUMP.landT초 동안 구르기 손상을 JUMP.land배로
     if (tb.air) o.airT = (o.airT || 0) + dt;
     else { if ((o.airT || 0) > JUMP.airT) o.landT = o.jump ? JUMP.landT : JUMP.other.landT; o.airT = 0; }
@@ -566,6 +622,8 @@ export class Car {
     tb.pose(this);
     // (v0.074) 틈으로 떨어짐 → 3초 뒤 틈 앞으로. 떨어졌거나 아직 틈 위면 손상 없음 (못 넘어 건너편 끝에 박아도 시간 손해만)
     const gq = tb._q;
+    // (v0.095) 말이 제 점프로 점프대 틈 위에 들어섬 → 점프대에서 뛴 것과 같은 규칙으로 (못 넘으면 3초 뒤 틈 앞)
+    if (o.hop && !o.jump && gq && track.gap && track.inGap(gq.s) && Math.abs(gq.d) < track.wallHalf + 1) { o.jump = true; o.s = track.gap[0] - JUMP.back; this.jumps = (this.jumps || 0) + 1; }
     if (o.jump && !o.fell && gq) {
       const J = track.jump, past = (((gq.s + J.edge * 0.5 - track.gap[1]) % track.length) + track.length) % track.length, wall = past < J.edge && this.z < track.z[track.lip[1]] - J.face;
       if (wall || this.z < gq.z - JUMP.fall) { o.fell = true; o.s = track.gap[0] - JUMP.back; }
@@ -581,16 +639,18 @@ export class Car {
     for (const h of tb.hits) if (!h[4]) { this.touched = true; break; } // (v0.047) 가드레일·벽·나무에 닿음
     if (tb.hits.length && o.hitCd <= 0) {
       const [f, l, sp, k, ground] = tb.hits.reduce((a, b) => (b[2] > a[2] ? b : a));
-      this.hit = sp;
+      const hs = this.kind === 'horse';
+      this.hit = hs && ground ? 0 : sp; // (말은 네 발로 내려앉음: 땅에 닿는 건 부딪힘이 아님)
+      if (!ground) this.slam = Math.max(this.slam || 0, sp);
       o.hitCd = 0.15;
       const L = Math.hypot(f, l) || 1;
       if (this.dmg && !this.remote && !ground && !safe) this.dmg.hit(sp * k, f, l, f / L, l / L);
-      if (!ground && sp > 2.5) spark(this.x + Math.cos(this.heading) * f - Math.sin(this.heading) * l, this.y + Math.sin(this.heading) * f + Math.cos(this.heading) * l, this.z + 0.4, tb.v[0], tb.v[1], Math.min(1, sp / 15));
+      if (!ground && sp > 2.5) this._spark(this.x + Math.cos(this.heading) * f - Math.sin(this.heading) * l, this.y + Math.sin(this.heading) * f + Math.cos(this.heading) * l, this.z + 0.4, tb.v[0], tb.v[1], Math.min(1, sp / 15));
     }
     // v0.046 구르기 손상 (사용자 결정 '크게' — 예전엔 땅에 수직으로 박힌 세기만 세고 한 번 나간 동안 15%까지라 시속 140km로 굴러도 약 4%):
     //   몸통이 땅에 끌리고 부딪혀 잃은 운동 에너지만큼 → 시속 100km로 구르면 약 35%, 150km면 약 70% (바퀴로 미끄러진 건 안 닳음)
     //   뒤집힌 채 지붕으로 떨어지면 리어 윙·거울이 떨어지고 지붕이 찌그러짐. 많이 구르면 리타이어
-    if (this.dmg && !this.remote && !safe) {
+    if (this.dmg && !this.remote && !safe && this.kind !== 'horse') { // (말은 안 구름)
       // (v0.082 점프대 착지는 바퀴가 다 닿기 전 첫 쿵도 줄임 — 45° 넘게 기울어 내려앉은 것만 그대로)
       const lk = o.landT <= 0 ? 1 : o.jump ? (Math.cos(this.pitch || 0) * Math.cos(this.roll || 0) > 0.7 ? JUMP.land : 1) : (tb.upright ? JUMP.other.land : 1);
       o.work += tb.work * lk;
@@ -615,7 +675,7 @@ export class Car {
     // 멈춰서 못 움직임 (뒤집힘·물에 뜸·박힘) → 화면에 'R로 복귀' (사람 차)
     o.stuckT = (!tb.upright || tb.floating) && this.speed < 2 ? o.stuckT + dt : 0;
     // 도로로 다시 들어옴: 바로 서서 네 바퀴가 도로 위, 차 귀퉁이가 다 가드레일 안 → 보통 물리로 (v0.074 점프는 AI도)
-    if ((!this.autoReturn || (o.jump && !o.fell)) && q && tb.upright && tb.wheelsRoad === 4 && Math.abs(tb.v[2]) < 1.5) {
+    if ((!this.autoReturn || ((o.jump || o.hop) && !o.fell)) && q && tb.upright && tb.wheelsRoad === 4 && Math.abs(tb.v[2]) < 1.5) {
       const W = track.wallHalf, p = this.p;
       let inside = true;
       for (const [i, j] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
@@ -650,7 +710,7 @@ export class Car {
     }
     if (hbOn) { this.hbRev = throttle; throttle = 0; brake = 0; }
     this._boost(dt, !!inp.boost, !dead && !inp.hold && !hbOn && throttle > 0.5 && brake < 0.3 && this.gear >= 1, sp); // (v0.048)
-    if (tb.air && !this.boost.on) this.boost.g = Math.min(1, this.boost.g + BOOST.air * dt); // 점프: 공중에 뜬 만큼
+    if (tb.air && !this.boost.on && !(this.out && this.out.hop && !this.out.jump)) this.boost.g = Math.min(1, this.boost.g + BOOST.air * dt); // 점프: 공중에 뜬 만큼
     const bst = this.boost.on ? BOOST.force : 1, bRev = this.boost.on ? BOOST.rev : 1;
     const ratio = this.ratio(), rpmWheels = (sp / p.wheelRadius) * (60 / (2 * Math.PI)) * ratio * p.finalDrive;
     // (v0.040) 자동 변속은 엔진 회전수로: 모래·흙에서 바퀴가 헛돌면 차는 느려도 엔진은 높게 돎 → 실제 자동처럼 올림
@@ -693,8 +753,8 @@ export class Car {
       const tb = this.tumble, lose = vn * R.p.absorb; // 판이 잠깐 버티다 뚫림: 다가가던 속도 일부를 판이 먹음 (2D와 같은 비율)
       if (tb) { tb.v[0] -= info.nx * lose; tb.v[1] -= info.ny * lose; }
       if (this.dmg) { const ch = Math.cos(this.heading), sh = Math.sin(this.heading), lx = (info.x - this.x) * ch + (info.y - this.y) * sh, ly = -(info.x - this.x) * sh + (info.y - this.y) * ch; this.dmg.hit(vn * DMG.breakK, lx, ly, info.nx * ch + info.ny * sh, -info.nx * sh + info.ny * ch); }
-      spark(info.x, info.y, info.z + 0.35, info.vx, info.vy, 1, -info.nx, -info.ny);
-      this.hit = Math.max(this.hit || 0, vn);
+      this._spark(info.x, info.y, info.z + 0.35, info.vx, info.vy, 1, -info.nx, -info.ny);
+      this.hit = Math.max(this.hit || 0, vn); this.slam = Math.max(this.slam || 0, vn);
     }
     return res;
   }
@@ -749,7 +809,7 @@ export class Car {
     const lx = rx * ch + ry * sh, ly = -rx * sh + ry * ch, nlx = nx * ch + ny * sh, nly = -nx * sh + ny * ch;
     const vtAbs = Math.abs(cvx * -ny + cvy * nx); // 벽을 따라 미끄러지는 속도
     if (dg) dg.scrape(dt, vtAbs, lx, ly, nlx, nly);
-    if (vtAbs > 6 && (this._spk = (this._spk || 0) + dt) > 1 / 45) { this._spk = 0; spark(this.x + rx, this.y + ry, this.z + 0.25, vx, vy, Math.min(1, vtAbs / 40), -nx, -ny); }
+    if (vtAbs > 6 && (this._spk = (this._spk || 0) + dt) > 1 / 45) { this._spk = 0; this._spark(this.x + rx, this.y + ry, this.z + 0.25, vx, vy, Math.min(1, vtAbs / 40), -nx, -ny); }
     let bounce = p.wallBounce;
     // 방금 뚫은 쪽(0.5초 안)은 찢어진 판이 이어서 뜯겨 나감 (비스듬히 박아도 차가 다 빠져나가게)
     const tearing = R && vn > 0 && this.breach && this.breach.side === wSide && this.breach.t > 0;
@@ -761,14 +821,14 @@ export class Car {
       if (res) this.railHit = res;
       if (res === 'break') {
         if (dg && !tearing) dg.hit(vn * DMG.breakK, lx, ly, nlx, nly);
-        if (!tearing) spark(this.x + rx, this.y + ry, this.z + 0.35, vx, vy, 1, -nx, -ny);
+        if (!tearing) this._spark(this.x + rx, this.y + ry, this.z + 0.35, vx, vy, 1, -nx, -ny);
         for (let c = 0; c < nNear; c++) if (near[c * 2] === wSide) R.breakPanel(wSide, R.panelAt(near[c * 2 + 1]), info);
         // 판이 잠깐 버티다 뚫림: 바깥 방향 속도 일부를 판이 먹고 그대로 지나감 (이어서 뜯길 땐 조금만)
         const lose = vn * R.p.absorb * (tearing ? 0.25 : 1);
         if (!tearing) this.breach = { side: wSide, t: 0.5 };
         vx -= nx * lose; vy -= ny * lose;
         this.u = vx * ch + vy * sh; this.v = -vx * sh + vy * ch;
-        this.hit = vn;
+        this.hit = vn; this.slam = Math.max(this.slam || 0, vn);
         return;
       }
       if (res === 'dent') {
@@ -779,7 +839,7 @@ export class Car {
     this.x -= nx * pen; this.y -= ny * pen;
     if (vn > 0) {
       if (dg) dg.hit(vn, lx, ly, nlx, nly);
-      if (vn > 2.5) spark(this.x + rx, this.y + ry, this.z + 0.3, vx, vy, Math.min(1, vn / 15), -nx, -ny);
+      if (vn > 2.5) this._spark(this.x + rx, this.y + ry, this.z + 0.3, vx, vy, Math.min(1, vn / 15), -nx, -ny);
       const m = p.mass, I = p.yawInertia;
       const rn = rx * ny - ry * nx;
       const k = p.wallSpin;
@@ -796,7 +856,7 @@ export class Car {
       this.u = vx * ch + vy * sh;
       this.v = -vx * sh + vy * ch;
       this.r = w;
-      this.hit = vn;
+      this.hit = vn; this.slam = Math.max(this.slam || 0, vn);
     }
   }
 }
@@ -842,23 +902,23 @@ export function steerFeel(x, kmh, f = STEER_FEEL) {
 // 다리 위·아래처럼 높이가 다르면 무시. 부딪힌 세기(m/s)를 돌려줌
 export function collideCars(a, b) {
   if (a.out || b.out || Math.abs(a.z - b.z) > 3) return 0;
-  const hl = a.p.halfLength, hw = a.p.halfWidth;
+  const hl = a.p.halfLength, hw = a.p.halfWidth, hl2 = b.p.halfLength, hw2 = b.p.halfWidth; // (v0.095 말은 작음)
   const dx = b.x - a.x, dy = b.y - a.y;
-  if (dx * dx + dy * dy > 4 * (hl * hl + hw * hw)) return 0;
+  if (dx * dx + dy * dy > (Math.hypot(hl, hw) + Math.hypot(hl2, hw2)) ** 2) return 0;
   const ca = Math.cos(a.heading), sa = Math.sin(a.heading), cb = Math.cos(b.heading), sb = Math.sin(b.heading);
   const axes = [[ca, sa], [-sa, ca], [cb, sb], [-sb, cb]];
-  const rad = (c, s, ax) => hl * Math.abs(c * ax[0] + s * ax[1]) + hw * Math.abs(-s * ax[0] + c * ax[1]);
+  const rad = (c, s, ax, hl, hw) => hl * Math.abs(c * ax[0] + s * ax[1]) + hw * Math.abs(-s * ax[0] + c * ax[1]);
   let best = Infinity, n = null, owner = 0;
   axes.forEach((ax, k) => {
     const dist = dx * ax[0] + dy * ax[1];
-    const over = rad(ca, sa, ax) + rad(cb, sb, ax) - Math.abs(dist);
+    const over = rad(ca, sa, ax, hl, hw) + rad(cb, sb, ax, hl2, hw2) - Math.abs(dist);
     if (over < best) { best = over; n = dist >= 0 ? ax : [-ax[0], -ax[1]]; owner = k < 2 ? 0 : 1; }
   });
   if (best <= 0) return 0;
   a.touched = b.touched = true; // (v0.047 깨끗한 주행)
   const [nx, ny] = n; // a → b 방향
   // 닿은 점: 상대 차 안으로 가장 깊이 들어간 꼭짓점
-  const corners = (car, c, s) => [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([i, j]) => [car.x + hl * i * c - hw * j * s, car.y + hl * i * s + hw * j * c]);
+  const corners = (car, c, s) => [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([i, j]) => [car.x + car.p.halfLength * i * c - car.p.halfWidth * j * s, car.y + car.p.halfLength * i * s + car.p.halfWidth * j * c]);
   let px, py;
   if (owner === 0) { // 축이 a의 것 → b의 꼭짓점이 a 안으로
     const cs = corners(b, cb, sb);
@@ -890,7 +950,7 @@ export function collideCars(a, b) {
   const ix = j * nx + jt * tx, iy = j * ny + jt * ty;
   avx -= (ix * wa) / m; avy -= (iy * wa) / m; bvx += (ix * wb) / m; bvy += (iy * wb) / m;
   // 받은 속도 변화 (차 기준 앞·왼쪽) → 화면 출렁임·머리 쏠림, 부딪힌 세기 → 진동·카메라 흔들림 (v0.038)
-  const kick = (car, c, s, sg) => { const w = car === a ? wa : wb, dx = (sg * ix * w) / m, dy = (sg * iy * w) / m; car.kickL = (car.kickL || 0) + dx * c + dy * s; car.kickT = (car.kickT || 0) - dx * s + dy * c; car.hit = Math.max(car.hit || 0, -vn); };
+  const kick = (car, c, s, sg) => { const w = car === a ? wa : wb, dx = (sg * ix * w) / m, dy = (sg * iy * w) / m; car.kickL = (car.kickL || 0) + dx * c + dy * s; car.kickT = (car.kickT || 0) - dx * s + dy * c; car.hit = Math.max(car.hit || 0, -vn); car.slam = Math.max(car.slam || 0, -vn); };
   kick(a, ca, sa, -1); kick(b, cb, sb, 1);
   aw -= (k * wa * (rax * iy - ray * ix)) / I;
   bw += (k * wb * (rbx * iy - rby * ix)) / I;
@@ -898,11 +958,11 @@ export function collideCars(a, b) {
   b.u = bvx * cb + bvy * sb; b.v = -bvx * sb + bvy * cb; b.r = bw;
   // 손상 (v0.034): 둘 다 (온라인 남의 차는 그 기기가 계산), 닿은 곳에 불꽃
   const veff = -vn * DMG.carK;
-  if (ra !== rb) { const v = ra ? b : a; if (v.dmg && !v.remote) v.dmg.stomp(); } // (밟힌 차: 부딪힘 손상 대신 납작 −50%, 로봇은 무적)
+  if (ra !== rb) { const v = ra ? b : a; if (v.dmg && !v.remote) { v.dmg.stomp(); v.slam = 99; } } // (밟힌 차: 부딪힘 손상 대신 납작 −50%, 로봇은 무적)
   else {
     if (a.dmg && !a.remote) a.dmg.hit(veff, rax * ca + ray * sa, -rax * sa + ray * ca, nx * ca + ny * sa, -nx * sa + ny * ca);
     if (b.dmg && !b.remote) b.dmg.hit(veff, rbx * cb + rby * sb, -rbx * sb + rby * cb, -nx * cb - ny * sb, nx * sb - ny * cb);
   }
-  if (-vn > 3) spark(px, py, (a.z + b.z) / 2 + 0.4, (avx + bvx) / 2, (avy + bvy) / 2, Math.min(1, -vn / 12));
+  if (-vn > 3 && a.kind !== 'horse' && b.kind !== 'horse') spark(px, py, (a.z + b.z) / 2 + 0.4, (avx + bvx) / 2, (avy + bvy) / 2, Math.min(1, -vn / 12));
   return -vn;
 }

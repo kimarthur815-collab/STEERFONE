@@ -112,8 +112,9 @@ export function driverRig(W = WHEEL) {
 }
 export { ik };
 
+export const DRIVER = { on: true }; // (v0.095) 게임은 끔: 사람은 js/horse/rider.js (사용자가 트리포로 만든 사람) — 미리보기 페이지·시험은 예전 그대로
 export function addDriver(mb, lod) {
-  if (lod < 1) return;
+  if (lod < 1 || !DRIVER.on) return;
   const hi = lod >= 2;
   const P = PART.interior, PH = PART.driver_head, PA = PART.driver_arms;
   const R = driverRig();

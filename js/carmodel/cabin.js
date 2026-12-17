@@ -6,7 +6,7 @@ import { PART } from './partlist.js';
 import { COCKPIT as CK, WHEEL, REAR_SCREEN, NAV_SCREEN } from './layout.js';
 import { lathe, basisFor, box, plate, tube, emitGrid, emitFan, smoothPath } from './geom.js';
 import { v3, roundPoly } from './math.js';
-import { driverRig, ellPatch, limb } from './driver.js';
+import { DRIVER, driverRig, ellPatch, limb } from './driver.js';
 import { slab, loft, knurl, decalQuad, bezel } from './shapes.js';
 import { labelUV } from './labels.js';
 
@@ -37,6 +37,7 @@ const GLOVE_BACK = [0.075, 0.08, 0.088];
 const THUMB = [[0.004, 0.026, 0.03], [-0.016, 0.03, 0.03], [-0.031, 0.026, 0.026]]; // 엄지 세 점 (바깥·위·운전자 쪽, 손잡이 가운데 기준)
 // W: 핸들 (손잡이 자리·굵기). 손바닥·손가락은 손잡이 굵기에 맞춰 가까이/멀리
 function hands(mb, hi, W = WHEEL) {
+  if (!DRIVER.on) return;
   const P = PART.steer;
   const R = driverRig(W);
   const Rf = W.gripR + 0.0092, k = Rf / (0.019 + 0.0092);

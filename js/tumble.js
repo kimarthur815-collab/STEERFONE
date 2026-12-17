@@ -57,6 +57,11 @@ const toBody = (p) => [-p[2], -p[0], p[1] - TUMBLE.cg];
 const WB = WHEELS.map(toBody), BB = BODY.map(toBody), ALL = WB.concat(BB);
 const BOX = [2.25, 0.95, 0.12 - 0.4, 0.3 - 0.4]; // 몸통 상자 (몸 좌표): 앞뒤 반, 옆 반, 바닥 높이, 부딪히는 높이 (범퍼, 무게중심 기준) // 바퀴 먼저 (0 앞오른쪽 · 1 앞왼쪽 · 2 뒤오른쪽 · 3 뒤왼쪽)
 
+// (v0.095) 말 모양: 발 네 자리는 바퀴와 같은 앞뒤 자리(달리는 느낌이 같게) + 좁은 몸통. 구르지 않음 (아래 horse)
+const HW = [[0.4, -0.045, -1.2], [-0.4, -0.045, -1.2], [0.4, -0.045, 1.4], [-0.4, -0.045, 1.4]].map(toBody);
+const HB = [[0.4, 0.45, -1.45], [-0.4, 0.45, -1.45], [0.4, 0.45, 1.45], [-0.4, 0.45, 1.45], [0.5, 0.8, 0], [-0.5, 0.8, 0], [0, 1.9, -1.2], [0, 1.6, 0.6]].map(toBody);
+const CAR_SHAPE = { WB, ALL, BOX }, HORSE_SHAPE = { WB: HW, ALL: HW.concat(HB), BOX: [1.45, 0.45, 0.2 - 0.4, 0.6 - 0.4] };
+
 // ---------- 작은 벡터·사원수 ----------
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -99,6 +104,8 @@ export class Tumble {
     this.p = add([car.x, car.y, car.z], u, TUMBLE.cg); // 무게중심
     this.v = vel.slice();
     this.w = add([0, 0, car.r || 0], toWorld(axes(this.q), spin)); // 세상 각속도 (+ 몸 축 회전 spin)
+    this.horse = car.kind === 'horse'; // (v0.095) 험지에서도 도로 접지, 늘 바로 섬
+    this.shape = this.horse ? HORSE_SHAPE : CAR_SHAPE;
     this.hits = []; // 이번 스텝 세게 부딪힌 곳 [앞, 왼쪽, 세기, 손상 배율, 땅이면 1] (손상용)
     this.hint = car.hint ?? -1; // 가까운 도로 찾기 (코스 표본 번호)
     this.ctl = null; this.onRail = null; this.wheelsOn = 0; this.wheelsRoad = 0; this.sub = 0; this.upDot = 1;
@@ -124,6 +131,7 @@ export class Tumble {
 
   // dt초 (물리 1/240초 그대로). this.ctl = 운전 { delta 앞바퀴 각, drive 뒷바퀴 미는 힘 N, brake 브레이크 힘 N, hb 사이드, df [앞, 뒤] 다운포스 N, drag } — 없으면 굴러가기만
   step(dt, track, m) {
+    const { WB, ALL, BOX } = this.shape, horse = this.horse;
     const T = TUMBLE, A = axes(this.q), I = T.inertia, ctl = this.ctl || null;
     const invIw = (vec) => { const b = toLocal(A, vec); return toWorld(A, [b[0] / I[0], b[1] / I[1], b[2] / I[2]]); };
     const gAt = this._groundFn(track), gi = this._gi || (this._gi = {});
@@ -173,7 +181,7 @@ export class Tumble {
       let fw = A[0];
       if (ctl && i < 2 && ctl.delta) { const c = Math.cos(ctl.delta), s2 = Math.sin(ctl.delta); fw = add(scl(A[0], c), A[1], s2); }
       const d = norm(add(fw, n, -dot(fw, n))), lat = cross(n, d);
-      const vt = add(vp, n, -vn), vl = dot(vt, d), vy = dot(vt, lat), kind = Pi.kind;
+      const vt = add(vp, n, -vn), vl = dot(vt, d), vy = dot(vt, lat), kind = horse && Pi.kind !== 3 ? 0 : Pi.kind; // (v0.095 말: 풀·모래·자갈도 도로처럼)
       const cap = (T.mu[kind] + (kind ? Math.min(T.plowMax, T.plow * Math.max(0, Math.abs(vy) - T.plowFrom)) * (this.landK || 1) : 0)) * Fn * (ctl && ctl.grip ? ctl.grip : 1);
       let Fx = -Math.sign(vl) * Math.min(T.rollRes[kind] * Fn, 4000 * Math.abs(vl)), capY = cap;
       if (kind === 4) Fx -= Math.sign(vl) * Math.min(T.gravelDrag * Math.abs(vl), cap);
@@ -205,7 +213,7 @@ export class Tumble {
       const fw = norm(add(A[0], n, -dot(A[0], n))), lt = cross(n, fw), vf = dot(this.v, fw), vlat = dot(this.v, lt), sp2 = Math.hypot(vf, vlat);
       const beta = sp2 > 2 ? Math.atan2(vlat, Math.abs(vf)) : 0, rN = dot(this.w, n);
       if (Math.abs(beta) > (T.assistSlip * Math.PI) / 180 && sp2 > 2) {
-        const mu = T.mu[this.kind ?? 1], rMax = (mu * 9.81) / Math.max(sp2, 1), rDes = Math.max(-rMax, Math.min(rMax, (vf * Math.tan(ctl.delta || 0)) / 2.6)), over = rN - rDes;
+        const mu = T.mu[horse && this.kind !== 3 ? 0 : this.kind ?? 1], rMax = (mu * 9.81) / Math.max(sp2, 1), rDes = Math.max(-rMax, Math.min(rMax, (vf * Math.tan(ctl.delta || 0)) / 2.6)), over = rN - rDes;
         if (Math.sign(over) === Math.sign(rN)) tau = add(tau, n, -T.assist * over * I[2]);
       }
     }
@@ -243,6 +251,11 @@ export class Tumble {
     const wb = toLocal(A, this.w), Lb = [I[0] * wb[0], I[1] * wb[1], I[2] * wb[2]], gyro = cross(wb, Lb);
     this.w = add(this.w, invIw(add(tau, toWorld(A, gyro), -1)), dt);
     this.w = scl(this.w, Math.exp(-T.spinDrag * dt));
+    if (horse) { // 말은 안 구름: 땅에선 땅 기울기, 공중에선 똑바로 서는 쪽으로 (도는 빠르기는 그대로)
+      const b = toLocal(A, this.w), up = toLocal(A, this.wheelsOn ? n : [0, 0, 1]), k = this.wheelsOn ? 12 : 5, lim = (v) => Math.max(-6, Math.min(6, v));
+      b[0] = lim(-up[1] * k); b[1] = lim(up[0] * k);
+      this.w = toWorld(A, b);
+    }
     // (v0.050 떨어져도 덜 구르게) 공중: 구름·앞뒤 돎을 줄이고 바로 서는 쪽으로 / 내려앉은 직후: 덜 파고들고 덜 구름
     //   (떨어질 때만: 가드레일을 뚫고·미끄러지며 맵 밖으로 나간 뒤 5초 안 — 그 밖의 구르기(v0.046)는 그대로)
     const exitOn = this.exitAge !== undefined && this.exitAge < T.exitMax;

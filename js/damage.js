@@ -126,6 +126,7 @@ export class Damage {
     this.ver++;
   }
 
+  // (v0.095) simple: 말 — 내구도만 닳고 떨어질 부품·찌그러짐·유리가 없음
   // 물리에 쓰는 값
   get power() { return (1 - DMG.power * (1 - this.hp / 100)) * (this.wheelOff ? WHEEL_OFF.power : 1); }
   get dragK() {
@@ -239,6 +240,7 @@ export class Damage {
 
   // v0.049 리타이어 = 폭발 (사용자 결정 '리타이어하면 폭발·불길'): 보닛·트렁크·양쪽 문이 날아감 (온라인도 같은 소식으로)
   _blowOff() {
+    if (this.simple) return;
     for (const n of ['hood', 'trunk', 'door_l', 'door_r']) {
       const r = RULES.find((x) => x.part === n);
       if (!r || this.parts[r.id] === OFF) continue;
@@ -251,6 +253,7 @@ export class Damage {
 
   // 손상이 쌓인 만큼 부품을 덜렁·떨어지게 (한 번 떨어진 건 그대로)
   _parts() {
+    if (this.simple) return;
     for (const r of RULES) {
       const st = this.parts[r.id];
       if (st === OFF) continue;
@@ -264,6 +267,7 @@ export class Damage {
   }
 
   _wheelOff(zone, lx, ly) {
+    if (this.simple) return;
     const name = { [FL]: 'wheel_fl', [FR]: 'wheel_fr', [BL]: 'wheel_rl', [BR]: 'wheel_rr' }[zone]
       || (zone === F ? (ly > 0 ? 'wheel_fl' : 'wheel_fr') : zone === B ? (ly > 0 ? 'wheel_rl' : 'wheel_rr')
         : zone === SL ? (lx > 0 ? 'wheel_fl' : 'wheel_rl') : (lx > 0 ? 'wheel_fr' : 'wheel_rr'));
@@ -277,6 +281,7 @@ export class Damage {
   }
 
   _dentAt(nd) {
+    if (this.simple) return;
     const l = Math.hypot(nd.dx, nd.dy, nd.dz) || 1;
     nd.dx /= l; nd.dy /= l; nd.dz /= l;
     let best = null, bd = Infinity;
@@ -295,7 +300,7 @@ export class Damage {
 
   // 앞유리 금: 박은 쪽에 가깝게
   _crack(zone, amt, rnd) {
-    if (this.cracks.length >= DMG.crackMax) return;
+    if (this.simple || this.cracks.length >= DMG.crackMax) return;
     const side = zone === FL || zone === SL || zone === BL ? -1 : zone === FR || zone === SR || zone === BR ? 1 : rnd() < 0.5 ? -1 : 1;
     const x = side * (0.12 + rnd() * 0.28), z = -0.28 + rnd() * 0.3;
     this.cracks.push({ x, z, s: Math.min(0.34, 0.1 + 0.008 * amt), seed: rnd() });

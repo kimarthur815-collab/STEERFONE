@@ -1,0 +1,47 @@
+from rmesh import *
+import cv2
+from scipy.sparse import coo_matrix,diags
+nm=[n.replace('mixamorig:','') for n in names];JN=np.linalg.inv(ibm)[:,:3,3]
+print('mesh',pos.min(0),pos.max(0));print({n:JN[i].round(3).tolist() for i,n in enumerate(nm) if 'Hand' not in n or n.endswith('Hand')})
+# 세계 좌표(앞 +z, 위 +y, 왼쪽 +x)인지 확인: 메시 좌표는 앞 +x → 뼈로 맞춤
+L=lambda n:JN[nm.index(n)]
+fwd=np.sign((L('LeftToe_End')-L('LeftFoot'))[[0,2]]);print('fwd',fwd)
+# 메시 좌표: 앞 +x, 위 +y, 오른쪽 +z → 게임 (오른쪽 x, 위 y, 앞 -z)
+s=1.80/pos[:,1].max();G=lambda p:np.stack([p[...,2],p[...,1],-p[...,0]],-1)*s
+side=lambda S:{'Left':'l','Right':'r'}[S]
+B=[('hips',L('Hips')),('spine',(L('Spine')+L('Spine1'))/2),('chest',L('Spine2')),('neck',L('Neck')+[0,.012,0]),('head',L('Head')-[0,.018,0])]
+mp={'Hips':'hips','Spine':'spine','Spine1':'spine','Spine2':'chest','Neck':'neck','Head':'head','HeadTop_End':'head'}
+for S in('Left','Right'):
+    q=side(S)
+    B+=[('arm'+q,L(S+'Arm')),('fore'+q,L(S+'ForeArm')),('hand'+q,L(S+'Hand')),('leg'+q,L(S+'UpLeg')),('shin'+q,L(S+'Leg')),('foot'+q,L(S+'Foot'))]
+    mp.update({S+'Shoulder':'chest',S+'Arm':'arm'+q,S+'ForeArm':'fore'+q,S+'UpLeg':'leg'+q,S+'Leg':'shin'+q,S+'Foot':'foot'+q,S+'ToeBase':'foot'+q,S+'Toe_End':'foot'+q})
+    for n in nm:
+        if n.startswith(S+'Hand'): mp[n]='hand'+q
+ix={b[0]:i for i,b in enumerate(B)};W=np.zeros((len(pos),len(B)))
+for k in range(4):
+    for i,n in enumerate(nm):
+        m=jo[:,k]==i
+        if m.any(): W[m,ix[mp[n]]]+=we[m,k]
+# 헬멧은 통째로 머리에 (목 쪽으로 길게 늘어난 무게를 끊음): 헬멧 높이 위쪽은 머리 100%
+yh=L('Head')[1]
+_,u=np.unique(pos.round(5),axis=0,return_inverse=True);u=u.ravel();nu=u.max()+1
+e=np.vstack([idx[:,[0,1]],idx[:,[1,2]],idx[:,[2,0]]]);a,b_=u[e[:,0]],u[e[:,1]]
+M=coo_matrix((np.ones(2*len(a)),(np.r_[a,b_],np.r_[b_,a])),shape=(nu,nu)).tocsr();M.data[:]=1
+from scipy.sparse.csgraph import connected_components
+nc,lab=connected_components(M,directed=False);pu=np.zeros((nu,3));pu[u]=pos
+for c in range(nc):
+    m=lab==c
+    if m.sum()>30 : print('comp',c,m.sum(),pu[m].min(0).round(3),pu[m].max(0).round(3))
+M=diags(1/np.maximum(1,np.asarray(M.sum(1)).ravel()))@M
+X=np.zeros((nu,len(B)));np.add.at(X,u,W);X/=np.bincount(u)[:,None]
+for _ in range(3): X=.5*X+.5*(M@X)
+r=np.hypot(pu[:,0]-L('Head')[0],pu[:,2]-L('Head')[2]);hel=(pu[:,1]>yh-.005)|((pu[:,1]>yh-.04)&(r>.045))
+X[hel]=0;X[hel,ix['head']]=1
+for _ in range(1): Y=.5*X+.5*(M@X);X=np.where(hel[:,None],X,Y)
+W=X[u];np.save('rhel.npy',hel[u])
+o=np.argsort(-W,1)[:,:4];w=np.take_along_axis(W,o,1);w/=w.sum(1,keepdims=True)
+P=G(pos);Nn=np.stack([nor[:,2],nor[:,1],-nor[:,0]],-1)
+json.dump({'bones':[[n_,None,G(np.array(q,float)).round(4).tolist()] for n_,q in B],'n':len(P),'t':len(idx)},open('rrig.json','w'))
+with open('rrig.bin','wb') as f:
+    for a in (P.astype('f4'),Nn.astype('f4'),uv.astype('f4'),w.astype('f4'),o.astype('u2'),idx.astype('u4')): f.write(a.tobytes())
+for b in B: print(b[0],G(np.array(b[1],float)).round(3))

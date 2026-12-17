@@ -70,6 +70,7 @@ export function flatScale(look, out) {
 }
 // (v0.081 클래식 로봇 발 디딤 먼지 — 임시값) 덩어리 수·퍼지는 빠르기(m/s)·위로·차 속도를 따라가는 몫·수명·크기(처음 → 끝)·짙기·색, 부스러기 수
 const STEP = { n: 9, out: [1.2, 3.2], up: [0.2, 0.9], keep: 0.25, life: [0.7, 1.3], size: [0.5, 1.6, 2.6], a: 0.22, road: [0.74, 0.71, 0.66], sand: [0.86, 0.76, 0.56], chips: 5 };
+const HOOF = { ...STEP, n: 2, out: [0.4, 1.4], up: [0.2, 0.7], keep: 0.12, life: [0.35, 0.7], size: [0.15, 0.4, 0.8], a: 0.1, chips: 1 }; // (v0.095 말발굽)
 const TIRE = { brakeMark: 0.55, sandSp: 14, sand: 110, sandDust: 16, dirtSp: 16, dirt: 60, dirtDust: 13, waterSp: 8, water: 130, gravelSp: 18, gravel: 40, gravelDust: 11 };
 
 // ---------- 차 한 대의 부서진 모습 (같은 차의 여러 등급 모양에 똑같이) ----------
@@ -903,9 +904,12 @@ export class Wreck {
 
   // (v0.081) 로봇 발 디딤: 발밑에서 먼지가 낮게 퍼지고 작은 부스러기가 튐 (길은 회색, 맵 밖은 모랫빛 — 4.6m 로봇이라 무겁게)
   _steps(look, v, vel) {
-    const S = STEP, fx = this.fx.main.smoke, chip = this.fx.main.chip, c = v.offmap ? S.sand : S.road;
+    const hs = !!look.horse, S = hs ? HOOF : STEP, fx = this.fx.main.smoke, chip = this.fx.main.chip, c = v.offmap ? S.sand : S.road; // (v0.095 말발굽: 작고 가볍게)
+    const spd = Math.hypot(v.u || 0, v.v || 0);
     for (const p of look.steps) {
-      this.sounds.push({ k: 'robot-step', x: p.x, y: -p.z, gain: 1, rate: 0.9 + Math.random() * 0.15 }); // (v0.086 쿵)
+      if (hs) this.sounds.push({ k: v.offmap ? 'horse-step-soft' : 'horse-step', x: p.x, y: -p.z, gain: Math.min(1, 0.4 + spd / 25), rate: 0.9 + Math.random() * 0.2 });
+      else this.sounds.push({ k: 'robot-step', x: p.x, y: -p.z, gain: 1, rate: 0.9 + Math.random() * 0.15 }); // (v0.086 쿵)
+      if (hs && spd < 4) continue;
       if (this._far(p, 160)) continue;
       const g = this.ground(p.x, p.z, p.y);
       for (let i = 0; i < S.n; i++) {
@@ -1161,6 +1165,7 @@ export class Wreck {
     if (dmg.fx.length) {
       for (const e of dmg.fx) {
         if (e[0] === '0') { look.reset(); continue; }
+        if (look.horse) { if (e[0] === 'S') this.sounds.push({ k: 'stomp', x: v.x, y: v.y, gain: 0.8, rate: 1 }); continue; } // (v0.095 말: 폭발·불·조각 없이 쓰러지기만 — 소리는 main.js)
         if (e[0] === 'x') this._boom(look, v, pos, vel); // (v0.049 리타이어 = 폭발 → 불길)
         if (e[0] === 'p' && e[2] === OFF && look.state[e[1]] !== OFF) this._detach(look, model, e[1], this.t - (look.boomT ?? -1e9) < 0.3 ? this._blast(vel) : vel, v);
         if (e[0] === 'h' && e[3] >= 2) this._chips(look, v, e[1], e[2], e[3], vel);
@@ -1174,7 +1179,7 @@ export class Wreck {
     look.animate(dt, Math.hypot(v.u || 0, v.v || 0) * 3.6, this.t);
     if (look.flatT > 0) look.flatT = Math.max(0, look.flatT - dt); // (v0.081 납작 → flatScale)
     // 연기: 보닛 앞쪽에서 (빠를수록 촘촘히) — (v0.051) 부정 출발 엔진 고장 중엔 적어도 중간 연기
-    const lvl = Math.max(dmg.smoke, v.pen ? 2 : 0);
+    const lvl = look.horse ? 0 : Math.max(dmg.smoke, v.pen ? 2 : 0);
     if (lvl > 0 && !v.gone && !this._far(pos, 250)) {
       const sp = vel.length();
       const rate = [0, 7, 14, 24][lvl] + Math.min(40, sp * 0.9);

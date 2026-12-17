@@ -1,5 +1,5 @@
 // AI 운전자: 레이싱 라인(코너 안쪽을 파고드는 선) + 속도 계획 + 조향·페달 (순수 JS)
-import { Car, CAR } from './car.js';
+import { Car, CAR, HORSE } from './car.js';
 
 const G = 9.81;
 const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
@@ -110,7 +110,7 @@ export class Driver {
     const v = Math.max(0, c.u);
 
     // 앞차 피하기: 30m 안 앞에 있고 옆으로 겹치면 옆으로 비킴
-    let wantSide = 0, follow = Infinity;
+    let wantSide = 0, follow = Infinity, blk = null, blkA = 1e9; // (blk: 바로 앞을 막은 차 — 말이 뛰어넘음)
     for (const o of others) {
       if (o === c || Math.abs(o.z - c.z) > 4) continue;
       let ahead = o.trackS - c.trackS;
@@ -119,6 +119,7 @@ export class Driver {
       if (ahead <= 0 || ahead > 30) continue;
       const myD = this.line[i] + this.side;
       if (Math.abs(o.trackD - myD) > 2.6) continue;
+      if (ahead < blkA) { blkA = ahead; blk = o; }
       const room = t.roadHalf - 1.2;
       wantSide = (o.trackD > 0 ? -room : room) - this.line[i];
       if (o.dmg && o.dmg.dead) continue; // 리타이어해서 길가에 선 차: 비켜 가기만 (따라 서지 않음)
@@ -153,6 +154,16 @@ export class Driver {
       const keep = this.factor >= AI.levels.hard ? 0 : this.factor >= AI.levels.normal ? 0.12 : 0.3; // 남겨 둘 게이지
       boost = minAhead >= this.plan[i] * 0.98 && B.g > (B.on ? keep : keep + 0.3);
     }
+    if (c.kind === 'horse') { // (v0.095 사용자 결정 'AI 말도 점프를 씀') 앞을 막은 느린 차를, 길이 곧을 때 뛰어넘음 (한 번 누른 셈, 뛰고 나서 3초는 또 안 뜀)
+      boost = false;
+      this.hopT = Math.max(0, (this.hopT || 0) - 1 / 240);
+      if (blk && !this.hopT && !c.out && !(c.downT > 0) && v > 14 && B.g >= HORSE.cost && blkA > 4 && blkA < 6 + v * 0.35 && (v - Math.max(0, blk.u)) * 1.3 > blkA + 1) {
+        const m = (i + Math.round((v * 1.6) / t.seg)) % N;
+        if (t.tx[i] * t.tx[m] + t.ty[i] * t.ty[m] > 0.985) { boost = true; this.hopT = 3; }
+      }
+    }
+    const hop = boost && c.kind === 'horse';
+    if (hop) boost = false;
     // 쓰는 동안: 계획 최고 + 초속 7m까지 / 끈 뒤 3초: 계획을 넘지 않는 만큼은 빨라진 속도 그대로 (부스트로 번 걸 바로 브레이크로 버리지 않게)
     if (boost) { this.carry = 3; target = Math.max(target, ahead + 7); }
     else if (this.carry > 0) { this.carry -= 1 / 240; target = Math.max(target, Math.min(v, ahead * 0.99)); }
@@ -165,6 +176,7 @@ export class Driver {
     else if (err < -1.2) brake = clamp(-err / 4, 0.2, 1);
     const out = this._out || (this._out = { steer: 0, gas: 0, brake: 0, boost: false }); // 스텝마다 새로 만들지 않게 (v0.029)
     out.steer = steer; out.gas = gas; out.brake = brake; out.boost = boost && gas > 0.5;
+    if (hop) { out.gas = 1; out.brake = 0; out.boost = true; }
     return out;
   }
 
