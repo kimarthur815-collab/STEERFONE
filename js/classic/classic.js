@@ -21,11 +21,13 @@ export const CLASSIC = {
   inside: { h: 0.12, sx: 0.5, sz: 0.6, sy: 0.27, s0: 0.9, swing: 0.45, fold: 0.5, pop: 0.05, squash: 0.22, footY: 0.75, footFold: 1.2, show: 0.06 },
 };
 // 차 부품 종류 (트리포 부품 이름 — 이 차 모델에만 맞음; 모델을 바꾸면 다시 봐야 함)
+// (v0.084 tools/classic-crisp.mjs: 트리포 바퀴·그릴을 빼고 새로 만든 70~79, 원래 등 위에 새 렌즈 80~83)
 const CAR = {
-  wheel: [2, 3, 4, 5, 6, 8, 11, 22, 16, 40, 44], // 타이어·휠 (돎)
-  tire: [2, 3, 4, 5],
-  trim: [0, 28, 64, 45, 54, 36, 31, 38, 18, 37, 39, 34, 58, 61, 52, 49, 29, 60, 65], // 검은 플라스틱 (그릴·밑·창틀)
-  head: [35, 53], tail: [51, 62], // 앞등·뒷등 (깜빡임)
+  wheel: [70, 71, 72, 73, 74, 75, 76, 77], // 타이어·휠 (돎) — 앞왼 70·71, 앞오 72·73, 뒤왼 74·75, 뒤오 76·77 (타이어·휠)
+  tire: [70, 72, 74, 76],
+  trim: [0, 28, 64, 45, 54, 36, 31, 58, 61, 52, 49, 29, 60, 65, 79], // 검은 플라스틱 (그릴 벌집·밑·창틀)
+  satin: [78], // 은색 (그릴 테·가로 바) — 휠 재질, 안 돎
+  head: [35, 53, 80, 81], tail: [51, 62, 82, 83], // 앞등·뒷등 (깜빡임) — 80·82 왼쪽, 81·83 오른쪽 새 렌즈
   mirror: { 19: 1, 20: -1 }, // 거울 (값 = 오른쪽(+z) +1 / 왼쪽 −1; 트리포 x → 게임 −z)
   plain: [43], // 번호판 (차 색을 바꿔도 흰색 그대로)
 };
@@ -69,7 +71,7 @@ export function tagParts(car, robot) {
   for (const p of car.parts) {
     const n = num(p.name);
     p.n = n;
-    p.mat = CAR.tire.includes(n) ? 'tire' : CAR.wheel.includes(n) ? 'wheel' : CAR.trim.includes(n) ? 'trim' : CAR.head.includes(n) ? 'head' : CAR.tail.includes(n) ? 'tail' : CAR.plain.includes(n) ? 'plain' : 'paint';
+    p.mat = CAR.tire.includes(n) ? 'tire' : CAR.wheel.includes(n) || CAR.satin.includes(n) ? 'wheel' : CAR.trim.includes(n) ? 'trim' : CAR.head.includes(n) ? 'head' : CAR.tail.includes(n) ? 'tail' : CAR.plain.includes(n) ? 'plain' : 'paint';
     p.kind = CAR.wheel.includes(n) ? 'wheel' : CAR.mirror[n] ? 'mirror' : 'body';
     p.side = CAR.mirror[n] || 0;
   }

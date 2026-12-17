@@ -14,7 +14,9 @@ import { smoothNormals } from './tripo-normals.mjs';
 const [,, KIND, IN, OUT_NEAR, OUT_FAR] = process.argv;
 // 삼각형 수 (가까운 · 먼), 아틀라스 크기, 덜 중요한 부품 텍스처 몫 (차 밑판 · 타이어). 먼 모양엔 텍스처를 안 넣음 (게임이 가까운 모양 아틀라스를 같이 씀)
 const SET = {
-  car: { near: 80000, far: 12000, atlas: 2048, imp: { 0: 0.25, 2: 0.5, 3: 0.5, 4: 0.5, 5: 0.5 } },
+  // (v0.084) 새 바퀴·그릴·등 (tools/classic-crisp.mjs, 70~83): 가까운 모양에선 안 줄임 (이미 가벼움), 텍스처 몫 — 타이어 70·벌집 79 반, 등 그림 80·82 그대로
+  //   imp: 칸 한 변 배율 (v0.084부터 칸 크기는 겉넓이에 맞춤): 밑판 0 작게, 유리 작게(거의 한 색), 타이어 70(네 개가 한 장) 작게, 벌집 79·등 그림 80·82는 크게 (자잘한 그림)
+  car: { near: 80000, far: 12000, atlas: 2048, imp: { 0: 0.25, 14: 0.6, 17: 0.6, 32: 0.6, 41: 0.6, 42: 0.6, 47: 0.6, 48: 0.6, 56: 0.6, 67: 0.6, 70: 0.12, 79: 1.5, 80: 4, 81: 4, 82: 4, 83: 4 }, keep: 70 },
   robot: { near: 90000, far: 14000, atlas: 2048, imp: {} },
 }[KIND];
 if (!SET || !IN || !OUT_NEAR || !OUT_FAR) { console.log('node tools/tripo-game.mjs car|robot in.glb near.glb far.glb'); process.exit(1); }
@@ -22,7 +24,9 @@ const PAD = 4; // 아틀라스 칸 둘레 (가장자리 색을 늘려 채움: �
 // 부품마다 기본 오차 (tools/tripo-prep.mjs 와 같은 비율): 차 유리·큰 흰 판은 덜 줄임
 const FINE = { car: { glass: [14, 17, 32, 41, 42, 47, 48, 56, 67], panel: [1, 7, 9, 10, 12, 13, 15, 21, 23, 24, 25, 26, 27, 30, 33, 46, 50, 55, 57] } }[KIND];
 const num = (name) => +name.replace(/\D+/g, '');
-const baseErr = (n) => (FINE?.glass.includes(n) ? 0.15 : FINE?.panel.includes(n) ? 0.35 : KIND === 'car' ? 0.8 : 1) * 1e-3;
+const baseErr = (n) => (FINE?.glass.includes(n) ? 0.15 : FINE?.panel.includes(n) || n >= (SET.keep ?? Infinity) ? 0.35 : KIND === 'car' ? 0.8 : 1) * 1e-3;
+// (v0.084) 유리는 오차를 이만큼(부품 크기 대비)까지만 — 많이 줄이면 섬 가장자리를 집어 흰 조각이 보였음
+const GLASS_MAX = 0.8e-3;
 
 await Promise.all([MeshoptSimplifier.ready, MeshoptEncoder.ready, MeshoptDecoder.ready]);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
@@ -33,22 +37,37 @@ const trisOf = (d) => prims(d).reduce((s, { prim }) => s + prim.getIndices().get
 console.log(KIND, '삼각형', trisOf(doc));
 
 // ---------- 아틀라스: 2의 거듭제곱 정사각형 칸을 큰 것부터 4분할 나무에 넣음 ----------
-const items = new Map(); // 텍스처 → { w, n }
-for (const { prim, n } of prims(doc)) {
+// (v0.084) 칸 크기 = 그 텍스처를 쓰는 겉넓이의 제곱근 × K × imp (화소 밀도가 고르게 — 예전엔 원래 텍스처 크기 순이라 큰 판 두 장이 반을 차지하고 나머지는 256),
+//   원래 텍스처보다 크게는 안 함. K는 다 들어가게 반씩 찾고, 남은 자리는 바라는 크기에 가장 못 미친 칸부터 키움
+const items = new Map(); // 텍스처 → { w, n, area, imp }
+for (const { node, prim, n } of prims(doc)) {
   const tex = prim.getMaterial().getBaseColorTexture();
-  if (!items.has(tex)) items.set(tex, { tex, w: tex.getSize()[0], n });
+  if (!items.has(tex)) items.set(tex, { tex, w: tex.getSize()[0], n, area: 0, imp: SET.imp[n] ?? 1 });
+  const it = items.get(tex), M = node.getWorldMatrix(), sc = Math.hypot(M[0], M[1], M[2]);
+  const P = prim.getAttribute('POSITION').getArray(), I = prim.getIndices().getArray();
+  let A = 0;
+  for (let t = 0; t < I.length; t += 3) {
+    const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3;
+    const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
+    A += 0.5 * Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
+  }
+  it.area += A * sc * sc;
+  if (SET.imp[n] !== undefined) it.imp = SET.imp[n]; // (여러 부품이 같이 쓰는 텍스처는 표에 있는 부품 값)
 }
 const pow2 = (x) => 2 ** Math.floor(Math.log2(Math.max(1, x)));
-let f = 1, cells;
-for (;;) {
-  cells = [...items.values()].map((it) => ({ ...it, s: Math.min(1024, Math.max(32, pow2(it.w * (SET.imp[it.n] ?? 1) * f))) }));
-  if (cells.reduce((a, c) => a + c.s * c.s, 0) <= SET.atlas * SET.atlas) break;
-  f *= 0.92;
-}
-// 남은 자리: 원래 텍스처가 큰 부품부터 한 단계씩 키움 (2의 거듭제곱 칸은 넓이만 맞으면 늘 들어감)
+const want = (it, K) => Math.sqrt(it.area) * K * it.imp, cap = (it) => Math.min(1024, it.w);
+const sizeAt = (K) => [...items.values()].map((it) => ({ ...it, s: Math.min(cap(it), Math.max(32, pow2(want(it, K)))) }));
+let kLo = 1, kHi = 1e6;
+for (let i = 0; i < 60; i++) { const mid = Math.sqrt(kLo * kHi); if (sizeAt(mid).reduce((a, c) => a + c.s * c.s, 0) <= SET.atlas * SET.atlas) kLo = mid; else kHi = mid; }
+const f = kLo;
+let cells = sizeAt(f);
+// 남은 자리: 바라는 크기에 가장 못 미친 칸부터 한 단계씩 (2의 거듭제곱 칸은 넓이만 맞으면 늘 들어감)
 let area = cells.reduce((a, c) => a + c.s * c.s, 0);
-for (const c of [...cells].sort((a, b) => b.w * (SET.imp[b.n] ?? 1) - a.w * (SET.imp[a.n] ?? 1))) {
-  if (c.s < Math.min(1024, c.w) && area + 3 * c.s * c.s <= SET.atlas * SET.atlas) { area += 3 * c.s * c.s; c.s *= 2; }
+for (let grown = true; grown;) {
+  grown = false;
+  for (const c of [...cells].sort((a, b) => want(b, f) / b.s - want(a, f) / a.s)) {
+    if (c.s < cap(c) && area + 3 * c.s * c.s <= SET.atlas * SET.atlas) { area += 3 * c.s * c.s; c.s *= 2; grown = true; break; }
+  }
 }
 cells.sort((a, b) => b.s - a.s);
 const free = [{ x: 0, y: 0, s: SET.atlas }];
@@ -65,7 +84,7 @@ for (const c of cells) {
   comp.push({ input: img, left: c.x, top: c.y });
 }
 const atlasPng = await sharp({ create: { width: SET.atlas, height: SET.atlas, channels: 3, background: '#000' } }).composite(comp).png().toBuffer();
-console.log('아틀라스', SET.atlas, '칸', cells.length, '배율', f.toFixed(3), cells.map((c) => `${c.n}:${c.s}`).join(' '));
+console.log('아틀라스', SET.atlas, '칸', cells.length, '채움', (area / SET.atlas / SET.atlas).toFixed(3), cells.map((c) => `${c.n}:${c.s}`).join(' '));
 const cellOf = new Map(cells.map((c) => [c.tex, c]));
 let bad = 0;
 for (const { prim } of prims(doc)) {
@@ -85,17 +104,30 @@ for (const { prim } of prims(doc)) prim.setMaterial(mat);
 await doc.transform(prune());
 
 // ---------- 줄이기: 오차 배율 g를 찾아 (로그로 반씩) 삼각형 수를 맞춤 ----------
-function shrink(d, target) {
+function shrink(d, target, keepNew) {
   const list = prims(d).map((e) => ({ ...e, pos: e.prim.getAttribute('POSITION').getArray(), idx: Uint32Array.from(e.prim.getIndices().getArray()) }));
-  const count = (g) => list.reduce((s, e) => s + MeshoptSimplifier.simplify(e.idx, e.pos, 3, 0, g * baseErr(e.n), [])[0].length / 3, 0);
+  const fixed = (e) => keepNew && e.n >= (SET.keep ?? Infinity); // 새로 만든 또렷한 부품: 그대로
+  const errOf = (e, g) => (keepNew && FINE?.glass.includes(e.n) ? Math.min(GLASS_MAX, g * baseErr(e.n)) : g * baseErr(e.n)); // (가까운 모양만)
+  const minIdx = (e) => Math.min(e.idx.length, Math.max(12, e.n >= (SET.keep ?? Infinity) ? Math.floor((e.idx.length * 0.08) / 3) * 3 : 0)); // (부품마다 삼각형 4개는 남김 — 다 없어지면 압축이 멈춤)
+  const sloppy = (e) => !keepNew && e.n >= (SET.keep ?? Infinity);
+  const count = (g) => list.reduce((s, e) => s + (fixed(e) ? e.idx.length : sloppy(e) ? Math.max(12, Math.floor((e.idx.length * 0.2) / 3) * 3) : Math.max(MeshoptSimplifier.simplify(e.idx, e.pos, 3, 0, errOf(e, g), [])[0].length, minIdx(e))) / 3, 0);
   let lo = Math.log(0.5), hi = Math.log(3000);
   for (let it = 0; it < 14; it++) { const mid = (lo + hi) / 2; if (count(Math.exp(mid)) > target) lo = mid; else hi = mid; }
   const g = Math.exp(hi);
-  for (const e of list) { simplifyPrimitive(e.prim, { simplifier: MeshoptSimplifier, ratio: 0, error: g * baseErr(e.n), lockBorder: false }); smoothNormals(e.prim); }
+  for (const e of list) {
+    if (fixed(e)) continue;
+    if (!keepNew && e.n >= (SET.keep ?? Infinity)) { // 먼 모양의 새 부품: 조각이 많아(스포크·너트) 보통 줄이기로는 안 줄어 → 모양 무시하고 20%로
+      const [si] = MeshoptSimplifier.simplifySloppy(e.idx, e.pos, 3, null, Math.max(12, Math.floor((e.idx.length * 0.2) / 3) * 3), 1);
+      e.prim.getIndices().setArray(si.length > 65535 ? si : Uint32Array.from(si));
+      smoothNormals(e.prim);
+      continue;
+    }
+    simplifyPrimitive(e.prim, { simplifier: MeshoptSimplifier, ratio: minIdx(e) / e.idx.length, error: errOf(e, g), lockBorder: false }); smoothNormals(e.prim);
+  }
   return g;
 }
 async function save(d, out, target, tex = true) {
-  const g = shrink(d, target);
+  const g = shrink(d, target, tex);
   if (!tex) for (const t of d.getRoot().listTextures()) t.dispose();
   // (keepAttributes: 먼 모양은 텍스처가 없어도 텍스처 좌표는 남김 — 게임이 가까운 모양 아틀라스를 씀)
   await d.transform(dedup(), prune({ keepAttributes: true }), quantize({ quantizePosition: 14, quantizeNormal: 10, quantizeTexcoord: 14 }), meshopt({ encoder: MeshoptEncoder, level: 'medium' }));

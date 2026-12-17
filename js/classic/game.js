@@ -51,11 +51,11 @@ function amplify(q, m, f) {
 // 손상 부품(스포츠카 부품 이름) → 클래식 차 부품 번호 (트리포 부품, 트리포 x > 0 = 왼쪽). 스포츠카에만 있는 것(리어 윙)은 비움
 const DMG_PARTS = {
   bumperF: [23, 25, 46, 54, 52, 58, 61, 43], splitter: [36, 31], hood: [1],
-  head_l: [35], head_r: [53], mirror_l: [20], mirror_r: [19],
+  head_l: [35, 80], head_r: [53, 81], mirror_l: [20], mirror_r: [19],
   door_l: [10], win_l: [48], door_r: [24, 59], win_r: [41],
   skirt_l: [30], skirt_r: [33], bumperR: [7, 64], diffuser: [28], trunk: [21], wing: [],
-  tail_l: [62], tail_r: [51],
-  wheel_fl: [5, 6], wheel_fr: [2, 11], wheel_rl: [3, 22, 40, 44], wheel_rr: [4, 8, 16],
+  tail_l: [62, 82], tail_r: [51, 83],
+  wheel_fl: [70, 71], wheel_fr: [72, 73], wheel_rl: [74, 75], wheel_rr: [76, 77], // (v0.084 새 바퀴)
 };
 // 덜렁 (스포츠카 SWING과 같은 값): 경첩 축(게임 좌표 x 앞·y 위·z 오른쪽)·경첩 자리(부품 상자의 어느 끝)·벌어짐
 const SWING = {

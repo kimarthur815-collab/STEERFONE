@@ -57,7 +57,9 @@ export function tripoMaterial(map, { rough = 0.34, cc = 1, ccRough = 0.06, dark 
       .replace('#include <map_fragment>', '#include <map_fragment>\n float paintK = smoothstep(0.08, 0.28, dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)));\n diffuseColor.rgb *= mix(vec3(1.0), uTint, paintK);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor = mix(uDark.x, metalnessFactor, paintK);')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(uDark.y, roughnessFactor, paintK);')
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n #ifdef USE_CLEARCOAT\n material.clearcoat *= mix(uDark.z, 1.0, paintK);\n #endif');
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n #ifdef USE_CLEARCOAT\n material.clearcoat *= mix(uDark.z, 1.0, paintK);\n #endif')
+      // (v0.084) 등 빛은 밝은 곳만 (텍스처 색의 제곱 — 은색 반사판·붉은 렌즈 바탕은 덜, LED·빛 띠·렌즈는 환하게)
+      .replace('#include <emissivemap_fragment>', '#ifdef USE_EMISSIVEMAP\n vec4 emissiveColor = texture2D(emissiveMap, vEmissiveMapUv);\n totalEmissiveRadiance *= emissiveColor.rgb * emissiveColor.rgb;\n#endif');
   };
   m.customProgramCacheKey = () => 'tripo';
   return m;
