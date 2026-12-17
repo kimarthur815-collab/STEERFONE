@@ -10,10 +10,11 @@ import { makeGroundMaterial } from './env/ground.js';
 import { Post } from './env/post.js';
 import { lightAt, exposureFor, nightFor, fixSun } from './env/daytime.js';
 import { pickQuality, DynRes } from './env/quality.js';
-import { makeLampUniforms, addLampPools, MAX_LAMPS } from './env/lamps.js';
+import { makeLampUniforms, addLampPools, setCheapLight, MAX_LAMPS } from './env/lamps.js';
 import { TreeKit } from './env/trees.js';
 import { Forest, plant, forestDensityTexture, FOREST } from './env/forest.js';
 import { Grass } from './env/grass.js';
+import { makeGhostMaterials, ghostify, GHOST_LOOK } from './env/ghostview.js';
 import { Props } from './env/props.js';
 import { CarKit } from './carmodel/kit.js';
 import { LEVELS as CAR_LEVELS } from './carmodel/car.js';
@@ -434,6 +435,7 @@ export class World {
   constructor(canvas, track, { phone = false } = {}) {
     this.track = track;
     this.Q = pickQuality();
+    setCheapLight(!!this.Q.cheap); // (v0.102 아주 낮음: 길·땅·나무의 빛을 간단히 — 재질을 만들기 전에)
     const r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.baseDpr = Math.min(window.devicePixelRatio || 1, this.Q.dpr);
     r.setPixelRatio(this.baseDpr);
@@ -478,7 +480,7 @@ export class World {
     this._buildTrees();
     this._buildCar();
     this.post = new Post(r, scene, this.camera, this.sky, {
-      samples: Q.samples, fxaa: Q.fxaa, flat: true, meterMinY: 0.3,
+      samples: Q.samples, fxaa: Q.fxaa, flat: true, meterMinY: 0.3, bloomDiv: Q.cheap ? 2 : 1,
     });
     this._buildNav();
     this.rigs = [{}]; this.rigIdx = 0; this.split = false; // (v0.042) 카메라·미니맵 묶음: 0 = 1P, 1 = 2P (한 화면 2인용)
@@ -586,6 +588,36 @@ export class World {
   _classicReady() {
     if (this._opp) this.setOpponents(this._opp.n, this._opp.liveries, this._opp.kinds);
     if (this.meOut) this._meOutside();
+    if (this._ghKind && !this.ghost) this.setGhost(this._ghKind);
+  }
+
+  // (v0.103) 유령 차: 내 가장 빠른 바퀴를 그대로 달리는 반투명한 탈것 (kind 없으면 뺌). 탈것마다 하나씩 만들어 두고 다시 씀
+  setGhost(kind) {
+    if (this.ghost) this.ghost.visible = false;
+    this.ghost = null; this._ghKind = kind || null;
+    if (!kind || (kind === 'classic' && !this.classicKit) || (kind === 'horse' && !this.horseKit)) return; // (모양을 다 불러오면 _classicReady가 다시 부름)
+    const P = this._ghPool || (this._ghPool = {}), M = this._ghMat || (this._ghMat = makeGhostMaterials(this.post));
+    this.ghost = P[kind] || (P[kind] = ghostify(kind === 'horse' ? this._horseOutside(this.horseKit, LIVERIES[0]) : kind === 'classic' ? this._classicOutside(this.classicKit, LIVERIES[0]) : this._carOutside(LIVERIES[0]), M));
+  }
+  // v: 유령의 지금 모습 (없으면 숨김), near: 내 차 자리
+  _ghost(v, dt, near) {
+    const g = this.ghost;
+    if (!g) return;
+    let a = 0;
+    if (v) {
+      const F = GHOST_LOOK.fade, c = this.camera.getWorldPosition(this._ghC || (this._ghC = new THREE.Vector3()));
+      const d = Math.min(Math.hypot(v.x - near.x, v.y - near.y, v.z - near.z), Math.hypot(v.x - c.x, v.z + 1 - c.y, -v.y - c.z)), k = Math.min(1, Math.max(0, (d - F[0]) / (F[1] - F[0])));
+      a = k * k * (3 - 2 * k);
+    }
+    g.visible = a > 0.02;
+    if (!v) return;
+    this._ghMat.uniforms.uA.value = a;
+    g.position.set(v.x, v.z + 0.03, -v.y);
+    g.rotation.set(v.pitch, v.heading - PI / 2, v.roll || 0);
+    g.userData.spin += ((v.u || 0) / 0.33) * dt;
+    g.setWheels(g.userData.spin, v.delta || 0);
+    if (g.classic || g.horse) g.drive(v, dt, this.time);
+    if (g.userData.look.steps) g.userData.look.steps.length = 0; // (먼지·발굽 소리는 안 냄)
   }
 
   // 내 차 모습 — (v0.080) 내 차 종류에 따라 스포츠카·클래식
@@ -875,10 +907,11 @@ export class World {
     const T = this.terrain, X1 = T.x0 + (T.nx - 1) * T.cell, Y1 = T.y0 + (T.ny - 1) * T.cell;
     const center = [(T.x0 + X1) / 2, -(T.y0 + Y1) / 2];
     const grid = (x0, z0, x1, z1, k) => (x, z) => Math.min(k - 1, Math.max(0, Math.floor(((x - x0) / (x1 - x0)) * k))) + k * Math.min(k - 1, Math.max(0, Math.floor(((z - z0) / (z1 - z0)) * k)));
-    this.ground = new TileGroup().addTiles(splitGeometry(terrainGeometry(T), grid(T.x0, -Y1, X1, -T.y0, 4), center), this.groundMat);
+    this._tiles = (g, order) => { const t = new TileGroup().addTiles(splitGeometry(g, grid(T.x0, -Y1, X1, -T.y0, 4), center), this.groundMat); for (const m of t.children) m.renderOrder = order; return t; };
+    this.ground = this._tiles(terrainGeometry(T), 5);
     this.scene.add(this.ground);
     const [fine, mid, coarse] = Q.far;
-    const R0 = 3000, nS = Q.name === 'low' ? 4 : 8, inner = grid(center[0] - R0, center[1] - R0, center[0] + R0, center[1] + R0, 3);
+    const R0 = 3000, nS = (Q.base || Q.name) === 'low' ? 4 : 8, inner = grid(center[0] - R0, center[1] - R0, center[0] + R0, center[1] + R0, 3);
     const farKey = (x, z) => {
       const dx = x - center[0], dz = z - center[1];
       if (Math.abs(dx) < R0 && Math.abs(dz) < R0) return inner(x, z);
@@ -887,7 +920,6 @@ export class World {
     this.farGround = new TileGroup().addTiles(splitGeometry(farTerrainGeometry(T, { fine, mid, coarse }), farKey, center), this.groundMat);
     this.scene.add(this.farGround);
     // (v0.101 빠르게, 모습 그대로) 넓고 무거운 땅은 차·길·나무 다음에 — 가려진 픽셀을 안 칠하게 (불투명한 것끼리라 순서가 바뀌어도 그림은 같음)
-    for (const m of this.ground.children) m.renderOrder = 5;
     for (const m of this.farGround.children) m.renderOrder = 6;
     if (this.circuit) { this.ocean = null; return; } // (서킷: 바다 없음)
     this.ocean = new Ocean(this.renderer, {
@@ -898,7 +930,7 @@ export class World {
 
   _buildTrack() {
     if (this.circuit) { // (v0.044) 서킷: 아스팔트·연석·탈출로·자갈·벽·철망·관중석·피트·육교 (js/env/circuitview.js)
-      const c = buildCircuit(this.track, this.terrain, (o) => addLampPools(new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, ...o }), this.lampU), { fence: this.Q.name !== 'low' });
+      const c = buildCircuit(this.track, this.terrain, (o) => addLampPools(new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, ...o }), this.lampU), { fence: (this.Q.base || this.Q.name) !== 'low' });
       this.scene.add(c);
       this.circuitView = c;
       this.railView = null;
@@ -909,7 +941,8 @@ export class World {
     const road = buildRoad(this.track, this.terrain, (o) => addLampPools(new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, ...o }), this.lampU));
     road.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     this.scene.add(road);
-    if (road.userData.verge) { const m = new THREE.Mesh(road.userData.verge, this.groundMat); m.receiveShadow = true; m.name = 'verge'; m.renderOrder = 5; this.scene.add(m); } // (v0.040) 갓길 → 땅 비탈
+    road.children.slice(0, 3).forEach((m) => { m.renderOrder = 1; }); // (길 바닥·갓길: 차 다음에 — 차에 가린 픽셀을 안 칠하게)
+    if (road.userData.verge) { this.verge = this._tiles(road.userData.verge, 5); this.verge.name = 'verge'; this.scene.add(this.verge); } // (v0.040) 갓길 → 땅 비탈
     this.railView = road.userData.railView;
     this._buildRoadside();
     // 출발 신호 문 (v0.035): 출발선 위 F1식 철골 문 + 빨간 불
@@ -1071,10 +1104,12 @@ export class World {
     this._pv2 = new THREE.Matrix4();
     if (this.circuit) { this.grass = null; this.props = null; return; } // (서킷: 깎은 잔디는 땅 색으로, 덤불·바위 없음)
     // 가까운 풀 (가드레일 바깥부터)
-    this.grass = new Grass(T, { roadClear: this.track.wallHalf + 0.4, grid: Q.grass.grid, cell: Q.grass.cell, forest: this.forestInfo, shared: this.shared });
-    addLampPools(this.grass.material, this.lampU, 'lamp-grass');
-    this.grass.mesh.receiveShadow = true; this.grass.mesh.renderOrder = 2;
-    this.scene.add(this.grass.mesh);
+    if (Q.grass) this.grass = new Grass(T, { roadClear: this.track.wallHalf + 0.4, grid: Q.grass.grid, cell: Q.grass.cell, forest: this.forestInfo, shared: this.shared });
+    if (this.grass) {
+      addLampPools(this.grass.material, this.lampU, 'lamp-grass');
+      this.grass.mesh.receiveShadow = true; this.grass.mesh.renderOrder = 2;
+      this.scene.add(this.grass.mesh);
+    }
     // 3D 덤불·바위 (가까운 것만)
     this.props = new Props(kit, T, this.track.wallHalf, { ...Q.props, leafDensity: QT.leafDensity || 1, a2c: Q.samples > 0, shadows: !!Q.shadow });
     for (const m of this.props.materials) addLampPools(m, this.lampU, 'lamp-prop');
@@ -1101,7 +1136,7 @@ export class World {
     car.add(this.headlight, this.headlight.target);
 
     // 차 그물·재질 (모든 스포츠카가 같이 씀) + 먼 모양들 (불러올 때 미리 — 레이스 시작할 때 멈칫하지 않게)
-    this.kit = new CarKit(this.renderer, { level: this.Q.name });
+    this.kit = new CarKit(this.renderer, { level: this.Q.base || this.Q.name });
     this._lodKits = this._makeLodKits();
     this._myLv = LIVERIES[0];
     this._hbCam = 0; // (v0.050) 사이드 당기는 중 0→1 (3인칭 카메라가 차 방향을 조금 빨리 따라감)
@@ -1262,6 +1297,7 @@ export class World {
         this._flat(mo);
       }
     }
+    if (shared) this._ghost(opt.ghost || null, dt, car); // (v0.103)
     // (v0.080) 3인칭 카메라가 따라가는 차가 클래식 로봇이면 카메라를 위·뒤로 (키 4.6m)
     const fm = split || watchOut ? this.opponents[watch] : mo;
     this._tall = fm && fm.classic ? this.classicKit.tf.robotK(fm.k) : fm && fm.horse ? 0.16 : 0; // (v0.095 말: 차보다 커서 카메라를 조금 위로)
@@ -1444,7 +1480,7 @@ export class World {
     if (this.props) this.props.update(camPos, F);
     if (this.railView) this.railView.cull(camPos, this._postCull || Infinity); // 아주 먼 가드레일 기둥 (0.5픽셀 밑)
     const mainF = this._mainF || (this._mainF = [this._frustum]);
-    this.ground.cull(mainF); this.farGround.cull(mainF);
+    this.ground.cull(mainF); this.farGround.cull(mainF); if (this.verge) this.verge.cull(mainF);
     this.post.exposure = exposureFor(this.sky.illuminance(light.el), light.el);
     this.post.grade.uniforms.uLift.value = this.lampsOff ? SHOW.bright : 1; // (v0.071 처음 화면은 '조금만' 밝게 — 사용자 요청, 자동 노출 뒤에 곱함)
     this.post.night = nightFor(light.el);

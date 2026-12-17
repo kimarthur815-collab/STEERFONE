@@ -32,7 +32,7 @@ export class Picker {
   // who 1·2, kind 지금 탈것, paint 색 번호·lv 그 도색, tag '1P'·'2P'(2인용만), next 다음 단추 밑 작은 글, other 2인용에서 1P가 고른 것 { kind, lv }
   open({ who = 1, kind, paint = 0, lv, tag = '', next = '', other = null }) {
     const again = this.live; // (2인용: 1P → 2P는 화면을 그대로 두고 색·탈것만)
-    if (!this.stage) this.stage = new PickStage(this.world, this.map, !!this.world.Q && this.world.Q.name === 'low');
+    if (!this.stage) this.stage = new PickStage(this.world, this.map, !!this.world.Q && (this.world.Q.base || this.world.Q.name) === 'low');
     this.on = true; this.who = who; this.lv = lv; this.paint = paint;
     this.el.hidden = false; this.el.style.setProperty('--hc', hexColor(lv));
     $('pkTag').textContent = tag; this.el.classList.toggle('duo', !!tag);

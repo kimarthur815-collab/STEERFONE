@@ -16,6 +16,7 @@ import { Car, phoneToSteer, steerFeel, STEER_MAP, STEER_FEEL, collideCars, draft
 import { bindBtnPad, btnRamp } from './btnpad.js';
 import { START, lightsOutAt, launchFor, aiReact, reactWord } from './start.js';
 import { Recorder, replayFor } from './replay.js';
+import { LapTape, loadBest, saveBest } from './ghost.js';
 import { World, LIVERIES, SHOW } from './scene.js';
 import { sunAngles } from './env/daytime.js';
 import { Picker, hexColor } from './pick/picker.js';
@@ -113,7 +114,7 @@ const manual = () => menu.gearbox === 'manual';
 // 그래픽 등급 (메뉴): 자동 · 낮음 · 중간 · 높음. 바꾸면 기기에 기억하고 화면을 다시 불러옴 (나무·그림자 등을 새로 만들어야 해서)
 menu.gfx = qualityChoice();
 menu.map = MAP.id; // (v0.044) 맵: 바꾸면 기억하고 다시 불러옴 (나무·땅·벽을 새로 만들어야 해서)
-const GFX_NAME = { low: '낮음', mid: '중간', high: '높음' };
+const GFX_NAME = { min: '아주 낮음', low: '낮음', mid: '중간', high: '높음' };
 // 다시 불러오기 전 상태 (메뉴 값·조작 방식·방 코드·핸들 가운데) → 불러온 뒤 이어서
 let resume = null;
 try { resume = JSON.parse(sessionStorage.getItem('steerfone.resume') || 'null'); sessionStorage.removeItem('steerfone.resume'); } catch (e) { /* */ }
@@ -228,7 +229,7 @@ function enterMenu() {
   if (isSplit()) splitMode(false);
   race = null;
   scoreReset();
-  slomoEnd(); jumpReset();
+  slomoEnd(); jumpReset(); ghostStop();
   freshCars();
   setOthers([]);
   world.setOpponents(0);
@@ -269,7 +270,8 @@ function startGame(tut = false) { // tut: (v0.075) 튜토리얼 — 자유 주�
     lapReset(true);
     jumpReset(); // (v0.074 자유 주행: 처음 한 번)
     show('free');
-    if (tut) { tutStart(); return; }
+    if (tut) { tutStart(); ghostStart(); return; }
+    ghostStart(); // (v0.103 이 맵·탈것의 기록·유령)
     const sh = shifts() ? (SOLO.on ? ' · 위쪽 ▲▼ = 변속' : kbMode ? ' · E·Q = 변속' : ' · ▲▼ = 변속') : '';
     showTip((soloBtn() ? (player.kind === 'horse' ? '◀ ▶ = 조향 · 사이드 = 드리프트 · 점프 = 뛰어넘기' : '◀ ▶ = 조향 · 사이드 = 드리프트 · 부스트 = 가속하며 부스트') : SOLO.on ? '폰을 돌려 조향 · 오른쪽 누르면 가속 · 왼쪽 누르면 브레이크 · 둘 다 = 사이드' : kbMode ? 'W = 가속 · S = 브레이크 · W+S = 사이드 · A·D = 조향 · R = 복귀' : '오른쪽 엄지 = 가속 · 왼쪽 엄지 = 브레이크 · 둘 다 = 사이드') + sh + (player.kind === 'classic' ? ' · 변신 게이지가 차면 가속 두 번 = 로봇' : player.kind === 'horse' ? ' · 가속 두 번 = 점프' : ' · 가속 두 번 누르고 있기 = 부스트'), 6);
     return;
@@ -291,6 +293,7 @@ function startSound(kind) { if (kind === 'horse') sfx.play('horse-neigh', MIX.ne
 function beginRace(msg, myId) {
   wrongT = 0;
   if (TUT.on) tutStop(); // (v0.075 온라인 방장이 출발하면 튜토리얼은 끝)
+  ghostStop();
   jumpReset(); // (v0.074 레이스: 첫 바퀴 첫 점프)
   SND.startT = 0; SND.beepN = 0; SND.fin = false; SND.pass.clear(); SND.brk = 0; SND.wallT = 0; SND.gear = '';
   if (track.rails) track.rails.reset();
@@ -429,7 +432,7 @@ function setMenu(key, value) {
   else if (key === 'laps' && [1, 3, 5].includes(+value)) { if (guest) return; menu.laps = +value; onlineNet.setOption('laps', menu.laps); }
   else if (key === 'level' && ['easy', 'normal', 'hard'].includes(value)) { if (guest) return; menu.level = value; onlineNet.setOption('level', value); }
   else if (key === 'aifill' && ['on', 'off'].includes(value)) { if (guest) return; menu.aifill = value; onlineNet.setOption('ai', value === 'on'); }
-  else if (key === 'gfx' && ['auto', 'low', 'mid', 'high'].includes(value)) {
+  else if (key === 'gfx' && (value === 'auto' || GFX_NAME[value])) {
     if (value !== menu.gfx) changeGfx(value);
     return;
   } else if (key === 'map' && MAPS[value]) {
@@ -1181,6 +1184,34 @@ function jolt(v, c, dt) {
 
 // 핸들 화면 랩 시간: 출발선을 앞으로 지날 때마다 새 바퀴 (처음 지나기 전은 0), 가장 빠른 바퀴
 const lapClock = { t: 0, best: 0, on: false, lastS: 0 };
+// 가장 빠른 바퀴 저장 + 유령 차 (v0.103 js/ghost.js): 자유 주행에서만, 맵·탈것마다 따로. 결승선을 처음 지난 때부터 적고 유령도 그때부터 달림
+const GH = { on: false, tape: new LapTape(), best: null, v: {} };
+function ghostStart() { // 자유 주행 시작 (튜토리얼은 뺌): 이 맵·탈것의 기록을 불러옴
+  GH.on = screen === 'free' && !TUT.on; GH.run = false; GH.tape.reset();
+  GH.best = GH.on ? loadBest(MAP.id, player.kind, track.length) : null;
+  lapClock.best = GH.best ? GH.best.t : 0;
+  world.setGhost(GH.best ? player.kind : null);
+}
+// 매 프레임: 내 모습을 테이프에 적고, 유령의 지금 모습을 돌려줌
+function ghostView(me) {
+  GH.gv = null;
+  if (!GH.on || screen !== 'free' || !GH.run || !lapClock.on) return null;
+  if (!paused) GH.tape.add(lapClock.t, me);
+  GH.gv = GH.best ? GH.best.tape.pose(lapClock.t, GH.v) : null;
+  return GH.gv;
+}
+function ghostStop() { GH.on = GH.run = false; GH.best = null; world.setGhost(null); }
+// 결승선을 지남: t = 방금 바퀴 시간 (출발하고 처음 지나는 거면 0), was = 그전 기록
+function ghostLap(t, was) {
+  if (!GH.on) return;
+  if (t && (!was || t < was) && GH.run && GH.tape.n > 20) {
+    GH.best = { t, tape: GH.tape }; GH.tape = new LapTape();
+    saveBest(MAP.id, player.kind, track.length, t, GH.best.tape);
+    world.setGhost(player.kind);
+    showTip(was ? `새 기록 ${fmt2(t)} · ${(was - t).toFixed(2)}초 빨라졌어요` : `첫 기록 ${fmt2(t)} · 다음 바퀴부터 유령이 같이 달려요`, 5);
+  } else GH.tape.reset();
+  GH.run = true;
+}
 function lapReset(on = false) { lapClock.t = 0; lapClock.best = 0; lapClock.on = on; lapClock.lastS = player.trackS; } // on: 바로 재기 시작 (자유 주행)
 function lapTick(dt) {
   const L = track.length, s = player.trackS, last = lapClock.lastS;
@@ -1188,12 +1219,14 @@ function lapTick(dt) {
   const tp = (player.teleported || 0) !== (lapClock.tp || 0), near = Math.abs(player.trackD) < track.wallHalf + LAP.near;
   lapClock.tp = player.teleported || 0;
   if (!tp && near && last > L * 0.8 && s < L * 0.2 && L - last + s < LAP.jump) {
+    const lapT = lapClock.on && lapClock.t > 20 ? lapClock.t : 0, was = lapClock.best;
     if (lapClock.on && lapClock.t > 20) {
       lapClock.best = lapClock.best ? Math.min(lapClock.best, lapClock.t) : lapClock.t; // 출발 직후 선을 넘는 짧은 조각은 빼고
       if (!(race && race.racer(player).finish !== null)) sfx.play('finish', MIX.lap); // 한 바퀴 (마지막 바퀴는 완주음)
     }
     lapClock.on = true;
     lapClock.t = 0;
+    if (screen === 'free') ghostLap(lapT, was);
   } else if (lapClock.on) lapClock.t += dt;
   lapClock.lastS = s;
 }
@@ -1756,11 +1789,11 @@ function frame(now) {
       { kmh: c.kmh, hit: 0, driving: !paused, hb: botViews[wk].hb, boost: botViews[wk].boost }, { watch: wk, me: meView, ...orb }); // (v0.080 관전도 3인칭: 그 차 뒤에서)
   } else {
     world.update(meView, dt, botViews, { kmh: player.kmh, hit: hitMax, driving: driving() && !paused, hb: player.hb, boost: player.boost.on, rdt },
-      orb || (screen === 'lobby' ? LOBBY_CAM : { crash: crashCam(player), jump: jumpCam(player) })); // (v0.080 1인칭 뺌: 메뉴 뒤 배경도 3인칭)
+      orb || (screen === 'lobby' ? LOBBY_CAM : { crash: crashCam(player), jump: jumpCam(player), ghost: ghostView(meView) })); // (v0.080 1인칭 뺌: 메뉴 뒤 배경도 3인칭)
   }
   world.setTime(PK.live ? PK.stage.tod : timeOfDay());
   navT -= dt;
-  const navOthers = (fc) => (race ? allCars.filter((c) => c !== fc && !c.gone).map((c) => ({ x: c.x, y: c.y, color: c.meta.lv.base })) : []);
+  const navOthers = (fc) => (!race && GH.gv ? [{ x: GH.gv.x, y: GH.gv.y, color: '#bfe2ff' }] : race ? allCars.filter((c) => c !== fc && !c.gone).map((c) => ({ x: c.x, y: c.y, color: c.meta.lv.base })) : []);
   if (splitNow) splitRender(dt, realMs, meView);
   else {
     const mm = mmWant(); // (v0.070) 화면 미니맵
