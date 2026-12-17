@@ -187,7 +187,7 @@ function show(name) {
   $('freeHud').hidden = name !== 'free';
   soloPads();
   $('soloBtns').hidden = !(SOLO.on && ['race', 'free'].includes(name));
-  $('soloShift').hidden = !(SOLO.on && manual() && ['grid', 'race', 'free'].includes(name));
+  $('soloShift').hidden = !(SOLO.on && shifts() && ['grid', 'race', 'free'].includes(name));
   if (name === 'menu') { setPanel(false); drawMenu(); }
   sendUi();
 }
@@ -267,7 +267,7 @@ function startGame(tut = false) { // tut: (v0.075) 튜토리얼 — 자유 주�
     jumpReset(); // (v0.074 자유 주행: 처음 한 번)
     show('free');
     if (tut) { tutStart(); return; }
-    const sh = manual() ? (SOLO.on ? ' · 위쪽 ▲▼ = 변속' : kbMode ? ' · E·Q = 변속' : ' · ▲▼ = 변속') : '';
+    const sh = shifts() ? (SOLO.on ? ' · 위쪽 ▲▼ = 변속' : kbMode ? ' · E·Q = 변속' : ' · ▲▼ = 변속') : '';
     showTip((soloBtn() ? (player.kind === 'horse' ? '◀ ▶ = 조향 · 사이드 = 드리프트 · 점프 = 뛰어넘기' : '◀ ▶ = 조향 · 사이드 = 드리프트 · 부스트 = 가속하며 부스트') : SOLO.on ? '폰을 돌려 조향 · 오른쪽 누르면 가속 · 왼쪽 누르면 브레이크 · 둘 다 = 사이드' : kbMode ? 'W = 가속 · S = 브레이크 · W+S = 사이드 · A·D = 조향 · R = 복귀' : '오른쪽 엄지 = 가속 · 왼쪽 엄지 = 브레이크 · 둘 다 = 사이드') + sh + (player.kind === 'classic' ? ' · 변신 게이지가 차면 가속 두 번 = 로봇' : player.kind === 'horse' ? ' · 가속 두 번 = 점프' : ' · 가속 두 번 누르고 있기 = 부스트'), 6);
     return;
   }
@@ -1840,7 +1840,7 @@ function hud() {
   drawDamage();
   const fc = focusCar(); // 관전 중이면 보는 차 계기
   $('speed').textContent = Math.round(fc.kmh);
-  drawGear($('gear'), fc, fc.rpm > fc.p.shiftUpRpm);
+  if (!drawHorse($('meter'), $('gear'), $('hoofs'), fc)) drawGear($('gear'), fc, fc.rpm > fc.p.shiftUpRpm);
   const x = Math.min(1, fc.rpm / fc.p.redline);
   $('rpm').firstElementChild.style.width = `${(x * 100).toFixed(1)}%`;
   $('rpm').classList.toggle('red', fc.rpm > fc.p.shiftUpRpm);
@@ -1876,7 +1876,7 @@ function hud() {
   $('conn').textContent = isSplit() ? `1P ${p1Phone() ? '폰' : '키보드 WASD · R 복귀'} · 2P ${p2Phone() ? '폰' : p1Phone() ? '키보드 WASD·방향키 · R·/ 복귀' : '키보드 방향키 · / 복귀'}`
     : SOLO.on ? `이 폰 · 핸들 ${Math.round(SOLO.angle)}° · ${Math.round(world.dyn.fps)}fps · 해상도 ${Math.round(world.dyn.scale * 100)}% · 센서 ${SV.rate}/초${SOLO.flat ? ' · 폰을 세워 주세요' : ''}`
     : l ? `1P · 지연 약 ${Math.round(l.rtt / 2)}ms · 핸들 ${Math.round(wheelDeg)}°`
-      : kbMode ? `키보드 · W 가속 · W 두 번 ${boostName(player.kind)} · S 브레이크 · W+S 사이드 · A/D 조향 · R 복귀${manual() ? ' · E/Q 변속' : ''}` : '1P · 연결 끊김';
+      : kbMode ? `키보드 · W 가속 · W 두 번 ${boostName(player.kind)} · S 브레이크 · W+S 사이드 · A/D 조향 · R 복귀${shifts() ? ' · E/Q 변속' : ''}` : '1P · 연결 끊김';
   $('conn').classList.toggle('bad', !SOLO.on && (!l && !kbMode || (l && l.rtt > 120)));
   if (screen === 'finish') drawResults();
   if (screen === 'finish' || screen === 'watch') sendUiSoon();
@@ -1897,7 +1897,7 @@ function hud2() {
   const c = p2car, q = H2.q;
   if (!c || !q) return;
   q('#speed').textContent = Math.round(c.kmh);
-  drawGear(q('#gear'), c, c.rpm > c.p.shiftUpRpm);
+  if (!drawHorse(q('#meter'), q('#gear'), q('#hoofs'), c)) drawGear(q('#gear'), c, c.rpm > c.p.shiftUpRpm);
   q('#rpm').firstElementChild.style.width = `${(Math.min(1, c.rpm / c.p.redline) * 100).toFixed(1)}%`;
   q('#rpm').classList.toggle('red', c.rpm > c.p.shiftUpRpm);
   drawBoost(q('#bst'), c);
@@ -1938,6 +1938,19 @@ function drawGear(el, c, lim) {
   el._g = g; b.textContent = g;
   el.classList.remove('up', 'dn'); void el.offsetWidth; el.classList.add(up ? 'up' : 'dn');
 }
+// 말 속도판 (v0.096 사용자 결정 "UI도 약간 탈 것이랑 어울리게"): 기어 자리 = 걸음, 회전수 자리 = 땅을 딛는 발굽 넷 (왼앞·오른앞·왼뒤·오른뒤), 게이지 = 점프 세 번
+const shifts = () => manual() && player.kind !== 'horse';
+const HOOF_AT = ['fl', 'fr', 'hl', 'hr'];
+function drawHorse(meter, gear, hoofs, c) {
+  const on = c.kind === 'horse';
+  if (meter._hs !== on) { meter._hs = on; meter.classList.toggle('horse', on); gear._car = null; gear._w = ''; gear.classList.remove('lim', 'up', 'dn'); }
+  if (!on) return false;
+  const k = c.kmh, w = c.dmg.dead || c.down ? '쓰러짐' : c.air ? '점프' : k < 1.5 ? '서기' : k < 9 ? '걷기' : k < 36 ? '뛰기' : '질주';
+  if (gear._w !== w) { const was = gear._w; gear._w = w; gear.firstElementChild.textContent = w; gear.classList.toggle('long', w.length > 2); gear.classList.remove('up'); if (was) { void gear.offsetWidth; gear.classList.add('up'); } }
+  const g = c === player ? world.meOut : world.opponents[others.indexOf(c)], M = g && g.horse ? g.motion : null;
+  HOOF_AT.forEach((n, i) => { const d = !!M && !c.down && !c.air && (M.on[n] || k < 1.5); const el = hoofs.children[i]; if (el._d !== d) { el._d = d; el.classList.toggle('dn', d); } });
+  return true;
+}
 // (v0.081) 폰 한 대 버튼 판의 '부스트' 단추: 클래식이면 '변신'
 function boostLabel() { for (const b of document.querySelectorAll('#soloBtnPad [data-b="boost"]')) b.textContent = boostName(player.kind); }
 function boostName(k) { return k === 'classic' ? '변신' : k === 'horse' ? '점프' : '부스트'; } // (v0.095 말은 점프)
@@ -1953,9 +1966,10 @@ function drawBoost(el, c) {
   if (S.car !== c) { S.car = c; S.g = g; S.on = B.on; S.full = g >= 0.995; } // 다른 차를 보게 됨: 번쩍 없이
   S.fill.style.width = `${(g * 100).toFixed(1)}%`;
   const pct = Math.round(g * 100);
-  if (pct !== S.n) { S.n = pct; S.num.textContent = pct; }
-  const k = Math.floor(g * 10 + 1e-6);
-  if (!B.on && k > Math.floor(S.g * 10 + 1e-6) && k >= 1) { S.seg.style.left = `${(k - 1) * 10}%`; S.seg.classList.remove('bs-go'); void S.seg.offsetWidth; S.seg.classList.add('bs-go'); } // ('go'는 단추 이름이라 안 씀)
+  const cells = c.kind === 'horse' ? Math.round(1 / HORSE.cost) : 10, num = cells < 10 ? Math.floor(g * cells + 1e-6) : pct; // (v0.096 말: 세 칸, 숫자 = 남은 점프)
+  if (num !== S.n) { S.n = num; S.num.textContent = num; }
+  const k = Math.floor(g * cells + 1e-6);
+  if (!B.on && k > Math.floor(S.g * cells + 1e-6) && k >= 1) { S.seg.style.left = `${((k - 1) * 100) / cells}%`; S.seg.style.width = cells < 10 ? `${100 / cells}%` : ''; S.seg.classList.remove('bs-go'); void S.seg.offsetWidth; S.seg.classList.add('bs-go'); } // ('go'는 단추 이름이라 안 씀)
   if (B.on && !S.on) { el.classList.remove('kick'); void el.offsetWidth; el.classList.add('kick'); S.kick = now; }
   else if (S.kick && now - S.kick > 380) { el.classList.remove('kick'); S.kick = 0; }
   // (v0.093 사용자 "가속이나 변신 같은 거 꽉 차면 이펙트 같은 걸로 알려주기" → '게이지가 번쩍이며 빛남' + '소리·폰 진동') 가득 차는 순간

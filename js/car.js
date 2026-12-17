@@ -162,6 +162,9 @@ export class Car {
     this.p = k === 'horse' ? { ...b, ...HORSE_P, base: b } : b;
     this.dmg.simple = k === 'horse';
   }
+  // 수동 변속 (말은 기어가 없어서 늘 저절로 — 메뉴에서 수동을 골라 둬도)
+  get manual() { return this._manual && this._kind !== 'horse'; }
+  set manual(v) { this._manual = !!v; }
   // 쓰러지는 중 (일어나는 동작 전까지 — 그림·온라인·리플레이)
   get down() { return this.remote ? !!this.downOn : (this.downT || 0) > HORSE.up; }
   get air() { return this.remote ? !!this.airOn : !!(this.out && this.tumble && this.tumble.air); }
@@ -248,7 +251,7 @@ export class Car {
     this.u = 0; this.v = 0; this.r = 0;
     this.delta = 0; // 앞바퀴 각 (rad, + = 왼쪽)
     this.gear = 1; // -1 = R, 1~6
-    this.manual = this.manual || false; // 수동 변속 (메뉴에서 고름, 리셋해도 유지)
+    this._manual = this._manual || false; // 수동 변속 (메뉴에서 고름, 리셋해도 유지)
     this.rpm = this.p.idleRpm;
     this.shiftT = 0; this.revHold = 0;
     this.surface = 0; this.hint = -1; this.trackD = 0; this.trackS = 0;
@@ -279,6 +282,7 @@ export class Car {
   // 수동 변속 한 번: d = +1 올림, −1 내림. 바뀌었으면 true
   // 아케이드: 내리면 엔진이 레드라인을 넘을 단은 무시, 1단에서 내리면 R·R에서 올리면 1단 (거의 멈췄을 때만)
   shift(d) {
+    if (this._kind === 'horse') return false;
     const p = this.p, slow = Math.abs(this.u) < p.manualRSpeed;
     let g = this.gear;
     if (d > 0) g = g === -1 ? (slow ? 1 : g) : Math.min(p.gears.length, g + 1);

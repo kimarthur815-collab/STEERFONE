@@ -812,3 +812,19 @@ body.solobtn #tip { bottom:calc(8.6rem + env(safe-area-inset-bottom)); } /* 도�
 @keyframes ldSpin { to { transform:rotate(360deg); } }
 .ld-txt { margin:0; font:600 .85rem var(--f-ui); color:var(--mute); letter-spacing:.06em; }
 @media (prefers-reduced-motion: reduce) { .ld-lane i, .ld-car, .ld-w { animation:none; } }
+
+/* (v0.096 사용자 결정 "UI도 약간 탈 것이랑 어울리게") 말 속도판: 가죽 갈색 + 놋쇠 금색, 기어 자리 = 걸음, 회전수 자리 = 땅을 딛는 발굽, 게이지 = 점프 세 칸 */
+#hoofs { display:none; }
+#meter.horse { --acc:#b9772f; --acc-ink:#fff6e6; --hg:232,178,84; background:linear-gradient(100deg, rgba(74,42,20,.94), rgba(36,22,14,.94)); }
+#meter.horse #rpm { display:none; }
+#meter.horse #hoofs { display:flex; grid-column:1 / 4; gap:.75rem; height:1.35rem; margin-top:.5rem; padding-left:.1rem; }
+#hoofs svg { height:100%; width:auto; overflow:visible; fill:none; stroke:rgba(255,236,205,.22); stroke-width:4.6; stroke-linecap:round; }
+#hoofs svg:nth-child(3) { margin-left:auto; }
+#hoofs svg.dn { stroke:rgb(var(--hg)); filter:drop-shadow(0 0 .3rem rgba(var(--hg),.7)); }
+#meter.horse #gear { width:4.5rem; font:800 1.4rem/1 var(--f-ui); letter-spacing:-.02em; background:linear-gradient(180deg, #cf8d3f, #94591f); }
+#meter.horse #gear.long { font-size:1.08rem; }
+#dmgBox.horse { --acc:#b9772f; background:linear-gradient(100deg, rgba(74,42,20,.94), rgba(36,22,14,.94)); border-top-color:#b9772f; }
+#bst.jump { --bg:232,178,84; }
+#bst.jump i::after { background:repeating-linear-gradient(90deg, transparent 0 calc(100% / 3 - .22rem), var(--gap) calc(100% / 3 - .22rem) calc(100% / 3)); }
+#bst.jump b { background:linear-gradient(180deg, #ffe2a6 0, #e8b254 55%, #a86a1c 100%); }
+#bst.jump em { color:#ffe2a6; }

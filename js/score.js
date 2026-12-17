@@ -97,7 +97,7 @@ export class CarStats {
     }
     if (track) this._cut(car, t, track, sp, dt); // (v0.073 지름길)
     // 점프: 맵 밖에서 바퀴·몸통이 다 땅에서 떨어진 동안 간 거리 (0.25초 넘게)
-    const air = !!(out && car.tumble && car.tumble.air && !(out.hop && !out.jump)); // (v0.095 말이 제 능력으로 뛴 건 '가장 긴 점프'에 안 셈)
+    const air = !!(out && car.tumble && car.tumble.air); // (v0.096 사용자 결정: 말이 제 능력으로 뛴 것도 '가장 긴 점프'에 셈)
     if (air) { if (!this.air) this.air = { x: car.x, y: car.y, t: 0 }; else this.air.t += dt; }
     else if (this.air) {
       const L = Math.hypot(car.x - this.air.x, car.y - this.air.y);
