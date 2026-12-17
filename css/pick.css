@@ -35,6 +35,7 @@
 .ab:active .ab-go { transform:translateY(1px); }
 .ab-ic { display:grid; place-items:center; width:calc(4 * var(--r)); height:calc(4 * var(--r)); background:linear-gradient(160deg, rgba(var(--sk),.3), rgba(var(--sk),.1)); color:rgb(var(--sk)); border-radius:calc(var(--rad) - 1px); }
 .ab-ic svg { width:86%; height:86%; fill:currentColor; }
+.ab-ic .in { fill:#15171c; }
 .ab-tx { min-width:0; }
 .ab-tx b { display:block; font:800 calc(1.25 * var(--r))/1.2 var(--f-ui); }
 .ab-tx small { display:block; margin-top:calc(.18 * var(--r)); font:500 calc(.88 * var(--r))/1.4 var(--f-ui); color:#c6cad1; word-break:keep-all; text-wrap:balance; }
