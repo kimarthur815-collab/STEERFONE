@@ -27,7 +27,8 @@ body.solo-rot #rotate { display:none !important; }
 #rotate .rot-solo { display:none; }
 .touch #rotate .rot-solo { display:block; } /* (v0.038 세로 고정한 폰도 이 폰 하나로 시작) */
 html, body { margin:0; height:100%; overflow:hidden; background:#0b0c0f; color:var(--ink);
-  font: 400 1rem/1.45 var(--f-ui); -webkit-user-select:none; user-select:none; touch-action:none; -webkit-font-smoothing:antialiased; }
+  font: 400 1rem/1.45 var(--f-ui); -webkit-user-select:none; user-select:none; touch-action:none; -webkit-font-smoothing:antialiased;
+  word-break:keep-all; overflow-wrap:anywhere; } /* (v0.108 한글이 낱말 안에서 꺾이지 않게: '출발 부스/트') */
 #gl { position:fixed; inset:0; width:100%; height:100%; display:block; }
 [hidden] { display:none !important; }
 button { font-family:var(--f-ui); cursor:pointer; -webkit-tap-highlight-color:transparent; }
@@ -626,8 +627,9 @@ body.split #tip { max-width:calc(50vw - 14.2rem); } /* (v0.093 2인용: 1P 내�
 @keyframes tuIn { from { opacity:0; transform:translateY(1.2rem); } to { opacity:1; transform:none; } }
 .tu-head { display:flex; align-items:center; gap:.7rem; font:800 .72rem var(--f-ui); color:var(--mute); letter-spacing:.06em; }
 .tu-tag b { color:var(--ink); font:800 .9rem var(--f-num); margin-left:.2rem; }
-.tu-dots { display:flex; gap:.28rem; flex:1; }
-.tu-dots i { width:.95rem; height:.32rem; background:var(--line); transform:skewX(var(--slant)); }
+.tu-tag, .tu-skip { flex:none; white-space:nowrap; } /* (v0.108 작은 폰에서 '건너뛰기'가 한 글자씩 세로로 꺾이던 것 — 대신 점이 줄어듦) */
+.tu-dots { display:flex; gap:.28rem; flex:1; min-width:0; }
+.tu-dots i { flex:0 1 .95rem; min-width:0; height:.32rem; background:var(--line); transform:skewX(var(--slant)); }
 .tu-dots i.done { background:var(--gas); } .tu-dots i.now { background:var(--acc); }
 .tu-skip { pointer-events:auto; margin:0; padding:.28rem .8rem; font:700 .74rem var(--f-ui); color:var(--ink); background:rgba(255,255,255,.08); border:1px solid var(--line); border-radius:0; clip-path:var(--clip); cursor:pointer; }
 .tu-skip:hover { background:rgba(255,255,255,.18); }

@@ -45,9 +45,9 @@ export class Picker {
     $('pkNext').innerHTML = `${next === '완료' ? '이걸로 하기' : '다음'}${next && next !== '완료' ? `<small>${next}</small>` : ''}`;
     this.cards.forEach((b) => { const o = other && other.kind === b.dataset.car; b.lastChild.textContent = o ? '1P' : ''; b.lastChild.style.background = o ? hexColor(other.lv) : ''; });
     this.hex.compare(other && other.kind, other && hexColor(other.lv));
-    this._frame();
     if (!again) { this.stage.open(kind, lv); this._anim('in'); } else if (kind === this.kind) this._anim('turn');
     this._show(kind, !again ? 0 : 1);
+    this._frame(); // (v0.108 이름·소개가 들어간 뒤에 재야 맞음 — 예전엔 처음 열 때 글자 자리까지 빈자리로 봐서, 옆으로 긴 화면에선 탈것이 커져 이름을 덮음)
     if (again) this.stage.swap(kind, 1, lv);
     const c = this.cards.find((b) => b.dataset.car === kind); if (c) c.focus({ preventScroll: true });
   }
@@ -86,10 +86,11 @@ export class Picker {
     if (!this.on || !VEHICLES[kind] || kind === this.kind) return;
     const a = IDS.indexOf(this.kind), b = IDS.indexOf(kind); dir = dir || Math.sign(b - a);
     this._hush(); this._show(kind, dir); this.stage.swap(kind, dir);
+    if (this.cards.includes(document.activeElement)) this.cards[b].focus({ preventScroll: true }); // (폰으로 골라도 흰 초점 테두리가 따라감)
     this.onPick(kind);
   }
   _click() { this.sfx.play('ui-click', this.mix.ui); } // (키보드·폰으로 누를 때 — 마우스·터치는 단추 소리가 저절로)
-  step(d, snd) { if (snd) this._click(); const i = (IDS.indexOf(this.kind) + d + IDS.length) % IDS.length; this.pick(IDS[i], d); const c = this.cards[i]; if (this.cards.includes(document.activeElement)) c.focus({ preventScroll: true }); }
+  step(d, snd) { if (snd) this._click(); const i = (IDS.indexOf(this.kind) + d + IDS.length) % IDS.length; this.pick(IDS[i], d); }
   skill(snd) { if (snd) this._click(); if (this.on && this.stage.play()) { this._hush(); if (this.onDemo) this.onDemo(); } }
   next() { if (this.on) this.onNext(); }
   back() { if (this.on) this.onBack(); }
