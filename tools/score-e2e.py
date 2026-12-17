@@ -67,16 +67,21 @@ def main():
         assert top['id'] == res['winner'] and top['win'], '우승 줄이 맨 위에 밝게'
         assert pg.is_visible('#scAgain') and pg.is_visible('#scMenu')
         print('reveal real seconds', round(time.time() - t0), 'total')
-        # 다시 하기 → 출발 → 남은 시간을 1초로 → 끝 → Enter로 건너뛰기
+        # 다시 하기 → 출발 → 남은 시간을 1초로 → 끝 → 다음·건너뛰기
         pg.click('#scAgain')
         pg.wait_for_function("window.__sf.mode === 'race'", timeout=60000)
         assert pg.is_hidden('#score') and pg.is_hidden('#endCd')
         time.sleep(1.0)
         pg.evaluate("window.__sf.race.endAt = window.__sf.race.time + 1")
         pg.wait_for_function("!!(window.__sf.score.res)", timeout=60000)
-        pg.keyboard.press('Enter')
+        # (v0.112) Enter·'다음' = 한 항목씩, '건너뛰기' = 끝까지
+        pg.wait_for_function("window.__sf.score.i >= 0", timeout=20000)
+        i0 = pg.evaluate("window.__sf.score.i"); pg.keyboard.press('Enter'); i1 = pg.evaluate("window.__sf.score.i"); pg.click('#rpNext'); i2 = pg.evaluate("window.__sf.score.i")
+        print('next', i0, i1, i2); assert (i1, i2) == (i0 + 1, i0 + 2) or pg.evaluate("window.__sf.score.done")
+        if not pg.evaluate("window.__sf.score.done"): pg.click('#rpSkip')
         pg.wait_for_function("window.__sf.score.done", timeout=5000)
-        print('skip ok', pg.inner_text('#scTitle'))
+        print('skip ok', pg.inner_text('#scTitle'), pg.evaluate("[...document.querySelectorAll('.sc-ttl')].map((e) => e.innerText)"))
+        assert pg.evaluate("[...document.querySelectorAll('.sc-ttl b')].every((e) => e.textContent)"), '모두 별명이 있음'
         pg.screenshot(path=f'{OUT}/s5-skip.png')
         pg.keyboard.press('Escape')
         pg.wait_for_function("window.__sf.mode === 'menu'", timeout=30000)

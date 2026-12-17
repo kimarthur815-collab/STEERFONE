@@ -162,3 +162,26 @@ console.log('score ok', SCORE.pos.join('/'));
   assert.equal(res.rows[0].pts.cut, 300, '최대 300점');
   console.log('cut ok', Math.round(a.cut), 'm');
 }
+
+// 5) (v0.112 사용자 요청 "1위나 2위나 밑에 최고의 점프 그런 거") 별명: 한 대에 하나씩, 서로 다르게, 정말 가장 잘한 것만 — 없으면 둘째로 잘한 것, 그것도 없으면 '끝까지 …'. 점수엔 안 들어감
+{
+  const mk = (id, order, o = {}) => ({ id, name: id, num: 1, color: '#fff', order, finished: order < 4, best: o.best ?? null, finT: null,
+    stats: { top: 150, drift: { pts: 0, sec: 0, deg: 0 }, jump: 0, cut: 0, clean: 0, taken: 70, recv: {}, deaths: [], react: null, jumped: false, ...o } });
+  const T = (list) => Object.fromEntries(scoreRace(list, 5700).rows.map((r) => [r.id, r.title]));
+  let t = T([mk('a', 1, { jump: 43, top: 312, react: 0.2 }), mk('b', 2, { drift: { pts: 90, sec: 3.2, deg: 48 }, jump: 20 }), mk('c', 3, { deaths: [{ t: 9, by: 'b' }], taken: 180 }), mk('d', 4, { react: 0.3 })]);
+  assert.equal(t.a.name, '최고의 점프'); assert.equal(t.a.val, '43m');
+  assert.equal(t.b.name, '최고의 파괴력'); // c를 완전히 부숨
+  assert.equal(t.c.name, '최고의 오뚝이');
+  assert.equal(t.d.name, '출발 2위'); assert.equal(t.d.val, '0.300초'); // 가장 잘한 건 없고 둘째로 빠른 출발
+  for (const n of [1, 2, 3, 4]) { // 아무 기록으로나: 빠짐없이, '…2위'·'끝까지'가 아닌 별명은 서로 다름
+    for (let i = 0; i < 200; i++) {
+      const R = (x) => Math.random() * x, list = Array.from({ length: n }, (_, k) => mk(`p${k}`, k + 1, { jump: R(60), top: R(330), cut: R(60), clean: R(3000), taken: R(200), react: Math.random() < 0.3 ? null : R(1), jumped: Math.random() < 0.2,
+        best: Math.random() < 0.3 ? null : 40 + R(30), drift: { pts: R(200), sec: R(6), deg: R(60) }, deaths: Math.random() < 0.3 ? [{ t: 5, by: `p${(k + 1) % n}` }] : [], recv: { [`p${(k + 1) % n}`]: R(90) } }));
+      if (Math.random() < 0.2) list[0].stats = null; // (기록을 못 받은 차)
+      const v = Object.values(T(list)), real = v.map((x) => x.name).filter((x) => !x.startsWith('끝까지'));
+      assert.ok(v.length === n && v.every((x) => x && x.name && !/NaN|undefined|null|Infinity/.test(x.name + x.val)), JSON.stringify(v));
+      assert.equal(new Set(real).size, real.length, `별명이 겹침 ${real}`);
+    }
+  }
+  console.log('titles ok');
+}

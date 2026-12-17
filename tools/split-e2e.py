@@ -93,7 +93,7 @@ def main():
         else: print('no AI → score right away')
         disp.evaluate("(() => { const r = window.__sf.race; for (const x of r.racers) if (x.finish === null) x.finish = r.time; })()")
         disp.wait_for_function("window.__sf.mode === 'score' && !!window.__sf.score.res", timeout=60000)
-        disp.keyboard.press('Enter')
+        disp.click('#scSkip')
         disp.wait_for_function("window.__sf.score.done", timeout=10000)
         names = disp.evaluate("[...document.querySelectorAll('#scRows .sc-name')].map((e) => e.firstChild.textContent)")
         print('score', disp.evaluate("document.getElementById('scTitle').textContent"), names)

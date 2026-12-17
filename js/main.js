@@ -625,7 +625,7 @@ window.addEventListener('keydown', (e) => {
     else if (e.code === 'ArrowRight' || e.code === 'KeyD') watchStep(1);
     else if (e.code === 'Enter') watchResults();
   }
-  if (screen === 'score' && !e.repeat && (e.code === 'Enter' || e.code === 'Space')) scoreSkip(); // (v0.047 점수 발표 건너뛰기)
+  if (screen === 'score' && !e.repeat && (e.code === 'Enter' || e.code === 'Space')) { e.preventDefault(); scoreNext(); } // (v0.112 한 항목씩 넘기기 — 예전엔 통째로 건너뛰기)
   if (e.code === 'Escape' && driving()) enterMenu();
 });
 window.addEventListener('keyup', (e) => {
@@ -763,6 +763,7 @@ net.on('event', (slot, ev) => {
     else if (ev.kind === 'veh') vehEvent(slot, ev.value); // (v0.098 탈것 고르기)
     else if (ev.kind === 'again' && (screen === 'finish' || (screen === 'score' && SC.done))) startGame();
     else if (ev.kind === 'skip' && screen === 'score') scoreSkip();
+    else if (ev.kind === 'next' && screen === 'score') scoreNext(); // (v0.112)
     else if (ev.kind === 'menu' && driving()) enterMenu();
     return;
   }
@@ -776,6 +777,7 @@ net.on('event', (slot, ev) => {
   else if (ev.kind === 'veh') vehEvent(slot, ev.value); // (v0.098 탈것 고르기)
   else if (ev.kind === 'again' && (screen === 'finish' || (screen === 'score' && SC.done))) startGame();
   else if (ev.kind === 'skip' && screen === 'score') scoreSkip();
+  else if (ev.kind === 'next' && screen === 'score') scoreNext(); // (v0.112)
   else if (ev.kind === 'watch' && screen === 'watch') watchStep(ev.d > 0 ? 1 : -1);
   else if (ev.kind === 'watch' && screen === 'finish') watchStart();
   else if (ev.kind === 'results' && screen === 'watch') watchResults();
@@ -1858,7 +1860,7 @@ function frame(now) {
   phoneHud(now);
   if (!PK.live) sounds(now, rdt, offroad, hitMax);
   // 카메라 (늘 3인칭): 관전 중이면 그 차 뒤, 우승 발표·리플레이면 그 차 둘레, 아니면 내 차 뒤
-  const wo = winOrbit(), orb = wo && { orbit: { t: wo.t } }; // (v0.055 점수 발표가 끝나면 우승 차 둘레를 돎)
+  const wo = winOrbit(), orb = wo && { orbit: { t: wo.t, cam: wo.cam } }; // (v0.055 점수 발표가 끝나면 우승 차 둘레를 돎)
   const wk = wo ? wo.wk : WATCH.car && ['watch', 'finish'].includes(screen) ? others.indexOf(WATCH.car) : -1;
   const splitNow = isSplit() && driving();
   if (PK.live) world.update(PK.tick(rdt), rdt, botViews, { kmh: 0, hit: 0, driving: false, rdt }, { pick: PK.stage }); // (v0.098 탈것 고르기 무대)
@@ -2347,10 +2349,15 @@ const REC = new Recorder();
 const RPL = { on: null, views: [], dm: [] };
 function replayStart(cat) {
   const R = cat && !isSplit() ? replayFor(cat, SC.res, REC) : null, k = R ? REC.list.findIndex((c) => c.meta && c.meta.id === R.id) : -1;
-  RPL.on = R && k >= 0 ? { ...R, k, t: R.a, ct: 0, cam: { look: 0.8, ...R.cam } } : null;
+  RPL.on = R && k >= 0 ? { ...R, k, t: R.a, ct: 0, cam: { look: 0.8, ...R.cam, shift: boardShift() } } : null;
   RPL.dm = []; // (v0.058 장면이 바뀌면 부서짐도 처음부터)
   const tag = $('rpTag');
-  if (tag) { tag.hidden = !RPL.on; if (RPL.on) tag.querySelector('span').textContent = `${cat.name} · ${R.who}`; } // (v0.064 리플레이 먼저일 땐 자막이 크게 — 이 꼬리표는 점수판이 들어온 뒤에만 보임: css)
+  if (tag) tag.hidden = !RPL.on;
+}
+// (v0.112) 왼쪽 순위판에 안 가리게 리플레이 차를 남은 자리 가운데로: 화면 가운데에서 오른쪽으로 얼마나 (반 화면 = 1)
+function boardShift() {
+  const el = $('score'), c = el.querySelector('.sc-card');
+  return el.classList.contains('rp') && c ? Math.min(0.4, (c.offsetLeft + c.offsetWidth) / Math.max(1, el.offsetWidth)) : 0;
 }
 // 매 화면 프레임: 리플레이 시각을 넘기고 모든 차 모습을 만듦 → { views, k, ct, cam, speed } 또는 없음
 function replayTick(rdt) {
@@ -2406,7 +2413,7 @@ function partyTick(dt) {
   CEL.t += dt;
   const wc = winCar();
   if (!wc) return;
-  if (CEL.t >= CEL.delay) { $('score').classList.add('done'); $('score').classList.remove('rp'); }
+  if (CEL.t >= CEL.delay && !$('score').classList.contains('rp')) $('score').classList.add('done'); // (v0.112 리플레이가 있으면 왼쪽 판 그대로)
   if ((CEL.ringT -= dt) <= 0) { CEL.ringT = PARTY_T.ring * (0.7 + Math.random() * 0.6); const v = wc === player ? viewOf(player, 1) : botViews[others.indexOf(wc)]; if (v) { world.celebrate('ring', { v }); fireworkSound(1); } }
 }
 // 우승 둘레 카메라를 쓸 때: { car, wk (others 번호, 내 차면 −1), t }
@@ -2414,7 +2421,7 @@ function winOrbit() {
   if (screen !== 'score' || CEL.t < CEL.delay || isSplit()) return null;
   const c = winCar();
   if (!c) return null;
-  return { car: c, wk: c === player ? -1 : others.indexOf(c), t: CEL.t - CEL.delay };
+  return { car: c, wk: c === player ? -1 : others.indexOf(c), t: CEL.t - CEL.delay, cam: { shift: SC.shift || 0 } };
 }
 
 const SC = { res: null, plan: null, i: -1, ph: '', t: 0, cur: {}, rate: 0, done: false, max: 1, order: [], wait: null, doneT: 0, pos: {} };
@@ -2424,7 +2431,7 @@ const SC = { res: null, plan: null, i: -1, ph: '', t: 0, cur: {}, rate: 0, done:
 const SC_T = { intro: 0.96, count: 3.68, countBig: 5.76, settle: 1.2, gap: 0.64, final: 2.08, ease: 0.64, minRate: 56, allDone: 2, statsWait: 2.5 }; // 항목 이름 → 올라감(가장 큰 게 이 초, 처음 ease초는 점점 빨라짐) → 멈춘 뒤 → 다음까지 (순위는 countBig·final)
 function scoreReset() {
   SC.res = SC.plan = SC.wait = null; SC.i = -1; SC.ph = ''; SC.done = false; SC.doneT = 0;
-  $('score').classList.remove('rpv'); document.body.classList.remove('rpcine'); callHide(true); // (v0.064)
+  $('score').classList.remove('rp', 'fin'); document.body.classList.remove('rpcine'); callHide(true); $('rpTag').hidden = true; // (v0.064)
   $('scRows').innerHTML = ''; $('scBtns').hidden = true; $('scWait').hidden = true; $('endCd').hidden = true;
 }
 // (v0.060) 자유 주행: 드리프트 평가만 보려고 기록 (점수 합산은 없음) — 부서져 끝났다가 고쳐지면 새로
@@ -2483,7 +2490,7 @@ function raceOver(order = null) {
   $('scTitle').textContent = '점수 합산';
   $('scHead').classList.remove('flag');
   $('scCat').textContent = ''; $('scDesc').textContent = ''; $('scStep').textContent = '';
-  $('scSkip').hidden = true;
+  $('scNext').hidden = $('scSkip').hidden = true;
   $('scWait').hidden = false;
   if (!race.online) { startReveal(buildScores()); return; }
   if (onlineNet.role === 'host') {
@@ -2523,18 +2530,20 @@ function scName(row) {
 }
 function startReveal(res) {
   SC.res = res; SC.plan = revealPlan(res); SC.i = -1; SC.ph = 'gap'; SC.t = SC_T.gap; SC.done = false; SC.pos = {};
-  CEL.t = -1; $('score').classList.remove('done');
-  $('score').classList.toggle('rp', REC.n > 1 && !isSplit()); // (v0.057) 리플레이가 보이게 발표 동안 카드를 왼쪽 아래로
+  CEL.t = -1; $('score').classList.remove('done', 'fin');
+  // (v0.112 사용자 요청 "리플레이랑 순위 동시에 나오기" — 사용자 결정 '왼쪽에 작게') 리플레이는 화면 가득(위아래 검은 띠), 순위판은 왼쪽에 작게 같이 떠서 점수가 올라감
+  const rp = REC.n > 1 && !isSplit();
+  $('score').classList.toggle('rp', rp); document.body.classList.toggle('rpcine', rp);
   SC.cur = Object.fromEntries(res.rows.map((r) => [r.id, 0]));
   SC.max = Math.max(1, ...res.rows.map((r) => r.total));
   SC.order = res.rows.slice().sort((a, b) => a.order - b.order).map((r) => r.id); // 처음엔 들어온 차례로
   $('scWait').hidden = true;
-  $('scSkip').hidden = false;
+  $('scNext').hidden = $('scSkip').hidden = false;
   const mine = new Set([player.meta.id, p2car && p2car.meta.id]);
   $('scRows').innerHTML = res.rows.map((r) => `<li class="sc-row${mine.has(r.id) ? ' me' : ''}" data-id="${r.id}" style="--c:${r.color}">`
     + '<span class="sc-rank"></span><span class="sc-col"></span>'
     + `<span class="sc-name">${scName(r)}<small>${r.num}</small></span><span class="sc-bar"><i></i></span>`
-    + '<span class="sc-total">0</span><span class="sc-delta"><b></b><small></small></span></li>').join('');
+    + '<span class="sc-total">0</span><span class="sc-delta"><b></b><small></small></span><span class="sc-ttl"><b></b><small></small></span></li>').join('');
   $('scRows').style.setProperty('--n', res.rows.length);
   scorePlace();
   scoreDraw();
@@ -2578,6 +2587,7 @@ function scoreTick(dt) {
   if (SC.wait) statsWaitTick(dt);
   if (!SC.res || SC.done) return;
   SC.t -= dt;
+  callTick(dt); // (v0.112 자막 숫자와 순위판이 같이)
   const cat = SC.plan[SC.i];
   if (SC.ph === 'count') {
     let moving = false;
@@ -2596,13 +2606,6 @@ function scoreTick(dt) {
     if (!moving) { SC.ph = 'settle'; SC.t = cat.big ? SC_T.final : SC_T.settle; }
     return;
   }
-  if (SC.ph === 'rp') { // (v0.064) 리플레이를 다 보면 점수판이 들어오고 점수가 올라감
-    callTick(dt);
-    if (SC.t > 0) return;
-    callHide(); $('score').classList.remove('rpv'); document.body.classList.remove('rpcine'); catIn();
-    SC.ph = 'intro'; SC.t = SC_T.intro;
-    return;
-  }
   if (SC.t > 0) return;
   if (SC.ph === 'intro') { // 올라가기 시작: 이번 항목에서 가장 크게 바뀌는 차가 count초에 다 가게 (모두 같은 빠르기)
     const big = Math.max(1, ...SC.res.rows.map((r) => Math.abs(cat.after[r.id] - SC.cur[r.id])));
@@ -2611,38 +2614,46 @@ function scoreTick(dt) {
     for (const li of $('scRows').children) { li.classList.remove('stop'); li.classList.toggle('run', cat.after[li.dataset.id] !== SC.cur[li.dataset.id]); }
     return;
   }
-  if (SC.ph === 'settle') { // 합계 순으로 다시 줄 세움
-    SC.order = SC.res.rows.slice().sort((a, b) => SC.cur[b.id] - SC.cur[a.id] || a.order - b.order).map((r) => r.id);
-    scorePlace();
+  if (SC.ph === 'settle') { // 합계 순으로 다시 줄 세움 (리플레이 장면을 한 번은 다 보고)
+    const R = RPL.on;
+    if (R && R.ct < Math.min(RP_T.max, (R.b - R.a) / R.speed)) return;
+    scoreSort();
+    if (SC.i === SC.plan.length - 1) { scoreFinal(); return; }
+    callHide();
     SC.ph = 'gap'; SC.t = SC_T.gap;
-    if (SC.i === SC.plan.length - 1) scoreFinal();
     return;
   }
-  if (SC.ph === 'gap') { // 다음 항목
-    SC.i++;
-    const c = SC.plan[SC.i];
-    $('scCat').textContent = c.name;
-    $('scDesc').textContent = c.desc;
-    $('scStep').textContent = `${SC.i + 1} / ${SC.plan.length}`;
-    const sc = $('score').querySelector('.sc-cat');
-    sc.classList.toggle('big', c.big);
-    sc.classList.toggle('minus', c.minus);
-    replayStart(c); // (v0.057)
-    const R = RPL.on;
-    if (R) { // (v0.064 사용자 결정 '리플레이 먼저 → 점수'): 점수판은 빠지고 리플레이 + 중계 자막
-      SC.ph = 'rp'; SC.t = Math.min(RP_T.max, Math.max(RP_T.min, (R.b - R.a) / R.speed));
-      $('score').classList.add('rpv'); document.body.classList.add('rpcine'); // (위아래 검은 띠 — 영화처럼)
-      callShow(c, R);
-    } else { catIn(); SC.ph = 'intro'; SC.t = SC_T.intro; }
-    scoreDraw();
-  }
+  if (SC.ph === 'gap') scoreStep();
+}
+function scoreSort() {
+  SC.order = SC.res.rows.slice().sort((a, b) => SC.cur[b.id] - SC.cur[a.id] || a.order - b.order).map((r) => r.id);
+  scorePlace();
+}
+// 다음 항목 시작: 리플레이 + 오른쪽 아래 자막(기록 숫자가 올라가다 쾅) + 왼쪽 순위판(쾅 다음에 점수가 올라감)
+function scoreStep() {
+  SC.i++;
+  const c = SC.plan[SC.i];
+  $('scCat').textContent = c.name;
+  $('scDesc').textContent = c.desc;
+  $('scStep').textContent = `${SC.i + 1} / ${SC.plan.length}`;
+  const sc = $('score').querySelector('.sc-cat');
+  sc.classList.toggle('big', c.big);
+  sc.classList.toggle('minus', c.minus);
+  for (const li of $('scRows').children) li.classList.remove('run', 'stop');
+  replayStart(c); // (v0.057)
+  SC.ph = 'intro'; SC.t = SC_T.intro;
+  if ($('score').classList.contains('rp')) {
+    callShow(c, RPL.on);
+    if (RC.h && RC.h.text == null && !RC.h.instant) SC.t = RP_T.num + RP_T.count + 0.12;
+  } else catIn();
+  scoreDraw();
 }
 // 항목 이름이 튀어나옴 (v0.056)
 function catIn() { const sc = $('score').querySelector('.sc-cat'); sc.classList.remove('in'); void sc.offsetWidth; sc.classList.add('in'); }
 // (v0.064 사용자 요청 "빠른 시작이면 0.몇몇초에 했다고 나오면서 보는 맛 있게") 리플레이 동안 왼쪽 아래 중계 자막: 항목 · 그 차 · 기록
 //   기록 숫자는 스톱워치처럼 0부터 올라가다 멈추면 쾅 (번쩍·빛이 훑음), 한 자리 수(순위·대수·번)·글자는 바로 쾅
 // (v0.069 사용자 결정 '리플레이도 25% 짧게' — 느린 재생은 그대로: 예전 min 3.8·max 7·num 0.5·count 1.2, 장면 길이는 js/replay.js REPLAY.real)
-const RP_T = { min: 2.85, max: 5.25, num: 0.38, count: 0.9 }; // 리플레이 길이 (실제 초: 장면 한 번, 이 사이로) · 숫자가 나오기 시작하는 초 · 올라가는 초
+const RP_T = { max: 5.25, num: 0.38, count: 0.9 }; // 적어도 이만큼(또는 장면 한 번)은 보고 넘어감 (실제 초) · 숫자가 나오기 시작하는 초 · 올라가는 초
 const RC = { t: 0, h: null, hit: false, big: false, tickT: 0 };
 function heroOf(cat, row) {
   const v = String(row.val[cat.key] ?? ''), num = (s) => (s.split('.')[1] || '').length;
@@ -2662,7 +2673,8 @@ function heroOf(cat, row) {
   return { num: n, fmt: (x) => x.toFixed(d), pre: m[1].trim(), unit: m[3].trim(), instant: d === 0 && n < 10 };
 }
 function callShow(cat, R) {
-  const el = $('rpCall'), row = SC.res.rows.find((r) => r.id === R.rid) || SC.res.rows.find((r) => r.id === R.id);
+  const el = $('rpCall'), rows = SC.res.rows, p = (r) => Math.abs(r.pts[cat.key]);
+  const row = (R && (rows.find((r) => r.id === R.rid) || rows.find((r) => r.id === R.id))) || rows.slice().sort((a, b) => p(b) - p(a) || a.order - b.order)[0]; // (장면이 없는 항목은 점수가 가장 큰 차)
   if (!el || !row) { RC.h = null; return; }
   const h = (RC.h = heroOf(cat, row)), q = (s) => el.querySelector(s);
   el.classList.toggle('minus', !!cat.minus);
@@ -2673,8 +2685,10 @@ function callShow(cat, R) {
   q('.rc-pre').textContent = h.pre || '';
   q('.rc-num').textContent = h.text ?? (h.instant ? h.fmt(h.num) : h.fmt(0));
   q('.rc-unit').textContent = h.unit || '';
+  q('.rc-unit').classList.toggle('deg', h.unit === '°');
   q('.rc-chip').textContent = h.chip || ''; q('.rc-chip').dataset.rate = (h.chip || '').toLowerCase();
   q('.rc-extra').textContent = h.extra || '';
+  q('.rc-desc').textContent = cat.desc; // (v0.112 작은 순위판엔 설명 자리가 없어서 자막 밑에)
   el.classList.remove('in', 'hit', 'out', 'run'); el.hidden = false; void el.offsetWidth; el.classList.add('in');
   RC.t = 0; RC.hit = false; RC.big = !!cat.big; RC.tickT = 0;
 }
@@ -2693,27 +2707,31 @@ function callTick(dt) {
   if (x >= 1) { RC.hit = true; el.classList.remove('run'); el.classList.add('hit'); hit(); }
 }
 function callHide(now = false) { const el = $('rpCall'); if (!el) return; RC.h = null; if (now) el.hidden = true; else el.classList.add('out'); }
-// 우승 발표: 합계 1등 줄을 밝히고 버튼
+// 우승 발표: 합계 1등 줄을 밝히고 버튼 · (v0.112) 모든 줄 이름 밑에 별명이 한번에
 function scoreFinal() {
   SC.done = true;
   sfx.play('score-win', MIX.win); // (v0.086 우승 발표)
-  $('score').classList.remove('rpv'); document.body.classList.remove('rpcine'); callHide(true); // (v0.064)
+  $('score').classList.add('fin'); document.body.classList.remove('rpcine'); callHide(true); // (v0.064)
   for (const r of SC.res.rows) SC.cur[r.id] = r.total;
   SC.order = SC.res.rows.slice().sort((a, b) => a.rank - b.rank).map((r) => r.id);
   scorePlace();
   scoreDraw();
   const win = SC.res.rows.find((r) => r.id === SC.res.winner);
-  for (const li of $('scRows').children) { li.classList.remove('run'); li.classList.add('stop'); li.classList.toggle('win', li.dataset.id === SC.res.winner); }
+  for (const li of $('scRows').children) { li.classList.remove('run'); li.classList.add('stop'); li.classList.toggle('win', li.dataset.id === SC.res.winner);
+    const t = (SC.res.rows.find((r) => r.id === li.dataset.id) || {}).title || {}, el = li.querySelector('.sc-ttl'); // (v0.112 사용자 요청 "1위나 2위나 밑에 최고의 점프 그런 거 달아주게": js/score.js giveTitles)
+    el.querySelector('b').textContent = t.name || ''; el.querySelector('small').textContent = t.val || '';
+  }
   $('scTitle').textContent = win ? `우승 · ${scName(win)}` : '점수 합산';
   $('scHead').classList.add('flag');
   $('scCat').textContent = '합계';
   $('scDesc').textContent = win ? `${fmtPts(win.total)}점 — 점수 합산 1등이 이겨요` : '';
   $('scStep').textContent = '';
   $('score').querySelector('.sc-cat').classList.remove('big', 'minus');
-  $('scSkip').hidden = true;
+  $('scNext').hidden = $('scSkip').hidden = true;
   $('scBtns').hidden = false;
   CEL.t = 0; CEL.ringT = 0; // (v0.055) 우승 차 둘레 폭죽 → 카메라
-  CEL.delay = $('score').classList.contains('rp') ? 0.5 : PARTY_T.orbit; // (v0.057 카드가 이미 왼쪽 아래면 둘레 카메라를 곧바로)
+  CEL.delay = $('score').classList.contains('rp') ? 0 : PARTY_T.orbit; // (v0.057 판이 이미 왼쪽이면 둘레 카메라를 곧바로)
+  SC.shift = boardShift(); // (v0.112)
   replayStart(null); // (v0.057 리플레이 끝)
   const guest = race && race.online && onlineNet.role === 'guest';
   $('scAgain').disabled = guest;
@@ -2721,14 +2739,24 @@ function scoreFinal() {
   sendUi();
 }
 function scoreSkip() { if (SC.res && !SC.done) scoreFinal(); }
+// (v0.112 사용자 요청 "다음으로 넘어가는 기능 추가, 하나하나 더 빨리 넘어가는") 이번 항목은 바로 다 더하고 다음 항목으로 (마지막 항목이면 결과로)
+function scoreNext() {
+  if (!SC.res || SC.done) return;
+  const cat = SC.plan[SC.i];
+  if (cat) { for (const r of SC.res.rows) SC.cur[r.id] = cat.after[r.id]; scoreSort(); }
+  if (SC.i >= SC.plan.length - 1) { scoreFinal(); return; }
+  sfx.play('score-hit', MIX.scoreHit * 0.7, 1.05);
+  callHide(true);
+  scoreStep();
+}
 // 폰에 보낼 것: 이 차의 합계 순위·점수 (발표가 끝나면)
 function scoreUi(c) {
   if (!SC.res || !c || !c.meta) return { done: false };
   const r = SC.res.rows.find((x) => x.id === c.meta.id);
-  return { done: SC.done, rank: r ? r.rank : 0, of: SC.res.rows.length, total: r ? r.total : 0, win: !!r && r.id === SC.res.winner };
+  return { done: SC.done, rank: r ? r.rank : 0, of: SC.res.rows.length, total: r ? r.total : 0, win: !!r && r.id === SC.res.winner, title: (r && r.title && r.title.name) || '' }; // (v0.112 별명)
 }
-$('scSkip').onclick = () => scoreSkip();
-$('rpSkip').onclick = () => scoreSkip(); // (v0.064 리플레이 동안 점수판이 빠져 있을 때)
+for (const id of ['scSkip', 'rpSkip']) $(id).onclick = () => scoreSkip();
+for (const id of ['scNext', 'rpNext']) $(id).onclick = () => { $(id).blur(); scoreNext(); }; // (v0.112 · blur: 누른 뒤 스페이스가 단추까지 또 누르지 않게)
 $('scAgain').onclick = () => startGame();
 $('scMenu').onclick = () => enterMenu();
 

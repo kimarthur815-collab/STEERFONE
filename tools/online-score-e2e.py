@@ -56,7 +56,7 @@ def main():
         print('host order', host.evaluate("window.__sf.race.final.map((r) => r.car.meta.id)"), 'guest order', guest.evaluate("window.__sf.race.final.map((r) => r.car.meta.id)"))
         time.sleep(1.5)
         guest.screenshot(path=f'{OUT}/os-2-guest-reveal.png')
-        for pg in pages: pg.keyboard.press('Enter')
+        for pg in pages: pg.click('#rpSkip')
         for pg in pages: pg.wait_for_function("window.__sf.score.done", timeout=10000)
         rh, rg = host.evaluate(f"({RES})()"), guest.evaluate(f"({RES})()")
         print('host', rh); print('guest', rg)

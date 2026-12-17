@@ -1322,7 +1322,8 @@ export class World {
     if (opt.orbit) { // (v0.055) 우승 차 둘레를 천천히 돎
       const O = { ...WIN_ORBIT, ...(opt.orbit.cam || {}) }, th = O.from + (O.turn ?? O.speed) * opt.orbit.t; // (v0.057 리플레이는 항목마다 카메라를 바꿈)
       this.cam.position.set(O.r * Math.sin(th), O.h, O.r * Math.cos(th));
-      this.cam.rotation.set(-Math.atan2(O.h - O.look, O.r), th, 0);
+      const yaw = O.shift ? Math.atan(O.shift * Math.tan((this.camera.fov * PI) / 360) * this.camera.aspect) : 0; // (v0.112 왼쪽 순위판에 안 가리게 차를 화면 오른쪽으로 shift만큼, 반 화면 = 1)
+      this.cam.rotation.set(-Math.atan2(O.h - O.look, O.r), th + yaw, 0);
     }
     if (opt.show) { // (v0.071 처음 화면) 해 쪽(수평)을 보고, 차는 그 왼쪽 shift만큼 — 맵·출발 방향이 달라도 노을이 차 뒤로
       const S = SHOW, sd = this.sky.uniforms.uSunDir.value;

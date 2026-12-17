@@ -269,14 +269,15 @@ function applyUi() {
     $('fTime').textContent = time != null ? `${of}대 중 ${rank}위 · ${Math.floor(time / 60)}:${(time % 60).toFixed(1).padStart(4, '0')}` : '';
     $('fWatch').hidden = !canWatch;
   }
-  $('fSkip').hidden = !(sc === 'score' && ui.score && !ui.score.done);
+  $('fNext').hidden = $('fSkip').hidden = !(sc === 'score' && ui.score && !ui.score.done); // (v0.112 '다음': 한 항목씩)
+  $('fAgain').hidden = !$('fNext').hidden;
   if (sc === 'finish') $('fAgain').disabled = false;
   if (sc === 'score') { // (v0.047) 발표 중엔 '건너뛰기', 끝나면 합계 순위·점수
     const s = ui.score || { done: false };
     $('fWatch').hidden = true;
     $('fAgain').disabled = !s.done;
     $('fRank').textContent = !s.done ? '점수 합산 중' : s.win ? '우승!' : `합계 ${s.rank}위`;
-    $('fTime').textContent = s.done ? `${s.of}대 중 ${s.rank}위 · ${s.total.toLocaleString('ko-KR')}점` : '게임 화면을 봐 주세요';
+    $('fTime').textContent = s.done ? `${s.of}대 중 ${s.rank}위 · ${s.total.toLocaleString('ko-KR')}점${s.title ? ` · ${s.title}` : ''}` : '게임 화면을 봐 주세요'; // (v0.112 별명)
   }
   if (sc === 'watch' && ui.watch) $('wWho').textContent = `${ui.watch.name} · ${ui.watch.pos}위`;
 }
@@ -290,6 +291,7 @@ $('pSetDone').onclick = () => pPanel(false);
 $('fAgain').onclick = () => sendEvent({ kind: 'again' });
 $('fMenu').onclick = () => sendEvent({ kind: 'menu' });
 $('fWatch').onclick = () => sendEvent({ kind: 'watch', d: 0 });
+$('fNext').onclick = () => sendEvent({ kind: 'next' });
 $('fSkip').onclick = () => sendEvent({ kind: 'skip' });
 $('wPrevP').onclick = () => sendEvent({ kind: 'watch', d: -1 });
 $('wNextP').onclick = () => sendEvent({ kind: 'watch', d: 1 });
