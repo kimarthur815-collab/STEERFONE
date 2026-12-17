@@ -1,5 +1,5 @@
 // 클래식 미리보기 (v0.076 사용자 요청 "새로운 차 '클래식' — 평범한 현대 차 같은데 로봇으로 변신, 일단 3D 모델만"):
-// 해안 모래사장(노을)에 흰 세단을 세우고 '변신'으로 키 3.5m 로봇 ↔ 차. 끌어서 돌려 보기 · 단계 막대로 변신 중간 보기
+// 해안 모래사장(노을)에 흰 세단을 세우고 '변신'으로 키 4.6m 로봇 ↔ 차 (v0.077: 차·로봇은 트리포로 만든 모델). 끌어서 돌려 보기 · 단계 막대로 변신 중간 보기
 // 주소: ?env=studio (단순 바닥) · ?q=low|mid|high · ?t=0~1 (변신 단계) · ?view=34f|side|34r|front|rear|top|face
 import * as THREE from 'three';
 import { Track } from './track.js';
@@ -95,7 +95,7 @@ if (Q.shadow) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   sun.castShadow = true;
-  const s = sun.shadow, R = 4.2;
+  const s = sun.shadow, R = 4.6;
   s.mapSize.set(2048, 2048);
   Object.assign(s.camera, { left: -R, right: R, top: R, bottom: -R, near: 1, far: 70 });
   s.camera.updateProjectionMatrix();
@@ -106,9 +106,18 @@ if (Q.shadow) {
 const post = new Post(renderer, scene, camera, sky, { samples: Q.samples, fxaa: Q.fxaa });
 
 // ---------- 클래식 ----------
-loadMsg('클래식 만드는 중…');
+loadMsg('클래식 불러오는 중…');
 await nextPaint();
-const classic = buildClassic();
+let classic;
+try {
+  const dbg = {}; // (?carglb=·?robotglb=: 다른 GLB로 비교 — 개발용)
+  if (ARGS.get('carglb')) dbg.carUrl = ARGS.get('carglb');
+  if (ARGS.get('robotglb')) dbg.robotUrl = ARGS.get('robotglb');
+  classic = await buildClassic((f) => loadMsg(`클래식 불러오는 중… ${Math.round(f * 100)}%`), dbg);
+} catch (e) {
+  fail('클래식 모델을 못 불러왔어요. 새로고침해 보세요.');
+  throw e;
+}
 stage.add(classic.root);
 let stepT = +(ARGS.get('t') || 0), goal = stepT, playing = 0; // 변신 단계 0 차 ~ 1 로봇
 classic.setT(stepT);
@@ -122,7 +131,7 @@ const VIEWS = {
   rear: { yaw: -Math.PI / 2, pitch: 0.08, dist: 9, ty: 0.8 },
   top: { yaw: 0.4, pitch: 1.2, dist: 11, ty: 0.5 },
   low: { yaw: 0.95, pitch: -0.08, dist: 7.5, ty: 1.1 },
-  face: { yaw: 1.2, pitch: 0.02, dist: 3.4, ty: 3.15 },
+  face: { yaw: 1.2, pitch: 0.02, dist: 3.8, ty: 4.3 },
 };
 let view = { ...VIEWS['34f'] };
 function setView(name) {
@@ -134,9 +143,9 @@ for (const b of document.querySelectorAll('[data-view]')) b.onclick = () => setV
 setView(ARGS.get('view') || '34f');
 const _t = new THREE.Vector3();
 function placeCamera() {
-  // 로봇이면 위를 봄 (키 3.5m) · 변신 중 차가 뒷바퀴로 일어설 땐(높이 5m 가까이) 더 위·멀리
-  const k = classic.robotK(), up = classic.standK(), far = view.dist > 5 ? 1 : 0;
-  const ty = view.ty + (view.ty < 2 ? 0.9 * k + 1.5 * up : 0), dist = view.dist * (1 + (0.06 * k + 0.28 * up) * far);
+  // 로봇(키 4.6m)이거나 변신 중 차가 꼬리로 서 있으면(높이 4.5m) 위를 보고 조금 멀리
+  const k = Math.max(classic.robotK(), classic.standK()), far = view.dist > 5 ? 1 : 0;
+  const ty = view.ty + (view.ty < 2 ? 1.45 * k : 0), dist = view.dist * (1 + 0.16 * k * far);
   const off = new THREE.Vector3(Math.cos(view.pitch) * Math.sin(view.yaw), Math.sin(view.pitch), Math.cos(view.pitch) * Math.cos(view.yaw)).multiplyScalar(dist); // (yaw 0 = 오른쪽(+z) 옆, +π/2 = 앞(+x))
   const tl = new THREE.Vector3(classic.robotX * k, ty, 0), lp = tl.clone().add(off); // (로봇은 뒤 차축 근처에 섬)
   stage.updateMatrixWorld();
@@ -180,7 +189,7 @@ $('gl').addEventListener('pointercancel', endPt);
 $('gl').addEventListener('wheel', (e) => { view.dist = Math.max(2.4, Math.min(30, view.dist * Math.exp(e.deltaY * 0.001))); e.preventDefault(); }, { passive: false });
 
 // ---------- 변신 단추·단계 막대 ----------
-const DUR = 5.2; // 차 → 로봇 (초) — 반대도 같음
+const DUR = 6.4; // 차 → 로봇 (초) — 반대도 같음
 const setGoal = (g) => { goal = g; playing = g > stepT ? 1 : -1; $('go').textContent = g > 0.5 ? '차로' : '변신'; };
 $('go').onclick = () => setGoal(goal > 0.5 ? 0 : 1);
 $('step').oninput = () => { playing = 0; stepT = +$('step').value / 1000; goal = stepT > 0.5 ? 1 : 0; $('go').textContent = goal > 0.5 ? '차로' : '변신'; };

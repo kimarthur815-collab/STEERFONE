@@ -13,7 +13,7 @@ W, H = (int(x) for x in (sys.argv[3] if len(sys.argv) > 3 else '960x540').split(
 FPS = int(sys.argv[4]) if len(sys.argv) > 4 else 24
 EXTRA = sys.argv[5] if len(sys.argv) > 5 else ''
 URL = f'http://127.0.0.1:8000/preview/classic.html?q={Q}' + EXTRA
-HOLD0, HOLD1, DUR = 0.6, 1.6, 5.2  # DUR = preview-classic.js 와 같게
+HOLD0, HOLD1, DUR = 0.6, 1.8, 6.4  # DUR = preview-classic.js 와 같게
 YAW0, YAW1 = 0.95, 0.55  # 카메라: 오른쪽 앞에서 조금 더 옆으로
 
 
