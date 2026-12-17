@@ -1,5 +1,5 @@
 // 부서짐 그림 (v0.034): 차마다 덜렁·떨어진 부품(뼈)·찌그러짐·유리 금, 떨어져 나간 조각(굴러가다 섬, 지나가는 차에 차임),
-// 연기(내구도가 낮을수록 짙게, 리타이어는 검게)·불꽃(긁히거나 박을 때)·잔해 부스러기
+// 연기(내구도가 낮을수록 짙게, 완전히 부서지면 검게)·불꽃(긁히거나 박을 때)·잔해 부스러기
 import * as THREE from 'three';
 import { PART, PARTS } from '../carmodel/partlist.js';
 import { DENT_N, CRACK_N } from '../carmodel/materials.js';
@@ -9,7 +9,7 @@ import { edgeKind } from '../circuit.js';
 
 const PI = Math.PI;
 const rand = (a, b) => a + Math.random() * (b - a);
-// 바퀴 효과 세기 (v0.043): brakeMark = 급브레이크 자국 짙기 (사이드·잠김 = 1), …Sp = 이 속도(m/s)면 (거의) 가장 많이,
+// 바퀴 효과 세기 (v0.043): brakeMark = 급브레이크 자국 짙기 (사이드 = 1), …Sp = 이 속도(m/s)면 (거의) 가장 많이,
 // 나머지 = 바퀴 하나가 1초에 내는 알갱이·먼지 수 (가장 많을 때). 모래·흙·물 = 맵 밖, gravel = 갓길(흙길)
 // v0.048 달릴 때 이펙트 (사용자 결정: 배기 불꽃·브레이크 달아오름·후미등 빛 꼬리·드리프트 연기 진하게, 세기 '중간') — 임시값
 // (v0.055 사용자 요청 "결승선 폭죽·꽃가루, 우승 차 둘레 카메라, 점수 발표 반짝임" — 세기 '중간') 축하: 꽃가루·폭죽
@@ -51,7 +51,7 @@ const RUN = {
   jet: { outer: { len: 1.05, w: 0.12, c0: [1.7, 2.5, 7.0], c1: [3.6, 0.8, 3.4] }, core: { len: 0.45, w: 0.055, c0: [4.8, 5.8, 9.0], c1: [2.1, 2.8, 7.5] },
     on: 0.06, off: 0.12, burst: 1.45, burstT: 0.3, flick: 0.16 },
 };
-// v0.049 리타이어 = 폭발·불길 (사용자 결정, 세기 '중간') — 임시값: 불덩이 수·수명·크기(처음 → 끝)·튀는 빠르기, 검은 연기 덩어리, 불꽃 줄기,
+// v0.049 완전히 부서짐 = 폭발·불길 (사용자 결정, 세기 '중간') — 임시값: 불덩이 수·수명·크기(처음 → 끝)·튀는 빠르기, 검은 연기 덩어리, 불꽃 줄기,
 //   그 뒤 엔진룸(차 모양 좌표)에서 불길 (1초에 rate개 × 세기, burn초에 걸쳐 약해짐 — 그 뒤는 검은 연기만), 날아가는 부품 위로·옆으로 빠르기
 const BOOM = { fire: { n: 46, life: [0.45, 0.95], size: [0.7, 2.9], out: [3, 9], col: [3.4, 2.1, 1.0], a: 0.6 }, smoke: { n: 24, life: [2.5, 4.8], size: [1.4, 5.2] }, sparks: 46,
   flame: { at: [0, 0.75, -1.35], rate: 26, life: [0.45, 0.9], size: [0.4, 1.15], burn: 45, col: [3.0, 1.55, 0.6], a: 0.5 }, part: { up: [6, 10], side: 5 } };
@@ -778,19 +778,18 @@ export class Wreck {
   }
 
   // 타이어 연기·바퀴 자국 (v0.039 사이드브레이크·드리프트): 뒷바퀴가 미끄러지는 만큼 (사이드로 잠기면 차 속도 그대로, 드리프트면 옆으로 가는 빠르기),
-  // 앞바퀴는 ABS 없이 잠겼을 때. (v0.043 사용자 요청 "급 브레이크해도 사이드 브레이크처럼 자국남게") 세게 밟으면 네 바퀴 모두 곧은 자국
-  // (v.brk — 연기는 잠긴 앞바퀴만). 자국은 도로 위 바퀴만: 갓길(흙길)에 걸친 바퀴는 자국 대신 자갈·먼지 (_shoulder)
+  // (v0.043 사용자 요청 "급 브레이크해도 사이드 브레이크처럼 자국남게") 세게 밟으면 네 바퀴 모두 곧은 자국
+  // (v.brk — 연기 없이 자국만). 자국은 도로 위 바퀴만: 갓길(흙길)에 걸친 바퀴는 자국 대신 자갈·먼지 (_shoulder)
   _tires(look, v, pos, vel, dt) {
     if (v.offmap) { for (const k of look._skidKeys || []) this.skids.cut(k); return; } // 맵 밖은 _offFx (모래·흙·물)
     const sp = Math.hypot(v.u || 0, v.v || 0), lat = Math.abs(v.v || 0);
     const rear = v.out || v.gone || sp < 3 ? 0 : v.hb ? Math.min(1, sp / 18) : Math.max(0, Math.min(1, (lat - 2.5) / 6));
-    const front = !v.out && v.lockF && sp > 4 ? Math.min(1, sp / 25) * 0.7 : 0;
     const bk = v.out || v.gone || sp < 3 ? 0 : (v.brk || 0) * TIRE.brakeMark;
     const ch = Math.cos(v.heading), sh = Math.sin(v.heading);
     const wheel = (lx, ly) => [v.x + lx * ch - ly * sh, v.y + lx * sh + ly * ch]; // 차 기준 앞 lx·왼쪽 ly → 게임 좌표
     const keys = look._skidKeys || (look._skidKeys = ['rl', 'rr', 'fl', 'fr'].map((k) => ({ k })));
     if (look.noFx) { for (const k of keys) this.skids.cut(k); this._shoulder(look, v, pos, vel, dt, ch, sh, sp, 0); return; } // (v0.081 클래식 로봇은 뛰니까 바퀴 자국·타이어 연기 없음 — 갓길 흙은 튐)
-    const mR = Math.max(rear, bk), mF = Math.max(front, bk);
+    const mR = Math.max(rear, bk), mF = bk;
     const W = [[-1.4, 0.8, mR], [-1.4, -0.8, mR], [1.2, 0.8, mF], [1.2, -0.8, mF]], paved = look._rPaved || (look._rPaved = [false, false]);
     for (let i = 0; i < 4; i++) {
       const [lx, ly, s] = W[i], key = keys[i];
@@ -800,9 +799,9 @@ export class Wreck {
       const [wx, wy] = wheel(lx, ly);
       this.skids.add(key, wx, v.z, -wy, Math.min(1, 0.35 + s), sp * dt * 2 + 0.5);
     }
-    this._shoulder(look, v, pos, vel, dt, ch, sh, sp, Math.max(rear, front, bk));
-    // 연기: 미끄러지는 뒷바퀴(·잠긴 앞바퀴)에서, 빠를수록·많이 미끄러질수록 촘촘하고 크게
-    const amt = rear + front * 0.5;
+    this._shoulder(look, v, pos, vel, dt, ch, sh, sp, mR);
+    // 연기: 미끄러지는 뒷바퀴에서, 빠를수록·많이 미끄러질수록 촘촘하고 크게
+    const amt = rear;
     if (amt <= 0.05 || this._far(pos, 160)) return;
     const thick = v.hb || v.drift ? RUN.driftSmoke : 1; // (v0.048 사용자 결정 '드리프트 연기 진하게': 사이드·드리프트 중엔 더 많이·오래·크게)
     const D = RUN.drift, beta = sp > 3 ? Math.atan2(lat, Math.abs(v.u || 0)) * 57.3 : 0;
@@ -811,8 +810,8 @@ export class Wreck {
     const fx = this.fx.main.smoke, sw = 0.15 + D.spread * k;
     while (look._tAcc >= 1) {
       look._tAcc -= 1;
-      const side = Math.random() < 0.5 ? 0.8 : -0.8, fr = front > rear ? 1.2 : -1.4;
-      const [wx, wy] = wheel(fr, side), g = 0.8 + Math.random() * 0.1;
+      const side = Math.random() < 0.5 ? 0.8 : -0.8;
+      const [wx, wy] = wheel(-1.4, side), g = 0.8 + Math.random() * 0.1;
       fx.emit(wx + rand(-sw, sw), v.z + rand(0.08, 0.25), -wy + rand(-sw, sw),
         vel.x * rand(0.15, 0.35) + rand(-0.7, 0.7), rand(0.25, 0.9) * (1 + 0.6 * k), vel.z * rand(0.15, 0.35) + rand(-0.7, 0.7),
         rand(1.5, 2.6) * (thick > 1 ? RUN.driftLife : 1) * (1 + D.life * k), rand(0.35, 0.55) * (1 + D.size0 * k),
@@ -925,7 +924,7 @@ export class Wreck {
     look.steps.length = 0;
   }
 
-  // 리타이어 = 폭발 (v0.049): 불덩이·검은 연기·불꽃 줄기가 사방으로, 날아가는 부품은 위·옆으로 세게 → 그 뒤 불길 (_burn)
+  // 완전히 부서짐 = 폭발 (v0.049): 불덩이·검은 연기·불꽃 줄기가 사방으로, 날아가는 부품은 위·옆으로 세게 → 그 뒤 불길 (_burn)
   _boom(look, v, pos, vel) {
     look.boomT = this.t; look.fire = 1;
     this.booms = (this.booms || 0) + 1;
@@ -953,7 +952,7 @@ export class Wreck {
     const P = BOOM.part, a = Math.random() * Math.PI * 2;
     return new THREE.Vector3(vel.x + Math.cos(a) * P.side * rand(0.5, 1), rand(P.up[0], P.up[1]), vel.z + Math.sin(a) * P.side * rand(0.5, 1));
   }
-  // 불길 (v0.049): 리타이어한 차 엔진룸에서 불이 넘실 (burn초에 걸쳐 약해짐, 새 차·새 판이면 꺼짐)
+  // 불길 (v0.049): 부서진 차 엔진룸에서 불이 넘실 (burn초에 걸쳐 약해짐, 새 차·새 판이면 꺼짐)
   _burn(look, v, pos, vel, dt) {
     const F = BOOM.flame;
     look.fire = Math.max(0, look.fire - dt / F.burn);
@@ -1157,7 +1156,7 @@ export class Wreck {
     this._tires(look, v, pos, vel, dt);
     this._offFx(look, v, pos, vel, dt);
     if (!look.noFx) this._exhaust(look, v, pos, vel, dt); // (v0.048 달릴 때 이펙트) 배기 불꽃·부스트 불꽃 (v0.080 클래식 변신 중·로봇은 없음)
-    if (look.fire > 0) this._burn(look, v, pos, vel, dt); // (v0.049) 리타이어한 차 불길
+    if (look.fire > 0) this._burn(look, v, pos, vel, dt); // (v0.049) 부서진 차 불길
     if (look.steps && look.steps.length) this._steps(look, v, vel); // (v0.081 클래식 로봇 발 디딤 먼지)
     this._brakeGlow(look, v, dt); // 브레이크 디스크 달아오름
     if (!look.noFx) this._trail(v, pos, vel, focus, look.trailLamp); // 후미등 빛 꼬리
@@ -1166,7 +1165,7 @@ export class Wreck {
       for (const e of dmg.fx) {
         if (e[0] === '0') { look.reset(); continue; }
         if (look.horse) { if (e[0] === 'S') this.sounds.push({ k: 'stomp', x: v.x, y: v.y, gain: 0.8, rate: 1 }); continue; } // (v0.095 말: 폭발·불·조각 없이 쓰러지기만 — 소리는 main.js)
-        if (e[0] === 'x') this._boom(look, v, pos, vel); // (v0.049 리타이어 = 폭발 → 불길)
+        if (e[0] === 'x') this._boom(look, v, pos, vel); // (v0.049 폭발 → 불길)
         if (e[0] === 'p' && e[2] === OFF && look.state[e[1]] !== OFF) this._detach(look, model, e[1], this.t - (look.boomT ?? -1e9) < 0.3 ? this._blast(vel) : vel, v);
         if (e[0] === 'h' && e[3] >= 2) this._chips(look, v, e[1], e[2], e[3], vel);
         if (e[0] === 'C') this.sounds.push({ k: 'glass-crack', x: v.x, y: v.y, gain: 1, rate: 0.9 + Math.random() * 0.2 });

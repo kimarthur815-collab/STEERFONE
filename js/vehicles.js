@@ -15,7 +15,7 @@ export const AXES = [ // 육각형 꼭짓점: 위에서부터 시계 방향 (맨
 export const VEHICLES = {
   sport: {
     id: 'sport', name: '스포츠카', line: '셋 중 가장 빠르고 가장 잘 멈춰요',
-    real: { speed: 259, brake: 99, sand: 69, tough: 100 }, feel: { style: 9, skill: 7 },
+    real: { speed: 259, brake: 97, sand: 69, tough: 100 }, feel: { style: 9, skill: 7 },
     skill: { name: '부스트', text: '가속을 두 번 누르고 있으면 불을 뿜으며 더 빨라져요', gauge: 1 },
     note: { style: '낮은 차체에 커다란 날개', skill: '게이지가 있는 만큼 나눠 쓸 수 있어요' },
   },
@@ -37,7 +37,7 @@ export const VEHICLES = {
 const clamp = (v) => Math.max(1, Math.min(10, Math.round(v)));
 const SCALE = {
   speed: (r) => 10 - (259 - r.speed) * 0.22, // 시속 4.5km에 1점
-  brake: (r) => 9 - (r.brake - 99) * 0.31, // 3.2m에 1점
+  brake: (r) => 9 - (r.brake - 97) * 0.27, // 3.7m에 1점
   move: (r) => r.sand / 15,
   tough: (r) => 7 + (r.tough - 100) / 10,
 };

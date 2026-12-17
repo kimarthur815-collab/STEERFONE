@@ -145,7 +145,7 @@ class Sfx {
     const fadeIn = clamp((s.startT - 1.0) / 1.5, 0, 1);
     const thr = V._thr = (V._thr ?? 0) + (s.throttle - (V._thr ?? 0)) * 0.15;
     const r = clamp(s.rpm / s.redline, 0, 1.05);
-    // (v0.034 리타이어: 엔진이 꺼지면 엔진 소리만 0.5초에 걸쳐 끔 — 소리 자체는 그대로)
+    // (v0.034 부서짐: 엔진이 꺼지면 엔진 소리만 0.5초에 걸쳐 끔 — 소리 자체는 그대로)
     // (v0.038: 꺼질 때 소리도 같이 낮아지며 사라짐 — 꺼지는 소리 engine-die와 같이)
     set('engine-loop', s.engineOff || s.horse ? 0 : (E.idle + (E.full - E.idle) * (0.55 * thr + 0.45 * r)) * fadeIn, s.engineOff ? 0.32 : clamp(s.rpm / E.rate0, E.rateMin, E.rateMax), s.engineOff ? 0.45 : 0.04);
     if (V.engineLp) V.engineLp.frequency.setTargetAtTime(E.lpIdle + (E.lpFull - E.lpIdle) * clamp(0.6 * thr + 0.5 * r, 0, 1), this.ctx.currentTime, 0.05);

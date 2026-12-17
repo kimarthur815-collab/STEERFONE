@@ -30,7 +30,7 @@ assert.equal(zoneOf(-1.9, -0.95, 0, -1), Z('BR'));
   d.hit(kmh(150), 2.25, 0, 1, 0, rnd);
   assert.ok(!d.dead && d.hp > 0, `두 번 ${d.hp}`);
   d.hit(kmh(150), 2.25, 0, 1, 0, rnd);
-  assert.ok(d.dead && d.hp === 0, '세 번째에 리타이어');
+  assert.ok(d.dead && d.hp === 0, '세 번째에 완전히 부서짐');
   assert.equal(d.hit(kmh(150), 2.25, 0, 1, 0, rnd), 0, '리타이어 뒤엔 그대로');
   // 리타이어시킨 큰 사고: 앞바퀴 하나가 빠짐
   assert.ok(d.parts[PART.wheel_fl] === OFF || d.parts[PART.wheel_fr] === OFF);
@@ -165,7 +165,7 @@ const crash = (k, deg, i = 300) => {
   collideCars(c, e);
   assert.ok(c.dmg.hp < 100 && e.dmg.hp === 100);
 }
-// 레이스: 리타이어한 차는 맨 뒤 (그때 간 거리 순)
+// (v0.110) 완전히 부서져도 레이스는 이어짐: 순위는 그대로 간 거리 순, 다 들어와야 끝. 새 차로 나오면 내구도 100%·모습 처음으로, 온라인·리플레이에도 '0'
 {
   const cars = [new Car(), new Car(), new Car()];
   const race = new Race(tr, cars, 3);
@@ -173,10 +173,20 @@ const crash = (k, deg, i = 300) => {
   cars[2].dmg.dead = true;
   race.update(1 / 240);
   const st = race.standings().map((r) => r.k);
-  assert.deepEqual(st, [1, 0, 2]);
-  assert.ok(race.racers[2].ret !== null);
+  assert.deepEqual(st, [2, 1, 0]);
+  assert.ok(!race.allDone());
+  const d = new Damage(), far = new Damage(), ev = []; d.onEv = (e) => ev.push(e);
+  for (let i = 0; i < 4; i++) d.hit(150 / 3.6, 2.2, 0, 1, 0, () => 0.5);
+  assert.ok(d.dead); for (const e of d.net.splice(0)) far.apply(e);
+  assert.ok(far.dead && far.parts.some((x) => x));
+  d.revive(); assert.ok(!d.dead && d.hp === 100 && !d.parts.some((x) => x) && ev.at(-1)[0] === '0');
+  d.hit(80 / 3.6, 2.2, 0, 1, 0, () => 0.5); for (const e of d.net.splice(0)) far.apply(e); far.setHp(d.hp);
+  assert.ok(!far.dead && far.hp === d.hp && [...far.parts].join() === [...d.parts].join(), '온라인 남의 차도 새 차');
+  // 막 나온 차(safeT)는 안 부딪히고 안 다침, 겹쳐 있으면 떨어질 때까지
+  const a = new Car(), b = new Car(); a.reset(0, 0, 0); b.reset(3, 0, Math.PI); a.u = b.u = kmh(80); a.safeT = 0.01;
+  assert.equal(collideCars(a, b), 0); assert.ok(a.safeT >= 0.1 && a.dmg.hp === 100 && b.dmg.hp === 100);
 }
-// 리타이어하면 길가로 붙어 섬 (다른 차가 지나갈 자리)
+// 부서지면 길가로 붙어 섬 (다른 차가 지나갈 자리)
 {
   const i = 400, c = new Car();
   c.reset(tr.x[i], tr.y[i], Math.atan2(tr.ty[i], tr.tx[i]), tr.z[i]); c.hint = i; c.u = kmh(120);

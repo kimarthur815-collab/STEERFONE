@@ -22,10 +22,10 @@ export const SCORE = {
   cut: { k: 2, max: 300, min: 10, road: 1.5, skip: 0.45 },
   clean: { k: 300 }, // 깨끗한 주행: 벽·차에 안 부딪히고 달린 가장 긴 거리 ÷ 레이스 거리 × 300
   dealt: { k: 3, max: 500 }, // 부순 정도: 남의 차 내구도를 깎은 % × 3
-  kill: 250, // 리타이어시킨 차 하나마다
+  kill: 250, // 완전히 부순 차 한 번마다
   taken: { k: 3, max: 300 }, // 깎인 내구도 % × 3 (빼기)
-  retired: 400, // 내가 리타이어 (빼기)
-  credit: 3, killCredit: 5, // 남의 차와 부딪힌 뒤 이만큼(초) 안에 내 차가 닳은 건 그 차가 깎은 것, 이 안에 리타이어하면 그 차가 리타이어시킨 것
+  broken: 150, // 완전히 부서질 때마다 (빼기) — (v0.110 사용자 결정 '부서질 때마다 −150', 예전엔 리타이어 한 번 −400)
+  credit: 3, killCredit: 5, // 남의 차와 부딪힌 뒤 이만큼(초) 안에 내 차가 닳은 건 그 차가 깎은 것, 이 안에 완전히 부서지면 그 차가 부순 것
 };
 
 // 차 하나의 기록 (그 차를 모는 기기에서 물리 스텝마다 update). 온라인은 pack()으로 방장에게
@@ -41,12 +41,12 @@ export class CarStats {
     this.taken = 0; this.hp = 100; // 깎인 내구도 (%, 수리한 건 안 빼 줌)
     this.recv = {}; // 남의 차 id → 그 차 때문에 닳은 %
     this.by = null; this.byT = -1e9; // 마지막으로 부딪힌 남의 차·때
-    this.killedBy = null; // 나를 리타이어시킨 차 id
+    this.deaths = []; this.deadNow = false; // (v0.110) 완전히 부서진 때마다 { t, by 그 차 때문이면 그 차 id } · 지금 부서져 있나
     this.tp = null; // 복귀 횟수 (복귀하면 깨끗한 주행이 끊김)
     this.react = null; this.jumped = false; // (v0.051) 출발 반응 시간 (초) · 부정 출발
     this.rated = null; // (v0.060) 마지막 드리프트 평가 { n, rate, pts, raw }
     // (v0.057 리플레이) 순간들 (레이스 시간 초): 최고 속도 · 가장 멋진 드리프트 처음·끝 · 가장 긴 점프 내려앉은 때·뜬 시간 · 가장 크게 다친 때·그만큼 · 리타이어 · 부정 출발
-    this.ev = { top: null, d0: null, d1: null, jT: null, jAir: 0, big: null, bigD: 0, dead: null, jumpAt: null, c0: null, c1: null }; // (v0.073 c0·c1: 가장 큰 지름길 나간 때·들어온 때)
+    this.ev = { top: null, d0: null, d1: null, jT: null, jAir: 0, big: null, bigD: 0, jumpAt: null, c0: null, c1: null }; // (v0.073 c0·c1: 가장 큰 지름길 나간 때·들어온 때)
     this.hits = []; // 남이 나를 크게 친 것 (큰 차례로 6개) { by, t, d }
     this._t = 0;
     this.done = false;
@@ -59,7 +59,6 @@ export class CarStats {
     if (this.done) return;
     const out = car.out, grounded = !out || !!out.upright, sp = Math.hypot(car.u || 0, car.v || 0), kmh = sp * 3.6;
     this._t = t;
-    if (grounded && kmh > this.top) { this.top = kmh; this.ev.top = t; }
     // 손상: 줄어든 만큼 (부딪힌 남의 차가 3초 안이면 그 차 몫)
     const hp = car.dmg ? car.dmg.hp : 100, d = this.hp - hp;
     const recent = this.by !== null && t - this.byT <= SCORE.credit;
@@ -70,12 +69,18 @@ export class CarStats {
       if (recent && d >= 2) { this.hits.push({ by: this.by, t, d }); this.hits.sort((a, b) => b.d - a.d); this.hits.length = Math.min(6, this.hits.length); }
     }
     this.hp = hp;
-    if (car.dmg && car.dmg.dead) {
-      if (this.ev.dead === null) this.ev.dead = t;
-      if (this.killedBy === null && this.by !== null && t - this.byT <= SCORE.killCredit) this.killedBy = this.by;
-      this.finish();
+    if (car.dmg && car.dmg.dead) { // (v0.110) 부서져 있는 동안은 아무것도 안 셈 (5초 뒤 새 차로 이어서)
+      if (!this.deadNow) {
+        this.deadNow = true;
+        this.deaths.push({ t, by: this.by !== null && t - this.byT <= SCORE.killCredit ? this.by : null });
+        if (this.cur) this._badDrift('hit');
+        if (this.run > this.clean) this.clean = this.run;
+        this.run = 0; this.air = null; this.off = null; this.lastS = null; this.by = null; this.byT = -1e9;
+      }
       return;
     }
+    this.deadNow = false;
+    if (grounded && kmh > this.top) { this.top = kmh; this.ev.top = t; }
     // 깨끗한 주행: 벽·가드레일·차·나무에 닿거나, 구르거나, 복귀하면 끊김
     const tp = car.teleported || 0;
     const hit = !!car.touched || (car.hit || 0) > 0.5 || (this.tp !== null && tp !== this.tp) || !grounded;
@@ -158,7 +163,7 @@ export class CarStats {
   // 화면에 띄울 평가 (main.js가 n이 바뀌면 띄움)
   _rated(rate, pts, raw, why = null) { this.rated = { n: (this.rated ? this.rated.n : 0) + 1, rate, pts, raw, why }; }
 
-  // 완주·리타이어·레이스 끝: 이어지던 것 마무리하고 더는 안 셈
+  // 완주·레이스 끝: 이어지던 것 마무리하고 더는 안 셈
   finish() {
     if (this.done) return;
     if (this.cur) this._endDrift();
@@ -172,7 +177,7 @@ export class CarStats {
     const r1 = (v) => Math.round(v * 10) / 10;
     const recv = {};
     for (const k in this.recv) recv[k] = r1(this.recv[k]);
-    return { cut: r1(this.cut), top: r1(this.top), drift: { pts: r1(this.drift.pts), sec: r1(this.drift.sec), deg: Math.round(this.drift.deg), rate: this.drift.rate || null }, jump: r1(this.jump), clean: Math.round(this.clean), taken: r1(this.taken), recv, killedBy: this.killedBy,
+    return { cut: r1(this.cut), top: r1(this.top), drift: { pts: r1(this.drift.pts), sec: r1(this.drift.sec), deg: Math.round(this.drift.deg), rate: this.drift.rate || null }, jump: r1(this.jump), clean: Math.round(this.clean), taken: r1(this.taken), recv, deaths: this.deaths.map((d) => ({ t: Math.round(d.t * 100) / 100, by: d.by })),
       react: this.react == null ? null : Math.round(this.react * 1000) / 1000, jumped: this.jumped,
       ev: Object.fromEntries(Object.entries(this.ev).map(([k, v]) => [k, v === null ? null : Math.round(v * 100) / 100])), hits: this.hits.map((h) => ({ by: h.by, t: Math.round(h.t * 100) / 100, d: r1(h.d) })) };
   }
@@ -204,25 +209,25 @@ export const CATS = [
   { key: 'cut', name: '지름길', desc: '도로 밖으로 질러가서 줄인 거리 (1m에 2점)' }, // (v0.073)
   { key: 'clean', name: '깨끗한 주행', desc: '벽·차에 안 부딪히고 달린 가장 긴 거리' },
   { key: 'dealt', name: '부순 정도', desc: '다른 차 내구도를 깎은 만큼' },
-  { key: 'kills', name: '리타이어시킨 차', desc: '내가 부딪혀 리타이어한 차' },
+  { key: 'kills', name: '완전히 부순 차', desc: '내가 부딪혀 완전히 부서진 차' },
   { key: 'jumpst', name: '부정 출발', desc: '불이 꺼지기 전에 출발하면 빼요', minus: true }, // (v0.051)
   { key: 'taken', name: '깎인 내구도', desc: '내 차가 닳은 만큼 빼요', minus: true },
-  { key: 'retired', name: '리타이어', desc: '리타이어하면 빼요', minus: true },
+  { key: 'broken', name: '부서짐', desc: '완전히 부서질 때마다 빼요', minus: true }, // (v0.110)
   { key: 'pos', name: '순위', desc: '결승선을 지난 차례 (못 들어온 차는 그때 달리던 차례)', big: true },
 ];
 
 const fmtLap = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
 
-// entries: [{ id, name, num, color, order(최종 순위 1부터), finished, retired, best(가장 빠른 바퀴 초|null), stats: pack() 모양 }]
+// entries: [{ id, name, num, color, order(최종 순위 1부터), finished, best(가장 빠른 바퀴 초|null), stats: pack() 모양 }]
 // raceLen: 레이스 전체 거리 (m). 돌려줌: { cats: [{ key, name, desc, minus, big }], rows: [{ id, …, pts: { key: 점수 }, val: { key: 보이는 값 }, total, rank }], winner }
 export function scoreRace(entries, raceLen) {
   const S = SCORE, n = entries.length;
-  // 남의 차를 깎은 % · 리타이어시킨 수: 당한 차의 기록에서 모음
+  // 남의 차를 깎은 % · 완전히 부순 수: 당한 차의 기록에서 모음
   const dealt = {}, kills = {};
   for (const e of entries) {
     const st = e.stats || {};
     for (const by in st.recv || {}) dealt[by] = (dealt[by] || 0) + st.recv[by];
-    if (st.killedBy) kills[st.killedBy] = (kills[st.killedBy] || 0) + 1;
+    for (const d of st.deaths || []) if (d.by) kills[d.by] = (kills[d.by] || 0) + 1;
   }
   const laps = entries.filter((e) => e.best != null).sort((a, b) => a.best - b.best);
   const reacts = entries.filter((e) => e.stats && e.stats.react != null && !e.stats.jumped).sort((a, b) => a.stats.react - b.stats.react); // (v0.051)
@@ -255,16 +260,16 @@ export function scoreRace(entries, raceLen) {
     val.kills = `${kl}대`;
     pts.taken = -Math.min(S.taken.max, Math.round(st.taken * S.taken.k)) || 0;
     val.taken = `${Math.round(st.taken)}%`;
-    pts.retired = e.retired ? -S.retired : 0;
-    val.retired = e.retired ? '리타이어' : '완주';
-    if (!e.retired && !e.finished) val.retired = '못 들어옴';
+    const bk = (st.deaths || []).length;
+    pts.broken = -bk * S.broken || 0;
+    val.broken = `${bk}번`;
     pts.pos = S.pos[e.order - 1] ?? 0;
     val.pos = `${e.order}위`;
     let total = 0;
     for (const c of CATS) total += pts[c.key];
-    // (v0.057 리플레이) 그 차의 순간들 + 들어온 때·가장 빠른 바퀴가 끝난 때·나를 리타이어시킨 차·남이 나를 크게 친 것
-    const ev = { ...(st.ev || {}), hits: st.hits || [], killedBy: st.killedBy ?? null, fin: e.finT ?? null, bestAt: e.bestAt ?? null };
-    return { id: e.id, name: e.name, num: e.num, color: e.color, order: e.order, pts, val, total, ev };
+    // (v0.057 리플레이) 그 차의 순간들 + 들어온 때·가장 빠른 바퀴가 끝난 때·부서진 때들·남이 나를 크게 친 것
+    const ev = { ...(st.ev || {}), hits: st.hits || [], deaths: st.deaths || [], fin: e.finT ?? null, bestAt: e.bestAt ?? null };
+    return { id: e.id, name: e.name, num: e.num, color: e.color, order: e.order, fin: e.finished ? '완주' : '못 들어옴', pts, val, total, ev };
   });
   // 합계 순 (같으면 순위가 앞선 차)
   const ranked = rows.slice().sort((a, b) => b.total - a.total || a.order - b.order);

@@ -46,7 +46,7 @@ export class PickStage {
     if (!S) { const i = Math.round((tr.length - 40) / tr.seg) % tr.count; this.tod = 0.6; this.dim = 0.42; this.face = Math.atan2(tr.ty[i], tr.tx[i]) + 0.02; } // 서킷: 해 진 뒤 푸른 저녁, 출발 신호 문과 관중석 쪽 (해 쪽은 벽이라)
     this.frame = { x: 0.02, y: 0.2, w: 0.58, h: 0.58 };
     this.v = { x: this.x, y: this.y, z: this.z, heading: 0, pitch: 0, roll: 0, u: 0, v: 0, wu: 0, delta: 0, accLat: 0, accLong: 0, dmg: new Damage(), gone: false, out: false, offmap: false, wc: null,
-      inGas: 0, inBrk: 0, hint: -1, d: 0, gear: 1, rpm: 0, boost: false, pen: false, robot: false, down: false, air: false, hb: false, lockF: false, off: false, drift: false, brk: 0 };
+      inGas: 0, inBrk: 0, hint: -1, d: 0, gear: 1, rpm: 0, boost: false, pen: false, robot: false, down: false, air: false, hb: false, off: false, drift: false, brk: 0 };
     this.yaw = STAGE.yaw; this.vy = 0; this.yawT = null; this.idle = 0; this.drag = null;
     this.light = 0; this.next = null; this.swT = 0; this.kind = 'sport';
     this.demo = null; this.gauge = 1; // 받침대 둘레 불빛 = 능력 게이지 (0~1)

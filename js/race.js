@@ -25,7 +25,7 @@ export class Race {
     this.laps = laps;
     this.time = 0;
     this.nBins = Math.max(1, Math.round(track.length / LAP.bin));
-    this.racers = cars.map((car, k) => ({ car, k, cross: 0, bins: new Uint8Array(this.nBins), cov: 0, lastS: car.trackS, finish: null, ret: null, retProg: 0, lapT0: null, best: null }));
+    this.racers = cars.map((car, k) => ({ car, k, cross: 0, bins: new Uint8Array(this.nBins), cov: 0, lastS: car.trackS, finish: null, lapT0: null, best: null }));
     this.endAt = null; // (v0.047) 맨 처음 차가 들어온 뒤 레이스가 끝나는 때 (main.js가 정함)
     this.over = false;
   }
@@ -35,9 +35,7 @@ export class Race {
     this.time += dt;
     const L = this.track.length;
     for (const r of this.racers) {
-      // 리타이어 (v0.034: 내구도 0): 그때 간 거리로 맨 뒤에 줄 세움
-      if (r.ret === null && r.finish === null && r.car.dmg && r.car.dmg.dead) { r.ret = this.time; r.retProg = this.progress(r); }
-      if (r.finish !== null || r.ret !== null || r.car.remote) continue; // 온라인 남의 차는 그 기기가 센 바퀴·완주를 받아서 씀
+      if (r.finish !== null || r.car.remote) continue; // 온라인 남의 차는 그 기기가 센 바퀴·완주를 받아서 씀
       const c = r.car, s = c.trackS, last = r.lastS;
       r.lastS = s;
       // v0.040: 복귀(R·AI 복귀)로 옮겨진 건 선을 지난 게 아님 (예전엔 결승선 바로 앞에서 R을 누르면 한 바퀴로 셈)
@@ -66,21 +64,18 @@ export class Race {
     return (r.cross - 1) * this.track.length + r.car.trackS;
   }
 
-  // 완주한 차(빠른 순) → 달리는 차(멀리 간 순) → 리타이어한 차(멀리 갔던 순)
+  // 완주한 차(빠른 순) → 달리는 차(멀리 간 순). (v0.110 리타이어 없음: 부서지면 5초 뒤 새 차로 다시 달림 — main.js respawnTick)
   standings() {
-    const grp = (r) => (r.finish !== null ? 0 : r.ret !== null ? 2 : 1);
     return this.racers.slice().sort((a, b) => {
-      const ga = grp(a), gb = grp(b);
-      if (ga !== gb) return ga - gb;
-      if (ga === 0) return a.finish - b.finish;
-      if (ga === 2) return b.retProg - a.retProg;
-      return this.progress(b) - this.progress(a);
+      const fa = a.finish !== null, fb = b.finish !== null;
+      if (fa !== fb) return fa ? -1 : 1;
+      return fa ? a.finish - b.finish : this.progress(b) - this.progress(a);
     });
   }
 
-  // (v0.047) 다 끝났나: 모두 완주·리타이어 (나간 차는 빼고)
+  // (v0.047) 다 끝났나: 모두 완주 (나간 차는 빼고)
   allDone() {
-    return this.racers.every((r) => r.finish !== null || r.ret !== null || r.car.gone);
+    return this.racers.every((r) => r.finish !== null || r.car.gone);
   }
 
   rankOf(car) {

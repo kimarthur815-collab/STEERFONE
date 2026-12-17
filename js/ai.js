@@ -122,7 +122,7 @@ export class Driver {
       if (ahead < blkA) { blkA = ahead; blk = o; }
       const room = t.roadHalf - 1.2;
       wantSide = (o.trackD > 0 ? -room : room) - this.line[i];
-      if (o.dmg && o.dmg.dead) continue; // 리타이어해서 길가에 선 차: 비켜 가기만 (따라 서지 않음)
+      if (o.dmg && o.dmg.dead) continue; // 부서져서 길가에 선 차: 비켜 가기만 (따라 서지 않음)
       if (ahead < 9 && o.u < v) follow = Math.min(follow, o.u - 0.5);
     }
     this.side += clamp(wantSide - this.side, -0.05, 0.05);
@@ -181,7 +181,7 @@ export class Driver {
   }
 
   // 오래 멈춰 있거나 거꾸로 가면 도로로 복귀 (경주 중에만). 복귀하면 R처럼 조금 수리 (t: 초)
-  // (리타이어한 차는 안 함: parkInput으로 길가에 섬)
+  // (부서진 차는 안 함: parkInput으로 길가에 섬)
   watchdog(dt, t = 0) {
     const c = this.car;
     if (c.out || (c.dmg && c.dmg.dead)) { this.stuckT = 0; this.backT = 0; return false; } // 맵 밖: 차가 알아서 복귀함
@@ -197,7 +197,7 @@ export class Driver {
   }
 }
 
-// 리타이어한 차 (v0.034): 엔진은 꺼졌고, 가까운 길가로 붙으며 서서히 섬 (다른 차가 비켜 가게)
+// 부서진 차 (v0.034): 엔진은 꺼졌고, 가까운 길가로 붙으며 서서히 섬 (다른 차가 비켜 가게)
 export function parkInput(c, track, out = {}) {
   const q = track.closest(c.x, c.y, c.hint, c.z);
   const side = (q.d >= 0 ? 1 : -1) * (track.roadHalf - 0.9); // 가까운 쪽 길가 (+ = 왼쪽)

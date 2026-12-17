@@ -264,9 +264,9 @@ function applyUi() {
     $('pTut').hidden = ui.menu.mode === 'online'; // (v0.075 튜토리얼은 혼자)
   }
   if (sc === 'finish' && ui.result) {
-    const { rank, of, time, ret, canWatch } = ui.result;
-    $('fRank').textContent = ret ? '리타이어' : `${rank}위로 완주`;
-    $('fTime').textContent = !ret && time != null ? `${of}대 중 ${rank}위 · ${Math.floor(time / 60)}:${(time % 60).toFixed(1).padStart(4, '0')}` : '';
+    const { rank, of, time, canWatch } = ui.result;
+    $('fRank').textContent = `${rank}위로 완주`;
+    $('fTime').textContent = time != null ? `${of}대 중 ${rank}위 · ${Math.floor(time / 60)}:${(time % 60).toFixed(1).padStart(4, '0')}` : '';
     $('fWatch').hidden = !canWatch;
   }
   $('fSkip').hidden = !(sc === 'score' && ui.score && !ui.score.done);

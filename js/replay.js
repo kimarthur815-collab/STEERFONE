@@ -17,15 +17,15 @@ export const REPLAY = {
     dealt: { speed: 0.5, at: 0.55, cam: { from: 0.8, turn: 0.15, r: 7.0, h: 1.8 } },
     kills: { speed: 0.5, at: 0.6, cam: { from: 0.9, turn: 0.15, r: 7.5, h: 1.9 } },
     taken: { speed: 0.5, at: 0.55, cam: { from: -0.8, turn: 0.15, r: 7.0, h: 1.8 } },
-    retired: { speed: 0.5, at: 0.65, cam: { from: 0.7, turn: 0.15, r: 7.5, h: 1.9 } },
+    broken: { speed: 0.5, at: 0.65, cam: { from: 0.7, turn: 0.15, r: 7.5, h: 1.9 } },
     pos: { speed: 0.6, at: 0.7, cam: { from: 2.8, turn: 0.15, r: 6.5, h: 1.2 } },
   },
 };
 
 // 한 차 한 번에 적는 것
 const KEYS = ['x', 'y', 'z', 'heading', 'pitch', 'roll', 'u', 'v', 'delta', 'accLat', 'accLong', 'inGas', 'inBrk', 'gear', 'rpm', 'brk', 'hint', 'd', 'hp'];
-const F = KEYS.length + 1; // + 표시 (부스트·엔진 고장·사이드·앞바퀴 잠김·길 밖·드리프트·구름·맵 밖·사라짐)
-const FLAGS = ['boost', 'pen', 'hb', 'lockF', 'off', 'drift', 'out', 'offmap', 'gone', 'robot', 'down', 'air']; // (v0.081 robot: 클래식 로봇 · v0.095 down·air: 말이 쓰러짐·공중)
+const F = KEYS.length + 1; // + 표시 (부스트·엔진 고장·사이드·길 밖·드리프트·구름·맵 밖·사라짐)
+const FLAGS = ['boost', 'pen', 'hb', 'off', 'drift', 'out', 'offmap', 'gone', 'robot', 'down', 'air']; // (v0.081 robot: 클래식 로봇 · v0.095 down·air: 말이 쓰러짐·공중)
 const ANG = new Set([3, 5]); // 각도 (섞을 때 한 바퀴 넘김)
 
 export class Recorder {
@@ -102,12 +102,11 @@ export function replayFor(cat, res, rec) {
     let best = null;
     if (r) for (const v of rows) for (const h of ev(v).hits || []) if (h.by === r.id && (!best || h.d > best.d)) best = h;
     t = best ? best.t : null;
-  } else if (key === 'kills') { // 그 차 때문에 리타이어한 차 (그 차를 보여 줌)
+  } else if (key === 'kills') { // 그 차 때문에 완전히 부서진 차 (그 차를 보여 줌)
     r = top((x) => x.pts.kills);
-    const v = r && rows.find((x) => ev(x).killedBy === r.id && ev(x).dead != null);
-    if (v) { focus = v; t = ev(v).dead; }
+    for (const v of r ? rows : []) { const d = (ev(v).deaths || []).find((x) => x.by === r.id); if (d && (t === null || d.t < t)) { focus = v; t = d.t; } }
   } else if (key === 'taken') { r = top((x) => -x.pts.taken); t = ev(r).big; }
-  else if (key === 'retired') { r = top((x) => -x.pts.retired); t = ev(r).dead; }
+  else if (key === 'broken') { r = top((x) => -x.pts.broken); t = ((ev(r).deaths || [])[0] || {}).t ?? null; }
   else if (key === 'pos') { r = rows.find((x) => x.order === 1) || null; t = ev(r).fin ?? null; }
   if (!r) return null;
   const len = REPLAY.real * S.speed;
@@ -117,5 +116,5 @@ export function replayFor(cat, res, rec) {
   else return null;
   a = Math.max(rec.from, a); b = Math.min(rec.to, b);
   if (b - a < 0.4) return null;
-  return { id: (focus || r).id, rid: r.id, a, b, speed: S.speed, cam: S.cam, who: r.name }; // (v0.064 rid: 기록을 세운 차 — 리타이어시킨 차는 보여 주는 차와 다름)
+  return { id: (focus || r).id, rid: r.id, a, b, speed: S.speed, cam: S.cam, who: r.name }; // (v0.064 rid: 기록을 세운 차 — 완전히 부순 차는 보여 주는 차와 다름)
 }

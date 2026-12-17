@@ -1276,10 +1276,11 @@ export class World {
     this.wreck.split = this.split;
     const fno = this._frameNo || 0, spin = (g, u) => { if (g.userData.spinF !== fno) { g.userData.spinF = fno; g.userData.spin += ((u || 0) / 0.33) * dt; } }; // (바퀴 돌림: 한 프레임에 한 번)
     const watchOut = !split && watch >= 0; // (한 화면에서 남의 차를 따라감: 관전·우승 차·리플레이)
+    const blinkOff = (this.time * 7) % 1 < 0.4; // (v0.110 부서졌다 막 다시 나온 차: 깜빡깜빡)
     others.forEach((o, k) => {
       const g = this.opponents[k];
       if (!g) return;
-      g.visible = true;
+      g.visible = !(o.blink && blinkOff);
       g.position.set(o.x, o.z + 0.03, -o.y);
       g.rotation.set(o.pitch, o.heading - PI / 2, o.roll || 0);
       spin(g, o.u);
@@ -1290,7 +1291,7 @@ export class World {
     // 내 차 모습: 남의 차를 따라가는 화면이면 내 자리에 (2인용 2P 화면이면 1P 차)
     const meV = split || watchOut ? opt.me : car, mo = meV ? this._meOutside() : this.meOut;
     if (mo) {
-      mo.visible = !!meV;
+      mo.visible = !!meV && !(meV.blink && blinkOff);
       if (meV) {
         mo.position.set(meV.x, meV.z + 0.03, -meV.y);
         mo.rotation.set(meV.pitch, meV.heading - PI / 2, meV.roll || 0);
