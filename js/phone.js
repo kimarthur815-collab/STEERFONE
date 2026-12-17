@@ -1,6 +1,6 @@
 // 폰 핸들: 폰을 가로로 쥐고 핸들처럼 돌린 각도 + 엄지 페달(디지털)을 게임 화면으로 보냄
 import { PhoneNet, packState, makeEventSender } from './net.js';
-import { upFromBetaGamma, rollAngle, steerAngle, holdFromUp, upright, uiRotation } from './steer.js';
+import { upFromBetaGamma, rollAngle, steerAngle, holdFromUp, upright, uiRotation, STEER_SENS, STEER_SENS_KEY, scaleSteer } from './steer.js';
 import { goFullscreen } from './device.js';
 import { bindBtnPad } from './btnpad.js';
 import { MAP_ART } from './mapart.js';
@@ -70,8 +70,14 @@ function drawWheel() {
 }
 
 // ---------- 보내기 ----------
+// (성능 피드백) 조향 감도: 이 폰에 기억, 보낼 때만 곱함 (폰 화면 속 핸들은 실제로 돌린 만큼)
+let sensKey = 'normal';
+try { const v = localStorage.getItem(STEER_SENS_KEY); if (STEER_SENS[v]) sensKey = v; } catch (e) { /* */ }
+function drawSens() { for (const b of document.querySelectorAll('#pSens button')) b.classList.toggle('on', b.dataset.s === sensKey); }
 function send() {
-  if (net && net.open) net.send(packState(++seq, S));
+  if (!net || !net.open) return;
+  const k = STEER_SENS[sensKey];
+  net.send(packState(++seq, k === 1 ? S : { ...S, angle: scaleSteer(S.angle, k) }));
 }
 const sendEvent = makeEventSender((m) => { if (net && net.open) net.send(m); });
 setInterval(send, 50); // 센서가 조용해도 페달 상태는 계속 (초당 20번)
@@ -232,6 +238,7 @@ function applyUi() {
   lastSc = sc;
   if (sc === 'menu' && ui.menu) {
     for (const b of document.querySelectorAll('#menuScreen .mrow button')) b.classList.toggle('on', String(ui.menu[b.dataset.k]) === b.dataset.v);
+    drawSens();
     for (const r of document.querySelectorAll('#menuScreen .race-only')) r.hidden = ui.menu.mode === 'free';
     for (const r of document.querySelectorAll('#menuScreen .online-note')) r.hidden = ui.menu.mode !== 'online'; // 온라인 방은 게임 화면에서
     $('pTut').hidden = ui.menu.mode === 'online'; // (v0.075 튜토리얼은 혼자)
@@ -256,6 +263,10 @@ function applyUi() {
 for (const b of document.querySelectorAll('#menuScreen .mrow button')) {
   b.onclick = () => sendEvent({ kind: 'set', key: b.dataset.k, value: b.dataset.v });
 }
+for (const b of document.querySelectorAll('#pSens button')) { // (조향 감도는 게임 화면 설정이 아니라 이 폰 것)
+  b.onclick = () => { sensKey = b.dataset.s; try { localStorage.setItem(STEER_SENS_KEY, sensKey); } catch (e) { /* */ } drawSens(); send(); };
+}
+drawSens();
 $('mStart').onclick = () => sendEvent({ kind: 'start' });
 $('pTut').onclick = () => sendEvent({ kind: 'tutorial' }); // (v0.075)
 $('pSetBtn').onclick = () => pPanel(true);

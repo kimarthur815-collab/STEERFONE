@@ -430,6 +430,8 @@ class CarLOD extends THREE.LOD {
   setLamps(a) { this.models[0].setLamps(a); } // 등 재질도 같이 씀
 }
 
+const UP_Y = new THREE.Vector3(0, 1, 0); // (성능 피드백) 매 프레임 새로 만들지 않게 — 바꾸지 말 것
+
 export class World {
   constructor(canvas, track, { phone = false } = {}) {
     this.track = track;
@@ -1364,7 +1366,7 @@ export class World {
     fwd.y = 0;
     if (fwd.lengthSq() > 1e-6) fwd.normalize();
     const c = (this._sC || (this._sC = new THREE.Vector3())).copy(camPos).addScaledVector(fwd, R * 0.45);
-    const right = (this._sR || (this._sR = new THREE.Vector3())).crossVectors(new THREE.Vector3(0, 1, 0), L);
+    const right = (this._sR || (this._sR = new THREE.Vector3())).crossVectors(UP_Y, L);
     if (right.lengthSq() < 1e-6) right.set(1, 0, 0);
     right.normalize();
     const up = (this._sU || (this._sU = new THREE.Vector3())).crossVectors(L, right).normalize();
@@ -1398,7 +1400,7 @@ export class World {
     // 연기·부스러기 빛: 햇빛 + 하늘빛 (대략)
     const W = this._wl || (this._wl = { sun: new THREE.Vector3(), amb: new THREE.Vector3(), dir: new THREE.Vector3() });
     W.sun.set(...light.ground).multiplyScalar(light.sun);
-    W.amb.set(0.62, 0.72, 0.95).multiplyScalar(0.3 * light.sun).lerp(W.sun.clone().multiplyScalar(0.3), 0.5); // 하늘빛 ≈ 햇빛의 30%, 푸르게
+    W.amb.set(0.62, 0.72, 0.95).multiplyScalar(0.3 * light.sun).lerp((W.tmp || (W.tmp = new THREE.Vector3())).copy(W.sun).multiplyScalar(0.3), 0.5); // 하늘빛 ≈ 햇빛의 30%, 푸르게
     W.dir.set(dx, dy, dz);
     this.wreck.setLight(W.sun, W.amb, W.dir, this.camera);
     if (this.Q.shadow) this._placeShadow(camPos, light);

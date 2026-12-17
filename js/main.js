@@ -29,7 +29,7 @@ import { PART } from './carmodel/partlist.js';
 import { PHONE_DISPLAY, autoFullscreen, goFullscreen } from './device.js';
 import { upFromBetaGamma, rollAngle, steerAngle, upright, holdFromUp, uiRotation, wrapDeg } from './steer.js';
 import { VERSION } from './version.js';
-import { qualityChoice, autoTier, QUALITY_KEY } from './env/quality.js';
+import { qualityChoice, autoTier, QUALITY_KEY, probeGL, qualitySource, saveCap, tierBelow } from './env/quality.js';
 import qrcode from '../vendor/qrcode.js';
 
 const $ = (id) => document.getElementById(id);
@@ -66,7 +66,48 @@ const drivers = bots.map((c, k) => new Driver(c, track, line, plan, { seed: k + 
 // (v0.071 로딩 화면) 세상을 만드는 동안(몇 초 멈춤)에도 막대 위 차가 달리게: 목표 자리를 주고 한 프레임 그린 뒤 만듦 (움직임은 화면 합성 쪽에서 이어짐)
 const loadStep = (p, sec) => new Promise((r) => { if (window.__load) window.__load(p, sec); requestAnimationFrame(() => setTimeout(r, 0)); setTimeout(r, 120); });
 await loadStep(0.82, 4.5);
-const world = new World($('gl'), track, { phone: PHONE_DISPLAY });
+// (성능 피드백) 3D를 못 켜는 기기·브라우저: '불러오지 못했어요'에 멈춰 있지 않고 까닭을 알려 줌 (preview-bg.js와 같은 확인)
+function glFail(msg) {
+  const t = $('ldTxt');
+  if (t) { t.textContent = msg; t.style.maxWidth = '30rem'; t.style.lineHeight = '1.5'; t.style.textAlign = 'center'; }
+}
+const GL_MSG = {
+  none: '이 기기·브라우저에서는 3D(WebGL2)를 켤 수 없어요. 크롬이나 사파리 최신 버전으로 열어 주세요.',
+  half: '이 기기의 그래픽이 밝은 빛 계산(HDR)을 지원하지 않아요. 다른 브라우저로 열어 주세요.',
+  lost: '그래픽이 멈췄어요 (메모리 부족 등). 새로고침해 주세요.',
+};
+const GLP = probeGL();
+if (GLP && (!GLP.webgl2 || !GLP.half)) { glFail(GLP.webgl2 ? GL_MSG.half : GL_MSG.none); await new Promise(() => {}); } // (여기서 멈춤 — 오류로 던지면 '불러오지 못했어요'로 덮임)
+let world;
+try { world = new World($('gl'), track, { phone: PHONE_DISPLAY }); } catch (e) { console.error(e); glFail(GL_MSG.none); await new Promise(() => {}); }
+// 게임 중 그래픽 메모리가 모자라 3D가 꺼지면: 화면이 그냥 멈춰 있지 않게 알림 + 새로고침 단추.
+// 브라우저가 곧 되살리면(폰에서 다른 앱 갔다 올 때 등) 지금처럼 그대로 두고, 3초 넘게(화면을 보는 동안) 안 돌아올 때만 알림
+const GL_LOST = { at: 0, timer: 0 };
+function glLostShow() {
+  if (document.getElementById('glLost')) return;
+  if ($('ldTxt')) glFail(GL_MSG.lost);
+  const d = document.createElement('div');
+  d.id = 'glLost';
+  d.style.cssText = 'position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1rem;background:rgba(10,11,14,.88);color:#fff;font:600 1rem/1.5 system-ui,sans-serif;text-align:center;padding:2rem';
+  const p = document.createElement('p'); p.style.margin = '0'; p.textContent = GL_MSG.lost;
+  const b = document.createElement('button'); b.textContent = '새로고침'; b.style.cssText = 'font:700 1rem system-ui,sans-serif;padding:.7rem 2rem;border:0;border-radius:4px;background:#d0101a;color:#fff;cursor:pointer';
+  b.onclick = () => location.reload();
+  d.append(p, b); document.body.append(d);
+}
+function glLostWait() {
+  clearTimeout(GL_LOST.timer);
+  GL_LOST.timer = setTimeout(() => { if (!GL_LOST.at) return; if (document.hidden) glLostWait(); else glLostShow(); }, 3000);
+}
+$('gl').addEventListener('webglcontextlost', (e) => { e.preventDefault(); GL_LOST.at = performance.now(); glLostWait(); });
+$('gl').addEventListener('webglcontextrestored', () => { GL_LOST.at = 0; clearTimeout(GL_LOST.timer); const d = document.getElementById('glLost'); if (d) d.remove(); });
+// (성능 피드백) 자동 등급인데 가장 낮은 해상도로도 계속 많이 느리면: 다음에 켤 때 한 단계 낮춰 시작 + 알려 줌
+if (qualitySource() === 'auto' && world.Q.name !== 'low') {
+  world.dyn.onFloor = () => {
+    const t = tierBelow(world.Q.name);
+    saveCap(t);
+    showTip(`화면이 버거워 보여서 다음에 켤 때는 그래픽 '${GFX_NAME[t]}'으로 시작할게요 (메뉴 › 설정 › 그래픽에서 바꿀 수 있어요)`, 9);
+  };
+}
 track.groundAt = (x, y) => world.terrain.heightAt(x, y); // 맵 밖으로 날아간 차가 떨어질 땅
 track.ground = track.edge ? makeCircuitGround(track, world.terrain) : makeGround(track, world.terrain); // (v0.040) 도로·갓길 비탈·지형·바다 + 땅 종류 (맵 밖 운전·모래·물 튐), 서킷은 탈출로·자갈
 track.obstacles = buildObstacles(track, world.terrain, { trees: world.forest.data, treeVariants: TREE.variants, rocks: world.props ? world.props.rocks.data : null, bushes: world.props ? world.props.bushes.data : null, gantry: gantrySpan(track) }); // 나무·바위·기둥·덤불
@@ -478,7 +519,7 @@ function changeMap(v, join = null) {
 }
 function changeGfx(v) {
   try {
-    if (v === 'auto') localStorage.removeItem(QUALITY_KEY); else localStorage.setItem(QUALITY_KEY, v);
+    if (v === 'auto') { localStorage.removeItem(QUALITY_KEY); saveCap(null); } else localStorage.setItem(QUALITY_KEY, v); // (자동을 다시 고르면 '느려서 낮춤' 기억도 지움)
     saveResume();
   } catch (e) { /* 저장 안 되면 그냥 다시 불러옴 */ }
   menu.gfx = v;
