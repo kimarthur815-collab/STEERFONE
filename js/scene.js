@@ -1242,6 +1242,7 @@ export class World {
     // 부서짐 (v0.034): 카메라가 따라가는 내 차 먼저, 그다음 남의 차
     if (shared) {
       if (!watchOut) { this._bind(mo.userData.look, car.dmg); this.wreck.car(mo.userData.look, mo.models[0], car, dt, true); }
+      if (watchOut) this.wreck.view.set(car.x, car.z, -car.y); // (v0.094 관전·리플레이: 보는 차 둘레의 연기·먼지·조각이 나오게 — 예전엔 내 차가 선 자리 기준이라 멀면 안 나왔음)
       others.forEach((o, k) => { const g = this.opponents[k]; if (g) this.wreck.car(g.userData.look, g.models[0], o, dt); });
       if (watchOut && opt.me && mo) { this._bind(mo.userData.look, opt.me.dmg); this.wreck.car(mo.userData.look, mo.models[0], opt.me, dt); }
       this.wreck.update(dt);

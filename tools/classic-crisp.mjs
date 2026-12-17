@@ -27,6 +27,7 @@ const DROP = { wheel: [2, 3, 4, 5, 6, 8, 11, 16, 22, 40, 44], grille: [18, 34, 3
 // 새 부품 번호 (js/classic/classic.js CAR · js/classic/game.js DMG_PARTS 와 맞춤)
 const NEW = { tire: { fl: 70, fr: 72, rl: 74, rr: 76 }, rim: { fl: 71, fr: 73, rl: 75, rr: 77 }, grille: 78, grilleBack: 79, tail: { l: 82, r: 83 } }; // (80·81 앞등 렌즈는 v0.085에 뺌)
 const WHEEL = { R: 0.3195, W: 0.245, rim: 0.222, x: { f: 1.3435, r: -1.315 }, z: 0.8625, seg: 12 }; // 반지름·폭·휠 반지름, 앞·뒤 축 자리, 가운데에서 옆, 4분의 1 바퀴마다 조각
+const BADGE = { y: [0.932, 1.09], ref: [0.11, 0.22], step: 0.004, back: -0.1 }; // 엠블럼 자국 자리: 높이(m)·가운데에서 옆(안쪽까지 메우고, 바깥쪽 색을 본보기로)·높이 칸·뒤를 보는 면
 const LAMP = { lift: 0.005, cell: 0.006, fine: 0.0015, smooth: 12, skirt: 0.007 };
 
 await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready, MeshoptSimplifier.ready]);
@@ -181,6 +182,47 @@ console.log('텍스처 섬 가장자리 고침', fixed, '장');
   }
   texL.setImage(new Uint8Array(await sharp(out, { raw: { width: A.W, height: A.H, channels: 3 } }).webp({ quality: 92 }).toBuffer())).setMimeType('image/webp');
   console.log('왼쪽 앞등 텍스처를 오른쪽 거울로', n, '화소 (', A.W, '·', B.W, ')');
+}
+
+// ---------- 1d) 트렁크 가운데 엠블럼 지운 자국 (v0.094 사용자 "다 하고" = 세로 자국 지우기) ----------
+// tripo-prep이 엠블럼을 단색 원으로 메워서 둘레와 색이 달랐음 → 그 자리 색을 같은 높이의 왼쪽·오른쪽 겉면 색으로 이어 줌 (텍스처 화소마다 3D 자리로)
+{
+  const S = soup.get(21), tex = nodes.get(21).getMesh().listPrimitives()[0].getMaterial().getBaseColorTexture();
+  const { data, info } = await sharp(Buffer.from(tex.getImage())).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const W = info.width, H = info.height, I = S.idx, PP = S.pos, UU = S.uv, hit = new Float32Array(W * H * 2).fill(NaN); // 화소 → (높이 y, 옆 z)
+  for (let t = 0; t < I.length; t += 3) {
+    const v = [I[t], I[t + 1], I[t + 2]], X = v.map((i) => UU[i * 2] * W), Y = v.map((i) => UU[i * 2 + 1] * H), q = v.map((i) => [PP[i * 3], PP[i * 3 + 1], PP[i * 3 + 2]]);
+    const e1 = q[1].map((c, k) => c - q[0][k]), e2 = q[2].map((c, k) => c - q[0][k]), n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+    if (n[0] / (Math.hypot(...n) || 1) > BADGE.back || Math.min(...q.map((c) => Math.abs(c[2]))) > BADGE.ref[1]) continue; // 뒤를 보는 가운데 쪽 면만
+    const ar = (X[1] - X[0]) * (Y[2] - Y[0]) - (Y[1] - Y[0]) * (X[2] - X[0]);
+    if (Math.abs(ar) < 1e-9) continue;
+    for (let y = Math.max(0, Math.floor(Math.min(...Y) - 1)); y <= Math.min(H - 1, Math.ceil(Math.max(...Y) + 1)); y++) for (let x = Math.max(0, Math.floor(Math.min(...X) - 1)); x <= Math.min(W - 1, Math.ceil(Math.max(...X) + 1)); x++) {
+      const px = x + 0.5, py = y + 0.5, w0 = ((X[1] - px) * (Y[2] - py) - (Y[1] - py) * (X[2] - px)) / ar, w1 = ((X[2] - px) * (Y[0] - py) - (Y[2] - py) * (X[0] - px)) / ar, w2 = 1 - w0 - w1;
+      if (w0 < -0.1 || w1 < -0.1 || w2 < -0.1) continue;
+      hit[(y * W + x) * 2] = w0 * q[0][1] + w1 * q[1][1] + w2 * q[2][1]; hit[(y * W + x) * 2 + 1] = w0 * q[0][2] + w1 * q[1][2] + w2 * q[2][2];
+    }
+  }
+  const bins = Math.ceil((BADGE.y[1] - BADGE.y[0]) / BADGE.step), side = [0, 1].map(() => Array.from({ length: bins }, () => [[], [], []])), bin = (y) => Math.floor((y - BADGE.y[0]) / BADGE.step);
+  for (let i = 0; i < W * H; i++) {
+    const y = hit[i * 2], z = hit[i * 2 + 1], b = bin(y), az = Math.abs(z);
+    if (!(b >= 0 && b < bins) || az < BADGE.ref[0] || az > BADGE.ref[1]) continue;
+    for (let c = 0; c < 3; c++) side[z > 0 ? 1 : 0][b][c].push(data[i * 3 + c]);
+  }
+  const med = side.map((s) => s.map((r) => (r[0].length > 4 ? r.map((l) => l.sort((a, b) => a - b)[l.length >> 1]) : null)));
+  const at = (s, y) => { const f = (y - BADGE.y[0]) / BADGE.step - 0.5, i = Math.floor(f), k = f - i, a = med[s][Math.max(0, i)] || med[s][i + 1], b = med[s][Math.min(bins - 1, i + 1)] || a; return a && b ? a.map((v, c) => v + (b[c] - v) * k) : null; };
+  const out = Buffer.from(data), st = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  let n = 0;
+  for (let i = 0; i < W * H; i++) {
+    const y = hit[i * 2], z = hit[i * 2 + 1];
+    if (!(y > BADGE.y[0] && y < BADGE.y[1]) || Math.abs(z) > BADGE.ref[0]) continue;
+    const L = at(0, y), R = at(1, y); if (!L && !R) continue;
+    const u = (z / BADGE.ref[0] + 1) / 2, w = (1 - st(BADGE.ref[0] * 0.8, BADGE.ref[0], Math.abs(z))) * st(BADGE.y[0], BADGE.y[0] + 0.006, y) * (1 - st(BADGE.y[1] - 0.01, BADGE.y[1], y));
+    for (let c = 0; c < 3; c++) { const g = (L || R)[c] + ((R || L)[c] - (L || R)[c]) * u; out[i * 3 + c] = Math.round(data[i * 3 + c] + (g - data[i * 3 + c]) * w); }
+    n++;
+  }
+  if (process.env.CRISP_DEBUG) console.log('높이별 색', med[0].map((m, i) => `${(BADGE.y[0] + i * BADGE.step).toFixed(3)}:${m ? m[1] : '-'}/${med[1][i] ? med[1][i][1] : '-'}`).join(' '));
+  tex.setImage(new Uint8Array(await sharp(out, { raw: { width: W, height: H, channels: 3 } }).webp({ quality: 92 }).toBuffer())).setMimeType('image/webp');
+  console.log('엠블럼 자국 이어 칠함', n, '화소');
 }
 
 // ---------- 그림 도우미 ----------
