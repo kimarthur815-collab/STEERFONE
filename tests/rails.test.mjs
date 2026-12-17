@@ -59,6 +59,6 @@ const crash = (kmh, deg, i = 300) => {
 { const a = new Car(), b = new Car(); a.reset(0, 0, 0); b.reset(1, 0, 0); a.out = { t: 0 }; assert.equal(collideCars(a, b), 0); }
 // 새 판이면 다시 멀쩡
 { tr.rails.reset(); const gone = tr.rails.gone.reduce((x, y) => x + y, 0); assert.equal(tr.rails.broken[0].reduce((x, y) => x + y, 0), gone); assert.equal(tr.rails.offsetAt(0, 100), 0); } // (v0.074 점프대 틈에 걸친 판만 늘 없음)
-// (v0.074) 점프대 틈: 걸친 판은 처음부터·새 판에도 없음 (4m 판이 15m 틈에 4~5장)
-{ const g = tr.rails.gone.reduce((x, y) => x + y, 0); assert.ok(g >= 4 && g <= 6, `틈 판 ${g}`); assert.ok(tr.rails.gone[tr.rails.panelAt(tr.gap[0] + 7)] === 1 && !tr.rails.gone[tr.rails.panelAt(tr.gap[0] - 20)]); }
+// (v0.074) 점프대 틈: 걸친 판은 처음부터·새 판에도 없음 (v0.082: 4m 판이 35m 틈에 9~10장)
+{ const g = tr.rails.gone.reduce((x, y) => x + y, 0); assert.ok(g >= 9 && g <= 11, `틈 판 ${g}`); assert.ok(tr.rails.gone[tr.rails.panelAt(tr.gap[0] + 7)] === 1 && !tr.rails.gone[tr.rails.panelAt(tr.gap[0] - 20)]); }
 console.log('rails ok');

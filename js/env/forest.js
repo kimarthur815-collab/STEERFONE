@@ -49,7 +49,8 @@ export function clusterAt(x, y, c) {
 
 // 나무 심기: 영역 [x0, x1] × [y0, y1] (물리 좌표). heightAt(x, y), roadDist(x, y) → 반환 { n, x, y, z, yaw, s, v, tint }
 // coastDist(옵션, v0.044 서킷): 해안에서 안쪽 거리 대신 쓸 함수 (서킷은 바다가 없어 늘 내륙 — 해송·사이프러스)
-export function plant({ x0, x1, y0, y1 }, heightAt, roadDist, wallHalf, coastDist = landDist) {
+// keep(x, y): 거짓이면 그 자리엔 안 심음 (v0.081 점프대 둘레 — js/scene.js)
+export function plant({ x0, x1, y0, y1 }, heightAt, roadDist, wallHalf, coastDist = landDist, keep = null) {
   const C = FOREST.cell;
   const out = { x: [], y: [], z: [], yaw: [], s: [], v: [] };
   const [wx, wz] = TREE.windDir;
@@ -78,6 +79,7 @@ export function plant({ x0, x1, y0, y1 }, heightAt, roadDist, wallHalf, coastDis
       const sl = Math.hypot(heightAt(x + e, y) - heightAt(x - e, y), heightAt(x, y + e) - heightAt(x, y - e)) / (2 * e);
       if (sl > FOREST.maxSlope) continue;
       if (roadDist(x, y) < wallHalf + FOREST.clear[sp] + r1 * 3) continue;
+      if (keep && !keep(x, y)) continue;
       const k = SPECIES.indexOf(sp) * TREE.variants + Math.floor(hash2(gx * 7 + 1, gy * 13 - 5) * TREE.variants);
       const base = sp === 'palm' ? yawSea : yawIn;
       const spread = sp === 'palm' ? 1.2 : 0.7;

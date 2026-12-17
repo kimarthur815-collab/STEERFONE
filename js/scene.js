@@ -59,7 +59,10 @@ const BOOST_FEEL = { fov: 7, vMax: 4, blur: 0.55 };
 // (v0.074 해안 맵 점프대 첫 점프) 틈 가운데에서 해 반대쪽(수평)으로 r m, 높이 h m에 멈춰 선 카메라가 차를 봄 → 날아가는 차 뒤로 노을.
 //   해가 도로 방향과 가까우면 옆(도로와 직각)에서 maxAng rad까지만 돌림. 차 가운데보다 look m 위를 봄 (해가 높으면 차와 해 사이 쪽으로 lookMax m까지 더),
 //   시야 가로 fov° (속도감 흐림·넓힘 없이) (전부 임시값)
-export const JUMP_CAM = { r: 13, h: 1.2, maxAng: 0.6, look: 0.5, lookMax: 2.5, fov: 65 };
+export const JUMP_CAM = { r: 18, h: 1.5, maxAng: 0.6, look: 0.5, lookMax: 2.5, fov: 65 }; // (v0.081 점프대가 커져서 18m 떨어져서)
+// (v0.081 점프대를 다리 건너 곧은 길로 옮김) 점프대 고가·틈 둘레엔 나무를 안 심음 — 틈 앞 before m ~ 틈 뒤 after m, 중심선에서 side m 안
+//   (고가 밑 나무가 상판을 뚫고 나오거나 옆 카메라가 나무에 가리지 않게)
+const JUMP_CLEAR = { before: 50, after: 90, side: 22 };
 const CRASH_FEEL = { flash: [9, 0.04, 0.5], ca: [6, 18], flashFade: 9, caFade: 4.5, cam: { r: 7.2, h: 2.0, from: 1.9, turn: 0.75 } }; // (cam 각: 0 = 차 뒤, π = 차 앞)
 const CHASE_FEEL = { kmh: [40, 230], back: 0.6, up: -0.65, fov: 18, vMax: 78, blur: 1.8, blurIn: 0.27, long: 0.09, longMax: [-0.7, 1.1], lat: 0.055, latMax: 0.75, w: 5, z: 0.55 };
 // (v0.042 한 화면 2인용) 사람마다 따로인 것: 카메라·운전석 차·1인칭(팔·화면)·부서진 모습·내비·카메라 흔들림 상태
@@ -1053,6 +1056,27 @@ export class World {
   }
 
   // 나무 자리 상자 (원뿔): 도로에서 떨어진 땅에만 — 나무 단계에서 바꿈
+  // (v0.081) 점프대 둘레 나무 빼기 (JUMP_CLEAR) — 점프대가 없으면 null
+  _jumpClear() {
+    const tr = this.track, J = JUMP_CLEAR;
+    if (!tr.gap) return null;
+    const pts = [], len = tr.gap[1] - tr.gap[0];
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (let i = 0; i < tr.count; i++) {
+      const d = (((tr.s[i] - tr.gap[0]) % tr.length) + tr.length) % tr.length, k = d > tr.length / 2 ? d - tr.length : d;
+      if (k < -J.before || k > len + J.after) continue;
+      pts.push(i);
+      x0 = Math.min(x0, tr.x[i]); x1 = Math.max(x1, tr.x[i]); y0 = Math.min(y0, tr.y[i]); y1 = Math.max(y1, tr.y[i]);
+    }
+    x0 -= J.side; x1 += J.side; y0 -= J.side; y1 += J.side;
+    const r2 = J.side * J.side;
+    return (x, y) => {
+      if (x < x0 || x > x1 || y < y0 || y > y1) return true;
+      for (const i of pts) if ((x - tr.x[i]) ** 2 + (y - tr.y[i]) ** 2 < r2) return false;
+      return true;
+    };
+  }
+
   _buildTrees() {
     const Q = this.Q, QT = Q.trees, T = this.terrain;
     const kit = (this.treeKit = new TreeKit(this.renderer, { leafTex: QT.leafTex, impCell: QT.impCell, a2c: Q.samples > 0, impBlend: QT.impBlend !== false, leafDensity: QT.leafDensity || 1, midDensity: QT.midDensity }));
@@ -1064,7 +1088,7 @@ export class World {
     const heightAt = (x, y) => (inside(x, y) ? T.heightAt(x, y) : fh(x, y));
     const roadDist = (x, y) => (inside(x, y) ? T.roadDist(x, y) : Infinity);
     const [bx0, bx1, by0, by1] = this.bbox, R = QT.far;
-    const data = plant({ x0: bx0 - R, x1: bx1 + R, y0: by0 - R, y1: by1 + R }, heightAt, roadDist, this.track.wallHalf, this.coastDist);
+    const data = plant({ x0: bx0 - R, x1: bx1 + R, y0: by0 - R, y1: by1 + R }, heightAt, roadDist, this.track.wallHalf, this.coastDist, this._jumpClear());
     this.forest = new Forest(kit, data, QT);
     addLampPools(this.forest.impMat, this.lampU, 'lamp-imp');
     // 그림자: 가까운 나무 = 진짜 모양, 그림 나무 = 해 쪽을 보는 판 (둘 다 같은 바람·거리 섞임)

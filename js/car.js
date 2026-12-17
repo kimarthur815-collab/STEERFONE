@@ -81,7 +81,9 @@ export const CAR = {
 // (v0.074 점프대) 사용자 결정: 못 넘고 틈으로 떨어지면 fallT초 뒤 틈 앞 도로로 복귀 → 틈 back m 앞 (다시 속도를 낼 수 있게), 멈춘 채
 //   도로 높이보다 fall m 넘게 내려가면 떨어진 것 (건너편 끝 벽에 박혀도 — track.jump.edge·face: 그 자리에서 앞으로 가던 빠르기를 잃고 떨어짐).
 //   점프 착지 손상은 land배 (사용자 결정 '절반' — 공중에 airT초 넘게 떠 있다 바로 서서 내려앉은 뒤 landT초 동안 구르기 손상)
-export const JUMP = { fallT: 3, back: 150, fall: 2.5, land: 0.5, airT: 0.25, landT: 0.5 };
+//   (v0.082 사용자 "점프대 구간은 내구도 깎이는 거 많이 줄여": 점프대에서 뛴 것만 land·landT — 높아진 점프대에서도 시속 110km 약 1.5%,
+//    other: 점프대가 아닌 데서 날았다 내려앉은 건 그대로 (v0.074 값))
+export const JUMP = { fallT: 3, back: 150, fall: 2.5, land: 0.01, airT: 0.25, landT: 0.6, other: { land: 0.5, landT: 0.5 } };
 
 const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
 
@@ -555,7 +557,7 @@ export class Car {
     tb.ctl = o.fell || (this.autoReturn && !o.jump) ? null : this._offControl(dt, inp || {}, tb);
     // (v0.074 점프 착지 손상 절반) 공중에 JUMP.airT초 넘게 떠 있다 바로 선 채 내려앉으면 JUMP.landT초 동안 구르기 손상을 JUMP.land배로
     if (tb.air) o.airT = (o.airT || 0) + dt;
-    else { if ((o.airT || 0) > JUMP.airT) o.landT = JUMP.landT; o.airT = 0; }
+    else { if ((o.airT || 0) > JUMP.airT) o.landT = o.jump ? JUMP.landT : JUMP.other.landT; o.airT = 0; }
     o.landT = Math.max(0, (o.landT || 0) - dt);
     tb.onRail = this._railCb || (this._railCb = (side, s, vn, csp, info) => this._railHit3d(track, side, s, vn, csp, info));
     const v0x = tb.v[0], v0y = tb.v[1];
@@ -589,7 +591,9 @@ export class Car {
     //   몸통이 땅에 끌리고 부딪혀 잃은 운동 에너지만큼 → 시속 100km로 구르면 약 35%, 150km면 약 70% (바퀴로 미끄러진 건 안 닳음)
     //   뒤집힌 채 지붕으로 떨어지면 리어 윙·거울이 떨어지고 지붕이 찌그러짐. 많이 구르면 리타이어
     if (this.dmg && !this.remote && !safe) {
-      o.work += tb.work * (o.landT > 0 && tb.upright ? JUMP.land : 1);
+      // (v0.082 점프대 착지는 바퀴가 다 닿기 전 첫 쿵도 줄임 — 45° 넘게 기울어 내려앉은 것만 그대로)
+      const lk = o.landT <= 0 ? 1 : o.jump ? (Math.cos(this.pitch || 0) * Math.cos(this.roll || 0) > 0.7 ? JUMP.land : 1) : (tb.upright ? JUMP.other.land : 1);
+      o.work += tb.work * lk;
       if (tb.workPt && tb.work > o.wMax) { o.wMax = tb.work; o.wPt = tb.workPt; }
       const want = DMG.roll * (o.work / DMG.rollJ) ** DMG.rollP, d = want - o.rollDmg;
       if (o.wPt && (d >= 0.5 || (d > 0.02 && tb.settled))) { o.rollDmg = want; this.dmg.roll(d, o.wPt[0], o.wPt[1], o.wPt[2]); o.wMax = 0; }

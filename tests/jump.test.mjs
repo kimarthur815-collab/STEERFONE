@@ -1,5 +1,5 @@
-// (v0.074) 해안 맵 점프대: 8자 다리 앞 언덕길이 끊기고 살짝 솟음 — 시속 110km는 돼야 넘음 (사용자 결정),
-// 못 넘으면 3초 뒤 틈 앞 도로로 복귀, 착지 손상은 절반, AI도 넘음
+// (v0.074) 해안 맵 점프대 — (v0.081 사용자 결정 '많이 크게') 다리 건너 곧은 길, 끝이 위로 휘어(15°) 높이 날고 틈 35m,
+// 착지 손상은 거의 없게 (시속 200km도 4% 밑), 못 넘으면 3초 뒤 틈 앞 도로로 복귀, AI도 넘음 (직선 끝 커브 밖에 안 떨어지게 시속 150km 밑으로)
 import assert from 'node:assert/strict';
 import { Car, JUMP } from '../js/car.js';
 import { Track } from '../js/track.js';
@@ -38,23 +38,25 @@ function jumpAt(kmh, { back = 60, ai = false, level = 'normal', sec = 12 } = {})
   return r;
 }
 
-// 1) 코스: 틈 [s, s+15m], 앞 도로가 솟아 건너편보다 높음, 틈 속엔 도로가 없음 (맨땅이 한참 아래)
+// 1) 코스: 틈 [s, s+35m], 앞 도로가 솟아(끝 13~16°) 건너편보다 4.5~7m 높음, 틈 속엔 도로가 없음 (맨땅이 한참 아래)
 {
-  assert.equal(g1 - g0, 15);
+  assert.equal(g1 - g0, 35);
   assert.ok(tr.inGap(g0 + 1) && tr.inGap(g1 - 0.1) && !tr.inGap(g0 - 0.5) && !tr.inGap(g1 + 0.5));
   const [a, b] = tr.lip;
   assert.ok(!tr.inGap(tr.s[a]) && !tr.inGap(tr.s[b]) && tr.inGap(tr.s[a + 1]) && tr.inGap(tr.s[b - 1]));
-  assert.ok(tr.z[a] - tr.z[b] > 1 && tr.z[a] - tr.z[b] < 1.6, `솟은 끝이 건너편보다 1~1.6m 높음 (${(tr.z[a] - tr.z[b]).toFixed(2)})`);
-  const m = Math.round((g0 + 7.5) / tr.seg), g = {};
+  assert.ok(tr.z[a] - tr.z[b] > 4.5 && tr.z[a] - tr.z[b] < 7, `솟은 끝이 건너편보다 4.5~7m 높음 (${(tr.z[a] - tr.z[b]).toFixed(2)})`);
+  const lipDeg = Math.atan(tr.gz[a]) * 57.3;
+  assert.ok(lipDeg > 13 && lipDeg < 16.5, `끝 기울기 ${lipDeg.toFixed(1)}°`);
+  const m = Math.round((g0 + 17.5) / tr.seg), g = {};
   const q = tr.ground.near(tr.x[m], tr.y[m], tr.z[m], m, {});
   const p = tr.ground.at(tr.x[m], tr.y[m], q, g, tr.z[m]);
   assert.notEqual(p.kind, KIND.road, '틈 가운데엔 도로가 없음');
   assert.ok(p.h < tr.z[m] - 5, `틈 밑 땅은 5m 넘게 아래 (${(tr.z[m] - p.h).toFixed(1)}m)`);
   assert.ok(tr.rails.gone.length > 0, '틈 위 가드레일은 없음');
 }
-// 2) 시속 100km: 못 넘고 떨어짐 → 3초 뒤 틈 150m 앞 도로 가운데로 멈춘 채 복귀 (떨어진 건 안 닳음)
+// 2) 시속 60km: 못 넘고 떨어짐 → 3초 뒤 틈 150m 앞 도로 가운데로 멈춘 채 복귀 (떨어진 건 안 닳음)
 {
-  const r = jumpAt(100);
+  const r = jumpAt(60);
   assert.ok(r.launch && r.launch.jump && Math.abs(r.launch.s - g0) < 0.6, `끊긴 자리에서 뜸 (${r.launch && r.launch.s.toFixed(2)})`);
   assert.ok(r.fellT !== null, '떨어짐');
   assert.ok(r.respawnT !== null && Math.abs(r.respawnT - r.fellT - JUMP.fallT) < 0.05, `3초 뒤 복귀 (${r.respawnT && (r.respawnT - r.fellT).toFixed(2)}초)`);
@@ -62,21 +64,21 @@ function jumpAt(kmh, { back = 60, ai = false, level = 'normal', sec = 12 } = {})
   assert.ok(r.car.speed < 0.1 && Math.abs(r.car.trackD) < 0.1, '도로 가운데에 멈춘 채');
   assert.ok(r.car.dmg.hp > 90, `건너편 끝에 박고 떨어져도 거의 안 닳음 (${r.car.dmg.hp.toFixed(0)})`);
 }
-// 3) 시속 115·150·190km: 넘어서 건너편 도로로 — 바로 보통 물리, 거의 안 닳음 (착지 손상 절반)
-for (const kmh of [115, 150, 190]) {
+// 3) 시속 90·130·200km: 넘어서 건너편 도로로 — 바로 보통 물리, 거의 안 닳음 (사용자 "착지 손상 많이 줄여")
+for (const kmh of [90, 130, 200]) {
   const r = jumpAt(kmh);
   assert.ok(r.launch && r.launch.jump, `${kmh}: 점프`);
   assert.ok(r.landed && r.fellT === null && !r.car.teleported, `${kmh}: 건너편에 내려앉음`);
-  assert.ok(r.car.trackS > g1 && r.car.trackS < g1 + 40, `${kmh}: 착지 자리 ${r.car.trackS.toFixed(1)}`);
-  assert.ok(r.car.dmg.hp > 95, `${kmh}: 내구도 ${r.car.dmg.hp.toFixed(1)}`);
+  assert.ok(r.car.trackS > g1 && r.car.trackS < g1 + 110 && Math.abs(r.car.trackD) < tr.roadHalf, `${kmh}: 착지 자리 ${r.car.trackS.toFixed(1)} · 옆 ${r.car.trackD.toFixed(1)}`);
+  assert.ok(r.car.dmg.hp > 96, `${kmh}: 내구도 ${r.car.dmg.hp.toFixed(1)}`);
 }
-// 4) 넘는 문턱: 시속 105km는 못 넘고 113km는 넘음 (사용자 결정 '시속 110km는 돼야')
-assert.ok(jumpAt(105).fellT !== null, '105km/h는 떨어짐');
-assert.ok(jumpAt(113).landed, '113km/h는 넘음');
+// 4) 넘는 문턱: 시속 70km는 못 넘고 85km는 넘음 (곧은 길 + 위로 휜 끝이라 예전 110km보다 쉬움)
+assert.ok(jumpAt(70).fellT !== null, '70km/h는 떨어짐');
+assert.ok(jumpAt(85).landed, '85km/h는 넘음');
 // 5) AI: 틈 150m 앞에서 멈춘 채 출발해도 (복귀 자리) 실력마다 넘음
 for (const level of ['easy', 'normal', 'hard']) {
   const r = jumpAt(0, { back: JUMP.back, ai: true, level, sec: 14 });
-  assert.ok(r.launch && r.launch.jump && r.launch.kmh > 115, `AI ${level}: 시속 ${r.launch && r.launch.kmh.toFixed(0)}km로 점프`);
+  assert.ok(r.launch && r.launch.jump && r.launch.kmh > 115 && r.launch.kmh < 156, `AI ${level}: 시속 ${r.launch && r.launch.kmh.toFixed(0)}km로 점프`);
   assert.ok(r.landed, `AI ${level}: 건너편에 내려앉음`);
 }
 // 6) 건너편 위까지 날아간 뒤엔 'R'(복귀)이면 틈 앞이 아니라 그 자리 도로로 (건너편에서 구른 차가 다시 점프하지 않게)

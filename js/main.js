@@ -1393,21 +1393,25 @@ function slomoEnd() { if (SM.t >= 0) SM.cool = SLOMO.cool; SM.t = -1; SM.car = n
 // 그 차 화면의 사고 카메라 (슬로모션 동안만): 얼마나 지났나(0~1)·왼쪽/오른쪽
 const crashCam = (c) => (SM.car && SM.car === c && SM.t >= 0 ? { k: Math.min(1, SM.t / SLOMO.dur), side: SM.side } : null);
 
-// ---------- (v0.074 해안 맵 점프대) 첫 점프: 옆에서 느리게 + 위아래 검은 띠 ----------
-// 사용자 결정: 판마다 첫 점프만 (레이스는 첫 바퀴, 자유 주행은 처음 한 번 — 2인용은 사람마다), 온라인은 안 느려지고 옆 카메라·검은 띠만
+// ---------- (v0.074 해안 맵 점프대) 점프: 옆에서 느리게 + 위아래 검은 띠 ----------
+// 사용자 결정: (v0.081 "뛸 때 모든 차들 시간 느려지게" → '뛸 때마다 + 옆 카메라') 내 차가 뛸 때마다 (2인용은 사람마다 — 한 번에 하나), 온라인은 안 느려지고 옆 카메라·검은 띠만
 // 끊긴 자리까지 pre초(지금 빠르기로) 남으면 시작 (초속 minV m 넘게 코스 방향으로 달릴 때) → in초에 걸쳐 scale배로 느려지고,
 // 건너편에 내려앉거나 틈으로 떨어지고 hold초(진짜 시간) 뒤 out초에 걸쳐 돌아옴 (늦어도 dur초). 온라인은 안 느려지고 online초 동안 카메라만.
 // 카메라 자리는 js/scene.js JUMP_CAM (전부 임시값)
-const JCINE = { pre: 0.3, minV: 15, scale: 0.3, in: 0.15, out: 0.45, hold: 0.25, dur: 4.5, online: 1.4 };
-const JC = { t: -1, car: null, at: null, j0: 0, hit: -1, end: -1, done: new Set() };
+// (v0.081 점프대가 커져 나는 시간이 길어짐(시속 130km 약 2.2초): 느리기 0.4배·길게는 9초, again: 같은 차가 이만큼(진짜 초) 안에 또 걸리지 않게,
+//  at: 카메라를 끊긴 자리 시작에서 이만큼 앞 (보통 빠르기로 나는 길 가운데쯤),
+//  cut: 건너편 도로 위로 내려가다 도로에서 이만큼(m) 남으면 뒤 카메라로 돌아옴 — 내려앉는 곳을 보고 바로 몰 수 있게 (느린 시간은 내려앉고 나서까지 그대로))
+const JCINE = { pre: 0.3, minV: 15, scale: 0.4, in: 0.15, out: 0.45, hold: 0.25, dur: 9, online: 2, again: 8, at: 35, cut: 6 };
+const JC = { t: -1, car: null, at: null, j0: 0, hit: -1, end: -1, cam: false, done: new Map() };
 function jumpCheck(c) {
-  if (!c || !track.gap || c.out || paused || JC.done.has(c)) return;
+  const now = performance.now() / 1000;
+  if (!c || !track.gap || c.out || paused || now - (JC.done.get(c) ?? -1e9) < JCINE.again) return;
   const L = track.length, ahead = (((track.gap[0] - c.trackS) % L) + L) % L;
   if (c.vAlong < JCINE.minV || ahead > c.vAlong * JCINE.pre || Math.abs(c.trackD) > track.wallHalf) return;
-  JC.done.add(c); // (다른 느린 화면 중이라 못 보여 줘도 첫 점프는 지나감)
+  JC.done.set(c, now); // (다른 느린 화면 중이라 못 보여 줘도 이번 점프는 지나감)
   if (JC.t >= 0 || SM.t >= 0) return;
-  const i = Math.round((track.gap[0] + track.gap[1]) / 2 / track.seg) % track.count;
-  JC.t = 0; JC.car = c; JC.j0 = c.jumps || 0; JC.hit = -1; JC.end = -1;
+  const i = Math.round((track.gap[0] + JCINE.at) / track.seg) % track.count;
+  JC.t = 0; JC.car = c; JC.j0 = c.jumps || 0; JC.hit = -1; JC.end = -1; JC.cam = true;
   JC.at = { x: track.x[i], y: track.y[i], z: track.z[i], tx: track.tx[i], ty: track.ty[i] };
   document.body.classList.add('cine');
 }
@@ -1415,6 +1419,7 @@ function jumpScale(rdt) {
   if (paused || !driving()) { jumpEnd(); return 1; }
   JC.t += rdt;
   const c = JC.car, online = !!(race && race.online);
+  jumpCut(c);
   if (online) { if (JC.t >= JCINE.online) jumpEnd(); return 1; }
   if (JC.end < 0) {
     if (JC.hit < 0 && ((!c.out && (c.jumps || 0) > JC.j0) || (c.out && c.out.fell))) JC.hit = JC.t; // 내려앉음 / 떨어짐
@@ -1424,9 +1429,16 @@ function jumpScale(rdt) {
   const k = Math.min(1, JC.t / JCINE.in, JC.end >= 0 ? (JC.end - JC.t) / JCINE.out : 1);
   return 1 - (1 - JCINE.scale) * k;
 }
+function jumpCut(c) { // (v0.081) 내려앉기 직전 뒤 카메라로 (JCINE.cut) — 틈으로 떨어지는 차는 옆 카메라 그대로
+  if (!JC.cam || !c.tumble || c.tumble.v[2] >= 0 || (c.out && c.out.fell)) return;
+  const L = track.length, d = (((c.trackS - track.gap[1]) % L) + L) % L;
+  if (d > L / 2) return; // 아직 틈 앞이나 틈 위
+  const i = Math.round(c.trackS / track.seg) % track.count;
+  if (c.z - track.z[i] < JCINE.cut) { JC.cam = false; if (SM.t < 0) document.body.classList.remove('cine'); }
+}
 function jumpEnd() { if (JC.t < 0) return; JC.t = -1; JC.car = null; if (SM.t < 0) document.body.classList.remove('cine'); }
 function jumpReset() { jumpEnd(); JC.done.clear(); } // 새 판
-const jumpCam = (c) => (JC.car && JC.car === c && JC.t >= 0 ? JC.at : null);
+const jumpCam = (c) => (JC.car && JC.car === c && JC.t >= 0 && JC.cam ? JC.at : null);
 
 // ---------- (v0.075 튜토리얼) 사용자 결정: 직접 달리며 배우기 (조향·가속·브레이크·사이드 드리프트·부스트·복귀), 처음 한 번 자동 + 메뉴 '튜토리얼' ----------
 // 자유 주행처럼 혼자 달리며 아래 가운데 판의 할 일을 해내면 초록으로 번쩍 → 다음. 건너뛰기·메뉴(Esc·폰 '메뉴')로 언제든 끝.
