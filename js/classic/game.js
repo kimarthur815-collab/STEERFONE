@@ -1,0 +1,323 @@
+// 클래식 게임 속 (v0.080 사용자 결정: "딴건 다 스포츠카랑 같고 부스트만 로봇으로 변하기로" — 변신 1.5초, 로봇은 뛰어서 달림,
+//   AI도 대마다 반반, 자리마다 다른 색, 부서지면 부품도 떨어짐). 물리·소리·손상 규칙은 스포츠카 그대로, 모습만 다름
+// 모양: tools/tripo-game.mjs가 만든 가까운·먼 GLB (부품 텍스처는 아틀라스 한 장) → 부품마다 뼈 하나로 묶어 재질 종류마다 한 번씩 그림
+// 차 한 대 = THREE.LOD (스포츠카 CarLOD처럼 scene.js가 자리·방향·바퀴·색·등을 넣음) + drive()로 변신·부서짐
+import * as THREE from 'three';
+import { loadGLB, partsOf } from './tripo.js';
+import { CLASSIC, tagParts, classicMaterial, makeTransform } from './classic.js';
+import { PART, PARTS } from '../carmodel/partlist.js';
+import { RULES, LOOSE, OFF } from '../damage.js';
+import { VERSION } from '../version.js';
+
+export const GAME = {
+  urls: ['assets/classic/game-car.glb', 'assets/classic/game-car-far.glb', 'assets/classic/game-robot.glb', 'assets/classic/game-robot-far.glb', 'assets/classic/robot-run.glb'],
+  run: [0.5, 3], // 달리기 빠르기 배율 (속도 ÷ 그 달리기의 제 속도, 사이로 자름: 아주 빠르면 발이 조금 미끄러짐)
+  legOut: 0.25, // 달리기 다리 벌림 (rad, 엉덩이에서 바깥으로 약 14°) — 사용자 "달리기에 다리 겹치는 거": 믹사모 달리기는 발이 한 줄로 떨어져 두꺼운 로봇 다리가 서로 겹침
+  lean: [0.012, 0.2], // 로봇이 도는 쪽으로 기울기 (옆 가속도 1m/s²마다 rad, 최대)
+  morph: 1.5, // 변신 시간 (초) — 사용자 결정. 부스트가 켜져 있는 동안 로봇 쪽으로, 꺼지면 같은 빠르기로 되돌아옴
+  back: 0.083, // 모델을 이만큼 뒤로: 뒷바퀴 축이 물리(스포츠카) 뒷바퀴 자리(가운데에서 1.4m 뒤)에 오게
+  farPx: 90, // 차 길이가 화면에서 이만큼(픽셀) 밑으로 작아지면 먼 모양
+};
+// 손상 부품(스포츠카 부품 이름) → 클래식 차 부품 번호 (트리포 부품, 트리포 x > 0 = 왼쪽). 스포츠카에만 있는 것(리어 윙)은 비움
+const DMG_PARTS = {
+  bumperF: [23, 25, 46, 54, 52, 58, 61, 43], splitter: [36, 31], hood: [1],
+  head_l: [35], head_r: [53], mirror_l: [20], mirror_r: [19],
+  door_l: [10], win_l: [48], door_r: [24, 59], win_r: [41],
+  skirt_l: [30], skirt_r: [33], bumperR: [7, 64], diffuser: [28], trunk: [21], wing: [],
+  tail_l: [62], tail_r: [51],
+  wheel_fl: [5, 6], wheel_fr: [2, 11], wheel_rl: [3, 22, 40, 44], wheel_rr: [4, 8, 16],
+};
+// 덜렁 (스포츠카 SWING과 같은 값): 경첩 축(게임 좌표 x 앞·y 위·z 오른쪽)·경첩 자리(부품 상자의 어느 끝)·벌어짐
+const SWING = {
+  hood: { ax: 'z', at: [-0.5, 0.5, 0], base: 0.07, lift: 0.2, amp: 0.05, f: 9 }, // 경첩이 앞유리 쪽: 앞이 들림
+  trunk: { ax: 'z', at: [0.5, 0.5, 0], base: -0.1, lift: -0.12, amp: 0.05, f: 8 },
+  door_l: { ax: 'y', at: [0.5, 0, 0], base: -0.16, lift: 0.1, amp: 0.06, f: 6 }, // 앞 경첩: 빠르면 바람이 도로 닫음
+  door_r: { ax: 'y', at: [0.5, 0, 0], base: 0.16, lift: -0.1, amp: 0.06, f: 6 },
+  bumperF: { ax: 'x', at: [0, 0, 0], base: 0.07, amp: 0.025, f: 11, drop: 0.035, side: true },
+  bumperR: { ax: 'x', at: [0, 0, 0], base: 0.07, amp: 0.025, f: 10, drop: 0.035, side: true },
+  splitter: { ax: 'z', at: [0, 0, 0], base: 0.035, amp: 0.02, f: 15, drop: 0.035 },
+  diffuser: { ax: 'z', at: [0, 0, 0], base: -0.05, amp: 0.02, f: 14, drop: 0.03 },
+  skirt_l: { ax: 'x', at: [0, 0, 0], base: 0.03, amp: 0.015, f: 12, drop: 0.04 },
+  skirt_r: { ax: 'x', at: [0, 0, 0], base: -0.03, amp: 0.015, f: 12, drop: 0.04 },
+};
+const LOOK_IDS = [...new Set([...RULES.map((r) => r.id), ...RULES.flatMap((r) => r.with)])];
+const CAR_KINDS = ['paint', 'plain', 'trim', 'wheel', 'tire', 'head', 'tail'], ROBOT_KINDS = ['armor', 'rtire'];
+const AX = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
+const SPHERE = new THREE.Sphere(new THREE.Vector3(0, 2, -0.5), 6.5); // 차·변신·로봇을 다 감쌈 (그릴지 판단)
+const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
+
+// ---------- 모든 클래식이 같이 쓰는 것 (한 번만 불러옴) ----------
+let kitP = null;
+export function loadClassicKit() { return kitP || (kitP = buildKit()); }
+
+// 부품들을 뼈 하나씩에 묶은 그물 하나 (재질 종류마다 묶음). rig: 클래식 좌표 → 차 모양 좌표 (뼈 쉰 자세와 같은 자리)
+function bake(lod, recs, kinds, kindOf, rig, debris = null) {
+  const idx = new Map(recs.map((p, i) => [p.name, i]));
+  const by = kinds.map(() => []);
+  for (const p of lod.parts) { const i = idx.get(p.name); if (i !== undefined) by[kinds.indexOf(kindOf(recs[i]))].push([p, i]); }
+  let nv = 0, ni = 0;
+  for (const list of by) for (const [p] of list) { const g = p.mesh.geometry; nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
+  const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), si = new Uint16Array(nv * 4), sw = new Float32Array(nv * 4), index = new Uint32Array(ni);
+  const geo = new THREE.BufferGeometry(), M = new THREE.Matrix4(), MC = new THREE.Matrix4(), N3 = new THREE.Matrix3(), v = new THREE.Vector3();
+  let ov = 0, oi = 0;
+  by.forEach((list, k) => {
+    const i0 = oi;
+    for (const [p, bi] of list) {
+      const g = p.mesh.geometry, P = g.attributes.position, Nn = g.attributes.normal, U = g.attributes.uv, n = P.count, base = ov;
+      MC.makeTranslation(p.pivot.position.x, p.pivot.position.y, p.pivot.position.z).multiply(p.mesh.matrix); // 클래식 좌표
+      M.multiplyMatrices(rig, MC); N3.getNormalMatrix(M);
+      for (let j = 0; j < n; j++, ov++) {
+        v.fromBufferAttribute(P, j).applyMatrix4(M); pos.set([v.x, v.y, v.z], ov * 3);
+        v.fromBufferAttribute(Nn, j).applyMatrix3(N3).normalize(); nor.set([v.x, v.y, v.z], ov * 3);
+        uv[ov * 2] = U.getX(j); uv[ov * 2 + 1] = U.getY(j);
+        si[ov * 4] = bi; sw[ov * 4] = 1;
+      }
+      const I = g.index;
+      for (let j = 0, m = I ? I.count : n; j < m; j++) index[oi++] = base + (I ? I.getX(j) : j);
+      if (debris) debris[bi] = { geo: p.mesh.geometry, m: MC.clone() }; // 떨어지는 조각: 클래식 좌표 그대로 (뼈 쉰 자세 = 부품 가운데)
+    }
+    if (oi > i0) geo.addGroup(i0, oi - i0, k);
+  });
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  geo.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4));
+  geo.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
+  geo.setIndex(new THREE.BufferAttribute(index, 1));
+  geo.boundingSphere = SPHERE.clone();
+  return geo;
+}
+
+async function buildKit() {
+  const [cn, cf, rn, rf, rr] = await Promise.all(GAME.urls.map((u) => loadGLB(`${u}?v=${VERSION}`)));
+  const car = partsOf(cn, { length: CLASSIC.carLength }), robot = partsOf(rn, { height: CLASSIC.robotHeight });
+  const carF = partsOf(cf, null, car.base), robotF = partsOf(rf, null, robot.base);
+  tagParts(car, robot);
+  const carRest = car.parts.map((p) => p.c.clone()), robotRest = robot.parts.map((p) => p.c.clone()); // (변신 셈이 로봇 자리를 옮기기 전)
+  const tf = makeTransform(car, robot);
+  const rig = new THREE.Matrix4().makeRotationY(Math.PI / 2).premultiply(new THREE.Matrix4().makeTranslation(0, 0, GAME.back)); // 클래식(앞 +x·오른쪽 +z) → 차 모양(앞 −z·오른쪽 +x)
+  const carMap = car.parts[0].mesh.material.map, robotMap = robot.parts[0].mesh.material.map; // (아틀라스: 먼 모양도 이걸로 — 밉맵이 알아서 흐리게)
+  const debris = [];
+  const kit = {
+    tf, rig, debris,
+    car: { parts: car.parts, rest: carRest, kinds: CAR_KINDS, map: carMap, near: bake(car, car.parts, CAR_KINDS, (p) => p.mat, rig, debris), far: bake(carF, car.parts, CAR_KINDS, (p) => p.mat, rig) },
+    robot: { parts: robot.parts, rest: robotRest, kinds: ROBOT_KINDS, map: robotMap, near: bake(robot, robot.parts, ROBOT_KINDS, (p) => (p.mat === 'tire' ? 'rtire' : 'armor'), rig), far: bake(robotF, robot.parts, ROBOT_KINDS, (p) => (p.mat === 'tire' ? 'rtire' : 'armor'), rig) },
+    mats: Object.fromEntries(['plain', 'trim', 'wheel', 'tire', 'head', 'tail'].map((k) => [k, classicMaterial(k, carMap)])),
+    dmg: {}, // 손상 부품 번호 → 차 부품 차례들
+  };
+  kit.mats.rtire = classicMaterial('rtire', robotMap);
+  const at = new Map(car.parts.map((p, i) => [p.n, i]));
+  for (const [name, list] of Object.entries(DMG_PARTS)) kit.dmg[PART[name]] = list.map((n) => at.get(n)).filter((i) => i !== undefined);
+  // 경첩 (클래식 좌표): 그 부품들 상자의 at 끝
+  kit.hinge = {};
+  for (const [name, S] of Object.entries(SWING)) {
+    const ids = kit.dmg[PART[name]];
+    if (!ids || !ids.length) continue;
+    const b = new THREE.Box3();
+    for (const i of ids) { const p = car.parts[i]; b.expandByPoint(p.c.clone().addScaledVector(p.size, -0.5)); b.expandByPoint(p.c.clone().addScaledVector(p.size, 0.5)); }
+    const c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3());
+    kit.hinge[name] = new THREE.Vector3(c.x + S.at[0] * s.x, c.y + S.at[1] * s.y, c.z + S.at[2] * s.z);
+  }
+  // 로봇 달리기 (사용자가 트리포에서 리깅 — tools/tripo-rig.mjs): 부품마다 붙는 뼈, 뼈의 쉰 자세 (게임 로봇 좌표)
+  const RG = rr.scene.userData.classicRig, s = RG.fit.s, t = RG.fit.t;
+  const A = robot.base.clone().multiply(new THREE.Matrix4().makeScale(1 / s[0], 1 / s[1], 1 / s[2])).multiply(new THREE.Matrix4().makeTranslation(-t[0], -t[1], -t[2])); // 리깅 좌표 → 게임 로봇 좌표
+  const qG = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().extractRotation(robot.base));
+  rr.scene.updateMatrixWorld(true);
+  const jn = robot.parts.map((p) => THREE.PropertyBinding.sanitizeNodeName(RG.map[p.name] || 'mixamorig:Hips'));
+  const p0 = [], q0i = [], _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3();
+  for (const name of jn) { rr.scene.getObjectByName(name).matrixWorld.decompose(_p, _q, _s); p0.push(_p.clone().applyMatrix4(A)); q0i.push(_q.clone().invert()); }
+  const scale = new THREE.Vector3().setFromMatrixColumn(A, 0).length();
+  kit.run = { scene: rr.scene, clip: rr.animations[0], A, qG, qGi: qG.clone().invert(), jn, p0, q0i, v0: (RG.stride * scale) / RG.dur };
+  // 등 (모든 클래식이 같이): 주간등·미등은 늘 조금, 해 지면 밝게
+  kit.setLamps = (a) => { kit.mats.head.emissiveIntensity = 0.5 + 1.6 * a; kit.mats.tail.emissiveIntensity = 0.7 + 1.8 * a; };
+  kit.setLamps(0);
+  return kit;
+}
+
+// 조각 그물: 압축된 점(정수)을 풀어 클래식 좌표 실수로
+function floatGeo(src, M) {
+  const P = src.attributes.position, Nn = src.attributes.normal, U = src.attributes.uv, n = P.count, N3 = new THREE.Matrix3().getNormalMatrix(M), v = new THREE.Vector3();
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2);
+  for (let j = 0; j < n; j++) {
+    v.fromBufferAttribute(P, j).applyMatrix4(M); pos.set([v.x, v.y, v.z], j * 3);
+    v.fromBufferAttribute(Nn, j).applyMatrix3(N3).normalize(); nor.set([v.x, v.y, v.z], j * 3);
+    uv[j * 2] = U.getX(j); uv[j * 2 + 1] = U.getY(j);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.setIndex(src.index ? Array.from(src.index.array) : null);
+  g.computeBoundingBox(); g.computeBoundingSphere();
+  return g;
+}
+
+// ---------- 부서진 모습 (scene.js·wreck.js가 DamageLook처럼 씀) ----------
+class ClassicLook {
+  constructor(car) {
+    this.car = car;
+    this.state = new Uint8Array(PARTS.length);
+    this.color = [1, 1, 1]; // 부스러기 색 (차 색)
+    this.side = 1;
+    this.phase = Math.random() * 10;
+    // 배기구 (차 모양 좌표: 오른쪽 x·위 y·뒤 z — 오른쪽 하나) · 후미등 빛 꼬리 (안쪽 끝 ~ 바깥 끝)
+    this.exPt = [0.293, 0.234, 1.995];
+    this.trailLamp = { x: [0.42, 0.86], z: [2.24, 2.12], y: 0.9, end: [0.55, 0.12], k: 0.5 };
+    this.reset();
+  }
+  get noFx() { return this.car.k > 0.05; } // 변신 중·로봇: 배기 불꽃·빛 꼬리 없음
+  reset() { this.state.fill(0); this.ver = -1; this.fire = 0; this.boomT = -1e9; this.car._dirty = true; } // (다음 프레임에 모든 부품을 제자리로)
+  sync(dmg) {
+    if (dmg.ver === this.ver) return;
+    this.ver = dmg.ver;
+    for (const id of LOOK_IDS) this.state[id] = dmg.parts[id];
+    let sx = 0;
+    for (const d of dmg.dents) sx += d.x * d.d;
+    this.side = sx < 0 ? -1 : 1;
+  }
+  animate(dt, kmh, t) { this.kmh = kmh; this.t = t; } // (덜렁이는 모습은 drive()에서 — 변신 자세 위에 얹음)
+  // 그 손상 부품 자리 (화면 좌표 — 부스러기가 튀는 곳)
+  partAt(id) {
+    const ids = this.car.kit.dmg[id], out = new THREE.Vector3();
+    this.car.updateMatrixWorld(true);
+    return ids && ids.length ? out.setFromMatrixPosition(this.car.carBones[ids[0]].matrixWorld) : this.car.getWorldPosition(out);
+  }
+  // 떨어짐: 그 부품들을 한 조각으로 (wreck.js Debris)
+  detach(debris, id, vel, scene) {
+    const kit = this.car.kit, ids = kit.dmg[id];
+    if (!ids || !ids.length) return;
+    const meshes = [];
+    for (const i of ids) {
+      const d = kit.debris[i];
+      if (!d) continue;
+      const g = d.cut || (d.cut = floatGeo(d.geo, d.m)); // (클래식 좌표로 한 번만)
+      meshes.push({ geo: g, mat: this.car.matOf(i) });
+    }
+    if (!meshes.length) return;
+    const bone = this.car.carBones[ids[0]];
+    this.car.updateMatrixWorld(true);
+    debris.add(meshes, kit.car.rest[ids[0]], bone.matrixWorld, this.car.getWorldPosition(new THREE.Vector3()), false, vel, scene); // (바퀴도 그냥 조각처럼 — 구르는 셈은 스포츠카 바퀴 축(x)에 맞춰져 있어서)
+  }
+}
+
+// ---------- 차 한 대 ----------
+export class ClassicCar extends THREE.LOD {
+  constructor(kit) {
+    super();
+    this.classic = true;
+    this.kit = kit;
+    this.rotation.order = 'YXZ'; // 방향(yaw) 다음 앞뒤 기울기(pitch) — CarLOD와 같게
+    const rig = new THREE.Group();
+    rig.rotation.y = Math.PI / 2; rig.position.z = GAME.back;
+    this.add(rig);
+    this.rig = rig;
+    const bones = (rest) => rest.map((c) => { const b = new THREE.Bone(); b.position.copy(c); rig.add(b); return b; });
+    this.carBones = bones(kit.car.rest);
+    this.robotBones = bones(kit.robot.rest);
+    this.updateMatrixWorld(true);
+    const cs = new THREE.Skeleton(this.carBones), rs = new THREE.Skeleton(this.robotBones);
+    this.tint = new THREE.Color(1, 1, 1);
+    this.paint = classicMaterial('paint', kit.car.map, this.tint);
+    this.armor = classicMaterial('armor', kit.robot.map, this.tint);
+    this.carMats = CAR_KINDS.map((k) => (k === 'paint' ? this.paint : kit.mats[k]));
+    const robotMats = ROBOT_KINDS.map((k) => (k === 'armor' ? this.armor : kit.mats[k]));
+    const sm = (geo, mats, sk) => { const m = new THREE.SkinnedMesh(geo, mats); m.bind(sk, new THREE.Matrix4()); m.castShadow = m.receiveShadow = true; m.boundingSphere = SPHERE.clone(); return m; };
+    this.carMesh = [sm(kit.car.near, this.carMats, cs), sm(kit.car.far, this.carMats, cs)];
+    this.robotMesh = [sm(kit.robot.near, robotMats, rs), sm(kit.robot.far, robotMats, rs)];
+    const L0 = new THREE.Group(), L1 = new THREE.Group();
+    L0.add(this.carMesh[0], this.robotMesh[0]); L1.add(this.carMesh[1], this.robotMesh[1]);
+    this.addLevel(L0, 0, 0.06); this.addLevel(L1, 60, 0.06);
+    this.models = [this]; // (wreck.car가 받는 '모양' 자리 — 조각은 look.detach가 만듦)
+    this.userData.look = new ClassicLook(this);
+    // 달리기: 뼈 묶음을 차마다 하나씩 (장면엔 안 넣고 움직임만 셈)
+    const R = kit.run;
+    this.rigRoot = R.scene.clone(true);
+    this.mixer = new THREE.AnimationMixer(this.rigRoot);
+    this.mixer.clipAction(R.clip).play();
+    this.joints = R.jn.map((n) => this.rigRoot.getObjectByName(n));
+    this.upLegs = ['mixamorigLeftUpLeg', 'mixamorigRightUpLeg'].map((n) => this.rigRoot.getObjectByName(n)).filter(Boolean);
+    this._lean = 0;
+    this.pose = { pos: kit.robot.parts.map(() => new THREE.Vector3()), quat: kit.robot.parts.map(() => new THREE.Quaternion()) };
+    this.k = 0; // 변신 0 차 ~ 1 로봇
+    this._drv = { spin: 0, steer: 0 };
+    this._dirty = true;
+    this._q = new THREE.Quaternion(); this._q2 = new THREE.Quaternion(); this._v = new THREE.Vector3();
+    this.drive(null, 0, 0);
+  }
+  matOf(i) { return this.carMats[CAR_KINDS.indexOf(this.kit.car.parts[i].mat)]; }
+  setLodK(k) { this.levels[1].distance = (k * CLASSIC.carLength) / GAME.farPx; } // (scene.js _lodK: 1m가 1m 거리에서 몇 픽셀)
+  setDistances() {} // (CarLOD와 같은 자리 — 거리는 setLodK로)
+  setLivery(lv) { this.tint.set(lv.base || '#ffffff'); this.userData.look.color = this.tint.toArray(); }
+  setWheels(spin, steer = 0) { this._drv.spin = spin; this._drv.steer = steer; }
+  setLamps(a) { this.kit.setLamps(a); }
+
+  // 매 프레임 (자리·방향·바퀴를 넣은 뒤): o.boost 쪽으로 변신, 부서진 부품, 로봇이면 똑바로 섬
+  drive(o, dt, time) {
+    const kit = this.kit, want = o && o.boost ? 1 : 0;
+    this.k += Math.max(-dt / GAME.morph, Math.min(dt / GAME.morph, want - this.k));
+    const t = this.k;
+    const run = t > 0.25 ? this._run(o, dt) : null; // (로봇이 나올 때부터 달림)
+    if (t > 0 || this._dirty) { kit.tf.apply(t, time, this.carBones, this.robotBones, this._drv, run); this._dirty = t > 0; }
+    else { // 차: 바퀴만 (굴림 + 앞바퀴 조향)
+      const q = this._q, q2 = this._q2;
+      kit.car.parts.forEach((p, i) => {
+        if (p.kind !== 'wheel') return;
+        q.setFromAxisAngle(AX.z, -this._drv.spin);
+        if (p.c.x > 0 && this._drv.steer) q.premultiply(q2.setFromAxisAngle(AX.y, this._drv.steer));
+        this.carBones[i].quaternion.copy(q);
+      });
+    }
+    this._damage(t);
+    const rk = kit.tf.robotK(t);
+    this.rig.position.z = GAME.back + kit.tf.robotX * rk; // 로봇은 차 자리(가운데)에 섬
+    this.rotation.x *= 1 - rk; this.rotation.z *= 1 - rk; // 로봇은 차가 기울어도 똑바로
+    const lean = o ? Math.max(-GAME.lean[1], Math.min(GAME.lean[1], (o.accLat || 0) * GAME.lean[0])) : 0; // 도는 쪽으로 몸을 기울임 (달리는 사람처럼)
+    this._lean += (lean - this._lean) * (1 - Math.exp(-dt * 5));
+    this.rotation.z += this._lean * rk;
+    const robotOn = t > 0.2, carOn = t < 0.995;
+    for (const m of this.robotMesh) m.visible = robotOn;
+    for (const m of this.carMesh) m.visible = carOn;
+  }
+
+  // 달리기 한 순간: 속도에 맞춰 돌린 뒤, 부품마다 붙은 뼈가 쉰 자세에서 움직인 만큼 부품도 (통째로)
+  _run(o, dt) {
+    const R = this.kit.run, sp = o ? Math.abs(o.u || 0) : 0;
+    this.mixer.update(dt * Math.max(GAME.run[0], Math.min(GAME.run[1], sp / R.v0)));
+    this.rigRoot.updateMatrixWorld(true);
+    // 다리 벌림: 엉덩이에서 앞(리깅 +z) 축으로 바깥쪽으로 (왼다리·오른다리 반대로) → 발이 한 줄로 안 모여 다리가 안 겹침
+    const hip = this._v2 || (this._v2 = new THREE.Vector3()), pq = this._q3 || (this._q3 = new THREE.Quaternion()), ax = this._ax || (this._ax = new THREE.Vector3());
+    for (const L of this.upLegs) {
+      L.getWorldPosition(hip); const side = Math.sign(hip.x - L.parent.getWorldPosition(this._v).x) || 1;
+      ax.set(0, 0, 1).applyQuaternion(L.parent.getWorldQuaternion(pq).invert());
+      L.quaternion.premultiply(pq.setFromAxisAngle(ax, side * GAME.legOut));
+    }
+    if (this.upLegs.length) this.rigRoot.updateMatrixWorld(true);
+    const P = this._v, Q = this._q, S = this._s || (this._s = new THREE.Vector3()), rest = this.kit.robot.rest;
+    this.joints.forEach((J, j) => {
+      J.matrixWorld.decompose(P, Q, S);
+      const q = this.pose.quat[j].copy(R.qG).multiply(Q).multiply(R.q0i[j]).multiply(R.qGi); // 리깅 좌표의 돌림을 게임 로봇 좌표로
+      this.pose.pos[j].copy(rest[j]).sub(R.p0[j]).applyQuaternion(q).add(P.applyMatrix4(R.A));
+    });
+    return this.pose;
+  }
+
+  // 덜렁·떨어진 부품 (변신 자세 위에)
+  _damage(t) {
+    const L = this.userData.look, kit = this.kit;
+    const fast = Math.min(1, ((L.kmh || 0) / 200) ** 2), shake = Math.min(1, 0.25 + (L.kmh || 0) / 40), lt = L.t || 0;
+    for (const id of LOOK_IDS) {
+      const st = L.state[id], ids = kit.dmg[id];
+      if (!st || !ids) continue;
+      if (st === OFF) { for (const i of ids) this.carBones[i].scale.setScalar(0); continue; }
+      const name = PARTS[id].name, S = SWING[name];
+      if (st !== LOOSE || !S || t > 0.02) continue;
+      const a = (S.side ? L.side : 1) * (S.base + (S.lift || 0) * fast) + S.amp * shake * Math.sin(lt * S.f + L.phase + id) * (0.6 + 0.4 * Math.sin(lt * 2.3 + id));
+      const h = kit.hinge[name], q = this._q.setFromAxisAngle(AX[S.ax], a), drop = S.drop ? S.drop * (0.7 + 0.3 * Math.sin(lt * S.f * 0.7 + id)) : 0;
+      for (const i of ids) { // (차일 땐 부품 쉰 자세에서)
+        const b = this.carBones[i];
+        b.position.copy(kit.car.rest[i]).sub(h).applyQuaternion(q).add(h); b.position.y -= drop;
+        b.quaternion.copy(q);
+      }
+    }
+  }
+}

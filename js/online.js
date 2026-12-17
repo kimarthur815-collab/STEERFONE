@@ -73,7 +73,8 @@ export class Online extends Emitter {
     this.map = map; // (v0.044) 맵: 방장과 같아야 들어감 (다르면 친구 쪽이 방장 맵으로 바꿔 다시 들어옴)
     this.role = null; // 'host' | 'guest' | null
     this.slot = 0; // 내 자리 (방장 0)
-    this.players = []; // [{ slot, name }]
+    this.players = []; // [{ slot, car }] — car: 그 사람이 고른 차 (v0.080)
+    this.car = 'sport'; // 내가 고른 차 (main.js가 넣음)
     this.set = { laps: 3, ai: true, level: 'normal' }; // 방장이 정함
     this.links = new Map(); // 방장: slot → { ctl, st, rtt, last }
     this.host = null; // 친구: { ctl, st, rtt }
@@ -90,7 +91,7 @@ export class Online extends Emitter {
     this.leave(true);
     this.role = 'host';
     this.slot = 0;
-    this.players = [{ slot: 0 }];
+    this.players = [{ slot: 0, car: this.car }];
     this._roomChanged();
   }
 
@@ -120,7 +121,7 @@ export class Online extends Emitter {
       if (slot >= MAX_PLAYERS) { conn.send({ t: 'deny', why: '방이 꽉 찼어요 (4명)' }); setTimeout(() => conn.close(), 300); return; }
       const L = { slot, peer: conn.peer, ctl: conn, st: null, rtt: 80, last: performance.now(), seq: -1 };
       this.links.set(slot, L);
-      this.players.push({ slot });
+      this.players.push({ slot, car: m.car === 'classic' ? 'classic' : 'sport' });
       L.timer = setInterval(() => {
         // 창을 그냥 닫으면 연결 끊김 알림이 한참 늦게 와서: 6초 동안 아무 소식 없으면 나간 걸로
         if (performance.now() - L.last > 6000) { try { L.ctl.close(); } catch (e) { /* */ } lost(); return; }
@@ -138,6 +139,7 @@ export class Online extends Emitter {
       else if (d.t === 'fin') this.emit('fin', L.slot, d);
       else if (d.t === 'stats') this.emit('stats', L.slot, d.s); // (v0.047 점수 합산: 친구 차 기록)
       else if (d.t === 'bye') lost();
+      else if (d.t === 'car') { const p = this.players.find((x) => x.slot === L.slot); if (p) { p.car = d.car === 'classic' ? 'classic' : 'sport'; this._roomChanged(); } } // (v0.080 친구가 차를 바꿈)
       else if (d.t === 'dmg' && Array.isArray(d.e)) { // 친구 차 손상 (v0.034): 받고, 다른 친구들에게 전함
         const m = { t: 'dmg', id: `p${L.slot}`, e: d.e };
         this.emit('dmg', m.id, m.e);
@@ -166,7 +168,7 @@ export class Online extends Emitter {
     const peer = this.net.peer;
     if (!peer) return Promise.reject(new Error('아직 연결 준비 중이에요'));
     return new Promise((resolve, reject) => {
-      const ctl = peer.connect(PREFIX + code, { reliable: true, serialization: 'json', metadata: { role: 'racer', ch: 'ctl', ver: this.ver, map: this.map } });
+      const ctl = peer.connect(PREFIX + code, { reliable: true, serialization: 'json', metadata: { role: 'racer', ch: 'ctl', ver: this.ver, map: this.map, car: this.car } });
       let done = false;
       const fail = (why, map = null) => { if (done) return; done = true; try { ctl.close(); } catch (e) { /* */ } const err = new Error(why); if (map) err.map = map; reject(err); };
       const timer = setTimeout(() => fail('방을 찾을 수 없어요. 코드를 확인해 주세요'), 9000);
@@ -227,6 +229,13 @@ export class Online extends Emitter {
     this.players = [];
     this.slot = 0;
     this.hostSeq = -1;
+  }
+
+  // 내 차 바꿈 (v0.080): 방장은 자리 목록에 넣어 다들에게, 친구는 방장에게
+  setCar(car) {
+    this.car = car;
+    if (this.role === 'host') { const p = this.players.find((x) => x.slot === 0); if (p) p.car = car; this._roomChanged(); }
+    else if (this.role === 'guest' && this.host) this._send(this.host.ctl, { t: 'car', car });
   }
 
   // 방장: 설정 바꿈 → 다들에게

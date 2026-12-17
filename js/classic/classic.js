@@ -25,6 +25,7 @@ const CAR = {
   trim: [0, 28, 64, 45, 54, 36, 31, 38, 18, 37, 39, 34, 58, 61, 52, 49, 29, 60, 65], // 검은 플라스틱 (그릴·밑·창틀)
   head: [35, 53], tail: [51, 62], // 앞등·뒷등 (깜빡임)
   mirror: { 19: 1, 20: -1 }, // 거울 (값 = 오른쪽(+z) +1 / 왼쪽 −1; 트리포 x → 게임 −z)
+  plain: [43], // 번호판 (차 색을 바꿔도 흰색 그대로)
 };
 const ROBOT = { tire: [10, 11], head: [62, 16, 57, 27, 28] }; // 종아리 바퀴, 머리 (가만히 설 때 고개 돌림)
 const num = (name) => +name.replace(/\D+/g, '');
@@ -61,39 +62,33 @@ function hungarian(cost) {
   return out;
 }
 
-export async function buildClassic(onProgress = () => {}, { carUrl = `${CLASSIC.carUrl}?v=${VERSION}`, robotUrl = `${CLASSIC.robotUrl}?v=${VERSION}` } = {}) {
-  const got = [0, 0], tot = [1, 1];
-  const prog = (k) => (e) => { if (e.total) { got[k] = e.loaded; tot[k] = e.total; } onProgress((got[0] + got[1]) / (tot[0] + tot[1])); };
-  const [cg, rg] = await Promise.all([loadGLB(carUrl, prog(0)), loadGLB(robotUrl, prog(1))]);
-  const car = partsOf(cg, { length: CLASSIC.carLength });
-  const robot = partsOf(rg, { height: CLASSIC.robotHeight });
-  const root = new THREE.Group(); root.name = 'classic';
-  const has = (list, p) => list.includes(num(p.name));
-  // ---------- 재질 ----------
-  const lights = [];
+// 부품 종류 (차·로봇 부품 기록에 kind·side·head를 붙임 — 미리보기·게임 같이 씀)
+export function tagParts(car, robot) {
   for (const p of car.parts) {
-    const map = p.mesh.material.map, n = num(p.name);
-    let mat;
-    if (has(CAR.tire, p)) mat = tripoMaterial(map, { rough: 0.5, cc: 0, dark: { metal: 0, rough: 0.88, cc: 0 } });
-    else if (has(CAR.wheel, p)) mat = tripoMaterial(map, { rough: 0.28, cc: 0.4, dark: { metal: 0.6, rough: 0.45, cc: 0 } });
-    else if (has(CAR.trim, p)) mat = tripoMaterial(map, { rough: 0.42, cc: 0.3, dark: { metal: 0, rough: 0.55, cc: 0.15 } });
-    else if (has(CAR.head, p) || has(CAR.tail, p)) { mat = tripoMaterial(map, { rough: 0.15, cc: 1, ccRough: 0.03, dark: { metal: 0, rough: 0.12, cc: 1 }, emissive: has(CAR.head, p) ? 0xfff4e0 : 0xff2a1a }); lights.push(mat); }
-    else mat = tripoMaterial(map, { rough: 0.3, cc: 1, ccRough: 0.05, dark: { metal: 0, rough: 0.16, cc: 0.9 } }); // 페인트 (짙은 곳은 유리처럼)
-    p.mesh.material.dispose(); p.mesh.material = mat;
-    p.kind = has(CAR.wheel, p) ? 'wheel' : CAR.mirror[n] ? 'mirror' : 'body';
+    const n = num(p.name);
+    p.n = n;
+    p.mat = CAR.tire.includes(n) ? 'tire' : CAR.wheel.includes(n) ? 'wheel' : CAR.trim.includes(n) ? 'trim' : CAR.head.includes(n) ? 'head' : CAR.tail.includes(n) ? 'tail' : CAR.plain.includes(n) ? 'plain' : 'paint';
+    p.kind = CAR.wheel.includes(n) ? 'wheel' : CAR.mirror[n] ? 'mirror' : 'body';
     p.side = CAR.mirror[n] || 0;
-    root.add(p.pivot);
   }
-  for (const p of robot.parts) {
-    const map = p.mesh.material.map;
-    const mat = has(ROBOT.tire, p)
-      ? tripoMaterial(map, { rough: 0.3, cc: 0.4, dark: { metal: 0.15, rough: 0.72, cc: 0 } })
-      : tripoMaterial(map, { rough: 0.36, cc: 0.7, ccRough: 0.1, dark: { metal: 0.62, rough: 0.4, cc: 0.1 } }); // 흰 갑옷 + 짙은 쇠
-    p.mesh.material.dispose(); p.mesh.material = mat;
-    p.head = has(ROBOT.head, p);
-    p.pivot.visible = false;
-    root.add(p.pivot);
+  for (const p of robot.parts) { p.n = num(p.name); p.mat = ROBOT.tire.includes(p.n) ? 'tire' : 'armor'; p.head = ROBOT.head.includes(p.n); }
+}
+
+// 재질 (종류마다): 미리보기는 부품마다 제 텍스처, 게임은 아틀라스 한 장
+export function classicMaterial(kind, map, tint = null) {
+  switch (kind) {
+    case 'tire': return tripoMaterial(map, { rough: 0.5, cc: 0, dark: { metal: 0, rough: 0.88, cc: 0 } });
+    case 'wheel': return tripoMaterial(map, { rough: 0.28, cc: 0.4, dark: { metal: 0.6, rough: 0.45, cc: 0 } });
+    case 'trim': return tripoMaterial(map, { rough: 0.42, cc: 0.3, dark: { metal: 0, rough: 0.55, cc: 0.15 } });
+    case 'head': case 'tail': return tripoMaterial(map, { rough: 0.15, cc: 1, ccRough: 0.03, dark: { metal: 0, rough: 0.12, cc: 1 }, emissive: kind === 'head' ? 0xfff4e0 : 0xff2a1a });
+    case 'rtire': return tripoMaterial(map, { rough: 0.3, cc: 0.4, dark: { metal: 0.15, rough: 0.72, cc: 0 } });
+    case 'armor': return tripoMaterial(map, { rough: 0.36, cc: 0.7, ccRough: 0.1, dark: { metal: 0.62, rough: 0.4, cc: 0.1 }, tint }); // 흰 갑옷 + 짙은 쇠
+    default: return tripoMaterial(map, { rough: 0.3, cc: 1, ccRough: 0.05, dark: { metal: 0, rough: 0.16, cc: 0.9 }, tint: kind === 'paint' ? tint : null }); // 페인트 (짙은 곳은 유리처럼)
   }
+}
+
+// ---------- 변신 (미리보기·게임 같이): 부품 기록(c 가운데·size 크기, 게임 좌표)으로 짝·차례를 한 번 정하고, apply(t)가 손잡이(부품마다 position·quaternion·scale·visible)를 움직임 ----------
+export function makeTransform(car, robot) {
   // ---------- 차 자세: 급브레이크처럼 코(앞범퍼 아래 모서리)를 땅에 댄 채 뒤가 들려 올라가 코로 섬 (지붕이 앞(+x)을 봄) ----------
   // (v0.079 사용자 "차가 뛰어올라 서는 게 부자연스러움" → 뛰기·옆으로 구르기 없이 땅에서 굴러 섬, 끝에 살짝 넘었다 돌아와 균형)
   const ext = car.box.getSize(new THREE.Vector3()).multiplyScalar(0.5), cc = car.box.getCenter(new THREE.Vector3());
@@ -120,7 +115,7 @@ export async function buildClassic(onProgress = () => {}, { carUrl = `${CLASSIC.
   const AX = (vb.min.x + vb.max.x) / 2 + CLASSIC.inside.dx; // 로봇 가운데 x (서 있는 차 가운데)
   const IN = CLASSIC.inside, H = CLASSIC.robotHeight, T0 = CLASSIC.flip[1];
   robot.parts.forEach((r) => {
-    r.c.x += AX; // (로봇 자리)
+    r.c = r.c.clone(); r.c.x += AX; // (로봇 자리 — 게임은 그 자리를 다시 차 가운데로 옮김)
     r.p0 = new THREE.Vector3(AX + (r.c.x - AX) * IN.sx, IN.y0 + r.c.y * IN.sy, r.c.z * IN.sz);
     const out = new THREE.Vector3(r.c.x - r.p0.x, 0, r.c.z - r.p0.z);
     r.q0 = new THREE.Quaternion();
@@ -156,14 +151,19 @@ export async function buildClassic(onProgress = () => {}, { carUrl = `${CLASSIC.
   });
   const neck = new THREE.Vector3(AX, 0.885 * H, 0);
   // ---------- 한 순간 ----------
-  const M = new THREE.Matrix4(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), HG = new THREE.Vector3();
-  const P0 = new THREE.Vector3(), Q0 = new THREE.Quaternion(), TW = new THREE.Quaternion(), QI = new THREE.Quaternion();
-  const carAt = (p, t, outP, outQ) => { // 차에 붙어 있는 부품의 자리·돌림 (바퀴 돎·거울 접힘 포함)
-    carPose(t, M);
+  const M = new THREE.Matrix4(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), Q3 = new THREE.Quaternion(), HG = new THREE.Vector3();
+  const P0 = new THREE.Vector3(), Q0 = new THREE.Quaternion(), TW = new THREE.Quaternion(), QI = new THREE.Quaternion(), TP = new THREE.Vector3();
+  let poseT = NaN;
+  const NO_DRIVE = { spin: 0, steer: 0 };
+  // 차에 붙어 있는 부품의 자리·돌림 (바퀴 돎·거울 접힘 포함). drive: 달릴 때 바퀴 (게임) — spin 굴린 각(누적), steer 앞바퀴 각(+ 왼쪽)
+  const carAt = (p, t, outP, outQ, drive) => {
+    if (t !== poseT) { carPose(t, M); poseT = t; }
     const lq = Q2.identity();
     outP.copy(p.c);
-    if (p.kind === 'wheel') lq.setFromAxisAngle(vz, -9 * clamp01((t - 0.04) / 0.4) ** 1.5); // (뒤가 들리면 헛돎)
-    else if (p.kind === 'mirror') {
+    if (p.kind === 'wheel') {
+      lq.setFromAxisAngle(vz, -drive.spin - 9 * clamp01((t - 0.04) / 0.4) ** 1.5); // (뒤가 들리면 헛돎)
+      if (p.c.x > 0 && drive.steer) lq.premultiply(Q3.setFromAxisAngle(vy, drive.steer));
+    } else if (p.kind === 'mirror') {
       const a = -p.side * 1.2 * smooth(0.01, 0.07, t), hinge = HG.set(p.c.x, p.c.y, p.c.z - p.side * p.size.z * 0.45);
       lq.setFromAxisAngle(vy, a);
       outP.sub(hinge).applyQuaternion(lq).add(hinge);
@@ -171,40 +171,80 @@ export async function buildClassic(onProgress = () => {}, { carUrl = `${CLASSIC.
     outP.applyMatrix4(M);
     outQ.copy(qCar).multiply(lq);
   };
-  let lastT = -1;
-  function setT(t, time = 0) {
+  const hide = (o) => { o.visible = false; o.scale.setScalar(0); };
+  // carT[i] · robotT[j]: car.parts · robot.parts 차례대로의 손잡이 (미리보기 = 부품 그룹, 게임 = 뼈)
+  // pose (게임 v0.080 달리기): 로봇 부품마다 서 있을 자리·돌림 { pos[j] (로봇을 옮기기 전 좌표), quat[j] } — 없으면 차렷 (+ 고개 돌림)
+  function apply(t, time, carT, robotT, drive = NO_DRIVE, pose = null) {
     t = clamp01(t);
     const d = CLASSIC.fly[2];
     // 차 패널: 제 차례 전엔 차에 붙어 있음 → 딸깍 떨어져 안으로 꺾이며 짝 로봇 부품 속으로 (조금만 작아지다가 다 들어갈 즈음에야 줄어듦)
-    for (const c of car.parts) {
-      const u = clamp01((t - c.win) / d);
-      if (u <= 0) { carAt(c, t, P, Q); c.pivot.position.copy(P); c.pivot.quaternion.copy(Q); c.pivot.scale.setScalar(1); c.pivot.visible = true; continue; }
+    car.parts.forEach((c, i) => {
+      const o = carT[i], u = clamp01((t - c.win) / d);
+      if (u <= 0) { carAt(c, t, P, Q, drive); o.position.copy(P); o.quaternion.copy(Q); o.scale.setScalar(1); o.visible = true; return; }
       const s = (1 - IN.squash * smooth(0.15, 0.6, u)) * (1 - smooth(0.62, 0.9, u));
-      c.pivot.visible = s > 0.002;
-      if (!c.pivot.visible) continue;
-      carAt(c, c.win, P0, Q0); // (그땐 차가 서 있음)
+      if (s <= 0.002) { hide(o); return; }
+      o.visible = true;
+      carAt(c, c.win, P0, Q0, drive); // (그땐 차가 서 있음)
       const e = ease(smooth(0.1, 0.85, u));
-      c.pivot.position.lerpVectors(P0, c.sink, e).addScaledVector(c.out, IN.pop * Math.sin(Math.PI * smooth(0, 0.35, u)));
-      c.pivot.quaternion.copy(Q0).premultiply(TW.setFromAxisAngle(c.foldAxis, -IN.fold * e));
-      c.pivot.scale.setScalar(s);
-    }
+      o.position.lerpVectors(P0, c.sink, e).addScaledVector(c.out, IN.pop * Math.sin(Math.PI * smooth(0, 0.35, u)));
+      o.quaternion.copy(Q0).premultiply(TW.setFromAxisAngle(c.foldAxis, -IN.fold * e));
+      o.scale.setScalar(s);
+    });
     // 로봇 부품: 차가 다 서면 차 속에 웅크려 있음 → 제 차례에 미끄러져 나오며 문처럼 젖혀져 제자리 (크기 그대로)
-    for (const r of robot.parts) {
-      if (t < Math.max(T0, r.win - IN.show)) { r.pivot.visible = false; continue; } // (제 차례 조금 전부터 — 그 전엔 차 속에 숨어 있음)
-      r.pivot.visible = true;
+    robot.parts.forEach((r, j) => {
+      const o = robotT[j];
+      if (t < Math.max(T0, r.win - IN.show)) { hide(o); return; } // (제 차례 조금 전부터 — 그 전엔 차 속에 숨어 있음)
+      o.visible = true;
+      const tp = pose ? TP.copy(pose.pos[j]).setX(pose.pos[j].x + AX) : r.c, tq = pose ? pose.quat[j] : QI;
       const k = smooth(0, 0.9, clamp01((t - r.win) / d));
-      if (k >= 1) { r.pivot.position.copy(r.c); r.pivot.quaternion.identity(); r.pivot.scale.setScalar(1); continue; }
+      if (k >= 1) { o.position.copy(tp); o.quaternion.copy(tq); o.scale.setScalar(1); return; }
       const e = ease(k);
-      r.pivot.position.lerpVectors(r.p0, r.c, e);
-      r.pivot.quaternion.slerpQuaternions(r.q0, QI, e);
-      r.pivot.scale.setScalar(IN.s0 + (1 - IN.s0) * e);
-    }
+      o.position.lerpVectors(r.p0, tp, e);
+      o.quaternion.slerpQuaternions(r.q0, tq, e);
+      o.scale.setScalar(IN.s0 + (1 - IN.s0) * e);
+    });
     // 가만히 선 로봇: 고개를 천천히 좌우로
-    const idle = smooth(0.96, 1, t);
+    const idle = pose ? 0 : smooth(0.96, 1, t);
     if (idle > 0) {
       Q.setFromAxisAngle(vy, 0.22 * Math.sin(time * 0.45) * idle);
-      for (const r of robot.parts) if (r.head && r.pivot.visible) { r.pivot.position.copy(r.c).sub(neck).applyQuaternion(Q).add(neck); r.pivot.quaternion.copy(Q); }
+      robot.parts.forEach((r, j) => { const o = robotT[j]; if (r.head && o.visible) { o.position.copy(r.c).sub(neck).applyQuaternion(Q).add(neck); o.quaternion.copy(Q); } });
     }
+  }
+  return {
+    apply, robotX: AX,
+    robotK: (t) => smooth(0.35, 0.85, t), // 로봇 쪽 (카메라가 올려다봄)
+    standK: (t) => smooth(0.06, 0.26, t) * (1 - smooth(0.6, 0.85, t)), // 차가 코로 서 있는 동안
+  };
+}
+
+export async function buildClassic(onProgress = () => {}, { carUrl = `${CLASSIC.carUrl}?v=${VERSION}`, robotUrl = `${CLASSIC.robotUrl}?v=${VERSION}` } = {}) {
+  const got = [0, 0], tot = [1, 1];
+  const prog = (k) => (e) => { if (e.total) { got[k] = e.loaded; tot[k] = e.total; } onProgress((got[0] + got[1]) / (tot[0] + tot[1])); };
+  const [cg, rg] = await Promise.all([loadGLB(carUrl, prog(0)), loadGLB(robotUrl, prog(1))]);
+  const car = partsOf(cg, { length: CLASSIC.carLength });
+  const robot = partsOf(rg, { height: CLASSIC.robotHeight });
+  const root = new THREE.Group(); root.name = 'classic';
+  tagParts(car, robot);
+  // ---------- 재질 (부품마다 제 텍스처) ----------
+  const lights = [];
+  for (const p of car.parts) {
+    const mat = classicMaterial(p.mat, p.mesh.material.map);
+    if (p.mat === 'head' || p.mat === 'tail') lights.push(mat);
+    p.mesh.material.dispose(); p.mesh.material = mat;
+    root.add(p.pivot);
+  }
+  for (const p of robot.parts) {
+    const mat = classicMaterial(p.mat === 'tire' ? 'rtire' : 'armor', p.mesh.material.map);
+    p.mesh.material.dispose(); p.mesh.material = mat;
+    p.pivot.visible = false;
+    root.add(p.pivot);
+  }
+  const tf = makeTransform(car, robot);
+  const carT = car.parts.map((p) => p.pivot), robotT = robot.parts.map((p) => p.pivot);
+  let lastT = 0;
+  function setT(t, time = 0) {
+    t = clamp01(t);
+    tf.apply(t, time, carT, robotT);
     // 등 깜빡 (변신 시작 신호)
     const blink = Math.max(Math.sin(Math.PI * clamp01(t / 0.05)), Math.sin(Math.PI * clamp01((t - 0.06) / 0.05)));
     for (const m of lights) m.emissiveIntensity = 2.2 * blink;
@@ -214,8 +254,8 @@ export async function buildClassic(onProgress = () => {}, { carUrl = `${CLASSIC.
   const tris = [...car.parts, ...robot.parts].reduce((s, p) => s + p.tris, 0);
   return {
     root, car, robot, tris: Math.round(tris), setT,
-    robotK: () => smooth(0.35, 0.85, lastT), // 로봇 쪽 (카메라가 올려다봄)
-    standK: () => smooth(0.06, 0.26, lastT) * (1 - smooth(0.6, 0.85, lastT)), // 차가 코로 서 있는 동안
-    robotX: AX, // 로봇이 서는 곳 (서 있는 차 가운데 — 차 앞쪽)
+    robotK: () => tf.robotK(lastT), // 로봇 쪽 (카메라가 올려다봄)
+    standK: () => tf.standK(lastT), // 차가 코로 서 있는 동안
+    robotX: tf.robotX, // 로봇이 서는 곳 (서 있는 차 가운데 — 차 앞쪽)
   };
 }

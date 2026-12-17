@@ -181,7 +181,7 @@ $('pMapBack').onclick = () => sendEvent({ kind: 'map', value: 'back' });
 
 // ---------- 게임 화면이 알려 주는 지금 화면: 메뉴·결과·주행 ----------
 let ui = { screen: 'race', menu: null, result: null }, lastSc = '';
-// 메뉴 안 '설정' 판 (v0.045): 변속·시점·음악·그래픽
+// 메뉴 안 '설정' 판 (v0.045): 변속·폰 조향·음악·그래픽
 function pPanel(on) { $('pMain').hidden = on; $('pSet').hidden = !on; }
 function applyUi() {
   if (ui.menu && ui.menu.steer && performance.now() - btnPick > 1500) { const b = ui.menu.steer === 'btn'; if (b !== S.btn) { btnMode(b); return; } } // (v0.066 게임 쪽 설정을 따름)

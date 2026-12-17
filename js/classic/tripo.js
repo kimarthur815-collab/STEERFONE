@@ -8,16 +8,18 @@ import { MeshoptDecoder } from '../../vendor/addons/libs/meshopt_decoder.module.
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 export const loadGLB = (url, onProgress) => new Promise((ok, no) => loader.load(url, ok, onProgress, no));
 
-// fit: { length } (앞뒤 길이를 맞춤) 또는 { height } (키를 맞춤)
-export function partsOf(gltf, fit) {
+// fit: { length } (앞뒤 길이를 맞춤) 또는 { height } (키를 맞춤). base: 다른 GLB에서 구한 맞춤 행렬을 그대로 (같은 모델의 먼 모양 — v0.080)
+export function partsOf(gltf, fit, base = null) {
   const src = gltf.scene;
   src.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(src), size = box.getSize(new THREE.Vector3());
-  const k = fit.length ? fit.length / size.z : fit.height / size.y;
-  // 돌림 +90°(y): 트리포 앞(+z) → +x. 크기 k. 바닥·가운데 맞춤
-  const base = new THREE.Matrix4().makeRotationY(Math.PI / 2).premultiply(new THREE.Matrix4().makeScale(k, k, k));
-  const b2 = box.clone().applyMatrix4(base), c2 = b2.getCenter(new THREE.Vector3());
-  base.premultiply(new THREE.Matrix4().makeTranslation(-c2.x, -b2.min.y, -c2.z));
+  if (!base) {
+    const box = new THREE.Box3().setFromObject(src), size = box.getSize(new THREE.Vector3());
+    const k = fit.length ? fit.length / size.z : fit.height / size.y;
+    // 돌림 +90°(y): 트리포 앞(+z) → +x. 크기 k. 바닥·가운데 맞춤
+    base = new THREE.Matrix4().makeRotationY(Math.PI / 2).premultiply(new THREE.Matrix4().makeScale(k, k, k));
+    const b2 = box.clone().applyMatrix4(base), c2 = b2.getCenter(new THREE.Vector3());
+    base.premultiply(new THREE.Matrix4().makeTranslation(-c2.x, -b2.min.y, -c2.z));
+  }
   const root = new THREE.Group(), parts = [];
   const meshes = [];
   src.traverse((o) => { if (o.isMesh) meshes.push(o); });
@@ -37,19 +39,22 @@ export function partsOf(gltf, fit) {
     parts.push({ name: m.name, pivot, mesh: m, c, size: bb.getSize(new THREE.Vector3()), tris });
   }
   root.updateMatrixWorld(true);
-  return { root, parts, box: new THREE.Box3().setFromObject(root) };
+  return { root, parts, box: new THREE.Box3().setFromObject(root), base };
 }
 
 // ---------- 재질: 텍스처 밝기로 흰 페인트 ↔ 짙은 부분(유리·쇠)을 화소마다 나눔 ----------
 // 트리포 텍스처는 색만 있어서(거칠기·금속 없음), 밝은 곳은 클리어코트 페인트, 어두운 곳은 dark 값으로
-export function tripoMaterial(map, { rough = 0.34, cc = 1, ccRough = 0.06, dark = { metal: 0, rough: 0.2, cc: 0.8 }, emissive = null } = {}) {
+// tint (v0.080 게임 클래식 자리마다 색): 밝은(페인트) 곳에 곱하는 색 — 안 주면 흰색 (모든 재질이 같은 셰이더를 쓰게 늘 넣음)
+export function tripoMaterial(map, { rough = 0.34, cc = 1, ccRough = 0.06, dark = { metal: 0, rough: 0.2, cc: 0.8 }, emissive = null, tint = null } = {}) {
   const m = new THREE.MeshPhysicalMaterial({ map, roughness: rough, metalness: 0, clearcoat: cc, clearcoatRoughness: ccRough, side: THREE.DoubleSide });
   if (emissive) { m.emissive = new THREE.Color(emissive); m.emissiveMap = map; m.emissiveIntensity = 0; }
   m.userData.dark = dark;
+  m.userData.tint = tint || new THREE.Color(1, 1, 1);
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uDark = { value: new THREE.Vector3(dark.metal, dark.rough, dark.cc) };
-    sh.fragmentShader = 'uniform vec3 uDark;\n' + sh.fragmentShader
-      .replace('#include <map_fragment>', '#include <map_fragment>\n float paintK = smoothstep(0.08, 0.28, dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)));')
+    sh.uniforms.uTint = { value: m.userData.tint };
+    sh.fragmentShader = 'uniform vec3 uDark;\nuniform vec3 uTint;\n' + sh.fragmentShader
+      .replace('#include <map_fragment>', '#include <map_fragment>\n float paintK = smoothstep(0.08, 0.28, dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)));\n diffuseColor.rgb *= mix(vec3(1.0), uTint, paintK);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor = mix(uDark.x, metalnessFactor, paintK);')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(uDark.y, roughnessFactor, paintK);')
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n #ifdef USE_CLEARCOAT\n material.clearcoat *= mix(uDark.z, 1.0, paintK);\n #endif');

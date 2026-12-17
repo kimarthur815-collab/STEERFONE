@@ -23,6 +23,7 @@ import { COCKPIT, NAV_SCREEN } from './carmodel/layout.js';
 import { RailView } from './env/railview.js';
 import { buildGantry } from './env/gantry.js';
 import { Wreck, DamageLook } from './env/wreck.js';
+import { loadClassicKit, ClassicCar } from './classic/game.js';
 import { PART } from './carmodel/partlist.js';
 import { OFF } from './damage.js';
 
@@ -507,6 +508,7 @@ export class World {
     // 부서짐 (v0.034): 조각·연기·불꽃 (조각 그물은 지금 등급의 차에서 잘라 옴)
     this.wreck = new Wreck({ main: this.scene, cockpit: this.cockpitScene, kit: this.kit, track: this.track });
     setTimeout(() => this.wreck.warm(this.fpCar.paint), 1500); // 첫 화면이 뜬 뒤
+    setTimeout(() => this._loadClassic(), 1000); // (v0.080) 클래식 차·로봇 모양 — 첫 화면이 뜬 뒤 미리 (레이스 시작 때 멈칫하지 않게)
     this.resize();
   }
 
@@ -531,15 +533,24 @@ export class World {
 
   // AI 차 (v0.023: 새 차, 색·번호만 다르게 — LIVERIES 1번부터). 한 번 만들어 두고 n대만 보임
   // v0.029: 차마다 등급별 모양을 두고 그릴 때마다 카메라 거리로 하나만 그림 (CarLOD) — 그물 한 칸이 1.5픽셀 밑일 때만 단순하게
-  setOpponents(n, liveries = null) {
+  // (v0.080) kinds: 차마다 'sport' | 'classic' — 클래식 모양을 아직 못 불러왔으면 스포츠카로 그렸다가, 불러오면 바꿈 (_classicReady)
+  setOpponents(n, liveries = null, kinds = null) {
     this._oppPool = this._oppPool || [];
+    this._clsPool = this._clsPool || [];
+    this._opp = { n, liveries, kinds };
     while (this._oppPool.length < n) {
       const k = this._oppPool.length;
       this._oppPool.push(this._carOutside(LIVERIES[1 + (k % (LIVERIES.length - 1))]));
     }
     this._meOutside(); // 내 차 바깥 모습 (v0.036: 완주·리타이어 뒤 3인칭, 관전할 때) — 레이스 시작할 때 미리
-    this._oppPool.forEach((g, k) => { g.visible = k < n; });
-    this.opponents = this._oppPool.slice(0, n);
+    const kit = this.classicKit;
+    this.opponents = [];
+    for (let k = 0; k < n; k++) {
+      const cls = !!kit && !!kinds && kinds[k] === 'classic';
+      if (cls && !this._clsPool[k]) this._clsPool[k] = this._classicOutside(kit, LIVERIES[1 + (k % (LIVERIES.length - 1))]);
+      this.opponents.push(cls ? this._clsPool[k] : this._oppPool[k]);
+    }
+    for (const g of [...this._oppPool, ...this._clsPool]) if (g) g.visible = this.opponents.includes(g);
     // 색·번호 (v0.033 온라인: 사람·AI마다 자리 색) — 주면 그걸로, 안 주면 처음 정한 대로
     if (liveries) this.opponents.forEach((g, k) => { if (liveries[k] && g.userData.lv !== liveries[k]) { g.setLivery(liveries[k]); g.userData.lv = liveries[k]; g.userData.look.color = new THREE.Color(liveries[k].base).toArray(); } });
   }
@@ -562,11 +573,39 @@ export class World {
     return g;
   }
 
-  // 내 차 바깥 모습 (3인칭·관전할 때만 보임)
+  // (v0.080) 클래식 한 대: 스포츠카 바깥 모습과 같은 자리 (CarLOD처럼 씀 + drive()로 변신)
+  _classicOutside(kit, lv) {
+    const g = new ClassicCar(kit);
+    g.setLivery(lv); g.userData.lv = lv;
+    g.setLodK(this._lodK || 1000);
+    g.userData.spin = 0;
+    g.visible = false;
+    this.scene.add(g);
+    return g;
+  }
+  _loadClassic() {
+    return this._clsP || (this._clsP = loadClassicKit().then((kit) => { this.classicKit = kit; this._classicReady(); return kit; }).catch((e) => console.warn('클래식 모양을 못 불러옴', e)));
+  }
+  // 클래식 모양을 다 불러옴: 지금 레이스의 클래식 차를 바꿔 그림
+  _classicReady() {
+    if (this._opp) this.setOpponents(this._opp.n, this._opp.liveries, this._opp.kinds);
+    if (this.meOut) this._meOutside();
+  }
+
+  // 내 차 바깥 모습 (3인칭·관전할 때만 보임) — (v0.080) 내 차 종류에 따라 스포츠카·클래식
   _meOutside() {
-    if (!this.meOut) this.meOut = this._carOutside(this._myLv);
-    else if (this.meOut.userData.lv !== this._myLv) { this.meOut.setLivery(this._myLv); this.meOut.userData.lv = this._myLv; this.meOut.userData.look.color = new THREE.Color(this._myLv.base).toArray(); }
-    return this.meOut;
+    const cls = this._myKind === 'classic' && !!this.classicKit;
+    if (cls && !this._meCls) this._meCls = this._classicOutside(this.classicKit, this._myLv);
+    if (!cls && !this._meSport) this._meSport = this._carOutside(this._myLv);
+    const m = cls ? this._meCls : this._meSport;
+    if (this.meOut && this.meOut !== m) this.meOut.visible = false;
+    this.meOut = m;
+    if (m.userData.lv !== this._myLv) { m.setLivery(this._myLv); m.userData.lv = this._myLv; m.userData.look.color = new THREE.Color(this._myLv.base).toArray(); }
+    return m;
+  }
+  setPlayerKind(kind) {
+    this._myKind = kind;
+    if (this.meOut) this._meOutside();
   }
 
   // 내 차 색·번호 (v0.033 온라인: 방 자리마다 다른 색). 운전석 색은 update에서 (관전하면 그 차 색)
@@ -1126,6 +1165,7 @@ export class World {
     this._lodK = (h * this.baseDpr) / (2 * Math.tan((this.camera.fov * PI) / 360));
     this._postCull = (this._lodK * 0.14) / 0.5; // 가드레일 기둥(지름 14cm)이 0.5픽셀 밑이 되는 거리
     for (const g of this._oppPool || []) g.setDistances(this._lodDists());
+    for (const g of [...(this._clsPool || []), this._meCls]) if (g) g.setLodK(this._lodK);
     this.post.haze.uniforms.uAspect.value = aspect;
     // (앞을 볼 때 살짝 내려다봄: 세로가 좁은 폰은 조금 더 — 위에서 사람마다 pitch0)
     const s = this.renderer.getDrawingBufferSize(new THREE.Vector2());
@@ -1260,6 +1300,7 @@ export class World {
       g.rotation.set(o.pitch, o.heading - PI / 2, o.roll || 0);
       spin(g, o.u);
       g.setWheels(g.userData.spin, o.delta || 0);
+      if (g.classic) { g.drive(o, g.userData.driveF === fno ? 0 : dt, this.time); g.userData.driveF = fno; } // (v0.080 부스트 = 로봇 변신, 한 프레임에 한 번)
     });
     // 내 차 바깥 모습: 3인칭이면 지금 차, 관전 중이면 내 차 (2인용 2P 화면이면 늘 1P 차)
     const meV = split || watchOut ? opt.me : outside ? car : watch >= 0 ? opt.me : null, mo = meV ? this._meOutside() : this.meOut;
@@ -1270,8 +1311,12 @@ export class World {
         mo.rotation.set(meV.pitch, meV.heading - PI / 2, meV.roll || 0);
         spin(mo, meV.u);
         mo.setWheels(mo.userData.spin, meV.delta || 0);
+        if (mo.classic) { mo.drive(meV, mo.userData.driveF === fno ? 0 : dt, this.time); mo.userData.driveF = fno; }
       }
     }
+    // (v0.080) 3인칭 카메라가 따라가는 차가 클래식 로봇이면 카메라를 위·뒤로 (키 4.6m)
+    const fm = split || watchOut ? this.opponents[watch] : mo;
+    this._tall = outside && fm && fm.classic ? this.classicKit.tf.robotK(fm.k) : 0;
     // 부서짐 (v0.034): 운전석 차 먼저 (가까운 건 운전석 장면에 그리는 기준), 그다음 남의 차
     if (shared) {
       if (outside && !watchOut) { this._bind(mo.userData.look, car.dmg); this.wreck.car(mo.userData.look, mo.models[0], car, dt, false, true); }
@@ -1313,7 +1358,8 @@ export class World {
     // 3인칭 (v0.036): 운전자 눈 → 차 뒤 위 (떨림 없이)
     if (e > 0) {
       const C = CHASE, p0 = this.pitch0 || -0.1, k3 = this._chaseFeel(dt, car, dash);
-      this.cam.position.set(this.eye.x * (1 - e) + k3.x * e, this.eye.y + (k3.up - this.eye.y) * e, this.eye.z + (k3.back - this.eye.z) * e);
+      const up = k3.up + 2.4 * (this._tall || 0), back = k3.back + 3.2 * (this._tall || 0); // (v0.080 클래식 로봇: 위·뒤로)
+      this.cam.position.set(this.eye.x * (1 - e) + k3.x * e, this.eye.y + (up - this.eye.y) * e, this.eye.z + (back - this.eye.z) * e);
       this.cam.rotation.set(p0 + (k3.pitch - p0) * e, COCKPIT.yaw * (1 - e), this.viewRoll); // (폰 한 대 모드: 폰을 돌려도 세상은 수평)
       if (opt.orbit) { // (v0.055) 우승 차 둘레를 천천히 돎
         const O = { ...WIN_ORBIT, ...(opt.orbit.cam || {}) }, th = O.from + (O.turn ?? O.speed) * opt.orbit.t; // (v0.057 리플레이는 항목마다 카메라를 바꿈)
@@ -1453,6 +1499,7 @@ export class World {
       D[i].set(fwd.x, 0, fwd.z, 0);
     }
     for (const g of this.opponents) g.setLamps(amt);
+    if (this.classicKit) this.classicKit.setLamps(amt); // (v0.080 클래식 등은 모든 클래식이 같이)
     this.fpCar.setLamps(amt);
     if (this.ocean) this.ocean.update(this.time, this.camera, this.sky, light);
     // 나무: 바람 시간 + 가까운 나무 고르기 (화면 안만)

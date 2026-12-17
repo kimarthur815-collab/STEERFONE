@@ -208,24 +208,28 @@ class Debris {
     if (!parts.length) return null;
     const name = PARTS[id].name, bone = model.bones[name], pv = model.rest[name] ? PARTS[id].pivot : [0, 0, 0];
     model.updateMatrixWorld(true);
-    bone.matrixWorld.decompose(_p, _q, _s);
+    const meshes = parts.map(({ mat, geo }) => ({ geo, mat: mat === 'paint' ? model.paint : mat === 'glass' ? model.glass : mat === 'helmet' ? model.helmet : model.kit.materials.get(mat) }));
+    return this.add(meshes, new THREE.Vector3(...pv), bone.matrixWorld, model.getWorldPosition(new THREE.Vector3()), name.startsWith('wheel'), vel, scene);
+  }
+
+  // 조각 하나 (v0.080 클래식도 씀): meshes = [{ geo (모양 좌표, boundingBox 있음), mat }], pivot = 그 모양 좌표의 기준점, boneWorld = 지금 기준점 자리·방향, from = 차 자리
+  add(meshes, pivot, boneWorld, from, wheel, vel, scene) {
+    boneWorld.decompose(_p, _q, _s);
     const group = new THREE.Group();
     group.matrixAutoUpdate = false;
     const box = new THREE.Box3();
-    for (const { mat, geo } of parts) {
-      const m = mat === 'paint' ? model.paint : mat === 'glass' ? model.glass : mat === 'helmet' ? model.helmet : model.kit.materials.get(mat);
-      const mesh = new THREE.Mesh(geo, m);
+    for (const { mat, geo } of meshes) {
+      const mesh = new THREE.Mesh(geo, mat);
       mesh.receiveShadow = true; // (그림자는 안 드리움: 조각이 작아 티가 안 나고 그리는 횟수만 늘어서)
       group.add(mesh);
       box.union(geo.boundingBox);
     }
-    const pivot = new THREE.Vector3(...pv);
+    pivot = pivot.clone();
     const center = box.getCenter(new THREE.Vector3()).sub(pivot), ext = box.getSize(new THREE.Vector3()).multiplyScalar(0.5);
     const thin = ext.x <= ext.y && ext.x <= ext.z ? 0 : ext.y <= ext.z ? 1 : 2; // 가장 얇은 축: 이 축이 위를 보게 눕힘
-    const out = _v.copy(_p).sub(model.getWorldPosition(_v2)); out.y = 0;
+    const out = _v.copy(_p).sub(from); out.y = 0;
     if (out.lengthSq() < 1e-4) out.set(rand(-1, 1), 0, rand(-1, 1));
     out.normalize();
-    const wheel = name.startsWith('wheel');
     const d = {
       group, pivot, center, ext, thin, wheel, rest: false, age: 0, scene: null,
       c: _p.clone(), q: _q.clone(),
@@ -842,7 +846,7 @@ export class Wreck {
       if (g > L.gear && g >= 2 && L.rpm > RUN.popRpm && kmh > RUN.popKmh * 0.6) this._pop(look, v, vel, 1);
       if (L.gas > 0.8 && gas < 0.2 && L.rpm > RUN.popRpm && kmh > RUN.popKmh) { L.pops = 2 + Math.floor(Math.random() * 3); L.popT = 0.04; }
       if (L.pops > 0 && (L.popT -= dt) <= 0) { this._pop(look, v, vel, 0.55 + Math.random() * 0.45); L.pops--; L.popT = 0.07 + Math.random() * 0.13; }
-      if (v.boost) { L.acc += RUN.boost.rate * dt; while (L.acc >= 1) { L.acc -= 1; this._flame(v, vel, RUN.boost, 1, Math.random() < 0.5 ? 1 : -1); } }
+      if (v.boost) { L.acc += RUN.boost.rate * dt; while (L.acc >= 1) { L.acc -= 1; this._flame(v, vel, RUN.boost, 1, look.exPt || Math.random() < 0.5 ? 1 : -1, look.exPt); } }
       else L.acc = 0;
     } else L.pops = 0;
     // (v0.050) 부스트 불길: 켤 때 확 길게 뿜었다 줄고, 끌 때 짧게 사그라듦
@@ -851,15 +855,15 @@ export class Wreck {
     L.bWas = !!v.boost;
     L.jet = Math.max(0, Math.min(1, (L.jet || 0) + (v.boost ? dt / J.on : -dt / J.off)));
     L.burst = Math.max(0, (L.burst || 0) - dt / J.burstT);
-    if (L.jet > 0.01 && !(v.gone || v.out || this._far(pos, 160))) this._jet(L, v);
+    if (L.jet > 0.01 && !(v.gone || v.out || this._far(pos, 160))) this._jet(L, v, look.exPt);
     L.gas = gas; L.gear = g; L.rpm = rpm;
   }
   // 부스트 불길 하나씩 (양쪽 배기구 × 바깥 불길·심): 배기구 끝(조금 안쪽)에서 나가는 쪽으로
-  _jet(L, v) {
-    const J = RUN.jet, e = RUN.exhaust, d = RUN.exDir, dl = Math.hypot(d[0], d[1], d[2]);
+  _jet(L, v, ex = null) { // ex: 배기구 하나 (v0.080 클래식 — 없으면 스포츠카 양쪽)
+    const J = RUN.jet, e = ex || RUN.exhaust, d = RUN.exDir, dl = Math.hypot(d[0], d[1], d[2]);
     const a = this._ja || (this._ja = new THREE.Vector3()), b = this._jb || (this._jb = new THREE.Vector3());
     const k = L.jet * L.jet * (3 - 2 * L.jet), grow = (0.35 + 0.65 * k) * (1 + (J.burst - 1) * L.burst * L.burst);
-    for (const side of [1, -1]) {
+    for (const side of ex ? [1] : [1, -1]) {
       const dx = (d[0] * side) / dl, dy = d[1] / dl, dz = d[2] / dl;
       this._carPt(v, e[0] * side - dx * 0.03, e[1] - dy * 0.03, e[2] - dz * 0.03, a);
       for (const [core, P] of [[0, J.outer], [1, J.core]]) {
@@ -871,11 +875,11 @@ export class Wreck {
   }
   _pop(look, v, vel, k) {
     this.flashes = (this.flashes || 0) + 1;
-    for (const side of [1, -1]) for (let i = 0; i < Math.round(RUN.pop.n * (0.6 + 0.4 * k)); i++) this._flame(v, vel, RUN.pop, k, side);
+    for (const side of look.exPt ? [1] : [1, -1]) for (let i = 0; i < Math.round(RUN.pop.n * (0.6 + 0.4 * k)); i++) this._flame(v, vel, RUN.pop, k, side, look.exPt);
   }
   // 불꽃 덩어리 하나: 배기구에서 나가는 쪽으로 (차 속도는 거의 그대로 따라감 → 빠르면 뒤로 끌림)
-  _flame(v, vel, P, k, side) {
-    const e = RUN.exhaust, d = RUN.exDir, at = this._carPt(v, e[0] * side, e[1], e[2], this._fp || (this._fp = new THREE.Vector3()));
+  _flame(v, vel, P, k, side, ex = null) {
+    const e = ex || RUN.exhaust, d = RUN.exDir, at = this._carPt(v, e[0] * side, e[1], e[2], this._fp || (this._fp = new THREE.Vector3()));
     const tip = this._carPt(v, (e[0] + d[0]) * side, e[1] + d[1], e[2] + d[2], this._ft || (this._ft = new THREE.Vector3())).sub(at); // 나가는 쪽 (화면 좌표, 길이 ≈ 1)
     const out = rand(P.out[0], P.out[1]) * (0.7 + 0.3 * k);
     const c = P.col, b = 0.75 + 0.25 * k;
@@ -942,9 +946,9 @@ export class Wreck {
   }
 
   // 후미등 빛 꼬리 (v0.048): 시속 110km부터, 빠를수록 길고 밝게 — 후미등에서 지나온 쪽(속도 반대)으로
-  _trail(v, pos, vel, own = false) {
+  _trail(v, pos, vel, own = false, lamp = null) { // lamp: 후미등 자리 (v0.080 클래식 — 없으면 스포츠카)
     if (v.gone || v.out || this._far(pos, 220)) return;
-    const T = RUN.trail, Lm = T.lamp, kmh = Math.hypot(v.u || 0, v.v || 0) * 3.6;
+    const T = RUN.trail, Lm = lamp || T.lamp, kmh = Math.hypot(v.u || 0, v.v || 0) * 3.6;
     const s = Math.min(1, Math.max(0, (kmh - T.kmh[0]) / (T.kmh[1] - T.kmh[0])));
     if (s <= 0) return;
     const back = (T.t[0] + (T.t[1] - T.t[0]) * s) * (own ? T.own : 1), k = (0.35 + 0.65 * s) * Lm.k, end = Lm.end[0] + (Lm.end[1] - Lm.end[0]) * s;
@@ -1116,10 +1120,10 @@ export class Wreck {
     this.cars.push({ p: pos, v: vel });
     this._tires(look, v, pos, vel, dt);
     this._offFx(look, v, pos, vel, dt);
-    this._exhaust(look, v, pos, vel, dt); // (v0.048 달릴 때 이펙트) 배기 불꽃·부스트 불꽃
+    if (!look.noFx) this._exhaust(look, v, pos, vel, dt); // (v0.048 달릴 때 이펙트) 배기 불꽃·부스트 불꽃 (v0.080 클래식 변신 중·로봇은 없음)
     if (look.fire > 0) this._burn(look, v, pos, vel, dt); // (v0.049) 리타이어한 차 불길
     this._brakeGlow(look, v, dt); // 브레이크 디스크 달아오름
-    if (!(mine && this.inside)) this._trail(v, pos, vel, focus); // 후미등 빛 꼬리 (운전석에선 내 차 꼬리는 안 보임)
+    if (!(mine && this.inside) && !look.noFx) this._trail(v, pos, vel, focus, look.trailLamp); // 후미등 빛 꼬리 (운전석에선 내 차 꼬리는 안 보임)
     // 새로 생긴 일: 떨어진 부품 → 조각, 부딪힘 → 부스러기
     if (dmg.fx.length) {
       for (const e of dmg.fx) {
@@ -1164,11 +1168,11 @@ export class Wreck {
     else if (/^head_|^tail_/.test(name)) { this.sounds.push({ k: 'glass-break', x: v.x, y: v.y, gain: 0.45, rate: 1.25 * r() }); this.sounds.push({ k: 'part-light', x: v.x, y: v.y, gain: 0.6, rate: 1.15 * r() }); }
     else if (/^door|^hood|^trunk|^wheel|^fender/.test(name)) this.sounds.push({ k: 'part-metal', x: v.x, y: v.y, gain: 1, rate: (/^wheel/.test(name) ? 0.75 : 1) * r() });
     else this.sounds.push({ k: 'part-light', x: v.x, y: v.y, gain: /^mirror/.test(name) ? 0.6 : 1, rate: (/^mirror/.test(name) ? 1.2 : 1) * r() });
-    const bone = model.bones[name];
-    model.updateMatrixWorld(true);
-    const at = new THREE.Vector3().setFromMatrixPosition(bone.matrixWorld);
+    let at;
+    if (look.partAt) at = look.partAt(id); // (v0.080 클래식)
+    else { model.updateMatrixWorld(true); at = new THREE.Vector3().setFromMatrixPosition(model.bones[name].matrixWorld); }
     const sc = this._near(at) ? 'near' : 'main';
-    if (!glass) this.debris.spawn(model, this.kit, id, vel, sc === 'near' ? this.cockpit : this.main);
+    if (!glass) { const scene = sc === 'near' ? this.cockpit : this.main; if (look.detach) look.detach(this.debris, id, vel, scene); else this.debris.spawn(model, this.kit, id, vel, scene); } // (v0.080 클래식은 제 조각)
     const fx = this._set(sc).chip;
     const lamp = /^head_|^tail_/.test(name), red = /^tail_/.test(name);
     const n = glass ? 26 : lamp ? 16 : 10;
