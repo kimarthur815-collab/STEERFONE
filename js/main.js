@@ -128,7 +128,7 @@ player.kind = menu.car; world.setPlayerKind(menu.car); // (v0.080 메뉴 뒤 배
 const bgm = new Audio('audio/sunstruck-drive.mp3');
 bgm.loop = true;
 bgm.preload = 'auto';
-bgm.volume = 0.55;
+bgm.volume = 0.5; // (v0.083 사용자 "노래 10%정도 줄여줘": 0.55 → 0.5)
 try { menu.music = localStorage.getItem('steerfone.music') === 'off' ? 'off' : 'on'; } catch (e) { menu.music = 'on'; }
 function musicSync() {
   if (menu.music === 'on' && document.visibilityState === 'visible') { if (bgm.paused) bgm.play().catch(() => { /* 아직 건드리기 전 */ }); } else bgm.pause();

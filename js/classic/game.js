@@ -11,13 +11,43 @@ import { VERSION } from '../version.js';
 
 export const GAME = {
   urls: ['assets/classic/game-car.glb', 'assets/classic/game-car-far.glb', 'assets/classic/game-robot.glb', 'assets/classic/game-robot-far.glb', 'assets/classic/robot-run.glb'],
-  run: [0.5, 3], // 달리기 빠르기 배율 (속도 ÷ 그 달리기의 제 속도, 사이로 자름: 아주 빠르면 발이 조금 미끄러짐)
+  // 달리기 빠르기 배율 [가장 느리게, 가장 빠르게, 제 속도보다 빠를 때 늘어나는 정도] — 제 속도(시속 약 48km, 1초에 3.2걸음)까지는 속도대로,
+  //   그보다 빠르면 1 + c·ln(속도 ÷ 제 속도)로 아주 조금만 (v0.083 사용자 "달릴 때 다리 너무 빨라서 부자연스러워": 예전엔 3배까지 — 1초에 9.6걸음).
+  //   대신 빠를수록 보폭을 크게(stride: 다리·팔 흔들기를 가장 빠를 때 이만큼 더 — 제 속도의 strideK배에서 가장 크게), 발은 미끄러짐
+  run: [0.5, 1.2, 0.12],
+  stride: 0.3, strideK: 4,
   legOut: 0.25, // 달리기 다리 벌림 (rad, 엉덩이에서 바깥으로 약 14°) — 사용자 "달리기에 다리 겹치는 거": 믹사모 달리기는 발이 한 줄로 떨어져 두꺼운 로봇 다리가 서로 겹침
   lean: [0.012, 0.2], // 로봇이 도는 쪽으로 기울기 (옆 가속도 1m/s²마다 rad, 최대)
   morph: 1.5, // 변신 시간 (초) — 사용자 결정. 부스트가 켜져 있는 동안 로봇 쪽으로, 꺼지면 같은 빠르기로 되돌아옴
   back: 0.083, // 모델을 이만큼 뒤로: 뒷바퀴 축이 물리(스포츠카) 뒷바퀴 자리(가운데에서 1.4m 뒤)에 오게
   farPx: 90, // 차 길이가 화면에서 이만큼(픽셀) 밑으로 작아지면 먼 모양
 };
+// (v0.083) 보폭을 키우는 뼈: 넓적다리·무릎·위팔·아래팔
+const SWING_JOINTS = ['LeftUpLeg', 'RightUpLeg', 'LeftLeg', 'RightLeg', 'LeftArm', 'RightArm', 'LeftForeArm', 'RightForeArm'].map((n) => 'mixamorig' + n);
+// 달리기 한 바퀴의 평균 자세 (뼈마다 지역 돌림, 반구를 맞춰 더한 뒤 정규화)
+function meanPose(mixer, dur, joints, n = 24) {
+  const sum = joints.map(() => new THREE.Vector4());
+  for (let i = 0; i < n; i++) {
+    mixer.setTime((i / n) * dur);
+    joints.forEach((J, j) => {
+      const q = J.quaternion, a = sum[j], sg = i > 0 && a.x * q.x + a.y * q.y + a.z * q.z + a.w * q.w < 0 ? -1 : 1;
+      a.x += sg * q.x; a.y += sg * q.y; a.z += sg * q.z; a.w += sg * q.w;
+    });
+  }
+  return sum.map((a) => new THREE.Quaternion(a.x, a.y, a.z, a.w).normalize());
+}
+// q를 평균 m에서 벗어난 돌림 각의 f배로 (q = m · d → m · d^f)
+const _d = new THREE.Quaternion();
+function amplify(q, m, f) {
+  _d.copy(m).invert().multiply(q);
+  if (_d.w < 0) _d.set(-_d.x, -_d.y, -_d.z, -_d.w);
+  const s = Math.sqrt(Math.max(0, 1 - _d.w * _d.w));
+  if (s < 1e-6) return;
+  const h = Math.acos(Math.min(1, _d.w)) * f, r = Math.sin(h) / s;
+  _d.set(_d.x * r, _d.y * r, _d.z * r, Math.cos(h));
+  q.copy(m).multiply(_d);
+}
+
 // 손상 부품(스포츠카 부품 이름) → 클래식 차 부품 번호 (트리포 부품, 트리포 x > 0 = 왼쪽). 스포츠카에만 있는 것(리어 윙)은 비움
 const DMG_PARTS = {
   bumperF: [23, 25, 46, 54, 52, 58, 61, 43], splitter: [36, 31], hood: [1],
@@ -238,6 +268,10 @@ export class ClassicCar extends THREE.LOD {
     this.mixer.clipAction(R.clip).play();
     this.joints = R.jn.map((n) => this.rigRoot.getObjectByName(n));
     this.upLegs = ['mixamorigLeftUpLeg', 'mixamorigRightUpLeg'].map((n) => this.rigRoot.getObjectByName(n)).filter(Boolean);
+    // (v0.083) 보폭 크게: 이 뼈들은 달리기 한 바퀴 평균 자세에서 벗어난 만큼을 더 크게 (평균은 키트에 한 번만 셈)
+    this.swing = SWING_JOINTS.map((n) => this.rigRoot.getObjectByName(n)).filter(Boolean);
+    if (!R.mean) R.mean = meanPose(this.mixer, R.clip.duration, this.swing);
+    this.mixer.setTime(0);
     this.feet = R.feet.map((n) => ({ J: this.rigRoot.getObjectByName(n), min: Infinity, on: false, y: 0 })).filter((f) => f.J);
     this.steps = []; // 발 디딤 (클래식 좌표 + 로봇 자리) → drive()가 화면 좌표로 바꿔 look.steps에
     this._lean = 0;
@@ -291,8 +325,11 @@ export class ClassicCar extends THREE.LOD {
 
   // 달리기 한 순간: 속도에 맞춰 돌린 뒤, 부품마다 붙은 뼈가 쉰 자세에서 움직인 만큼 부품도 (통째로)
   _run(o, dt) {
-    const R = this.kit.run, sp = o ? Math.abs(o.u || 0) : 0;
-    this.mixer.update(dt * Math.max(GAME.run[0], Math.min(GAME.run[1], sp / R.v0)));
+    const R = this.kit.run, sp = o ? Math.abs(o.u || 0) : 0, k = sp / R.v0, G = GAME.run;
+    this.mixer.update(dt * (k < 1 ? Math.max(G[0], k) : Math.min(G[1], 1 + G[2] * Math.log(k))));
+    // 보폭: 제 속도부터 strideK배까지 점점 크게 (평균 자세에서 벗어난 돌림 각을 f배)
+    const f = 1 + GAME.stride * Math.min(1, Math.max(0, (k - 1) / (GAME.strideK - 1)));
+    if (f > 1.001) this.swing.forEach((J, j) => amplify(J.quaternion, R.mean[j], f));
     this.rigRoot.updateMatrixWorld(true);
     // 다리 벌림: 엉덩이에서 앞(리깅 +z) 축으로 바깥쪽으로 (왼다리·오른다리 반대로) → 발이 한 줄로 안 모여 다리가 안 겹침
     const hip = this._v2 || (this._v2 = new THREE.Vector3()), pq = this._q3 || (this._q3 = new THREE.Quaternion()), ax = this._ax || (this._ax = new THREE.Vector3());
