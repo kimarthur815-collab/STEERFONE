@@ -89,6 +89,7 @@ def main():
             title = disp.evaluate("document.getElementById('finishTitle').textContent")
             print('results', title, 'watch hidden', disp.evaluate("document.getElementById('finWatchBtn').hidden"))
             assert '1P' in title and '2P' in title
+            assert disp.is_visible('#finGoBtn') and '발표' in disp.inner_text('#finNote') # (v0.113)
             disp.screenshot(path=f'{OUT}/sp-3-results.png')
         else: print('no AI → score right away')
         disp.evaluate("(() => { const r = window.__sf.race; for (const x of r.racers) if (x.finish === null) x.finish = r.time; })()")

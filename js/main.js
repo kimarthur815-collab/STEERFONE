@@ -591,7 +591,7 @@ $('mapBack').onclick = () => mapBack();
 $('onCar').onclick = () => { if (screen === 'menu' && !PK.on) carPicker(1, 'menu'); };
 $('setBtn').onclick = () => setPanel(true, true);
 $('setDone').onclick = () => setPanel(false, true);
-$('againBtn').onclick = () => startGame();
+$('finGoBtn').onclick = () => { if (screen === 'finish') watchResults(); }; // (v0.113 '바로 발표 보기')
 $('finMenuBtn').onclick = () => enterMenu();
 $('finWatchBtn').onclick = () => watchStart();
 $('wPrev').onclick = () => watchStep(-1);
@@ -623,9 +623,9 @@ window.addEventListener('keydown', (e) => {
   if (screen === 'watch' && !e.repeat) { // 관전: ←·→(A·D) 차 바꾸기, Enter 결과
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') watchStep(-1);
     else if (e.code === 'ArrowRight' || e.code === 'KeyD') watchStep(1);
-    else if (e.code === 'Enter') watchResults();
-  }
-  if (screen === 'score' && !e.repeat && (e.code === 'Enter' || e.code === 'Space')) { e.preventDefault(); scoreNext(); } // (v0.112 한 항목씩 넘기기 — 예전엔 통째로 건너뛰기)
+    else if (e.code === 'Enter') { e.preventDefault(); watchResults(); }
+  } else if (screen === 'finish' && !e.repeat && e.code === 'Enter' && canEnd()) { e.preventDefault(); watchResults(); } // (v0.113)
+  else if (screen === 'score' && !e.repeat && (e.code === 'Enter' || e.code === 'Space')) { e.preventDefault(); scoreNext(); } // (v0.112 한 항목씩 넘기기 — 예전엔 통째로 건너뛰기)
   if (e.code === 'Escape' && driving()) enterMenu();
 });
 window.addEventListener('keyup', (e) => {
@@ -761,7 +761,8 @@ net.on('event', (slot, ev) => {
     else if (ev.kind === 'start' && screen === 'menu') startPress();
     else if (ev.kind === 'map' && screen === 'menu') { if (ev.value === 'back') mapBack(); else pickMap(ev.value); } // (v0.067)
     else if (ev.kind === 'veh') vehEvent(slot, ev.value); // (v0.098 탈것 고르기)
-    else if (ev.kind === 'again' && (screen === 'finish' || (screen === 'score' && SC.done))) startGame();
+    else if (ev.kind === 'again' && screen === 'score' && SC.done) startGame();
+    else if (ev.kind === 'next' && screen === 'finish') { if (canEnd()) watchResults(); } // (v0.113 '바로 발표 보기')
     else if (ev.kind === 'skip' && screen === 'score') scoreSkip();
     else if (ev.kind === 'next' && screen === 'score') scoreNext(); // (v0.112)
     else if (ev.kind === 'menu' && driving()) enterMenu();
@@ -775,7 +776,8 @@ net.on('event', (slot, ev) => {
   else if (ev.kind === 'tutorial' && screen === 'menu' && !MP.open && menu.mode !== 'online') startGame(true); // (v0.075)
   else if (ev.kind === 'map' && screen === 'menu') { if (ev.value === 'back') mapBack(); else pickMap(ev.value); } // (v0.067)
   else if (ev.kind === 'veh') vehEvent(slot, ev.value); // (v0.098 탈것 고르기)
-  else if (ev.kind === 'again' && (screen === 'finish' || (screen === 'score' && SC.done))) startGame();
+  else if (ev.kind === 'again' && screen === 'score' && SC.done) startGame();
+  else if (ev.kind === 'next' && screen === 'finish') { if (canEnd()) watchResults(); } // (v0.113 '바로 발표 보기')
   else if (ev.kind === 'skip' && screen === 'score') scoreSkip();
   else if (ev.kind === 'next' && screen === 'score') scoreNext(); // (v0.112)
   else if (ev.kind === 'watch' && screen === 'watch') watchStep(ev.d > 0 ? 1 : -1);
@@ -900,7 +902,7 @@ function sendUi() {
   if (screen === 'menu' && MP.open) msg.pick = Object.values(MAPS).map((m) => ({ id: m.id, name: m.name, desc: m.desc })); // (v0.067 맵 고르기)
   if (screen === 'finish' && race) {
     const r = race.racer(player);
-    msg.result = { rank: race.rankOf(player), of: race.racers.length, time: r.finish, canWatch: watchList().length > 0 };
+    msg.result = { rank: race.rankOf(player), of: race.racers.length, time: r.finish, canWatch: watchList().length > 0, canEnd: canEnd() };
   }
   if (screen === 'watch' && WATCH.car && race) msg.watch = { name: who(WATCH.car).name, pos: race.rankOf(WATCH.car) };
   if (screen === 'score') msg.score = scoreUi(player);
@@ -908,7 +910,7 @@ function sendUi() {
   if (P2.link) { // (v0.042 2P 폰: 2P 결과)
     const m2 = { ...msg, kind: p2car ? p2car.kind : menu.car2 };
     if (msg.veh) m2.veh = { ...msg.veh, mine: vehMine(1) };
-    if (screen === 'finish' && race && p2car) { const r = race.racer(p2car); m2.result = { rank: race.rankOf(p2car), of: race.racers.length, time: r.finish, canWatch: false }; }
+    if (screen === 'finish' && race && p2car) { const r = race.racer(p2car); m2.result = { rank: race.rankOf(p2car), of: race.racers.length, time: r.finish, canWatch: false, canEnd: canEnd() }; }
     if (screen === 'score' && p2car) m2.score = scoreUi(p2car);
     net.send(1, m2);
   }
@@ -1764,7 +1766,9 @@ function tutTick(rdt, now) {
 // (v0.071 처음 화면) 차 바깥 낮은 카메라 — 차는 화면 왼쪽, 노을은 뒤로 (js/scene.js SHOW)
 const LOBBY_CAM = { show: true };
 let loadFrames = 0; // (v0.071 로딩 화면: 처음 몇 프레임(셰이더 준비)을 그린 뒤 걷음)
-function frame(now) {
+// (v0.113) 한 번 오류가 나도 게임이 통째로 멈추지 않게: 다음 프레임은 늘 이어짐 (v0.110~0.112에서 '결과 보기'를 누르면 얼어붙던 일)
+function frame(now) { try { tickFrame(now); } finally { if (!TEST.manual) requestAnimationFrame(frame); } }
+function tickFrame(now) {
   if (loadFrames < 3 && ++loadFrames === 3 && window.__load) window.__load(1, 0.5);
   const realMs = Math.max(0, now - last); // (첫 프레임 시각이 앞설 때 음수가 되지 않게)
   const rdt = TEST.rdt ?? Math.min(0.1, realMs / 1000);
@@ -1898,7 +1902,6 @@ function frame(now) {
   if (hudT <= 0) { hud(); hudT = 1 / 20; }
   if (tipTimer > 0 && (tipTimer -= rdt) <= 0) $('tip').classList.add('off');
   reactTick(rdt); // (v0.051 반응 판)
-  if (!TEST.manual) requestAnimationFrame(frame);
 }
 
 // 부품 알림 (v0.040 사용자 요청 "부서지면 부위에 따라 어디 부서졌다 잠깐 말해주면서 패널티 알려주게"): 내 차만, 3.5초, 많아야 3개
@@ -2238,7 +2241,7 @@ const focusCar = () => (WATCH.car && ['watch', 'finish'].includes(screen) ? WATC
 // 완주하고 3인칭으로 잠깐 본 뒤: 달리는 차가 있으면 관전, 없으면 결과
 function afterDone() {
   if (watchList().length) watchStart();
-  else { show('finish'); drawResults(); }
+  else watchResults();
 }
 function watchStart() {
   if (isSplit()) return; // (v0.042 2인용은 관전 없음)
@@ -2258,7 +2261,10 @@ function watchStep(d) {
   drawWatch();
   sendUi();
 }
-function watchResults() { show('finish'); drawResults(); }
+// (v0.113 사용자 "게임 왜 이렇게 끝나? 리플레이도 안 보이고 마지막 순위도 없는데?") 결과 보기 = 바로 점수 발표로 (아직 달리던 AI는 지금 차례 그대로).
+//   아직 달리는 사람이 있거나(온라인) 방장이 아니면 기다리는 판
+const canEnd = () => !!race && !race.over && !(race.online && onlineNet.role === 'guest') && race.racers.every((r) => !humanCar(r.car) || r.finish !== null || r.car.gone);
+function watchResults() { if (canEnd()) raceOver(); else { show('finish'); drawResults(); } }
 // 보던 차가 끝나면 잠깐 뒤 다음 차로, 다 끝나면 결과
 function watchTick(dt) {
   const list = watchList();
@@ -2325,12 +2331,13 @@ function drawResults() {
   const rows = st.map((r, k) => {
     const w = who(r.car), me = r.car === player;
     const time = w.gone && r.finish === null ? '나감' : r.finish === null ? '달리는 중' : k === 0 ? fmt(r.finish) : `+${(r.finish - st[0].finish).toFixed(1)}`;
-    return `<tr class="${me || (isSplit() && r.car === p2car) ? 'me' : ''}"><td class="rPos">${k + 1}</td><td class="rCol"><i style="--c:${w.color}"></i></td><td class="rName">${w.name}<small>${w.num}</small></td><td class="rTime${ret ? ' ret' : ''}">${time}</td></tr>`;
+    return `<tr class="${me || (isSplit() && r.car === p2car) ? 'me' : ''}"><td class="rPos">${k + 1}</td><td class="rCol"><i style="--c:${w.color}"></i></td><td class="rName">${w.name}<small>${w.num}</small></td><td class="rTime">${time}</td></tr>`;
   });
   $('results').innerHTML = rows.join('');
-  const guest = race.online && onlineNet.role === 'guest';
-  $('againBtn').disabled = guest;
-  $('againBtn').textContent = guest ? '방장 기다리는 중' : '다시 하기';
+  // (v0.113) 아직 끝이 아니라는 걸 알려 줌: 몇 초 뒤 발표 · 기다리기 싫으면 '바로 발표 보기'
+  const left = race.endAt === null ? null : Math.max(0, Math.ceil(race.endAt - race.time));
+  $('finNote').textContent = `다른 차를 기다리는 중${left === null ? '' : ` — ${left}초 뒤`} 리플레이와 점수 발표`;
+  $('finGoBtn').hidden = !canEnd();
   if (isSplit()) { // (v0.042 2인용) 둘 다 보여 줌, 관전은 없음
     $('finishTitle').textContent = `1P ${race.rankOf(player)}위 · 2P ${race.rankOf(p2car)}위`;
     $('finWatchBtn').hidden = true;

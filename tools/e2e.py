@@ -153,16 +153,8 @@ def main():
         ph.click('#wNextP')
         disp.wait_for_function(f"window.__sf.WATCH.car.meta.id !== '{w0}'", timeout=20000)
         print('watch', w0, '→', disp.evaluate("window.__sf.WATCH.car.meta.id"), ph.evaluate("document.getElementById('wWho').textContent"))
+        # (v0.113) '결과 보기' = 바로 점수 발표로 (v0.110~0.112엔 여기서 게임이 얼어붙었음) → 폰은 '점수 합산 중' + 다음·건너뛰기 → 합계 순위 → 폰에서 다시 하기
         ph.click('#wResP')
-        disp.wait_for_function("window.__sf.mode === 'finish'", timeout=60000)
-        ph.wait_for_function("!document.getElementById('finishScreen').hidden && !document.getElementById('fWatch').hidden", timeout=20000)
-        rows = disp.evaluate("document.querySelectorAll('#results tr').length")
-        print('finish rows', rows, ph.evaluate("document.getElementById('fRank').textContent"))
-        assert rows == 4
-        disp.screenshot(path=f'{OUT}/8-finish.png')
-        ph.screenshot(path=f'{OUT}/8-phone-finish.png')
-        # (v0.047) 레이스 끝 → 점수 합산: 폰은 '점수 합산 중' + 건너뛰기 → 합계 순위 → 폰에서 다시 하기
-        disp.evaluate("window.__sf.race.endAt = window.__sf.race.time + 0.3")
         disp.wait_for_function("window.__sf.mode === 'score' && !!window.__sf.score.res", timeout=60000)
         ph.wait_for_function("!document.getElementById('fSkip').hidden && document.getElementById('fRank').textContent === '점수 합산 중'", timeout=20000)
         assert ph.evaluate("document.getElementById('fAgain').hidden && !document.getElementById('fNext').hidden")

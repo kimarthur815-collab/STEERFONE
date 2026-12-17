@@ -264,14 +264,15 @@ function applyUi() {
     $('pTut').hidden = ui.menu.mode === 'online'; // (v0.075 튜토리얼은 혼자)
   }
   if (sc === 'finish' && ui.result) {
-    const { rank, of, time, canWatch } = ui.result;
+    const { rank, of, time, canWatch, canEnd } = ui.result;
     $('fRank').textContent = `${rank}위로 완주`;
     $('fTime').textContent = time != null ? `${of}대 중 ${rank}위 · ${Math.floor(time / 60)}:${(time % 60).toFixed(1).padStart(4, '0')}` : '';
     $('fWatch').hidden = !canWatch;
   }
-  $('fNext').hidden = $('fSkip').hidden = !(sc === 'score' && ui.score && !ui.score.done); // (v0.112 '다음': 한 항목씩)
-  $('fAgain').hidden = !$('fNext').hidden;
-  if (sc === 'finish') $('fAgain').disabled = false;
+  const going = sc === 'score' && !!ui.score && !ui.score.done, early = sc === 'finish' && !!ui.result && !!ui.result.canEnd;
+  $('fSkip').hidden = !going; $('fNext').hidden = !(going || early); // (v0.112 '다음': 한 항목씩 · v0.113 아직 발표 전이면 '바로 발표 보기')
+  $('fNext').textContent = early ? '바로 발표 보기' : '다음';
+  $('fAgain').hidden = going || sc === 'finish'; // (다시 하기는 발표가 끝난 뒤에)
   if (sc === 'score') { // (v0.047) 발표 중엔 '건너뛰기', 끝나면 합계 순위·점수
     const s = ui.score || { done: false };
     $('fWatch').hidden = true;
