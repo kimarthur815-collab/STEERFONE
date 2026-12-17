@@ -914,7 +914,7 @@ function phoneHud(now) {
   if (now - PH.t < 100) return;
   PH.t = now;
   if (!['grid', 'race', 'free'].includes(screen)) { PH.last = ['', '']; return; }
-  [[P1, player], [P2, p2car]].forEach(([P, c], i) => {
+  [[P1, player], [P2, isSplit() ? p2car : null]].forEach(([P, c], i) => {
     if (PH.link[i] !== P.link) { PH.link[i] = P.link; PH.last[i] = ''; }
     if (!P.link || !c) return;
     const B = c.boost, d = { t: 'hud', v: Math.round(Math.abs(c.kmh)), g: B ? Math.round(B.g * 100) : 0, b: B && B.on ? 1 : 0, k: c.kind, r: race ? race.rankOf(c) : 0, n: race ? race.racers.length : 0 }, s = JSON.stringify(d);
@@ -1244,22 +1244,29 @@ function ghostLap(t, was) {
   } else GH.tape.reset();
   GH.run = true;
 }
-function lapReset(on = false) { lapClock.t = 0; lapClock.best = 0; lapClock.on = on; lapClock.lastS = player.trackS; } // on: 바로 재기 시작 (자유 주행)
+function lapReset(on = false) { lapClock.t = 0; lapClock.best = 0; lapClock.on = on; lapClock.lastS = player.trackS; lapBins(); } // on: 바로 재기 시작 (자유 주행)
+// (v0.106) 이번 바퀴에 도로 위로 지난 칸: 레이스와 같은 규칙(race.js LAP — 코스 절반 넘게 지나야 한 바퀴).
+//   예전엔 결승선 둘레를 맴돌다 20초 뒤 다시 넘기만 해도 한 바퀴로 쳐서, 그게 '기록'으로 저장되고 진짜 기록이 안 남았음
+function lapBins() { const n = Math.max(1, Math.round(track.length / LAP.bin)); if (!lapClock.bins || lapClock.bins.length !== n) lapClock.bins = new Uint8Array(n); else lapClock.bins.fill(0); lapClock.cov = 0; }
 function lapTick(dt) {
-  const L = track.length, s = player.trackS, last = lapClock.lastS;
+  const L = track.length, s = player.trackS, last = lapClock.lastS, B = lapClock.bins;
   // (v0.040) 복귀로 옮겨진 건 선을 지난 게 아님, 맵 밖은 결승선 둘레만 (race.js LAP과 같게)
-  const tp = (player.teleported || 0) !== (lapClock.tp || 0), near = Math.abs(player.trackD) < track.wallHalf + LAP.near;
+  const tp = (player.teleported || 0) !== (lapClock.tp || 0), near = !tp && Math.abs(player.trackD) < track.wallHalf + LAP.near;
   lapClock.tp = player.teleported || 0;
-  if (!tp && near && last > L * 0.8 && s < L * 0.2 && L - last + s < LAP.jump) {
-    const lapT = lapClock.on && lapClock.t > 20 ? lapClock.t : 0, was = lapClock.best;
-    if (lapClock.on && lapClock.t > 20) {
-      lapClock.best = lapClock.best ? Math.min(lapClock.best, lapClock.t) : lapClock.t; // 출발 직후 선을 넘는 짧은 조각은 빼고
+  if (!tp && Math.abs(player.trackD) < track.wallHalf + LAP.road) { const b = Math.min(B.length - 1, Math.floor((s / L) * B.length)); if (!B[b]) { B[b] = 1; lapClock.cov++; } }
+  if (near && last > L * 0.8 && s < L * 0.2 && L - last + s < LAP.jump) {
+    const lapT = lapClock.on && lapClock.t > 20 && lapClock.cov >= B.length * LAP.need ? lapClock.t : 0, was = lapClock.best; // 출발 직후 선을 넘는 짧은 조각은 빼고
+    if (lapT) {
+      lapClock.best = was ? Math.min(was, lapT) : lapT;
       if (!(race && race.racer(player).finish !== null)) sfx.play('finish', MIX.lap); // 한 바퀴 (마지막 바퀴는 완주음)
     }
     lapClock.on = true;
-    lapClock.t = 0;
+    lapClock.t = 0; lapBins();
     if (screen === 'free') ghostLap(lapT, was);
-  } else if (lapClock.on) lapClock.t += dt;
+  } else {
+    if (near && last < L * 0.2 && s > L * 0.8 && last + L - s < LAP.jump) lapBins(); // 거꾸로 넘으면 이번 바퀴는 처음부터 다시 돌아야 함
+    if (lapClock.on) lapClock.t += dt;
+  }
   lapClock.lastS = s;
 }
 
