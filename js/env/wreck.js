@@ -892,6 +892,7 @@ export class Wreck {
   }
   _pop(look, v, vel, k) {
     this.flashes = (this.flashes || 0) + 1;
+    this.sounds.push({ k: 'exhaust-pop', x: v.x, y: v.y, gain: 0.45 + 0.55 * k, rate: 0.85 + Math.random() * 0.3 }); // (v0.086)
     for (const side of look.exPt ? [1] : [1, -1]) for (let i = 0; i < Math.round(RUN.pop.n * (0.6 + 0.4 * k)); i++) this._flame(v, vel, RUN.pop, k, side, look.exPt);
   }
   // 불꽃 덩어리 하나: 배기구에서 나가는 쪽으로 (차 속도는 거의 그대로 따라감 → 빠르면 뒤로 끌림)
@@ -908,7 +909,7 @@ export class Wreck {
   // (v0.081) 밟힘: 납작해지는 그림(flatScale)을 켜고, 쿵 + 유리 깨짐 소리, 차 색 부스러기·검은 조각이 사방으로
   _stomped(look, v, pos, vel) {
     look.flatT = STOMP.dur;
-    this.sounds.push({ k: 'part-metal', x: v.x, y: v.y, gain: 1.3, rate: 0.62 + Math.random() * 0.08 }, { k: 'glass-break', x: v.x, y: v.y, gain: 0.8, rate: 0.85 + Math.random() * 0.1 });
+    this.sounds.push({ k: 'stomp', x: v.x, y: v.y, gain: 1, rate: 0.92 + Math.random() * 0.12 }, { k: 'glass-break', x: v.x, y: v.y, gain: 0.45, rate: 0.85 + Math.random() * 0.1 }); // (v0.086 우지끈)
     if (this._far(pos, 200)) return;
     const fx = this.fx.main.chip, col = look.color;
     for (let i = 0; i < STOMP.chips; i++) {
@@ -922,6 +923,7 @@ export class Wreck {
   _steps(look, v, vel) {
     const S = STEP, fx = this.fx.main.smoke, chip = this.fx.main.chip, c = v.offmap ? S.sand : S.road;
     for (const p of look.steps) {
+      this.sounds.push({ k: 'robot-step', x: p.x, y: -p.z, gain: 1, rate: 0.9 + Math.random() * 0.15 }); // (v0.086 쿵)
       if (this._far(p, 160)) continue;
       const g = this.ground(p.x, p.z, p.y);
       for (let i = 0; i < S.n; i++) {
@@ -941,6 +943,7 @@ export class Wreck {
   _boom(look, v, pos, vel) {
     look.boomT = this.t; look.fire = 1;
     this.booms = (this.booms || 0) + 1;
+    this.sounds.push({ k: 'explosion', x: v.x, y: v.y, gain: 1, rate: 0.92 + Math.random() * 0.12 }); // (v0.086)
     const B = BOOM, fx = this.fx.main, cx = pos.x, cy = pos.y + 0.7, cz = pos.z;
     for (let i = 0; i < B.fire.n; i++) {
       const a = Math.random() * Math.PI * 2, up = Math.random(), sp = rand(B.fire.out[0], B.fire.out[1]);
@@ -1130,6 +1133,7 @@ export class Wreck {
     // 물에 빠르게 들어감: 앞쪽으로 크게 철썩 (한 번)
     if (wet && !look._wet && sp > 6) {
       const n = Math.min(160, 30 + sp * 5), fx = v.x + ch * 2.2, fy = v.y + sh * 2.2;
+      this.sounds.push({ k: 'splash', x: v.x, y: v.y, gain: Math.min(1.2, 0.5 + sp / 30), rate: 0.9 + Math.random() * 0.15 }); // (v0.086 철썩)
       for (let k = 0; k < n; k++) {
         const a = rand(-1.4, 1.4) + Math.atan2(sh, ch), out = rand(1, 3) + sp * 0.18;
         W.emit(fx + rand(-0.8, 0.8), 0.1, -(fy + rand(-0.8, 0.8)), Math.cos(a) * out, rand(2.5, 4) + sp * 0.2, -Math.sin(a) * out,

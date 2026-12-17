@@ -2,9 +2,12 @@
 // 반복 소리(엔진·타이어·바람)는 앞뒤로 0.25초씩 이어 붙여 둔 파일 → 그 사이(LOOP)만 돌림 (mp3 앞 지연이 있어도 이음매 없음)
 // 브라우저는 사용자가 한 번 누르거나 키를 쳐야 소리를 낼 수 있음 → unlock()을 그때 부름
 const FILES = ['engine-start', 'engine-loop', 'tire-loop', 'wind-loop', 'scrape-loop', 'offroad-loop', 'crash', 'start-beep', 'start-go', 'finish', 'pass-by', 'shift', 'ui-click',
-  'part-metal', 'part-light', 'glass-break', 'glass-crack', 'engine-die', 'handbrake'];
+  'part-metal', 'part-light', 'glass-break', 'glass-crack', 'engine-die', 'handbrake',
+  // (v0.086 사용자 요청 "일레븐 랩스 커넥터 한걸로 부족한 오디오들 좀 만들어줘" — tools/audio-eleven.py)
+  'boost-start', 'boost-loop', 'exhaust-pop', 'jump-air', 'jump-land', 'splash', 'transform', 'robot-step', 'stomp', 'explosion', 'firework',
+  'score-tick', 'score-hit', 'score-win', 'drift-rate', 'slowmo'];
 const PAD = 0.25;
-const LOOP = { 'engine-loop': 8.0, 'tire-loop': 0.5, 'wind-loop': 1.9, 'scrape-loop': 1.2, 'offroad-loop': 1.6 }; // 반복 몸통 길이 (초)
+const LOOP = { 'engine-loop': 8.0, 'tire-loop': 0.5, 'wind-loop': 1.9, 'scrape-loop': 1.2, 'offroad-loop': 1.6, 'boost-loop': 2.0 }; // 반복 몸통 길이 (초)
 export const PASS_PEAK = 1.15; // 지나가는 소리가 가장 클 때 (초, 파일 처음부터)
 
 // 섞는 크기 (임시값 — 들어 보고 바꿀 것)
@@ -19,6 +22,9 @@ export const MIX = {
   // 들리는 크기 = 값 ÷ (1 + (거리/hear)²), 80m 밖은 안 들림
   part: 0.85, glass: 0.8, crack: 0.6, die: 0.9, hear: 12,
   hb: 0.6, // v0.039 사이드브레이크 당기는 소리 (드르륵 철컥)
+  // v0.086 일레븐랩스 소리: 부스트 켤 때·도는 동안, 배기 펑, 점프 바람·착지, 물보라, 변신, 로봇 발소리, 밟기, 폭발, 폭죽, 점수(틱·쾅·우승), 드리프트 평가, 슬로모션
+  boost: 0.55, boostLoop: 0.32, pop: 0.55, jumpAir: 0.6, jumpLand: 0.85, splash: 0.75, transform: 0.8, step: 0.75, stomp: 1.0, boom: 1.0,
+  firework: 0.5, tick: 0.22, scoreHit: 0.45, win: 0.6, rate: 0.45, slowmo: 0.55,
 };
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -147,6 +153,8 @@ class Sfx {
     // 벽에 붙어 긁힘 (빠를수록 높게), 길 밖 덜컹 (빠를수록 크고 빠르게)
     set('scrape-loop', MIX.scrape * clamp(s.scrape || 0, 0, 1), 0.85 + 0.3 * clamp(s.kmh / 200, 0, 1), 0.03);
     set('offroad-loop', MIX.offroad * clamp(s.offroad || 0, 0, 1), 0.7 + 0.6 * clamp(s.kmh / 150, 0, 1), 0.08);
+    // (v0.086) 부스트 동안 터보: 켜면 0.15초에 걸쳐, 끄면 0.3초에 걸쳐 (빠를수록 조금 높게)
+    set('boost-loop', s.boost ? MIX.boostLoop : 0, 0.92 + 0.16 * clamp(s.kmh / 250, 0, 1), s.boost ? 0.05 : 0.1);
   }
 }
 

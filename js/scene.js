@@ -59,7 +59,7 @@ const BOOST_FEEL = { fov: 7, vMax: 4, blur: 0.55 };
 // (v0.074 해안 맵 점프대 첫 점프) 틈 가운데에서 해 반대쪽(수평)으로 r m, 높이 h m에 멈춰 선 카메라가 차를 봄 → 날아가는 차 뒤로 노을.
 //   해가 도로 방향과 가까우면 옆(도로와 직각)에서 maxAng rad까지만 돌림. 차 가운데보다 look m 위를 봄 (해가 높으면 차와 해 사이 쪽으로 lookMax m까지 더),
 //   시야 가로 fov° (속도감 흐림·넓힘 없이) (전부 임시값)
-export const JUMP_CAM = { r: 18, h: 1.5, maxAng: 0.6, look: 0.5, lookMax: 2.5, fov: 65 }; // (v0.081 점프대가 커져서 18m 떨어져서)
+export const JUMP_CAM = { r: 18, h: 5.5, maxAng: 0.6, look: 0.5, lookMax: 2.5, fov: 65 }; // (v0.081 점프대가 커져서 18m 떨어져서, v0.086 사용자 "카메라 좀 더 위로 해서 노을 역광 받게" → 건너편 도로보다 5.5m 위 (솟은 끝 높이쯤))
 // (v0.081 점프대를 다리 건너 곧은 길로 옮김) 점프대 고가·틈 둘레엔 나무를 안 심음 — 틈 앞 before m ~ 틈 뒤 after m, 중심선에서 side m 안
 //   (고가 밑 나무가 상판을 뚫고 나오거나 옆 카메라가 나무에 가리지 않게)
 const JUMP_CLEAR = { before: 50, after: 90, side: 22 };

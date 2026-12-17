@@ -136,7 +136,9 @@ function musicSync() {
 for (const ev of ['pointerdown', 'keydown', 'touchend']) window.addEventListener(ev, () => { musicSync(); sfx.unlock(); }, { passive: true });
 document.addEventListener('visibilitychange', () => { musicSync(); sfx.visible(document.visibilityState === 'visible'); });
 // 효과음 (v0.030): 시동 뒤 초, 출발 신호 삐 몇 번, 완주음 틀었나, 이번 프레임 차끼리 부딪힌 세기, 옆 차 지나가는 소리 (차마다 지난 앞뒤 거리·마지막 튼 때)
-const SND = { startT: 99, beepN: 0, fin: false, crash: 0, crashAt: 0, pass: new Map(), brk: 0, wallT: 0, gear: '' };
+const SND = { startT: 99, beepN: 0, fin: false, crash: 0, crashAt: 0, pass: new Map(), brk: 0, wallT: 0, gear: '', ev: new Map() };
+// (v0.086) 부스트 켬 (클래식 로봇은 부스트가 아니라 변신 소리)
+const boostOf = (c) => !!c && !c.robotOn && (c.remote ? !!c.boostOn : !!(c.boost && c.boost.on));
 // 메뉴·화면 버튼 누르는 소리 (v0.031)
 document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('button')) sfx.play('ui-click', MIX.ui); });
 let race = null, lightsT = 0, finishT = 0, retireT = 0;
@@ -1276,12 +1278,14 @@ function sounds(now, dt, offroad, hit) {
   const offK = fc.out && fc.out.upright ? fc.out.kind : -1; // 맵 밖을 달림 (v0.040): 풀·흙·모래·물 = 덜컹 소리 (모래·물은 조금 묵직하게)
   const rough = (offroad && !fc.out) || offK > 0 ? (kmh > 5 ? Math.max(0.25, Math.min(1, kmh / (offK >= 2 ? 60 : 80))) : 0) : 0;
   const thr = !mine ? fc.inGas || 0 : ['race', 'free'].includes(screen) && !player.dmg.dead && !playerDone() ? input.gas : 0;
-  sfx.update({ active, rpm: fc.rpm, redline: fc.p.redline, throttle: thr, kmh, slip, scrape, offroad: rough, startT: SND.startT, engineOff: fc.dmg.dead });
+  sfx.update({ active, rpm: fc.rpm, redline: fc.p.redline, throttle: thr, kmh, slip, scrape, offroad: rough, startT: SND.startT, engineOff: fc.dmg.dead, boost: boostOf(fc) });
+  { const bo = boostOf(fc); if (bo && !SND.boost && SND.boostFc === fc && active) sfx.play('boost-start', MIX.boost, 0.95 + Math.random() * 0.1); SND.boost = bo; SND.boostFc = fc; } // (v0.086 부스트 켤 때 쉬익)
   if (isSplit() && p2car) { // (v0.042 2인용) 2P 엔진·타이어·바람은 오른쪽 귀, 사이드 소리·벽 충돌도
     const c = p2car, k2 = c.kmh, off2 = offRoad(c), ok2 = c.out && c.out.upright ? c.out.kind : -1;
     const slip2 = c.out || off2 || k2 < 12 ? 0 : c.hb ? 1 : c.lockF ? 0.8 : Math.max(0, Math.min(1, (Math.abs(c.v) - 1.5) / 4));
     const rough2 = (off2 && !c.out) || ok2 > 0 ? (k2 > 5 ? Math.max(0.25, Math.min(1, k2 / 80)) : 0) : 0;
-    sfx.update({ active, rpm: c.rpm, redline: c.p.redline, throttle: screen === 'race' && !p2Done() ? input2.gas : 0, kmh: k2, slip: slip2, scrape: 0, offroad: rough2, startT: SND.startT, engineOff: c.dmg.dead }, 1);
+    sfx.update({ active, rpm: c.rpm, redline: c.p.redline, throttle: screen === 'race' && !p2Done() ? input2.gas : 0, kmh: k2, slip: slip2, scrape: 0, offroad: rough2, startT: SND.startT, engineOff: c.dmg.dead, boost: boostOf(c) }, 1);
+    { const bo = boostOf(c); if (bo && !P2.boost && active) sfx.play('boost-start', MIX.boost, 0.95 + Math.random() * 0.1, 0.55); P2.boost = bo; }
     if ((c.hbPulled || 0) !== (P2.hbN ?? -1)) { if (P2.hbN !== undefined) sfx.play('handbrake', MIX.hb, 0.95 + Math.random() * 0.1, 0.55); P2.hbN = c.hbPulled || 0; }
     if (active && hitMax2 > 3 && now - (P2.crashAt || 0) > 250) { sfx.play('crash', MIX.wall * Math.min(1, 0.2 + hitMax2 / 10), 0.95 + Math.random() * 0.15, 0.55); P2.crashAt = now; if (P2.link) net.send(1, { t: 'vib', p: Math.min(140, 30 + hitMax2 * 6) }); }
   }
@@ -1296,8 +1300,18 @@ function sounds(now, dt, offroad, hit) {
   // 부품 떨어짐·유리·엔진 꺼짐 (v0.038): 보는 차에서 멀수록 작게, 왼쪽 차면 왼쪽 귀
   {
     const S = world.wreck.sounds, ch = Math.cos(fc.heading), sh = Math.sin(fc.heading);
-    const base = { 'part-metal': MIX.part, 'part-light': MIX.part, 'glass-break': MIX.glass, 'glass-crack': MIX.crack, 'engine-die': MIX.die };
-    for (const e of S.splice(0, 8)) {
+    const base = { 'part-metal': MIX.part, 'part-light': MIX.part, 'glass-break': MIX.glass, 'glass-crack': MIX.crack, 'engine-die': MIX.die,
+      'exhaust-pop': MIX.pop, stomp: MIX.stomp, explosion: MIX.boom, 'robot-step': MIX.step, splash: MIX.splash }; // (v0.086)
+    // (v0.086) 차마다: 클래식 변신(로봇이 되거나 차로 돌아올 때) · 점프 착지 — 보는 차에서 멀수록 작게
+    for (const c of allCars) {
+      if (!c || c.gone) continue;
+      const e = SND.ev.get(c) || { robot: !!c.robotOn, jumps: c.jumps || 0 };
+      if (!!c.robotOn !== e.robot) S.push({ k: 'transform', x: c.x, y: c.y, gain: 1, rate: c.robotOn ? 1 : 1.12 });
+      if ((c.jumps || 0) > e.jumps) S.push({ k: 'jump-land', x: c.x, y: c.y, gain: 1, rate: 0.95 + Math.random() * 0.1 });
+      e.robot = !!c.robotOn; e.jumps = c.jumps || 0; SND.ev.set(c, e);
+    }
+    base.transform = MIX.transform; base['jump-land'] = MIX.jumpLand;
+    for (const e of S.splice(0, 12)) {
       const dx = e.x - fc.x, dy = e.y - fc.y, d = Math.hypot(dx, dy);
       if (d > 80) continue;
       const lat = -dx * sh + dy * ch;
@@ -1377,7 +1391,7 @@ function slomoCheck(c, hit) {
   if (SM.t >= 0 || SM.cool > 0 || JC.t >= 0 || (race && race.online) || paused || c.robotOn) return; // (v0.081 무적 로봇은 밟고 지나가도 사고 연출 없음)
   const kmh = c.kmh, tb = c.tumble;
   const roll = !!c.out && !c.out.upright && !!tb && Math.hypot(tb.w[0], tb.w[1], tb.w[2]) > SLOMO.roll && kmh > SLOMO.rollKmh;
-  if (hit > SLOMO.hit || roll) { SM.t = 0; SM.car = c; SM.side = Math.random() < 0.5 ? 1 : -1; document.body.classList.add('cine'); }
+  if (hit > SLOMO.hit || roll) { SM.t = 0; SM.car = c; SM.side = Math.random() < 0.5 ? 1 : -1; document.body.classList.add('cine'); sfx.play('slowmo', MIX.slowmo); } // (v0.086 슬로모션 웅)
 }
 // 진짜 시간 rdt만큼 지남 → 이번 프레임 게임 시간 배율
 function slomoScale(rdt) {
@@ -1414,6 +1428,9 @@ function jumpCheck(c) {
   JC.t = 0; JC.car = c; JC.j0 = c.jumps || 0; JC.hit = -1; JC.end = -1; JC.cam = true;
   JC.at = { x: track.x[i], y: track.y[i], z: track.z[i], tx: track.tx[i], ty: track.ty[i] };
   document.body.classList.add('cine');
+  const online = !!(race && race.online); // (v0.086 점프 바람 — 느려질 땐 낮게 + 슬로모션 웅)
+  sfx.play('jump-air', MIX.jumpAir, online ? 1 : 0.8);
+  if (!online) sfx.play('slowmo', MIX.slowmo);
 }
 function jumpScale(rdt) {
   if (paused || !driving()) { jumpEnd(); return 1; }
@@ -1764,6 +1781,7 @@ function rateTick(k, c, dt) {
     el.querySelector('b').textContent = r.rate;
     el.querySelector('i').textContent = r.rate === 'BAD' ? (r.why === 'spin' ? '스핀' : '부딪힘') : r.rate === 'GOOD' ? '' : `×${SCORE.drift.rate.mult[r.rate]}`;
     el.hidden = false; void el.offsetWidth; el.classList.add('pop');
+    if (r.rate !== 'BAD') sfx.play('drift-rate', MIX.rate * (r.rate === 'PERFECT' ? 1.15 : r.rate === 'GREAT' ? 1 : 0.85), r.rate === 'PERFECT' ? 1.18 : r.rate === 'GREAT' ? 1.06 : 0.94, isSplit() ? (k === 1 ? -0.55 : 0.55) : 0); // (v0.086 평가 뜰 때 — 높을수록 높고 밝게)
   }
   if (s.t <= 0) return;
   s.t -= dt; s.a += dt;
@@ -2132,6 +2150,10 @@ function replayTick(rdt) {
 // 우승 발표: 곧바로 우승 차 둘레에서 폭죽, orbit초 뒤 점수 카드가 왼쪽 아래로 작아지고 카메라가 우승 차 둘레를 돎, 그동안 ring초마다 폭죽
 const PARTY_T = { lead: 1.1, orbit: 2.4, ring: 0.85 };
 const CEL = { pre: new Set(), first: false, t: -1, ringT: 0, delay: 2.4 };
+// (v0.086) 폭죽 소리 n발 (조금씩 늦게, 크기·높이 조금씩 다르게)
+function fireworkSound(n) {
+  for (let i = 0; i < n; i++) setTimeout(() => sfx.play('firework', MIX.firework * (0.75 + Math.random() * 0.4), 0.88 + Math.random() * 0.25, Math.random() * 1.2 - 0.6), i * (180 + Math.random() * 260));
+}
 function partyReset() { CEL.pre.clear(); CEL.first = false; CEL.t = -1; CEL.ringT = 0; $('score').classList.remove('done'); }
 function winCar() {
   if (!SC.res || !SC.res.winner) return null;
@@ -2145,6 +2167,7 @@ function partyTick(dt) {
     if (r.finish !== null || (r.cross >= race.laps && left >= 0 && left < v * PARTY_T.lead)) {
       CEL.pre.add(r);
       world.celebrate('line', { win: !CEL.first });
+      fireworkSound(!CEL.first ? 3 : 1); // (v0.086)
       CEL.first = true;
     }
   }
@@ -2153,7 +2176,7 @@ function partyTick(dt) {
   const wc = winCar();
   if (!wc) return;
   if (CEL.t >= CEL.delay) { $('score').classList.add('done'); $('score').classList.remove('rp'); }
-  if ((CEL.ringT -= dt) <= 0) { CEL.ringT = PARTY_T.ring * (0.7 + Math.random() * 0.6); const v = wc === player ? viewOf(player, 1) : botViews[others.indexOf(wc)]; if (v) world.celebrate('ring', { v }); }
+  if ((CEL.ringT -= dt) <= 0) { CEL.ringT = PARTY_T.ring * (0.7 + Math.random() * 0.6); const v = wc === player ? viewOf(player, 1) : botViews[others.indexOf(wc)]; if (v) { world.celebrate('ring', { v }); fireworkSound(1); } }
 }
 // 우승 둘레 카메라를 쓸 때: { car, wk (others 번호, 내 차면 −1), t }
 function winOrbit() {
@@ -2333,10 +2356,11 @@ function scoreTick(dt) {
       const k = Math.min(1, SC.ct / SC_T.ease), step = SC.rate * dt * k * k * (3 - 2 * k); // (v0.056 처음엔 점점 빨라짐 — 모두 같은 빠르기)
       const nv = v < to ? Math.min(to, v + step) : Math.max(to, v - step);
       SC.cur[r.id] = nv;
-      if (nv === to) { const li = $('scRows').querySelector(`[data-id="${r.id}"]`); li.classList.remove('run'); li.classList.add('stop'); }
+      if (nv === to) { const li = $('scRows').querySelector(`[data-id="${r.id}"]`); li.classList.remove('run'); li.classList.add('stop'); sfx.play('score-hit', MIX.scoreHit * (cat.big ? 1 : 0.7), 0.95 + Math.random() * 0.1); } // (v0.086 멈추면 쾅)
       else moving = true;
     }
     SC.ct += dt;
+    if (moving && (SC.tickT = (SC.tickT || 0) - dt) <= 0) { SC.tickT = 0.075; sfx.play('score-tick', MIX.tick, 0.9 + Math.min(0.5, SC.ct * 0.25)); } // (v0.086 올라가는 동안 틱틱 — 점점 높게)
     scoreDraw();
     if (!moving) { SC.ph = 'settle'; SC.t = cat.big ? SC_T.final : SC_T.settle; }
     return;
@@ -2438,6 +2462,7 @@ function callHide(now = false) { const el = $('rpCall'); if (!el) return; RC.h =
 // 우승 발표: 합계 1등 줄을 밝히고 버튼
 function scoreFinal() {
   SC.done = true;
+  sfx.play('score-win', MIX.win); // (v0.086 우승 발표)
   $('score').classList.remove('rpv'); document.body.classList.remove('rpcine'); callHide(true); // (v0.064)
   for (const r of SC.res.rows) SC.cur[r.id] = r.total;
   SC.order = SC.res.rows.slice().sort((a, b) => a.rank - b.rank).map((r) => r.id);
