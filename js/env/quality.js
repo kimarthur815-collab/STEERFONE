@@ -31,7 +31,7 @@ const TIERS = {
   // 아주 낮음 (v0.102 사용자 결정 "60fps가 안 나오면 '아주 낮음'을 새로"): 내장 그래픽 + 큰 화면용.
   //   풀 없음, 나무·덤불은 가까운 것만 3D, 길·땅·나무의 빛은 간단히(cheap: 번들거림 없이), 번짐은 4분의 1 크기
   min: {
-    name: 'min', base: 'low', cheap: true, dpr: 1, samples: 0, fxaa: true, envSize: 64, pmremSize: 64, envStep: 0.3, skySteps: 16, cloudShadow: 1,
+    name: 'min', base: 'low', cheap: true, lod: 0.6, dpr: 1, samples: 0, fxaa: true, envSize: 64, pmremSize: 64, envStep: 0.3, skySteps: 16, cloudShadow: 1,
     oceanDet: 64, oceanWaves: 24, oceanEvery: 2, lace: 1, fragWaves: 3, nearDeriv: true, bump: 1, far: [120, 1000, 5000],
     minScale: 0.33, slowMs: 18.6, fastMs: 17.3,
     trees: { near: 14, band: 6, mid: 45, midBand: 14, far: 480, farBand: 120, nearMax: 20, midMax: 40, midDensity: 0.2, impCell: 128, leafTex: 512, forestTex: 512, leafDensity: 0.55 },
@@ -63,12 +63,14 @@ export function pickQuality() {
 
 // 프레임이 느리면 그리는 해상도를 단계적으로 낮추고, 여유 있으면 다시 올림 (화면 크기는 그대로, 브라우저가 늘려 보여 줌)
 // (v0.102) 컴퓨터의 낮음·아주 낮음은 60fps를 목표로 (폰·중간·높음은 예전 기준 그대로). 올려 봤다가 느려지면 도로 내리고 한동안 다시 안 올림.
+//   (v0.104) 픽셀을 절반 가까이 줄여도 안 빨라지면 그래픽이 아니라 다른 것(50Hz 모니터·느린 CPU)이 막는 것 → 원래 해상도로 되돌리고 2분 동안 안 내림
 //   맞춘 단계는 기기에 기억 → 다음엔 그 해상도에서 시작 (예전엔 켤 때마다 20초쯤 느리게 시작)
 const RES_KEY = 'steerfone.res';
 export class DynRes {
-  constructor(q, apply) {
+  constructor(q, apply, keep = false) {
     this.q = q;
     this.apply = apply; // (scale) => 렌더러·후처리 크기 다시 맞추기
+    this.keep = keep; // 맞춘 단계를 기억 (게임만 — 미리보기 페이지는 안 함)
     this.steps = [1, 0.88, 0.76, 0.66, 0.57, 0.5, 0.45, 0.39, 0.33].filter((s) => s >= q.minScale - 1e-6);
     this.i = 0;
     this.acc = 0;
@@ -81,20 +83,22 @@ export class DynRes {
     this.age = 0; // 처음 20초는 빨리 맞춰 가고, 그 뒤로는 천천히
     const pc = !(typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches), sixty = pc && q.base === 'low' || pc && q.name === 'low';
     this.slowMs = sixty ? 18.6 : q.slowMs; this.fastMs = sixty ? 17.3 : q.fastMs;
+    this.from = null; this.noDown = 0; // 내리기 시작한 자리 { i, avg }, 내리지 않을 시간
     this.lock = 0; this.upT = -1; this.hold = 60; // 올린 뒤 느려져 도로 내리면 hold초(다음엔 두 배) 동안 안 올림
     this.key = typeof innerWidth === 'number' ? `${q.name}-${innerWidth}x${innerHeight}` : q.name;
-    try { const r = JSON.parse(localStorage.getItem(RES_KEY) || 'null'); if (r && r.k === this.key && r.i > 0 && r.i < this.steps.length) this.i = r.i; } catch (e) { /* 저장 안 되는 브라우저 */ }
+    if (keep) try { const r = JSON.parse(localStorage.getItem(RES_KEY) || 'null'); if (r && r.k === this.key && r.i > 0 && r.i < this.steps.length) this.i = r.i; } catch (e) { /* 저장 안 되는 브라우저 */ }
   }
   get scale() { return this.steps[this.i]; }
   _set(i, wait) {
     this.i = i; this.apply(this.scale); this.wait = wait;
-    try { localStorage.setItem(RES_KEY, JSON.stringify({ k: this.key, i })); } catch (e) { /* */ }
+    if (this.keep) try { localStorage.setItem(RES_KEY, JSON.stringify({ k: this.key, i })); } catch (e) { /* */ }
   }
   // dtMs: 실제 프레임 간격(ms)
   frame(dtMs) {
     this.age += dtMs / 1000;
     if (this.upT >= 0) this.upT += dtMs / 1000;
     if (this.lock > 0) this.lock -= dtMs / 1000;
+    if (this.noDown > 0) this.noDown -= dtMs / 1000;
     if (this.wait > 0) { this.wait -= dtMs / 1000; return; }
     this.acc += dtMs;
     this.n++;
@@ -106,8 +110,9 @@ export class DynRes {
     if (this.frozen) return;
     // 바꿀 때마다 화면 버퍼를 새로 만들어서 잠깐 멈칫하니, 자주 바꾸지 않게: 내릴 땐 두 번 연속 느릴 때
     // (처음 20초는 한 번만 느려도), 올릴 땐 네 번(8초) 연속 여유 있을 때, 바꾼 뒤 5초(처음엔 1초)는 그대로
-    const early = this.age < 20;
-    if (avg > this.slowMs && this.i < this.steps.length - 1) {
+    const early = this.age < 20, F = this.from;
+    if (F && avg > F.avg * 0.95 && (this.scale / this.steps[F.i]) ** 2 < 0.6) { this.from = null; this.noDown = 120; this.slowFor = 0; this._set(F.i, 5); return; }
+    if (avg > this.slowMs && this.i < this.steps.length - 1 && this.noDown <= 0) {
       this.fastFor = 0;
       if (++this.slowFor >= (early ? 1 : 2)) {
         this.slowFor = 0;
@@ -115,6 +120,7 @@ export class DynRes {
         this.upT = -1;
         // 많이 느리면 몇 단계를 한 번에 (픽셀 수에 비례한다고 보고 조금 덜)
         let k = this.i + 1;
+        if (!F) this.from = { i: this.i, avg };
         const want = this.scale * Math.sqrt(this.slowMs / avg) * 1.08;
         while (k < this.steps.length - 1 && this.steps[k] > want) k++;
         this._set(k, early ? 1 : 5);
@@ -122,9 +128,9 @@ export class DynRes {
     } else if (avg < this.fastMs && this.i > 0 && this.lock <= 0) {
       this.slowFor = 0;
       if (++this.fastFor >= 4) {
-        this.fastFor = 0; this.upT = 0;
+        this.fastFor = 0; this.upT = 0; this.from = null;
         this._set(this.i - 1, 5);
       }
-    } else this.fastFor = this.slowFor = 0;
+    } else { this.fastFor = this.slowFor = 0; if (avg <= this.slowMs) this.from = null; }
   }
 }

@@ -198,7 +198,14 @@ $('tod').oninput = () => { t = +$('tod').value / 1000; };
 let spin = false;
 $('spin').onclick = () => { spin = !spin; $('spin').classList.toggle('on', spin); };
 
-const dyn = new DynRes(renderer, baseDpr, Q);
+// 화면 크기·자동 해상도 (v0.104: 창 크기를 바꿔도 그대로였고, 느려도 해상도를 안 낮추던 것)
+const dyn = new DynRes(Q, () => fit());
+function fit() {
+  renderer.setPixelRatio(baseDpr * dyn.scale); renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  const s = renderer.getDrawingBufferSize(new THREE.Vector2()); post.setSize(s.x, s.y);
+}
+addEventListener('resize', fit);
 let time = 0, last = performance.now(), first = true, perfAt = 0;
 function frame(now) {
   const realMs = Math.max(1, now - last);

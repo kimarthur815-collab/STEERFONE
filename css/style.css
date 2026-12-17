@@ -100,6 +100,7 @@ button:focus-visible { outline:.18rem solid var(--acc); outline-offset:.15rem; }
 .m-head .cd-title { font-size:1.25rem; }
 .mrow { display:grid; grid-template-columns:4.6rem 1fr; align-items:center; gap:.9rem; margin:.6rem 0; }
 .mrow > span { font-weight:600; font-size:.9rem; color:var(--mute); }
+#mSet .mrow { grid-template-columns:5.6rem 1fr; } #mSet .mrow > span { white-space:nowrap; } /* (v0.104 '3인칭 카메라'가 '카메/라'로 꺾이던 것) */
 .seg { display:flex; gap:2px; padding:2px; min-width:0; background:var(--well); border-radius:var(--rad); }
 .seg button { flex:1; min-width:0; border:0; border-radius:calc(var(--rad) - 1px); padding:.62rem .35rem; background:transparent; color:var(--mute);
   font:700 .98rem/1.2 var(--f-ui); white-space:nowrap; }

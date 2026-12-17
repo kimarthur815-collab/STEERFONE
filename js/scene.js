@@ -455,6 +455,7 @@ export class World {
     this.shared = { uTime: { value: 0 } };
     this.sky = new Sky(r, { envSize: Q.envSize, skySteps: Q.skySteps, cloudShadow: Q.cloudShadow, envStep: Q.envStep, pmremSize: Q.pmremSize });
     scene.add(this.sky.dome);
+    if (track.open) this.sky.uniforms.uGround.value.set(0.075, 0.105, 0.05); // (v0.104 서킷: 차에 비치는 땅이 해안의 누런 풀빛이라 차 가장자리에 노란 테가 보이던 것)
     this.sun = new THREE.DirectionalLight(0xffffff, 1);
     scene.add(this.sun, this.sun.target);
     // 해 그림자: 카메라 앞쪽 range m 사각형 (폰은 끔). 셰이더가 다시 만들어지지 않게 켠 채로 두고 밤엔 세기만 0
@@ -484,7 +485,7 @@ export class World {
     });
     this._buildNav();
     this.rigs = [{}]; this.rigIdx = 0; this.split = false; // (v0.042) 카메라·미니맵 묶음: 0 = 1P, 1 = 2P (한 화면 2인용)
-    this.dyn = new DynRes(Q, () => this.resize());
+    this.dyn = new DynRes(Q, () => this.resize(), true);
     this.opponents = [];
     this.viewRoll = 0; // 폰 한 대 모드: 폰을 돌린 만큼 카메라를 같이 돌림 (rad)
     this.time = 0;
@@ -1166,8 +1167,9 @@ export class World {
       this._hNow = -1; // (다음 프레임에 속도만큼 다시 넓힘)
     }
     if (this.rigs) this.useRig(cur);
-    // 1m 앞 1m가 화면 몇 픽셀인지 (해상도 자동 조절 전 원래 크기 기준): 멀리 단순한 모양으로 바꾸는 거리에 씀 (v0.029)
-    this._lodFor((h * this.baseDpr) / (2 * Math.tan((this.camera.fov * PI) / 360)));
+    // 1m 앞 1m가 몇 픽셀로 그려지는지: 멀리 단순한 모양으로 바꾸는 거리에 씀 (v0.029). (v0.104 빠르게) 자동으로 낮춘 해상도까지 넣음 —
+    //   예전엔 원래 화면 크기로 셈해서, 큰 화면(3440×1440)에선 절반 크기로 그리면서도 190m 앞 AI 차까지 자세한 모양이었음
+    this._lodFor((h * this.baseDpr * this.dyn.scale * (this.Q.lod || 1)) / (2 * Math.tan((this.camera.fov * PI) / 360)));
     this._postCull = (this._lodK * 0.14) / 0.5; // 가드레일 기둥(지름 14cm)이 0.5픽셀 밑이 되는 거리
     this.post.haze.uniforms.uAspect.value = aspect;
     const s = this.renderer.getDrawingBufferSize(new THREE.Vector2());
@@ -1182,6 +1184,7 @@ export class World {
     this._lodK = k;
     for (const g of [...(this._oppPool || []), this._meSport]) if (g) g.setDistances(this._lodDists());
     for (const g of [...(this._clsPool || []), this._meCls, ...(this._hrsPool || []), this._meHrs]) if (g) g.setLodK(k);
+    for (const g of Object.values(this._ghPool || {})) if (g.setLodK) g.setLodK(k); else g.setDistances(this._lodDists());
   }
   // 가로 시야각 h(도) → 세로 시야각 (42~vMax°, 보통 70°)
   _applyFov(h, vMax = 70) {

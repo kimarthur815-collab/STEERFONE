@@ -200,7 +200,7 @@ void main() {
 const DOME_FRAG = /* glsl */ `
 ${ATMO_GLSL}
 ${ATMO_LUT_GLSL}
-uniform vec3 uSunDir, uSunDisk, uCamPos, uGroundE;
+uniform vec3 uSunDir, uSunDisk, uCamPos, uGroundE, uGround;
 ${SKYLUT_GLSL}
 uniform sampler2D uNoise;
 uniform float uSunR, uTime, uLow, uHigh, uEnv;
@@ -324,7 +324,7 @@ void main() {
     // 조명용 아래쪽 = 햇빛·하늘빛을 받은 땅(마른 풀빛) — 줄기·바위·차 옆면이 땅에서 튀는 따뜻한 빛을 받게
     // (바다 반사는 위쪽만 씀)
     vec3 Esky = skyLut(vec3(0.0, 1.0, 0.0)) * 2.8;
-    vec3 grd = vec3(0.2, 0.155, 0.085) * (uGroundE + Esky) / 3.14159;
+    vec3 grd = uGround * (uGroundE + Esky) / 3.14159;
     col = mix(col, grd, smoothstep(0.0, 0.06, -d.y));
   }
   gl_FragColor = vec4(col, 1.0);
@@ -381,6 +381,7 @@ export class Sky {
       uSunDir: { value: new THREE.Vector3(0, 1, 0) },
       uSunDisk: { value: new THREE.Vector3() },
       uGroundE: { value: new THREE.Vector3() },
+      uGround: { value: new THREE.Vector3(0.2, 0.155, 0.085) }, // 둘레 땅 색 (해안: 마른 풀빛, 서킷은 scene.js가 잔디·아스팔트로)
       uSunR: { value: (0.5 * Math.PI) / 180 }, // 해 반지름 0.5° (실제의 약 2배, 임시값)
       uCamPos: { value: new THREE.Vector3() },
       uTime: { value: 0 },
