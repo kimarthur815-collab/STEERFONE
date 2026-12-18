@@ -98,6 +98,7 @@ section { position:absolute; inset:0; padding:1.2rem 1.8rem; }
 .mrow > span { text-align:left; color:var(--mute); font-size:.9rem; font-weight:600; }
 .seg { display:flex; gap:2px; padding:2px; min-width:0; background:var(--well); border-radius:var(--rad); }
 .seg button { flex:1; min-width:0; border-radius:calc(var(--rad) - 1px); padding:.62rem .3rem; background:transparent; color:var(--mute); font-weight:700; font-size:1rem; white-space:nowrap; }
+.step button { font:800 1.3rem/1 var(--f-ui); } .step .num { flex:1.6; color:var(--ink); } .step button[data-v] { touch-action:none; }
 .seg button.on { background:var(--me); color:var(--me-ink); }
 .seg button:active { transform:translateY(1px); }
 .ptitle { align-self:center; font-weight:800; font-size:1.3rem; margin-bottom:.2rem; }

@@ -13,6 +13,21 @@ export function randomCode(n = 5) {
   return s;
 }
 
+// (v0.140 사용자 "맵 선택하면 새로고침 돼서 QR 다시 찍는 것도 불편") 연결은 껍데기 페이지(play.html)가 잡고 있고, 맵·그래픽을 바꿀 때 다시 불러오는 건
+//   안쪽 게임(iframe)뿐 → 폰은 끊긴 줄도 모름. 껍데기가 없는 곳(아이폰 화면 등)은 예전처럼 여기서 열고, 폰이 같은 방으로 저절로 다시 붙음
+let kept = null;
+if (typeof window !== 'undefined' && window.parent !== window) {
+  try { for (let i = 0; i < 60 && window.parent.__netWait && !window.parent.__net; i++) await new Promise((r) => setTimeout(r, 50)); kept = window.parent.__net || null; } catch (e) { /* 다른 주소 안 */ }
+}
+export function displayNet() {
+  if (!kept) return new DisplayNet();
+  const net = kept;
+  net.detach(); net.attach(() => performance.now());
+  window.addEventListener('pagehide', () => { try { net.detach(); } catch (e) { /* */ } });
+  return net;
+}
+export const netKept = () => !!kept;
+
 export function peerOptions() {
   const q = new URLSearchParams(location.search).get('peer');
   if (!q) return { debug: 1 };
@@ -61,13 +76,29 @@ export class DisplayNet extends Emitter {
     this.peer = null;
     this.code = null;
     this.phones = new Map(); // slot → link (2인용 대비: slot 0 = 1P, 1 = 2P)
+    this.clock = () => performance.now(); // (link.last의 시계 — 쓰는 게임 페이지 것)
   }
+  // 게임 페이지가 떠남 · 새로 불러온 게임 페이지가 이어받음: 폰 연결만 남기고 옛 페이지 것은 모두 놓음
+  detach() {
+    this._h = {}; this.clock = () => performance.now();
+    if (!this.peer) return;
+    const keep = new Set([...this.phones.values()].map((l) => l.conn));
+    for (const list of Object.values(this.peer.connections || {})) for (const c of [...list]) if (!keep.has(c)) try { c.close(); } catch (e) { /* */ }
+  }
+  attach(clock) { this.clock = clock; for (const l of this.phones.values()) l.last = clock(); }
 
   // prefer: 이 방 코드를 먼저 (그래픽을 바꿔 다시 불러왔을 때 핸들 폰이 같은 방으로 다시 붙게)
-  async open(prefer = null) {
-    for (let i = 0; i < 8; i++) {
-      const code = prefer && i < 3 ? prefer : randomCode();
-      if (prefer && i > 0 && i < 3) await new Promise((r) => setTimeout(r, 1200)); // 옛 방이 서버에서 풀릴 때까지
+  //   tries: 그 코드로 몇 번까지 (폰이 기다리고 있으면 오래 — 코드가 바뀌면 QR을 다시 찍어야 함)
+  async open(prefer = null, tries = 3) {
+    if (this.peer && !this.peer.destroyed && this.code) { // (v0.140 껍데기가 잡고 있던 연결)
+      await null;
+      for (const [slot, link] of this.phones) this.emit('phone', slot, link);
+      return this.code;
+    }
+    const n = prefer ? tries : 0;
+    for (let i = 0; i < n + 6; i++) {
+      const code = i < n ? prefer : randomCode();
+      if (i > 0 && i < n) await new Promise((r) => setTimeout(r, 1200)); // 옛 방이 서버에서 풀릴 때까지
       try {
         await this._openPeer(PREFIX + code);
         this.code = code;
@@ -92,7 +123,7 @@ export class DisplayNet extends Emitter {
       p.on('disconnected', () => { setTimeout(() => { if (!p.destroyed && p.disconnected) p.reconnect(); }, 1000); });
       p.on('connection', (conn) => {
         const m = conn.metadata || {};
-        if (m.role === 'phone') this._addPhone(conn, m.slot === 1 ? 1 : 0);
+        if (m.role === 'phone') this._addPhone(conn, m);
         else if (m.role === 'racer') this.emit('racer', conn); // 온라인: 친구 게임 화면 (online.js)
         else conn.close();
       });
@@ -107,15 +138,27 @@ export class DisplayNet extends Emitter {
     return u.href;
   }
 
-  _addPhone(conn, slot) {
-    const link = { slot, conn, state: null, seq: -1, rtt: 0, last: 0, open: false, evSeen: new Set() };
+  // (v0.140) 같은 QR(1P)을 두 폰이 찍으면: 1P 자리에 다른 폰이 살아 있으면 새 폰은 2P로
+  _slotFor(m) {
+    if (m.slot === 1) return 1;
+    const a = this.phones.get(0), live = (l) => l && l.open && this.clock() - l.last < 3000;
+    return live(a) && m.id && a.id && a.id !== m.id && !live(this.phones.get(1)) ? 1 : 0;
+  }
+  // 다시 불러오기 전에 (껍데기가 없을 때): 폰에 알리고 방을 바로 비움 → 같은 코드로 다시 열 수 있음
+  bye() { for (const s of this.phones.keys()) this.send(s, { t: 'bye' }); const p = this.peer; setTimeout(() => { try { p.destroy(); } catch (e) { /* */ } }, 60); }
+
+  _addPhone(conn, m) {
+    let slot = m.slot === 1 ? 1 : 0;
+    const link = { id: m.id || null, slot, conn, state: null, seq: -1, rtt: 0, last: 0, open: false, evSeen: new Set() };
     conn.on('open', () => {
+      slot = link.slot = this._slotFor(m);
       const old = this.phones.get(slot);
       if (old && old.conn !== conn) { clearInterval(old.timer); old.conn.close(); }
       link.open = true;
-      link.last = performance.now();
+      link.last = this.clock();
       this.phones.set(slot, link);
-      link.timer = setInterval(() => this.send(slot, { t: 'ping', t0: performance.now(), rtt: Math.round(link.rtt) }), 500);
+      this.send(slot, { t: 'slot', slot });
+      link.timer = setInterval(() => this.send(slot, { t: 'ping', t0: performance.now(), rtt: Math.round(link.rtt), slot }), 500);
       this.emit('phone', slot, link);
     });
     conn.on('data', (d) => {
@@ -123,7 +166,7 @@ export class DisplayNet extends Emitter {
         if (d[0] !== 'c' || d[1] <= link.seq) return; // 늦게 도착한 옛 묶음은 버림
         link.seq = d[1];
         link.state = unpackState(d);
-        link.last = performance.now();
+        link.last = this.clock();
         this.emit('input', slot, link.state);
         return;
       }
@@ -152,8 +195,9 @@ export class DisplayNet extends Emitter {
 
 // ---------- 폰 쪽 ----------
 export class PhoneNet extends Emitter {
-  constructor(hostId, slot) {
+  constructor(hostId, slot, id = null) {
     super();
+    this.id = id; // 이 폰 (같은 QR을 찍은 다른 폰과 가리기)
     this.hostId = hostId;
     this.slot = slot;
     this.conn = null;
@@ -163,14 +207,25 @@ export class PhoneNet extends Emitter {
 
   start() {
     this.peer = new peerjs.Peer(peerOptions());
+    // (v0.140) 화면이 5초 넘게 조용하면 끊긴 걸로 보고 다시 붙음 (브라우저가 끊김을 늦게 알려 줄 때)
+    setInterval(() => { if (this.open && performance.now() - this.lastPing > 5000) this._drop(); }, 1000);
     this.peer.on('open', () => this._connect());
     this.peer.on('error', (e) => {
       // 한 번 붙었던 화면이 사라졌으면(그래픽을 바꿔 다시 불러오는 중 등) 40초 동안 계속 다시 붙어 봄
-      const again = this.lastOpen && performance.now() - this.lastOpen < 40000;
+      const again = this.lastOpen && performance.now() - this.lastOpen < 600000; // (10분: 화면을 새로고침해도 같은 방으로 — v0.140)
       this.emit('status', e.type === 'peer-unavailable' && !again ? '게임 화면을 찾을 수 없어요. QR을 다시 찍어 주세요' : e.type === 'peer-unavailable' ? '게임 화면 다시 찾는 중…' : `연결 오류 (${e.type || e})`);
-      if (e.type !== 'peer-unavailable' || again) setTimeout(() => this._retry(), 2000);
+      if (e.type !== 'peer-unavailable' || again) setTimeout(() => this._retry(), again ? 1200 : 2000);
     });
     this.peer.on('disconnected', () => { setTimeout(() => { if (!this.peer.destroyed && this.peer.disconnected) this.peer.reconnect(); }, 1000); });
+  }
+
+  _drop() { const c = this.conn; if (!c || !this.open) return; this._closed(c); try { c.close(); } catch (e) { /* */ } }
+  _closed(c) {
+    if (this.conn !== c || !this.open) return;
+    this.open = false;
+    this.lastOpen = performance.now();
+    this.emit('close');
+    setTimeout(() => this._retry(), 600);
   }
 
   _retry() {
@@ -182,21 +237,18 @@ export class PhoneNet extends Emitter {
   _connect() {
     this.emit('status', '연결 중…');
     const c = this.peer.connect(this.hostId, {
-      reliable: false, serialization: 'json', metadata: { role: 'phone', slot: this.slot },
+      reliable: false, serialization: 'json', metadata: { role: 'phone', slot: this.slot, id: this.id },
     });
     this.conn = c;
-    c.on('open', () => { this.open = true; this.lastOpen = performance.now(); this.emit('open'); });
+    c.on('open', () => { if (this.conn !== c) return; this.open = true; this.lastOpen = this.lastPing = performance.now(); this.emit('open'); });
     c.on('data', (d) => {
-      if (d && d.t === 'ping') { this.send({ t: 'pong', t0: d.t0 }); this.emit('ping', d); return; }
+      if (d && d.t === 'bye') { this._drop(); return; }
+      if (d && d.slot !== undefined && d.slot !== this.slot) { this.slot = d.slot; this.emit('slot', d.slot); } // (내 자리: 게임 화면이 정함)
+      if (d && d.t === 'slot') return;
+      if (d && d.t === 'ping') { this.lastPing = performance.now(); this.send({ t: 'pong', t0: d.t0 }); this.emit('ping', d); return; }
       this.emit('msg', d);
     });
-    c.on('close', () => {
-      if (this.conn !== c) return;
-      this.open = false;
-      this.lastOpen = performance.now();
-      this.emit('close');
-      setTimeout(() => this._retry(), 1500);
-    });
+    c.on('close', () => this._closed(c));
   }
 
   send(d) {

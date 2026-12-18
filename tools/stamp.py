@@ -41,4 +41,10 @@ for page, prefix, src, entry, css in PAGES:
     s = re.sub(r'src="' + re.escape(src) + r'vendor/peerjs\.min\.js(\?v=\w+)?"', f'src="{src}vendor/peerjs.min.js?v={v}"', s)
     s = re.sub(r'src="' + re.escape(src + entry) + r'(\?v=\w+)?"', f'src="{src}{entry}?v={v}"', s)
     p.write_text(s)
+# (v0.140) 껍데기: 연결(net.js)과 peerjs만
+p = root / 'play.html'
+s = p.read_text()
+s = re.sub(r'vendor/peerjs\.min\.js(\?v=\w+)?"', f'vendor/peerjs.min.js?v={v}"', s)
+s = re.sub(r"js/net\.js(\?v=\w+)?'", f"js/net.js?v={v}'", s)
+p.write_text(s)
 print('version', v)

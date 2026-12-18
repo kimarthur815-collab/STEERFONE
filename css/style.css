@@ -74,8 +74,15 @@ button:focus-visible { outline:.18rem solid var(--acc); outline-offset:.15rem; }
 .lb-qr[hidden] { display:none; }
 .lb-qrt { align-self:flex-start; font:800 1.05rem var(--f-ui); }
 .lb-qr .ghost { margin:0; }
-#qr, #qr2 { display:inline-block; background:#fff; padding:.65rem; line-height:0; border-radius:var(--rad); }
-#qr img, #qr2 img { width:min(calc(var(--vh) * 36), 12.5rem); height:auto; image-rendering:pixelated; }
+#qr, #qr2 { display:flex; justify-content:center; gap:.8rem; } /* (v0.140) 1P·2P 나란히 */
+#qr { align-self:stretch; } #qr figure, #qr2 figure { margin:0; flex:0 1 auto; min-width:0; } #qr figure[hidden], #qr2 figure[hidden] { display:none; }
+#qr img, #qr2 img { display:block; background:#fff; padding:.55rem; border-radius:var(--rad); transition:opacity .2s; }
+#qr figcaption, #qr2 figcaption { display:flex; justify-content:center; align-items:baseline; gap:.4rem; margin-top:.4rem; font:700 .85rem/1.2 var(--f-ui); color:var(--gas); }
+#qr figcaption b, #qr2 figcaption b { font:800 1.15rem/1.2 var(--f-num); color:var(--ink); }
+#qr .ok img, #qr2 .ok img { opacity:.28; }
+/* 바퀴 수 − 숫자 + */
+.step button { font:800 1.25rem/1 var(--f-ui); } .step .num { flex:1.6; font:800 1.2rem/1 var(--f-num); color:var(--ink); cursor:default; } .step button[data-v] { touch-action:none; user-select:none; -webkit-user-select:none; }
+#qr img, #qr2 img { box-sizing:border-box; width:min(calc(var(--vh) * 32), 10.2rem); max-width:100%; height:auto; image-rendering:pixelated; }
 #lobbyMsg { margin:0 !important; font-weight:700; line-height:1.4; color:var(--ink) !important; }
 #lobbyMsg.ok { color:var(--gas) !important; }
 #lobbyMsg.err { color:var(--brk) !important; }

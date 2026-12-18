@@ -1,6 +1,6 @@
 // 게임 화면 (PC·노트북·TV·폰·태블릿, 가로만)
 // QR로 폰 연결(또는 키보드) → 메뉴(레이스/자유 주행, 바퀴 수, AI 실력) → 출발 신호 → 레이스 → 결과
-import { DisplayNet } from './net.js';
+import { displayNet, netKept } from './net.js';
 import { makeGround } from './terrain.js';
 import { circuitLayout, makeCircuitGround } from './circuit.js';
 import { gantrySpan } from './env/circuitview.js';
@@ -144,6 +144,7 @@ let kbMode = false; // '키보드로 하기'로 시작했으면 폰이 없어도
 // 폰 한 대 모드: 이 폰이 화면이자 핸들. 폰을 돌린 각도(가운데 기준)로 조향, 화면 오른쪽 절반 가속·왼쪽 절반 브레이크
 const SOLO = { on: false, up: null, zero: null, angle: 0, flat: false, gas: false, brake: false, hold: null };
 const SOLO_FULL_DEG = 45; // 폰을 이만큼 돌리면 끝까지 꺾임 (사용자 결정)
+const LAPS = { min: 1, max: 20 }, okLaps = (n) => Number.isInteger(n) && n >= LAPS.min && n <= LAPS.max; // (v0.140 사용자 요청 "몇 바퀴 돌지 숫자 더 자세하게") 1·3·5 → 1~20
 const menu = { mode: 'race', laps: 3, level: 'normal', gearbox: 'auto', aifill: 'on', ai2: 'on' }; // 처음 고른 값 (임시). ai2: 2인용 AI 차 — (v0.080 사용자 결정 "1인칭은 다 빼자": 시점 고르기 없이 늘 3인칭)
 // 변속(자동/수동)은 고른 걸 다음에도 기억
 try { if (localStorage.getItem('steerfone.gearbox') === 'manual') menu.gearbox = 'manual'; } catch (e) { /* 저장 안 되는 브라우저 */ }
@@ -179,7 +180,7 @@ try { resume = JSON.parse(sessionStorage.getItem('steerfone.resume') || 'null');
 if (resume && resume.menu) {
   const m = resume.menu;
   if (['race', 'free', 'split'].includes(m.mode)) menu.mode = m.mode;
-  if ([1, 3, 5].includes(m.laps)) menu.laps = m.laps;
+  if (okLaps(m.laps)) menu.laps = m.laps;
   if (['easy', 'normal', 'hard'].includes(m.level)) menu.level = m.level;
 }
 player.manual = manual();
@@ -288,8 +289,9 @@ function splitMode(on) {
 }
 
 function enterMenu() {
-  const first = screen === 'lobby' && !resume && !pendingJoin && !tutSeen(); // (v0.075 처음 한 번: 처음 화면에서 들어오면 바로 튜토리얼)
+  const first = screen === 'lobby' && !resume && !pendingJoin && !P2.link && !tutSeen(); // (v0.075 처음 한 번: 처음 화면에서 들어오면 바로 튜토리얼)
   if (TUT.on) tutStop();
+  if (LOST.size) { LOST.clear(); paused = false; $('pause').hidden = true; }
   if (screen === 'lobby') placeAtStart(); // (v0.071 처음 화면에선 출발선 앞에 세워 뒀음)
   if (onlineNet && onlineNet.role === 'host' && race && race.online) onlineNet.toRoom(); // 방장이 메뉴로 → 다들 방으로
   if (isSplit()) splitMode(false);
@@ -304,7 +306,14 @@ function enterMenu() {
   show('menu');
   if (first) { startGame(true); return; }
   if (pendingJoin && net.peer) { const c = pendingJoin; pendingJoin = null; menu.mode = 'online'; drawMenu(); doJoin(c); }
-  if (resume && resume.start) { resume.start = false; setTimeout(() => { if (screen === 'menu') startGame(); }, 700); } // (v0.067 맵 바꾼 뒤 바로 출발)
+  if (resume && resume.start) { resume.start = false; resumeStart(performance.now() + 9000); } // (v0.067 맵 바꾼 뒤 바로 출발)
+}
+
+// 맵을 바꾼 뒤 바로 출발: 바꾸기 전에 붙어 있던 폰이 다시 붙고 나서 (껍데기에선 안 끊기니 바로, 길어도 9초)
+function resumeStart(until) {
+  const w = resume.phones || [], back = (!w[0] || resume.input !== 'phone' || P1.zeroed) && (!w[1] || (P2.link && P2.zeroed)), left = until - performance.now();
+  if (!back && left > 0) { if (!$('tip').classList.contains('on') || left < 8200) showTip('폰이 다시 연결되는 중…', 1); setTimeout(() => { if (screen === 'menu') resumeStart(until); }, 300); return; }
+  setTimeout(() => { if (screen === 'menu') startGame(); }, 700);
 }
 
 // 처음 화면으로 (v0.119 사용자 요청 "메인화면으로 갈 수 있게 … 제일 처음 화면"): 메뉴 오른쪽 위 '처음 화면'·Esc → 어떻게 할지(이 폰·키보드·폰 핸들)부터 다시 고름
@@ -525,7 +534,7 @@ function setMenu(key, value) {
     if (key === 'color') { onlineNet.setCar(menu.car, +value); paintMe(); }
     return;
   }
-  else if (key === 'laps' && [1, 3, 5].includes(+value)) { if (guest) return; menu.laps = +value; onlineNet.setOption('laps', menu.laps); }
+  else if (key === 'laps') { if (guest) return; const n = /^[+-]/.test(String(value)) ? menu.laps + (+value) : +value; if (!Number.isInteger(n)) return; menu.laps = Math.max(LAPS.min, Math.min(LAPS.max, n)); onlineNet.setOption('laps', menu.laps); } // ('+1'·'-1' = 하나씩)
   else if (key === 'level' && ['easy', 'normal', 'hard'].includes(value)) { if (guest) return; menu.level = value; onlineNet.setOption('level', value); }
   else if (key === 'aifill' && ['on', 'off'].includes(value)) { if (guest) return; menu.aifill = value; onlineNet.setOption('ai', value === 'on'); }
   else if (key === 'gfx' && (value === 'auto' || GFX_NAME[value])) {
@@ -564,7 +573,9 @@ function setMenu(key, value) {
 // 다시 불러오기 전 상태 저장 (그래픽·맵을 바꿀 때): 메뉴 값·조작 방식·방 코드·핸들 가운데, join = 불러온 뒤 들어갈 친구 방 코드
 let RESUME_START = false; // (v0.067) 맵 고르기에서 다른 맵을 골라 다시 불러옴 → 메뉴에 오면 바로 출발
 function saveResume(join = null) {
+  if (!netKept()) net.bye(); // (껍데기가 없으면 폰에 알리고 방을 비움 → 같은 방으로 다시 붙음)
   sessionStorage.setItem('steerfone.resume', JSON.stringify({
+    phones: [P1.link ? 1 : 0, P2.link ? 1 : 0], // (불러온 뒤 이 폰들이 다시 붙을 때까지 잠깐 기다림)
     start: RESUME_START,
     menu: { mode: menu.mode, laps: menu.laps, level: menu.level },
     input: SOLO.on ? 'solo' : kbMode ? 'kb' : 'phone', code: net.code, zero: SOLO.zero, join,
@@ -595,12 +606,23 @@ function changeGfx(v) {
   showTip('그래픽 바꾸는 중…', 5);
   setTimeout(() => location.reload(), 150);
 }
+// 누르면 한 번, 누르고 있으면 계속 (바퀴 − +)
+function holdStep(btns, fn) {
+  for (const b of btns) {
+    let t = 0; const stop = () => { clearTimeout(t); t = 0; };
+    const go = (ms) => { t = setTimeout(() => { fn(b); go(90); }, ms); };
+    b.addEventListener('pointerdown', (e) => { if (e.button) return; fn(b); go(420); });
+    for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, stop);
+    b.addEventListener('click', (e) => { if (!e.detail) fn(b); }); // (키보드로 누름)
+  }
+}
 // (v0.103) 메뉴·처음 화면 뒤의 내 차 색 (온라인 방이면 방장이 정한 색)
 function paintMe() { if (!PK.live && (screen === 'menu' || screen === 'lobby')) world.setPlayerLivery(LIVERIES[myColor()]); }
 function drawMenu() {
   paintMe();
   const autoBtn = document.querySelector('#menu button[data-k="gfx"][data-v="auto"]');
   if (autoBtn) autoBtn.innerHTML = `자동 <small>${GFX_NAME[autoTier()]}</small>`;
+  $('lapsN').textContent = menu.laps;
   for (const b of document.querySelectorAll('#menu .mrow button')) b.classList.toggle('on', String(menu[b.dataset.k]) === b.dataset.v);
   for (const r of document.querySelectorAll('#menu .race-only')) r.hidden = menu.mode === 'free';
   for (const r of document.querySelectorAll('#menu .split-only')) r.hidden = menu.mode !== 'split';
@@ -612,7 +634,8 @@ function drawMenu() {
   drawP2();
   drawOnline();
 }
-for (const b of document.querySelectorAll('#menu .mrow button')) b.onclick = () => setMenu(b.dataset.k, b.dataset.v);
+for (const b of document.querySelectorAll('#menu .mrow button')) if (b.dataset.k !== 'laps') b.onclick = () => setMenu(b.dataset.k, b.dataset.v);
+holdStep(document.querySelectorAll('#menu .step button[data-v]'), (b) => setMenu('laps', b.dataset.v)); // (바퀴 − +: 누르고 있으면 계속)
 $('startBtn').onclick = () => startPress();
 $('tutBtn').onclick = () => { if (screen === 'menu' && menu.mode !== 'online') startGame(true); }; // (v0.075 온라인 방에선 안 함)
 $('tuSkip').onclick = () => { if (TUT.on) enterMenu(); };
@@ -723,9 +746,10 @@ function menuKey(e) {
   }
   const dy = e.code === 'ArrowUp' ? -1 : e.code === 'ArrowDown' ? 1 : 0, dx = e.code === 'ArrowLeft' ? -1 : e.code === 'ArrowRight' ? 1 : 0;
   if (!dy && !dx) return false;
+  if (dx && foc && foc.closest('.step')) { setMenu('laps', dx > 0 ? '+1' : '-1'); return true; } // (바퀴 줄)
   if (ri < 0 || dy) { // 줄 옮기기: 그 줄에서 지금 골라진 것으로
     const r = rows[ri < 0 ? 0 : Math.max(0, Math.min(rows.length - 1, ri + dy))];
-    (r.find((b) => b.classList.contains('on')) || r.find((b) => b.classList.contains('go')) || r[0]).focus();
+    (r.find((b) => b.classList.contains('on') || b.id === 'lapsN') || r.find((b) => b.classList.contains('go')) || r[0]).focus();
     return true;
   }
   const b = row[row.indexOf(foc) + dx];
@@ -775,7 +799,8 @@ window.addEventListener('blur', () => {
 });
 for (const b of document.querySelectorAll('.kb')) {
   b.onclick = () => {
-    kbMode = true;
+    if (!LOST.size || LOST.has(0)) kbMode = true; // (2P 폰만 끊겼으면 2P만 키보드로)
+    LOST.clear();
     paused = false;
     $('pause').hidden = true;
     if (screen === 'lobby') enterMenu();
@@ -838,33 +863,44 @@ function lobbyQr(on) { $('lbMain').hidden = on; $('lbSet').hidden = !on; $('lobb
 $('lbSetBtn').onclick = () => lobbyQr(true);
 $('lbBack').onclick = () => lobbyQr(false);
 
-const net = new DisplayNet();
-net.open(resume && resume.code).then(() => {
-  const url = net.phoneUrl(0);
-  for (const id of ['qr', 'qr2']) $(id).innerHTML = `<img alt="폰 연결 QR" src="${qrImg(url)}">`;
-  $('qrP2').innerHTML = `<img alt="2P 폰 연결 QR" src="${qrImg(net.phoneUrl(1))}">`; // (v0.042 2인용 두 번째 폰)
+const net = displayNet();
+// (v0.140) 이 탭의 방 코드를 기억: 새로고침해도 같은 방이라 폰이 저절로 다시 붙음 (QR을 다시 안 찍음)
+const ROOM_KEY = 'steerfone.room';
+const roomWas = (() => { try { return JSON.parse(sessionStorage.getItem(ROOM_KEY) || 'null'); } catch (e) { return null; } })();
+const roomSave = () => { try { sessionStorage.setItem(ROOM_KEY, JSON.stringify({ code: net.code, used: !!(P1.link || P2.link || (roomWas && roomWas.used && roomWas.code === net.code)) })); } catch (e) { /* */ } };
+net.open((resume && resume.code) || (roomWas && roomWas.code), (resume && resume.input === 'phone') || (roomWas && roomWas.used) ? 10 : 3).then(() => {
+  roomSave();
+  const url = net.phoneUrl(0), q1 = `<img alt="1P 폰 연결 QR" src="${qrImg(url)}">`, q2 = `<img alt="2P 폰 연결 QR" src="${qrImg(net.phoneUrl(1))}">`;
+  for (const id of ['qr', 'qr2']) $(id).innerHTML = `<figure data-p="0">${q1}<figcaption><b>1P</b><span></span></figcaption></figure><figure data-p="1">${q2}<figcaption><b>2P</b><span></span></figcaption></figure>`; // (v0.140 사용자 "하나만 떠서 1P만 뜨는 것도 불편" → 둘 다)
+  $('qrP2').innerHTML = q2; // (v0.042 2인용 두 번째 폰)
+  drawQr();
   $('url').textContent = url;
   $('urlCopy').hidden = !navigator.clipboard; // (v0.045 긴 주소 대신 '주소 복사' — 카메라로 못 찍을 때)
   $('urlCopy').onclick = () => navigator.clipboard.writeText(url).then(() => { $('urlCopy').textContent = '복사했어요'; setTimeout(() => { $('urlCopy').textContent = '주소 복사'; }, 2000); }).catch(() => { $('url').hidden = false; $('urlCopy').hidden = true; });
   if (resume && resume.input === 'phone' && !P1.link) { lobbyMsg('다시 불러왔어요 — 핸들 폰이 다시 연결되는 중…'); lobbyQr(true); }
-  else lobbyMsg('폰 카메라로 QR을 찍으세요');
+  else if (!P1.link && !P2.link) lobbyMsg('폰 카메라로 QR을 찍으세요 · 둘이 하면 2P도');
   if (pendingJoin && screen === 'menu') { const c = pendingJoin; pendingJoin = null; menu.mode = 'online'; drawMenu(); doJoin(c); } // (v0.044 방장 맵으로 바꿔 다시 불러온 뒤: 메뉴가 연결보다 먼저 떴으면 여기서 들어감)
 }).catch((e) => {
   lobbyMsg(`연결 서버에 접속할 수 없어요 (${e.type || e.message || e}). 새로고침해 주세요`, 'err');
 });
 
 net.on('phone', (slot, link) => {
-  if (slot === 1) { P2.link = link; P2.zeroed = false; drawP2(); sendUi(); return; } // (v0.042 2P 폰)
+  if (slot === 1) { // (v0.042 2P 폰)
+    P2.link = link; P2.zeroed = false; drawP2(); drawQr(); roomSave();
+    if (menu.mode !== 'split' && menu.mode !== 'online' && (screen === 'lobby' || (screen === 'menu' && !PK.on && !MP.open && !(resume && resume.start)))) { setMenu('mode', 'split'); showTip('2P 폰이 연결돼서 2인용으로 바꿨어요', 2.5); } // (v0.140)
+    if (screen === 'lobby') { if (!P1.link) lobbyMsg('2P 폰 연결됨 — 1P도 찍어 주세요', 'ok'); lobbyQr(true); }
+    sendUi(); return;
+  }
   if (slot !== 0) return;
-  P1.link = link;
+  P1.link = link; drawQr(); roomSave();
   homeHold = false; $('lbPhone').hidden = true;
   if (screen === 'lobby') { lobbyMsg("폰 연결됨 — 폰을 가로로 두 손에 쥐고 '가운데 맞추기'를 누르세요", 'ok'); lobbyQr(true); }
   sendUi();
 });
 net.on('phone-lost', (slot) => {
-  if (slot === 1) { P2.link = null; P2.zeroed = false; P2.gas = P2.brake = false; drawP2(); return; }
+  if (slot === 1) { p2Lost(); return; }
   if (slot !== 0) return;
-  P1.link = null;
+  P1.link = null; drawQr();
   homeHold = false; $('lbPhone').hidden = true;
   phoneLost();
 });
@@ -875,19 +911,45 @@ function vehEvent(slot, v) {
   if (!PK.on || !vehMine(slot)) return;
   if (/^c\d$/.test(v)) PK.color(+v[1], true); else if (v === 'next' || v === 'back') { PK._click(); PK[v](); } else if (v === 'demo') PK.skill(true); else if (v === 'l' || v === 'r') PK.step(v === 'l' ? -1 : 1, true); else { PK._click(); PK.pick(v); }
 }
+// 끊긴 폰을 기다리는 판 (LOST: 0 = 1P, 1 = 2P). 다시 붙어서 값이 오면 이어서 달림
+const LOST = new Set();
+function lostShow(slot) { LOST.add(slot); paused = true; $('pause').hidden = false; drawQr(); }
+function lostBack(slot) { if (!LOST.delete(slot)) return; if (LOST.size) { drawQr(); return; } paused = false; $('pause').hidden = true; }
 function phoneLost() {
-  if (screen === 'lobby') lobbyMsg('폰 연결이 끊겼어요. QR을 다시 찍으세요', 'err');
-  else if (!kbMode && !SOLO.on && ['grid', 'race', 'free'].includes(screen)) { paused = true; $('pause').hidden = false; }
+  if (screen === 'lobby') lobbyMsg('폰이 다시 연결되는 중… 안 되면 QR을 다시 찍으세요', 'err');
+  else if (!kbMode && !SOLO.on && ['grid', 'race', 'free'].includes(screen)) lostShow(0);
+}
+// (v0.140) 2P 폰이 끊김: 예전엔 말없이 키보드로 넘어갔음 → 2인용으로 달리던 중이면 1P처럼 멈추고 기다림
+function p2Lost() {
+  const was = !!P2.link && P2.zeroed;
+  P2.link = null; P2.zeroed = false; P2.gas = P2.brake = false; drawP2(); drawQr();
+  if (was && isSplit() && ['grid', 'race'].includes(screen) && !p2Done()) lostShow(1);
+}
+// QR 두 개의 상태: 연결된 쪽은 흐리게 + '연결됨', 끊김 판에선 끊긴 쪽만
+function drawQr() {
+  for (const id of ['qr', 'qr2']) for (const f of $(id).querySelectorAll('figure')) {
+    const k = +f.dataset.p, on = !!(k ? P2.link : P1.link), ok = k ? P2.zeroed : P1.zeroed;
+    f.classList.toggle('ok', on); f.querySelector('span').textContent = on ? (ok ? '준비됨' : '연결됨') : '';
+    f.hidden = id === 'qr2' && !LOST.has(k);
+  }
+  $('pauseWho').textContent = LOST.has(1) ? (LOST.has(0) ? '1P·2P 폰' : '2P 폰') : isSplit() ? '1P 폰' : '폰';
 }
 net.on('input', (slot, s) => {
-  if (slot === 1) { const z = P2.zeroed; if (!!s.gas !== !!P2.gas) gasEdge(2, !!s.gas, performance.now()); P2.angle = s.angle; P2.gas = s.gas; P2.brake = s.brake; P2.zeroed = s.zeroed; btnFrom(BTN2, s); if (z !== s.zeroed) drawP2(); return; }
+  if (slot === 1) { if (!P2.link) { P2.link = net.phones.get(1) || null; drawQr(); } const z = P2.zeroed; if (s.zeroed) lostBack(1); if (!!s.gas !== !!P2.gas) gasEdge(2, !!s.gas, performance.now()); P2.angle = s.angle; P2.gas = s.gas; P2.brake = s.brake; P2.zeroed = s.zeroed; btnFrom(BTN2, s); if (z !== s.zeroed) { drawP2(); drawQr(); lobbyGo(); } return; }
   if (slot !== 0) return;
   if (!!s.gas !== !!P1.gas) gasEdge(1, !!s.gas, performance.now()); // (v0.048 부스트: 폰 가속 두 번)
   P1.angle = s.angle; P1.gas = s.gas; P1.brake = s.brake; P1.zeroed = s.zeroed; btnFrom(BTN1, s);
   if (!s.zeroed) { homeHold = false; return; }
-  if (screen === 'lobby' && !homeHold) enterMenu();
-  if (paused) { paused = false; $('pause').hidden = true; }
+  if (!P1.link) P1.link = net.phones.get(0) || null;
+  lobbyGo();
+  lostBack(0);
 });
+// 처음 화면 → 메뉴: 붙은 폰이 모두 가운데를 맞췄을 때 (2P 폰이 붙어 있으면 2P도 기다림 — v0.140)
+function lobbyGo() {
+  if (screen !== 'lobby' || homeHold || !P1.link || !P1.zeroed) return;
+  if (P2.link && !P2.zeroed) { lobbyMsg("2P 폰에서 '가운데 맞추기'를 누르세요", 'ok'); return; }
+  enterMenu();
+}
 net.on('event', (slot, ev) => {
   if (slot === 1) { // 2P 폰: 복귀·변속·메뉴·시작
     if (ev.kind === 'reset') doReset2();
@@ -1922,7 +1984,7 @@ function tickFrame(now) {
   const dt = rdt * slomoScale(rdt); // (v0.049 큰 사고 슬로모션: 게임 시간이 느리게 — 물리·레이스 시간·화면 효과 모두, 소리·글자판 알림은 그대로)
   // 신호가 1.5초 넘게 안 오면 끊긴 걸로 봄 (빠른 채널은 끊김 알림이 늦을 수 있음)
   if (!paused && !kbMode && !SOLO.on && P1.link && now - P1.link.last > 1500) phoneLost();
-  if (P2.link && now - P2.link.last > 2500) { P2.link = null; P2.zeroed = false; P2.gas = P2.brake = false; drawP2(); } // (v0.042 2P 폰: 소식이 없으면 키보드로)
+  if (P2.link && now - P2.link.last > 2500) p2Lost(); // (v0.042 2P 폰)
   // 키보드 조향: 누르면 서서히 끝까지, 떼면 가운데로 (2인용에서 1P가 폰이면 WASD는 2P 것)
   const p1kb = !isSplit() || !p1Phone();
   const ar = !isSplit(); // (v0.129 사용자 요청 "방향키로도") 2인용에선 방향키가 2P 것

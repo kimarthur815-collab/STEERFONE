@@ -13,7 +13,8 @@ $('ver').textContent = `v${VERSION}`;
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 const [hostId, slotStr] = decodeURIComponent(location.hash.slice(1)).split('.');
-const slot = slotStr === '1' ? 1 : 0;
+let slot = slotStr === '1' ? 1 : 0; // (v0.140 1P QR을 두 번째로 찍으면 게임 화면이 2P로 바꿔 줌)
+const phoneId = (() => { try { let v = sessionStorage.getItem('steerfone.phone') || localStorage.getItem('steerfone.phone'); if (!v) v = Math.random().toString(36).slice(2, 10); localStorage.setItem('steerfone.phone', v); sessionStorage.setItem('steerfone.phone', v); return v; } catch (e) { return Math.random().toString(36).slice(2, 10); } })();
 
 const S = { angle: 0, gas: false, brake: false, zeroed: false, flat: false, btn: false, left: false, right: false, boost: false, side: false }; // (v0.066 btn: 버튼 운전)
 let liveUp = null; // 하늘 방향 (기기 좌표)
@@ -111,7 +112,8 @@ $('go').onclick = async () => {
   keepAwake();
   $('start').hidden = true;
   $('zeroScreen').hidden = false;
-  net = new PhoneNet(hostId, slot);
+  net = new PhoneNet(hostId, slot, phoneId);
+  net.on('slot', (s) => { slot = s; setStatus(`연결됨 · ${slot + 1}P`, true); try { history.replaceState(null, '', `#${hostId}.${slot}`); } catch (e) { /* */ } });
   net.on('status', (s) => setStatus(s, false));
   net.on('open', () => { setStatus(`연결됨 · ${slot + 1}P`, true); send(); });
   net.on('close', () => setStatus('연결이 끊겼어요. 다시 연결하는 중…', false));
@@ -265,6 +267,7 @@ function applyUi() {
   if (sc === 'menu' && lastSc !== 'menu') pPanel(false); // (v0.045 메뉴로 올 때마다 처음 판부터 — 1초마다 오는 화면 알림엔 그대로)
   lastSc = sc;
   if (sc === 'menu' && ui.menu) {
+    $('pLapsN').textContent = ui.menu.laps;
     for (const b of document.querySelectorAll('#menuScreen .mrow button')) b.classList.toggle('on', String(ui.menu[b.dataset.k]) === b.dataset.v);
     drawSens();
     for (const r of document.querySelectorAll('#menuScreen .race-only')) r.hidden = ui.menu.mode === 'free';
@@ -291,6 +294,13 @@ function applyUi() {
   if (sc === 'watch' && ui.watch) $('wWho').textContent = `${ui.watch.name} · ${ui.watch.pos}위`;
 }
 for (const b of document.querySelectorAll('#menuScreen .mrow button')) {
+  if (b.dataset.k === 'laps') { // (v0.140 바퀴 − +: 누르고 있으면 계속)
+    if (!b.dataset.v) continue;
+    let t = 0; const one = () => sendEvent({ kind: 'set', key: 'laps', value: b.dataset.v }), go = (ms) => { t = setTimeout(() => { one(); go(130); }, ms); };
+    b.addEventListener('pointerdown', () => { one(); go(450); });
+    for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => clearTimeout(t));
+    continue;
+  }
   b.onclick = () => sendEvent({ kind: 'set', key: b.dataset.k, value: b.dataset.v });
 }
 for (const b of document.querySelectorAll('#pSens button')) { // (조향 감도는 게임 화면 설정이 아니라 이 폰 것)
