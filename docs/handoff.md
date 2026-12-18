@@ -1,0 +1,59 @@
+# STEERFONE 인수인계 (v0.147, 2026-12-19)
+
+새 대화에서 작업을 이어 갈 때 먼저 읽는 문서. 판마다의 자세한 기록과 사용자 결정은 `README.md` (맨 위 '지금은' 줄, '기록').
+
+## 사용자 규칙 (꼭 지킬 것)
+- 한국어로 짧게. 동영상은 만들지 않음.
+- **말 안 한 건 마음대로 정하지 말고 먼저 물어봄** (고르기 창으로 묻는 게 편함). 작은 값을 스스로 정했으면 답에 "내가 정한 것"으로 꼭 적음.
+- 시험은 바뀐 부분만 짧게. 긴 시험을 처음부터 다시 돌리지 않음.
+- 인게임에 악영향이 없게 (오래된 내장그래픽에서도 돌아야 함: Intel HD 4600, 3440×1440, 그래픽 '낮음').
+- 실제 PC·폰에서 안 해 본 건 안 해 봤다고 말함.
+- README 기록에는 사용자가 한 말을 **굵게 따옴표**로, 사용자 결정과 임의로 정한 것을 나눠 적음.
+
+## 판 올리는 순서
+1. `git fetch` → `git log HEAD..origin/main` (다른 대화가 올렸을 수 있음)
+2. 고치고, 바뀐 부분 시험 (+ `tests/`에 짧은 시험)
+3. `python3 tools/dev/rel.py 0.148 '지금은 줄 한 마디' '기록 첫 줄' '딸린 줄' …` — `js/version.js`, README 두 곳, `tools/stamp.py`(캐시 도장)까지 한 번에
+4. `npm test` (2~5분) · 문법: `tools/dev/eslint.config.mjs`로 ESLint (오류 0, 경고 16개가 보통. 저장소 밖 폴더에서 `npm i eslint globals` 뒤 `js`를 복사해 돌림)
+5. `git add -A` → 한국어 커밋 `v0.148 …` → `git -c push.negotiate=true push origin main`
+6. `gh run list -R kimarthur815-collab/STEERFONE -L 1`로 배포가 success인지 확인 (1~2분)
+- 코드를 rel.py 뒤에 또 고쳤으면 `python3 tools/stamp.py`를 다시.
+
+## 화면 시험
+- `tools/dev/snap.sh` (복사본을 8125에 띄움) → `python3 tools/dev/shot.py winter sled 1400 80 /tmp/a.jpg low`. 더 복잡한 건 `tools/dev/boot.py`의 `boot()`를 불러 씀.
+- `window.__sf`: world, track, car, race, menu, tut, TEST … · `step(n, 1)` = n프레임 진행하고 마지막만 그림.
+- 클라우드엔 GPU가 없어 느림 (한 장에 몇 초). 프레임 속도는 사용자 PC의 앱 안 브라우저로만 잼.
+- 물리는 순수 JS라 브라우저 없이 node로 바로 잼 (`tests/*.test.mjs` 참고, 1초에 240스텝).
+
+## 지금 있는 것
+- 맵 4: 해안 고가 `coast` · 서킷 `circuit` · 사막 협곡 `desert`(처음 맵) · 겨울 산장 `winter`
+- 탈것 6: 스포츠카 `sport` · 클래식 `classic`(로봇 변신) · 말 `horse`(점프) · 마라토너 `runner`(얻어타기) · 루돌프 썰매 `sled`(하늘 날기) · RC카 `rc`(거대화)
+- 방식: 기본 · 그랑프리(맵 2·3·4개) · 서바이벌 (혼자·2인용만), 온라인, 자유 주행, 튜토리얼
+- 그래픽 자동·아주 낮음·낮음·중간·높음, 폰 핸들(QR)·폰 한 대·버튼·키보드
+
+## 코드 길잡이
+| 무엇 | 어디 |
+|---|---|
+| 게임 진행·메뉴·HUD·튜토리얼 | `js/main.js` (튜토리얼 그림 `js/tutpic.js`) |
+| 차 물리·탈것 능력 값 | `js/car.js` (맵 밖·공중은 `js/tumble.js`) |
+| 코스·땅·맵 | `js/track.js` `js/terrain.js` `js/maps.js` `js/desert.js` `js/winter.js` `js/circuit.js` |
+| 그리기 | `js/scene.js`, `js/env/*` (효과 `wreck.js`, 하늘 `sky.js`, 겨울 `winter*.js`) |
+| 탈것 모습 | `js/classic` `js/horse` `js/runner` `js/sled` `js/rc`, 드리프트 자세 `js/driftpose.js` |
+| AI·레이스·점수·방식 | `js/ai.js` `js/race.js` `js/score.js` `js/modes.js` |
+| 폰·온라인 | `js/phone.js` `js/net.js` `js/online.js`, 껍데기 `play.html` |
+
+## 최근 한 일 (v0.141~0.147)
+그랑프리·서바이벌 → 루돌프 썰매 → 겨울 산장 맵(밤, 얼음길)·그랑프리 맵 수 → 썰매가 가드레일·나무 위로 날기 → 드리프트 자세 → 튜토리얼 큰 그림 → 점프대 낮고 묵직하게 (시속 280km에 높이 3.5m·93m)
+
+## 남은 것 (시키기 전엔 하지 않음)
+- **답을 기다리는 질문**: 튜토리얼에서 가드레일에 막혀 멈추면 저절로 도로 가운데로 돌려놓을까?
+- 아직 확인 안 한 것: v0.141~0.147을 실제 PC·폰에서 · 맵 수를 2·4개로 고른 그랑프리를 끝까지 · 튜토리얼 그림의 폰 화면 2~4단계
+- 알고 있는 것: 썰매가 서킷 관중석은 뚫고 지나감 · 빽빽한 숲에선 나무 사이에 내릴 수 있음 · RC카는 시속 280km로 점프하면 구를 때가 있음
+- 사용자가 "나중에"라고 한 것: 아이템 상자 · 돌발 상황 · 부스트 발판 · 온라인 그랑프리/서바이벌
+- itch.io 자동 올리기: 됨(약 35MB). 사용자가 itch.io 가입·게임 페이지를 만들고 API 키를 GitHub Secrets에 직접 넣어야 함 (채팅에 키를 쓰지 않게)
+
+## 연결해 쓰던 것
+- **GitHub** 이 저장소 쓰기 권한 (꼭 필요). 저장소 주소는 대문자 `STEERFONE`.
+- **Tripo** (3D 모델): 만들기·내보내기는 되지만 받는 주소가 클라우드 셸에서 막힘 → 사용자 허락을 받고 PC의 앱 안 브라우저로 받은 뒤 가져옴. 받은 모델은 다듬어 줄임 (`tools/tripo-*.mjs`, `tools/winter-*`, `tools/sled`, `tools/runner`, `tools/horse`).
+- **일레븐랩스** (효과음). 크레딧이 드니 만들기 전에 알림.
+- **PC 연결** (Claude 데스크톱 앱): 모델 파일 받기, 프레임 재기.
