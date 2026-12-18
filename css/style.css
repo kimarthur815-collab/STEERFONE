@@ -28,8 +28,8 @@ body.solo-rot #rotate { display:none !important; }
 html, body { margin:0; height:100%; overflow:hidden; background:#0b0c0f; color:var(--ink);
   font: 400 1rem/1.45 var(--f-ui); -webkit-user-select:none; user-select:none; touch-action:none; -webkit-font-smoothing:antialiased;
   word-break:keep-all; overflow-wrap:anywhere; } /* (v0.108 한글이 낱말 안에서 꺾이지 않게: '출발 부스/트') */
-/* (v0.109 사용자: 3440×1440 화면에서 메뉴·순위표 글씨를 키워 달라) 세로 1200px가 넘는 큰 화면은 글자와 판을 모두 1.5배로 (rem 하나로). 그보다 작은 화면은 16px 그대로 */
-@media (min-height: 1200px) { html { font-size:max(24px, calc(var(--vh) * 1.7)); } }
+/* (v0.109 → v0.120 사용자 "큰 화면에서도 UI 너무 작지 않게") 글자와 판을 모두 화면 크기에 맞춰 키움 (rem 하나로): 1280×727에서 16px, 그보다 크면 같은 비율로 (1080p 21px · 3440×1440 29~32px). 그보다 작은 화면·폰은 16px 그대로 */
+html { font-size:max(16px, min(calc(var(--vh) * 2.2), calc(var(--vw) * 1.25))); }
 #gl { position:fixed; inset:0; width:100%; height:100%; display:block; }
 [hidden] { display:none !important; }
 button { font-family:var(--f-ui); cursor:pointer; -webkit-tap-highlight-color:transparent; }
@@ -184,7 +184,7 @@ button:focus-visible { outline:.18rem solid var(--acc); outline-offset:.15rem; }
 
 /* 달리는 화면 글자판 크기 (v0.037: 화면을 덜 가리게 60%, 작은 화면은 글씨가 안 뭉개지게 75%) */
 :root { --hudK:.6; }
-@media (max-height: 520px) { :root { --hudK:.75; } }
+@media (max-height: 520px), (min-height: 800px) { :root { --hudK:.75; } } /* (800px: v0.120 큰 화면에서 순위표·속도판 글씨가 작지 않게) */
 
 /* 순위표 (중계 타이밍 탑) */
 .tower { position:absolute; left:1.1rem; top:2.1rem; width:15.5rem; color:var(--ink); transform:scale(var(--hudK)); transform-origin:0 0; }
