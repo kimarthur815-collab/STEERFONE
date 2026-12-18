@@ -11,7 +11,7 @@ export const MAPS = {
 };
 export const MAP_KEY = 'steerfone.map';
 
-// 지금 맵: 주소 ?map= (테스트) → 이 기기에 기억한 것 → 처음은 해안
+// 지금 맵: 주소 ?map= (테스트) → 이 기기에 기억한 것 → 처음은 사막 협곡 (v0.121, 그전엔 해안)
 // (v0.071 사용자 요청 "메인화면 서킷 맵 말고 기본맵") 새로 열면 늘 해안 (처음 화면이 해안 노을) — 기억한 맵은 맵을 고르거나
 //   그래픽을 바꿔 게임이 스스로 다시 불러올 때(이어서 할 것이 sessionStorage에 있을 때)만
 export function mapChoice() {
@@ -20,5 +20,5 @@ export function mapChoice() {
   let again = false;
   try { again = !!sessionStorage.getItem('steerfone.resume'); } catch (e) { /* */ }
   if (again) try { const v = localStorage.getItem(MAP_KEY); if (v && MAPS[v]) return v; } catch (e) { /* 저장 안 되는 브라우저 */ }
-  return 'coast';
+  return 'desert'; // (v0.121 사용자 요청 "사막 기본맵으로")
 }

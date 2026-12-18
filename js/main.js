@@ -29,7 +29,7 @@ import { racingLine, speedPlan, Driver, parkInput } from './ai.js';
 import { OFF, FX, PART_INFO, Damage } from './damage.js';
 const DMG_OFF = OFF; // (부품 상태 '떨어짐')
 import { PART } from './carmodel/partlist.js';
-import { PHONE_DISPLAY, autoFullscreen, goFullscreen } from './device.js';
+import { PHONE_DISPLAY, autoFullscreen, goFullscreen, fullscreenAuto, setFullscreenAuto } from './device.js';
 import { upFromBetaGamma, rollAngle, steerAngle, upright, holdFromUp, uiRotation, wrapDeg } from './steer.js';
 import { VERSION } from './version.js';
 import { qualityChoice, autoTier, QUALITY_KEY } from './env/quality.js';
@@ -125,6 +125,7 @@ const aiCar = () => KINDS[Math.floor(Math.random() * KINDS.length)]; // (v0.095 
 const manual = () => menu.gearbox === 'manual';
 // 그래픽 등급 (메뉴): 자동 · 낮음 · 중간 · 높음. 바꾸면 기기에 기억하고 화면을 다시 불러옴 (나무·그림자 등을 새로 만들어야 해서)
 menu.gfx = qualityChoice();
+menu.fs = fullscreenAuto() ? 'auto' : 'off'; // (v0.121) 전체화면: 자동 · 끔
 menu.map = MAP.id; // (v0.044) 맵: 바꾸면 기억하고 다시 불러옴 (나무·땅·벽을 새로 만들어야 해서)
 const GFX_NAME = { min: '아주 낮음', low: '낮음', mid: '중간', high: '높음' };
 // 다시 불러오기 전 상태 (메뉴 값·조작 방식·방 코드·핸들 가운데) → 불러온 뒤 이어서
@@ -490,6 +491,9 @@ function setMenu(key, value) {
     menu.steer = value;
     try { localStorage.setItem('steerfone.steer', value); } catch (e) { /* */ }
     if (SOLO.on) { soloSwitch(); if (value === 'tilt' && SOLO.zero === null) soloTiltStart(); }
+  } else if (key === 'fs' && ['auto', 'off'].includes(value)) { // (v0.121)
+    menu.fs = value;
+    setFullscreenAuto(value === 'auto');
   } else if (key === 'gearbox' && ['auto', 'manual'].includes(value)) {
     menu.gearbox = value;
     player.manual = manual();
@@ -541,7 +545,7 @@ function drawMenu() {
   $('onCar').innerHTML = `<b>${VEHICLES[menu.car].name}</b>바꾸기`; // (v0.098 온라인: 친구는 '시작'이 없어서 여기서 고름)
   $('mMain').classList.toggle('no-tut', menu.mode === 'online'); // (v0.075 온라인 방에선 튜토리얼 단추 숨김)
   // 설정 단추 밑 한 줄: 지금 설정 (쉼표로)
-  const sum = [menu.gearbox === 'manual' ? '수동 변속' : '자동 변속', menu.music === 'off' ? '음악 끔' : '음악 켬', `그래픽 ${menu.gfx === 'auto' ? '자동' : GFX_NAME[menu.gfx]}`];
+  const sum = [menu.gearbox === 'manual' ? '수동 변속' : '자동 변속', menu.music === 'off' ? '음악 끔' : '음악 켬', ...(menu.fs === 'off' ? ['전체화면 끔'] : []), `그래픽 ${menu.gfx === 'auto' ? '자동' : GFX_NAME[menu.gfx]}`];
   $('setSum').textContent = sum.join(', ');
   drawP2();
   drawOnline();
