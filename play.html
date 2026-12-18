@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0d0f12">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>STEERFONE</title>
+<style>
+html,body{margin:0;height:100%;background:#0d0f12;overflow:hidden}
+#game{position:fixed;inset:0;width:100%;height:100%;border:0;display:block}
+#shellMsg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#8a8f98;font:600 15px/1.5 system-ui,sans-serif;letter-spacing:.08em}
+</style>
+</head>
+<body>
+<div id="shellMsg">STEERFONE 불러오는 중</div>
+<script>
+// (v0.128 흰 화면 고침) 전체화면 껍데기. 맵·그래픽을 바꾸면 게임(iframe)만 다시 불러오고, 전체화면은 이 페이지가 잡고 있어서 안 풀림.
+//   예전(v0.123~0.127)엔 index.html이 불러오던 중 window.stop()으로 멈추고 껍데기가 됐는데, 그러면 크롬이 그 페이지를 끝내 그리지 않아
+//   폰·PC에서 흰 화면(전체화면이면 검은 화면)만 보였음 — 게임은 안에서 돌고 있었음. 그래서 껍데기를 따로 된 이 페이지로 뺌.
+(function () {
+  var d = document, here = new URL(location.href);
+  var idx = new URL('./', location.href); // index.html (주소창엔 예전처럼 이 주소)
+  here.searchParams.forEach(function (v, k) { if (k !== 'shell') idx.searchParams.set(k, v); });
+  idx.hash = here.hash;
+  var fall = function () { try { localStorage.setItem('steerfone.noshell', '1'); } catch (e) {} var v = new URL(idx.href); v.searchParams.set('noshell', '1'); location.replace(v.href); };
+  try {
+    var inner = new URL(idx.href); inner.searchParams.set('in', '1');
+    try { history.replaceState(history.state, '', idx.href); } catch (e) {}
+    var f = d.createElement('iframe');
+    f.id = 'game'; f.title = 'STEERFONE';
+    f.allow = 'fullscreen; autoplay; gamepad; screen-wake-lock; accelerometer; gyroscope; clipboard-write';
+    f.src = inner.href;
+    f.onload = function () { try { f.contentWindow.focus(); } catch (e) {} }; // 다시 불러온 뒤에도 키보드가 바로 게임으로
+    d.body.appendChild(f);
+    // 게임(iframe)이 10초 안에 로딩 화면을 못 띄우면 껍데기를 버리고 바로 게임을 엶 (그 기기는 그 뒤로 껍데기 없이)
+    var t0 = Date.now();
+    var chk = setInterval(function () {
+      var ok = false;
+      try { var id = f.contentDocument; ok = !!(id && id.getElementById('load')); } catch (e) { ok = false; }
+      if (ok) clearInterval(chk); else if (Date.now() - t0 > 10000) { clearInterval(chk); fall(); }
+    }, 400);
+  } catch (e) { fall(); }
+})();
+</script>
+</body>
+</html>

@@ -36,6 +36,7 @@ import { qualityChoice, autoTier, QUALITY_KEY, probeGL, qualitySource, saveCap, 
 import qrcode from '../vendor/qrcode.js';
 
 const $ = (id) => document.getElementById(id);
+if (window.__toShell) await new Promise(() => {}); // (v0.128) 전체화면 껍데기(play.html)로 넘어가는 중이면 여기서 게임을 만들지 않음
 $('ver').textContent = `v${VERSION}`;
 if (PHONE_DISPLAY) document.body.classList.add('phone-display');
 const TOUCH = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
