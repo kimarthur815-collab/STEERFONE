@@ -4,6 +4,7 @@
 // 내 차는 늘 내 기기가 물리로 몰고, 남의 차는 받은 상태 + 그 사이엔 받은 속도로 앞으로 밀어 줌(부딪히면 내 차만 튕김 — 상대도 자기 쪽에서 똑같이)
 /* global peerjs */
 import { PREFIX, peerOptions } from './net.js';
+import { seatFor } from './modes.js';
 
 export const MAX_PLAYERS = 4;
 export const KINDS = ['sport', 'classic', 'horse', 'runner', 'rc', 'sled']; // 탈것 (v0.095 말)
@@ -81,7 +82,8 @@ export class Online extends Emitter {
     this.slot = 0; // 내 자리 (방장 0)
     this.players = []; // [{ slot, car, color }] — car: 그 사람이 고른 차 (v0.080), color: 색 번호 (v0.103, 방장이 안 겹치게 정함)
     this.car = 'sport'; this.color = 0; // 내가 고른 차·바라는 색 (main.js가 넣음)
-    this.set = { laps: 3, ai: true, level: 'normal' }; // 방장이 정함
+    this.set = { laps: 3, ai: true, level: 'normal', rule: 'race', gpn: 3 }; // 방장이 정함 (v0.148 rule·gpn: 방식·그랑프리 맵 수)
+    this.seats = {}; // (v0.148) 방장: 친구 peer → 자리 (그랑프리로 맵이 바뀌어 다시 들어와도 같은 자리)
     this.links = new Map(); // 방장: slot → { ctl, st, rtt, last }
     this.host = null; // 친구: { ctl, st, rtt }
     this.seq = 0;
@@ -90,6 +92,7 @@ export class Online extends Emitter {
   }
 
   get inRoom() { return this.role !== null; }
+  get guestPeers() { return [...this.links.values()].map((l) => l.peer); } // (v0.148) 방장: 지금 방에 있는 친구들
   // (v0.103 사용자 결정 '먼저 고른 사람 색') 다른 사람이 쓰는 색 { 색 번호: 자리 }, 지금 내 색 (방에 들어와 있으면 방장이 정한 것)
   takenColors(slot = this.slot) { const o = {}; for (const p of this.players) if (p.slot !== slot) o[p.color] = p.slot; return o; }
   get myColor() { const p = this.players.find((x) => x.slot === this.slot); return p ? p.color : this.color; }
@@ -98,8 +101,9 @@ export class Online extends Emitter {
   get code() { return this.role === 'guest' ? this.hostCode : this.net.code; }
 
   // 방 만들기: 내 방 코드 그대로 (친구는 이 코드로 들어옴)
-  create() {
+  create(seats = null) {
     this.leave(true);
+    this.seats = seats && typeof seats === 'object' ? { ...seats } : {};
     this.role = 'host';
     this.slot = 0;
     this.players = [{ slot: 0, car: this.car, color: this.color }];
@@ -126,12 +130,11 @@ export class Online extends Emitter {
       if (m.ver !== this.ver) { conn.send({ t: 'deny', why: `게임 버전이 달라요 (방장 v${this.ver}, 내 v${m.ver}). 둘 다 새로고침해 주세요` }); setTimeout(() => conn.close(), 300); return; }
       if ((m.map || 'coast') !== this.map) { conn.send({ t: 'deny', why: '맵이 달라요', map: this.map }); setTimeout(() => conn.close(), 300); return; }
       if (this.racing) { conn.send({ t: 'deny', why: '레이스 중이에요. 끝나면 다시 들어와 주세요' }); setTimeout(() => conn.close(), 300); return; }
-      const used = new Set(this.players.map((p) => p.slot));
-      let slot = 1;
-      while (used.has(slot)) slot++;
+      const slot = seatFor(this.seats, conn.peer, new Set(this.players.map((p) => p.slot)), MAX_PLAYERS);
       if (slot >= MAX_PLAYERS) { conn.send({ t: 'deny', why: '방이 꽉 찼어요 (4명)' }); setTimeout(() => conn.close(), 300); return; }
       const L = { slot, peer: conn.peer, ctl: conn, st: null, rtt: 80, last: performance.now(), seq: -1 };
       this.links.set(slot, L);
+      this.seats[conn.peer] = slot;
       this.players.push({ slot, car: KINDS.includes(m.car) ? m.car : 'sport', color: this._colorFor(m.color, slot) });
       L.timer = setInterval(() => {
         // 창을 그냥 닫으면 연결 끊김 알림이 한참 늦게 와서: 6초 동안 아무 소식 없으면 나간 걸로

@@ -1,5 +1,5 @@
 // 레이스 방식 (v0.141 사용자 결정): 그랑프리 = 여러 맵을 이어 달리고 등수 점수를 더해 최종 우승 · 서바이벌 = 한 바퀴마다 꼴찌가 터짐, 마지막 남은 차가 우승 (순수 JS)
-//   혼자와 2인용만 (온라인은 나중에). 이름 '서바이벌'은 사용자가 정함
+//   이름 '서바이벌'은 사용자가 정함. (v0.148) 온라인도: 방장이 방식을 고르고, 서바이벌 탈락·그랑프리 다음 맵은 방장이 정해 알림
 export const RULES = { race: '기본', gp: '그랑프리', surv: '서바이벌' };
 export const GP_N = [2, 3, 4]; // (v0.143 사용자 결정 "몇개나 달릴 지 고르기") 그랑프리 맵 수
 export const GP_PTS = [10, 7, 5, 3]; // 등수 점수 (사용자 결정)
@@ -30,3 +30,23 @@ export function survScores(base, alive, laps) {
   return { ...base, time: true, cats: [{ key: 'pos', name: '버틴 시간', desc: '끝까지 남은 차가 우승', minus: false, big: true }],
     rows: base.rows.map((r) => row(r.title && r.title.name.startsWith('끝까지') && r.order > 1 ? { ...r, title: { name: '아쉬운 탈락', val: '' } } : r, { pts: alive[r.id] || 0, val: r.order === 1 ? '끝까지 버팀' : `${(laps[r.id] || 0) + 1}바퀴째 탈락`, total: alive[r.id] || 0, rank: r.order, fin: r.order === 1 ? '우승' : '탈락' })), winner: base.rows.find((r) => r.order === 1).id };
 }
+
+// 서바이벌 바퀴 수: 한 바퀴에 한 대씩 (차가 한 대여도 한 바퀴)
+export const survLaps = (n) => Math.max(1, n - 1);
+// 그랑프리: 맵이 바뀌어도 같은 차·색 (id가 같으면 지난 맵 것으로 cars를 고침) → 다음에 쓸 목록
+export function gpKeep(cars, prev) {
+  if (prev) for (const e of cars) { const o = prev.find((x) => x.id === e.id); if (o) { e.lv = o.lv; e.car = o.car; } }
+  return cars.map(({ id, lv, car }) => ({ id, lv, car }));
+}
+// (v0.148 온라인 그랑프리) 맵이 바뀌어 다시 들어온 친구는 예전 자리로 (자리 = 차 id p1~p3 = 점수 주인).
+//   seats { peer: 자리 }, used = 지금 찬 자리 → 줄 자리 (max면 꽉 참). 다른 사람이 맡아 둔 자리는 마지막에만 줌
+export function seatFor(seats, peer, used, max) {
+  const s = seats[peer];
+  if (Number.isInteger(s) && s >= 1 && s < max && !used.has(s)) return s;
+  const held = new Set(Object.entries(seats).filter(([p]) => p !== peer).map(([, v]) => v));
+  for (let k = 1; k < max; k++) if (!used.has(k) && !held.has(k)) return k;
+  for (let k = 1; k < max; k++) if (!used.has(k)) return k;
+  return max;
+}
+// 다음 맵으로 넘어간 뒤 기다리던 친구(peer)가 다 돌아왔나
+export const allBack = (expect, have) => expect.every((p) => have.includes(p));
