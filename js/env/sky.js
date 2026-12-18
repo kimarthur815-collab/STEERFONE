@@ -200,10 +200,10 @@ void main() {
 const DOME_FRAG = /* glsl */ `
 ${ATMO_GLSL}
 ${ATMO_LUT_GLSL}
-uniform vec3 uSunDir, uSunDisk, uCamPos, uGroundE;
+uniform vec3 uSunDir, uSunDisk, uCamPos, uGroundE, uGround;
 ${SKYLUT_GLSL}
 uniform sampler2D uNoise;
-uniform float uSunR, uTime, uLow, uHigh, uEnv;
+uniform float uSunR, uTime, uLow, uHigh, uEnv, uLit;
 uniform vec2 uWind;
 varying vec3 vDir;
 const float LOW_H = 2400.0, LOW_T = 500.0, HIGH_H = 8500.0;
@@ -274,11 +274,12 @@ vec4 layer(vec3 d, float H, bool high, vec3 sky, vec3 amb) {
   vec3 col;
   float alpha;
   if (high) {
-    col = A_SUN * sunT * phase * 0.035 * (0.6 + 0.4 * powder) + amb * 0.9;
+    col = A_SUN * sunT * (phase * 0.035 * (0.6 + 0.4 * powder) + uLit * smoothstep(0.3, 0.9, uSunDir.y) * 0.1) + amb * 0.9;
     alpha = den * 0.55;
   } else {
     float thin = 1.0 - den;
     col = A_SUN * sunT * phase * (0.05 + 0.08 * thin) * mix(shadow, 1.0, 0.25 * thin) * powder + amb * mix(0.45, 0.95, thin);
+    col += A_SUN * sunT * uLit * smoothstep(0.3, 0.9, uSunDir.y) * (0.13 + 0.1 * thin) * mix(shadow, 1.0, 0.6); // (v0.117 사막 한낮) 높은 해에 구름 속에서 여러 번 튄 빛 = 흰 구름 (없으면 파란 얼룩처럼 어두움)
     alpha = smoothstep(0.0, 0.55, den);
   }
   // 멀리 있는 구름은 공기에 묻힘
@@ -324,7 +325,7 @@ void main() {
     // 조명용 아래쪽 = 햇빛·하늘빛을 받은 땅(마른 풀빛) — 줄기·바위·차 옆면이 땅에서 튀는 따뜻한 빛을 받게
     // (바다 반사는 위쪽만 씀)
     vec3 Esky = skyLut(vec3(0.0, 1.0, 0.0)) * 2.8;
-    vec3 grd = vec3(0.2, 0.155, 0.085) * (uGroundE + Esky) / 3.14159;
+    vec3 grd = uGround * (uGroundE + Esky) / 3.14159;
     col = mix(col, grd, smoothstep(0.0, 0.06, -d.y));
   }
   gl_FragColor = vec4(col, 1.0);
@@ -381,11 +382,13 @@ export class Sky {
       uSunDir: { value: new THREE.Vector3(0, 1, 0) },
       uSunDisk: { value: new THREE.Vector3() },
       uGroundE: { value: new THREE.Vector3() },
+      uGround: { value: new THREE.Vector3(0.2, 0.155, 0.085) }, // 둘레 땅 색 (해안: 마른 풀빛, 서킷은 scene.js가 잔디·아스팔트로)
       uSunR: { value: (0.5 * Math.PI) / 180 }, // 해 반지름 0.5° (실제의 약 2배, 임시값)
       uCamPos: { value: new THREE.Vector3() },
       uTime: { value: 0 },
       uLow: { value: 0.6 }, uHigh: { value: 0.55 }, // 구름 양 (setClouds로 바꿈)
       uWind: { value: new THREE.Vector2(0.94, 0.34) },
+      uLit: { value: 0 }, // (v0.117) 한낮에 구름을 희게 (사막만 1)
     };
     const mat = (env) => new THREE.ShaderMaterial({
       uniforms: { ...this.uniforms, uEnv: { value: env } }, defines: { CLOUD_SHADOW: cloudShadow },
@@ -393,7 +396,7 @@ export class Sky {
     });
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(10, 96, 48), mat(0));
     this.dome.frustumCulled = false;
-    this.dome.renderOrder = -1000;
+    this.dome.renderOrder = 1000; // (v0.101 빠르게: 불투명한 것들 다음에, 아무것도 없는 픽셀만 — 정점 깊이는 맨 뒤)
     this.envScene = new THREE.Scene();
     this.envScene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 64, 32), mat(1)));
     // 밉맵 없이 (폰 GPU 중에 반정밀 실수 텍스처 밉맵을 제대로 못 만드는 것이 있음). 흐린 반사는 PMREM이 맡음.

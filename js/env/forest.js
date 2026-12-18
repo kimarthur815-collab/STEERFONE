@@ -302,7 +302,7 @@ export class Forest {
     if (mode === 'rear') { pass(2); for (const set of sets) set.nDraw = set.n; }
     else { pass(1); for (const set of sets) set.nDraw = set.n; pass(2); }
     for (const set of sets) {
-      for (const x of [set.bark, set.leaf, set.pre]) { x.count = set.n; if (x.userData) { x.userData.nDraw = set.nDraw; x.userData.nAll = set.n; } }
+      for (const x of [set.bark, set.leaf, set.pre]) { x.count = set.n; x.visible = set.n > 0; if (x.userData) { x.userData.nDraw = set.nDraw; x.userData.nAll = set.n; } }
       for (const x of [set.bark, set.leaf]) {
         if (!x.count) continue;
         x.instanceMatrix.clearUpdateRanges();

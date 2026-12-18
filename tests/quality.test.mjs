@@ -44,13 +44,15 @@ assert.equal(autoTier(), 'high');
 assert.equal(pickQuality().name, 'high');
 
 // 해상도 자동 조절: 가장 낮은 해상도에서 많이 느린 게 10초 넘게 이어져야 한 번 부름
-function run(ms, secs, dyn) { for (let t = 0; t < secs * 1000; t += ms) dyn.frame(ms); }
+// (v0.124에 합치며) 해상도 조절이 '내려도 안 빨라지면 되돌림'(v0.105)이 되어서, 느린 기기는 화면 크기에 따라 시간이 줄어드는 모양으로 흉내 냄
+function run(ms, secs, dyn) { for (let t = 0; t < secs * 1000;) { const m = typeof ms === 'function' ? ms(dyn.scale) : ms; dyn.frame(m); t += m; } }
+const SLOW = (s) => 40 + 20 * s * s; // 제 해상도 60ms(약 17fps), 가장 낮은 해상도에서도 46ms
 const q = pickQuality();
 {
   let n = 0; const scales = [];
   const d = new DynRes(q, (s) => scales.push(s));
   d.onFloor = () => n++;
-  run(50, 60, d); // 20fps로 1분
+  run(SLOW, 60, d); // 많이 느린 기기로 1분
   assert.equal(d.scale, d.steps[d.steps.length - 1], '해상도는 끝까지 내려감');
   assert.equal(n, 1, '한 번만 부름');
   assert.equal(d.onFloor, null);
@@ -74,9 +76,9 @@ const q = pickQuality();
   let n = 0;
   const d = new DynRes(q, () => {});
   d.onFloor = () => n++;
-  run(50, 18, d); // 처음 18초 느려서 해상도는 끝까지 내려가고
+  run(SLOW, 18, d); // 처음 18초 느려서 해상도는 끝까지 내려가고
   assert.equal(d.scale, d.steps[d.steps.length - 1]);
-  for (let k = 0; k < 8; k++) { run(50, 6, d); run(16.7, 4, d); } // 그 뒤로 6초 느림·4초 괜찮음을 되풀이: 연속 10초가 안 되니 안 부름
+  for (let k = 0; k < 8; k++) { run(SLOW, 6, d); run(16.7, 4, d); } // 그 뒤로 6초 느림·4초 괜찮음을 되풀이: 연속 10초가 안 되니 안 부름
   assert.equal(n, 0, '잠깐씩 느린 건 안 셈');
 }
 {

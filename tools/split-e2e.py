@@ -89,11 +89,12 @@ def main():
             title = disp.evaluate("document.getElementById('finishTitle').textContent")
             print('results', title, 'watch hidden', disp.evaluate("document.getElementById('finWatchBtn').hidden"))
             assert '1P' in title and '2P' in title
+            assert disp.is_visible('#finGoBtn') and '발표' in disp.inner_text('#finNote') # (v0.113)
             disp.screenshot(path=f'{OUT}/sp-3-results.png')
         else: print('no AI → score right away')
         disp.evaluate("(() => { const r = window.__sf.race; for (const x of r.racers) if (x.finish === null) x.finish = r.time; })()")
         disp.wait_for_function("window.__sf.mode === 'score' && !!window.__sf.score.res", timeout=60000)
-        disp.keyboard.press('Enter')
+        disp.click('#scSkip')
         disp.wait_for_function("window.__sf.score.done", timeout=10000)
         names = disp.evaluate("[...document.querySelectorAll('#scRows .sc-name')].map((e) => e.firstChild.textContent)")
         print('score', disp.evaluate("document.getElementById('scTitle').textContent"), names)

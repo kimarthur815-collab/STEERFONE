@@ -8,6 +8,7 @@ import { CLASSIC, tagParts, classicMaterial, makeTransform } from './classic.js'
 import { PART, PARTS } from '../carmodel/partlist.js';
 import { RULES, LOOSE, OFF } from '../damage.js';
 import { VERSION } from '../version.js';
+import { Dance } from './dance.js';
 
 export const GAME = {
   urls: ['assets/classic/game-car.glb', 'assets/classic/game-car-far.glb', 'assets/classic/game-robot.glb', 'assets/classic/game-robot-far.glb', 'assets/classic/robot-run.glb'],
@@ -331,22 +332,29 @@ export class ClassicCar extends THREE.LOD {
     const go = clamp01((sp - I[0]) / (I[1] - I[0]));
     this._mv += (go - this._mv) * (1 - Math.exp((-dt * 3) / I[2]));
     if (Math.abs(go - this._mv) < 0.003) this._mv = go;
-    const mv = this._mv * this._mv * (3 - 2 * this._mv);
-    this.mixer.update(dt * Math.min(1, this._mv * 2) * (k < 1 ? Math.max(G[0], k) : Math.min(G[1], 1 + G[2] * Math.log(k))));
+    let mv = this._mv * this._mv * (3 - 2 * this._mv);
+    const dn = o && o.dance != null ? o.dance : null; // (v0.115 시상대) 춤추기 시작한 뒤 초 — 달리기 대신 춤 자세
+    if (dn !== null) {
+      if (!this.dance) this.dance = new Dance(R.scene, this.rigRoot);
+      if (!this._dn) { this._dn = true; this._dk = 0; this.dance.save(); }
+      this._dk = Math.min(1, this._dk + dt / 0.4); mv = this._dk * this._dk * (3 - 2 * this._dk);
+      this.dance.pose(dn);
+    } else if (this._dn) { this._dn = false; this.dance.restore(); }
+    if (dn === null) this.mixer.update(dt * Math.min(1, this._mv * 2) * (k < 1 ? Math.max(G[0], k) : Math.min(G[1], 1 + G[2] * Math.log(k))));
     // 보폭: 제 속도부터 strideK배까지 점점 크게 (평균 자세에서 벗어난 돌림 각을 f배)
     const f = 1 + GAME.stride * Math.min(1, Math.max(0, (k - 1) / (GAME.strideK - 1)));
-    if (f > 1.001) this.swing.forEach((J, j) => amplify(J.quaternion, R.mean[j], f));
+    if (f > 1.001 && dn === null) this.swing.forEach((J, j) => amplify(J.quaternion, R.mean[j], f));
     this.rigRoot.updateMatrixWorld(true);
     // 다리 벌림: 엉덩이에서 앞(리깅 +z) 축으로 바깥쪽으로 (왼다리·오른다리 반대로) → 발이 한 줄로 안 모여 다리가 안 겹침
     const hip = this._v2 || (this._v2 = new THREE.Vector3()), pq = this._q3 || (this._q3 = new THREE.Quaternion()), ax = this._ax || (this._ax = new THREE.Vector3());
-    for (const L of this.upLegs) {
+    if (dn === null) for (const L of this.upLegs) {
       L.getWorldPosition(hip); const side = Math.sign(hip.x - L.parent.getWorldPosition(this._v).x) || 1;
       ax.set(0, 0, 1).applyQuaternion(L.parent.getWorldQuaternion(pq).invert());
       L.quaternion.premultiply(pq.setFromAxisAngle(ax, side * GAME.legOut));
     }
     if (this.upLegs.length) this.rigRoot.updateMatrixWorld(true);
     // 발 디딤: 발끝 뼈가 (지금까지 가장 낮았던 높이 + 18cm) 밑으로 내려오는 순간 (먼지 — wreck.js)
-    if (dt > 0) for (const f of this.feet) {
+    if (dt > 0 && dn === null) for (const f of this.feet) {
       const p = this._fp || (this._fp = new THREE.Vector3());
       p.setFromMatrixPosition(f.J.matrixWorld).applyMatrix4(R.A);
       f.y = p.y; f.min = Math.min(f.min, p.y);

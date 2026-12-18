@@ -117,6 +117,7 @@ $('go').onclick = async () => {
   net.on('close', () => setStatus('연결이 끊겼어요. 다시 연결하는 중…', false));
   net.on('msg', (d) => {
     if (d.t === 'ui') { ui = d; applyUi(); }
+    else if (d.t === 'hud') pHud(d);
     else if (d.t === 'vib' && navigator.vibrate) navigator.vibrate(d.p); // 게임 화면이 보낸 진동 (벽·길 밖·미끄러짐·변속)
   });
   net.on('ping', (d) => {
@@ -189,12 +190,20 @@ $('pMapBack').onclick = () => sendEvent({ kind: 'map', value: 'back' });
 
 // (v0.098 사용자 결정 '폰에도 넣기') 탈것 고르기: 그림 + 육각형 + 능력. 고르는 것은 게임 화면이 정하고 폰은 따라 그림
 const pHex = new Hexagon($('pcHex')), pSkill = new SkillCard($('pcSkill'), '화면에서 보기'), veh = (value) => sendEvent({ kind: 'veh', value });
+const COLOR_NAME = ['빨강', '파랑', '노랑', '하양', '검정', '초록']; // (pick/picker.js와 같게 — 폰은 3D 코드를 안 불러옴)
+$('pcCol').onclick = (e) => { const b = e.target.closest('[data-c]'); if (b) veh(`c${b.dataset.c}`); };
+function pCols(v) { // (v0.103 색)
+  if (!Array.isArray(v.cols)) return;
+  if ($('pcCol').children.length !== v.cols.length) $('pcCol').innerHTML = v.cols.map((c, i) => `<button type="button" role="radio" data-c="${i}" aria-label="${COLOR_NAME[i]}" style="--c:${c}"><i></i><em></em></button>`).join('');
+  [...$('pcCol').children].forEach((b, i) => { const on = i === v.paint, t = (v.taken || {})[i]; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); b.disabled = t !== undefined && !on; b.lastChild.textContent = b.disabled ? t : ''; });
+}
 let pCar = { kind: '', demo: 0 };
 function pCars(v) {
   const V = VEHICLES[v.kind]; if (!V) return;
   const first = $('carScreen').hidden, dir = first || !pCar.kind ? 0 : Math.sign(Object.keys(VEHICLES).indexOf(v.kind) - Object.keys(VEHICLES).indexOf(pCar.kind));
   $('carScreen').style.setProperty('--hc', v.hc); $('carScreen').classList.toggle('duo', !!v.tag); $('pcTag').textContent = v.tag;
   if (v.kind !== pCar.kind) { $('pcName').textContent = V.name; $('pcLine').textContent = V.line; pHex.set(v.kind); pSkill.set(v.kind); }
+  pCols(v);
   const src = `img/vehicles/${v.kind}-${v.paint}.webp`, im = $('pcImg');
   if (!im.src.endsWith(src)) { im.src = src; if (dir) { im.style.setProperty('--d', dir); im.classList.remove('sw'); void im.offsetWidth; im.classList.add('sw'); } }
   $('pcGo').innerHTML = v.next === '완료' ? '이걸로 하기' : `다음<small>${v.next}</small>`;
@@ -209,6 +218,23 @@ $('pcL').onclick = () => veh('l'); $('pcR').onclick = () => veh('r'); $('pcGo').
   addEventListener('pointerup', (e) => { if (!s) return; const a = (lastRot * Math.PI) / 180, d = (e.clientX - s[0]) * Math.cos(a) + (e.clientY - s[1]) * Math.sin(a); s = null; if (Math.abs(d) > 45) veh(d < 0 ? 'r' : 'l'); });
 }
 
+// ---------- (v0.103 사용자 요청) 달리는 동안 속도·순위·능력 게이지 ----------
+// d: { v 시속, g 게이지 0~100, b 쓰는 중, k 탈것, r 순위, n 몇 대 (자유 주행이면 0) } — 게임 화면이 바뀔 때만 1초에 10번까지 보냄
+const HUDS = [...document.querySelectorAll('.phud')].map((el) => ({ el, r: el.querySelector('.ph-r'), v: el.querySelector('.ph-v b'), g: el.querySelector('.ph-g i b'), nm: el.querySelector('.ph-g small'), num: el.querySelector('.ph-g em') }));
+const skillName = (k) => (k === 'classic' ? '변신' : k === 'horse' ? '점프' : '부스트');
+function pHud(d) {
+  const jumps = d.k === 'horse', need = d.k === 'classic' ? 100 : jumps ? 33 : 10; // 이만큼 차야 쓸 수 있음
+  for (const h of HUDS) {
+    const c = h.el.classList;
+    h.el.hidden = !d.k;
+    if (!d.k) continue;
+    c.toggle('robot', d.k === 'classic'); c.toggle('jump', jumps); c.toggle('on', !!d.b); c.toggle('full', !d.b && d.g >= 99); c.toggle('low', !d.b && d.g < need);
+    h.v.textContent = d.v;
+    h.r.hidden = !d.n; h.r.innerHTML = `<b>${d.r}</b><small>/${d.n}</small>`;
+    h.g.style.width = `${d.g}%`; h.nm.textContent = skillName(d.k); h.num.textContent = jumps ? Math.floor(d.g / 33) : d.g;
+  }
+}
+
 // ---------- 게임 화면이 알려 주는 지금 화면: 메뉴·결과·주행 ----------
 let ui = { screen: 'race', menu: null, result: null }, lastSc = '';
 // 메뉴 안 '설정' 판 (v0.045): 변속·폰 조향·음악·그래픽
@@ -218,6 +244,7 @@ function applyUi() {
   if (!S.zeroed) return; // 가운데 맞추기 전엔 그 화면 그대로
   const sc = ui.screen;
   const padOn = sc !== 'menu' && sc !== 'finish' && sc !== 'watch' && sc !== 'score';
+  if (!['grid', 'race', 'free'].includes(sc)) pHud({});
   const pick = sc === 'menu' && Array.isArray(ui.pick); // (v0.067 맵 고르기)
   const cars = sc === 'menu' && !!ui.veh; // (v0.098 탈것 고르기)
   if (cars) pCars(ui.veh); else pCar.demo = 0;
@@ -231,9 +258,9 @@ function applyUi() {
   if (!(padOn && S.btn) && !$('bwrap').hidden) btnPad.release();
   $('pad').hidden = !padOn || S.btn;
   $('bwrap').hidden = !padOn || !S.btn; // (v0.066 버튼 운전 판)
-  const man = !!(ui.menu && ui.menu.gearbox === 'manual'); // 수동일 때만 변속 버튼
+  const man = !!(ui.menu && ui.menu.gearbox === 'manual') && ui.kind !== 'horse'; // 수동일 때만 변속 버튼 (말은 단이 없음)
   for (const id of ['shUp', 'shDown', 'bShUp', 'bShDown']) $(id).hidden = !man;
-  for (const b of document.querySelectorAll('[data-b="boost"]')) { const t = ui.kind === 'classic' ? '변신' : ui.kind === 'horse' ? '점프' : '부스트'; if (b.textContent !== t) b.textContent = t; } // (v0.081 클래식: 부스트 자리가 변신)
+  for (const b of document.querySelectorAll('[data-b="boost"]')) { const t = skillName(ui.kind); if (b.textContent !== t) b.textContent = t; } // (v0.081 클래식: 부스트 자리가 변신)
   if (sc === 'menu' && lastSc !== 'menu') pPanel(false); // (v0.045 메뉴로 올 때마다 처음 판부터 — 1초마다 오는 화면 알림엔 그대로)
   lastSc = sc;
   if (sc === 'menu' && ui.menu) {
@@ -244,19 +271,21 @@ function applyUi() {
     $('pTut').hidden = ui.menu.mode === 'online'; // (v0.075 튜토리얼은 혼자)
   }
   if (sc === 'finish' && ui.result) {
-    const { rank, of, time, ret, canWatch } = ui.result;
-    $('fRank').textContent = ret ? '리타이어' : `${rank}위로 완주`;
-    $('fTime').textContent = !ret && time != null ? `${of}대 중 ${rank}위 · ${Math.floor(time / 60)}:${(time % 60).toFixed(1).padStart(4, '0')}` : '';
+    const { rank, of, time, canWatch, canEnd } = ui.result;
+    $('fRank').textContent = `${rank}위로 완주`;
+    $('fTime').textContent = time != null ? `${of}대 중 ${rank}위 · ${Math.floor(time / 60)}:${(time % 60).toFixed(1).padStart(4, '0')}` : '';
     $('fWatch').hidden = !canWatch;
   }
-  $('fSkip').hidden = !(sc === 'score' && ui.score && !ui.score.done);
-  if (sc === 'finish') $('fAgain').disabled = false;
+  const going = sc === 'score' && !!ui.score && !ui.score.done, early = sc === 'finish' && !!ui.result && !!ui.result.canEnd;
+  $('fSkip').hidden = !going; $('fNext').hidden = !(going || early); // (v0.112 '다음': 한 항목씩 · v0.113 아직 발표 전이면 '바로 발표 보기')
+  $('fNext').textContent = early ? '바로 발표 보기' : '다음';
+  $('fAgain').hidden = going || sc === 'finish'; // (다시 하기는 발표가 끝난 뒤에)
   if (sc === 'score') { // (v0.047) 발표 중엔 '건너뛰기', 끝나면 합계 순위·점수
     const s = ui.score || { done: false };
     $('fWatch').hidden = true;
     $('fAgain').disabled = !s.done;
     $('fRank').textContent = !s.done ? '점수 합산 중' : s.win ? '우승!' : `합계 ${s.rank}위`;
-    $('fTime').textContent = s.done ? `${s.of}대 중 ${s.rank}위 · ${s.total.toLocaleString('ko-KR')}점` : '게임 화면을 봐 주세요';
+    $('fTime').textContent = s.done ? `${s.of}대 중 ${s.rank}위 · ${s.total.toLocaleString('ko-KR')}점${s.title ? ` · ${s.title}` : ''}` : '게임 화면을 봐 주세요'; // (v0.112 별명)
   }
   if (sc === 'watch' && ui.watch) $('wWho').textContent = `${ui.watch.name} · ${ui.watch.pos}위`;
 }
@@ -274,6 +303,7 @@ $('pSetDone').onclick = () => pPanel(false);
 $('fAgain').onclick = () => sendEvent({ kind: 'again' });
 $('fMenu').onclick = () => sendEvent({ kind: 'menu' });
 $('fWatch').onclick = () => sendEvent({ kind: 'watch', d: 0 });
+$('fNext').onclick = () => sendEvent({ kind: 'next' });
 $('fSkip').onclick = () => sendEvent({ kind: 'skip' });
 $('wPrevP').onclick = () => sendEvent({ kind: 'watch', d: -1 });
 $('wNextP').onclick = () => sendEvent({ kind: 'watch', d: 1 });

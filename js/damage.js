@@ -1,4 +1,4 @@
-// 차 손상 (v0.034). 사용자 결정: 부딪히면 내구도가 닳고 0이면 리타이어 · 부서질수록 속도·가속이 떨어짐 ·
+// 차 손상 (v0.034). 사용자 결정: 부딪히면 내구도가 닳고 0이면 완전히 부서짐 (v0.110부터 5초 뒤 새 차 — 예전엔 리타이어) · 부서질수록 속도·가속이 떨어짐 ·
 // 리어 윙·스플리터가 떨어지면 코너에서 덜 붙음 · 범퍼·스플리터·스커트·윙·미러·램프·보닛·트렁크·문·바퀴가 떨어짐 ·
 // R(복귀)을 누르면 조금 수리 · 찌그러짐·유리 금·연기·불꽃 · 화면엔 부위별 차 그림 + 남은 %
 // 순수 JS (테스트 가능): 물리가 hit()·scrape()·fall()을 부르고, 그림(scene)은 fx 줄, 온라인은 net 줄을 읽어 감
@@ -6,7 +6,7 @@ import { PART, PARTS } from './carmodel/partlist.js';
 
 // 임시값 ("너가 알아서"라고 한 것 포함 — README '임의로 정한 것')
 export const DMG = {
-  bigKmh: 150, bigHits: 3, // 정면으로 시속 150km 큰 사고 3번이면 리타이어
+  bigKmh: 150, bigHits: 3, // 정면으로 시속 150km 큰 사고 3번이면 완전히 부서짐
   minV: 3, // 이보다 약하게(m/s, 약 11km/h) 부딪히면 안 닳음
   carK: 0.6, // 차끼리: 서로 다가온 속도의 이만큼을 벽에 박은 셈 (둘이 충격을 나눠 가짐)
   breakK: 0.8, // 가드레일을 뚫으면 덜 막혀서 이만큼만
@@ -20,9 +20,9 @@ export const DMG = {
   wingDf: 0.35, splitDf: 0.55, // 리어 윙이 떨어지면 뒤 다운포스 35%만, 스플리터가 떨어지면 앞 55%만 (덜렁거리면 75%·85%)
   dentMin: 1.5, dentY: 0.55, dentMax: 0.12, // 찌그러짐: 이만큼(%) 넘게 닳는 사고부터, 높이 0.55m, 가장 깊게 12cm
   crackMin: 5, crackMax: 5, // 앞유리 금: 앞·옆을 이만큼(%) 넘게 박으면, 최대 5군데
-  wheelOnDeath: 10, // 리타이어시킨 사고가 이만큼(%) 넘게 세면 그쪽 바퀴가 빠짐
+  wheelOnDeath: 10, // 완전히 부순 사고가 이만큼(%) 넘게 세면 그쪽 바퀴가 빠짐
   stomp: 50, flat: 3, // (v0.081 사용자 결정) 클래식 로봇에게 밟히면 내구도 −50% · 납작한 시간(초, 그동안은 또 안 밟힘 — 끝에 다시 펴짐)
-  smoke: [50, 25], // 내구도 50% 밑 옅은 연기, 25% 밑 짙은 연기 (리타이어 = 검은 연기)
+  smoke: [50, 25], // 내구도 50% 밑 옅은 연기, 25% 밑 짙은 연기 (0 = 검은 연기)
 };
 
 // 부위 (위에서 본 차, 앞부터 시계 방향): 앞 · 앞오른쪽 · 오른옆 · 뒤오른쪽 · 뒤 · 뒤왼쪽 · 왼옆 · 앞왼쪽
@@ -103,8 +103,8 @@ const DENT_N = 8;
 export class Damage {
   constructor() {
     this.tough = 1;
-    this.fx = []; // 그림 쪽이 읽어 감: ['0'] 처음으로 · ['p', 부품, 상태] · ['D', 찌그러짐…] · ['C', 금…] · ['x'] 리타이어 · ['h', lx, ly, 세기, 부위] 부딪힘
-    this.net = []; // 온라인으로 보낼 것 (내 기기가 모는 차만: 'p', 'D', 'C', 'x')
+    this.fx = []; // 그림 쪽이 읽어 감: ['0'] 처음으로 · ['p', 부품, 상태] · ['D', 찌그러짐…] · ['C', 금…] · ['x'] 부서짐(내구도 0) · ['h', lx, ly, 세기, 부위] 부딪힘
+    this.net = []; // 온라인으로 보낼 것 (내 기기가 모는 차만: 'p', 'D', 'C', 'x', 'S', '0')
     this.notes = []; // 화면 알림 (v0.040): { part 이름, st 상태 } · { hp 문턱 }
     this.ver = 0;
     this.reset();
@@ -127,6 +127,9 @@ export class Damage {
     this.ver++;
   }
 
+  // (v0.110 사용자 요청 "리타이어 5초 뒤 늦게 다시 스폰") 새 차로: 처음 모습·내구도 100%. 온라인 다른 기기와 리플레이에도 알림 ('0')
+  revive() { this.reset(); this.net.push(['0']); if (this.onEv) this.onEv(['0']); }
+
   // (v0.095) simple: 말 — 내구도만 닳고 떨어질 부품·찌그러짐·유리가 없음
   // (v0.098) tough: 튼튼함 (1 = 보통) — 부딪힘·구르기·긁힘으로 닳는 양을 이만큼 나눔 (로봇에게 밟히는 −50%는 그대로)
   // 물리에 쓰는 값
@@ -143,7 +146,7 @@ export class Damage {
   }
   get wheelOff() { return this.parts[PART.wheel_fl] === OFF || this.parts[PART.wheel_fr] === OFF || this.parts[PART.wheel_rl] === OFF || this.parts[PART.wheel_rr] === OFF; }
   get grip() { return this.wheelOff ? WHEEL_OFF.grip : 1; } // (v0.040) 접지 배율
-  // 연기: 0 없음 · 1 옅음 · 2 짙음 · 3 검음(리타이어)
+  // 연기: 0 없음 · 1 옅음 · 2 짙음 · 3 검음(완전히 부서짐)
   get smoke() { return this.dead ? 3 : this.hp < DMG.smoke[1] ? 2 : this.hp < DMG.smoke[0] ? 1 : 0; }
 
   _ev(e) {
@@ -152,14 +155,14 @@ export class Damage {
     if (e[0] === 'p' && e[2] !== OK && this.notes) this.notes.push({ part: PARTS[e[1]] && PARTS[e[1]].name, st: e[2] }); // (v0.040 화면 알림)
   }
 
-  // (v0.081) 클래식 로봇에게 밟힘: 납작 ('S' — 그림·온라인) + 내구도 −DMG.stomp% (사방이 조금씩, 0이면 리타이어)
+  // (v0.081) 클래식 로봇에게 밟힘: 납작 ('S' — 그림·온라인) + 내구도 −DMG.stomp% (사방이 조금씩, 0이면 완전히 부서짐)
   stomp() {
     if (this.dead || this.god || this.flatT > 0) return 0;
     this.flatT = DMG.flat;
     this._ev(['S']);
     const amt = Math.min(DMG.stomp, this.hp);
     for (let z = 0; z < 8; z++) this.zone[z] += amt * 0.15;
-    this._wear(amt * 0.4, F); this.hp = Math.max(0, this.hp - amt * 0.6); // (_wear가 알림·리타이어를 맡음 — 나머지는 그대로 뺌)
+    this._wear(amt * 0.4, F); this.hp = Math.max(0, this.hp - amt * 0.6); // (_wear가 알림·부서짐을 맡음 — 나머지는 그대로 뺌)
     if (this.hp <= 0 && !this.dead) { this.dead = true; this._ev(['x']); this._blowOff(); }
     this._parts();
     this.ver++;
@@ -241,7 +244,7 @@ export class Damage {
     this.ver++;
   }
 
-  // v0.049 리타이어 = 폭발 (사용자 결정 '리타이어하면 폭발·불길'): 보닛·트렁크·양쪽 문이 날아감 (온라인도 같은 소식으로)
+  // v0.049 완전히 부서짐 = 폭발 (사용자 결정 '리타이어하면 폭발·불길'): 보닛·트렁크·양쪽 문이 날아감 (온라인도 같은 소식으로)
   _blowOff() {
     if (this.simple) return;
     for (const n of ['hood', 'trunk', 'door_l', 'door_r']) {
@@ -310,7 +313,7 @@ export class Damage {
     this._ev(['C', ...this.cracks.flatMap((c) => [c.x, c.z, c.s, c.seed].map(r3))]);
   }
 
-  // R(복귀): 조금 수리 (t: 초). 고친 양(%)을 돌려줌. 0 = 고칠 것 없음·리타이어, 음수 = 아직 못 고침(남은 초)
+  // R(복귀): 조금 수리 (t: 초). 고친 양(%)을 돌려줌. 0 = 고칠 것 없음·부서져 있음, 음수 = 아직 못 고침(남은 초)
   repair(t) {
     if (this.dead || this.hp >= 100) return 0;
     if (t - this.repairT < DMG.repairEvery) return -(DMG.repairEvery - (t - this.repairT));
@@ -337,6 +340,7 @@ export class Damage {
     else if (e[0] === 'C') { this.cracks = []; for (let i = 1; i + 3 < e.length; i += 4) this.cracks.push({ x: e[i], z: e[i + 1], s: e[i + 2], seed: e[i + 3] }); }
     else if (e[0] === 'x') { this.dead = true; this.hp = 0; }
     else if (e[0] === 'S') this.flatT = DMG.flat; // (v0.081 남의 차가 밟힘 — 그림만, 내구도는 setHp로)
+    else if (e[0] === '0') { this.reset(); if (this.onEv) this.onEv(e); return; } // (v0.110 새 차로 다시 나옴 — reset이 그림 쪽에도 알림)
     else return;
     this.fx.push(e);
     this.ver++;

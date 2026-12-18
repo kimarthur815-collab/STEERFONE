@@ -48,12 +48,10 @@ def main():
         print('watch', a, '→', bname, 'opp visible', hidden, 'bar', pg.evaluate("document.getElementById('wName').textContent + ' ' + document.getElementById('wPos').textContent"))
         assert a != bname
         pg.keyboard.press('Enter')
-        pg.wait_for_function("window.__sf.mode === 'finish'", timeout=30000)
-        assert pg.evaluate("!document.getElementById('finWatchBtn').hidden")
+        # (v0.113) Enter·'결과 보기' = 바로 점수 발표 (리플레이 + 순위판)
+        pg.wait_for_function("window.__sf.mode === 'score' && window.__sf.score.i >= 0", timeout=30000)
         pg.screenshot(path=f'{OUT}/w4-results.png', timeout=120000)
-        pg.click('#finWatchBtn')
-        pg.wait_for_function("window.__sf.mode === 'watch'", timeout=30000)
-        print('results → 관전 again ok')
+        print('results → 발표 ok')
         b.close()
     bad = [e for e in errors if 'requestFullscreen' not in e]
     print('errors', bad)

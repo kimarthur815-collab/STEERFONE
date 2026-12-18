@@ -11,11 +11,11 @@ export const AXES = [ // 육각형 꼭짓점: 위에서부터 시계 방향 (맨
   { key: 'tough', name: '내구성' },
 ];
 
-// line = 소개 한 줄 (사용자 요청 "평범한 자동차 입니다 로봇으로 변하는 것만 빼면요 이런 느낌으로" → 셋 다 같은 말투)
+// line = 소개 한 줄 (클래식은 사용자가 정한 말투 "평범한 자동차 입니다 로봇으로 변하는 것만 빼면요", 스포츠카·말은 사용자가 이쪽이 낫다고 함)
 export const VEHICLES = {
   sport: {
-    id: 'sport', name: '스포츠카', line: '셋 중 가장 빠릅니다. 모래밭만 빼면요.',
-    real: { speed: 259, brake: 99, sand: 69, tough: 100 }, feel: { style: 9, skill: 7 },
+    id: 'sport', name: '스포츠카', line: '셋 중 가장 빠르고 가장 잘 멈춰요',
+    real: { speed: 259, brake: 97, sand: 69, tough: 100 }, feel: { style: 9, skill: 7 },
     skill: { name: '부스트', text: '가속을 두 번 누르고 있으면 불을 뿜으며 더 빨라져요', gauge: 1 },
     note: { style: '낮은 차체에 커다란 날개', skill: '게이지가 있는 만큼 나눠 쓸 수 있어요' },
   },
@@ -26,10 +26,10 @@ export const VEHICLES = {
     note: { style: '멀쩡한 세단이 로봇이 되니까', skill: '로봇일 때는 부딪혀도 안 다쳐요' },
   },
   horse: {
-    id: 'horse', name: '말', line: '바퀴가 없습니다. 그래서 모래에도 안 빠져요.',
+    id: 'horse', name: '말', line: '모래밭도 풀밭도 도로처럼 달려요',
     real: { speed: 245, brake: 112, sand: 150, tough: 100 }, feel: { style: 7, skill: 8 },
     skill: { name: '점프', text: '게이지 3분의 1로 차와 가드레일을 뛰어넘어요', gauge: 1 / 3 },
-    note: { style: '갈기 휘날리는 기수와 말', skill: '게이지가 가득이면 세 번 뛰어요' },
+    note: { style: '갈기 휘날리는 기수와 말', skill: '가득이면 세 번, 뛸 때마다 조금 빨라져요' },
   },
 };
 
@@ -37,7 +37,7 @@ export const VEHICLES = {
 const clamp = (v) => Math.max(1, Math.min(10, Math.round(v)));
 const SCALE = {
   speed: (r) => 10 - (259 - r.speed) * 0.22, // 시속 4.5km에 1점
-  brake: (r) => 9 - (r.brake - 99) * 0.31, // 3.2m에 1점
+  brake: (r) => 9 - (r.brake - 97) * 0.27, // 3.7m에 1점
   move: (r) => r.sand / 15,
   tough: (r) => 7 + (r.tough - 100) / 10,
 };

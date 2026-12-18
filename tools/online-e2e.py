@@ -110,14 +110,14 @@ def main():
         print('guest tower:', tower.replace('\n', ' | '))
 
         # 친구가 나가면 방장 화면에서 '나감'
-        # 관전 (v0.036): 친구가 먼저 끝나면(리타이어) → 3인칭 → 방장·AI 차 관전, 차를 바꾸면 그 차 뒤
-        guest.evaluate("(() => { const d = window.__sf.car.dmg; for (let i = 0; i < 4; i++) d.hit(150/3.6, 2.25, 0, 1, 0); })()")
+        # 관전 (v0.036): 친구가 먼저 끝나면(완주한 셈 침) → 3인칭 → 방장·AI 차 관전, 차를 바꾸면 그 차 뒤
+        guest.evaluate("(() => { const s = window.__sf, r = s.race.racer(s.car); r.cross = s.race.laps + 1; r.finish = s.race.time; })()")
         guest.wait_for_function("window.__sf.mode === 'watch'", timeout=120000)
         w0 = guest.evaluate("window.__sf.WATCH.car.meta.id")
         guest.keyboard.press('ArrowRight')
         guest.wait_for_function(f"window.__sf.WATCH.car.meta.id !== '{w0}'", timeout=20000)
-        host.wait_for_function("window.__sf.others.find((c) => c.meta.id === 'p1').dmg.dead", timeout=20000)
-        print('guest retired → watching', w0, '→', guest.evaluate("window.__sf.WATCH.car.meta.id"), '(host sees guest retired)')
+        host.wait_for_function("window.__sf.race.racer(window.__sf.others.find((c) => c.meta.id === 'p1')).finish !== null", timeout=20000)
+        print('guest finished → watching', w0, '→', guest.evaluate("window.__sf.WATCH.car.meta.id"), '(host sees guest finished)')
         guest.screenshot(path=f'{OUT}/on-3-guest-watch.png')
         guest.close()
         host.wait_for_function("window.__sf.others.find((c) => c.meta.id === 'p1').gone", timeout=20000)

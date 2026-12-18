@@ -169,16 +169,13 @@ assert.ok(phoneToSteer(45) > 0.45 && phoneToSteer(45) < 0.5);
 
 console.log('car ok');
 
-// v0.025 브레이크 (ABS 없음): 시속 200에서 꽉 밟으면 처음엔 안 잠기고, 느려지면 앞바퀴 잠김 → 잠기면 덜 돎
+// v0.110 브레이크 (사용자 결정 '안 미끄러지게'): 꽉 밟아도 핸들이 그대로 먹고, 세게 밟을수록 빨리 섬
 {
-  const c = new Car(); c.abs = false; c.reset(0, 0, 0); c.u = 200 / 3.6; c.gear = 5;
-  let lockAt = null;
-  for (let i = 0; i < 240 * 8 && c.speed > 0.5; i++) { c.step(1 / 240, { steer: 0, gas: 0, brake: 1 }); if (c.lockF && lockAt === null) lockAt = c.kmh; }
-  assert.ok(lockAt !== null && lockAt < 130 && lockAt > 50, `잠기는 속도 ${lockAt}`);
-  const a = new Car(); a.abs = false; a.reset(0, 0, 0); a.u = 80 / 3.6;
-  const b = new Car(); b.reset(0, 0, 0); b.u = 80 / 3.6;
-  for (let i = 0; i < 240; i++) { a.step(1 / 240, { steer: 1, gas: 0, brake: 1 }); b.step(1 / 240, { steer: 1, gas: 0, brake: 1 }); }
-  assert.ok(Math.abs(a.heading) < Math.abs(b.heading) * 0.7, '잠기면 핸들이 덜 먹음');
+  const stop = (b) => { const c = new Car(); c.abs = false; c.reset(0, 0, 0); c.u = 120 / 3.6; c.gear = 4; let t = 0; for (; t < 12 && c.speed > 0.5; t += 1 / 240) c.step(1 / 240, { steer: 0, gas: 0, brake: b }); return c.x; };
+  const full = stop(1), half = stop(0.6);
+  assert.ok(full < half && full < 42, `꽉 ${full} 덜 ${half}`);
+  const turn = (b) => { const c = new Car(); c.abs = false; c.reset(0, 0, 0); c.u = 80 / 3.6; c.gear = 3; for (let i = 0; i < 240; i++) c.step(1 / 240, { steer: 1, gas: 0, brake: b }); return Math.abs(c.heading); };
+  assert.ok(turn(1) > turn(0.5) * 0.85, `꽉 밟고 꺾음 ${turn(1)} · 반만 ${turn(0.5)}`);
 }
 // 슬립스트림: 바로 뒤 차만 세짐, 옆으로 비키면 0
 {
@@ -252,12 +249,12 @@ console.log('car ok');
     return mx;
   };
   assert.ok(brk(true, 1) > 0.5, `ABS 꽉 ${brk(true, 1)}`);
-  assert.ok(brk(false, 1) > 0.8, `ABS 없이 꽉 ${brk(false, 1)}`);
+  assert.ok(brk(false, 1) > 0.8, `사람 차 꽉 ${brk(false, 1)}`);
   assert.equal(brk(true, 0.4), 0, '살살 밟으면 자국 없음');
   assert.equal(brk(true, 1, 15), 0, '느리면 자국 없음');
   const h = new Car(); h.reset(0, 0, 0, 0); h.u = 80 / 3.6; h.gear = 3;
   for (let i = 0; i < 60; i++) h.step(1 / 240, { steer: 0, gas: 1, brake: 1 }, null);
-  assert.equal(h.brkSkid, 0, '사이드는 따로 (뒷바퀴 잠김 자국)');
+  assert.equal(h.brkSkid, 0, '사이드는 따로 (뒷바퀴 자국)');
 }
 console.log('car brake·draft·sidebrake·brake marks ok');
 

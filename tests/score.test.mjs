@@ -48,25 +48,29 @@ const dt = 1 / 240;
   car.out = { upright: false }; car.tumble = { air: true }; car.u = 20; car.v = 0; run(0.5);
   car.tumble.air = false; run(dt); car.out = null; car.tumble = null;
   assert.ok(Math.abs(st.jump - 10) < 0.3, `점프 ${st.jump}`);
-  // 리타이어: p2와 닿고 1초 뒤 내구도 0 → p2가 리타이어시킴, 그 뒤로는 안 셈
+  // (v0.110) p2와 닿고 1초 뒤 내구도 0 → p2가 완전히 부순 것. 부서져 있는 동안은 안 셈 → 새 차로 이어서 셈, 혼자 또 부서지면 by 없음
   st.contact('p2', t); run(1); car.dmg.hp = 0; car.dmg.dead = true; run(dt);
-  assert.equal(st.killedBy, 'p2');
-  assert.ok(st.done);
+  assert.ok(st.deaths.length === 1 && st.deaths[0].by === 'p2' && !st.done);
   const top0 = st.top; car.u = 90; run(0.2);
-  assert.equal(st.top, top0, '끝난 뒤엔 안 셈');
+  assert.equal(st.top, top0, '부서져 있는 동안은 안 셈');
+  car.dmg.hp = 100; car.dmg.dead = false; car.teleported++; run(0.2);
+  assert.ok(st.top > top0 && Math.abs(st.taken - 100) < 1e-9, '새 차로 이어서 셈');
+  run(6); car.dmg.hp = 0; car.dmg.dead = true; run(0.5);
+  assert.ok(st.deaths.length === 2 && st.deaths[1].by === null && st.recv.p2 === 70);
+  st.finish(); car.dmg.dead = false; car.u = 120; run(0.2); assert.ok(st.top < 120 * 3.6 - 1, '들어온 뒤엔 안 셈');
   const pk = st.pack();
-  assert.equal(pk.killedBy, 'p2'); assert.ok(pk.recv.a1 === 20 && pk.recv.p2 === 70, `pack ${JSON.stringify(pk.recv)}`);
+  assert.equal(pk.deaths[0].by, 'p2'); assert.ok(pk.recv.a1 === 20 && pk.recv.p2 === 70, `pack ${JSON.stringify(pk.recv)}`);
 }
-// 2) 점수: 1등(깨끗·빠름) vs 2등(드리프트·부수기·리타이어시킴) — 2등이 부수고 다녀서 이길 수 있음 (사용자 결정: 순위는 합계의 절반쯤)
+// 2) 점수: 1등(깨끗·빠름) vs 2등(드리프트·부수기·완전히 부숨) — 2등이 부수고 다녀서 이길 수 있음 (사용자 결정: 순위는 합계의 절반쯤)
 {
-  const mk = (id, order, o = {}) => ({ id, name: id, num: 1, color: '#fff', order, finished: !o.ret, retired: !!o.ret, best: o.best ?? null,
-    stats: { top: o.top ?? 250, drift: o.drift ?? { pts: 0, sec: 0, deg: 0 }, jump: o.jump ?? 0, clean: o.clean ?? 0, taken: o.taken ?? 0, recv: o.recv ?? {}, killedBy: o.killedBy ?? null } });
+  const mk = (id, order, o = {}) => ({ id, name: id, num: 1, color: '#fff', order, finished: !o.late, best: o.best ?? null,
+    stats: { top: o.top ?? 250, drift: o.drift ?? { pts: 0, sec: 0, deg: 0 }, jump: o.jump ?? 0, clean: o.clean ?? 0, taken: o.taken ?? 0, recv: o.recv ?? {}, deaths: o.deaths ?? [] } });
   const L = 5700;
   const res = scoreRace([
     mk('me', 1, { top: 262, best: 50.1, clean: L, taken: 5 }),
     mk('a0', 2, { top: 255, best: 50.4, drift: { pts: 260, sec: 3.1, deg: 36 }, clean: 1900, taken: 30, jump: 22 }),
     mk('a1', 3, { top: 240, best: 51, clean: 3000, taken: 40, recv: { a0: 35 } }),
-    mk('a2', 4, { top: 230, ret: true, taken: 100, recv: { a0: 60 }, killedBy: 'a0' }),
+    mk('a2', 4, { top: 230, late: true, taken: 100, recv: { a0: 60 }, deaths: [{ t: 30, by: 'a0' }, { t: 60, by: null }] }),
   ], L);
   const R = Object.fromEntries(res.rows.map((r) => [r.id, r]));
   assert.equal(R.me.pts.pos, 1000); assert.equal(R.a2.pts.pos, 250);
@@ -74,7 +78,7 @@ const dt = 1 / 240;
   assert.equal(R.me.pts.lap, 200); assert.equal(R.a0.pts.lap, 130); assert.equal(R.a2.pts.lap, 0);
   assert.equal(R.me.pts.clean, 300);
   assert.equal(R.a0.pts.dealt, Math.round(95 * 3)); assert.equal(R.a0.pts.kills, 250);
-  assert.equal(R.a2.pts.retired, -400); assert.equal(R.a2.pts.taken, -300);
+  assert.equal(R.a2.pts.broken, -300); assert.equal(R.a2.fin, '못 들어옴'); assert.equal(R.me.fin, '완주'); assert.equal(R.a2.pts.taken, -300);
   assert.equal(R.a0.pts.jump, 88); assert.equal(R.a0.pts.drift, 260);
   for (const r of res.rows) assert.equal(r.total, CATS.reduce((s, c) => s + r.pts[c.key], 0), '합계');
   assert.equal(res.winner, 'a0', `우승 ${res.winner} (${res.rows.map((r) => `${r.id} ${r.total}`).join(', ')})`);
@@ -114,12 +118,12 @@ const dt = 1 / 240;
   assert.ok(r0.finish !== null && Math.abs(r0.best - 35) < 0.2, `가장 빠른 바퀴 ${r0.best}`);
   assert.ok(!race.allDone(), '차 1은 아직');
   cars[1].dmg.dead = true; steps(0.05);
-  assert.ok(race.allDone(), '완주 + 리타이어 = 다 끝남');
+  assert.ok(!race.allDone(), '부서져 있어도 아직 (5초 뒤 새 차로 이어 달림)');
 }
 // 4) 빠른 출발 (v0.051 사용자 결정 '반응 순서대로'): 반응이 빠른 차례대로 150·100·60·30, 부정 출발은 그 항목 0 + '부정 출발' −150, 기록 없으면 0
 {
-  const mk = (id, order, react, jumped = false) => ({ id, name: id, num: 1, color: '#fff', order, finished: true, retired: false, best: null,
-    stats: { top: 0, drift: { pts: 0, sec: 0, deg: 0 }, jump: 0, clean: 0, taken: 0, recv: {}, killedBy: null, react, jumped } });
+  const mk = (id, order, react, jumped = false) => ({ id, name: id, num: 1, color: '#fff', order, finished: true, best: null,
+    stats: { top: 0, drift: { pts: 0, sec: 0, deg: 0 }, jump: 0, clean: 0, taken: 0, recv: {}, react, jumped } });
   const res = scoreRace([mk('a', 1, 0.31), mk('b', 2, 0.18), mk('c', 3, null), mk('d', 4, 0.05, true)], 5700);
   const R = Object.fromEntries(res.rows.map((r) => [r.id, r]));
   assert.equal(R.b.pts.start, 150); assert.equal(R.a.pts.start, 100); assert.equal(R.c.pts.start, 0); assert.equal(R.d.pts.start, 0);
@@ -154,7 +158,30 @@ console.log('score ok', SCORE.pos.join('/'));
   assert.equal(c.cut, 0);
   const d = new CarStats(), cd = mk(); run(cd, d, 500, 800, 120, true); // 복귀(R) 중엔 없음
   assert.equal(d.cut, 0);
-  const res = scoreRace([{ id: 'x', name: 'x', order: 1, finished: true, retired: false, best: 60, stats: { ...a.pack(), cut: 400 } }], 6000);
+  const res = scoreRace([{ id: 'x', name: 'x', order: 1, finished: true, best: 60, stats: { ...a.pack(), cut: 400 } }], 6000);
   assert.equal(res.rows[0].pts.cut, 300, '최대 300점');
   console.log('cut ok', Math.round(a.cut), 'm');
+}
+
+// 5) (v0.112 사용자 요청 "1위나 2위나 밑에 최고의 점프 그런 거") 별명: 한 대에 하나씩, 서로 다르게, 정말 가장 잘한 것만 — 없으면 둘째로 잘한 것, 그것도 없으면 '끝까지 …'. 점수엔 안 들어감
+{
+  const mk = (id, order, o = {}) => ({ id, name: id, num: 1, color: '#fff', order, finished: order < 4, best: o.best ?? null, finT: null,
+    stats: { top: 150, drift: { pts: 0, sec: 0, deg: 0 }, jump: 0, cut: 0, clean: 0, taken: 70, recv: {}, deaths: [], react: null, jumped: false, ...o } });
+  const T = (list) => Object.fromEntries(scoreRace(list, 5700).rows.map((r) => [r.id, r.title]));
+  let t = T([mk('a', 1, { jump: 43, top: 312, react: 0.2 }), mk('b', 2, { drift: { pts: 90, sec: 3.2, deg: 48 }, jump: 20 }), mk('c', 3, { deaths: [{ t: 9, by: 'b' }], taken: 180 }), mk('d', 4, { react: 0.3 })]);
+  assert.equal(t.a.name, '최고의 점프'); assert.equal(t.a.val, '43m');
+  assert.equal(t.b.name, '최고의 파괴력'); // c를 완전히 부숨
+  assert.equal(t.c.name, '최고의 오뚝이');
+  assert.equal(t.d.name, '출발 2위'); assert.equal(t.d.val, '0.300초'); // 가장 잘한 건 없고 둘째로 빠른 출발
+  for (const n of [1, 2, 3, 4]) { // 아무 기록으로나: 빠짐없이, '…2위'·'끝까지'가 아닌 별명은 서로 다름
+    for (let i = 0; i < 200; i++) {
+      const R = (x) => Math.random() * x, list = Array.from({ length: n }, (_, k) => mk(`p${k}`, k + 1, { jump: R(60), top: R(330), cut: R(60), clean: R(3000), taken: R(200), react: Math.random() < 0.3 ? null : R(1), jumped: Math.random() < 0.2,
+        best: Math.random() < 0.3 ? null : 40 + R(30), drift: { pts: R(200), sec: R(6), deg: R(60) }, deaths: Math.random() < 0.3 ? [{ t: 5, by: `p${(k + 1) % n}` }] : [], recv: { [`p${(k + 1) % n}`]: R(90) } }));
+      if (Math.random() < 0.2) list[0].stats = null; // (기록을 못 받은 차)
+      const v = Object.values(T(list)), real = v.map((x) => x.name).filter((x) => !x.startsWith('끝까지'));
+      assert.ok(v.length === n && v.every((x) => x && x.name && !/NaN|undefined|null|Infinity/.test(x.name + x.val)), JSON.stringify(v));
+      assert.equal(new Set(real).size, real.length, `별명이 겹침 ${real}`);
+    }
+  }
+  console.log('titles ok');
 }

@@ -22,12 +22,14 @@
 * { box-sizing: border-box; }
 /* --vw·--vh: 화면 1% (폰 한 대 모드에서 페이지를 돌려 세우면 js가 돌린 크기로 바꿈) */
 :root { --vw:1vw; --vh:1vh; }
-html { font-size: clamp(11px, calc(var(--vh) * 1.95), 19px); }
 body.solo-rot #rotate { display:none !important; }
 #rotate .rot-solo { display:none; }
 .touch #rotate .rot-solo { display:block; } /* (v0.038 세로 고정한 폰도 이 폰 하나로 시작) */
 html, body { margin:0; height:100%; overflow:hidden; background:#0b0c0f; color:var(--ink);
-  font: 400 1rem/1.45 var(--f-ui); -webkit-user-select:none; user-select:none; touch-action:none; -webkit-font-smoothing:antialiased; }
+  font: 400 1rem/1.45 var(--f-ui); -webkit-user-select:none; user-select:none; touch-action:none; -webkit-font-smoothing:antialiased;
+  word-break:keep-all; overflow-wrap:anywhere; } /* (v0.108 한글이 낱말 안에서 꺾이지 않게: '출발 부스/트') */
+/* (v0.109 → v0.120 사용자 "큰 화면에서도 UI 너무 작지 않게") 글자와 판을 모두 화면 크기에 맞춰 키움 (rem 하나로): 1280×727에서 16px, 그보다 크면 같은 비율로 (1080p 21px · 3440×1440 29~32px). 그보다 작은 화면·폰은 16px 그대로 */
+html { font-size:max(16px, min(calc(var(--vh) * 2.2), calc(var(--vw) * 1.25))); }
 #gl { position:fixed; inset:0; width:100%; height:100%; display:block; }
 [hidden] { display:none !important; }
 button { font-family:var(--f-ui); cursor:pointer; -webkit-tap-highlight-color:transparent; }
@@ -60,7 +62,7 @@ button:focus-visible { outline:.18rem solid var(--acc); outline-offset:.15rem; }
 .lb-side { display:flex; flex-direction:column; gap:1.7rem; width:min(21rem, 40vw); }
 .lb-side .mark { font-size:clamp(2.3rem, 5vw, 3.9rem); text-shadow:0 .12em .5em rgba(0,0,0,.45); }
 .lb-act { display:flex; flex-direction:column; gap:.6rem; }
-.lb-act .kb, .lb-act .solo, .lb-act .ghost { margin:0; }
+.lb-act .kb, .lb-act .solo, .lb-act .go, .lb-act .ghost { margin:0; }
 .lb-act .kb { background:var(--acc); color:#fff; } .lb-act .kb:hover { background:#e01822; }
 .touch .lb-act .kb { background:var(--well2); } /* (터치 기기는 '이 폰으로 하기'가 빨강) */
 .lb-setbtn { background:rgba(28,30,35,.88); }
@@ -100,11 +102,16 @@ button:focus-visible { outline:.18rem solid var(--acc); outline-offset:.15rem; }
 .m-head .cd-title { font-size:1.25rem; }
 .mrow { display:grid; grid-template-columns:4.6rem 1fr; align-items:center; gap:.9rem; margin:.6rem 0; }
 .mrow > span { font-weight:600; font-size:.9rem; color:var(--mute); }
+#mSet .mrow { grid-template-columns:5.6rem 1fr; } #mSet .mrow > span { white-space:nowrap; } /* (v0.104 '3인칭 카메라'가 '카메/라'로 꺾이던 것) */
 .seg { display:flex; gap:2px; padding:2px; min-width:0; background:var(--well); border-radius:var(--rad); }
 .seg button { flex:1; min-width:0; border:0; border-radius:calc(var(--rad) - 1px); padding:.62rem .35rem; background:transparent; color:var(--mute);
   font:700 .98rem/1.2 var(--f-ui); white-space:nowrap; }
 .seg button:hover { color:var(--ink); }
 .seg button.on { background:var(--me); color:var(--me-ink); }
+/* (v0.121) 배경 음량 막대 */
+.vol { display:flex; align-items:center; gap:.7rem; min-width:0; padding:.35rem .6rem; background:var(--well); border-radius:var(--rad); }
+.vol input { flex:1; min-width:0; accent-color:var(--me); height:1.6rem; cursor:pointer; }
+.vol b { min-width:3.2rem; text-align:right; font-family:var(--f-num); font-size:1.05rem; }
 .seg button small { font:600 .7rem var(--f-ui); opacity:.7; }
 .m-note { margin:-.25rem 0 .2rem 5.5rem !important; font-size:.8rem; }
 .m-foot { display:grid; grid-template-columns:1fr 1.6fr; gap:.6rem; margin-top:var(--gapY); }
@@ -181,7 +188,7 @@ button:focus-visible { outline:.18rem solid var(--acc); outline-offset:.15rem; }
 
 /* 달리는 화면 글자판 크기 (v0.037: 화면을 덜 가리게 60%, 작은 화면은 글씨가 안 뭉개지게 75%) */
 :root { --hudK:.6; }
-@media (max-height: 520px) { :root { --hudK:.75; } }
+@media (max-height: 520px), (min-height: 800px) { :root { --hudK:.75; } } /* (800px: v0.120 큰 화면에서 순위표·속도판 글씨가 작지 않게) */
 
 /* 순위표 (중계 타이밍 탑) */
 .tower { position:absolute; left:1.1rem; top:2.1rem; width:15.5rem; color:var(--ink); transform:scale(var(--hudK)); transform-origin:0 0; }
@@ -278,55 +285,101 @@ button:focus-visible { outline:.18rem solid var(--acc); outline-offset:.15rem; }
 @keyframes scSweep { 0% { background-position:100% 0; } 60%, 100% { background-position:0 0; } }
 .sc-row.win .sc-total { color:#ffcf1a; text-shadow:0 0 .8rem rgba(255,207,26,.55); }
 .sc-row.me.win .sc-total { color:#fff; }
-/* (v0.057) 점수 발표 동안 리플레이가 보이게: 카드를 조금 작게 왼쪽 아래로, 화면 왼쪽 위에 '리플레이 · 항목 · 차' */
-#score.rp { background-color:transparent; align-items:flex-end; justify-content:flex-start; pointer-events:none; }
-#score.rp .sc-card { transform:scale(.8); pointer-events:auto; }
-.rp-tag { position:fixed; left:1.4rem; top:1.2rem; display:flex; align-items:center; gap:.7rem; padding:.45rem 1.1rem .45rem .5rem; background:var(--solid); clip-path:var(--clipR); color:#fff; pointer-events:none; }
+/* (v0.112 사용자 요청 "리플레이랑 순위 동시에 나오기" — 사용자 결정 '왼쪽에 작게'): 리플레이는 화면 가득, 왼쪽에 작은 순위판 (한 줄에 두 단: 이름·합계 / 이번 기록·이번 점수, 막대는 줄 밑에 가늘게) */
+#score.rp { background-color:transparent; justify-content:flex-start; padding:0 1.4rem 0 max(1.4rem, env(safe-area-inset-left)); pointer-events:none; }
+#score.rp .sc-card { width:17.5rem; padding:.85rem .75rem .8rem; pointer-events:auto; transition:none; animation:sbIn .5s cubic-bezier(.2, .9, .3, 1) both; }
+@keyframes sbIn { from { transform:translateX(calc(-100% - 2rem)); } to { transform:none; } }
+#score.rp #scHead { margin:0 .25rem .65rem; }
+#score.rp #scHead .cd-title { font-size:1.05rem; overflow:hidden; text-overflow:ellipsis; }
+#score.rp .sc-cat, #score.rp .sc-skip { display:none; }
+#score.rp #scRows { --row:3rem; margin:0; }
+#score.rp .sc-row { grid-template-columns:1.6rem .3rem minmax(0, 1fr) auto; grid-template-rows:1.3rem 1.05rem; align-content:center; gap:0 .5rem; padding-right:.6rem; overflow:hidden; }
+#score.rp .sc-rank { grid-row:1 / 3; font-size:1.25rem; }
+#score.rp .sc-col { grid-row:1 / 3; height:1.75rem; }
+#score.rp .sc-name { grid-area:1 / 3; font-size:.95rem; }
+#score.rp .sc-total { grid-area:1 / 4; font-size:1.2rem; }
+#score.rp .sc-delta { display:contents; }
+#score.rp .sc-delta small { grid-area:2 / 3; }
+#score.rp .sc-delta b { grid-area:2 / 4; text-align:right; font-size:.95rem; }
+#score.rp .sc-delta.neg b { color:#ff8a7a; } #score.rp .sc-delta.zero b { color:var(--mute); }
+#score.rp .sc-bar { position:absolute; left:0; right:0; bottom:0; height:.18rem; border-radius:0; }
+#score.rp .btns { margin-top:.2rem; }
+#score.rp .btns .go, #score.rp .btns .ghost { margin-top:.5rem; padding:.7rem .5rem; font-size:1rem; }
+/* (v0.112) 별명: 마지막에 모든 줄 이름 밑에 한번에 */
+.sc-ttl { display:none; min-width:0; align-items:baseline; gap:.45rem; white-space:nowrap; overflow:hidden; }
+.sc-ttl b { font:800 .95rem/1.2 var(--f-ui); color:#ffcf1a; }
+.sc-ttl small { font-size:.75rem; color:var(--mute); overflow:hidden; text-overflow:ellipsis; }
+.sc-row.me .sc-ttl b { color:#fff; } .sc-row.me .sc-ttl small { color:inherit; opacity:.75; }
+#score.fin .sc-ttl { display:flex; animation:scTtl .5s cubic-bezier(.2, 1.5, .4, 1) .15s both; }
+@keyframes scTtl { from { transform:translateX(-.8rem) scale(.9); opacity:0; } to { transform:none; opacity:1; } }
+/* (2인용 넓은 판도 이름 밑에) */
+#score.fin:not(.rp) .sc-bar { display:none; }
+#score.fin:not(.rp) .sc-row { grid-template-rows:1.3rem 1.15rem; align-content:center; row-gap:0; }
+#score.fin:not(.rp) .sc-rank { grid-area:1 / 1 / 3 / 2; } #score.fin:not(.rp) .sc-col { grid-area:1 / 2 / 3 / 3; }
+#score.fin:not(.rp) .sc-name { grid-area:1 / 3 / 2 / 5; } #score.fin:not(.rp) .sc-ttl { grid-area:2 / 3 / 3 / 5; }
+#score.fin:not(.rp) .sc-total { grid-area:1 / 5 / 3 / 6; } #score.fin:not(.rp) .sc-delta { grid-area:1 / 6 / 3 / 7; }
+#score.rp.fin .sc-card { width:21rem; }
+#score.rp.fin #scRows { --row:3.4rem; }
+#score.rp.fin .sc-row { grid-template-rows:1.35rem 1.2rem; }
+#score.rp.fin .sc-delta { display:none; }
+#score.rp.fin .sc-ttl { grid-area:2 / 3 / 3 / 5; }
+.rp-tag { position:fixed; left:1.4rem; top:1.2rem; display:flex; align-items:center; gap:.7rem; padding:.45rem 1.1rem .45rem .5rem; background:var(--solid); clip-path:var(--clipR); color:#fff; pointer-events:none; z-index:1; }
 .rp-tag b { padding:.15rem .55rem; background:var(--acc); font:800 .8rem/1.2 var(--f-ui); letter-spacing:.02em; }
 .rp-tag b::before { content:''; display:inline-block; width:.45rem; height:.45rem; margin-right:.4rem; border-radius:50%; background:#fff; vertical-align:.05rem; animation:rpBlink 1s steps(2, jump-none) infinite; }
-.rp-tag span { font:700 .95rem var(--f-ui); white-space:nowrap; }
 @keyframes rpBlink { 50% { opacity:.2; } }
 @media (prefers-reduced-motion: reduce) { .rp-tag b::before { animation:none; } }
-/* (v0.064 사용자 결정 '리플레이 먼저 → 점수'): 리플레이 동안 점수판은 왼쪽으로 빠지고, 왼쪽 아래 중계 자막 (F1 중계: 빨간 항목 띠 · 차 색 띠 + 이름 · 큰 기록 숫자) */
-#score.rpv { background-color:transparent; pointer-events:none; }
-#score.rpv .sc-card { transform:translateX(-118%) scale(.8); opacity:0; pointer-events:none; }
-#score.rpv .rp-tag span { display:none; }
-.rp-skip { position:fixed; right:1.4rem; top:1.2rem; pointer-events:auto; }
-#score:not(.rpv) .rp-skip { display:none; }
-.rp-call { position:fixed; left:2.2rem; bottom:12%; display:flex; flex-direction:column; align-items:flex-start; pointer-events:none; --c:#fff; }
-.rc-cat { padding:.32rem 1.6rem .3rem 1rem; background:var(--acc); clip-path:var(--clipR); }
+/* 중계 자막 (v0.064, F1 중계: 빨간 항목 띠 · 차 색 띠 + 이름 · 큰 기록 숫자) — (v0.112) 순위판이 왼쪽이라 오른쪽 아래, '다음'·'건너뛰기'는 오른쪽 위 */
+.rp-btns { position:fixed; right:max(1.4rem, env(safe-area-inset-right)); top:1.2rem; display:none; gap:.5rem; pointer-events:auto; z-index:1; }
+#score.rp:not(.fin) .rp-btns { display:flex; }
+.rp-btns .chip { padding:.6rem 1.3rem; font-size:.95rem; clip-path:var(--clip); }
+.rp-btns #rpNext { background:var(--acc); } .rp-btns #rpNext small { color:rgba(255,255,255,.75); }
+.touch .rp-btns small { display:none; }
+.rp-call { position:fixed; right:max(1.8rem, env(safe-area-inset-right)); bottom:12%; display:flex; flex-direction:column; align-items:flex-end; pointer-events:none; --c:#fff; }
+.rc-cat { padding:.32rem 1rem .3rem 1.6rem; background:var(--acc); clip-path:var(--clipL); }
 .rc-cat b { font:800 1.2rem/1.2 var(--f-ui); color:#fff; letter-spacing:.01em; }
 .rp-call.minus .rc-cat { background:#7a0a10; }
-.rc-who { display:flex; align-items:center; gap:.55rem; padding:.42rem 1.8rem .42rem .9rem; background:var(--solid); clip-path:var(--clipR); }
+.rc-who { display:flex; align-items:center; gap:.55rem; padding:.42rem .9rem .42rem 1.8rem; background:var(--solid); clip-path:var(--clipL); }
 .rc-who i { width:.32rem; height:1.35rem; background:var(--c); }
 .rc-who span { font:800 1.3rem/1 var(--f-ui); color:#fff; }
 .rc-who small { font:800 1.05rem/1 var(--f-num); font-style:italic; color:var(--mute); }
-.rc-val { position:relative; display:flex; align-items:baseline; gap:.45rem; margin-top:.15rem; padding:.2rem 2.4rem .35rem 1.1rem; background:rgba(10,11,14,.86); clip-path:var(--clipR); overflow:hidden; }
+.rc-val { position:relative; display:flex; align-items:baseline; gap:.45rem; margin-top:.15rem; padding:.2rem 1.3rem .35rem 2.2rem; background:rgba(10,11,14,.86); clip-path:var(--clipL); overflow:hidden; }
 .rc-pre { font:700 1.05rem/1 var(--f-ui); font-style:normal; color:#cfd3da; }
 .rc-pre:empty, .rc-unit:empty, .rc-chip:empty, .rc-extra:empty { display:none; }
 .rc-num { font:900 4.6rem/.95 var(--f-num); font-style:italic; font-variant-numeric:tabular-nums; color:#fff; letter-spacing:.01em; }
 .rc-unit { font:800 1.7rem/1 var(--f-num); font-style:italic; color:#fff; }
+.rc-unit.deg { align-self:flex-start; font-size:2.8rem; margin-left:-.2rem; }
 .rc-chip { align-self:center; padding:.18rem .5rem .14rem; font:800 1.05rem/1 var(--f-num); font-style:italic; color:#111; background:#ffcf1a; }
 .rc-chip[data-rate="great"] { background:#22dd5e; } .rc-chip[data-rate="perfect"] { background:#b64cff; color:#fff; } .rc-chip[data-rate="bad"] { background:#ff3131; color:#fff; }
 .rc-extra { align-self:center; margin-left:.3rem; font:700 1rem/1.2 var(--f-ui); color:var(--me-pos); }
+.rc-desc { margin-top:.15rem; padding:.28rem .9rem .28rem 1.8rem; background:rgba(10,11,14,.86); clip-path:var(--clipL); font:600 .8rem/1.3 var(--f-ui); color:#cfd3da; text-align:right; }
 .rp-call.minus .rc-num, .rp-call.minus .rc-unit { color:#ff5a4f; }
 .rp-call.run .rc-num { color:#ffe9a8; text-shadow:0 0 .9rem rgba(255,207,26,.55); }
 .rc-val::after { content:''; position:absolute; top:0; bottom:0; left:-40%; width:30%; transform:skewX(-20deg); background:linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent); opacity:0; }
 .rp-call.in .rc-cat { animation:rcWipe .38s cubic-bezier(.6, 0, .2, 1) both; }
 .rp-call.in .rc-who { animation:rcSlide .42s .12s cubic-bezier(.2, .9, .3, 1) both; }
 .rp-call.in .rc-val { animation:rcSlide .45s .26s cubic-bezier(.2, .9, .3, 1) both; }
+.rp-call.in .rc-desc { animation:rcSlide .45s .36s cubic-bezier(.2, .9, .3, 1) both; }
+.rc-num { transform-origin:100% 60%; } /* (쾅 할 때 왼쪽으로만 커지게 — 단위 글자와 안 겹침) */
 .rp-call.hit .rc-num { animation:rcStamp .45s cubic-bezier(.2, 1.6, .4, 1); text-shadow:0 0 1.1rem rgba(255,255,255,.55); }
 .rp-call.hit .rc-val::after { animation:rcSweep .7s .05s ease-out both; }
 .rp-call.hit .rc-val { box-shadow:inset 0 -.28rem 0 var(--c); }
 .rp-call.out { animation:rcOut .4s ease-in both; }
-@keyframes rcWipe { from { clip-path:polygon(0 0, 0 0, 0 100%, 0 100%); } to { clip-path:var(--clipR); } }
-@keyframes rcSlide { from { opacity:0; transform:translateX(-2.5rem); } to { opacity:1; transform:none; } }
+@keyframes rcWipe { from { clip-path:polygon(100% 0, 100% 0, 100% 100%, 100% 100%); } to { clip-path:var(--clipL); } }
+@keyframes rcSlide { from { opacity:0; transform:translateX(2.5rem); } to { opacity:1; transform:none; } }
 @keyframes rcStamp { 0% { transform:scale(1.32); filter:brightness(2); } 100% { transform:none; filter:none; } }
 @keyframes rcSweep { 0% { left:-40%; opacity:1; } 100% { left:120%; opacity:1; } }
-@keyframes rcOut { to { opacity:0; transform:translateX(-3rem); } }
-@media (max-height: 520px) { .rp-call { left:1.2rem; bottom:7%; } .rc-num { font-size:3.6rem; } }
-@media (prefers-reduced-motion: reduce) { .rp-call.in .rc-cat, .rp-call.in .rc-who, .rp-call.in .rc-val, .rp-call.hit .rc-num, .rp-call.hit .rc-val::after, .rp-call.out { animation:none; } .rp-call.out { opacity:0; } }
-/* (v0.055) 우승 발표 2.4초 뒤: 카드가 작아져 왼쪽 아래로 — 우승 차 둘레를 도는 카메라·폭죽이 보이게 */
+@keyframes rcOut { to { opacity:0; transform:translateX(3rem); } }
+@media (max-height: 520px) { /* 폰: 순위판·자막을 더 작게 (리플레이 차가 안 가리게) */
+  #score.rp .sc-card { width:14rem; padding:.6rem .55rem .55rem; }
+  #score.rp #scHead { margin-bottom:.45rem; } #score.rp #scHead .cd-title { font-size:.95rem; }
+  #score.rp #scRows { --row:2.6rem; } #score.rp .sc-row { grid-template-rows:1.15rem .95rem; }
+  #score.rp.fin .sc-card { width:18rem; } #score.rp.fin #scRows { --row:2.85rem; } #score.rp.fin .sc-row { grid-template-rows:1.2rem 1.1rem; }
+  #score.rp .btns .go, #score.rp .btns .ghost { padding:.6rem .4rem; }
+  .rp-tag, .rp-btns { top:.6rem; }
+  .rp-call { bottom:7%; } .rc-num { font-size:3rem; } .rc-cat b { font-size:1rem; } .rc-who span { font-size:1.05rem; } .rc-desc { display:none; }
+}
+@media (prefers-reduced-motion: reduce) { .rp-call.in .rc-cat, .rp-call.in .rc-who, .rp-call.in .rc-val, .rp-call.in .rc-desc, #score.rp .sc-card, #score.fin .sc-ttl, .rp-call.hit .rc-num, .rp-call.hit .rc-val::after, .rp-call.out { animation:none; } .rp-call.out { opacity:0; } }
+/* (v0.055) 우승 발표 2.4초 뒤: 카드가 작아져 왼쪽 아래로 — 우승 차 둘레를 도는 카메라·폭죽이 보이게 (v0.112부터 리플레이가 없는 2인용만) */
 #score { transition:background-color .8s ease; }
 #score.done { background-color:transparent; align-items:flex-end; justify-content:flex-start; pointer-events:none; }
 .card.sc-card { transition:transform .7s cubic-bezier(.3,.8,.3,1), opacity .45s ease; transform-origin:left bottom; } /* (v0.064 + 투명도: 리플레이 동안 빠질 때) */
@@ -358,7 +411,7 @@ body.split #endCd { top:2.9rem; } /* (2인용은 메뉴가 가운데 위라 그 
 
 /* 속도·기어·회전수·페달 (오른쪽 아래) */
 /* 오른쪽 아래 묶음: 손상 판 위, 속도판 아래 */
-/* 한 화면 2인용 (v0.042): 왼쪽 1P · 오른쪽 2P — 가운데 줄, 속도판·알림·리타이어는 반쪽마다 */
+/* 한 화면 2인용 (v0.042): 왼쪽 1P · 오른쪽 2P — 가운데 줄, 속도판·알림·부서짐 판은 반쪽마다 */
 body.split::after { content:''; position:fixed; left:calc(50% - 1px); top:0; bottom:0; width:2px; background:#0c0d10; pointer-events:none; z-index:5; }
 body.split #rb, body.split #notes { right:calc(50% + 1.2rem); }
 body.split #rb2 { position:absolute; right:1.2rem; bottom:1rem; display:flex; flex-direction:column; align-items:flex-end; gap:.35rem; transform:scale(var(--hudK)); transform-origin:100% 100%; }
@@ -397,11 +450,10 @@ body.split #wrong { left:25%; }
 @keyframes noteOut { to { opacity:0; transform:translateX(.8rem); } }
 @media (prefers-reduced-motion: reduce) { .note, .note.out { animation:none; } }
 
-/* 사이드 불·드리프트 각 (v0.039) */
+/* 드리프트 불·드리프트 각 (v0.039) */
 #fxRow { display:flex; gap:.35rem; align-items:stretch; min-height:0; }
 #hbLamp { font:800 1.05rem/1 var(--f-ui); color:#fff; background:#d0101a; padding:.42rem .7rem; clip-path:var(--clip);
   box-shadow:0 0 1.2rem rgba(255,30,40,.75); letter-spacing:.02em; }
-#hbLamp i { font-style:normal; font-family:var(--f-num); margin-right:.35rem; opacity:.9; }
 #drift { display:flex; align-items:baseline; gap:.45rem; padding:.3rem .85rem .35rem; color:#ffcf1a; background:rgba(10,11,14,.82);
   clip-path:var(--clip); transform:skewX(-8deg); }
 #drift span { font:800 1.05rem/1 var(--f-ui); font-style:italic; letter-spacing:.04em; }
@@ -535,11 +587,15 @@ body.touch.mmOn:not(.split) #notes { right:calc(1.4rem + var(--mmW)); }
 #dmgBox.low .dmg-num b { color:var(--brk); }
 #dmgBox.hit { animation:dmgHit .5s ease-out; }
 @keyframes dmgHit { 0% { background:var(--acc); } 100% { background:var(--pn); } }
-/* 리타이어 (가운데 위) */
+/* 부서짐 (가운데 위) — 새 차가 나올 때까지 남은 초 (v0.110) */
 #retire, #retire2 { position:absolute; left:50%; top:30%; transform:translate(-50%, -50%); display:flex; flex-direction:column; align-items:center; gap:.3rem;
-  padding:.8rem 3.2rem .75rem; background:var(--solid); border-top:.35rem solid var(--acc); clip-path:var(--clip); color:#fff; }
+  padding:.8rem 3.2rem .75rem; background:var(--solid); border-top:.35rem solid var(--acc); clip-path:var(--clip); color:#fff; white-space:nowrap; }
 #retire b, #retire2 b { font:900 2.5rem/1 var(--f-ui); letter-spacing:.3em; margin-right:-.3em; }
-#retire span, #retire2 span { font:700 .9rem var(--f-ui); color:var(--mute); }
+#retire div, #retire2 div { display:flex; align-items:baseline; gap:.15rem; }
+#retire i, #retire2 i { font:800 2rem/1 var(--f-num); font-style:italic; color:#ffcf1a; min-width:1ch; text-align:center; }
+#retire i.tick, #retire2 i.tick { transform-origin:100% 70%; animation:downTick .45s cubic-bezier(.2,.9,.25,1); }
+@keyframes downTick { from { transform:scale(1.6); } }
+#retire span, #retire2 span { font:700 1rem var(--f-ui); color:var(--mute); }
 /* 출발 반응 시간 (v0.051): 가운데 아래쪽 (위는 신호 불), 부정 출발은 빨강 */
 .react { position:absolute; left:50%; top:63%; transform:translate(-50%, -50%); display:flex; flex-direction:column; align-items:center; gap:.12rem;
   padding:.5rem 2.6rem .55rem; background:var(--solid); border-top:.3rem solid var(--me-pos); clip-path:var(--clip); color:#fff; text-align:center; pointer-events:none; }
@@ -625,8 +681,9 @@ body.split #tip { max-width:calc(50vw - 14.2rem); } /* (v0.093 2인용: 1P 내�
 @keyframes tuIn { from { opacity:0; transform:translateY(1.2rem); } to { opacity:1; transform:none; } }
 .tu-head { display:flex; align-items:center; gap:.7rem; font:800 .72rem var(--f-ui); color:var(--mute); letter-spacing:.06em; }
 .tu-tag b { color:var(--ink); font:800 .9rem var(--f-num); margin-left:.2rem; }
-.tu-dots { display:flex; gap:.28rem; flex:1; }
-.tu-dots i { width:.95rem; height:.32rem; background:var(--line); transform:skewX(var(--slant)); }
+.tu-tag, .tu-skip { flex:none; white-space:nowrap; } /* (v0.108 작은 폰에서 '건너뛰기'가 한 글자씩 세로로 꺾이던 것 — 대신 점이 줄어듦) */
+.tu-dots { display:flex; gap:.28rem; flex:1; min-width:0; }
+.tu-dots i { flex:0 1 .95rem; min-width:0; height:.32rem; background:var(--line); transform:skewX(var(--slant)); }
 .tu-dots i.done { background:var(--gas); } .tu-dots i.now { background:var(--acc); }
 .tu-skip { pointer-events:auto; margin:0; padding:.28rem .8rem; font:700 .74rem var(--f-ui); color:var(--ink); background:rgba(255,255,255,.08); border:1px solid var(--line); border-radius:0; clip-path:var(--clip); cursor:pointer; }
 .tu-skip:hover { background:rgba(255,255,255,.18); }
@@ -661,7 +718,7 @@ body.touch.tut { --btnX:calc(1.1rem + min(24rem, var(--vw) * 40) + .5rem); } /* 
 #menuBtn { position:absolute; left:var(--btnX); top:2.1rem; pointer-events:auto; }
 body.split #menuBtn { left:50%; top:.6rem; translate:-50% 0; }
 #soloBtns { position:absolute; left:var(--btnX); top:4.25rem; display:flex; flex-direction:column; align-items:flex-start; gap:.35rem; pointer-events:auto; }
-.touch #menuBtn small { display:none; } /* (폰엔 Esc가 없음) */
+.touch #menuBtn small, .touch #homeBtn small { display:none; } /* (폰엔 Esc가 없음) */
 @media (max-width: 720px) { .touch .tower { --hudK:.58; } body.touch { --btnX:calc(1.1rem + 15.5rem * .58 + .3rem); } .touch #menuBtn, .touch #soloBtns .chip { padding-left:.75rem; padding-right:.75rem; } } /* (작은 폰: 순위표를 줄여 메뉴가 신호등에 안 걸리게) */
 
 /* 출발 신호: 신호대 5칸 (칸마다 불 둘) + 숫자 */

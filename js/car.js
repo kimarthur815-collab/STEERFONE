@@ -50,11 +50,9 @@ export const CAR = {
   steerLimitSlip: 3, // 한계에서 앞·뒤 미끄럼 각 차이 (도)
   steerRate: 6, // 앞바퀴 도는 속도 한계 (rad/s)
   lowSpeed: 3, // 이보다 느리면 타이어 계산을 부드럽게 (m/s)
-  // v0.025 브레이크 손맛 (사용자 결정: ABS 없음 — 내 차만, AI는 ABS): 페달이 0.3초에 걸쳐 들어가고, 앞바퀴에 걸린 힘이
-  // 앞 접지(속도·다운포스·앞으로 쏠린 무게)보다 크면 앞바퀴가 잠김 → 미끄러지며 덜 서고(85%) 핸들이 거의 안 먹음(25%).
-  // 꽉 밟으면 시속 약 95km 밑에서 잠김 → 빠를 땐 꽉, 느려지면 떼었다 밟기. 뒷바퀴는 안 잠기게 나눔 (스핀 방지)
-  // (빠를 땐 ABS 차보다 세게 섬: 시속 200→0 약 99m, ABS 차 약 119m)
-  brakeManual: 22000, brakeFrontManual: 0.7, brakeRamp: 3.4, cgHeight: 0.4, lockFriction: 0.85, lockLat: 0.25,
+  // 사람이 모는 차의 브레이크 (AI는 위 brakeForce): 페달이 0.3초에 걸쳐 들어가고, 앞·뒤 모두 그때 접지의 95%까지만 걸림
+  // (v0.110 사용자 결정 '안 미끄러지게' — v0.025~v0.109는 꽉 밟으면 시속 95km 밑에서 앞바퀴가 잠겨 덜 서고 핸들이 거의 안 먹었음)
+  brakeManual: 22000, brakeFrontManual: 0.7, brakeRamp: 3.4, cgHeight: 0.4, brakeGrip: 0.95,
   // 슬립스트림 (사용자 결정: 현실처럼 약하게): 앞차 바로 뒤(3~30m, 옆 1.6m 안)에서 공기 저항이 최대 7% 줄어듦 → 최고 속도 약 +4km/h
   draftDrag: 0.07,
   wallBounce: 0.25, wallFriction: 0.35,
@@ -115,7 +113,7 @@ export const ROBOT = { dur: 10, mass: 12 };
 //   점프: 가속 두 번 → 게이지(부스트와 같이 참) cost만큼 쓰고 초속 v m로 뛰어오름 (높이 약 2.5m — 차와 가드레일을 넘음). 제 점프로 뜬 동안은 게이지가 안 참
 //   험지 질주: 풀·모래·자갈에서 도로와 같은 접지·저항 (바다는 그대로 느려짐)
 //   세게 부딪히면(벽·차에 초속 fall m 넘게) 힘없이 쓰러져(레그돌) down초 뒤 일어나 다시 달림 (그중 마지막 up초는 일어나는 동작), 일어나고 grace초는 또 안 쓰러짐
-export const HORSE = { cost: 1 / 3, v: 7.4, fall: 8, down: 2.6, up: 0.8, grace: 1.5 };
+export const HORSE = { cost: 1 / 3, v: 7.4, push: 3.4, fall: 8, down: 2.6, up: 0.8, grace: 1.5 }; // push: (v0.114 사용자 요청 "말 점프하면 이속 살짝 상승") 뛰는 순간 앞으로 더해지는 빠르기 (m/s, 시속 약 12km)
 // (v0.098 사용자 결정 '실제 성능도 조금씩 다르게' — 선택창 육각형에 이 값으로 잰 성능이 그대로 나옴, js/vehicles.js)
 //   스포츠카: 최고 시속 259km · 시속 200에서 99m 만에 섬 · 내구성 100 (그대로)
 //   클래식: 시속 250km · 105m · 내구성 130 (닳는 양 ÷ tough) / 말: 시속 245km · 112m · 내구성 100
@@ -159,6 +157,7 @@ export class Car {
     this.autoReturn = true; // 맵 밖으로 나가면 저절로 복귀 (AI). 사람 차는 false: 맵 밖에서도 운전하고 R(복귀)로만 돌아옴 (v0.040)
     this.boost = { g: BOOST.start, on: false, n: 0 }; // (v0.048) 게이지 0~1 · 지금 켜짐 · 켠 횟수 — 복귀(R)로는 그대로, 새 판에 boostReset()
     this.launchT = 0; this.penT = 0; // (v0.051 출발) 빠른 출발 부스트 남은 초 · 부정 출발 엔진 고장 남은 초
+    this.deadT = 0; this.safeT = 0; // (v0.110) 부서져 있은 초 (main.js respawnTick) · 다시 나온 뒤 안 부딪히는 남은 초
     this.reset(0, 0, 0);
   }
 
@@ -240,7 +239,7 @@ export class Car {
     if (beta > 10 && sp > 8.3) add += (beta - 8) * sp * 0.1 * BOOST.drift;
     B.g = Math.min(1, B.g + add * dt);
   }
-  // 쓰러짐: 세게 부딪힌 다음 스텝에 시작 → 그동안 조종이 안 됨 (리타이어면 그대로 누워 있음)
+  // 쓰러짐: 세게 부딪힌 다음 스텝에 시작 → 그동안 조종이 안 됨 (부서져 있는 동안은 그대로 누워 있음)
   _fall(dt, inp) {
     const v = this.slam || 0; this.slam = 0;
     this.downCd = Math.max(0, (this.downCd || 0) - dt);
@@ -265,9 +264,8 @@ export class Car {
     this.surface = 0; this.hint = -1; this.trackD = 0; this.trackS = 0;
     this.accLong = 0; this.accLat = 0; // 몸으로 느끼는 가속도 (m/s², 카메라 흔들림용)
     this.hit = 0; // 이번 스텝 벽에 부딪힌 세기 (m/s)
-    this.abs = this.abs !== false; // ABS (내 차는 false: 잠김 있음)
+    this.abs = this.abs !== false; // AI식 브레이크 (사람 차는 false: 더 세고 페달이 서서히)
     this.brakeIn = 0; // ABS 없을 때 실제 페달 (0.3초에 걸쳐 들어감)
-    this.lockF = false; // 앞바퀴 잠김 (진동·표시용)
     this.brkSkid = 0; // 급브레이크 자국 세기 (v0.043)
     this.hb = false; this.driftT = 0; this.hbRev = 0; this.hbExitT = 0; this.hbDir = 0; // 사이드브레이크 (v0.039), 놓은 뒤 방향 유지 (v0.040)
     this.hbYaw = 0; this.hbBack = 0; // (v0.069) 당긴 뒤 돈 각도 · 되돌아 돌 남은 각 (−1 = 아직 도는 중)
@@ -336,7 +334,8 @@ export class Car {
   // inp: { steer: -1..1 (+ = 오른쪽), gas: 0~1, brake: 0~1, hold: 출발 전·완주 뒤처럼 브레이크로 세워만 둠(후진 안 함) }
   step(dt, inp, track) {
     this.touched = false; // (v0.047 깨끗한 주행) 이번 스텝 벽·가드레일·나무·남의 차에 닿았나
-    this.dmg.god = !!this.robotOn; // (v0.081 클래식 로봇은 무적)
+    if (this.safeT > 0) this.safeT = Math.max(0, this.safeT - dt); // (v0.110 부서졌다 다시 나온 뒤 잠깐)
+    this.dmg.god = !!this.robotOn || this.safeT > 0; // (v0.081 클래식 로봇은 무적)
     if (this.dmg.flatT > 0) this.dmg.flatT = Math.max(0, this.dmg.flatT - dt); // (밟혀 납작한 동안은 또 안 밟힘)
     if (this.kind === 'horse') inp = this._fall(dt, inp); // (v0.095 쓰러져 있으면 조종이 안 됨)
     if (this.out) { this.fly(dt, track, inp); return; }
@@ -344,7 +343,7 @@ export class Car {
     const m = p.mass, L = p.a + p.b;
     const sp = Math.abs(this.u);
     this._dt = dt;
-    // 손상 (v0.034): 엔진 힘·공기 저항·앞뒤 다운포스. 리타이어면 엔진이 꺼짐
+    // 손상 (v0.034): 엔진 힘·공기 저항·앞뒤 다운포스. 부서지면 엔진이 꺼짐
     const dg = this.dmg, dead = !!(dg && dg.dead);
     const pw = dg ? dg.power : 1, dragK = dg ? dg.dragK : 1, aF = dg ? dg.aeroF : 1, aR = dg ? dg.aeroR : 1;
 
@@ -444,24 +443,21 @@ export class Car {
     const sgnU = this.u > 0.05 ? 1 : this.u < -0.05 ? -1 : 0;
     const eb = -sgnU * (1 - throttle) * p.engineBrake * clamp(rpmWheels / p.redline, 0, 1);
     let brakeFf, brakeFr;
-    this.lockF = false;
     if (this.abs) {
       brakeFf = -sgnU * brake * p.brakeForce * p.brakeFront;
       brakeFr = -sgnU * brake * p.brakeForce * (1 - p.brakeFront);
     } else {
-      // ABS 없음: 페달이 서서히 들어가고(떼면 바로), 앞바퀴는 접지를 넘으면 잠김, 뒷바퀴는 접지 안에서만
+      // 페달이 서서히 들어가고(떼면 바로), 앞뒤 모두 접지 안에서만 — 꽉 밟아도 안 미끄러지고 핸들이 먹음 (v0.110)
       this.brakeIn += clamp(brake - this.brakeIn, -dt * 12, dt * p.brakeRamp);
       const dN = clamp((m * -this.accLong * p.cgHeight) / L, -0.3 * m * G, 0.4 * m * G); // 서면 앞으로 쏠림
       const capFx = mu * Math.max(0, Nf + dN), capRx = mu * p.rearGrip * Math.max(0, Nr - dN);
-      const want = this.brakeIn * p.brakeManual;
-      let bf = want * p.brakeFrontManual;
-      const br = Math.min(want - bf, capRx * 0.95);
-      if (sp > 1 && bf > capFx) { this.lockF = true; bf = capFx * p.lockFriction; }
+      const want = this.brakeIn * p.brakeManual, wf = want * p.brakeFrontManual;
+      const bf = Math.min(wf, capFx * p.brakeGrip), br = Math.min(want - wf, capRx * p.brakeGrip);
       brakeFf = -sgnU * bf; brakeFr = -sgnU * br;
     }
     if (hb) brakeFr = -sgnU * capR * p.hbLock; // 사이드: 뒷바퀴 잠김 (미끄러지는 마찰)
     const brakeF = brakeFf + brakeFr;
-    // 급브레이크 자국 세기 0..1 (화면: 네 바퀴 자국 — 앞바퀴가 잠기면 더 진하게·연기는 따로)
+    // 급브레이크 자국 세기 0..1 (화면: 네 바퀴 자국)
     this.brkSkid = hb || sp < p.skidBrakeSpeed ? 0 : clamp((Math.abs(brakeF) / (m * G) - p.skidBrakeG) / p.skidBrakeSpan, 0, 1);
     const resist = -p.drag * dragK * (1 - p.draftDrag * this.draft) * this.u * Math.abs(this.u) - p.rolling * this.u - (off ? p.offDrag * clamp(this.u / 3, -1, 1) : 0)
       - (m * G * grade) / Math.sqrt(1 + grade * grade); // 오르막이면 뒤로, 내리막이면 앞으로
@@ -474,7 +470,7 @@ export class Car {
     const vr = this.v - p.b * this.r;
     const alphaR = Math.atan2(vr, Math.max(Math.abs(this.u), p.lowSpeed));
     const fc = p.frictionCircle;
-    const capFlat = capF * Math.sqrt(Math.max(0, 1 - fc * Math.min(1, (brakeFf / capF) ** 2))) * (this.lockF ? p.lockLat : 1); // 잠기면 핸들이 거의 안 먹음
+    const capFlat = capF * Math.sqrt(Math.max(0, 1 - fc * Math.min(1, (brakeFf / capF) ** 2)));
     const fxR = drive + brakeFr + eb;
     const capRlat = capR * Math.sqrt(Math.max(0, 1 - fc * Math.min(1, (fxR / capR) ** 2))) * (hb ? p.hbLat : 1); // 잠기면 옆으로도 미끄러짐
     const Fyf = -tire(alphaF, capFlat, p.peakSlipFront, p.tireShape);
@@ -565,6 +561,8 @@ export class Car {
   _hop() {
     this.hopReq = false;
     this.tumble.v[2] = Math.max(0, this.tumble.v[2]) + HORSE.v + Math.max(0, (this.vAlong || 0) * Math.tan(this.pitch || 0)) * 0.5;
+    const push = HORSE.push * clamp(this.u / 8, 0, 1), v = this.tumble.v; // (거의 서 있을 땐 그만큼 덜)
+    v[0] += push * Math.cos(this.heading); v[1] += push * Math.sin(this.heading);
     this.out.hop = true; this.hops = (this.hops || 0) + 1;
   }
 
@@ -591,7 +589,7 @@ export class Car {
       if (crash || slide) this.tumble.landT = TUMBLE.exitT;
     }
     this.out = { t: 0, s, hitCd: 0, work: 0, rollDmg: 0, wMax: 0, wPt: null, roof: false, upright: !crash, kind: 1, stuckT: 0 };
-    this.lockF = false; this.draft = 0; this.brkSkid = 0; this.kerb = 0;
+    this.draft = 0; this.brkSkid = 0; this.kerb = 0;
   }
 
   // (v0.074 점프대) 끊긴 자리로 들어섬: 지금 빠르기 그대로 + 솟은 끝 기울기만큼 위로 (틈 앞 3m 평균) → 3D 강체로 날아감.
@@ -661,7 +659,7 @@ export class Car {
     }
     // v0.046 구르기 손상 (사용자 결정 '크게' — 예전엔 땅에 수직으로 박힌 세기만 세고 한 번 나간 동안 15%까지라 시속 140km로 굴러도 약 4%):
     //   몸통이 땅에 끌리고 부딪혀 잃은 운동 에너지만큼 → 시속 100km로 구르면 약 35%, 150km면 약 70% (바퀴로 미끄러진 건 안 닳음)
-    //   뒤집힌 채 지붕으로 떨어지면 리어 윙·거울이 떨어지고 지붕이 찌그러짐. 많이 구르면 리타이어
+    //   뒤집힌 채 지붕으로 떨어지면 리어 윙·거울이 떨어지고 지붕이 찌그러짐. 많이 구르면 완전히 부서짐
     if (this.dmg && !this.remote && !safe && this.kind !== 'horse') { // (말은 안 구름)
       // (v0.082 점프대 착지는 바퀴가 다 닿기 전 첫 쿵도 줄임 — 45° 넘게 기울어 내려앉은 것만 그대로)
       const lk = o.landT <= 0 ? 1 : o.jump ? (Math.cos(this.pitch || 0) * Math.cos(this.roll || 0) > 0.7 ? JUMP.land : 1) : (tb.upright ? JUMP.other.land : 1);
@@ -710,7 +708,7 @@ export class Car {
     const rawGas = clamp(+inp.gas || 0, 0, 1), rawBrk = clamp(+inp.brake || 0, 0, 1);
     const hbOn = !dead && !inp.hold && rawGas > 0.5 && rawBrk > 0.5;
     if (hbOn && !this.hb) this.hbPulled = (this.hbPulled || 0) + 1;
-    this.hb = hbOn; this.driftT = 0; this.lockF = false; this.skid = 0; this.brkSkid = 0;
+    this.hb = hbOn; this.driftT = 0; this.skid = 0; this.brkSkid = 0;
     let throttle = dead ? 0 : rawGas, brake = rawBrk;
     this.inGas = throttle; this.inBrk = brake;
     if (!this.manual) {
@@ -927,6 +925,7 @@ export function collideCars(a, b) {
     if (over < best) { best = over; n = dist >= 0 ? ax : [-ax[0], -ax[1]]; owner = k < 2 ? 0 : 1; }
   });
   if (best <= 0) return 0;
+  if (a.safeT > 0 || b.safeT > 0) { const s = a.safeT > 0 ? a : b; s.safeT = Math.max(s.safeT, 0.1); return 0; } // (v0.110 막 다시 나온 차는 그냥 지나감 — 겹쳐 있으면 떨어질 때까지)
   a.touched = b.touched = true; // (v0.047 깨끗한 주행)
   const [nx, ny] = n; // a → b 방향
   // 닿은 점: 상대 차 안으로 가장 깊이 들어간 꼭짓점

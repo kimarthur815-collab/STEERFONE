@@ -61,7 +61,7 @@ export function plantProps(T, wallHalf, kind) {
 
 // 가까운 것만 모양별 인스턴스로 (나무 Forest.update와 같은 방식). parts[v] = [{ geo, mat, depth }, ...], bound[v] = [반지름, 높이]
 // from: 이보다 가까운 건 안 담음 (가까운 쪽은 자세한 모양 세트가 맡음)
-class NearSet {
+export class NearSet {
   constructor(data, parts, bound, { near, nearMax, tint, from = 0 }) {
     this.data = data; this.near = near; this.nearMax = nearMax; this.bound = bound; this.from2 = from * from;
     this.group = new THREE.Group();
@@ -130,6 +130,7 @@ class NearSet {
     }
     for (const list of this.meshes) {
       for (const m of list) {
+        m.visible = m.count > 0;
         if (!m.count) continue;
         m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, m.count * 16); m.instanceMatrix.needsUpdate = true;
         m.instanceColor.clearUpdateRanges(); m.instanceColor.addUpdateRange(0, m.count * 3); m.instanceColor.needsUpdate = true;

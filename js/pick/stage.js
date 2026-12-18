@@ -16,7 +16,7 @@ export const STAGE = {
   spin: 0.14, idle: 1.4, // 저절로 도는 빠르기 (rad/s), 손을 떼고 다시 돌기 시작할 때까지 (초)
   key: 150, keyAng: 0.46, env: 1.7, // 조명 세기·폭 (rad), 하늘빛이 탈것에 비치는 세기
   // 탈것마다: top 꼭대기 높이 (받침대 앞 끝부터 여기까지 빈자리에 들어오게, m), eye 카메라 높이 (받침대 위 m)
-  view: { sport: { top: 1.3, eye: 1.35 }, classic: { top: 1.5, eye: 1.4 }, horse: { top: 2.8, eye: 1.4 }, robot: { top: 5.1, eye: 1.5 }, jump: { top: 5.05, eye: 1.6 } },
+  view: { sport: { top: 1.3, eye: 1.35 }, classic: { top: 1.5, eye: 1.4 }, horse: { top: 2.8, eye: 1.4 }, robot: { top: 5.5, eye: 1.5 }, jump: { top: 5.05, eye: 1.6 } },
   wide: 1.04, // 받침대가 빈자리 폭보다 이만큼 넓어도 됨 (양 끝이 살짝 넘침)
   ring: 0.9, // 받침대 둘레 불빛 세기
   swap: { off: 0.13, on: 0.5 }, // 바꿀 때 조명이 꺼지고 켜지는 시간 (초)
@@ -46,7 +46,7 @@ export class PickStage {
     if (!S) { const i = Math.round((tr.length - 40) / tr.seg) % tr.count; this.tod = 0.6; this.dim = 0.42; this.face = Math.atan2(tr.ty[i], tr.tx[i]) + 0.02; } // 서킷: 해 진 뒤 푸른 저녁, 출발 신호 문과 관중석 쪽 (해 쪽은 벽이라)
     this.frame = { x: 0.02, y: 0.2, w: 0.58, h: 0.58 };
     this.v = { x: this.x, y: this.y, z: this.z, heading: 0, pitch: 0, roll: 0, u: 0, v: 0, wu: 0, delta: 0, accLat: 0, accLong: 0, dmg: new Damage(), gone: false, out: false, offmap: false, wc: null,
-      inGas: 0, inBrk: 0, hint: -1, d: 0, gear: 1, rpm: 0, boost: false, pen: false, robot: false, down: false, air: false, hb: false, lockF: false, off: false, drift: false, brk: 0 };
+      inGas: 0, inBrk: 0, hint: -1, d: 0, gear: 1, rpm: 0, boost: false, pen: false, robot: false, down: false, air: false, hb: false, off: false, drift: false, brk: 0 };
     this.yaw = STAGE.yaw; this.vy = 0; this.yawT = null; this.idle = 0; this.drag = null;
     this.light = 0; this.next = null; this.swT = 0; this.kind = 'sport';
     this.demo = null; this.gauge = 1; // 받침대 둘레 불빛 = 능력 게이지 (0~1)
@@ -98,7 +98,7 @@ export class PickStage {
   open(kind, lv) {
     const W = this.world;
     if (!this.g) this._build();
-    this.on = true; this.g.visible = true; this._lv0 = W._myLv;
+    this.on = true; this.g.visible = true;
     W.pick = this; W.lobbySun(true); W._hNow = -1;
     this._env = W.scene.environmentIntensity; this._ang = W.headlight.angle; W.headlight.angle = STAGE.keyAng; W.headlight.penumbra = 0.9;
     this.setColor(lv); W.setPlayerKind(kind);
@@ -108,11 +108,11 @@ export class PickStage {
     this.cam = { ...STAGE.view[kind] }; this.camV = null; this.blur = this.shake = 0;
     W.post.snap();
   }
-  close() {
+  close() { // (도색은 부른 쪽이 정함: 메뉴로 돌아가면 내 색, 출발하면 그 판의 색)
     const W = this.world;
     if (!this.on) return;
     this.on = false; this.g.visible = false; this.demo = null;
-    W.setPlayerLivery(this._lv0); W.pick = null; W.lobbySun(false); W._hNow = -1; W._camYaw = undefined;
+    W.pick = null; W.lobbySun(false); W._hNow = -1; W._camYaw = undefined;
     W.scene.environmentIntensity = this._env; W.headlight.angle = this._ang; W.headlight.penumbra = 0.65;
     W.post.haze.uniforms.uBlurC.value.set(0.5, 0.58);
     W.camera.clearViewOffset(); W.resize(); // (시야·LOD 거리 되돌림)
@@ -123,6 +123,8 @@ export class PickStage {
     const c = new THREE.Color(lv.base), k = 1 / Math.max(c.r, c.g, c.b); // 자리 색을 가장 밝은 성분 1로
     this.tint = c.multiplyScalar(k);
   }
+  // (v0.103) 색만 바꿈: 조명이 한 번 깜빡이며 새 색으로
+  paint(lv) { if (this.next) { this.nextLv = lv; return; } this.setColor(lv); this.swT = STAGE.swap.on * 0.45; }
   // 다른 탈것으로 (dir: 넘기는 방향 — 그쪽으로 돌며 들어옴)
   swap(kind, dir = 1, lv = null) { // lv: 도색도 같이 (2인용 1P → 2P)
     if (kind === (this.next || this.kind) && (!lv || lv === this.lv)) return;

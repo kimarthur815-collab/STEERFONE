@@ -35,6 +35,13 @@ const horse = () => { const c = new Car(); c.kind = 'horse'; c.autoReturn = fals
   assert.ok(!c.out, '도로로 돌아옴'); assert.ok(c.dmg.hp > 99); assert.ok(!c.down);
   c.boost.g = 0.3; c.step(dt, { steer: 0, gas: 1, boost: false }, tr); c.step(dt, { steer: 0, gas: 1, boost: true }, tr); assert.equal(c.hops, 1, '모자라면 못 뜀');
 }
+// 2-1) (v0.114 사용자 요청 "말 점프하면 이속 살짝 상승") 뛰는 순간 시속 약 12km 빨라지고, 내려앉아도 뛰기 전보다 빠름
+{
+  const c = horse(); put(c, S0, 140); c.boost.g = 1; c.gear = 5; let up = null, land = null, was = false;
+  for (let t = 0; t < 2 && land === null; t += dt) { const k0 = c.kmh; c.step(dt, { steer: 0, gas: 1, brake: 0, boost: true }, tr); if (c.air && !was) up = c.kmh - k0; if (was && !c.air) land = c.kmh; was = !!c.air; }
+  console.log(`말 점프: 뛰는 순간 +${up.toFixed(1)}km/h, 140 → 내려앉을 때 ${land.toFixed(0)}km/h`);
+  assert.ok(up > 9 && up < 15 && land > 145 && land < 158);
+}
 // 3) 가드레일을 안 부수고 넘음 (비스듬히 달리다 점프)
 {
   tr.rails.reset();

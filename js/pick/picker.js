@@ -10,9 +10,11 @@ const CALM = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: red
 // 육각형·받침대 불빛 색: 도색 색을 어두운 바탕에서 잘 보이게 밝힌 것
 const HEX = { '#a8121c': '#f0303b', '#1f4fa6': '#4b8cff', '#f0b20c': '#ffc52b', '#ecebe6': '#f3f4f6', '#16171a': '#9aa1ad', '#0f5b3e': '#2bbf83' };
 export const hexColor = (lv) => HEX[lv.base] || lv.base;
+// 색 여섯 가지 (v0.103 사용자 요청, 순서 = scene.js LIVERIES). 게임 화면과 폰이 같이 씀
+export const COLOR_NAME = ['빨강', '파랑', '노랑', '하양', '검정', '초록'];
 
 export class Picker {
-  // o: { world, map, sfx, mix, rot() 페이지를 돌려 세운 각, onPick(kind), onNext(), onBack() }
+  // o: { world, map, sfx, mix, rot() 페이지를 돌려 세운 각, liveries, onPick(kind), onPaint(색 번호), onNext(), onBack() }
   constructor(o) {
     Object.assign(this, o);
     this.on = false; this.kind = 'sport'; this.stage = null; this.paint = 0; this.el = $('pick');
@@ -20,6 +22,9 @@ export class Picker {
     $('pkCars').innerHTML = IDS.map((id) => `<button type="button" class="vc" role="radio" data-car="${id}"><img alt="" draggable="false"><span>${VEHICLES[id].name}</span><em></em></button>`).join('');
     this.cards = [...$('pkCars').children];
     $('pkCars').onclick = (e) => { const b = e.target.closest('[data-car]'); if (b) this.pick(b.dataset.car); };
+    $('pkCol').innerHTML = this.liveries.map((l, i) => `<button type="button" role="radio" data-c="${i}" aria-label="${COLOR_NAME[i]}" title="${COLOR_NAME[i]}" style="--c:${l.base}"><i></i><em></em></button>`).join('');
+    this.cols = [...$('pkCol').children];
+    $('pkCol').onclick = (e) => { const b = e.target.closest('[data-c]'); if (b) this.color(+b.dataset.c); };
     $('pkSkill').onclick = () => this.skill();
     $('pkNext').onclick = () => this.next();
     $('pkBack').onclick = () => this.back();
@@ -29,19 +34,20 @@ export class Picker {
 
   get live() { return !!(this.stage && this.stage.on); } // 3D 무대가 켜져 있나 (맵 고르기 판 뒤에서도)
 
-  // who 1·2, kind 지금 탈것, paint 색 번호·lv 그 도색, tag '1P'·'2P'(2인용만), next 다음 단추 밑 작은 글, other 2인용에서 1P가 고른 것 { kind, lv }
-  open({ who = 1, kind, paint = 0, lv, tag = '', next = '', other = null }) {
+  // who 1·2, kind 지금 탈것, paint 색 번호, taken 남이 먼저 고른 색 { 번호: '1P' }, tag '1P'·'2P'(2인용만), next 다음 단추 밑 작은 글, other 2인용에서 1P가 고른 것 { kind, lv }
+  open({ who = 1, kind, paint = 0, taken = {}, tag = '', next = '', other = null }) {
+    const lv = this.liveries[paint];
     const again = this.live; // (2인용: 1P → 2P는 화면을 그대로 두고 색·탈것만)
-    if (!this.stage) this.stage = new PickStage(this.world, this.map, !!this.world.Q && this.world.Q.name === 'low');
-    this.on = true; this.who = who; this.lv = lv; this.paint = paint;
-    this.el.hidden = false; this.el.style.setProperty('--hc', hexColor(lv));
+    if (!this.stage) this.stage = new PickStage(this.world, this.map, !!this.world.Q && (this.world.Q.base || this.world.Q.name) === 'low');
+    this.on = true; this.who = who; this.taken = taken;
+    this.el.hidden = false; this._paint(paint);
     $('pkTag').textContent = tag; this.el.classList.toggle('duo', !!tag);
     $('pkNext').innerHTML = `${next === '완료' ? '이걸로 하기' : '다음'}${next && next !== '완료' ? `<small>${next}</small>` : ''}`;
     this.cards.forEach((b) => { const o = other && other.kind === b.dataset.car; b.lastChild.textContent = o ? '1P' : ''; b.lastChild.style.background = o ? hexColor(other.lv) : ''; });
     this.hex.compare(other && other.kind, other && hexColor(other.lv));
-    this._frame();
     if (!again) { this.stage.open(kind, lv); this._anim('in'); } else if (kind === this.kind) this._anim('turn');
     this._show(kind, !again ? 0 : 1);
+    this._frame(); // (v0.108 이름·소개가 들어간 뒤에 재야 맞음 — 예전엔 처음 열 때 글자 자리까지 빈자리로 봐서, 옆으로 긴 화면에선 탈것이 커져 이름을 덮음)
     if (again) this.stage.swap(kind, 1, lv);
     const c = this.cards.find((b) => b.dataset.car === kind); if (c) c.focus({ preventScroll: true });
   }
@@ -58,25 +64,44 @@ export class Picker {
     $('pkName').textContent = V.name; $('pkLine').textContent = V.line;
     if (dir) { const h = $('pkHead'); h.classList.remove('sw'); void h.offsetWidth; h.style.setProperty('--d', dir); h.classList.add('sw'); }
     this.hex.set(kind, !CALM.matches); this.card.set(kind);
-    this.cards.forEach((b) => { const on = b.dataset.car === kind; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; const src = `img/vehicles/${b.dataset.car}-${this.paint ?? 0}.webp`; if (!b.firstChild.src.endsWith(src)) b.firstChild.src = src; });
+    this.cards.forEach((b) => { const on = b.dataset.car === kind; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; });
+    this._imgs();
   }
+  _imgs() { for (const b of this.cards) { const src = `img/vehicles/${b.dataset.car}-${this.paint ?? 0}.webp`; if (!b.firstChild.src.endsWith(src)) b.firstChild.src = src; } }
+  // 색 (v0.103): 남이 먼저 고른 색은 못 고름
+  _paint(i) {
+    this.paint = i; this.lv = this.liveries[i]; this.el.style.setProperty('--hc', hexColor(this.lv));
+    this.cols.forEach((b, k) => { const t = this.taken[k], on = k === i; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; b.disabled = t !== undefined && !on; b.lastChild.textContent = t !== undefined && !on ? t : ''; });
+    this._imgs();
+  }
+  color(i, snd) {
+    if (!this.on || i === this.paint || !this.liveries[i] || this.taken[i] !== undefined) return;
+    if (snd) this._click();
+    this._paint(i); this.stage.paint(this.lv); this.onPaint(i);
+  }
+  colorStep(d, snd) { const n = this.liveries.length; for (let k = 1; k < n; k++) { const i = (this.paint + d * k + n * k) % n; if (this.taken[i] === undefined) { this.color(i, snd); return; } } }
+  // 온라인: 고르는 동안 남이 색을 바꿈 (paint: 방장이 정한 내 색)
+  setTaken(taken, paint) { if (!this.on) return; this.taken = taken; if (paint !== this.paint) { this._paint(paint); this.stage.paint(this.lv); } else this._paint(paint); }
   pick(kind, dir) {
     if (!this.on || !VEHICLES[kind] || kind === this.kind) return;
     const a = IDS.indexOf(this.kind), b = IDS.indexOf(kind); dir = dir || Math.sign(b - a);
     this._hush(); this._show(kind, dir); this.stage.swap(kind, dir);
+    if (this.cards.includes(document.activeElement)) this.cards[b].focus({ preventScroll: true }); // (폰으로 골라도 흰 초점 테두리가 따라감)
     this.onPick(kind);
   }
   _click() { this.sfx.play('ui-click', this.mix.ui); } // (키보드·폰으로 누를 때 — 마우스·터치는 단추 소리가 저절로)
-  step(d, snd) { if (snd) this._click(); const i = (IDS.indexOf(this.kind) + d + IDS.length) % IDS.length; this.pick(IDS[i], d); const c = this.cards[i]; if (this.cards.includes(document.activeElement)) c.focus({ preventScroll: true }); }
+  step(d, snd) { if (snd) this._click(); const i = (IDS.indexOf(this.kind) + d + IDS.length) % IDS.length; this.pick(IDS[i], d); }
   skill(snd) { if (snd) this._click(); if (this.on && this.stage.play()) { this._hush(); if (this.onDemo) this.onDemo(); } }
   next() { if (this.on) this.onNext(); }
   back() { if (this.on) this.onBack(); }
 
-  // 키보드: ← → (A·D) 고르기 · 스페이스 능력 · Enter 다음 · Esc 뒤로. 처리했으면 true
+  // 키보드: ← → (A·D) 고르기 · ↑ ↓ (W·S) 색 · 스페이스 능력 · Enter 다음 · Esc 뒤로. 처리했으면 true
   key(e) {
     const c = e.code, f = document.activeElement, btn = f && f.tagName === 'BUTTON' && this.el.contains(f) && !this.cards.includes(f);
     if (c === 'ArrowLeft' || c === 'KeyA') this.step(-1, true);
     else if (c === 'ArrowRight' || c === 'KeyD') this.step(1, true);
+    else if (c === 'ArrowUp' || c === 'KeyW') this.colorStep(-1, true);
+    else if (c === 'ArrowDown' || c === 'KeyS') this.colorStep(1, true);
     else if (e.repeat) return c === 'Space' || c === 'Enter';
     else if (c === 'Escape') this.back();
     else if (btn && (c === 'Space' || c === 'Enter')) return false; // (단추에 초점이 있으면 그 단추)

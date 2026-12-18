@@ -4,6 +4,13 @@ import * as THREE from 'three';
 
 export const MAX_LAMPS = 4;
 
+// (v0.101 빠르게, 모습 그대로) 내 차 스포트라이트: 빛이 안 닿는 픽셀(낮엔 전부)은 재질 셈을 건너뜀 — three 기본은 꺼진 등도 다 셈함
+{
+  const C = THREE.ShaderChunk, key = 'lights_fragment_begin', s = C[key], at = s.indexOf('NUM_SPOT_LIGHTS > 0 ) && defined( RE_Direct )'), call = 'RE_Direct( directLight, geometryPosition';
+  const k = at < 0 ? -1 : s.indexOf(call, at);
+  if (k > 0 && !s.includes('if ( directLight.visible ) RE_Direct')) C[key] = s.slice(0, k) + 'if ( directLight.visible ) ' + s.slice(k);
+}
+
 // 재질들이 같이 쓰는 uniforms
 export function makeLampUniforms() {
   return {
@@ -36,8 +43,27 @@ vec3 lampPools(vec3 wp) {
 }
 `;
 
+// (v0.102 아주 낮음) 간단한 빛: 해·스포트라이트·하늘빛의 퍼지는 빛만 (번들거림 셈 없음). 길·땅·나무처럼 거친 것에만 — 차는 그대로
+const CHEAP = { on: false };
+export function setCheapLight(on) { CHEAP.on = on; }
+const CHEAP_GLSL = /* glsl */ `
+vec3 geometryPosition = - vViewPosition, geometryNormal = normal, geometryViewDir = normalize( vViewPosition ), geometryClearcoatNormal = normal;
+#if NUM_DIR_LIGHTS > 0
+reflectedLight.directDiffuse += saturate( dot( normal, directionalLights[ 0 ].direction ) ) * directionalLights[ 0 ].color * RECIPROCAL_PI * ( material.diffuseColor + 0.013 );
+#endif
+#if NUM_SPOT_LIGHTS > 0
+if ( spotLights[ 0 ].color.r > 0.0 ) {
+  IncidentLight sl; getSpotLightInfo( spotLights[ 0 ], geometryPosition, sl );
+  reflectedLight.directDiffuse += saturate( dot( normal, sl.direction ) ) * sl.color * RECIPROCAL_PI * material.diffuseColor;
+}
+#endif
+#ifdef USE_ENVMAP
+reflectedLight.indirectDiffuse += getIBLIrradiance( normal ) * RECIPROCAL_PI * ( material.diffuseColor + 0.032 ); // (더한 값: 빠진 번들거림만큼 하늘빛을 고르게)
+#endif
+`;
+
 // MeshStandardMaterial에 빛 웅덩이를 더함 (이미 있는 onBeforeCompile과 함께)
-export function addLampPools(material, uniforms, key = 'lamp') {
+export function addLampPools(material, uniforms, key = 'lamp', cheap = CHEAP.on) {
   const prev = material.onBeforeCompile;
   material.onBeforeCompile = (sh, r) => {
     if (prev) prev.call(material, sh, r);
@@ -52,8 +78,9 @@ export function addLampPools(material, uniforms, key = 'lamp') {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>\n${LAMP_GLSL}`)
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse += lampPools(vWPos) * BRDF_Lambert(material.diffuseColor);');
+    if (cheap) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', CHEAP_GLSL).replace('#include <lights_fragment_maps>', '').replace('#include <lights_fragment_end>', '');
   };
   const prevKey = material.customProgramCacheKey.bind(material);
-  material.customProgramCacheKey = () => `${prevKey()}-${key}`;
+  material.customProgramCacheKey = () => `${prevKey()}-${key}${cheap ? '-c' : ''}`;
   return material;
 }

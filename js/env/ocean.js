@@ -58,6 +58,9 @@ float seaWaves(vec2 p, float fp, out vec2 slope, out float var) {
   for (int i = NW_USE; i < NW; i++) { float ak = WAVES[i].z * 6.2831853 / WAVES[i].y; var += ak * ak * 0.9; }
   for (int i = 0; i < NW_USE; i++) {
     vec4 w = WAVES[i];
+#ifdef OCEAN_VERT
+    if (fp / w.y >= 0.22) continue;
+#endif
     float a = radians(w.x), k = 6.2831853 / w.y;
     vec2 dir = vec2(cos(a), sin(a));
     float ph = dot(dir, p) * k - sqrt(GRAV * k) * uTime + w.w;
@@ -113,6 +116,7 @@ float waterHeight(vec2 xz, float fp) {
 
 const VERT = /* glsl */ `
 #define SEA_KEEP 0.0
+#define OCEAN_VERT
 ${ATMO_GLSL}
 ${NOISE_GLSL}
 ${COAST_GLSL}
@@ -124,7 +128,7 @@ void main() {
   float dist = length(position.xz);
   // 정점 간격(멀수록 넓음)보다 잘게 보이는 파도는 높이에서 빼고(빛 반사는 픽셀에서 따로 계산), 멀리 해변 파도도 낮춤
   gShoreFade = 1.0 - smoothstep(90.0, 260.0, dist);
-  float h = waterHeight(xz, dist * 0.05) * (1.0 - smoothstep(4000.0, 12000.0, dist));
+  float hk = 1.0 - smoothstep(4000.0, 12000.0, dist), h = hk > 0.0 ? waterHeight(xz, dist * 0.05) * hk : 0.0;
   vWorld = vec3(xz.x, h, xz.y);
   // 지구가 둥근 만큼 멀리 갈수록 내려감 → 수평선이 하늘과 같은 자리에
   float dc = length(xz - cameraPosition.xz);
@@ -318,18 +322,24 @@ export class Ocean {
         pos.push(Math.cos(a) * rings[i], 0, Math.sin(a) * rings[i]);
       }
     }
-    const idx = [];
-    for (let k = 0; k < segments; k++) idx.push(0, 1 + ((k + 1) % segments), 1 + k);
-    for (let i = 1; i < rings.length - 1; i++) {
-      const a0 = 1 + (i - 1) * segments, a1 = 1 + i * segments;
-      for (let k = 0; k < segments; k++) {
-        const k1 = (k + 1) % segments;
-        idx.push(a0 + k, a0 + k1, a1 + k, a0 + k1, a1 + k1, a1 + k);
+    // (v0.101 빠르게) 방향별 조각(SEC개)으로 나눠 담음: 그릴 때 화면에 보이는 방향만 (모습 그대로). 어느 방향에서 시작해도 이어지게 두 바퀴
+    const SEC = 32, per = segments / SEC, idx = [];
+    for (let s = 0; s < SEC; s++) {
+      for (let k = s * per; k < (s + 1) * per; k++) idx.push(0, 1 + ((k + 1) % segments), 1 + k);
+      for (let i = 1; i < rings.length - 1; i++) {
+        const a0 = 1 + (i - 1) * segments, a1 = 1 + i * segments;
+        for (let k = s * per; k < (s + 1) * per; k++) {
+          const k1 = (k + 1) % segments;
+          idx.push(a0 + k, a0 + k1, a1 + k, a0 + k1, a1 + k1, a1 + k);
+        }
       }
     }
+    this.sec = { n: SEC, len: idx.length / SEC };
+    const twice = new Uint32Array(idx.length * 2); twice.set(idx); twice.set(idx, idx.length);
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setIndex(idx);
+    g.setIndex(new THREE.BufferAttribute(twice, 1));
+    g.setDrawRange(0, idx.length);
 
     // 잔물결 텍스처 두 장
     this.det = OCEAN.detail.map((L, i) => {
@@ -371,11 +381,26 @@ export class Ocean {
     this.mesh.renderOrder = 1;
   }
 
+  // 화면 네 귀퉁이 방향 → 보이는 방향 범위 (거의 똑바로 내려다보거나 올려다보면 다 그림)
+  _cull(camera) {
+    const S = this.sec, g = this.mesh.geometry, M = camera.matrixWorld, v = this._cv || (this._cv = new THREE.Vector3()), e = M.elements, f0 = Math.atan2(-e[10], -e[8]);
+    let lo = 0, hi = 0;
+    for (let i = 0; i < 4; i++) {
+      v.set(i & 1 ? 1 : -1, i & 2 ? 1 : -1, 0.5).applyMatrix4(camera.projectionMatrixInverse).transformDirection(M);
+      let d = Math.atan2(v.z, v.x) - f0; d -= Math.round(d / (2 * Math.PI)) * 2 * Math.PI;
+      if (Math.abs(d) > 1.45 || v.x * v.x + v.z * v.z < 0.03) { g.setDrawRange(0, S.n * S.len); return; }
+      lo = Math.min(lo, d); hi = Math.max(hi, d);
+    }
+    const st = (2 * Math.PI) / S.n, a = Math.floor((f0 + lo) / st) - 1, n = Math.min(S.n, Math.floor((f0 + hi) / st) + 2 - a);
+    g.setDrawRange((((a % S.n) + S.n) % S.n) * S.len, n * S.len);
+  }
+
   update(time, camera, sky, light) {
     const u = this.uniforms;
     u.uTime.value = time;
     const cp = camera.getWorldPosition(this._cp || (this._cp = new THREE.Vector3()));
     u.uCenter.value.set(cp.x, 0, cp.z); // 카메라가 차에 붙어 있어도 세상 기준 위치로
+    this._cull(camera);
     u.uEnv.value = sky.cubeRT.texture;
     u.uSkyLut.value = sky.lut.texture;
     u.uSunDir.value.set(...light.dir);
