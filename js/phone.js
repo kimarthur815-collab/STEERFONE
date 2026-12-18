@@ -270,7 +270,7 @@ function applyUi() {
     $('pLapsN').textContent = ui.menu.laps;
     for (const b of document.querySelectorAll('#menuScreen .mrow button')) b.classList.toggle('on', String(ui.menu[b.dataset.k]) === b.dataset.v);
     drawSens();
-    for (const r of document.querySelectorAll('#menuScreen .race-only')) r.hidden = ui.menu.mode === 'free' || (ui.menu.mode !== 'online' && ui.menu.rule === 'surv' && r.classList.contains('laps-row')) || (ui.menu.mode === 'online' && r.classList.contains('rule-row')) || (r.classList.contains('gp-row') && (ui.menu.mode === 'online' || ui.menu.rule !== 'gp'));
+    for (const r of document.querySelectorAll('#menuScreen .race-only')) r.hidden = ui.menu.mode === 'free' || (ui.menu.rule === 'surv' && r.classList.contains('laps-row')) || (r.classList.contains('gp-row') && ui.menu.rule !== 'gp'); // (v0.148 온라인도 방식 고름 — 친구 폰에서 눌러도 방장 것만 바뀜)
     for (const r of document.querySelectorAll('#menuScreen .online-note')) r.hidden = ui.menu.mode !== 'online'; // 온라인 방은 게임 화면에서
     $('pTut').hidden = ui.menu.mode === 'online'; // (v0.075 튜토리얼은 혼자)
   }

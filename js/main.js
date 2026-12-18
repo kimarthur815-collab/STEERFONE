@@ -1,7 +1,7 @@
 // 게임 화면 (PC·노트북·TV·폰·태블릿, 가로만)
 // QR로 폰 연결(또는 키보드) → 메뉴(레이스/자유 주행, 바퀴 수, AI 실력) → 출발 신호 → 레이스 → 결과
 import { displayNet, netKept } from './net.js';
-import { RULES, GP_N, gpMaps, survivalOut, gpScores, survScores } from './modes.js';
+import { RULES, GP_N, gpMaps, survivalOut, gpScores, survScores, survLaps, gpKeep, allBack } from './modes.js';
 import { musicFor } from './music.js';
 import { tutPic, tutPicLight } from './tutpic.js';
 import { makeGround } from './terrain.js';
@@ -194,11 +194,12 @@ let resume = null;
 try { resume = JSON.parse(sessionStorage.getItem('steerfone.resume') || 'null'); sessionStorage.removeItem('steerfone.resume'); } catch (e) { /* */ }
 if (resume && resume.menu) {
   const m = resume.menu;
-  if (['race', 'free', 'split'].includes(m.mode)) menu.mode = m.mode;
+  if (['race', 'free', 'split'].includes(m.mode) || (m.mode === 'online' && (resume.online || resume.gpJoin))) menu.mode = m.mode; // (v0.148 온라인 그랑프리 다음 맵)
   if (okLaps(m.laps)) menu.laps = m.laps;
   if (RULES[m.rule]) menu.rule = m.rule;
   if (GP_N.includes(m.gpn)) menu.gpn = m.gpn;
   if (['easy', 'normal', 'hard'].includes(m.level)) menu.level = m.level;
+  if (['on', 'off'].includes(m.aifill)) menu.aifill = m.aifill;
 }
 player.manual = manual();
 player.kind = menu.car; world.setPlayerKind(menu.car); world.setPlayerLivery(LIVERIES[menu.color]); // (v0.080 메뉴 뒤 배경 차도 고른 차로)
@@ -323,13 +324,24 @@ function enterMenu() {
   show('menu');
   if (first) { startGame(true); return; }
   if (pendingJoin && net.peer) { const c = pendingJoin; pendingJoin = null; menu.mode = 'online'; drawMenu(); doJoin(c); }
-  if (resume && resume.start) { resume.start = false; resumeStart(performance.now() + 9000); } // (v0.067 맵 바꾼 뒤 바로 출발)
+  if (resume && resume.online && resume.start && !onlineNet.inRoom) { // (v0.148 온라인 그랑프리 방장: 같은 방을 다시 열고 친구들을 기다림)
+    menu.mode = 'online'; onlineNet.create(resume.online.seats);
+    for (const [k, v] of [['laps', menu.laps], ['level', menu.level], ['ai', menu.aifill === 'on'], ['rule', menu.rule], ['gpn', menu.gpn]]) onlineNet.set[k] = v;
+    GPW.expect = Array.isArray(resume.online.expect) ? resume.online.expect : []; GPW.until = performance.now() + GPW_T * 1000;
+    onMsg('다음 맵 — 친구들이 다시 들어오는 중…', 'ok'); drawMenu();
+  }
+  if (resume && resume.start) { resume.start = false; resumeStart(GPW.until || performance.now() + 9000); } // (v0.067 맵 바꾼 뒤 바로 출발)
 }
 
 // 맵을 바꾼 뒤 바로 출발: 바꾸기 전에 붙어 있던 폰이 다시 붙고 나서 (껍데기에선 안 끊기니 바로, 길어도 9초)
 function resumeStart(until) {
-  const w = resume.phones || [], back = (!w[0] || resume.input !== 'phone' || P1.zeroed) && (!w[1] || (P2.link && P2.zeroed)), left = until - performance.now();
-  if (!back && left > 0) { if (!$('tip').classList.contains('on') || left < 8200) showTip('폰이 다시 연결되는 중…', 1); setTimeout(() => { if (screen === 'menu') resumeStart(until); }, 300); return; }
+  const w = resume.phones || [], phones = (!w[0] || resume.input !== 'phone' || P1.zeroed) && (!w[1] || (P2.link && P2.zeroed)), friends = !GPW.until || onlineBack(), back = phones && friends, left = until - performance.now();
+  if (!back && left > 0) {
+    if (!friends) { const n = GPW.expect.filter((p) => onlineNet.guestPeers.includes(p)).length; showTip(`친구들이 다시 들어오는 중… (${n}/${GPW.expect.length}) · 늦어도 ${Math.ceil(left / 1000)}초 뒤 출발`, 1); } // (v0.148)
+    else if (!$('tip').classList.contains('on') || left < 8200) showTip('폰이 다시 연결되는 중…', 1);
+    setTimeout(() => { if (screen === 'menu') resumeStart(until); }, 300); return;
+  }
+  GPW.until = 0;
   setTimeout(() => { if (screen === 'menu') startGame(); }, 700);
 }
 
@@ -352,7 +364,7 @@ function goHome() {
 function homePhone() { if (screen !== 'lobby' || !homeHold) return; homeHold = false; enterMenu(); }
 
 // ---------- 레이스 방식 (v0.141, js/modes.js) ----------
-const ruleNow = () => (['race', 'split'].includes(menu.mode) ? menu.rule : 'race');
+const ruleNow = () => (['race', 'split', 'online'].includes(menu.mode) ? menu.rule : 'race'); // (v0.148 온라인도: 방장이 고름)
 const pkGo = () => (ruleNow() === 'gp' ? '출발' : '맵 고르기');
 // 그랑프리: i번째 맵, tot 지난 맵까지 점수, cars 나오는 차들 (맵이 바뀌어도 같은 AI·탈것·색), next 이번 맵까지 점수
 const GP = { on: false, i: 0, maps: [], tot: {}, next: {}, cars: null };
@@ -360,23 +372,55 @@ if (resume && resume.gp) Object.assign(GP, resume.gp, { on: true });
 const gpMore = () => !!race && race.rule === 'gp' && GP.on && GP.i < GP.maps.length - 1;
 function gpStart() { Object.assign(GP, { on: true, i: 0, maps: gpMaps(Object.keys(MAPS), MAP.id, menu.gpn), tot: {}, next: {}, cars: null }); }
 function againPress() { // 점수 화면의 첫 단추: 그랑프리 중간이면 다음 맵, 아니면 다시 하기
+  if (race && race.online && onlineNet.role !== 'host') return; // (온라인 친구: 방장이 정함)
   if (!gpMore()) { GP.on = false; startGame(); return; }
   if (GP.going) return;
   GP.going = true; GP.i++; GP.tot = GP.next; RESUME_START = true;
-  changeMap(GP.maps[GP.i]);
+  const map = GP.maps[GP.i];
+  if (!race.online) { changeMap(map); return; }
+  // (v0.148 온라인 그랑프리) 방장: 다들 다음 맵으로 → 다시 불러온 뒤 친구들이 같은 방 코드로 다시 들어옴 (자리는 그대로), 다 오면(늦어도 GPW_T초) 출발
+  onlineNet.broadcast({ t: 'gpnext', map, gp: { i: GP.i, maps: GP.maps, tot: GP.tot } });
+  ONLINE_RESUME = { seats: onlineNet.seats, expect: onlineNet.guestPeers };
+  showTip(`다음 맵(${MAPS[map].name})으로 다 같이 가요…`, 3);
+  setTimeout(() => changeMap(map), 400); // (친구들에게 소식이 먼저 가게)
 }
+// (v0.148 온라인 그랑프리) 다음 맵으로 다시 불러온 뒤: 방장은 친구들이 돌아오길 기다림, 친구는 방장 방에 다시 들어감 (방장이 아직 맵을 만드는 중이면 몇 번 더)
+const GPW_T = 25; // 방장이 기다리는 최대 초 (내가 정한 값)
+let ONLINE_RESUME = null; // 방장이 다시 불러오기 전에 남김: { seats, expect }
+let GPJOIN = false; // 친구가 다시 불러오기 전에 남김
+const GPW = { until: 0, expect: [] };
+const JOINR = { until: resume && resume.gpJoin ? performance.now() + 60000 : 0 }; // 친구: 이때까지는 못 들어가도 다시 해 봄
+const onlineBack = () => allBack(GPW.expect, onlineNet.guestPeers);
 // 서바이벌: 바퀴마다 꼴찌가 펑 → 한 대 남으면 우승
+//   (v0.148 온라인) 방장만 정하고 {t:'surv'}로 알림 — 친구 기기는 받은 대로 (기기마다 따로 정하면 어긋날 수 있어서)
 function survTick() {
+  if (race.online && onlineNet.role !== 'host') return;
   const r = survivalOut(race.racers, race.round);
-  if (r) {
-    r.out = race.time; race.round++;
-    const c = r.car, left = race.racers.filter((x) => !x.done).length, w = who(c), me = c === player || c.p2;
-    c.ride = null; c.robotOn = false; c.bigT = 0; c.skyT = 0; c.safeT = 0; c.dmg.god = false; c.dmg.blast();
-    showTip(me ? `${isSplit() ? `${w.name} ` : ''}탈락! 꼴찌로 ${race.round - 1}바퀴를 끝냈어요` : `${w.name} 탈락${left > 1 ? ` · ${left}대 남음` : ''}`, 3);
-    if (me) buzz([120, 60, 260]);
-  }
-  const run = race.racers.filter((x) => !x.done);
-  if (run.length === 1) { run[0].finish = race.time; if (run[0].car === player || run[0].car.p2) showTip(`${isSplit() ? `${who(run[0].car).name} ` : ''}끝까지 살아남았어요!`, 3); }
+  if (r) survOut(r, race.time);
+  const run = race.racers.filter((x) => !x.done && !x.car.gone);
+  if (run.length === 1) survWin(run[0], race.time);
+}
+function survOut(r, at) {
+  if (r.out !== null) return;
+  r.out = at; race.round++;
+  const c = r.car, left = race.racers.filter((x) => !x.done && !x.car.gone).length, w = who(c), me = c === player || c.p2;
+  if (!c.remote) { c.ride = null; c.robotOn = false; c.bigT = 0; c.skyT = 0; c.safeT = 0; c.dmg.god = false; c.dmg.blast(); } // (온라인: 펑은 그 차를 모는 기기가 → 손상 소식으로 다들에게)
+  showTip(me ? `${isSplit() ? `${w.name} ` : ''}탈락! 꼴찌로 ${race.round - 1}바퀴를 끝냈어요` : `${w.name} 탈락${left > 1 ? ` · ${left}대 남음` : ''}`, 3);
+  if (me) buzz([120, 60, 260]);
+  if (race.online && onlineNet.role === 'host') onlineNet.broadcast({ t: 'surv', out: c.meta.id, at });
+}
+function survWin(r, at) {
+  if (r.finish !== null) return;
+  r.finish = at;
+  if (r.car === player || r.car.p2) showTip(`${isSplit() ? `${who(r.car).name} ` : ''}끝까지 살아남았어요!`, 3);
+  if (race.online && onlineNet.role === 'host') onlineNet.broadcast({ t: 'surv', win: r.car.meta.id, at });
+}
+// 친구: 방장이 정한 탈락·우승
+function survMsg(d) {
+  if (!race || !race.online || race.rule !== 'surv' || race.over) return;
+  const of = (id) => race.racers.find((x) => x.car.meta.id === id);
+  if (d.out && of(d.out)) survOut(of(d.out), d.at);
+  if (d.win && of(d.win)) survWin(of(d.win), d.at);
 }
 // 화면 위 경고: 이번 바퀴 꼴찌면 탈락까지 남은 거리 (바로 앞차가 결승선까지)
 function drawElim(el, c) {
@@ -446,9 +490,10 @@ function startSound(kind) { if (kind === 'rc') sfx.play('rc-on', MIX.rcOn); else
 // 레이스 시작 (오프라인·온라인 같이): msg.cars = [{ id, grid(출발 자리), lv(LIVERIES 번호), car('sport' | 'classic' | 'horse') }], myId = 그중 내 차
 // 온라인 id: 사람 p0~p3(방 자리), AI a0~a2 — AI는 방장 기기가 몰고 다른 기기에선 받은 상태로
 function beginRace(msg, myId) {
-  const rule = msg.online ? 'race' : ruleNow();
-  if (rule === 'gp') { if (GP.cars) msg.cars.forEach((e) => { const o = GP.cars.find((x) => x.id === e.id); if (o) { e.lv = o.lv; e.car = o.car; } }); GP.cars = msg.cars.map(({ id, lv, car }) => ({ id, lv, car })); }
-  if (rule === 'surv') msg.laps = msg.cars.length - 1; // (한 바퀴에 한 대씩)
+  const rule = msg.online ? (RULES[msg.rule] ? msg.rule : 'race') : ruleNow(); // (v0.148 온라인: 방장이 고른 방식)
+  if (rule === 'gp' && msg.online) { if (msg.gp) Object.assign(GP, msg.gp, { on: true }); GP.going = false; } // (차·색은 방장이 이미 맞춰 보냄)
+  else if (rule === 'gp') GP.cars = gpKeep(msg.cars, GP.cars);
+  if (rule === 'surv') msg.laps = survLaps(msg.cars.length); // (한 바퀴에 한 대씩)
   wrongT = 0;
   if (TUT.on) tutStop(); // (v0.075 온라인 방장이 출발하면 튜토리얼은 끝)
   ghostStop();
@@ -589,8 +634,8 @@ function setMenu(key, value) {
   if (key === 'mode' && ['race', 'free', 'online'].includes(value)) menu.mode = value;
   else if (key === 'mode' && value === 'split') { if (SOLO.on) { showTip('2인용은 게임 화면이 따로 있을 때만 돼요', 3); return; } menu.mode = value; }
   else if (key === 'ai2' && ['on', 'off'].includes(value)) menu.ai2 = value;
-  else if (key === 'rule' && RULES[value]) menu.rule = value; // (v0.141)
-  else if (key === 'gpn' && GP_N.includes(+value)) menu.gpn = +value; // (v0.143)
+  else if (key === 'rule' && RULES[value]) { if (guest) return; menu.rule = value; onlineNet.setOption('rule', value); } // (v0.141 · v0.148 온라인은 방장이 정해 다들에게)
+  else if (key === 'gpn' && GP_N.includes(+value)) { if (guest) return; menu.gpn = +value; onlineNet.setOption('gpn', +value); } // (v0.143)
   else if ((key === 'car' || key === 'car2') && KINDS.includes(value)) { // (v0.080) 차
     menu[key] = value;
     try { localStorage.setItem(`steerfone.${key}`, value); } catch (e) { /* */ }
@@ -645,8 +690,9 @@ function saveResume(join = null) {
   sessionStorage.setItem('steerfone.resume', JSON.stringify({
     phones: [P1.link ? 1 : 0, P2.link ? 1 : 0], // (불러온 뒤 이 폰들이 다시 붙을 때까지 잠깐 기다림)
     start: RESUME_START,
-    menu: { mode: menu.mode, rule: menu.rule, gpn: menu.gpn, laps: menu.laps, level: menu.level }, gp: GP.on ? { i: GP.i, maps: GP.maps, tot: GP.tot, cars: GP.cars } : null,
+    menu: { mode: menu.mode, rule: menu.rule, gpn: menu.gpn, laps: menu.laps, level: menu.level, aifill: menu.aifill }, gp: GP.on ? { i: GP.i, maps: GP.maps, tot: GP.tot, cars: GP.cars } : null,
     input: SOLO.on ? 'solo' : kbMode ? 'kb' : 'phone', code: net.code, zero: SOLO.zero, join,
+    online: ONLINE_RESUME, gpJoin: GPJOIN, // (v0.148 온라인 그랑프리 다음 맵: 방장 = 친구 자리·기다릴 친구, 친구 = 다시 들어가기)
   }));
 }
 // 맵 바꾸기 (v0.044): 기억하고 다시 불러옴 (주소에 ?map= 이 있으면 지움 — 주소 값이 기억보다 앞서서)
@@ -692,7 +738,7 @@ function drawMenu() {
   if (autoBtn) autoBtn.innerHTML = `자동 <small>${GFX_NAME[autoTier()]}</small>`;
   $('lapsN').textContent = menu.laps;
   for (const b of document.querySelectorAll('#menu .mrow button')) b.classList.toggle('on', String(menu[b.dataset.k]) === b.dataset.v);
-  for (const r of document.querySelectorAll('#menu .race-only')) r.hidden = menu.mode === 'free' || (r.classList.contains('laps-row') && ruleNow() === 'surv') || (r.classList.contains('rule-row') && menu.mode === 'online') || (r.classList.contains('gp-row') && ruleNow() !== 'gp');
+  for (const r of document.querySelectorAll('#menu .race-only')) r.hidden = menu.mode === 'free' || (r.classList.contains('laps-row') && ruleNow() === 'surv') || (r.classList.contains('gp-row') && ruleNow() !== 'gp');
   $('ruleHelp').hidden = ruleNow() === 'race'; $('ruleHelp').textContent = ruleNow() === 'gp' ? `${MAP.name}부터 맵 ${menu.gpn}개를 이어서 달리고, 등수 점수를 더해 우승을 정해요` : '한 바퀴마다 꼴찌가 터져요. 마지막까지 남으면 우승이에요';
   for (const r of document.querySelectorAll('#menu .split-only')) r.hidden = menu.mode !== 'split';
   $('onCar').innerHTML = `<b>${VEHICLES[menu.car].name}</b>바꾸기`; // (v0.098 온라인: 친구는 '시작'이 없어서 여기서 고름)
@@ -1062,7 +1108,8 @@ let pendingJoin = new URLSearchParams(location.search).get('join') || (resume &&
 const onMsg = (t, cls = '') => { $('onMsg').textContent = t; $('onMsg').className = `hint online-only ${cls}`; };
 function doJoin(code) {
   onMsg('방 찾는 중…');
-  onlineNet.join(code).then(() => onMsg('들어갔어요. 방장이 시작하길 기다려요', 'ok')).catch((e) => {
+  onlineNet.join(code).then(() => { JOINR.until = 0; onMsg(JOINR.was ? '다시 들어왔어요. 방장이 곧 출발해요' : '들어갔어요. 방장이 시작하길 기다려요', 'ok'); }).catch((e) => {
+    if (JOINR.until > performance.now() && !onlineNet.inRoom) { JOINR.was = true; onMsg('그랑프리 다음 맵 — 방장 방에 다시 들어가는 중…'); setTimeout(() => { if (screen === 'menu' && !onlineNet.inRoom) doJoin(code); }, 1500); return; } // (v0.148 방장이 아직 맵을 만드는 중)
     if (e.map && MAPS[e.map] && e.map !== MAP.id) { onMsg(`방장 맵이 '${MAPS[e.map].name}'이에요 — 바꿔서 다시 들어가요`); changeMap(e.map, code); return; } // (v0.044) 맵이 다르면 방장 맵으로
     onMsg(e.message, 'err');
   });
@@ -1075,9 +1122,13 @@ function onlineStart() {
     const free = freeColors(...cars.map((c) => c.lv));
     for (let a = 0; cars.length < MAX_PLAYERS; a++) cars.push({ id: `a${a}`, lv: free[a], car: aiCar() });
   }
+  const rule = ruleNow(); // (v0.148)
+  if (rule === 'surv' && cars.length < 2) { showTip('서바이벌은 차가 2대 이상 있어야 해요 · 친구를 부르거나 빈자리 AI를 켜 주세요', 3.5); return; }
   const grid = [...cars.keys()].sort(() => Math.random() - 0.5);
   cars.forEach((e, i) => { e.grid = grid[i]; });
-  const msg = { t: 'start', online: true, laps: menu.laps, level: menu.level, cars, out: lightsOutAt() }; // (v0.051 불이 꺼지는 때도 방장이 정해 다 같이)
+  if (rule === 'gp') GP.cars = gpKeep(cars, GP.cars); // (맵이 바뀌어도 같은 차·색 — 친구들에게 보내기 전에)
+  const msg = { t: 'start', online: true, rule, laps: rule === 'surv' ? survLaps(cars.length) : menu.laps, level: menu.level, cars, out: lightsOutAt() }; // (v0.051 불이 꺼지는 때도 방장이 정해 다 같이)
+  if (rule === 'gp') msg.gp = { i: GP.i, maps: GP.maps, tot: GP.tot };
   onlineNet.start(msg);
   beginRace(msg, 'p0');
 }
@@ -1103,16 +1154,23 @@ function applyDmg(id, e) {
 onlineNet.on('dmg', applyDmg);
 onlineNet.on('ctl', (d) => {
   if (d.t === 'dmg') { applyDmg(d.id, d.e); return; }
-  if (d.t === 'start') { menu.mode = 'online'; menu.laps = d.laps; menu.level = d.level; startSound(menu.car); beginRace(d, `p${onlineNet.slot}`); }
+  if (d.t === 'start') { menu.mode = 'online'; menu.laps = d.laps; menu.level = d.level; if (RULES[d.rule]) menu.rule = d.rule; startSound(menu.car); beginRace(d, `p${onlineNet.slot}`); }
+  else if (d.t === 'surv') survMsg(d); // (v0.148 온라인 서바이벌: 방장이 정한 탈락·우승)
+  else if (d.t === 'gpnext') { // (v0.148 온라인 그랑프리: 방장이 다음 맵으로 → 나도 그 맵으로 다시 불러오고 같은 방에 다시 들어감)
+    if (!race || !race.online || !MAPS[d.map] || GP.going) return;
+    Object.assign(GP, d.gp, { on: true, going: true });
+    GPJOIN = true;
+    changeMap(d.map, onlineNet.hostCode);
+  }
   else if (d.t === 'endAt') { if (race && race.online && !race.over) race.endAt = race.time + d.left; } // (v0.047 방장이 정한 남은 시간)
   else if (d.t === 'over') { if (race && race.online) raceOver(d.order); } // 레이스 끝 → 내 기록을 방장에게
   else if (d.t === 'score') { if (race && race.online && screen === 'score' && !SC.res) startReveal(d.res); } // 방장이 낸 점수로 발표
   else if (d.t === 'lobby') { if (race && race.online) { enterMenu(); onMsg('방장이 방으로 돌아왔어요'); } }
   else if (d.t === 'bye') { onlineNet.leave(true); if (race && race.online) enterMenu(); drawMenu(); onMsg('방장이 방을 닫았어요', 'err'); showTip('방장이 방을 닫았어요', 3); }
 });
-onlineNet.on('closed', (why) => { if (race && race.online) enterMenu(); drawMenu(); onMsg(why, 'err'); showTip(why, 3); });
+onlineNet.on('closed', (why) => { if (GP.going) return; if (race && race.online) enterMenu(); drawMenu(); onMsg(why, 'err'); showTip(why, 3); });
 onlineNet.on('room', () => {
-  if (onlineNet.role === 'guest') { menu.laps = onlineNet.set.laps; menu.level = onlineNet.set.level; menu.aifill = onlineNet.set.ai ? 'on' : 'off'; }
+  if (onlineNet.role === 'guest') { menu.laps = onlineNet.set.laps; menu.level = onlineNet.set.level; menu.aifill = onlineNet.set.ai ? 'on' : 'off'; if (RULES[onlineNet.set.rule]) menu.rule = onlineNet.set.rule; if (GP_N.includes(onlineNet.set.gpn)) menu.gpn = onlineNet.set.gpn; } // (v0.148 방식·맵 수도)
   if (screen === 'menu') drawMenu();
   if (menu.mode === 'online' && screen === 'menu') { if (PK.on) PK.setTaken(takenInRoom(), myColor()); } // (v0.103 색은 방장이 정함)
   sendUi();
@@ -2803,7 +2861,7 @@ function endTick(dt) {
     if (at !== R.endAt) { R.endAt = at; if (R.online) onlineNet.broadcast({ t: 'endAt', left: at - R.time }); }
     SC.doneT = R.allDone() ? SC.doneT + dt : 0;
     if (SC.doneT > SC_T.allDone || (R.endAt !== null && R.time >= R.endAt)) raceOver();
-  } else if (R.endAt === null && R.racers.some((r) => r.finish !== null)) R.endAt = R.time + SCORE.endWait; // (방장 알림 전 잠깐)
+  } else if (R.rule !== 'surv' && R.endAt === null && R.racers.some((r) => r.finish !== null)) R.endAt = R.time + SCORE.endWait; // (방장 알림 전 잠깐 · 서바이벌은 남은 시간 없음)
 }
 // 남은 시간 (화면 위 가운데): 맨 처음 차가 들어온 뒤부터
 function drawEndCd() {
