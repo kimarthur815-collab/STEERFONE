@@ -35,3 +35,15 @@
 ## 다음에 하면 좋을 것
 1. 실제 기기에서 한 판 돌려 fps 확인
 2. 땅·절벽 색, 해 각도 다듬기 (`js/desert.js` DESERT.sun, `js/env/ground.js` DESERT 블록)
+
+# v0.117 다듬기 (2026-12-18)
+
+사용자 요청 "덤불 그럼 수정해주고 전체적으로 다듬어주거나 좀 디테일 살려줘". 사용자 결정: 회전초·독수리 / 모래바람 / 길가 소품 / 바위 아치 전부, 절벽 위 길은 내려다보이는 구간과 예전 같은 구간 '둘 다 있게', 주유소는 Tripo에서
+
+- **절벽·땅**: 셈으로 그리던 무늬를 그림(`assets/desert/rock.jpg`·`ground.jpg`, `tools/desert-tex.py`)으로. 지층 색은 높이로 정함(`js/env/deserttex.js` LAYERS — `js/desert.js` steps의 절벽·턱 높이와 맞춤). 따로 선 바위도 같은 무늬(`js/env/desertrock.js`)
+- **바위 모양**: 아치·미튼 뷰트·바위 기둥은 `tools/desert-rock.py`로 만들고 `tools/desert-pack.mjs`로 묶음(가까운 모양 hi + 먼 모양 lo). 트리포 메사(`mesa.glb`)는 뒤가 뚫린 껍데기라 뺌
+- **자리**: `js/desert.js` — `ARCH`(아치), `BIG`(바위산), `GAS`(주유소), `POLES`·`SIGNS`(전봇대·표지판), `DESERT.overlook`(내려다보이는 구간)
+- **식물** `js/env/desertplants.js` · **움직이는 것** `js/env/desertlife.js`(숫자는 LIFE) · **전봇대·표지판** `js/env/desertside.js`
+- **해**: 레이스가 끝날 때(흐름 0.5) 협곡 서쪽 끝으로 지게 `DESERT.sun.endAz` 357
+- 트리포 주유소 모델 id 01a286ee-fe86-7a7c-aeb7-1c1a06f15163 (Nexus-v2.0, 삼각형 7,623) → `node tools/desert-pack.mjs --lod 받은.glb assets/desert/gas.glb 1900 1024`
+- 확인: 해안·서킷은 앞 판과 픽셀이 같음, 사막은 낮음 기준 해안보다 가볍고 v0.116보다 무거움 (소프트웨어 렌더러 비교). 실제 기기 fps는 못 잼

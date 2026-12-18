@@ -57,7 +57,8 @@ export function baseHeight(x, y) {
 }
 
 // (v0.116 사막) base: 기본 지형 함수 (없으면 해안), kindOf: 땅 종류 함수 (x, y, h) → KIND (없으면 해안 — 모래사장·풀·바다)
-export function buildTerrain(track, { cell = 6, margin = 500, reach = 32, base = baseHeight, kindOf = null } = {}) {
+// (v0.117) reachAt(x, y): 그 자리만 다른 [도로 높이를 지키는 폭, 제 높이가 되는 거리] — 없으면 null (사막: 길 바로 옆 낭떠러지)
+export function buildTerrain(track, { cell = 6, margin = 500, reach = 32, base = baseHeight, kindOf = null, reachAt = null } = {}) {
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   for (let i = 0; i < track.count; i++) {
     x0 = Math.min(x0, track.x[i]); x1 = Math.max(x1, track.x[i]);
@@ -86,7 +87,8 @@ export function buildTerrain(track, { cell = 6, margin = 500, reach = 32, base =
       const k = gy * nx + gx;
       const b = base(x0 + gx * cell, y0 + gy * cell);
       if (near[k] < reach) {
-        const w = smooth(inner, reach, near[k]);
+        const R = reachAt && reachAt(x0 + gx * cell, y0 + gy * cell);
+        const w = R ? smooth(R[0], R[1], near[k]) : smooth(inner, reach, near[k]);
         h[k] = (roadZ[k] - 0.3) * (1 - w) + b * w;
       } else h[k] = b;
     }
@@ -98,7 +100,7 @@ export function buildTerrain(track, { cell = 6, margin = 500, reach = 32, base =
     return (a * (1 - tx) + b2 * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty;
   };
   const roadDist = (x, y) => near[Math.round((y - y0) / cell) * nx + Math.round((x - x0) / cell)] ?? Infinity;
-  return { x0, y0, cell, nx, ny, h, heightAt, roadDist, base: base === baseHeight ? undefined : base, kindOf };
+  return { x0, y0, cell, nx, ny, h, heightAt, roadDist, near: kindOf ? near : undefined, base: base === baseHeight ? undefined : base, kindOf };
 }
 
 // ---------- 맵 밖 운전 (v0.040 사용자 요청 "맵 나가도 어디 부딪히는 거만 아니면 괜찮게", 지름길) ----------

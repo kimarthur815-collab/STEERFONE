@@ -203,7 +203,7 @@ ${ATMO_LUT_GLSL}
 uniform vec3 uSunDir, uSunDisk, uCamPos, uGroundE, uGround;
 ${SKYLUT_GLSL}
 uniform sampler2D uNoise;
-uniform float uSunR, uTime, uLow, uHigh, uEnv;
+uniform float uSunR, uTime, uLow, uHigh, uEnv, uLit;
 uniform vec2 uWind;
 varying vec3 vDir;
 const float LOW_H = 2400.0, LOW_T = 500.0, HIGH_H = 8500.0;
@@ -274,11 +274,12 @@ vec4 layer(vec3 d, float H, bool high, vec3 sky, vec3 amb) {
   vec3 col;
   float alpha;
   if (high) {
-    col = A_SUN * sunT * phase * 0.035 * (0.6 + 0.4 * powder) + amb * 0.9;
+    col = A_SUN * sunT * (phase * 0.035 * (0.6 + 0.4 * powder) + uLit * smoothstep(0.3, 0.9, uSunDir.y) * 0.1) + amb * 0.9;
     alpha = den * 0.55;
   } else {
     float thin = 1.0 - den;
     col = A_SUN * sunT * phase * (0.05 + 0.08 * thin) * mix(shadow, 1.0, 0.25 * thin) * powder + amb * mix(0.45, 0.95, thin);
+    col += A_SUN * sunT * uLit * smoothstep(0.3, 0.9, uSunDir.y) * (0.13 + 0.1 * thin) * mix(shadow, 1.0, 0.6); // (v0.117 사막 한낮) 높은 해에 구름 속에서 여러 번 튄 빛 = 흰 구름 (없으면 파란 얼룩처럼 어두움)
     alpha = smoothstep(0.0, 0.55, den);
   }
   // 멀리 있는 구름은 공기에 묻힘
@@ -387,6 +388,7 @@ export class Sky {
       uTime: { value: 0 },
       uLow: { value: 0.6 }, uHigh: { value: 0.55 }, // 구름 양 (setClouds로 바꿈)
       uWind: { value: new THREE.Vector2(0.94, 0.34) },
+      uLit: { value: 0 }, // (v0.117) 한낮에 구름을 희게 (사막만 1)
     };
     const mat = (env) => new THREE.ShaderMaterial({
       uniforms: { ...this.uniforms, uEnv: { value: env } }, defines: { CLOUD_SHADOW: cloudShadow },

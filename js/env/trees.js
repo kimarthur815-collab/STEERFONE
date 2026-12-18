@@ -193,16 +193,17 @@ reflectedLight.indirectSpecular *= vMisc.x;`);
 
 // 잎 재질: 알파 자르기(밉맵에서 덜 듬성해지게 보정), 양면 같은 법선(덩어리 조명), 해를 등진 잎이 빛나는 빛 비침
 // prepass: 잎을 먼저 깊이만 그리고(makeLeafPrepass) 이 재질은 깊이가 같은 픽셀만 칠함 → 겹친 잎을 여러 번 계산하지 않음
-export function makeLeafMaterial(kind, map, shared, { a2c = false, prepass = false } = {}) {
+// glow(v0.117 사막 마른 풀): 뒤에서 비친 빛의 색 (기본은 초록 잎)
+export function makeLeafMaterial(kind, map, shared, { a2c = false, prepass = false, glow = 'vec3(0.9, 1.25, 0.6)', transl = TREE.transl[kind] } = {}) {
   const m = new THREE.MeshStandardMaterial({
     color: 0xffffff, map, roughness: kind === 'palm' ? 0.55 : 0.7, metalness: 0, vertexColors: true,
     side: THREE.DoubleSide, alphaTest: prepass ? 0 : 0.5, alphaToCoverage: a2c && !prepass,
   });
   if (prepass) { m.depthFunc = THREE.EqualDepth; m.depthWrite = false; }
-  m.customProgramCacheKey = () => `tree-leaf-${kind}-${a2c ? 1 : 0}-${prepass ? 1 : 0}`;
+  m.customProgramCacheKey = () => `tree-leaf-${kind}-${a2c ? 1 : 0}-${prepass ? 1 : 0}-${glow}`;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, shared);
-    sh.uniforms.uTransl = { value: TREE.transl[kind] };
+    sh.uniforms.uTransl = { value: transl };
     treeVertex(sh);
     treeFragmentHead(sh, 'uniform float uTransl;', !prepass);
     sh.fragmentShader = sh.fragmentShader
@@ -221,7 +222,7 @@ vec3 nonPerturbedNormal = normal;`)
   vec3 Vv = normalize(vViewPosition);
   float back = pow(saturate(dot(-Vv, Ls)), 3.0);
   float wrap = saturate(dot(-normal, Ls) * 0.5 + 0.5);
-  vec3 tc = diffuseColor.rgb * vec3(0.9, 1.25, 0.6);
+  vec3 tc = diffuseColor.rgb * ${glow};
   ${SUNSHADOW_GLSL}
   reflectedLight.directDiffuse += directionalLights[0].color * tc * RECIPROCAL_PI * (back * 2.0 + 0.3 * wrap) * vMisc.y * uTransl * mix(0.15, 1.0, sunShadowK);
 }

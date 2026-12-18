@@ -5,7 +5,7 @@ import { Track } from '../js/track.js';
 import { Rails } from '../js/rails.js';
 import { buildTerrain, makeGround, KIND } from '../js/terrain.js';
 import { racingLine, speedPlan, Driver } from '../js/ai.js';
-import { DESERT, desertDef, desertBase, desertProps, washDist, PROP_SIZE } from '../js/desert.js';
+import { DESERT, desertDef, desertBase, desertProps, desertSide, washDist, PROP_SIZE, ARCH, GAS } from '../js/desert.js';
 import { MAPS } from '../js/maps.js';
 
 const def = desertDef();
@@ -88,6 +88,30 @@ tr.groundAt = T.heightAt; tr.ground = makeGround(tr, T);
     if (S.solid) assert.ok(T.roadDist(p.x, p.y) > tr.wallHalf + S.r * S.h * p.s * 0.5, `${p.kind}가 길에 너무 가까움`);
     assert.ok(washDist(p.x, p.y) > DESERT.wash.half, `${p.kind}가 강바닥 위`);
   }
+}
+// 6-1) (v0.117) 절벽 위 길: 앞 구간은 남쪽 가드레일 바로 너머가 낭떠러지, 뒤 구간은 평평한 땅 (사용자 결정 '둘 다 있게')
+{
+  const O = DESERT.overlook, top = (x) => { let i = 0, b = Infinity; for (let k = 0; k < tr.count; k++) if (tr.y[k] > 150 && Math.abs(tr.x[k] - x) < b) { b = Math.abs(tr.x[k] - x); i = k; } return i; };
+  const drop = (i, d) => tr.z[i] - T.heightAt(tr.x[i] + tr.ty[i] * d, tr.y[i] - tr.tx[i] * d); // 길 오른쪽(남쪽)으로 d m
+  for (let x = O.x0 + 10; x <= O.x1 - 10; x += 25) {
+    const i = top(x);
+    assert.ok(drop(i, 8) < 1.6, `x ${x}: 가드레일 옆은 길 높이 (${drop(i, 8).toFixed(1)}m)`);
+    assert.ok(drop(i, 22) > 12 && drop(i, 45) > 28, `x ${x}: 낭떠러지 (22m 밖 ${drop(i, 22).toFixed(0)}m, 45m 밖 ${drop(i, 45).toFixed(0)}m)`);
+    assert.ok(tr.length - tr.s[i] > tr.length / 2, '여기서 떨어져 결승선으로 질러가면 절반 넘게 건너뛴 셈 (바퀴로 안 침)');
+  }
+  for (const x of [-120, -40, 60, 120]) assert.ok(Math.abs(drop(top(x), 20)) < 4, `x ${x}: 평평한 땅 (${drop(top(x), 20).toFixed(1)}m)`);
+}
+// 6-2) (v0.117) 바위 아치는 길을 막지 않음, 전봇대·표지판·주유소도 길 밖
+{
+  const list = desertProps(tr, (x, y) => T.roadDist(x, y), (x, y) => T.heightAt(x, y));
+  const legs = list.filter((p) => p.kind === 'block' && Math.hypot(p.x - GAS.x, p.y - GAS.y) > GAS.r), i = Math.round(ARCH.s / tr.seg);
+  assert.equal(list.filter((p) => p.kind === 'arch').length, 1);
+  assert.equal(legs.length, ARCH.legs.length);
+  for (const p of legs) assert.ok(Math.hypot(p.x - tr.x[i], p.y - tr.y[i]) - p.s > 14, '아치 다리는 길 가운데에서 14m 넘게');
+  for (const p of list) if (p.kind === 'pole' || p.kind === 'block') { const q = tr.closest(p.x, p.y, undefined, T.heightAt(p.x, p.y), {}); assert.ok(Math.abs(q.d) - PROP_SIZE[p.kind].r * PROP_SIZE[p.kind].h * p.s > tr.wallHalf + 1.5, `${p.kind} 길 밖`); }
+  const side = desertSide(tr, (x, y) => T.heightAt(x, y));
+  assert.ok(side.runs.flat().length > 25 && side.signs.length === 4);
+  for (const p of side.runs.flat()) assert.ok(!tr.bridge[tr.closest(p.x, p.y, undefined, p.z, {}).i], '다리 옆엔 전봇대 없음');
 }
 // 7) AI가 한 바퀴를 돎 (점프 넘고, 맵 밖으로 안 나가고)
 {
