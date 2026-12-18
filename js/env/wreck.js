@@ -791,7 +791,7 @@ export class Wreck {
   // (v0.043 사용자 요청 "급 브레이크해도 사이드 브레이크처럼 자국남게") 세게 밟으면 네 바퀴 모두 곧은 자국
   // (v.brk — 연기 없이 자국만). 자국은 도로 위 바퀴만: 갓길(흙길)에 걸친 바퀴는 자국 대신 자갈·먼지 (_shoulder)
   _tires(look, v, pos, vel, dt) {
-    if (v.offmap) { for (const k of look._skidKeys || []) this.skids.cut(k); return; } // 맵 밖은 _offFx (모래·흙·물)
+    if (v.offmap || v.sky > 0.15) { for (const k of look._skidKeys || []) this.skids.cut(k); return; } // 맵 밖은 _offFx (모래·흙·물)
     const sp = Math.hypot(v.u || 0, v.v || 0), lat = Math.abs(v.v || 0);
     const rear = v.out || v.gone || sp < 3 ? 0 : v.hb ? Math.min(1, sp / 18) : Math.max(0, Math.min(1, (lat - 2.5) / 6));
     const bk = v.out || v.gone || sp < 3 ? 0 : (v.brk || 0) * TIRE.brakeMark;
@@ -1033,7 +1033,7 @@ export class Wreck {
   // 갓길(흙길) 바퀴 (v0.043 사용자 요청 "흙길 … 사이드 브레이크 안밟아도 … 모래 나오게"): 도로 끝~가드레일 1.5m에 걸친 바퀴마다
   // 뒤로 자갈 + 먼지 (빠를수록, 미끄러지거나 세게 밟으면 더). 바퀴 하나만 걸쳐도 그 바퀴에서만
   _shoulder(look, v, pos, vel, dt, ch, sh, sp, slide) {
-    if (this.track.desert || this.track.winter || v.out || v.gone || sp < 2 || this._far(pos, 140)) return; // (v0.118 사막은 _sandFx)
+    if (this.track.desert || this.track.winter || v.out || v.gone || v.sky > 0.15 || sp < 2 || this._far(pos, 140)) return; // (v0.118 사막은 _sandFx)
     const tr = this.track, R = tr.roadHalf + 0.05, Wo = tr.wallHalf + 0.35;
     const D = this.fx.main.dirt, S = this.fx.main.smoke;
     const acc = look._sAcc || (look._sAcc = new Float32Array(8));
@@ -1086,7 +1086,7 @@ export class Wreck {
     const tr = this.track, st = look._sand || (look._sand = { acc: new Float32Array(16), load: [0, 0, 0, 0], pal: [PAL.side, PAL.side, PAL.side, PAL.side], h: v.heading, W: {} });
     const dh = v.heading - st.h, yaw = dt > 0 ? Math.max(-4, Math.min(4, (dh - Math.round(dh / (2 * PI)) * 2 * PI) / dt)) : 0;
     st.h = v.heading;
-    if (tr.edge || dt <= 0 || v.gone || v.air || (v.out && !v.offmap) || (!tr.desert && !tr.winter && !v.offmap && !(st.load[2] + st.load[3] > 0.02))) return; // (서킷은 모래가 없음)
+    if (tr.edge || dt <= 0 || v.gone || v.air || v.sky > 0.15 || (v.out && !v.offmap) || (!tr.desert && !tr.winter && !v.offmap && !(st.load[2] + st.load[3] > 0.02))) return; // (서킷은 모래가 없음)
     const d = this.split ? 0 : pos.distanceTo(this.view);
     if (d > SAND.far[1]) return;
     const u = v.u || 0, vl = v.v || 0, sp = Math.hypot(u, vl), gas = v.inGas || 0, brk = v.offmap ? ((v.inBrk || 0) > 0.6 && (v.gear || 1) >= 1 && u > 3 ? 0.6 : 0) : (v.brk || 0) * 0.8;

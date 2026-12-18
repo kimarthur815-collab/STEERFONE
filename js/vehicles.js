@@ -46,7 +46,7 @@ export const VEHICLES = {
     id: 'sled', name: '루돌프 썰매', line: '루돌프가 끄는 썰매예요. 급하면 하늘로 날아요',
     real: { speed: 251, brake: 110, sand: 67, tough: 110 }, feel: { style: 10, hard: 6 },
     base: { name: '눈길 전문', text: '눈과 얼음에서 안 미끄러져요' },
-    skill: { name: '하늘 날기', text: '게이지 절반으로 4초 동안 떠서 차들 위를 지나가요', gauge: 1 / 2 },
+    skill: { name: '하늘 날기', text: '게이지 절반으로 4초 동안 차·가드레일·나무 위를 날아요', gauge: 1 / 2 },
     note: { style: '코가 빛나는 루돌프와 반짝이는 썰매', hard: '조금 어려워요. 길이가 6m라 좁은 데서 조심하고, 멈출 땐 일찍 줄여야 해요' },
   },
   rc: {

@@ -132,7 +132,7 @@ function snowmenTick(dt, cars) {
 }
 const S_men = [], SOLO_CAR = [player];
 // 길 밖 (덜컹 소리·진동·화면 떨림): 해안은 도로 밖(갓길 포함), 서킷은 풀(연석·아스팔트 탈출로는 도로) — 맵 밖은 땅 종류로 따로
-const offRoad = (c) => (track.edge ? (c.out ? c.out.kind > 0 : c.surface === 1) : Math.abs(c.trackD) > track.roadHalf + (track.wide && c.hint >= 0 ? track.wide[c.hint] : 0));
+const offRoad = (c) => !(c.sky > 0.2) && (track.edge ? (c.out ? c.out.kind > 0 : c.surface === 1) : Math.abs(c.trackD) > track.roadHalf + (track.wide && c.hint >= 0 ? track.wide[c.hint] : 0));
 // 하루 중 때: 레이스는 내 진행에 맞춰 늦은 오후(0) → 중간에 노을(0.5) → 푸른 저녁(1). 자유 주행·메뉴는 노을 무렵 고정
 const FREE_TOD = 0.47; // (임시값: 해가 수평선에 막 닿는 무렵)
 const RACE_TOD_END = 0.5; // 레이스 끝 = 해가 수평선에 닿는 노을 (밤 없음, 사용자 결정 v0.017)
@@ -551,7 +551,7 @@ function startTick() {
   if (ST.tip && race.time > 3) { // 출발하고 나서 부스트 알림 (v0.048)
     ST.tip = false;
     showTip(player.kind === 'runner' ? `${kbMode && !SOLO.on ? 'F를' : '가속을 두 번'} 누르면 앞차에 얻어 타기 (${RUNNER.range}m 안, 게이지 절반, 또 누르면 바로 내려요) · 안 부딪히고 달리면 점점 빨라져요`
-      : player.kind === 'sled' ? `${kbMode && !SOLO.on ? 'F를' : '가속을 두 번'} 누르면 ${SLED.dur}초 동안 하늘을 날아요 (차들 위를 지나가요, 게이지 절반)`
+      : player.kind === 'sled' ? `${kbMode && !SOLO.on ? 'F를' : '가속을 두 번'} 누르면 ${SLED.dur}초 동안 하늘을 날아요 (차·가드레일·나무 위로, 게이지 절반)`
       : player.kind === 'horse' ? `${kbMode && !SOLO.on ? 'F를' : '가속을 두 번'} 누르면 점프 (차·가드레일을 넘어요, 게이지 3분의 1) · 풀밭·모래에서도 안 느려져요`
       : player.kind === 'classic' ? `변신 게이지가 가득 차면 ${kbMode && !SOLO.on ? 'F' : '가속 두 번'} → ${ROBOT.dur}초 로봇 (무적 · 다른 차를 밟아 납작하게) · 게이지는 드리프트·슬립스트림·점프로 차요`
       : player.kind === 'rc' ? `${kbMode && !SOLO.on ? 'F를' : '가속을 두 번'} 누르면 거대화 (게이지가 가득 차면 ${RADIO.dur}초 동안 6m, 부딪힌 차는 튕겨 나가요) · 작을 땐 큰 차에 치이면 날아가요`
@@ -1912,7 +1912,7 @@ const HOP_TX = '두 번 누르면 점프 — 차와 가드레일을 넘어요. �
 const TUT_HOP = { key: 'boost', text: { kb: `달리면서 ${K('F')}를 누르면 점프 — 차와 가드레일을 넘어요. 게이지를 3분의 1씩 써요 (가득 채워 뒀어요)`, wheel: `가속을 빠르게 ${HOP_TX}`, solo: `화면 오른쪽을 빠르게 ${HOP_TX}`, btn: `달리면서 ${K('점프')}를 눌러 보세요 — 차와 가드레일을 넘어요. 게이지를 3분의 1씩 써요` } };
 // (v0.135) RC카 튜토리얼 '거대화' (부스트 자리)
 const BIG_TX = `${RADIO.dur}초 동안 1m에서 6m로 커져요. 레이스에선 부딪힌 차가 튕겨 나가요 (게이지는 가득 채워 뒀어요)`;
-const SKY_TX = `${SLED.dur}초 동안 하늘을 날아요. 레이스에선 차들 위로 지나갈 수 있어요 (게이지 절반)`;
+const SKY_TX = `${SLED.dur}초 동안 하늘을 날아요. 차·가드레일·나무 위로 넘어갈 수 있어요 (게이지 절반)`;
 const TUT_SKY = { key: 'boost', text: { kb: `${K('F')}를 누르면 하늘 날기 — ${SKY_TX}`, wheel: `가속을 빠르게 두 번 누르면 하늘 날기 — ${SKY_TX}`, solo: `화면 오른쪽을 빠르게 두 번 누르면 하늘 날기 — ${SKY_TX}`, btn: `'날기'를 누르면 하늘 날기 — ${SKY_TX}` } };
 const TUT_BIG = { key: 'boost', text: { kb: `${K('F')}를 누르면 거대화 — ${BIG_TX}`, wheel: `가속을 빠르게 두 번 누르면 거대화 — ${BIG_TX}`, solo: `화면 오른쪽을 빠르게 두 번 누르면 거대화 — ${BIG_TX}`, btn: `'거대화'를 누르면 거대화 — ${BIG_TX}` } };
 // (v0.133) 마라토너 튜토리얼 '얻어타기': 혼자라 탈 차가 없어서 누르는 것만 익힘

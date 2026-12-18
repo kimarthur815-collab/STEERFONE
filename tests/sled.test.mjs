@@ -1,4 +1,4 @@
-// (v0.142) 루돌프 썰매: 하늘 날기(높이·시간·게이지·차 위로 지나감·가드레일에 안 부딪힘·끊긴 자리 건너기) · 온라인 · AI — node tests/sled.test.mjs
+// (v0.142) 루돌프 썰매: 하늘 날기(높이·시간·게이지·차 위로 지나감·가드레일·나무 위로·끊긴 자리 건너기) · 온라인 · AI — node tests/sled.test.mjs
 import assert from 'node:assert/strict';
 import { Car, SLED, collideCars } from '../js/car.js';
 import { Track } from '../js/track.js';
@@ -17,9 +17,26 @@ const put = (c, s, kmh, d = 0) => { const i = ((Math.round(s / tr.seg) % tr.coun
   assert.equal(hit, 0); assert.ok(top > SLED.h - 0.1 && top < SLED.h + 0.3, `높이 ${top}`); assert.ok(Math.abs(air - SLED.dur) < 0.05, `시간 ${air}`); assert.ok(u > 3, '앞지름'); assert.ok(Math.abs(c.z - tr.z[c.hint]) < 0.4 && !c.out); assert.equal(c.soars, 1); assert.ok(c.boost.g > 0.25 && c.boost.g < 0.5);
   console.log(`날기: 높이 ${top.toFixed(1)}m · ${air.toFixed(1)}초 · 앞차보다 ${u.toFixed(0)}m 앞`);
 }
-{ // 2) 나는 동안 길 밖으로 안 나가고 안 닳음
-  const c = mk('sled'); put(c, 700, 120); c.boost.g = 1; c.step(dt, { ...GO, boost: true }, tr); for (let t = 0; t < 1; t += dt) c.step(dt, GO, tr); const hp = c.dmg.hp; let far = 0;
-  for (let t = 0; t < 2; t += dt) { c.step(dt, { steer: 0.5, gas: 1, brake: 0 }, tr); far = Math.max(far, Math.abs(c.trackD)); assert.ok(!c.out); } assert.equal(c.dmg.hp, hp); assert.ok(far < tr.wallHalf + 0.6, `${far}`);
+{ // 2) (v0.144) 나는 동안 가드레일을 넘어 코스 밖으로 — 안 닳고, 가드레일 멀쩡하고, 내려앉으면 맵 밖 운전. 거기서 다시 날아올라 돌아올 수도 있음
+  tr.rails.reset(); const nb = () => [...tr.rails.broken[0], ...tr.rails.broken[1]].filter(Boolean).length, b0 = nb(), c = mk('sled'); c.autoReturn = false; put(c, 700, 100); c.boost.g = 1; c.step(dt, { ...GO, boost: true }, tr); for (let t = 0; t < 0.8; t += dt) c.step(dt, GO, tr); const hp = c.dmg.hp; let far = 0, low = 1e9, t = 0;
+  for (; t < 8 && !c.out; t += dt) { c.step(dt, { steer: t < 0.7 ? 0.6 : 0, gas: 1, brake: 0 }, tr); far = Math.max(far, Math.abs(c.trackD)); if (c.sky > 0.95) low = Math.min(low, c.z - T.heightAt(c.x, c.y)); }
+  for (let k = 0; k < 2; k += dt) c.step(dt, { steer: 0, gas: 0.3, brake: 0 }, tr); assert.ok(far > tr.wallHalf + 8 && low > 2.5, `밖 ${far} 높이 ${low}`); assert.equal(c.dmg.hp, hp); assert.equal(nb(), b0); assert.ok(c.out && c.out.upright);
+  console.log(`가드레일 넘기: 코스에서 ${far.toFixed(0)}m 밖 · 땅에서 가장 낮을 때 ${low.toFixed(1)}m`);
+  c.boost.g = 1; c.boost.reqWas = false; c.step(dt, { ...GO, boost: true }, tr); for (let k = 0; k < 1.5; k += dt) c.step(dt, GO, tr); assert.ok(c.sky > 0.9 && !c.out && c.z - T.heightAt(c.x, c.y) > 2.5, '맵 밖에서 날아오름');
+}
+{ // 2-2) (v0.144) 겨울 산장: 나무·집 위로 넘어감 (안 닿고, 안 막힌 자리에 내려앉음) · AI는 코스 안에서만
+  const { winterDef, winterProps } = await import('../js/winter.js'), { Obstacles } = await import('../js/obstacles.js'), w = new Track(winterDef()), TW = buildTerrain(w, w.terrainOpts), ob = (w.obstacles = new Obstacles()), P = winterProps(w, TW.roadDist, TW.heightAt);
+  w.groundAt = TW.heightAt; w.ground = makeGround(w, TW); w.rails = new Rails(w); for (const p of P.solids) ob.add(p.x, p.y, p.r, TW.heightAt(p.x, p.y) - 0.5, p.h + 0.5);
+  let n = 0, over = 0, touch = 0, bad = 0, vz = 0, az = 0, hurt = 0, dur = 0, top = 0;
+  for (let s = 0; s < w.length; s += 45) for (const st of [-0.5, 0.5]) {
+    const c = mk('sled'), i = Math.round(s / w.seg) % w.count; c.autoReturn = false; c.reset(w.x[i], w.y[i], Math.atan2(w.ty[i], w.tx[i]), w.z[i]); c.hint = i; c.u = 28; c.gear = 4; c.boost.g = 1; c.step(dt, { ...GO, boost: true }, w); let t = 0, z = c.z, pv = 0, h = new Set(); const hp = c.dmg.hp;
+    for (; t < 9 && c.skyT > 0; t += dt) { c.step(dt, { steer: t > 0.6 && t < 1.2 ? st : 0, gas: 0.6, brake: 0 }, w); const v = (c.z - z) / dt; z = c.z; if (t > 0.1 && c.skyT > 0) { vz = Math.max(vz, Math.abs(v)); } pv = v;
+      for (const o of ob.near(c.x, c.y, 1)) { h.add(o); if (c.z < o.z + o.h - 0.3) touch++; } top = Math.max(top, c.z - TW.heightAt(c.x, c.y)); }
+    n++; over += h.size; dur = Math.max(dur, t); if (ob.near(c.x, c.y, 1).length) bad++; for (let k = 0; k < 2; k += dt) c.step(dt, { steer: 0, gas: 0, brake: 0.5 }, w); if (c.dmg.hp < hp - 1e-9) hurt++;
+  }
+  console.log(`겨울 산장 ${n}번 날기: 넘은 것 ${over} · 스친 스텝 ${touch} · 막힌 자리에 내림 ${bad} · 닳음 ${hurt} · 가장 빨리 오르내림 ${vz.toFixed(0)}m/s · 길게 ${dur.toFixed(1)}초 · 높이 ${top.toFixed(0)}m`);
+  assert.ok(over > 20 && touch < over * 3 && bad <= 2);
+  const a = mk('sled'); a.autoReturn = true; a.reset(w.x[300], w.y[300], Math.atan2(w.ty[300], w.tx[300]), w.z[300]); a.hint = 300; a.u = 28; a.gear = 4; a.boost.g = 1; a.step(dt, { ...GO, boost: true }, w); for (let t = 0; t < 3; t += dt) { a.step(dt, { steer: 0.5, gas: 1, brake: 0 }, w); assert.ok(!a.out && Math.abs(a.trackD) < w.wallAt(a.hint) + 0.6); }
 }
 { // 3) 점프대 끊긴 자리도 날아서 건넘 (느려도)
   const c = mk('sled'), dr = new Driver(c, tr, line, plan, { level: 'easy' }); put(c, tr.gap[0] - 30, 60); c.boost.g = 1; let fell = false;
