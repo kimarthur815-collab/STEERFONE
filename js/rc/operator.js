@@ -25,17 +25,18 @@ function padParts() {
 }
 
 export class Operator extends THREE.Group {
-  constructor(kit) {
+  constructor(kit, pad = true) { // pad: 조종기를 들었나 (말 기수가 시상대에서 만세할 땐 빈손)
     super();
     this.rider = new Rider(kit); this.add(this.rider);
     const P = padParts(); this.pad = new THREE.Group(); this.add(this.pad);
     const b = new THREE.Mesh(P.body, P.mat); b.castShadow = true; this.pad.add(b);
+    this.hasPad = pad; this.pad.visible = pad;
     this.st = [-1, 1].map((s) => { const m = new THREE.Mesh(P.stick, P.mat); m.position.set(s * 0.058, 0.024, -0.01); this.pad.add(m); return m; });
     this.s = 0; this.g = 0; this.lk = 0; this.ch = 0; this.pr = 0; this.t = Math.random() * 9; this.dn = 0.2;
     this.tick(0, {});
   }
   setColor(lv) { this.rider.setColor(lv); }
-  far(on) { this.rider.far(on); this.pad.visible = !on; }
+  far(on) { this.rider.far(on); this.pad.visible = this.hasPad && !on; }
 
   // o: steer 앞바퀴 각(+ 왼쪽) · gas 0~1 · look 고개를 돌리는 각(+ 왼쪽, rad) · down 고개 숙임 · cheer 만세 0~1 · press 능력 단추를 누르는 정도 0~1
   tick(dt, o) {

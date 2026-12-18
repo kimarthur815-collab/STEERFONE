@@ -6,6 +6,8 @@ import { loadGLB } from '../classic/tripo.js';
 import { HorseMotion, LEGS } from './motion.js';
 import { Verlet } from './verlet.js';
 import { Rider } from './rider.js';
+import { HorseDance, HDANCE } from './hdance.js';
+import { Operator } from '../rc/operator.js';
 import { PARTS } from '../carmodel/partlist.js';
 import { VERSION } from '../version.js';
 
@@ -155,10 +157,10 @@ export class HorseCar extends THREE.LOD {
     this.rider = null; // (기수 — 모양을 불러온 뒤 setRider)
     this.drive(null, 0);
   }
-  setRider(kit, lv) { if (!this.rider) { this.rider = new Rider(kit); this.add(this.rider); } this.rider.setColor(lv || this.lv); }
+  setRider(kit, lv) { if (!this.rider) { this.rider = new Rider(kit); this.add(this.rider); } this.riderKit = kit; this.rider.setColor(lv || this.lv); }
   setLodK(k) { this.levels[1].distance = (k * 2.9) / HORSE_LOOK.farPx; }
   setDistances() {}
-  setLivery(lv) { this.lv = lv; if (this.rider) this.rider.setColor(lv); } // (말은 다 같은 갈색 — 사용자 결정 '사람 헬멧·옷만 자리 색')
+  setLivery(lv) { this.lv = lv; if (this.rider) this.rider.setColor(lv); if (this.fan) this.fan.setColor(lv); } // (말은 다 같은 갈색 — 사용자 결정 '사람 헬멧·옷만 자리 색')
   setWheels(spin, steer = 0) { this._steer = steer; }
   setLamps() {}
 
@@ -193,7 +195,13 @@ export class HorseCar extends THREE.LOD {
     if (down) { if (dt > 0) this.rag.step(this, dt); this.rag.pose(this); this._local(); this._fromRag(0, P); }
     else if (this.up < 1) { this.up = Math.min(1, this.up + dt / HORSE_LOOK.getUp); this._fromRag(this.up, P); }
     else this._apply(P);
-    if (this.rider) this.rider.onHorse(this, M, s, dt, now);
+    // (v0.132 시상대 1등) 두 발로 서서 사람처럼 춤 — 기수는 내려서 옆에서 만세
+    const dn = o && o.dance != null && !down ? o.dance : null;
+    if (dn !== null) { if (!this.dance) this.dance = new HorseDance(this); this.dance.pose(dn - HDANCE.up[1], ease(HDANCE.up[0], HDANCE.up[1], dn)); }
+    if (dn !== null && this.riderKit && !this.fan) { this.fan = new Operator(this.riderKit, false); this.fan.position.set(1.28, 0, 0.35); this.fan.rotation.y = 0.25; this.fan.setColor(this.lv); this.add(this.fan); }
+    if (this.fan) { this.fan.visible = dn !== null; if (dn !== null) { const a = -(o.spin || 0); this.fan.position.set(1.28 * Math.cos(a) + 0.35 * Math.sin(a), -(o.lift || 0), 0.35 * Math.cos(a) - 1.28 * Math.sin(a)); this.fan.rotation.y = 0.25 + a; } if (dn !== null) this.fan.tick(dt, { cheer: 1, look: 0.35 * Math.sin(dn * 0.9), down: 0 }); }
+    if (this.rider) this.rider.mesh.forEach((m) => { m.layers.mask = dn !== null ? 0 : 1; }); // (말 위 기수는 잠깐 안 그림)
+    if (this.rider && dn === null) this.rider.onHorse(this, M, s, dt, now);
     // 발 디딤 → 화면 좌표 (wreck.js가 먼지·발굽 소리)
     if (M.steps.length && !down && this.up >= 1 && dt > 0) {
       this.updateMatrixWorld(true);

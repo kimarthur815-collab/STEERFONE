@@ -13,7 +13,8 @@ export const PODIUM = {
   w: 4.1, d: 5.3, h: [1.75, 1.25, 0.85], // 한 칸의 폭·깊이(m), 1·2·3위 높이
   order: [1, 0, 2], // 화면 왼쪽부터 2위 · 1위 · 3위
   yaw: [-0.34, 0.42, -0.42], // 1·2·3위가 비스듬히 선 각 (옆 칸은 가운데 쪽을 봄)
-  fov: 30, eye: 2.5, top: { sport: 1.35, classic: 4.9, horse: 2.95, rc: 2.35 }, // 세로 시야, 카메라 높이(바닥 위 m), 탈것마다 꼭대기 높이
+  fov: 30, eye: 2.5, top: { sport: 1.35, classic: 4.9, horse: 2.95, rc: 2.35, dance: 4.05 }, // (dance: 두 발로 선 말)
+  // (위 줄: 세로 시야, 카메라 높이(바닥 위 m), 탈것마다 꼭대기 높이)
   sun: 0.02, key: 1000, // 해가 보일 화면 자리 (−1 왼쪽 끝 ~ 1 오른쪽 끝), 조명 세기
   medal: ['#ffcf1a', '#dfe4ea', '#e79a63'], // 금·은·동 (등수 숫자)
   robot: 0.9, // 이만큼 뒤 변신 시작 (초)
@@ -114,7 +115,7 @@ export class Podium {
     if (this.warm > 0) { this.warm--; W.post.snap(); } else this.t += dt;
     const t = this.t;
     if (t > this.cfT && this.cfN < 6) { this.confetti(this.cfN ? 60 : 240); this.cfN++; this.cfT = t + 5; } // 꽃가루: 처음에 크게, 그 뒤 5초마다 조금
-    this.list.forEach((r, i) => { r.kind === 'classic' ? this._robot(r, t - i * 0.12, dt) : r.kind === 'rc' ? this._rc(r, t - i * 0.4, dt, still) : r.kind === 'horse' ? this._horse(r, t - i * 0.5, dt, still) : this._car(r, t - i * 0.7, dt, still); });
+    this.list.forEach((r, i) => { r.kind === 'classic' ? this._robot(r, t - i * 0.12, dt) : r.kind === 'rc' ? this._rc(r, t - i * 0.4, dt, still) : r.kind === 'horse' ? (i === 0 && !still ? this._horseDance(r, t) : this._horse(r, t - i * 0.5, dt, still)) : this._car(r, t - i * 0.7, dt, still); });
     for (const r of this.list) { // 그늘: 뜨면 옅고 넓게
       const up = Math.max(0, r.v.z - r.z), k = 1 / (1 + up), rob = r.kind === 'classic' && r.v.robot, sm = r.kind === 'rc' ? 0.32 : 1;
       r.shade.scale.set((r.kind === 'horse' ? 1.5 : 2.7) * (2 - k) * sm, (r.kind === 'horse' ? 3.2 : rob ? 2.6 : 5) * (2 - k) * sm, 1); r.shade.material.opacity = 0.75 * k; r.shade.rotation.z = r.v.heading - PI / 2;
@@ -137,6 +138,17 @@ export class Podium {
       v.heading = r.yaw + (k ? 2 * PI * ease(0, 1, k) : 0); v.z = r.z + (k ? 1.1 * Math.sin(PI * k) : 0);
       if (k && !r.hop) { r.hop = true; } else if (!k && r.hop) { r.hop = false; this.sounds.push({ k: 'robot-step', gain: 1, rate: 0.9 }); this._dust(v, 14, 1); }
     }
+  }
+  // (v0.132 사용자 요청 "말 이기면 춤추게 사람처럼") 1등 한 말: 한 번 울고 벌떡 서서 춤 (js/horse/hdance.js), 32박마다 폴짝 뛰어 한 바퀴
+  _horseDance(r, t) {
+    const v = r.v, T = t - PODIUM.robot, B = 60 / BPM, loop = 32 * B;
+    v.dance = Math.max(0, T); // (처음부터 기수는 옆에 서 있음)
+    if (T > 0.35 && this._hit(r, 0)) this.sounds.push({ k: 'horse-neigh', gain: 0.9, rate: 1 });
+    const d = T - 1.5; if (d < 0) return;
+    const u = d % loop, a = (u - (loop - 2 * B)) / (1.6 * B), k = a > 0 && a < 1 ? a : 0;
+    v.heading = r.yaw + (k ? 2 * PI * ease(0, 1, k) : 0); v.z = r.z + (k ? 0.7 * Math.sin(PI * k) : 0); v.spin = v.heading - r.yaw; v.lift = v.z - r.z; // (옆에 선 기수는 같이 안 돎)
+    if (r.hop && !k) { this.sounds.push({ k: 'horse-step', gain: 1, rate: 0.85 }); this._dust(v, 12, 0.6); } r.hop = !!k;
+    const n = Math.floor(d / B); if (n !== r.bt) { r.bt = n; if (!k) this.sounds.push({ k: n % 2 ? 'horse-step-b' : 'horse-step', gain: 0.45, rate: 1.05 }); } // (박마다 발굽 소리)
   }
   // 말: 주기마다 앞발을 들고 섬 + 기수가 손을 흔듦
   _horse(r, t, dt, still) {
@@ -188,7 +200,7 @@ export class Podium {
   _camera(dt, still) {
     const P = PODIUM, W = this.world, F = this.frame, asp = W.camera.aspect, T = Math.tan((P.fov * PI) / 360), t = this.t;
     this.nx = 2 * (F.x + F.w / 2) - 1; this.ny = 1 - 2 * (F.y + F.h / 2);
-    const n = this.list.length, wide = (n > 2 ? 3 : n) * P.w + 0.7, top = Math.max(...this.list.map((r, i) => P.h[i] + P.top[r.kind])) + 0.25;
+    const n = this.list.length, wide = (n > 2 ? 3 : n) * P.w + 0.7, top = Math.max(...this.list.map((r, i) => P.h[i] + P.top[r.kind === 'horse' && i === 0 ? 'dance' : r.kind])) + 0.25;
     const half = Math.atan(F.h * T), R = P.d / 2, ea = (r) => Math.atan((top - P.eye) / r), eb = (r) => Math.atan(P.eye / (r - R));
     let r = wide / 2 / (F.w * T * asp) + R, hi = 90;
     if ((ea(r) + eb(r)) / 2 > half) { for (let i = 0, lo = r; i < 14; i++) { const m = (lo + hi) / 2; if ((ea(m) + eb(m)) / 2 > half) lo = m; else hi = m; } r = hi; }
