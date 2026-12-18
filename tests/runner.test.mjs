@@ -1,11 +1,10 @@
-// 마라토너 (v0.133): 러너스 하이(안 부딪히면 점점 빨라짐) · 얻어 타기 · 부딪히면 나뒹굴다 일어남 · 온라인 표시 · AI
+// 마라토너 (v0.133): 러너스 하이(안 부딪히면 점점 빨라짐) · (v0.150) 자리 뺏기 · 부딪히면 나뒹굴다 일어남 · 온라인 표시 · AI
 import assert from 'node:assert/strict';
 import { Track } from '../js/track.js';
 import { Rails } from '../js/rails.js';
 import { buildTerrain, makeGround } from '../js/terrain.js';
-import { Car, RUNNER, collideCars, rideAll } from '../js/car.js';
+import { Car, STEAL, collideCars, rideAll, swapAll, swapStart, swapEnd } from '../js/car.js';
 import { racingLine, speedPlan, Driver } from '../js/ai.js';
-import { packCar, applyCar } from '../js/online.js';
 
 const tr = new Track(); tr.rails = new Rails(tr);
 const T = buildTerrain(tr); tr.groundAt = T.heightAt; tr.ground = makeGround(tr, T);
@@ -21,27 +20,44 @@ const mk = (k) => { const c = new Car(); c.kind = k; c.autoReturn = false; retur
   assert.equal(c.high, 1); assert.ok(c.kmh > v0 + 12, `${v0} → ${c.kmh}`); c.slam = 3; c.step(dt, GO); assert.ok(c.high < 0.01 && !(c.downT > 0), '살짝 부딪히면 하이만 사라짐');
   const h = mk('horse'); h.reset(0, 0, 0); for (let t = 0; t < 5; t += dt) h.step(dt, GO); assert.equal(h.high || 0, 0);
 }
-// 2) 얻어 타기: 앞차 위로 뛰어올라 같이 가다가, 4초 뒤 더 빠르게 앞으로 뛰어내림. 타는 동안 안 부딪히고, 또 누르면 바로 내림
-for (const kind of ['sport', 'classic', 'horse', 'rc']) for (const early of [false, true]) {
-  const c = mk('runner'), o = mk(kind), dr = new Driver(o, tr, line, plan, { level: 'easy' }); put(c, S0, 110, 0); put(o, at(22), 110, 0.5); c.boost.g = 0.8; c.high = 0.5;
-  let on = 0, top = 0, hp = o.dmg.hp, t0 = null, t1 = null, d1 = 0, up = 0, hi = 0;
-  for (let t = 0; t < 8; t += dt) {
+// 2) (v0.150) 자리 뺏기: 앞 탈것의 레이서를 끌어내리고 6초 동안 그 탈것을 몲. 끌려난 레이서는 마라토너로 옆에 넘어졌다 달림. 끝나면 제자리로, 또 누르면 바로 내림
+for (const kind of ['sport', 'classic', 'horse', 'rc', 'sled']) for (const early of [false, true]) {
+  const c = mk('runner'), o = mk(kind), dr = new Driver(o, tr, line, plan, { level: 'easy' }); put(c, S0, 100, 0); put(o, at(18), 100, 0.5); c.boost.g = 0.8; c.high = 0.5;
+  const cd = c.dmg, od = o.dmg, ev = [];
+  let on = 0, t0 = null, t1 = null, sOld = 0, run = 0, last = 0, down = 0;
+  for (let t = 0; t < 9; t += dt) {
     const press = t < 0.1 || (early && t > 1.5 && t < 1.6);
-    c.step(dt, { ...GO, boost: press }, tr); o.step(dt, dr.control(0, [c, o]), tr); collideCars(c, o); rideAll([c, o], tr);
-    if (c.ride) { if (t0 === null) t0 = t; if (c.ride.t > RUNNER.jump + 0.05) { on += dt; const H = Math.hypot(c.x - o.x, c.y - o.y); assert.ok(H < 1.2 && c.z > o.z + 0.1, `위에 있음 ${H}`); } } else if (t0 !== null && t1 === null) { t1 = t; up = c.u - o.u; hi = c.high; }
-    if (t1 !== null && t < t1 + 1) d1 = Math.max(d1, ((c.trackS - o.trackS + tr.length * 1.5) % tr.length) - tr.length / 2);
-    top = Math.max(top, c.z - tr.closest(c.x, c.y, c.hint, c.z).z);
+    const s0 = o.trackS;
+    c.step(dt, { ...GO, boost: press }, tr); o.step(dt, c.swap ? GO : dr.control(0, [c, o]), tr); collideCars(c, o); swapAll([c, o], tr, dt, null, ev);
+    if (c.swap && t0 === null) {
+      t0 = t; sOld = s0;
+      assert.equal(c.kind, kind); assert.equal(o.kind, 'runner'); assert.ok(c.dmg === od && o.dmg === cd, '부서짐은 탈것을 따라감');
+      let ds = c.trackS - sOld; ds -= Math.round(ds / tr.length) * tr.length; assert.ok(Math.abs(ds) < 1.5, `탈것 자리 그대로 ${ds}`);
+      assert.ok(Math.abs(Math.abs(o.trackD - c.trackD) - STEAL.side) < 0.6 && o.downT > 0, '옆에 끌려 나와 넘어짐'); assert.ok(Math.abs(c.boost.g - 0.3) < 0.01);
+      last = o.trackS;
+    }
+    if (c.swap) { on += dt; let d = o.trackS - last; d -= Math.round(d / tr.length) * tr.length; run += d; last = o.trackS; if (o.down) down += dt; assert.ok(!o.boost.on && !c.boost.on); }
+    else if (t0 !== null && t1 === null) t1 = t;
   }
-  console.log(`얻어 타기 ${kind}${early ? ' (일찍 내림)' : ''}: 탄 시간 ${on.toFixed(1)}초 · 내릴 때 +${(up * 3.6).toFixed(0)}km/h · 1초 안에 ${d1.toFixed(0)}m 앞 · 하이 ${hi.toFixed(2)}`);
-  assert.ok(hi > 0.5, '하이가 이어짐'); assert.equal(c.rides, 1); assert.ok(early ? on < 1.3 : on > 3.7 && on < 4.1); assert.ok(up > 5 && d1 > 3); assert.equal(o.dmg.hp, hp); assert.ok(!c.ride && Math.abs(c.boost.g - 0.3) < 0.2);
+  console.log(`자리 뺏기 ${kind}${early ? ' (일찍 내림)' : ''}: 몬 시간 ${on.toFixed(1)}초 · 끌려난 레이서 ${run.toFixed(0)}m 달림 (쓰러짐 ${down.toFixed(1)}초)`);
+  assert.ok(early ? on > 1.3 && on < 1.7 : on > STEAL.dur - 0.1 && on < STEAL.dur + 0.1, `${on}`);
+  assert.ok(t1 !== null && c.kind === 'runner' && o.kind === kind && c.dmg === cd && o.dmg === od, '끝나면 원래대로');
+  assert.ok(down > 1 && down < 2.6 && (early || run > 25), `달림 ${run}`); assert.equal(c.steals, 1); assert.equal(ev.length, 2); assert.ok(ev[0].on && !ev[1].on && ev[0].a === c && ev[0].b === o);
+  assert.ok(o.rpm <= o.p.redline + 1 && !o.dmg.dead && !c.swapOff, '돌아온 탈것');
 }
-// 3) 탈 차가 없거나 사람·로봇이면 게이지를 안 씀, 타고 있던 차가 부서지면 튕겨 내림, 한 차에 한 명
+// 3) 뺏을 탈것이 없거나(멀거나·사람·로봇) 이미 바뀐 차면 게이지를 안 씀. 뺏은 탈것이 부서지면 바로 내림. 온라인 남의 마라토너
 {
-  const c = mk('runner'), m = mk('runner'), r = mk('classic'); put(c, S0, 90); put(m, at(10), 90); put(r, at(15), 90); r.robotOn = true; c.boost.g = 1; c.step(dt, { ...GO, boost: true }, tr); rideAll([c, m, r], tr); assert.ok(!c.ride && c.boost.g > 0.99 && c.rideMiss === 1);
-  const o = mk('sport'); put(o, at(12), 90); c.step(dt, GO, tr); c.step(dt, { ...GO, boost: true }, tr); rideAll([c, o], tr); assert.ok(c.ride); m.boost.g = 1; put(m, at(2), 90); m.step(dt, { ...GO, boost: true }, tr); rideAll([c, m, o], tr); assert.ok(!m.ride, '한 차에 한 명');
-  const a = JSON.parse(JSON.stringify(packCar(c, null))), n = mk('runner'); n.remote = true; applyCar(n, a); assert.ok(n.riding);
-  for (let t = 0; t < 1; t += dt) { c.step(dt, GO, tr); o.step(dt, GO, tr); rideAll([c, o], tr); } o.dmg.hp = 0; o.dmg.dead = true; c.step(dt, GO, tr); rideAll([c, o], tr); assert.ok(!c.ride && c.out);
-  for (let t = 0; t < 4 && c.out; t += dt) c.step(dt, GO, tr); assert.ok(!c.out, '도로에 내려섬');
+  const c = mk('runner'), m = mk('runner'), r = mk('classic'), f = mk('sport'); put(c, S0, 90); put(m, at(10), 90); put(r, at(15), 90); put(f, at(STEAL.ahead + 8), 90); r.robotOn = true; c.boost.g = 1;
+  c.step(dt, { ...GO, boost: true }, tr); swapAll([c, m, r, f], tr); assert.ok(!c.swap && c.boost.g > 0.99 && c.rideMiss === 1);
+  const o = mk('sport'); put(o, at(-8), 90); c.step(dt, GO, tr); c.step(dt, { ...GO, boost: true }, tr); swapAll([c, o], tr); assert.ok(c.swap && o.swap && c.kind === 'sport', '뒤 차도 뺏음');
+  m.boost.g = 1; put(m, at(-2), 90); m.step(dt, { ...GO, boost: true }, tr); swapAll([c, m, o], tr); assert.ok(!m.swap && m.boost.g > 0.99, '이미 바뀐 차는 안 뺏음');
+  for (let t = 0; t < 1; t += dt) { c.step(dt, GO, tr); o.step(dt, GO, tr); swapAll([c, o], tr, dt); }
+  const od = c.dmg; od.hp = 0; od.dead = true; c.step(dt, GO, tr); swapAll([c, o], tr, dt); assert.ok(!c.swap && !o.swap && c.kind === 'runner' && c.downT > 0 && o.dmg === od && o.dmg.dead, '부서지면 바로 내림 → 탈것은 부서진 채 원래 레이서에게');
+  // 온라인: 남의 기기 마라토너 a가 이 기기 차 b를 뺏음 (소식으로 시작) → 이 기기 차만 옆으로 끌려남, 끝 소식이 안 오면 1.5초 더 기다렸다 풂
+  const a = mk('runner'), b = mk('classic'); put(a, S0, 90); put(b, at(5), 90, 1); a.remote = true; const ax = a.x;
+  swapStart(a, b); assert.ok(a.kind === 'classic' && b.kind === 'runner' && a.x === ax && b.downT > 0);
+  let t = 0; for (; t < 10 && a.swap; t += dt) { b.step(dt, GO, tr); swapAll([a, b], tr, dt); } assert.ok(Math.abs(t - STEAL.dur - 1.5) < 0.05 && b.kind === 'classic' && a.kind === 'runner', `${t}`);
+  const n = mk('runner'); put(n, S0, 90); const x = mk('horse'); put(x, at(6), 90); swapStart(n, x); swapEnd(x, tr); assert.ok(!n.swap && n.kind === 'runner' && x.kind === 'horse', '뺏긴 쪽으로도 풂');
 }
 // 4) 차에 치이면 날아가 나뒹굴다 1.7초 뒤 일어나 다시 달림, 상대는 거의 그대로
 {
@@ -54,8 +70,9 @@ for (const kind of ['sport', 'classic', 'horse', 'rc']) for (const early of [fal
 {
   const ks = ['runner', 'sport', 'classic', 'horse'], cs = ks.map((k) => { const c = new Car(); c.kind = k; return c; }); cs.forEach((c, i) => put(c, at(i * 8 - 16), 0, i % 2 ? 1.8 : -1.8));
   const ds = cs.map((c, i) => new Driver(c, tr, line, plan, { level: 'hard', seed: i })); const dist = [0, 0, 0, 0], last = cs.map((c) => c.trackS); let hi = 0;
-  for (let t = 0; t < 120; t += dt) { cs.forEach((c, i) => { c.step(dt, ds[i].control(0, cs), tr); ds[i].watchdog(dt, t); }); for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++) collideCars(cs[a], cs[b]); rideAll(cs, tr); hi = Math.max(hi, cs[0].high); cs.forEach((c, i) => { let d = c.trackS - last[i]; d -= Math.round(d / tr.length) * tr.length; dist[i] += d; last[i] = c.trackS; }); }
-  console.log(`AI 2분: ${ks.map((k, i) => `${k} ${(dist[i] / tr.length).toFixed(2)}`).join(' · ')}바퀴 · 얻어 타기 ${cs[0].rides || 0}번 · 하이 ${hi.toFixed(2)}`);
-  assert.ok(dist[0] > tr.length * 1.2); assert.ok(cs[0].rides >= 1);
+  for (let t = 0; t < 120; t += dt) { cs.forEach((c, i) => { c.step(dt, ds[i].control(0, cs), tr); ds[i].watchdog(dt, t); }); for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++) collideCars(cs[a], cs[b]); swapAll(cs, tr, dt); hi = Math.max(hi, cs[0].high); cs.forEach((c, i) => { let d = c.trackS - last[i]; d -= Math.round(d / tr.length) * tr.length; dist[i] += d; last[i] = c.trackS; }); }
+  console.log(`AI 2분: ${ks.map((k, i) => `${k} ${(dist[i] / tr.length).toFixed(2)}`).join(' · ')}바퀴 · 자리 뺏기 ${cs[0].steals || 0}번 · 하이 ${hi.toFixed(2)}`);
+  assert.ok(dist[0] > tr.length * 1.2); assert.ok(cs[0].steals >= 1);
+  assert.equal(cs.filter((c) => c.kind === 'runner').length, 1, '마라토너 몸은 늘 한 명'); assert.deepEqual(cs.filter((c) => !c.swap).map((c) => c.kind), cs.filter((c) => !c.swap).map((c) => ks[cs.indexOf(c)]));
 }
 console.log('마라토너 테스트 통과');

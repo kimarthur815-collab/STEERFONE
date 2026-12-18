@@ -39,8 +39,8 @@ export const VEHICLES = {
     id: 'runner', name: '마라토너', line: '차 사이에서 두 발로 뛰는 사람이에요',
     real: { speed: 230, brake: 84, sand: 150, tough: 80 }, feel: { style: 8, hard: 7 },
     base: { name: '러너스 하이', text: '안 부딪히고 달리면 점점 빨라져요' },
-    skill: { name: '얻어 타기', text: '앞차 지붕에 올라탔다가 앞으로 뛰어내려요', gauge: 1 / 2 },
-    note: { style: '헬멧 쓰고 자동차랑 달리기 시합', hard: '어려워요. 느려서 얻어 타기를 잘 써야 앞서요' },
+    skill: { name: '자리 뺏기', text: '옆 탈것의 레이서를 끌어내리고 6초 동안 그 탈것을 몰아요', gauge: 1 / 2 }, // (v0.150 사용자 요청 "마라토너 발동능력 자리 뺏기로")
+    note: { style: '헬멧 쓰고 자동차랑 달리기 시합', hard: '어려워요. 느려서 자리 뺏기를 잘 써야 앞서요' },
   },
   sled: {
     id: 'sled', name: '루돌프 썰매', line: '루돌프가 끄는 썰매예요. 급하면 하늘로 날아요',

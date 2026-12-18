@@ -156,6 +156,11 @@ export class Online extends Emitter {
       else if (d.t === 'stats') this.emit('stats', L.slot, d.s); // (v0.047 점수 합산: 친구 차 기록)
       else if (d.t === 'bye') lost();
       else if (d.t === 'car') { const p = this.players.find((x) => x.slot === L.slot); if (p) { p.car = KINDS.includes(d.car) ? d.car : 'sport'; p.color = this._colorFor(d.color, p.slot, p.color); this._roomChanged(); } } // (v0.080 친구가 차를 바꿈 · v0.103 색)
+      else if (d.t === 'swap' && d.a === `p${L.slot}` && typeof d.b === 'string') { // (v0.150 친구 마라토너의 자리 뺏기: 받고, 다른 친구들에게 전함)
+        const m = { t: 'swap', a: d.a, b: d.b, on: d.on ? 1 : 0 };
+        this.emit('ctl', m);
+        for (const L2 of this.links.values()) if (L2 !== L) this._send(L2.ctl, m);
+      }
       else if (d.t === 'dmg' && Array.isArray(d.e)) { // 친구 차 손상 (v0.034): 받고, 다른 친구들에게 전함
         const m = { t: 'dmg', id: `p${L.slot}`, e: d.e };
         this.emit('dmg', m.id, m.e);
@@ -306,6 +311,11 @@ export class Online extends Emitter {
     else if (this.role === 'host') for (const L of this.links.values()) this._send(L.ctl, { t: 'dmg', id, e });
   }
 
+  // (v0.150) 자리 뺏기 시작·끝 (내 기기가 모는 마라토너 a가 b의 탈것을) — 친구는 방장에게, 방장은 다들에게
+  sendSwap(m) {
+    const x = { t: 'swap', a: m.a, b: m.b, on: m.on ? 1 : 0 };
+    if (this.role === 'guest') this.toHost(x); else this.broadcast(x);
+  }
   // (v0.047 점수 합산) 방장 → 다들: 남은 시간·레이스 끝(최종 순위)·점수 / 친구 → 방장: 내 차 기록
   broadcast(msg) { if (this.role === 'host') for (const L of this.links.values()) this._send(L.ctl, msg); }
   toHost(msg) { if (this.role === 'guest' && this.host) this._send(this.host.ctl, msg); }

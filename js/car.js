@@ -137,6 +137,13 @@ export const RUNNER = { highT: 35, minV: 14, bump: 2, drag: 0.2, pow: 0.1, cost:
 //   up·down: 떠오르고 내려앉는 초 · 떠 있는 동안: 차·가드레일에 안 부딪히고, 길 밖에서도 안 느려지고, 공기 저항 −drag
 //   (v0.144 사용자 요청 "날 때 가드레일이나 장애물 위로 날기 가능하게") 코스 밖으로도 날아감. 앞 look초 길에 나무·집·언덕이 있으면 그 위 over m까지 솟음 (climb·sink: 오르내리는 최고 빠르기 m/s).
 //   내려앉을 자리가 막혀 있으면 hold초까지 더 떠 있음 · 맵 밖에 서 있어도 날아오름 · AI는 예전처럼 코스 안에서만
+// (v0.150 사용자 요청 "마라토너 발동능력 자리 뺏기로 바꿔주고 쓰면 주변 차 중 하나 레이서 끌어서 내리게 하고 자기가 거기 탈 것 잠깐 타게,
+//   떨어져 나간 레이서는 마라토너가 자기 탈 것 타는 동안 마라토너처럼 레이서 모습으로 달릴 수 있게") 얻어 타기 대신 자리 뺏기:
+//   가속 두 번 → 게이지 cost를 쓰고, 앞 ahead m ~ 뒤 behind m 안(코스 거리) 가장 가까운 탈것의 레이서를 끌어내려 dur초 동안 그 탈것을 몲.
+//   끌려난 레이서는 그동안 마라토너 몸으로 옆 side m에 넘어졌다가(쓰러짐 RUNNER.down초) 일어나 달림 (빠르기는 keep배로 시작).
+//   타는 동안 둘 다 능력·부스트를 못 씀. 또 누르면 바로 내림. 끝나면 마라토너는 앞으로 뛰어내리고(up m/s), 탈것은 제 레이서 밑으로 돌아감.
+//   pass: 바꾼 뒤 안 부딪히는 초 · 탈것이 부서지면(완전히) 바로 내림 → 원래 레이서는 부서진 탈것을 돌려받아 다시 나옴
+export const STEAL = { cost: 0.5, dur: 6, ahead: 30, behind: 12, side: 2.4, keep: 0.6, pass: 1.2, up: 4.6 };
 export const SLED = { cost: 0.5, dur: 4, h: 3.6, up: 0.7, down: 0.8, drag: 0.12, look: 1.5, over: 1.2, climb: 26, sink: 13, hold: 4 };
 const LIGHT = { rc: 30, runner: 14 }; // 부딪힐 때 가벼운 탈것
 const KIND_P = {
@@ -250,6 +257,7 @@ export class Car {
 
   // 부스트 대신 쓰는 탈것별 능력 (능력이 따로 없는 스포츠카·종류 없는 차면 false)
   _skill(dt, req, ok, sp) {
+    if (this.swap) { this._swapped(req); return true; } // (v0.150 자리 뺏기 중)
     if (this.kind === 'classic') this._robot(dt, req, ok, sp); // (v0.081 클래식은 부스트 대신 변신)
     else if (this.kind === 'horse') this._jump(dt, req, ok, sp); // (v0.095 말은 부스트 대신 점프)
     else if (this.kind === 'rc') this._giant(dt, req, sp); // (v0.135 RC카는 부스트 대신 거대화)
@@ -296,10 +304,17 @@ export class Car {
     B.reqWas = req; this._fill(dt, sp);
   }
   // (v0.133) 마라토너 얻어타기: 두 번 누른 순간 한 번 → 얻어 탈 차는 rideAll이 고름 (게이지도 거기서 씀)
+  // (v0.150 사용자 요청 "자리 뺏기") 두 번 누른 순간 한 번 → 뺏을 차는 swapAll이 고름 (게이지도 거기서 씀)
   _hitch(dt, req, sp) {
     const B = this.boost; B.on = B.was = false;
-    if (req && !B.reqWas && B.g >= RUNNER.cost - 1e-6 && !this.dmg.dead && !(this.downT > 0)) this.rideReq = true;
+    if (req && !B.reqWas && B.g >= STEAL.cost - 1e-6 && !this.dmg.dead && !(this.downT > 0)) this.swapReq = true;
     B.reqWas = req; this._fill(dt, sp);
+  }
+  // (v0.150) 자리 뺏기 중: 능력·부스트는 안 쓰고 게이지도 안 참. 뺏은 쪽은 또 누르면 바로 내림
+  _swapped(req) {
+    const B = this.boost; B.on = B.was = false;
+    if (this.swap.thief && req && !B.reqWas && this.swap.t < STEAL.dur - 0.4) this.swapOff = true;
+    B.reqWas = req;
   }
   // (v0.142) 썰매 하늘 날기: 두 번 누른 순간 한 번 → dur초 (v0.144 맵 밖에 바로 서 있을 때도)
   _soar(dt, req, sp) {
@@ -412,6 +427,7 @@ export class Car {
     this.downT = 0; this.downCd = 0; this.slam = 0; this.hopReq = false; // (v0.095 말)
     this.flung = null; this.bashT = 0; // (v0.131 RC카)
     this.ride = null; this.rideReq = false; this.faceReq = false; this.passT = 0; // (v0.133 마라토너)
+    this.swapReq = false; this.swapOff = false; // (v0.150 자리 뺏기 — swap 자체는 swapEnd만 풂: 뺏긴 사람이 다시 나와도 이어짐)
   }
 
   get speed() { return Math.hypot(this.u, this.v); }
@@ -1104,6 +1120,85 @@ export function rideAll(cars, track) {
       c.ride = null; c.passT = 0.9; c.u = Math.max(c.u, o.u) + (bad ? 1 : RUNNER.push); c.r = 0; c.pitch = 0;
       if (track.ground) { c.goOut(c.trackS, track, false); c.tumble.v[2] = RUNNER.up; c.out.hop = true; } else c.z = q.z;
     }
+  }
+}
+
+// (v0.150) 자리 뺏기 상대: 코스 거리로 앞 STEAL.ahead m ~ 뒤 STEAL.behind m 안 가장 가까운 탈것 (앞을 조금 더 침)
+//   빼는 차: 마라토너(사람)·이미 바뀐 차·하늘을 나는 썰매·로봇·거대한 RC카·쓰러짐·맵 밖·부서짐·납작함·막 다시 나온 차·높이가 다른 차, ok(o)가 거짓인 차(완주 등)
+export function swapTarget(c, cars, len, ok = null) {
+  let best = null, bd = Infinity;
+  for (const o of cars) {
+    if (o === c || o.kind === 'runner' || o.swap || o.sky > 0 || o.gone || o.out || o.robotOn || o.big || o.down || o.riding || o.safeT > 0 || (o.dmg && (o.dmg.dead || o.dmg.flatT > 0)) || Math.abs(o.z - c.z) > 4) continue;
+    if (ok && !ok(o)) continue;
+    let d = o.trackS - c.trackS; d -= Math.round(d / len) * len;
+    if (d > STEAL.ahead || d < -STEAL.behind || Math.hypot(o.x - c.x, o.y - c.y) > STEAL.ahead + 8) continue;
+    const w = d >= 0 ? d : -d * 1.5;
+    if (w < bd) { bd = w; best = o; }
+  }
+  return best;
+}
+// 몸(움직임) — 뺏는 쪽이 그대로 이어받음
+const BODY = ['tow', 'x', 'y', 'z', 'heading', 'pitch', 'roll', 'u', 'v', 'r', 'delta', 'gear', 'rpm', 'shiftT', 'revHold', 'surface', 'hint', 'trackD', 'trackS', 'vAlong', 'accLong', 'accLat', 'brakeIn', 'brkSkid', 'hb', 'driftT', 'hbRev', 'hbExitT', 'hbDir', 'hbYaw', 'hbBack', 'draft'];
+// 지금 빠르기에 맞는 단 (탈것이 사람 밑으로 돌아왔을 때 레드라인을 넘지 않게)
+function fitGear(c) {
+  const p = c.p; if (!p.gears || !p.wheelRadius) return;
+  const w = (Math.abs(c.u) / p.wheelRadius) * (60 / (2 * Math.PI)) * p.finalDrive;
+  let g = 1; while (g < p.gears.length && w * p.gears[g - 1] > p.redline * 0.9) g++;
+  c.gear = g; c.rpm = Math.max(p.idleRpm, Math.min(p.redline, w * p.gears[g - 1])); c.shiftT = 0;
+}
+// 자리 뺏기 시작: c(마라토너)가 o의 탈것을 가져감. 탈것 종류·부서짐(dmg)은 탈것을 따라감.
+// 이 기기가 모는 쪽만 몸을 옮김 (온라인 남의 차는 종류·부서짐만 바꾸고 자리는 받은 상태대로)
+export function swapStart(c, o) {
+  const b = {}; for (const k of BODY) b[k] = o[k];
+  const ck = c.kind, vk = o.kind, hi = c.high || 0;
+  const d = c.dmg; c.dmg = o.dmg; o.dmg = d; // (종류를 바꾸기 전에 — kind가 dmg.simple·tough를 맞춤)
+  c.swap = { mate: o, thief: true, t: STEAL.dur, kind: ck, high: hi };
+  o.swap = { mate: c, thief: false, t: STEAL.dur, kind: vk };
+  c.kind = vk; o.kind = 'runner';
+  c.swapReq = o.swapReq = c.swapOff = o.swapOff = false;
+  c.steals = (c.steals || 0) + 1; o.robbed = (o.robbed || 0) + 1;
+  if (!c.remote) { c.ride = null; c.downT = 0; c.slam = 0; c.flung = null; for (const k of BODY) c[k] = b[k]; c.passT = STEAL.pass; }
+  if (!o.remote) { // 옆(도로 가운데 쪽)으로 끌려 나와 넘어짐
+    const sg = (b.trackD || 0) > 0 ? -1 : 1, lx = -Math.sin(b.heading), ly = Math.cos(b.heading);
+    o.reset(b.x + lx * sg * STEAL.side, b.y + ly * sg * STEAL.side, b.heading, b.z);
+    o.hint = b.hint; o.trackS = b.trackS; o.trackD = (b.trackD || 0) + sg * STEAL.side;
+    o.u = Math.max(0, b.u) * STEAL.keep; o.downT = RUNNER.down; o.downCd = 0; o.falls = (o.falls || 0) + 1; o.passT = STEAL.pass;
+  }
+}
+// 자리 뺏기 끝 (c는 둘 중 아무나): 탈것은 원래 레이서 밑으로, 마라토너는 그 자리에서 앞으로 뛰어내림. crash: 탈것이 부서져서 → 마라토너는 넘어짐
+export function swapEnd(c, track = null, crash = false) {
+  const S = c.swap; if (!S) return;
+  const t = S.thief ? c : S.mate, v = S.thief ? S.mate : c, T = t.swap, V = v.swap;
+  const d = t.dmg; t.dmg = v.dmg; v.dmg = d;
+  t.swap = v.swap = null; t.kind = T.kind; v.kind = V.kind; t.high = T.high; t.swapOff = v.swapOff = false;
+  if (!t.remote) {
+    t.passT = 0.9; t.gear = 1; t.rpm = t.p.idleRpm; t.hb = false; t.driftT = 0;
+    if (crash) { t.downT = RUNNER.down; t.downCd = 0; t.u *= 0.5; }
+    else if (track && track.ground && !t.out) { t.goOut(t.trackS, track, false); t.tumble.v[2] = STEAL.up; t.out.hop = true; }
+  }
+  if (!v.remote) { v.downT = 0; v.slam = 0; v.flung = null; v.passT = Math.max(v.passT || 0, 0.6); fitGear(v); }
+}
+// 물리 스텝 끝에 한 번 (rideAll 다음): 누른 마라토너의 자리 뺏기를 시작하고, 시간이 다 되거나 다시 누르거나 탈것이 부서지면 끝냄
+// ok(c): 아직 레이스 중인 차 (완주·탈락한 차는 뺏지도 뺏기지도 않음). ev: 이 기기가 시작·끝낸 일 [{ on, a: 뺏은 차, b: 뺏긴 차 }] (온라인으로 알림)
+export function swapAll(cars, track, dt = 1 / 240, ok = null, ev = null) {
+  for (const c of cars) {
+    if (!c.swapReq) continue;
+    c.swapReq = false;
+    if (c.remote || c.swap || c.kind !== 'runner' || c.out || c.ride || (ok && !ok(c))) continue;
+    const o = swapTarget(c, cars, track.length, ok);
+    if (!o) { c.rideMiss = (c.rideMiss || 0) + 1; continue; }
+    c.boost.g = Math.max(0, c.boost.g - STEAL.cost); c.boost.n++;
+    swapStart(c, o);
+    if (ev) ev.push({ on: true, a: c, b: o });
+  }
+  for (const c of cars) {
+    const S = c.swap;
+    if (!S || !S.thief) continue;
+    const o = S.mate; S.t -= dt; if (o.swap) o.swap.t = S.t;
+    if (!c.remote) {
+      const crash = !!(c.dmg && c.dmg.dead);
+      if (S.t <= 0 || c.swapOff || crash || c.gone || o.gone || (ok && !ok(c))) { swapEnd(c, track, crash); if (ev) ev.push({ on: false, a: c, b: o }); }
+    } else if (S.t <= -1.5 || c.gone || o.gone) swapEnd(c, track); // (온라인: 그 기기의 끝 소식이 안 오면 조금 기다렸다 끝냄)
   }
 }
 

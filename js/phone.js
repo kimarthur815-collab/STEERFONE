@@ -224,7 +224,7 @@ $('pcL').onclick = () => veh('l'); $('pcR').onclick = () => veh('r'); $('pcGo').
 // ---------- (v0.103 사용자 요청) 달리는 동안 속도·순위·능력 게이지 ----------
 // d: { v 시속, g 게이지 0~100, b 쓰는 중, k 탈것, r 순위, n 몇 대 (자유 주행이면 0) } — 게임 화면이 바뀔 때만 1초에 10번까지 보냄
 const HUDS = [...document.querySelectorAll('.phud')].map((el) => ({ el, r: el.querySelector('.ph-r'), v: el.querySelector('.ph-v b'), g: el.querySelector('.ph-g i b'), nm: el.querySelector('.ph-g small'), num: el.querySelector('.ph-g em') }));
-const skillName = (k) => (k === 'sled' ? '날기' : k === 'runner' ? '얻어타기' : k === 'rc' ? '거대화' : k === 'classic' ? '변신' : k === 'horse' ? '점프' : '부스트');
+const skillName = (k) => (k === 'sled' ? '날기' : k === 'runner' ? '뺏기' : k === 'rc' ? '거대화' : k === 'classic' ? '변신' : k === 'horse' ? '점프' : '부스트');
 function pHud(d) {
   const jumps = d.k === 'horse', rc = d.k === 'runner', need = rc || d.k === 'sled' ? 50 : d.k === 'classic' || d.k === 'rc' ? 100 : jumps ? 33 : 10; // 이만큼 차야 쓸 수 있음
   for (const h of HUDS) {

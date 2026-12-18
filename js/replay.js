@@ -23,7 +23,8 @@ export const REPLAY = {
 };
 
 // 한 차 한 번에 적는 것
-const KEYS = ['x', 'y', 'z', 'heading', 'pitch', 'roll', 'u', 'v', 'delta', 'accLat', 'accLong', 'inGas', 'inBrk', 'gear', 'rpm', 'brk', 'hint', 'd', 'hp', 'tdx', 'tdy', 'tdz', 'tdh']; // (v0.149 썰매 자리: js/sled/tow.js towView)
+const KEYS = ['x', 'y', 'z', 'heading', 'pitch', 'roll', 'u', 'v', 'delta', 'accLat', 'accLong', 'inGas', 'inBrk', 'gear', 'rpm', 'brk', 'hint', 'd', 'hp', 'tdx', 'tdy', 'tdz', 'tdh', 'sw']; // (v0.149 썰매 자리: js/sled/tow.js towView) · (v0.150 sw: 자리 뺏기 — 섞지 않고 가까운 쪽)
+const SW = KEYS.indexOf('sw');
 const F = KEYS.length + 1; // + 표시 (부스트·엔진 고장·사이드·길 밖·드리프트·구름·맵 밖·사라짐)
 const FLAGS = ['boost', 'pen', 'hb', 'off', 'drift', 'out', 'offmap', 'gone', 'robot', 'down', 'air', 'big', 'ride']; // (v0.081 robot: 클래식 로봇 · v0.095 down·air: 말이 쓰러짐·공중)
 const ANG = new Set([3, 5]); // 각도 (섞을 때 한 바퀴 넘김)
@@ -70,7 +71,7 @@ export class Recorder {
     for (let j = 0; j < KEYS.length; j++) {
       let d = B[pb + j] - B[pa + j];
       if (ANG.has(j)) d -= Math.round(d / (2 * Math.PI)) * 2 * Math.PI;
-      out[KEYS[j]] = jump ? (a < 0.5 ? B[pa + j] : B[pb + j]) : B[pa + j] + d * a;
+      out[KEYS[j]] = jump || j === SW ? (a < 0.5 ? B[pa + j] : B[pb + j]) : B[pa + j] + d * a;
     }
     const fl = B[(a < 0.5 ? pa : pb) + F - 1];
     for (let j = 0; j < FLAGS.length; j++) out[FLAGS[j]] = !!(fl & (1 << j));

@@ -1,5 +1,5 @@
 // AI 운전자: 레이싱 라인(코너 안쪽을 파고드는 선) + 속도 계획 + 조향·페달 (순수 JS)
-import { Car, CAR, HORSE, RUNNER, SLED, rideTarget } from './car.js';
+import { Car, CAR, HORSE, SLED, STEAL, swapTarget } from './car.js';
 
 const G = 9.81;
 const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
@@ -194,10 +194,10 @@ export class Driver {
     if (c.kind === 'rc') { // (v0.135) AI RC카: 게이지가 가득이고 앞 4~22m에 따라잡는 차가 있으면 거대화
       boost = B.g >= 0.999 && v > 14 && !c.out && this.lookK++ % 24 === 0 && others.some((o) => { if (o === c || o.out || o.gone) return false; let d = o.trackS - c.trackS; d -= Math.round(d / t.length) * t.length; return d > 4 && d < 22 && v > o.u - 1; });
     }
-    if (c.kind === 'runner') { // (v0.133) AI 마라토너: 앞 4~38m에 탈 차가 있고 길이 곧으면 얻어 탐 (한 번 타고 12초는 쉼)
+    if (c.kind === 'runner') { // (v0.150) AI 마라토너: 앞(뒤로는 6m까지)에 뺏을 탈것이 있으면 자리 뺏기 (한 번 뺏고 12초는 쉼)
       boost = false;
       this.hopT = Math.max(0, (this.hopT || 0) - 1 / 240);
-      if (!this.hopT && B.g >= RUNNER.cost && v > 16 && !c.out && !c.ride && !(c.downT > 0) && this.lookK++ % 24 === 0) { const o = rideTarget(c, others, t.length); if (o) { let d = o.trackS - c.trackS; d -= Math.round(d / t.length) * t.length; boost = d > 4 && d < 38; } }
+      if (!this.hopT && B.g >= STEAL.cost && v > 16 && !c.out && !c.swap && !(c.downT > 0) && this.lookK++ % 24 === 0) { const o = swapTarget(c, others, t.length); if (o) { let d = o.trackS - c.trackS; d -= Math.round(d / t.length) * t.length; boost = d > -6; } }
       if (boost) this.hopT = 12;
     }
     if (c.kind === 'sled') { // (v0.142) AI 썰매: 앞을 막은 느린 차 위로 날아감 (한 번 날면 8초 쉼)
@@ -205,6 +205,7 @@ export class Driver {
       boost = !this.hopT && !!blk && blkA > 5 && blkA < 24 && v > 16 && v > blk.u - 0.5 && !c.out && !(c.skyT > 0) && B.g >= SLED.cost; if (boost) this.hopT = 8;
       if (c.sky > 0.3) { follow = Infinity; this.side *= 0.99; }
     }
+    if (c.swap) boost = false; // (v0.150 뺏은 탈것·끌려난 동안: 능력 없음 — 누르면 바로 내려 버림)
     const hop = boost && (c.kind === 'horse' || c.kind === 'rc' || c.kind === 'runner' || c.kind === 'sled');
     if (hop) boost = false;
     // 쓰는 동안: 계획 최고 + 초속 7m까지 / 끈 뒤 3초: 계획을 넘지 않는 만큼은 빨라진 속도 그대로 (부스트로 번 걸 바로 브레이크로 버리지 않게)

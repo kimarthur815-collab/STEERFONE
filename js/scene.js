@@ -810,6 +810,32 @@ export class World {
     if (g.userData.look.steps) g.userData.look.steps.length = 0; // (먼지·발굽 소리는 안 냄)
   }
 
+  // (v0.150 자리 뺏기) 이번 프레임에 그릴 모습: [내 자리, 남의 차들…] — 뺏은 쪽은 뺏긴 차 모습(sw−1 자리 것), 끌려난 쪽(sw −1)은 제 색 마라토너.
+  //   바뀐 게 없으면 null (그대로). 안 쓰는 모습은 숨김
+  _swapDraw(mo, meV, others) {
+    let any = !!(meV && meV.sw);
+    for (let k = 0; !any && k < others.length; k++) any = !!(others[k] && others[k].sw);
+    const A = this._swRn || (this._swRn = []);
+    if (!any) { if (this._swOn) { this._swOn = false; for (const g of A) if (g) g.visible = false; } return null; }
+    this._swOn = true;
+    const base = [mo, ...this.opponents], V = [meV, ...others], D = base.slice();
+    for (let j = 0; j < V.length; j++) {
+      const s = V[j] ? Math.round(V[j].sw || 0) : 0;
+      if (s > 0 && base[s - 1]) D[j] = base[s - 1];
+      else if (s < 0) D[j] = this._swRunner(j, base[j]);
+    }
+    for (const g of base) if (g && !D.includes(g)) g.visible = false;
+    for (const g of A) if (g && !D.includes(g)) g.visible = false;
+    return D;
+  }
+  _swRunner(j, b) {
+    if (!this.runKit) { this._loadRunner(); return null; }
+    const A = this._swRn || (this._swRn = []), lv = (b && b.userData.lv) || LIVERIES[j % LIVERIES.length];
+    const g = A[j] || (A[j] = this._classicOutside(this.runKit, lv, RunnerCar));
+    if (g.userData.lv !== lv) { g.setLivery(lv); g.userData.lv = lv; g.userData.look.color = new THREE.Color(lv.base).toArray(); }
+    return g;
+  }
+
   // 내 차 모습 — (v0.080) 내 차 종류에 따라 스포츠카·클래식
   _meOutside() {
     const cls = this._myKind === 'classic' && !!this.classicKit, hrs = this._myKind === 'horse' && !!this.horseKit, rc = this._myKind === 'rc' && !!this.rcKit;
@@ -1502,8 +1528,11 @@ export class World {
     const fno = this._frameNo || 0, spin = (g, u) => { if (g.userData.spinF !== fno) { g.userData.spinF = fno; g.userData.spin += ((u || 0) / 0.33) * dt; } }; // (바퀴 돌림: 한 프레임에 한 번)
     const watchOut = !split && watch >= 0; // (한 화면에서 남의 차를 따라감: 관전·우승 차·리플레이)
     const blinkOff = (this.time * 7) % 1 < 0.4; // (v0.110 부서졌다 막 다시 나온 차: 깜빡깜빡)
+    // 내 차 모습: 남의 차를 따라가는 화면이면 내 자리에 (2인용 2P 화면이면 1P 차)
+    const meV = split || watchOut ? opt.me : car, mo0 = meV ? this._meOutside() : this.meOut;
+    const D = this._swapDraw(mo0, meV, others), mo = D ? D[0] : mo0, opp = D ? D.slice(1) : this.opponents; // (v0.150 자리 뺏기: 바뀐 모습)
     others.forEach((o, k) => {
-      const g = this.opponents[k];
+      const g = opp[k];
       if (!g) return;
       g.visible = !o.hide && !(o.blink && blinkOff); // (hide: v0.115 시상대에 안 선 차)
       g.position.set(o.x, o.z + (g.rc ? 0.006 : 0.03), -o.y);
@@ -1513,8 +1542,6 @@ export class World {
       if (g.classic || g.horse || g.rc || g.runner || g.sled) { g.drive(o, g.userData.driveF === fno ? 0 : dt, this.time); g.userData.driveF = fno; } // (v0.080 부스트 = 로봇 변신, 한 프레임에 한 번)
       this._flat(g);
     });
-    // 내 차 모습: 남의 차를 따라가는 화면이면 내 자리에 (2인용 2P 화면이면 1P 차)
-    const meV = split || watchOut ? opt.me : car, mo = meV ? this._meOutside() : this.meOut;
     if (mo) {
       mo.visible = !!meV && !(meV.blink && blinkOff);
       if (meV) {
@@ -1527,15 +1554,15 @@ export class World {
       }
     }
     if (shared) this._ghost(opt.ghost || null, dt, car); // (v0.103)
-    if (shared) { const L = [[mo, meV], ...others.map((o, k) => [this.opponents[k], o && !o.hide ? o : null])]; this._operators(L, dt, !!opt.show); if (!this.pick) this._skillFx(L, dt); else if (this.rcWave) this.rcWave.update(dt); for (const [g] of L) if (g && g.rc) g.showOp = !!(this.pick || opt.show); } // (v0.131)
+    if (shared) { const L = [[mo, meV], ...others.map((o, k) => [opp[k], o && !o.hide ? o : null])]; this._operators(L, dt, !!opt.show); if (!this.pick) this._skillFx(L, dt); else if (this.rcWave) this.rcWave.update(dt); for (const [g] of L) if (g && g.rc) g.showOp = !!(this.pick || opt.show); } // (v0.131)
     // (v0.080) 3인칭 카메라가 따라가는 차가 클래식 로봇이면 카메라를 위·뒤로 (키 4.6m)
-    const fm = split || watchOut ? this.opponents[watch] : mo;
+    const fm = split || watchOut ? opp[watch] : mo;
     this._tall = fm && fm.classic ? this.classicKit.tf.robotK(fm.k) : fm && fm.horse ? 0.16 : fm && fm.sled ? 0 : fm && fm.rc ? 0.1 * (fm.big - 1) : 0; this._small = (this._small || 0) + ((fm && fm.rc ? 1 - Math.min(1, (fm.big - 1) / 5) : fm && fm.runner ? 0.3 : 0) - (this._small || 0)) * (1 - Math.exp(-dt * 8)); // (v0.095 말: 차보다 커서 카메라를 조금 위로)
     // 부서짐 (v0.034): 카메라가 따라가는 내 차 먼저, 그다음 남의 차
     if (shared) {
       if (!watchOut) { this._bind(mo.userData.look, car.dmg); this.wreck.car(mo.userData.look, mo.models[0], car, dt, true); }
       if (watchOut) this.wreck.view.set(car.x, car.z, -car.y); // (v0.094 관전·리플레이: 보는 차 둘레의 연기·먼지·조각이 나오게 — 예전엔 내 차가 선 자리 기준이라 멀면 안 나왔음)
-      others.forEach((o, k) => { const g = this.opponents[k]; if (g) this.wreck.car(g.userData.look, g.models[0], o, dt); });
+      others.forEach((o, k) => { const g = opp[k]; if (g) this.wreck.car(g.userData.look, g.models[0], o, dt); });
       if (watchOut && opt.me && mo) { this._bind(mo.userData.look, opt.me.dmg); this.wreck.car(mo.userData.look, mo.models[0], opt.me, dt); }
       this.wreck.update(dt);
     } else if (split && mo && opt.me) { this._bind(mo.userData.look, opt.me.dmg); mo.userData.look.sync(opt.me.dmg); } // (두 번째 화면: 조각·연기는 첫 화면에서 이미)
@@ -1603,9 +1630,9 @@ export class World {
       //  옆으로 지나가는 차가 화면 아래 귀퉁이에서 갑자기 나타났음 → 카메라가 그 차 몸통(+ 가까이 잘리는 0.8m) 안에 들어갈 때만 숨김)
       const lp = this._chaseL || (this._chaseL = new THREE.Vector3());
       // (v0.095) 사람: 말 위 25m 넘으면 단순한 모양, 차 안은 30m 넘으면 안 그림
-      for (const g of [...this.opponents, mo]) if (g && g.runner) g.far(g.position.distanceToSquared(cp) > 625); else if (g && g.rider) { const d2 = g.position.distanceToSquared(cp); if (g.horse) g.rider.far(d2 > 625); else if (g.sled) g.rider.far(d2 > 625); else g.rider.visible = d2 < 900; }
-      for (const g of this.opponents) {
-        if (!g.visible) continue;
+      for (const g of [...opp, mo]) if (g && g.runner) g.far(g.position.distanceToSquared(cp) > 625); else if (g && g.rider) { const d2 = g.position.distanceToSquared(cp); if (g.horse) g.rider.far(d2 > 625); else if (g.sled) g.rider.far(d2 > 625); else g.rider.visible = d2 < 900; }
+      for (const g of opp) {
+        if (!g || !g.visible) continue;
         g.updateMatrixWorld(); g.worldToLocal(lp.copy(cp));
         if (g.runner ? Math.abs(lp.x) < 0.6 && lp.y < 2 && lp.y > -0.4 && Math.abs(lp.z) < 0.7 : g.rc ? Math.abs(lp.x) < 0.7 && lp.y < 0.8 && lp.y > -0.4 && Math.abs(lp.z) < 0.9 : Math.abs(lp.x) < 1.0 + 0.8 && lp.y < 1.25 + 0.8 && lp.y > -0.8 && Math.abs(lp.z) < 2.35 + 0.8) g.visible = false;
       }
