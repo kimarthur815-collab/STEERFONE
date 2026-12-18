@@ -13,7 +13,7 @@ import { KINDS, Online, packCar, applyCar, proxyStep, MAX_PLAYERS } from './onli
 import { Track } from './track.js';
 import { Rails } from './rails.js';
 import { sfx, MIX, PASS_PEAK } from './audio.js';
-import { Car, phoneToSteer, steerFeel, STEER_MAP, STEER_FEEL, collideCars, draftAll, jamAll, BOOST, ROBOT, HORSE, RC as RADIO, boostTap, tapState } from './car.js';
+import { Car, phoneToSteer, steerFeel, STEER_MAP, STEER_FEEL, collideCars, draftAll, jamAll, rideAll, BOOST, ROBOT, HORSE, RUNNER, RC as RADIO, boostTap, tapState } from './car.js';
 import { bindBtnPad, btnRamp } from './btnpad.js';
 import { START, lightsOutAt, launchFor, aiReact, reactWord } from './start.js';
 import { Recorder, replayFor } from './replay.js';
@@ -163,7 +163,7 @@ const freeColors = (...used) => [1, 2, 3, 4, 5, 0].filter((i) => !used.includes(
 // (v0.107) 순위표·점수판·미니맵·방 이름표에 쓰는 색: 검정·초록은 어두운 판에 묻혀서 탈것 고르기처럼 밝힌 색
 const uiColor = (lv) => (['#16171a', '#0f5b3e'].includes(lv.base) ? hexColor(lv) : lv.base);
 const myColor = () => (menu.mode === 'online' && onlineNet.inRoom ? onlineNet.myColor : menu.color);
-const aiCar = () => KINDS[Math.floor(Math.random() * KINDS.length)]; // (v0.095 사용자 결정 '세 가지를 똑같이 섞기' — v0.131부터 넷)
+const aiCar = () => KINDS[Math.floor(Math.random() * KINDS.length)]; // (v0.095 사용자 결정 '세 가지를 똑같이 섞기' — 지금은 다섯)
 const manual = () => menu.gearbox === 'manual';
 // 그래픽 등급 (메뉴): 자동 · 낮음 · 중간 · 높음. 바꾸면 기기에 기억하고 화면을 다시 불러옴 (나무·그림자 등을 새로 만들어야 해서)
 menu.gfx = qualityChoice();
@@ -358,7 +358,7 @@ function startGame(tut = false) { // tut: (v0.075) 튜토리얼 — 자유 주�
     if (tut) { tutStart(); ghostStart(); return; }
     ghostStart(); // (v0.103 이 맵·탈것의 기록·유령)
     const sh = shifts() ? (SOLO.on ? ' · 위쪽 ▲▼ = 변속' : kbMode ? ' · E·Q = 변속' : ' · ▲▼ = 변속') : '';
-    showTip((soloBtn() ? (player.kind === 'rc' ? '◀ ▶ = 조향 · 드리프트 = 미끄러지며 돌기 · 전파 = 앞차 방해' : player.kind === 'horse' ? '◀ ▶ = 조향 · 드리프트 = 미끄러지며 돌기 · 점프 = 뛰어넘기' : '◀ ▶ = 조향 · 드리프트 = 미끄러지며 돌기 · 부스트 = 가속하며 부스트') : SOLO.on ? '폰을 돌려 조향 · 오른쪽 누르면 가속 · 왼쪽 누르면 브레이크 · 둘 다 = 드리프트' : kbMode ? 'W = 가속 · S = 브레이크 · W+S = 드리프트 · A·D = 조향 · R = 복귀' : '오른쪽 엄지 = 가속 · 왼쪽 엄지 = 브레이크 · 둘 다 = 드리프트') + sh + (player.kind === 'classic' ? ' · 변신 게이지가 차면 가속 두 번 = 로봇' : player.kind === 'horse' ? ' · 가속 두 번 = 점프' : ' · 가속 두 번 누르고 있기 = 부스트'), 6);
+    showTip((soloBtn() ? (player.kind === 'runner' ? '◀ ▶ = 조향 · 드리프트 = 미끄러지며 돌기 · 얻어타기 = 앞차 지붕으로' : player.kind === 'rc' ? '◀ ▶ = 조향 · 드리프트 = 미끄러지며 돌기 · 전파 = 앞차 방해' : player.kind === 'horse' ? '◀ ▶ = 조향 · 드리프트 = 미끄러지며 돌기 · 점프 = 뛰어넘기' : '◀ ▶ = 조향 · 드리프트 = 미끄러지며 돌기 · 부스트 = 가속하며 부스트') : SOLO.on ? '폰을 돌려 조향 · 오른쪽 누르면 가속 · 왼쪽 누르면 브레이크 · 둘 다 = 드리프트' : kbMode ? 'W = 가속 · S = 브레이크 · W+S = 드리프트 · A·D = 조향 · R = 복귀' : '오른쪽 엄지 = 가속 · 왼쪽 엄지 = 브레이크 · 둘 다 = 드리프트') + sh + (player.kind === 'classic' ? ' · 변신 게이지가 차면 가속 두 번 = 로봇' : player.kind === 'horse' ? ' · 가속 두 번 = 점프' : ' · 가속 두 번 누르고 있기 = 부스트'), 6);
     return;
   }
   if (menu.mode === 'online') { onlineStart(); return; }
@@ -372,7 +372,7 @@ function startGame(tut = false) { // tut: (v0.075) 튜토리얼 — 자유 주�
 }
 
 // 시작 소리: 차는 시동, 말은 울음 (v0.095)
-function startSound(kind) { if (kind === 'rc') sfx.play('rc-on', MIX.rcOn); else if (kind === 'horse') sfx.play('horse-neigh', MIX.neigh); else sfx.play('engine-start', MIX.start); }
+function startSound(kind) { if (kind === 'rc') sfx.play('rc-on', MIX.rcOn); else if (kind === 'runner') sfx.play('jump-air', MIX.jumpAir * 0.6, 1.2); else if (kind === 'horse') sfx.play('horse-neigh', MIX.neigh); else sfx.play('engine-start', MIX.start); }
 // 레이스 시작 (오프라인·온라인 같이): msg.cars = [{ id, grid(출발 자리), lv(LIVERIES 번호), car('sport' | 'classic' | 'horse') }], myId = 그중 내 차
 // 온라인 id: 사람 p0~p3(방 자리), AI a0~a2 — AI는 방장 기기가 몰고 다른 기기에선 받은 상태로
 function beginRace(msg, myId) {
@@ -478,7 +478,8 @@ function startTick() {
   }
   if (ST.tip && race.time > 3) { // 출발하고 나서 부스트 알림 (v0.048)
     ST.tip = false;
-    showTip(player.kind === 'horse' ? `${kbMode && !SOLO.on ? 'F를' : '가속을 두 번'} 누르면 점프 (차·가드레일을 넘어요, 게이지 3분의 1) · 풀밭·모래에서도 안 느려져요`
+    showTip(player.kind === 'runner' ? `${kbMode && !SOLO.on ? 'F를' : '가속을 두 번'} 누르면 앞차에 얻어 타기 (${RUNNER.range}m 안, 게이지 절반, 또 누르면 바로 내려요) · 안 부딪히고 달리면 점점 빨라져요`
+      : player.kind === 'horse' ? `${kbMode && !SOLO.on ? 'F를' : '가속을 두 번'} 누르면 점프 (차·가드레일을 넘어요, 게이지 3분의 1) · 풀밭·모래에서도 안 느려져요`
       : player.kind === 'classic' ? `변신 게이지가 가득 차면 ${kbMode && !SOLO.on ? 'F' : '가속 두 번'} → ${ROBOT.dur}초 로봇 (무적 · 다른 차를 밟아 납작하게) · 게이지는 드리프트·슬립스트림·점프로 차요`
       : player.kind === 'rc' ? `${kbMode && !SOLO.on ? 'F를' : '가속을 두 번'} 누르면 전파 방해 (앞 ${RADIO.range}m 안 차들의 조종이 ${RADIO.dur}초 동안 흔들려요, 게이지 절반) · 큰 차에 치이면 날아가요`
       : `${kbMode && !SOLO.on ? 'F를' : '가속을 두 번'} 누르고 있으면 부스트 · 게이지는 드리프트·슬립스트림·점프로 차요`, 5);
@@ -492,7 +493,7 @@ function reactShow(k, r, jump, boost = 0) {
   el.classList.toggle('jump', jump);
   el.querySelector('small').textContent = jump ? '부정 출발' : `반응 · ${reactWord(r)}`;
   el.querySelector('b').textContent = jump ? (r < 0 ? `−${Math.abs(r).toFixed(2)}` : '0.00') : r.toFixed(3);
-  el.querySelector('span').textContent = jump ? `${((k === 1 ? player : p2car) || player).kind === 'horse' ? '말이 놀람' : '엔진 고장'} · 불이 꺼진 뒤 ${START.jump.t}초 동안 힘 절반` : boost > 0.05 ? `출발 부스트 ${boost.toFixed(1)}초` : '출발 부스트 없음';
+  el.querySelector('span').textContent = jump ? `${((k === 1 ? player : p2car) || player).kind === 'runner' ? '발이 꼬임' : ((k === 1 ? player : p2car) || player).kind === 'horse' ? '말이 놀람' : '엔진 고장'} · 불이 꺼진 뒤 ${START.jump.t}초 동안 힘 절반` : boost > 0.05 ? `출발 부스트 ${boost.toFixed(1)}초` : '출발 부스트 없음';
   el.classList.add('tp'); // 내 차를 안 가리게 위로 (v0.080부터 늘 3인칭)
   el.hidden = false;
   el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
@@ -1324,6 +1325,7 @@ function viewOf(c, a) {
   v.pen = c.remote ? !!c.penOn : (c.penT || 0) > 0; // (v0.051 부정 출발 엔진 고장: 보닛 연기)
   v.robot = !!c.robotOn; // (v0.081 클래식 로봇)
   v.wave = c.remote ? !!c.waveOn : c.waveT > 0; v.jam = c.remote ? !!c.jamOn : c.jamT > 0; // (v0.131 전파를 쏨 · 걸림)
+  v.ride = c.riding; v.high = c.kind === 'runner' ? c.high || 0 : 0; // (v0.133 마라토너)
   v.down = !!c.down; v.air = !!c.air; // (v0.095 말: 쓰러짐 · 공중)
   // (v0.039) 사이드브레이크·길 밖·드리프트 (타이어 연기·바퀴 자국·카메라) — 온라인 다른 사람은 페달로
   v.hb = c.remote ? (c.inGas || 0) > 0.5 && (c.inBrk || 0) > 0.5 : !!c.hb; v.off = c.surface === 1; v.drift = (c.driftT || 0) > 0;
@@ -1443,7 +1445,7 @@ function respawnTick(c, dt) {
   if (dv) { dv.stuckT = dv.backT = 0; dv.side = 0; }
   if (c !== player && !c.p2) return;
   startSound(c.kind);
-  showTip(`${c.p2 ? '2P ' : ''}${c.kind === 'horse' ? '말이 일어났어요' : '새 차가 나왔어요'} · 다시 달려요`, 2.5);
+  showTip(`${c.p2 ? '2P ' : ''}${c.kind === 'runner' ? '마라토너가 일어났어요' : c.kind === 'horse' ? '말이 일어났어요' : '새 차가 나왔어요'} · 다시 달려요`, 2.5);
 }
 // (v0.131) 자유 주행: 혼자라 맞을 차가 없지만 쏴 볼 수는 있음
 function freeZap() { if (!player.jamReq) return; player.jamReq = false; player.boost.g = Math.max(0, player.boost.g - RADIO.cost); player.boost.n++; player.waveT = 0.8; player.jams++; }
@@ -1452,6 +1454,7 @@ function physics(dt) {
     respawnTick(player, dt);
     player.step(dt, player.dmg.dead ? parkInput(player, track, PARK.me) : TUT.on && TUT.hold ? held : input, track);
     if (player.kind === 'rc') freeZap();
+    if (player.kind === 'runner') rideAll([player], track);
     hitMax = Math.max(hitMax, player.hit);
     railSound();
     lapTick(dt);
@@ -1500,6 +1503,7 @@ function physics(dt) {
     }
   }
   jamAll(all, track.length); // (v0.131 RC카 전파 방해)
+  rideAll(all, track); // (v0.133 마라토너 얻어 타기 — 모두 움직인 뒤에)
   if (racing || finished) { race.update(dt); gapLog(); statsTick(dt); }
   hitMax = Math.max(hitMax, player.hit);
   railSound();
@@ -1555,21 +1559,21 @@ function sounds(now, dt, offroad, hit) {
   const kmh = fc.kmh;
   const hbOn = fc.remote ? (fc.inGas || 0) > 0.5 && (fc.inBrk || 0) > 0.5 : fc.hb;
   const slip = fc.out || offroad || kmh < 12 ? 0 : hbOn ? 1 : Math.max(0, Math.min(1, (Math.abs(fc.v) - 1.5) / 4));
-  if ((fc.hbPulled || 0) !== (SND.hbN ?? -1)) { if (SND.hbN !== undefined && SND.hbFc === fc && fc.kind !== 'horse' && fc.kind !== 'rc') sfx.play('handbrake', MIX.hb, 0.95 + Math.random() * 0.1); SND.hbN = fc.hbPulled || 0; SND.hbFc = fc; } // 사이드 당기는 소리 (v0.039)
+  if ((fc.hbPulled || 0) !== (SND.hbN ?? -1)) { if (SND.hbN !== undefined && SND.hbFc === fc && !fc.legs && fc.kind !== 'rc') sfx.play('handbrake', MIX.hb, 0.95 + Math.random() * 0.1); SND.hbN = fc.hbPulled || 0; SND.hbFc = fc; } // 사이드 당기는 소리 (v0.039)
   SND.wallT -= dt;
   const scrape = mine && SND.wallT > 0 && !player.out ? Math.max(0.25, Math.min(1, kmh / 120)) : 0;
   const offK = fc.out && fc.out.upright ? fc.out.kind : -1; // 맵 밖을 달림 (v0.040): 풀·흙·모래·물 = 덜컹 소리 (모래·물은 조금 묵직하게)
   const rough = (offroad && !fc.out) || offK > 0 ? (kmh > 5 ? Math.max(0.25, Math.min(1, kmh / (offK >= 2 ? 60 : 80))) : 0) : 0;
   const thr = !mine ? fc.inGas || 0 : ['race', 'free'].includes(screen) && !player.dmg.dead && !playerDone() ? input.gas : 0;
-  sfx.update({ active, rpm: fc.rpm, redline: fc.p.redline, throttle: thr, kmh, slip, scrape, offroad: rough, startT: SND.startT, engineOff: fc.dmg.dead, boost: boostOf(fc), horse: fc.kind === 'horse', rc: fc.kind === 'rc' });
-  { const bo = boostOf(fc) && fc.kind !== 'horse'; if (bo && !SND.boost && SND.boostFc === fc && active) sfx.play('boost-start', MIX.boost, 0.95 + Math.random() * 0.1); SND.boost = bo; SND.boostFc = fc; } // (v0.086 부스트 켤 때 쉬익)
+  sfx.update({ active, rpm: fc.rpm, redline: fc.p.redline, throttle: thr, kmh, slip, scrape, offroad: rough, startT: SND.startT, engineOff: fc.dmg.dead, boost: boostOf(fc), horse: fc.legs, rc: fc.kind === 'rc' });
+  { const bo = boostOf(fc) && !fc.legs; if (bo && !SND.boost && SND.boostFc === fc && active) sfx.play('boost-start', MIX.boost, 0.95 + Math.random() * 0.1); SND.boost = bo; SND.boostFc = fc; } // (v0.086 부스트 켤 때 쉬익)
   if (isSplit() && p2car) { // (v0.042 2인용) 2P 엔진·타이어·바람은 오른쪽 귀, 사이드 소리·벽 충돌도
     const c = p2car, k2 = c.kmh, off2 = offRoad(c), ok2 = c.out && c.out.upright ? c.out.kind : -1;
     const slip2 = c.out || off2 || k2 < 12 ? 0 : c.hb ? 1 : Math.max(0, Math.min(1, (Math.abs(c.v) - 1.5) / 4));
     const rough2 = (off2 && !c.out) || ok2 > 0 ? (k2 > 5 ? Math.max(0.25, Math.min(1, k2 / 80)) : 0) : 0;
-    sfx.update({ active, rpm: c.rpm, redline: c.p.redline, throttle: screen === 'race' && !p2Done() ? input2.gas : 0, kmh: k2, slip: slip2, scrape: 0, offroad: rough2, startT: SND.startT, engineOff: c.dmg.dead, boost: boostOf(c), horse: c.kind === 'horse', rc: c.kind === 'rc' }, 1);
-    { const bo = boostOf(c) && c.kind !== 'horse'; if (bo && !P2.boost && active) sfx.play('boost-start', MIX.boost, 0.95 + Math.random() * 0.1, 0.55); P2.boost = bo; }
-    if ((c.hbPulled || 0) !== (P2.hbN ?? -1)) { if (P2.hbN !== undefined && c.kind !== 'horse' && c.kind !== 'rc') sfx.play('handbrake', MIX.hb, 0.95 + Math.random() * 0.1, 0.55); P2.hbN = c.hbPulled || 0; }
+    sfx.update({ active, rpm: c.rpm, redline: c.p.redline, throttle: screen === 'race' && !p2Done() ? input2.gas : 0, kmh: k2, slip: slip2, scrape: 0, offroad: rough2, startT: SND.startT, engineOff: c.dmg.dead, boost: boostOf(c), horse: c.legs, rc: c.kind === 'rc' }, 1);
+    { const bo = boostOf(c) && !c.legs; if (bo && !P2.boost && active) sfx.play('boost-start', MIX.boost, 0.95 + Math.random() * 0.1, 0.55); P2.boost = bo; }
+    if ((c.hbPulled || 0) !== (P2.hbN ?? -1)) { if (P2.hbN !== undefined && !c.legs && c.kind !== 'rc') sfx.play('handbrake', MIX.hb, 0.95 + Math.random() * 0.1, 0.55); P2.hbN = c.hbPulled || 0; }
     if (active && hitMax2 > 3 && now - (P2.crashAt || 0) > 250) { sfx.play('crash', MIX.wall * Math.min(1, 0.2 + hitMax2 / 10), 0.95 + Math.random() * 0.15, 0.55); P2.crashAt = now; if (P2.link) net.send(1, { t: 'vib', p: Math.min(140, 30 + hitMax2 * 6) }); }
   }
   if (!active) { SND.crash = 0; SND.brk = 0; SND.gear = player.gearLabel; return; }
@@ -1596,12 +1600,18 @@ function sounds(now, dt, offroad, hit) {
         if (c.air && !e.air && !dn) S.push({ k: 'horse-snort', x: c.x, y: c.y, gain: 1, rate: 0.95 + Math.random() * 0.12 });
         e.down = dn; e.air = !!c.air;
       }
+      if (c.kind === 'runner') { // (v0.133) 넘어짐 = 쿵, 올라타기·뛰어내리기 = 휙, 지붕에 닿음 = 텅
+        const dn = !!c.down || c.dmg.dead, rd = c.riding, lt = c.ride ? c.ride.t > RUNNER.jump : rd && e.rd;
+        if (dn && !e.down) S.push({ k: 'horse-fall', x: c.x, y: c.y, gain: 0.8, rate: 1.35 + Math.random() * 0.15 });
+        if (rd !== !!e.rd) S.push({ k: 'jump-air', x: c.x, y: c.y, gain: 1, rate: rd ? 1.15 : 1.3 }); if (lt && !e.lt) S.push({ k: 'part-light', x: c.x, y: c.y, gain: 0.8, rate: 0.75 });
+        e.down = dn; e.rd = rd; e.lt = lt;
+      }
       { const w = c.remote ? !!c.waveOn : c.waveT > 0; if (w && !e.wave) S.push({ k: 'rc-zap', x: c.x, y: c.y, gain: 1, rate: 0.95 + Math.random() * 0.1 }); e.wave = w; } // (v0.131)
       if (!!c.robotOn !== e.robot) S.push({ k: 'transform', x: c.x, y: c.y, gain: 1, rate: c.robotOn ? 1 : 1.12 });
       if ((c.jumps || 0) > e.jumps) S.push({ k: 'jump-land', x: c.x, y: c.y, gain: 1, rate: 0.95 + Math.random() * 0.1 });
       e.robot = !!c.robotOn; e.jumps = c.jumps || 0; SND.ev.set(c, e);
     }
-    base.transform = MIX.transform; base['jump-land'] = MIX.jumpLand;
+    base.transform = MIX.transform; base['jump-land'] = MIX.jumpLand; base['jump-air'] = MIX.jumpAir;
     for (const e of S.splice(0, 12)) {
       const dx = e.x - fc.x, dy = e.y - fc.y, d = Math.hypot(dx, dy);
       if (d > 80) continue;
@@ -1611,7 +1621,7 @@ function sounds(now, dt, offroad, hit) {
     S.length = 0;
   }
   // 변속 (자동·수동 다)
-  if (fc.gearLabel !== SND.gear) { if (SND.gear && SND.startT > 1 && fc.kind !== 'horse' && fc.kind !== 'rc' && ['race', 'free', 'watch'].includes(screen)) sfx.play('shift', MIX.shift, 0.95 + Math.random() * 0.1); SND.gear = fc.gearLabel; }
+  if (fc.gearLabel !== SND.gear) { if (SND.gear && SND.startT > 1 && !fc.legs && fc.kind !== 'rc' && ['race', 'free', 'watch'].includes(screen)) sfx.play('shift', MIX.shift, 0.95 + Math.random() * 0.1); SND.gear = fc.gearLabel; }
   // 옆 차 지나감: 보는 차 기준 앞뒤 거리가 0이 될 때(바로 옆)에 소리가 가장 크게 — 그만큼 미리 틂
   if (!race || dt <= 0) return;
   const ch = Math.cos(fc.heading), sh = Math.sin(fc.heading);
@@ -1681,7 +1691,7 @@ let realDt = 1 / 60; // 이번 프레임 진짜 시간 (번쩍·색 번짐은 �
 function slomoCheck(c, hit) {
   if (SM.t >= 0 || SM.cool > 0 || JC.t >= 0 || (race && race.online) || paused || c.robotOn) return; // (v0.081 무적 로봇은 밟고 지나가도 사고 연출 없음)
   const kmh = c.kmh, tb = c.tumble;
-  const roll = c.kind !== 'horse' && !!c.out && !c.out.upright && !!tb && Math.hypot(tb.w[0], tb.w[1], tb.w[2]) > SLOMO.roll && kmh > SLOMO.rollKmh;
+  const roll = !c.legs && !!c.out && !c.out.upright && !!tb && Math.hypot(tb.w[0], tb.w[1], tb.w[2]) > SLOMO.roll && kmh > SLOMO.rollKmh;
   if (hit > SLOMO.hit || roll) { SM.t = 0; SM.car = c; SM.side = Math.random() < 0.5 ? 1 : -1; document.body.classList.add('cine'); sfx.play('slowmo', MIX.slowmo); } // (v0.086 슬로모션 웅)
 }
 // 진짜 시간 rdt만큼 지남 → 이번 프레임 게임 시간 배율
@@ -1772,6 +1782,9 @@ const TUT_HOP = { key: 'boost', text: { kb: `달리면서 ${K('F')}를 누르면
 // (v0.131) RC카 튜토리얼 '전파' (부스트 자리)
 const RADIO_TX = `앞 ${RADIO.range}m 안 차들의 조종이 ${RADIO.dur}초 동안 흔들려요. 게이지를 절반씩 써요 (가득 채워 뒀어요)`;
 const TUT_RADIO = { key: 'boost', text: { kb: `${K('F')}를 누르면 전파 방해 — ${RADIO_TX}`, wheel: `가속을 빠르게 두 번 누르면 전파 방해 — ${RADIO_TX}`, solo: `화면 오른쪽을 빠르게 두 번 누르면 전파 방해 — ${RADIO_TX}`, btn: `'전파'를 누르면 전파 방해 — ${RADIO_TX}` } };
+// (v0.133) 마라토너 튜토리얼 '얻어타기': 혼자라 탈 차가 없어서 누르는 것만 익힘
+const RIDE_TX = `레이스에서 앞 ${RUNNER.range}m 안 차 지붕에 올라탔다가 앞으로 뛰어내려요 (여기엔 탈 차가 없으니 눌러만 보세요)`;
+const TUT_RIDE = { key: 'boost', text: { kb: `${K('F')}를 누르면 얻어 타기 — ${RIDE_TX}`, wheel: `가속을 빠르게 두 번 누르면 얻어 타기 — ${RIDE_TX}`, solo: `화면 오른쪽을 빠르게 두 번 누르면 얻어 타기 — ${RIDE_TX}`, btn: `'얻어타기'를 누르면 얻어 타기 — ${RIDE_TX}` } };
 // 조작 방법: kb 키보드 · wheel 핸들 폰(기울이기) · solo 이 폰(기울이기) · btn 버튼 운전 (복귀 문구는 핸들 폰/이 폰으로)
 const tutDev = () => (SOLO.on ? (soloBtn() ? 'sbtn' : 'solo') : P1.link ? (BTN1.btn ? 'wbtn' : 'wheel') : 'kb');
 function tutText(st, dev) {
@@ -1795,9 +1808,9 @@ function tutStep(i) {
   $('tuNum').textContent = `${i + 1}/${TUT_STEPS.length}`;
   [...$('tuDots').children].forEach((d, k) => { d.className = k < i ? 'done' : k === i ? 'now' : ''; });
   const robot = TUT_STEPS[i].key === 'boost' && player.kind !== 'sport'; // (v0.081 클래식은 부스트 대신 변신 · v0.095 말은 점프)
-  TUT.hops = (player.hops || 0) + (player.jams || 0);
+  TUT.hops = (player.hops || 0) + (player.jams || 0) + (player.rideMiss || 0);
   $('tuTitle').textContent = robot ? boostName(player.kind) : TUT_STEPS[i].title;
-  $('tuText').innerHTML = robot ? tutText(player.kind === 'horse' ? TUT_HOP : player.kind === 'rc' ? TUT_RADIO : TUT_ROBOT, TUT.dev) : tutText(TUT_STEPS[i], TUT.dev);
+  $('tuText').innerHTML = robot ? tutText(player.kind === 'horse' ? TUT_HOP : player.kind === 'runner' ? TUT_RIDE : player.kind === 'rc' ? TUT_RADIO : TUT_ROBOT, TUT.dev) : tutText(TUT_STEPS[i], TUT.dev);
   if (TUT_STEPS[i].key === 'boost') { player.boost.g = 1; } // 게이지를 채워 둠 (가득 알림도 이때 보임)
   TUT.hold = false; TUT.lamps = 0;
   if (TUT_STEPS[i].key === 'long') tutRunUp();
@@ -1891,7 +1904,7 @@ function tutTick(rdt, now) {
   } else if (st.key === 'boost') {
     if (c.boost.on) TUT.acc += rdt;
     k = TUT.acc / TUTV.boostT; v = `${Math.round(c.boost.g * 100)}%`; done = TUT.acc >= TUTV.boostT;
-    if (c.kind === 'horse' || c.kind === 'rc') { done = (c.hops || 0) + (c.jams || 0) > TUT.hops; k = done ? 1 : 0; }
+    if (c.kind === 'horse' || c.kind === 'rc' || c.kind === 'runner') { done = (c.hops || 0) + (c.jams || 0) + (c.rideMiss || 0) > TUT.hops; k = done ? 1 : 0; }
   } else if (st.key === 'light') { ({ v, done } = tutLightTick(rdt, now)); k = done ? 1 : TUT.outAt ? 1 : TUT.lamps / 5; }
   if (!done && TUT.t > TUTV.giveT) { done = true; k = 1; v = '괜찮아요, 다음!'; TUT.hold = false; reactHide(); } // (v0.122 어려우면 그냥 넘어감)
   tutBar(k, v);
@@ -2146,9 +2159,9 @@ function hud() {
   const fc = focusCar(); // 관전 중이면 보는 차 계기
   $('speed').textContent = Math.round(fc.kmh);
   if (!drawHorse($('meter'), $('gear'), $('hoofs'), fc)) drawGear($('gear'), fc, fc.rpm > fc.p.shiftUpRpm);
-  const x = Math.min(1, fc.rpm / fc.p.redline);
+  const x = rpmOf(fc);
   $('rpm').firstElementChild.style.width = `${(x * 100).toFixed(1)}%`;
-  $('rpm').classList.toggle('red', fc.rpm > fc.p.shiftUpRpm);
+  $('rpm').classList.toggle('red', rpmHot(fc));
   drawBoost($('bst'), fc); // (v0.048)
   drawJam($('jam'), player, 0); drawJam($('jam2'), isSplit() ? p2car : null, 1); // (v0.131)
   // 사이드 불·드리프트 각 (v0.039): 사이드를 당기면 빨간 불, 드리프트 중 옆으로 8° 넘게 미끄러지면 각도
@@ -2204,8 +2217,8 @@ function hud2() {
   if (!c || !q) return;
   q('#speed').textContent = Math.round(c.kmh);
   if (!drawHorse(q('#meter'), q('#gear'), q('#hoofs'), c)) drawGear(q('#gear'), c, c.rpm > c.p.shiftUpRpm);
-  q('#rpm').firstElementChild.style.width = `${(Math.min(1, c.rpm / c.p.redline) * 100).toFixed(1)}%`;
-  q('#rpm').classList.toggle('red', c.rpm > c.p.shiftUpRpm);
+  q('#rpm').firstElementChild.style.width = `${(rpmOf(c) * 100).toFixed(1)}%`;
+  q('#rpm').classList.toggle('red', rpmHot(c));
   drawBoost(q('#bst'), c);
   drawDrift(q, c, H2.hd); // (v0.063) 1P와 같은 드리프트 판 (점수·평가도)
   const live = ['race', 'grid'].includes(screen) && !p2Done();
@@ -2215,7 +2228,7 @@ function hud2() {
   const d = c.dmg, dz = H2.dz;
   $('retire2').hidden = !(d.dead && screen === 'race');
   if (d.dead) drawDown($('retire2'), c);
-  q('#dmgBox').classList.toggle('horse', !!d.simple);
+  q('#dmgBox').classList.toggle('horse', !!d.simple); q('#dmgBox').classList.toggle('runner', c.kind === 'runner');
   if (d !== dz.dmg) { dz.dmg = d; dz.ver = -1; dz.hp = d.hp; }
   if (d.ver !== dz.ver) {
     dz.ver = d.ver;
@@ -2246,9 +2259,19 @@ function drawGear(el, c, lim) {
   el.classList.remove('up', 'dn'); void el.offsetWidth; el.classList.add(up ? 'up' : 'dn');
 }
 // 말 속도판 (v0.096 사용자 결정 "UI도 약간 탈 것이랑 어울리게"): 기어 자리 = 걸음, 회전수 자리 = 땅을 딛는 발굽 넷 (왼앞·오른앞·왼뒤·오른뒤), 게이지 = 점프 세 번
-const shifts = () => manual() && player.kind !== 'horse';
+const shifts = () => manual() && !player.legs;
 const HOOF_AT = ['fl', 'fr', 'hl', 'hr'];
+// (v0.133) 마라토너 속도판: 기어 자리 = 걸음, 회전수 줄 = 러너스 하이 (다 차면 파랗게 빛남)
+const rpmOf = (c) => (c.kind === 'runner' ? c.high || 0 : Math.min(1, c.rpm / c.p.redline)), rpmHot = (c) => (c.kind === 'runner' ? (c.high || 0) > 0.995 : c.rpm > c.p.shiftUpRpm);
 function drawHorse(meter, gear, hoofs, c) {
+  const rn = c.kind === 'runner';
+  if (meter._rn !== rn) { meter._rn = rn; meter.classList.toggle('runner', rn); gear._car = null; gear._w = ''; gear.classList.remove('lim', 'up', 'dn', 'long'); }
+  if (rn) {
+    const k = c.kmh, w = c.dmg.dead || c.down ? '쓰러짐' : c.riding ? '얻어탐' : c.air ? '점프' : k < 1.5 ? '서기' : k < 9 ? '걷기' : (c.high || 0) > 0.995 ? '하이!' : k < 60 ? '뛰기' : '전력';
+    if (gear._w !== w) { const was = gear._w; gear._w = w; gear.firstElementChild.textContent = w; gear.classList.toggle('long', w.length > 2); gear.classList.remove('up'); if (was) { void gear.offsetWidth; gear.classList.add('up'); } }
+    if (meter._hs) { meter._hs = false; meter.classList.remove('horse'); }
+    return true;
+  }
   const on = c.kind === 'horse';
   if (meter._hs !== on) { meter._hs = on; meter.classList.toggle('horse', on); gear._car = null; gear._w = ''; gear.classList.remove('lim', 'up', 'dn'); }
   if (!on) return false;
@@ -2260,14 +2283,16 @@ function drawHorse(meter, gear, hoofs, c) {
 }
 // (v0.081) 폰 한 대 버튼 판의 '부스트' 단추: 클래식이면 '변신'
 function boostLabel() { for (const b of document.querySelectorAll('#soloBtnPad [data-b="boost"]')) b.textContent = boostName(player.kind); }
-function boostName(k) { return k === 'rc' ? '전파' : k === 'classic' ? '변신' : k === 'horse' ? '점프' : '부스트'; } // (v0.095 말은 점프)
+function boostName(k) { return k === 'runner' ? '얻어타기' : k === 'rc' ? '전파' : k === 'classic' ? '변신' : k === 'horse' ? '점프' : '부스트'; } // (v0.095 말은 점프)
 // (v0.131) RC카 전파 방해: 걸린 사람 화면이 지직거림 + 진동 · 쏠 차가 없으면 알림
-const JM = { n: [0, 0], miss: [0, 0] };
+const JM = { n: [0, 0], miss: [0, 0], ride: [0, 0] };
+function rideMiss(c, k) { if ((c.rideMiss || 0) !== JM.ride[k]) { JM.ride[k] = c.rideMiss || 0; if (c.kind === 'runner' && screen === 'race') showTip(`${k ? '2P ' : ''}앞 ${RUNNER.range}m 안에 탈 차가 없어요 · 가까이 붙어서 눌러요`, 1.8); } }
 function drawJam(el, c, k) {
   const on = !!c && c.jamT > 0 && !paused && ['race', 'free', 'grid'].includes(screen);
   if (el.hidden === on) el.hidden = !on;
   if (on) el.querySelector('i').style.transform = `scaleX(${(c.jamT / RADIO.dur).toFixed(3)})`;
   if (!c) return;
+  rideMiss(c, k);
   if ((c.jamN || 0) !== JM.n[k]) { JM.n[k] = c.jamN || 0; if (on) { sfx.play('rc-zap', MIX.zap * 0.8, 0.8, isSplit() ? (k ? 0.55 : -0.55) : 0); if (!k) buzz([60, 40, 60, 40, 60]); else if (P2.link) net.send(1, { t: 'vib', p: [60, 40, 60] }); } }
   if ((c.jamMiss || 0) !== JM.miss[k]) { JM.miss[k] = c.jamMiss || 0; if (c.kind === 'rc' && screen === 'race') showTip(`${k ? '2P ' : ''}앞 ${RADIO.range}m 안에 차가 없어요 · 가까이 붙어서 쏴요`, 1.8); }
 }
@@ -2276,14 +2301,14 @@ function drawBoost(el, c) {
   if (el.hidden === show) el.hidden = !show;
   if (!show) return;
   const cls = c.kind === 'classic'; // (v0.081 클래식: '변신' 게이지 — 가득 차야 씀)
-  if (el._cls !== c.kind) { el._cls = c.kind; el.querySelector('span').textContent = boostName(c.kind); el.classList.toggle('robot', cls); el.classList.toggle('jump', c.kind === 'horse'); el.classList.toggle('radio', c.kind === 'rc'); }
+  if (el._cls !== c.kind) { el._cls = c.kind; el.querySelector('span').textContent = boostName(c.kind); el.classList.toggle('robot', cls); el.classList.toggle('jump', c.kind === 'horse'); el.classList.toggle('radio', c.kind === 'rc' || c.kind === 'runner'); el.classList.toggle('ride', c.kind === 'runner'); }
   // (v0.061) 10칸: 칸이 찰 때마다 번쩍 · 켜는 순간 번쩍 · 가득이면 빛남 · 쓰는 동안 속도판도
   const S = el._s || (el._s = { car: null, g: 0, on: false, n: -1, kick: 0, fill: el.querySelector('b'), seg: el.querySelector('u'), num: el.querySelector('em'), m: el.parentElement });
   const g = B.g, now = performance.now();
   if (S.car !== c) { S.car = c; S.g = g; S.on = B.on; S.full = g >= 0.995; } // 다른 차를 보게 됨: 번쩍 없이
   S.fill.style.width = `${(g * 100).toFixed(1)}%`;
   const pct = Math.round(g * 100);
-  const cells = c.kind === 'horse' ? Math.round(1 / HORSE.cost) : c.kind === 'rc' ? Math.round(1 / RADIO.cost) : 10, num = cells < 10 ? Math.floor(g * cells + 1e-6) : pct; // (v0.096 말: 세 칸, 숫자 = 남은 점프)
+  const cells = c.kind === 'horse' ? Math.round(1 / HORSE.cost) : c.kind === 'rc' || c.kind === 'runner' ? Math.round(1 / RADIO.cost) : 10, num = cells < 10 ? Math.floor(g * cells + 1e-6) : pct; // (v0.096 말: 세 칸, 숫자 = 남은 점프)
   if (num !== S.n) { S.n = num; S.num.textContent = num; }
   const k = Math.floor(g * cells + 1e-6);
   if (!B.on && k > Math.floor(S.g * cells + 1e-6) && k >= 1) { S.seg.style.left = `${((k - 1) * 100) / cells}%`; S.seg.style.width = cells < 10 ? `${100 / cells}%` : ''; S.seg.classList.remove('bs-go'); void S.seg.offsetWidth; S.seg.classList.add('bs-go'); } // ('go'는 단추 이름이라 안 씀)
@@ -2300,7 +2325,7 @@ function drawBoost(el, c) {
   S.g = g; S.on = B.on;
   el.classList.toggle('on', B.on);
   el.classList.toggle('full', !B.on && g >= 0.995);
-  el.classList.toggle('low', !B.on && (cls ? g < 0.995 : c.kind === 'horse' ? g < HORSE.cost : c.kind === 'rc' ? g < RADIO.cost : g <= BOOST.min));
+  el.classList.toggle('low', !B.on && (cls ? g < 0.995 : c.kind === 'horse' ? g < HORSE.cost : c.kind === 'rc' || c.kind === 'runner' ? g < RADIO.cost : g <= BOOST.min));
   S.m.classList.toggle('boost', B.on);
 }
 
@@ -2313,7 +2338,7 @@ function drawDamage() {
   if (!dead) DZ.deadAt = 0; else if (!DZ.deadAt || DZ.deadDmg !== d) { DZ.deadAt = performance.now(); DZ.deadDmg = d; }
   $('retire').hidden = !(dead && performance.now() - DZ.deadAt > 1200);
   if (dead) drawDown($('retire'), focusCar());
-  $('dmgBox').classList.toggle('horse', !!d.simple); // (v0.095 말 그림)
+  $('dmgBox').classList.toggle('horse', !!d.simple); $('dmgBox').classList.toggle('runner', focusCar().kind === 'runner'); // (v0.095 말 그림)
   if (d !== DZ.dmg) { DZ.dmg = d; DZ.ver = -1; DZ.hp = d.hp; } // 다른 차로 바뀜: 처음부터 다시 그림
   if (d.ver === DZ.ver) return;
   DZ.ver = d.ver;
@@ -2458,7 +2483,7 @@ function drawTower() {
       TW.rows.set(r.car, R);
     }
     const li = R.li, w = who(r.car), gap = k === 0 ? null : gapTo(r, st[k - 1]), ret = r.car.dmg.dead && r.finish === null, fl = now - R.flT < TW_T.fl; // (v0.110 ret: 부서져서 새 차를 기다리는 중)
-    const right = w.gone ? '나감' : ret ? (r.car.kind === 'horse' ? '쓰러짐' : '부서짐') : fl ? fmt(R.flTime) : r.finish !== null && k === 0 ? '완주' : k === 0 ? '선두' : gap === null ? '' : fmtGap(gap);
+    const right = w.gone ? '나감' : ret ? (r.car.legs ? '쓰러짐' : '부서짐') : fl ? fmt(R.flTime) : r.finish !== null && k === 0 ? '완주' : k === 0 ? '선두' : gap === null ? '' : fmtGap(gap);
     twSet(R, 'pos', R.pos, String(k + 1)); twSet(R, 'name', R.name, w.name); twSet(R, 'num', R.num, String(w.num)); twSet(R, 'gap', R.gap, right);
     if (R.txt.c !== w.color) { R.txt.c = w.color; R.col.style.setProperty('--c', w.color); }
     li.classList.toggle('me', r.car === player);

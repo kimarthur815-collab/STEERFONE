@@ -13,7 +13,7 @@ export const PODIUM = {
   w: 4.1, d: 5.3, h: [1.75, 1.25, 0.85], // 한 칸의 폭·깊이(m), 1·2·3위 높이
   order: [1, 0, 2], // 화면 왼쪽부터 2위 · 1위 · 3위
   yaw: [-0.34, 0.42, -0.42], // 1·2·3위가 비스듬히 선 각 (옆 칸은 가운데 쪽을 봄)
-  fov: 30, eye: 2.5, top: { sport: 1.35, classic: 4.9, horse: 2.95, rc: 2.35, dance: 4.05 }, // (dance: 두 발로 선 말)
+  fov: 30, eye: 2.5, top: { sport: 1.35, classic: 4.9, horse: 2.95, rc: 2.35, runner: 2.35, dance: 4.05 }, // (dance: 두 발로 선 말)
   // (위 줄: 세로 시야, 카메라 높이(바닥 위 m), 탈것마다 꼭대기 높이)
   sun: 0.02, key: 1000, // 해가 보일 화면 자리 (−1 왼쪽 끝 ~ 1 오른쪽 끝), 조명 세기
   medal: ['#ffcf1a', '#dfe4ea', '#e79a63'], // 금·은·동 (등수 숫자)
@@ -115,9 +115,9 @@ export class Podium {
     if (this.warm > 0) { this.warm--; W.post.snap(); } else this.t += dt;
     const t = this.t;
     if (t > this.cfT && this.cfN < 6) { this.confetti(this.cfN ? 60 : 240); this.cfN++; this.cfT = t + 5; } // 꽃가루: 처음에 크게, 그 뒤 5초마다 조금
-    this.list.forEach((r, i) => { r.kind === 'classic' ? this._robot(r, t - i * 0.12, dt) : r.kind === 'rc' ? this._rc(r, t - i * 0.4, dt, still) : r.kind === 'horse' ? (i === 0 && !still ? this._horseDance(r, t) : this._horse(r, t - i * 0.5, dt, still)) : this._car(r, t - i * 0.7, dt, still); });
+    this.list.forEach((r, i) => { r.kind === 'classic' ? this._robot(r, t - i * 0.12, dt) : r.kind === 'runner' ? this._runner(r, t, i) : r.kind === 'rc' ? this._rc(r, t - i * 0.4, dt, still) : r.kind === 'horse' ? (i === 0 && !still ? this._horseDance(r, t) : this._horse(r, t - i * 0.5, dt, still)) : this._car(r, t - i * 0.7, dt, still); });
     for (const r of this.list) { // 그늘: 뜨면 옅고 넓게
-      const up = Math.max(0, r.v.z - r.z), k = 1 / (1 + up), rob = r.kind === 'classic' && r.v.robot, sm = r.kind === 'rc' ? 0.32 : 1;
+      const up = Math.max(0, r.v.z - r.z), k = 1 / (1 + up), rob = r.kind === 'classic' && r.v.robot, sm = r.kind === 'rc' ? 0.32 : r.kind === 'runner' ? 0.28 : 1;
       r.shade.scale.set((r.kind === 'horse' ? 1.5 : 2.7) * (2 - k) * sm, (r.kind === 'horse' ? 3.2 : rob ? 2.6 : 5) * (2 - k) * sm, 1); r.shade.material.opacity = 0.75 * k; r.shade.rotation.z = r.v.heading - PI / 2;
     }
     this._camera(dt, still);
@@ -160,6 +160,8 @@ export class Podium {
     r.rear = up;
     v.rear = up; v.paw = t; v.cheer = ease(0.2, 0.7, t) * (0.35 + 0.65 * Math.max(up, ease(3.6, 4, u) * (1 - ease(4.9, 5.3, u))));
   }
+  // (v0.133) 마라토너: 1등은 춤, 2·3등은 박수
+  _runner(r, t, i) { r.v.dance = Math.max(0, t - 0.4); r.v.rank = i; }
   // (v0.131) RC카: 주인이 조종기를 번쩍 들고 환호, RC카는 제자리에서 폴짝 뛰어 한 바퀴
   _rc(r, t, dt, still) {
     const v = r.v; if (t < 0) return;

@@ -1,0 +1,20 @@
+import { Document, NodeIO } from '@gltf-transform/core'; import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
+import { quantize, meshopt, weld, simplify, cloneDocument, prune } from '@gltf-transform/functions'; import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer'; import sharp from 'sharp'; import fs from 'fs';
+await Promise.all([MeshoptEncoder.ready, MeshoptSimplifier.ready]);
+const R = JSON.parse(fs.readFileSync('rrig.json')), b = fs.readFileSync('rrig.bin'), ab = b.buffer.slice(b.byteOffset, b.byteOffset + b.length); let o = 0; const take = (T, n) => { const a = new T(ab, o, n); o += n * T.BYTES_PER_ELEMENT; return a; };
+const pos = take(Float32Array, R.n * 3), nor = take(Float32Array, R.n * 3), uv = take(Float32Array, R.n * 2), w = take(Float32Array, R.n * 4), jo = take(Uint16Array, R.n * 4), idx = take(Uint32Array, R.t * 3);
+const doc = new Document(), buf = doc.createBuffer(), A = (t, a) => doc.createAccessor().setType(t).setArray(a.slice()).setBuffer(buf);
+const webp = async (f, q, aq) => new Uint8Array(await sharp(f).resize(1024).webp({ quality: 84, alphaQuality: 85, effort: 6, smartSubsample: true }).toBuffer());
+const bt = doc.createTexture('base').setMimeType('image/webp').setImage(await webp('rbase.png', 78, 40)), nt = doc.createTexture('nrm').setMimeType('image/webp').setImage(new Uint8Array(await sharp('rnrm.png').resize(1024).webp({ quality: 78, effort: 6, smartSubsample: true }).toBuffer()));
+const mat = doc.createMaterial('runner').setBaseColorTexture(bt).setNormalTexture(nt).setMetallicFactor(0).setRoughnessFactor(1).setDoubleSided(true);
+const prim = doc.createPrimitive().setAttribute('POSITION', A('VEC3', pos)).setAttribute('NORMAL', A('VEC3', nor)).setAttribute('TEXCOORD_0', A('VEC2', uv)).setAttribute('JOINTS_0', A('VEC4', jo)).setAttribute('WEIGHTS_0', A('VEC4', w)).setIndices(A('SCALAR', idx)).setMaterial(mat);
+const scene = doc.createScene(), nodes = {}, P = {}; const ibm = new Float32Array(R.bones.length * 16), skin = doc.createSkin();
+R.bones.forEach(([n, p, q], i) => { const nd = nodes[n] = doc.createNode(n); P[n] = q; const pp = p ? P[p] : [0, 0, 0]; nd.setTranslation([q[0] - pp[0], q[1] - pp[1], q[2] - pp[2]]); p ? nodes[p].addChild(nd) : scene.addChild(nd); skin.addJoint(nd); ibm.set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -q[0], -q[1], -q[2], 1], i * 16); });
+skin.setInverseBindMatrices(A('MAT4', ibm));
+scene.addChild(doc.createNode('horse').setMesh(doc.createMesh('horse').addPrimitive(prim)).setSkin(skin));
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
+const save = async (d, f) => { await d.transform(prune({ keepAttributes: true, keepLeaves: true }), quantize({ quantizePosition: 14, quantizeNormal: 10, quantizeTexcoord: 13 }), meshopt({ encoder: MeshoptEncoder, level: 'medium' })); await io.write(f, d); console.log(f, fs.statSync(f).size, d.getRoot().listMeshes()[0].listPrimitives()[0].getIndices().getCount() / 3); };
+const far = cloneDocument(doc); const OUT = process.argv[2];
+await far.transform(weld()); // (그림 조각 이음매가 많아 보통 줄이기로는 안 줄어서 이음매를 건너뛰어 줄임)
+{ const q = far.getRoot().listMeshes()[0].listPrimitives()[0], I = Uint32Array.from(q.getIndices().getArray()), [r] = MeshoptSimplifier.simplifySloppy(I, q.getAttribute('POSITION').getArray(), 3, null, 5200 * 3, 0.05); q.getIndices().setArray(Uint32Array.from(r)); } for (const t of far.getRoot().listTextures()) t.dispose();
+await doc.transform(weld(), simplify({ simplifier: MeshoptSimplifier, ratio: 0.35, error: 0.004 })); await save(doc, OUT + '/runner.glb'); await save(far, OUT + '/runner-far.glb');

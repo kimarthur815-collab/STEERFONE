@@ -123,12 +123,20 @@ export const HORSE = { cost: 1 / 3, v: 7.4, push: 3.4, fall: 8, down: 2.6, up: 0
 //   light: 다른 차와 부딪힐 때 몇 배 가벼운 셈 · fly: 이보다 세게(m/s) 부딪히면 날아감, up: 위로 [처음, 세기마다, 최대] m/s, spin: 구르는 빠르기 (rad/s)
 //   hurt: 부딪힌 상대 차가 받는 손상·흔들림 배율 · roll: 날아가 구르며 닳는 양 배율 · wheelR: 바퀴 반지름
 export const RC = { cost: 0.5, range: 80, dur: 3, steer: 0.55, sway: 0.16, gas: 0.7, light: 30, fly: 4.5, up: [1.6, 0.22, 6.5], spin: [6, 0.35, 13], hurt: 0.25, roll: 0.12, wheelR: 0.11 };
+// (v0.133 사용자 결정) 마라토너: 1.8m 사람 — 패시브 '러너스 하이' + 누르는 능력 '얻어 타기', 부딪히면 나뒹굴다 일어남, 최고 속도는 낮고 코너·제동이 좋음
+//   러너스 하이: 안 부딪히고 달릴수록(초속 minV m 넘게) highT초에 걸쳐 0 → 1, 다 차면 공기 저항 −drag·힘 +pow (최고 시속 약 229 → 253km). 초속 bump m 넘게 부딪히면 0부터
+//   얻어 타기: 가속 두 번 → 앞 range m 안 가장 가까운 차 위로 jump초 동안 뛰어올라 최대 dur초 타고 있음(무적), 끝나면 앞으로 push m/s 더 빠르게·up m/s로 뛰어내림 (타고 있을 때 또 누르면 바로). 쓸 차가 없으면 게이지를 안 씀
+//   fall·down·up·grace: 쓰러짐 (말과 같은 뜻), light: 부딪힐 때 몇 배 가벼운 셈, toss: 날아가는 높이 [처음, 세기마다, 최대] m/s
+export const RUNNER = { highT: 35, minV: 14, bump: 2, drag: 0.2, pow: 0.1, cost: 0.5, range: 45, jump: 0.5, dur: 4, push: 7, up: 4.6, hop: 1.5, fall: 6, down: 1.7, upT: 0.6, grace: 1.5, light: 14, fly: 5, toss: [0.8, 0.13, 3.4],
+  seat: { sport: [-0.15, 1.17], classic: [-0.1, 1.47], horse: [-0.72, 1.46], rc: [0, 0.3] } }; // 올라서는 자리 (차 가운데에서 앞으로, 높이 m)
+const LIGHT = { rc: 30, runner: 14 }; // 부딪힐 때 가벼운 탈것
 const KIND_P = {
+  runner: { drag: 0.91, mu: 1.58, brakeForce: 17500, brakeManual: 26000, halfLength: 0.35, halfWidth: 0.3, offGrip: 1, offDrag: 0, offRoll: 2.2 },
   rc: { drag: 0.643, brakeForce: 14900, brakeManual: 20500, halfLength: 0.5, halfWidth: 0.335, offRoll: 0.35 },
   classic: { drag: 0.6916, brakeForce: 14600, brakeManual: 19000, offRoll: 1.3 },
   horse: { drag: 0.7444, brakeForce: 13700, brakeManual: 17480, halfLength: 1.5, halfWidth: 0.5, offGrip: 1, offDrag: 0, offRoll: 2.8 },
 };
-const TOUGH = { classic: 1.3, rc: 0.4 };
+const TOUGH = { classic: 1.3, rc: 0.4, runner: 0.8 };
 const LIE = { steer: 0, gas: 0, brake: 0.6, hold: true, boost: false }; // 쓰러져 있는 동안: 끌리며 섬
 
 // (v0.051 사용자 요청 "먼저 출발하면 엔진 고장나서 느려지고, 빨리 알맞게 누르면 0.몇몇 뜨면서 가속") 출발 — 차 쪽:
@@ -174,15 +182,17 @@ export class Car {
     this._kind = k;
     const b = this.p.base || this.p, o = KIND_P[k];
     this.p = o ? { ...b, ...o, base: b } : b;
-    this.dmg.simple = k === 'horse'; this.dmg.tough = TOUGH[k] || 1;
+    this.dmg.simple = this.legs; this.high = 0; this.ride = null; this.dmg.tough = TOUGH[k] || 1;
   }
+  get legs() { return this._kind === 'horse' || this._kind === 'runner'; } // 다리로 달림 (구르지 않고 쓰러짐, 떨어질 부품·기어·불꽃이 없음)
+  get riding() { return this.remote ? !!this.rideOn : !!this.ride; } // (v0.133 남의 차에 얻어 탐)
   // 수동 변속 (말은 기어가 없어서 늘 저절로 — 메뉴에서 수동을 골라 둬도)
-  get manual() { return this._manual && this._kind !== 'horse'; }
+  get manual() { return this._manual && !this.legs; }
   set manual(v) { this._manual = !!v; }
   // 쓰러지는 중 (일어나는 동작 전까지 — 그림·온라인·리플레이)
-  get down() { return this.remote ? !!this.downOn : (this.downT || 0) > HORSE.up; }
+  get down() { return this.remote ? !!this.downOn : (this.downT || 0) > (this._kind === 'runner' ? RUNNER.upT : HORSE.up); }
   get air() { return this.remote ? !!this.airOn : !!(this.out && this.tumble && this.tumble.air); }
-  _spark(x, y, z, vx, vy, k, sx = 0, sy = 0) { if (this.kind === 'rc') spark(x, y, z - 0.15, vx, vy, k * 0.4, sx, sy, 0.4); else if (this.kind !== 'horse') spark(x, y, z, vx, vy, k, sx, sy); } // (말은 불꽃이 안 튐, RC카는 작게)
+  _spark(x, y, z, vx, vy, k, sx = 0, sy = 0) { if (this.kind === 'rc') spark(x, y, z - 0.15, vx, vy, k * 0.4, sx, sy, 0.4); else if (!this.legs) spark(x, y, z, vx, vy, k, sx, sy); } // (말은 불꽃이 안 튐, RC카는 작게)
 
   boostReset(g = BOOST.start) { const B = this.boost; B.g = g; B.on = B.was = B.reqWas = B.lock = false; B.robotT = 0; this.robotOn = false; this.launchT = 0; this.penT = 0; this.jamT = 0; this.waveT = 0; this.jamReq = false; } // (v0.051 새 판: 출발 부스트·엔진 고장도 없앰 · v0.081 로봇도)
 
@@ -195,6 +205,7 @@ export class Car {
     if (this.penT > 0) this.penT = Math.max(0, this.penT - dt);
     if (this.launchT > 0) { // (v0.051) 빠른 출발 부스트: 정해진 시간 동안 (가속을 누르고 있을 때), 게이지는 그대로
       this.launchT = Math.max(0, this.launchT - dt);
+      if (this.kind === 'runner' && req && !B.reqWas && B.g >= RUNNER.cost - 1e-6 && !this.dmg.dead && !(this.downT > 0)) this.rideReq = true; // (v0.133 출발 부스트 중에도 얻어 탈 수 있음)
       B.on = ok; B.reqWas = req;
       if (B.on && !B.was) B.n++;
       B.was = B.on;
@@ -202,7 +213,7 @@ export class Car {
     }
     if (this.kind === 'classic') { this._robot(dt, req, ok, sp); return; } // (v0.081 클래식은 부스트 대신 변신)
     if (this.kind === 'horse') { this._jump(dt, req, ok, sp); return; } // (v0.095 말은 부스트 대신 점프)
-    if (this.kind === 'rc') { this._radio(dt, req, sp); return; } // (v0.131 RC카는 부스트 대신 전파 방해)
+    if (this.kind === 'rc' || this.kind === 'runner') { this._radio(dt, req, sp); return; } // (v0.131 RC카는 부스트 대신 전파 방해)
     if (!req) B.lock = false;
     const can = ok && B.g > (B.on ? 0 : BOOST.min);
     if (req && !B.reqWas && !can) B.lock = true;
@@ -251,7 +262,7 @@ export class Car {
   _radio(dt, req, sp) {
     const B = this.boost;
     B.on = B.was = false;
-    if (req && !B.reqWas && B.g >= RC.cost - 1e-6 && !this.dmg.dead) this.jamReq = true;
+    if (req && !B.reqWas && B.g >= RC.cost - 1e-6 && !this.dmg.dead && !(this.downT > 0)) { if (this.kind === 'runner') this.rideReq = true; else this.jamReq = true; } // (v0.133 마라토너: 얻어 탈 차는 rideAll이 고름)
     B.reqWas = req;
     let add = BOOST.time + BOOST.draft * (this.draft || 0);
     const beta = sp > 3 ? Math.abs(Math.atan2(this.v, Math.abs(this.u))) * (180 / Math.PI) : 0;
@@ -266,24 +277,35 @@ export class Car {
     o.gas = Math.min(+inp.gas || 0, 1 - (1 - RC.gas) * k); o.brake = inp.brake; o.hold = inp.hold; o.boost = false;
     return o;
   }
+  // (v0.133) 남의 차 위: 시간만 세고, 또 누르면 뛰어내림. 러너스 하이는 그대로 이어짐 · 무적
+  _riding(dt, inp) {
+    const R = this.ride, B = this.boost, req = !!inp.boost; R.t += dt;
+    if (req && !B.reqWas && R.t > RUNNER.jump + 0.2) R.off = true;
+    B.reqWas = req; B.on = B.was = false;
+    this.dmg.god = true; this.slam = 0; this.hit = 0; this.touched = false; this.hb = false; this.flung = null; this.downT = 0; this.accLong = 0; this.accLat = 0; this.delta = 0; this.draft = 0;
+    this.inGas = clamp(+inp.gas || 0, 0, 1); this.inBrk = 0; this.kickL = this.kickT = 0; this.railHit = null; this.rpm = this.p.idleRpm;
+  }
   // 부딪혀 날아감 (v0.131 RC카): 밀린 쪽으로 구르며 뜸 → 맵 밖 물리(3D 강체)로, 바로 서서 내려앉으면 도로 물리로
   _fling(track) {
     const f = this.flung; this.flung = null;
     if (this.out || !track || !track.ground) return;
     this.goOut(this.trackS, track, false);
+    if (this.kind === 'runner') { const T = RUNNER.toss; this.tumble.v[2] += Math.min(T[2], T[0] + f.v * T[1]); this.out.hop = true; this.flings = (this.flings || 0) + 1; return; } // (사람은 레그돌 — js/runner)
     const U = RC.up, S = RC.spin, up = Math.min(U[2], U[0] + f.v * U[1]), w = Math.min(S[2], S[0] + f.v * S[1]), tb = this.tumble;
     tb.v[2] += up; tb.w[0] += -f.ny * w; tb.w[1] += f.nx * w; tb.w[2] += f.s * w * 0.1; // (밀린 쪽으로 넘어감: 축 = 위 × 미는 쪽)
     this.out.hop = true; this.out.upright = false; this.flings = (this.flings || 0) + 1;
   }
   // 쓰러짐: 세게 부딪힌 다음 스텝에 시작 → 그동안 조종이 안 됨 (부서져 있는 동안은 그대로 누워 있음)
   _fall(dt, inp) {
-    const v = this.slam || 0; this.slam = 0;
+    const v = this.slam || 0, H = this.kind === 'runner' ? RUNNER : HORSE, up = this.kind === 'runner' ? RUNNER.upT : HORSE.up; this.slam = 0;
+    if (v > RUNNER.bump) this.high = 0; else if (this.kind === 'runner' && !this.downT && this.speed > RUNNER.minV && !this.touched0) this.high = Math.min(1, this.high + dt / RUNNER.highT); // (v0.133 러너스 하이)
     this.downCd = Math.max(0, (this.downCd || 0) - dt);
-    if (this.dmg.dead) { this.downT = Math.max(this.downT || 0, HORSE.up + 0.1); return LIE; }
-    if (v > HORSE.fall && !(this.downT > 0) && !this.downCd) { this.downT = HORSE.down; this.falls = (this.falls || 0) + 1; }
+    if (this.dmg.dead) { this.downT = Math.max(this.downT || 0, up + 0.1); this.high = 0; return LIE; }
+    if (v > H.fall && !(this.downT > 0) && !this.downCd) { this.downT = H.down; this.falls = (this.falls || 0) + 1; }
     if (!(this.downT > 0)) return inp;
     this.downT = Math.max(0, this.downT - dt);
-    if (!this.downT) this.downCd = HORSE.grace;
+    if (this.kind === 'runner' && this.downT < up) this.faceReq = true; // (일어날 때 코스 쪽을 봄 — 누워 구르는 동안 몸이 어느 쪽으로 돌았든)
+    if (!this.downT) this.downCd = H.grace;
     return LIE;
   }
 
@@ -312,6 +334,7 @@ export class Car {
     this.tumble = null;
     this.downT = 0; this.downCd = 0; this.slam = 0; this.hopReq = false; // (v0.095 말)
     this.flung = null; this.jamT = 0; // (v0.131 RC카)
+    this.ride = null; this.rideReq = false; this.faceReq = false; this.passT = 0; // (v0.133 마라토너)
   }
 
   get speed() { return Math.hypot(this.u, this.v); }
@@ -325,7 +348,7 @@ export class Car {
   // 수동 변속 한 번: d = +1 올림, −1 내림. 바뀌었으면 true
   // 아케이드: 내리면 엔진이 레드라인을 넘을 단은 무시, 1단에서 내리면 R·R에서 올리면 1단 (거의 멈췄을 때만)
   shift(d) {
-    if (this._kind === 'horse') return false;
+    if (this.legs) return false;
     const p = this.p, slow = Math.abs(this.u) < p.manualRSpeed;
     let g = this.gear;
     if (d > 0) g = g === -1 ? (slow ? 1 : g) : Math.min(p.gears.length, g + 1);
@@ -370,11 +393,13 @@ export class Car {
 
   // inp: { steer: -1..1 (+ = 오른쪽), gas: 0~1, brake: 0~1, hold: 출발 전·완주 뒤처럼 브레이크로 세워만 둠(후진 안 함) }
   step(dt, inp, track) {
-    this.touched = false; // (v0.047 깨끗한 주행) 이번 스텝 벽·가드레일·나무·남의 차에 닿았나
+    if (this.passT > 0) this.passT = Math.max(0, this.passT - dt); // (v0.133 막 뛰어내림: 잠깐 안 부딪힘)
+    if (this.ride) { this._riding(dt, inp); return; } // (남의 차 위 — 자리는 rideAll이 옮김)
+    this.touched0 = this.touched; this.touched = false; // (v0.047 깨끗한 주행) 이번 스텝 벽·가드레일·나무·남의 차에 닿았나
     if (this.safeT > 0) this.safeT = Math.max(0, this.safeT - dt); // (v0.110 부서졌다 다시 나온 뒤 잠깐)
     this.dmg.god = !!this.robotOn || this.safeT > 0; // (v0.081 클래식 로봇은 무적)
     if (this.dmg.flatT > 0) this.dmg.flatT = Math.max(0, this.dmg.flatT - dt); // (밟혀 납작한 동안은 또 안 밟힘)
-    if (this.kind === 'horse') inp = this._fall(dt, inp); // (v0.095 쓰러져 있으면 조종이 안 됨)
+    if (this.legs) inp = this._fall(dt, inp); // (v0.095 쓰러져 있으면 조종이 안 됨)
     if (this.waveT > 0) this.waveT = Math.max(0, this.waveT - dt);
     if (this.jamT > 0) { this.jamT = Math.max(0, this.jamT - dt); if (this.jamT && !inp.hold) inp = this._jammed(inp); } // (v0.131 전파 방해에 걸림)
     if (this.flung) this._fling(track);
@@ -385,14 +410,15 @@ export class Car {
     this._dt = dt;
     // 손상 (v0.034): 엔진 힘·공기 저항·앞뒤 다운포스. 부서지면 엔진이 꺼짐
     const dg = this.dmg, dead = !!(dg && dg.dead);
-    const pw = dg ? dg.power : 1, dragK = dg ? dg.dragK : 1, aF = dg ? dg.aeroF : 1, aR = dg ? dg.aeroR : 1;
+    const hi = this.kind === 'runner' ? this.high : 0; // (v0.133 러너스 하이)
+    const pw = (dg ? dg.power : 1) * (1 + RUNNER.pow * hi), dragK = (dg ? dg.dragK : 1) * (1 - RUNNER.drag * hi), aF = dg ? dg.aeroF : 1, aR = dg ? dg.aeroR : 1;
 
     // --- 노면·높이 ---
-    const ch0 = Math.cos(this.heading), sh0 = Math.sin(this.heading);
-    let grade = 0;
+    let ch0 = Math.cos(this.heading), sh0 = Math.sin(this.heading), grade = 0;
     if (track) {
       const q = track.closest(this.x, this.y, this.hint, this.z, this._qs || (this._qs = {}));
       this.hint = q.i; this.trackD = q.d; this.trackS = q.s;
+      if (this.faceReq) { this.faceReq = false; const vx = this.u * ch0 - this.v * sh0, vy = this.u * sh0 + this.v * ch0; if (Math.cos(this.heading - Math.atan2(q.ty, q.tx)) < 0.8) { this.heading = Math.atan2(q.ty, q.tx); this.u = Math.max(0, vx * q.tx + vy * q.ty); this.v = this.r = 0; ch0 = Math.cos(this.heading); sh0 = Math.sin(this.heading); } } // (v0.133 마라토너)
       this.surface = track.surface(q.d, q.i);
       // (v0.044 서킷) 연석 위 바퀴 (바깥 바퀴가 도로 끝을 넘어 연석에 걸침): 진동·화면 떨림
       const kw = track.edge ? track.kerbAt(q.d, q.i) : 0, ad = Math.abs(q.d);
@@ -689,7 +715,7 @@ export class Car {
     for (const h of tb.hits) if (!h[4]) { this.touched = true; break; } // (v0.047) 가드레일·벽·나무에 닿음
     if (tb.hits.length && o.hitCd <= 0) {
       const [f, l, sp, k, ground] = tb.hits.reduce((a, b) => (b[2] > a[2] ? b : a));
-      const hs = this.kind === 'horse';
+      const hs = this.legs;
       this.hit = hs && ground ? 0 : sp; // (말은 네 발로 내려앉음: 땅에 닿는 건 부딪힘이 아님)
       if (!ground) this.slam = Math.max(this.slam || 0, sp);
       o.hitCd = 0.15;
@@ -700,7 +726,7 @@ export class Car {
     // v0.046 구르기 손상 (사용자 결정 '크게' — 예전엔 땅에 수직으로 박힌 세기만 세고 한 번 나간 동안 15%까지라 시속 140km로 굴러도 약 4%):
     //   몸통이 땅에 끌리고 부딪혀 잃은 운동 에너지만큼 → 시속 100km로 구르면 약 35%, 150km면 약 70% (바퀴로 미끄러진 건 안 닳음)
     //   뒤집힌 채 지붕으로 떨어지면 리어 윙·거울이 떨어지고 지붕이 찌그러짐. 많이 구르면 완전히 부서짐
-    if (this.dmg && !this.remote && !safe && this.kind !== 'horse') { // (말은 안 구름)
+    if (this.dmg && !this.remote && !safe && !this.legs) { // (말은 안 구름)
       // (v0.082 점프대 착지는 바퀴가 다 닿기 전 첫 쿵도 줄임 — 45° 넘게 기울어 내려앉은 것만 그대로)
       const lk = o.landT <= 0 ? 1 : o.jump ? (Math.cos(this.pitch || 0) * Math.cos(this.roll || 0) > 0.7 ? JUMP.land : 1) : (tb.upright ? JUMP.other.land : 1);
       o.work += tb.work * lk;
@@ -738,7 +764,7 @@ export class Car {
 
   // 맵 밖 운전 (v0.040): 2D 물리와 같은 핸들·페달·변속 → 강체 바퀴에 줄 힘
   _offControl(dt, inp, tb) {
-    const p = this.p, dg = this.dmg, dead = !!(dg && dg.dead), pw = dg ? dg.power : 1, dragK = dg ? dg.dragK : 1;
+    const p = this.p, dg = this.dmg, dead = !!(dg && dg.dead), hi = this.kind === 'runner' ? this.high : 0, pw = (dg ? dg.power : 1) * (1 + RUNNER.pow * hi), dragK = (dg ? dg.dragK : 1) * (1 - RUNNER.drag * hi);
     const sp = Math.abs(this.u);
     // (v0.043 사용자 질문 "맵 밖에서 커브 불편": 예전엔 핸들 끝 각도를 그 땅 접지에 맞춰 줄여서(풀 70%·모래 60%) 같은 만큼 돌려도 덜 돌았음
     //  → 도로와 같은 각도: 살짝 돌릴 땐 도로처럼 돌고, 끝까지 돌리면 접지가 모자라 바깥으로 밀림)
@@ -794,7 +820,7 @@ export class Car {
   // 맵 밖에서 가드레일에 부딪힘 (안·밖 어느 쪽이든): 세면 찌그러지거나 뚫림 → 'break'면 지나감
   _railHit3d(track, side, s, vn, csp, info) {
     const R = track && track.rails;
-    if (!R || this.remote || this.kind === 'rc') return null; // (RC카는 가벼워서 가드레일이 안 찌그러짐)
+    if (!R || this.remote || LIGHT[this.kind]) return null; // (RC카는 가벼워서 가드레일이 안 찌그러짐)
     if (R.severity(vn, csp) < R.p.dentKmh) return null;
     const res = R.hit(side, s, vn, csp, info);
     if (res) this.railHit = res;
@@ -864,7 +890,7 @@ export class Car {
     // 방금 뚫은 쪽(0.5초 안)은 찢어진 판이 이어서 뜯겨 나감 (비스듬히 박아도 차가 다 빠져나가게)
     const tearing = R && vn > 0 && this.breach && this.breach.side === wSide && this.breach.t > 0;
     const csp = Math.hypot(cvx, cvy); // 귀퉁이 속도
-    if (R && vn > 0 && this.kind !== 'rc' && (tearing || R.severity(vn, csp) >= R.p.dentKmh)) { // 그보다 약하면 가드레일은 그대로 (그냥 튕김)
+    if (R && vn > 0 && !LIGHT[this.kind] && (tearing || R.severity(vn, csp) >= R.p.dentKmh)) { // 그보다 약하면 가드레일은 그대로 (그냥 튕김)
       const info = { x: this.x + rx, y: this.y + ry, z: this.z, vx, vy, nx, ny };
       let res;
       if (tearing) { R.breakPanel(wSide, R.panelAt(wS), info); res = 'break'; } else res = R.hit(wSide, wS, vn, csp, info);
@@ -927,15 +953,58 @@ export function draftAll(cars) {
   for (const c of cars) {
     let best = 0;
     const ch = Math.cos(c.heading), sh = Math.sin(c.heading);
-    if (c.speed > 15 && !c.out) {
+    if (c.speed > 15 && !c.out && !c.riding) {
       for (const o of cars) {
-        if (o === c || o.out || Math.abs(o.z - c.z) > 3) continue;
+        if (o === c || o.out || o.riding || Math.abs(o.z - c.z) > 3) continue;
         const dx = o.x - c.x, dy = o.y - c.y, along = dx * ch + dy * sh, side = Math.abs(-dx * sh + dy * ch);
         if (along < 3 || along > 30 || side > 1.6 || Math.cos(o.heading - c.heading) < 0.9) continue;
         best = Math.max(best, (1 - side / 1.6) * (along < 8 ? 1 : 1 - (along - 8) / 22));
       }
     }
     c.draft += (best - c.draft) * 0.05; // 공기 흐름이 바로 바뀌진 않음 (스텝마다 조금씩)
+  }
+}
+
+// (v0.133) 마라토너 얻어 타기: 앞 RUNNER.range m 안 가장 가까운 탈 만한 차 (사람·로봇·부서진 차·이미 누가 탄 차는 빼고)
+export function rideTarget(c, cars, len) {
+  let best = null, bd = RUNNER.range;
+  for (const o of cars) {
+    if (o === c || o.kind === 'runner' || o.gone || o.out || o.robotOn || o.down || (o.dmg && (o.dmg.dead || o.dmg.flatT > 0)) || Math.abs(o.z - c.z) > 4) continue;
+    if (cars.some((q) => q !== c && q.ride && q.ride.host === o)) continue;
+    let d = o.trackS - c.trackS; d -= Math.round(d / len) * len;
+    if (d > 1 && d < bd) { bd = d; best = o; }
+  }
+  return best;
+}
+// 물리 스텝 끝에 한 번: 올라탈 차를 고르고, 타고 있는 동안 그 차 위 자리로 옮기고, 끝나면 앞으로 뛰어내림
+export function rideAll(cars, track) {
+  for (const c of cars) {
+    if (c.kind !== 'runner' || c.remote) continue;
+    if (c.rideReq) {
+      c.rideReq = false;
+      const o = !c.out && !c.ride ? rideTarget(c, cars, track.length) : null;
+      if (!o) { if (!c.ride) c.rideMiss = (c.rideMiss || 0) + 1; } else {
+        c.boost.g = Math.max(0, c.boost.g - RUNNER.cost); c.boost.n++; c.rides = (c.rides || 0) + 1;
+        c.ride = { host: o, t: 0, x: c.x, y: c.y, z: c.z, h: c.heading, off: false };
+      }
+    }
+    const R = c.ride;
+    if (!R) continue;
+    const o = R.host, S = RUNNER.seat[o.kind] || RUNNER.seat.sport, ch = Math.cos(o.heading), sh = Math.sin(o.heading), cp = Math.cos(o.pitch || 0), sp = Math.sin(o.pitch || 0);
+    const f = S[0] * cp - S[1] * sp, sx = o.x + f * ch, sy = o.y + f * sh, sz = o.z + S[1] * cp + S[0] * sp;
+    const bad = o.gone || o.out || o.robotOn || o.down || (o.dmg && (o.dmg.dead || o.dmg.flatT > 0)) || Math.hypot(o.x - R.x, o.y - R.y) > 900;
+    const k = Math.min(1, R.t / RUNNER.jump), e = k * k * (3 - 2 * k);
+    if (k < 1) { // 뛰어오름: 뛴 자리도 차와 같은 빠르기로 앞으로 흐름 (따라잡으며 날아감)
+      R.x += (c.u * Math.cos(R.h)) / 240; R.y += (c.u * Math.sin(R.h)) / 240;
+      let dh = o.heading - R.h; dh -= Math.round(dh / (2 * Math.PI)) * 2 * Math.PI;
+      c.x = R.x + (sx - R.x) * e; c.y = R.y + (sy - R.y) * e; c.z = R.z + (sz - R.z) * e + RUNNER.hop * 4 * k * (1 - k); c.heading = R.h + dh * e; c.pitch = 0;
+    } else { c.x = sx; c.y = sy; c.z = sz; c.heading = o.heading; c.pitch = o.pitch || 0; c.u = o.u; c.v = o.v; c.r = o.r; }
+    const q = track.closest(c.x, c.y, o.hint, o.z, c._qs || (c._qs = {}));
+    c.hint = q.i; c.trackD = q.d; c.trackS = q.s; c.surface = 0; c.vAlong = o.vAlong || o.u;
+    if (R.off || bad || R.t > RUNNER.jump + RUNNER.dur) { // 뛰어내림
+      c.ride = null; c.passT = 0.9; c.u = Math.max(c.u, o.u) + (bad ? 1 : RUNNER.push); c.r = 0; c.pitch = 0;
+      if (track.ground) { c.goOut(c.trackS, track, false); c.tumble.v[2] = RUNNER.up; c.out.hop = true; } else c.z = q.z;
+    }
   }
 }
 
@@ -977,7 +1046,7 @@ export function steerFeel(x, kmh, f = STEER_FEEL) {
 // 차끼리 충돌: 두 직사각형(위에서 본 차)이 겹치면 밀어내고 튕김 (회전도 반영, 벽처럼 덜 돌게)
 // 다리 위·아래처럼 높이가 다르면 무시. 부딪힌 세기(m/s)를 돌려줌
 export function collideCars(a, b) {
-  if (a.out || b.out || Math.abs(a.z - b.z) > 3) return 0;
+  if (a.out || b.out || Math.abs(a.z - b.z) > 3 || a.riding || b.riding || a.passT > 0 || b.passT > 0) return 0;
   const hl = a.p.halfLength, hw = a.p.halfWidth, hl2 = b.p.halfLength, hw2 = b.p.halfWidth; // (v0.095 말은 작음)
   const dx = b.x - a.x, dy = b.y - a.y;
   if (dx * dx + dy * dy > (Math.hypot(hl, hw) + Math.hypot(hl2, hw2)) ** 2) return 0;
@@ -1007,8 +1076,8 @@ export function collideCars(a, b) {
   // (v0.081) 클래식 로봇이 차를 밟음: 로봇은 ROBOT.mass배 무거운 셈 (거의 안 밀림), 차는 납작 + 내구도 −50% (그 차를 모는 기기가)
   const ra = !!a.robotOn, rb = !!b.robotOn;
   let wa = ra && !rb ? 1 / ROBOT.mass : 1, wb = rb && !ra ? 1 / ROBOT.mass : 1;
-  const ta = a.kind === 'rc' && b.kind !== 'rc', tb = b.kind === 'rc' && a.kind !== 'rc'; // (v0.131 RC카: 가벼워서 혼자 날아가고, 상대는 거의 안 흔들림)
-  if (ta) wa *= RC.light; if (tb) wb *= RC.light;
+  const la = LIGHT[a.kind], lb = LIGHT[b.kind], ta = !!la && !lb, tb = !!lb && !la; // (v0.131 RC카: 가벼워서 혼자 날아가고, 상대는 거의 안 흔들림)
+  if (ta) wa *= la; if (tb) wb *= lb;
   const ws = wa + wb;
   // 겹친 만큼 밀어냄 (가벼운 쪽이 더)
   a.x -= (nx * best * wa) / ws; a.y -= (ny * best * wa) / ws;
@@ -1041,10 +1110,10 @@ export function collideCars(a, b) {
   const veff = -vn * DMG.carK;
   if (ra !== rb) { const v = ra ? b : a; if (v.dmg && !v.remote) { v.dmg.stomp(); v.slam = 99; } } // (밟힌 차: 부딪힘 손상 대신 납작 −50%, 로봇은 무적)
   else {
-    if (a.dmg && !a.remote) a.dmg.hit(veff * (ta ? 1 / DMG.carK : tb ? RC.hurt : 1), rax * ca + ray * sa, -rax * sa + ray * ca, nx * ca + ny * sa, -nx * sa + ny * ca);
-    if (b.dmg && !b.remote) b.dmg.hit(veff * (tb ? 1 / DMG.carK : ta ? RC.hurt : 1), rbx * cb + rby * sb, -rbx * sb + rby * cb, -nx * cb - ny * sb, nx * sb - ny * cb);
+    if (a.dmg && !a.remote) a.dmg.hit(veff * (ta && a.kind === 'rc' ? 1 / DMG.carK : tb ? RC.hurt : 1), rax * ca + ray * sa, -rax * sa + ray * ca, nx * ca + ny * sa, -nx * sa + ny * ca);
+    if (b.dmg && !b.remote) b.dmg.hit(veff * (tb && b.kind === 'rc' ? 1 / DMG.carK : ta ? RC.hurt : 1), rbx * cb + rby * sb, -rbx * sb + rby * cb, -nx * cb - ny * sb, nx * sb - ny * cb);
   }
-  for (const [c, on, sg] of [[a, ta || (a.kind === 'rc' && tb === ta), -1], [b, tb || (b.kind === 'rc' && tb === ta), 1]]) if (on && !c.remote && -vn > RC.fly) c.flung = { v: -vn, nx: nx * sg, ny: ny * sg, s: Math.sign(c.r) || 1 };
-  if (-vn > 3 && a.kind !== 'horse' && b.kind !== 'horse') spark(px, py, (a.z + b.z) / 2 + 0.4, (avx + bvx) / 2, (avy + bvy) / 2, Math.min(1, -vn / 12));
+  for (const [c, on, sg] of [[a, la, -1], [b, lb, 1]]) if (on && !c.remote && -vn > (c.kind === 'runner' ? RUNNER.fly : RC.fly)) c.flung = { v: -vn, nx: nx * sg, ny: ny * sg, s: Math.sign(c.r) || 1 };
+  if (-vn > 3 && !a.legs && !b.legs) spark(px, py, (a.z + b.z) / 2 + 0.4, (avx + bvx) / 2, (avy + bvy) / 2, Math.min(1, -vn / 12));
   return -vn;
 }

@@ -14,7 +14,7 @@ const sand = { wallHalf: 6, groundAt: () => 0, ground: { near: (x, y) => ({ d: 1
 const base = (() => { const c = mk('sport'); c.dmg.hit(150 / 3.6, 2.2, 0, 1, 0, () => 0.5); return 100 - c.dmg.hp; })();
 for (const id of ids) {
   const R = VEHICLES[id].real, line = [];
-  const a = mk(id); for (let t = 0; t < 70; t += dt) a.step(dt, { steer: 0, gas: 1, brake: 0 }); line.push(`최고 ${a.kmh.toFixed(0)}km/h`); assert.ok(Math.abs(a.kmh - R.speed) < 1.5, `${id} 최고 속력 ${a.kmh.toFixed(1)} ≠ ${R.speed}`);
+  const a = mk(id); for (let t = 0; t < 70; t += dt) { a.high = 0; a.step(dt, { steer: 0, gas: 1, brake: 0 }); } /* (마라토너: 러너스 하이 없이) */ line.push(`최고 ${a.kmh.toFixed(0)}km/h`); assert.ok(Math.abs(a.kmh - R.speed) < 1.5, `${id} 최고 속력 ${a.kmh.toFixed(1)} ≠ ${R.speed}`);
   const b = mk(id); b.u = 200 / 3.6; b.gear = 5; for (let t = 0; t < 20 && b.u > 0.1; t += dt) b.step(dt, { steer: 0, gas: 0, brake: 1 }); line.push(`200→0 ${b.x.toFixed(0)}m`); assert.ok(Math.abs(b.x - R.brake) < 1.5, `${id} 제동 ${b.x.toFixed(1)} ≠ ${R.brake}`);
   const s = mk(id); s.goOut(0, sand, false); for (let t = 0; t < 8; t += dt) s.step(dt, { steer: 0, gas: 1, brake: 0 }, sand); line.push(`모래 8초 ${s.kmh.toFixed(0)}km/h`); assert.ok(Math.abs(s.kmh - R.sand) < 2.5, `${id} 모래 ${s.kmh.toFixed(1)} ≠ ${R.sand}`);
   const h = mk(id); h.dmg.hit(150 / 3.6, 2.2, 0, 1, 0, () => 0.5); const tough = (base / (100 - h.dmg.hp)) * 100; line.push(`내구성 ${tough.toFixed(0)}`); assert.ok(Math.abs(tough - R.tough) < 2, `${id} 내구성 ${tough.toFixed(1)} ≠ ${R.tough}`);

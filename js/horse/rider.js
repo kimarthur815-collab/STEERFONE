@@ -15,7 +15,7 @@ const ease = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))
 const SPHERE = new THREE.Sphere(v3(0, 1.2, 0), 6);
 
 // 털 대신 천: 헬멧(머리 뼈)만 반짝, 옷은 은은하게. 자리 색 = 알파가 있는 곳
-function riderMaterial(src) {
+function riderMaterial(src, matte = false) { // matte (마라토너): 검은 반바지가 햇빛에 허옇게 번들거리지 않게
   const m = new THREE.MeshStandardMaterial({ map: src.map, normalMap: src.normalMap, roughness: 1, metalness: 0, side: THREE.DoubleSide });
   m.userData.tint = { value: new THREE.Color(0.8, 0.02, 0.02) };
   m.onBeforeCompile = (s) => {
@@ -24,18 +24,21 @@ function riderMaterial(src) {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vHelm; uniform vec3 uTint;')
       .replace('#include <map_fragment>', '#ifdef USE_MAP\n vec4 rt = texture2D( map, vMapUv ); rt.a = clamp( ( rt.a - 0.19 ) / 0.8, 0.0, 1.0 );\n diffuseColor.rgb *= mix( rt.rgb, rt.r * uTint * 1.25, rt.a );\n#endif')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix( 0.74, 0.2, smoothstep( 0.6, 0.95, vHelm ) );');
+    if (matte) s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n { float dk = ( 1.0 - smoothstep( 0.01, 0.09, dot( diffuseColor.rgb, vec3( 0.333 ) ) ) ) * ( 1.0 - smoothstep( 0.4, 0.8, vHelm ) ); material.specularColorBlended *= 1.0 - 0.97 * dk; material.diffuseColor *= 1.0 - 0.7 * dk; }');
   };
-  m.customProgramCacheKey = () => 'rider1';
+  m.customProgramCacheKey = () => (matte ? 'rider1m' : 'rider1');
   return m;
 }
 
 let kitP = null;
-export function loadRiderKit() {
-  return kitP || (kitP = Promise.all(URLS.map((u) => loadGLB(`${u}?v=${VERSION}`))).then((gs) => {
+export const loadRiderKit = () => kitP || (kitP = loadPeople(URLS));
+// 사람 모양 불러오기 (기수·마라토너가 같이 씀 — 뼈 17개가 같은 차례)
+export function loadPeople(urls) {
+  return Promise.all(urls.map((u) => loadGLB(`${u}?v=${VERSION}`))).then((gs) => {
     const ms = gs.map((g) => { let m = null; g.scene.updateMatrixWorld(true); g.scene.traverse((o) => { if (o.isSkinnedMesh) m = o; }); return m; });
     const B = ms[0].skeleton.bones;
     return { geo: ms.map((m) => m.geometry), inv: ms.map((m) => m.skeleton.boneInverses), bind: ms.map((m) => m.bindMatrix.clone()), src: ms[0].material, names: B.map((b) => b.name), rest: Object.fromEntries(B.map((b) => [b.name, b.getWorldPosition(v3())])) };
-  }));
+  });
 }
 
 // 방향 d(뼈 방향)·p(굽는 쪽)로 선 자세 → 돌림
@@ -51,7 +54,7 @@ export class Rider extends THREE.Group {
     this.kit = kit;
     const R = kit.rest, bones = kit.names.map((n) => { const b = new THREE.Bone(); b.name = n; b.position.copy(R[n]); this.add(b); return b; });
     this.b = Object.fromEntries(bones.map((b) => [b.name, b])); this.bones = bones;
-    this.mat = riderMaterial(kit.src);
+    this.mat = riderMaterial(kit.src, !!kit.matte);
     this.mesh = kit.geo.map((g, i) => { const m = new THREE.SkinnedMesh(g, this.mat); m.bind(new THREE.Skeleton(bones, kit.inv[i]), kit.bind[i]); m.castShadow = m.receiveShadow = true; m.boundingSphere = SPHERE.clone(); this.add(m); return m; });
     this.mesh[1].visible = false;
     // 뼈 길이·쉰 방향
@@ -154,7 +157,7 @@ const mix = (a, b, k) => a + (b - a) * k;
 export const CAR_SEAT = { scale: 0.9, hip: [0.3, 0.42], grip: 0.05 }; // 사람 크기 (지붕 밑에 맞게) · 엉덩이 높이·앞뒤 (차 좌표 m) · 손이 핸들에서 떨어진 거리
 
 // ---------- 떨어진 사람 ----------
-class RiderRag extends Verlet {
+export class RiderRag extends Verlet {
   constructor(r) {
     super();
     this.pull = 1.2; this.drag = 1.6; this.far = 9;

@@ -561,9 +561,11 @@ body.touch.mmOn:not(.split) #notes { right:calc(1.4rem + var(--mmW)); }
   border-top:.25rem solid var(--acc); color:var(--ink); }
 #dmgCar { height:4.3rem; width:auto; overflow:visible; }
 /* (v0.095) 말: 위에서 본 말 그림 한 덩어리 (남은 내구도 색) */
-#dmgCar .d-horse { display:none; fill:#dfe2e7; }
+#dmgCar .d-horse, #dmgCar .d-man { display:none; fill:#dfe2e7; }
 .horse > #dmgCar > * { display:none; }
 .horse > #dmgCar > .d-horse { display:block; }
+.horse.runner > #dmgCar > .d-horse { display:none; } .horse.runner > #dmgCar > .d-man { display:block; }
+#dmgCar .d-engine.z1 ~ .d-man { fill:#ffcf1a; } #dmgCar .d-engine.z2 ~ .d-man { fill:#ff8a1a; } #dmgCar .d-engine.z3 ~ .d-man { fill:var(--brk); }
 #dmgCar .d-engine.z1 ~ .d-horse { fill:#ffcf1a; }
 #dmgCar .d-engine.z2 ~ .d-horse { fill:#ff8a1a; }
 #dmgCar .d-engine.z3 ~ .d-horse { fill:var(--brk); }
@@ -906,3 +908,10 @@ body.solobtn #tip { bottom:calc(8.6rem + env(safe-area-inset-bottom)); } /* 도�
 #bst.radio i::after { background:repeating-linear-gradient(90deg, transparent 0 calc(50% - .22rem), var(--gap) calc(50% - .22rem) 50%); }
 #bst.radio b { background:linear-gradient(180deg, #b6ffdf 0, #3fd99a 55%, #168a5c 100%); }
 #bst.radio em { color:#b6ffdf; }
+/* (v0.133) 마라토너: 얻어타기 두 칸 · 회전수 줄 = 러너스 하이 */
+#bst.ride { --bg:255,138,76; } #bst.ride b { background:linear-gradient(180deg, #ffd3b0 0, #ff8a4c 55%, #b84d18 100%); } #bst.ride em { color:#ffd3b0; } #bst.ride span { letter-spacing:-.05em; }
+#meter.runner #rpm i { background:linear-gradient(90deg, #ff9d4d, #ffd84a); } #meter.runner #rpm.red i { background:linear-gradient(90deg, #ffb52e, #fff2a8); animation:hiGlow .5s ease-in-out infinite alternate; }
+#meter.runner #gear { width:4.5rem; font:800 1.4rem/1 var(--f-ui); letter-spacing:-.02em; background:linear-gradient(180deg, #ff8f4a, #b84d18); } #meter.runner #gear.long { font-size:1.08rem; }
+#dmgBox.horse.runner { --acc:#ff8a4c; background:var(--pn); border-top-color:#ff8a4c; }
+@keyframes hiGlow { from { filter:brightness(1); } to { filter:brightness(1.35) drop-shadow(0 0 .35rem #ffcf5a); } }
+@media (prefers-reduced-motion: reduce) { #meter.runner #rpm.red i { animation:none; } }

@@ -14,7 +14,7 @@ export const AXES = [ // 육각형 꼭짓점: 위에서부터 시계 방향 (맨
 // line = 소개 한 줄 (클래식은 사용자가 정한 말투 "평범한 자동차 입니다 로봇으로 변하는 것만 빼면요", 스포츠카·말은 사용자가 이쪽이 낫다고 함)
 export const VEHICLES = {
   sport: {
-    id: 'sport', name: '스포츠카', line: '넷 중 가장 빠르고 가장 잘 멈춰요',
+    id: 'sport', name: '스포츠카', line: '다섯 중 가장 빨라요',
     real: { speed: 259, brake: 97, sand: 69, tough: 100 }, feel: { style: 9, skill: 7 },
     skill: { name: '부스트', text: '가속을 두 번 누르고 있으면 불을 뿜으며 더 빨라져요', gauge: 1 },
     note: { style: '낮은 차체에 커다란 날개', skill: '게이지가 있는 만큼 나눠 쓸 수 있어요' },
@@ -30,6 +30,12 @@ export const VEHICLES = {
     real: { speed: 245, brake: 112, sand: 150, tough: 100 }, feel: { style: 7, skill: 8 },
     skill: { name: '점프', text: '게이지 3분의 1로 차와 가드레일을 뛰어넘어요', gauge: 1 / 3 },
     note: { style: '갈기 휘날리는 기수와 말', skill: '가득이면 세 번, 뛸 때마다 조금 빨라져요' },
+  },
+  runner: {
+    id: 'runner', name: '마라토너', line: '차 사이에서 두 발로 뛰는 사람이에요',
+    real: { speed: 230, brake: 84, sand: 150, tough: 80 }, feel: { style: 8, skill: 9 },
+    skill: { name: '얻어 타기', text: '앞차 지붕에 올라탔다가 앞으로 뛰어내려요', gauge: 1 / 2 },
+    note: { style: '헬멧 쓰고 자동차랑 달리기 시합', skill: '안 부딪히면 러너스 하이로 점점 빨라져요' },
   },
   rc: {
     id: 'rc', name: 'RC카', line: '길이 1m, 주인은 출발점에서 조종기를 잡고 있어요',
@@ -51,9 +57,9 @@ export const scores = (id) => { const V = VEHICLES[id]; return Object.fromEntrie
 // 꼭짓점 하나의 설명 (누르거나 가리키면)
 export function axisNote(id, key) {
   const { real: r, note } = VEHICLES[id];
-  return key === 'speed' ? `부스트 없이 최고 시속 ${r.speed}km`
+  return key === 'speed' ? id === 'runner' ? `시속 ${r.speed}km, 러너스 하이가 다 차면 254km` : `부스트 없이 최고 시속 ${r.speed}km`
     : key === 'brake' ? `시속 200km에서 ${r.brake}m 만에 멈춰요`
       : key === 'move' ? (r.sand > 100 ? `모래밭에서도 시속 ${r.sand}km까지 나와요` : `모래밭에서는 시속 ${r.sand}km밖에 못 내요`)
-        : key === 'tough' ? (r.tough > 100 ? `다른 탈것보다 ${r.tough - 100}% 더 버텨요` : r.tough < 100 ? '작아서 큰 차에 치이면 날아가고 금방 부서져요' : '세게 세 번 부딪히면 부서져요')
+        : key === 'tough' ? (r.tough > 100 ? `다른 탈것보다 ${r.tough - 100}% 더 버텨요` : id === 'runner' ? '부딪히면 나뒹굴다 벌떡 일어나요' : r.tough < 100 ? '작아서 큰 차에 치이면 날아가고 금방 부서져요' : '세게 세 번 부딪히면 부서져요')
           : note[key];
 }

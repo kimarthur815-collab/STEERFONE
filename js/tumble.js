@@ -60,6 +60,9 @@ const BOX = [2.25, 0.95, 0.12 - 0.4, 0.3 - 0.4]; // 몸통 상자 (몸 좌표): 
 // (v0.095) 말 모양: 발 네 자리는 바퀴와 같은 앞뒤 자리(달리는 느낌이 같게) + 좁은 몸통. 구르지 않음 (아래 horse)
 const HW = [[0.4, -0.045, -1.2], [-0.4, -0.045, -1.2], [0.4, -0.045, 1.4], [-0.4, -0.045, 1.4]].map(toBody);
 const HB = [[0.4, 0.45, -1.45], [-0.4, 0.45, -1.45], [0.4, 0.45, 1.45], [-0.4, 0.45, 1.45], [0.5, 0.8, 0], [-0.5, 0.8, 0], [0, 1.9, -1.2], [0, 1.6, 0.6]].map(toBody);
+// (v0.133) 마라토너 모양: 발 자리는 말처럼 (조종감이 같게) + 사람 몸통
+const UB = [[0.25, 0.4, -0.2], [-0.25, 0.4, -0.2], [0.25, 0.4, 0.2], [-0.25, 0.4, 0.2], [0.25, 1.1, 0], [-0.25, 1.1, 0], [0, 1.7, 0]].map(toBody);
+const RUN_SHAPE = { WB: HW, ALL: HW.concat(UB), BOX: [0.3, 0.3, 0.1 - 0.4, 0.6 - 0.4] };
 // (v0.131) RC카 모양 (1m): 무게중심이 낮고 가벼운 몸통 관성으로 잘 구름. 도는 성질(조향)만 큰 차와 같게 — 타이어 힘의 팔을 큰 차 바퀴 자리로 셈 (조종감이 도로 물리와 같게)
 const RCG = 0.13, rb = (p) => [-p[2], -p[0], p[1] - RCG];
 const RW = [[0.28, -0.01, -0.35], [-0.28, -0.01, -0.35], [0.28, -0.01, 0.3], [-0.28, -0.01, 0.3]].map(rb);
@@ -115,10 +118,10 @@ export class Tumble {
     this.p = add([car.x, car.y, car.z], u, this.cg); // 무게중심
     this.v = vel.slice();
     this.w = add([0, 0, car.r || 0], toWorld(axes(this.q), spin)); // 세상 각속도 (+ 몸 축 회전 spin)
-    this.horse = car.kind === 'horse'; // (v0.095) 험지에서도 도로 접지, 늘 바로 섬
+    this.horse = car.kind === 'horse' || car.kind === 'runner'; // (v0.095) 험지에서도 도로 접지, 늘 바로 섬
     this.offRoll = (car.p && car.p.offRoll) || 1; // (v0.098) 탈것마다 맵 밖 굴림 저항
     this.rc = car.kind === 'rc';
-    this.shape = this.horse ? HORSE_SHAPE : this.rc ? RC_SHAPE : CAR_SHAPE;
+    this.shape = car.kind === 'runner' ? RUN_SHAPE : this.horse ? HORSE_SHAPE : this.rc ? RC_SHAPE : CAR_SHAPE;
     this.hits = []; // 이번 스텝 세게 부딪힌 곳 [앞, 왼쪽, 세기, 손상 배율, 땅이면 1] (손상용)
     this.hint = car.hint ?? -1; // 가까운 도로 찾기 (코스 표본 번호)
     this.ctl = null; this.onRail = null; this.wheelsOn = 0; this.wheelsRoad = 0; this.sub = 0; this.upDot = 1;

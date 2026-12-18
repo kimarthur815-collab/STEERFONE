@@ -1,5 +1,5 @@
 // AI 운전자: 레이싱 라인(코너 안쪽을 파고드는 선) + 속도 계획 + 조향·페달 (순수 JS)
-import { Car, CAR, HORSE, RC, jamTargets } from './car.js';
+import { Car, CAR, HORSE, RC, RUNNER, jamTargets, rideTarget } from './car.js';
 
 const G = 9.81;
 const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
@@ -196,7 +196,13 @@ export class Driver {
       if (!this.hopT && B.g >= RC.cost && v > 14 && !c.out && this.jamK++ % 24 === 0) boost = jamTargets(c, others, t.length).some((o) => { let d = o.trackS - c.trackS; d -= Math.round(d / t.length) * t.length; return d > 12 && d < 60 && !(o.jamT > 0); });
       if (boost) this.hopT = 6;
     }
-    const hop = boost && (c.kind === 'horse' || c.kind === 'rc');
+    if (c.kind === 'runner') { // (v0.133) AI 마라토너: 앞 4~38m에 탈 차가 있고 길이 곧으면 얻어 탐 (한 번 타고 12초는 쉼)
+      boost = false;
+      this.hopT = Math.max(0, (this.hopT || 0) - 1 / 240);
+      if (!this.hopT && B.g >= RUNNER.cost && v > 16 && !c.out && !c.ride && !(c.downT > 0) && this.jamK++ % 24 === 0) { const o = rideTarget(c, others, t.length); if (o) { let d = o.trackS - c.trackS; d -= Math.round(d / t.length) * t.length; boost = d > 4 && d < 38; } }
+      if (boost) this.hopT = 12;
+    }
+    const hop = boost && (c.kind === 'horse' || c.kind === 'rc' || c.kind === 'runner');
     if (hop) boost = false;
     // 쓰는 동안: 계획 최고 + 초속 7m까지 / 끈 뒤 3초: 계획을 넘지 않는 만큼은 빨라진 속도 그대로 (부스트로 번 걸 바로 브레이크로 버리지 않게)
     if (boost) { this.carry = 3; target = Math.max(target, ahead + 7); }
@@ -218,7 +224,7 @@ export class Driver {
   // (부서진 차는 안 함: parkInput으로 길가에 섬)
   watchdog(dt, t = 0) {
     const c = this.car;
-    if (c.out || (c.dmg && c.dmg.dead)) { this.stuckT = 0; this.backT = 0; return false; } // 맵 밖: 차가 알아서 복귀함
+    if (c.out || c.ride || (c.dmg && c.dmg.dead)) { this.stuckT = 0; this.backT = 0; return false; } // 맵 밖: 차가 알아서 복귀함
     this.stuckT = Math.abs(c.u) < 1 ? this.stuckT + dt : 0;
     this.backT = c.vAlong < -1 ? this.backT + dt : 0;
     if (this.stuckT > 2.5 || this.backT > 2) {
