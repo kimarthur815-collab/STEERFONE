@@ -25,7 +25,7 @@ import { Picker, hexColor, COLOR_NAME } from './pick/picker.js';
 import { VEHICLES } from './vehicles.js';
 import { Race, gridSpot, LAP } from './race.js';
 import { SCORE, CarStats, scoreRace, revealPlan, driftRate } from './score.js';
-import { racingLine, speedPlan, Driver, parkInput } from './ai.js';
+import { racingLine, speedPlan, Driver, parkInput, loadFit, fitAfter } from './ai.js';
 import { OFF, FX, PART_INFO, Damage } from './damage.js';
 const DMG_OFF = OFF; // (부품 상태 '떨어짐')
 import { PART } from './carmodel/partlist.js';
@@ -126,6 +126,9 @@ const manual = () => menu.gearbox === 'manual';
 // 그래픽 등급 (메뉴): 자동 · 낮음 · 중간 · 높음. 바꾸면 기기에 기억하고 화면을 다시 불러옴 (나무·그림자 등을 새로 만들어야 해서)
 menu.gfx = qualityChoice();
 menu.fs = fullscreenAuto() ? 'auto' : 'off'; // (v0.121) 전체화면: 자동 · 끔
+// (v0.124 사용자 요청 "ai 좀 유저에 맞춰서 난이도 조금 변경되게") AI 맞춤: 켬(기본)이면 혼자 하는 레이스에서 판 안·판 사이로 AI 실력을 조금씩 맞춤 (js/ai.js FIT·bandBehind)
+menu.aifit = (() => { try { return localStorage.getItem('steerfone.aiFit') === 'off' ? 'off' : 'on'; } catch (e) { return 'on'; } })();
+const RFIT = { on: false, level: 'normal', done: false }; // 이번 판이 맞춤을 쓰나 (완주하면 한 번 기록)
 menu.map = MAP.id; // (v0.044) 맵: 바꾸면 기억하고 다시 불러옴 (나무·땅·벽을 새로 만들어야 해서)
 const GFX_NAME = { min: '아주 낮음', low: '낮음', mid: '중간', high: '높음' };
 // 다시 불러오기 전 상태 (메뉴 값·조작 방식·방 코드·핸들 가운데) → 불러온 뒤 이어서
@@ -365,7 +368,10 @@ function beginRace(msg, myId) {
     list.push(c);
   }
   setOthers(list);
-  drivers.forEach((d) => { d.setLevel(msg.level); d.side = 0; d.stuckT = d.backT = 0; });
+  // (v0.124) AI 맞춤은 혼자 하는 레이스만 (온라인·2인용은 모두에게 같은 AI)
+  RFIT.on = menu.aifit === 'on' && !online && !split; RFIT.level = msg.level; RFIT.done = false;
+  const adapt = RFIT.on ? loadFit(msg.level) : 0;
+  drivers.forEach((d) => { d.setLevel(msg.level, { fit: RFIT.on, adapt }); d.side = 0; d.stuckT = d.backT = 0; });
   world.setOpponents(others.length, others.map((c) => c.meta.lv), others.map((c) => c.kind));
   world.setPlayerLivery(player.meta.lv);
   world.setPlayerKind(player.kind);
@@ -495,6 +501,9 @@ function setMenu(key, value) {
     menu.steer = value;
     try { localStorage.setItem('steerfone.steer', value); } catch (e) { /* */ }
     if (SOLO.on) { soloSwitch(); if (value === 'tilt' && SOLO.zero === null) soloTiltStart(); }
+  } else if (key === 'aifit' && ['on', 'off'].includes(value)) { // (v0.124)
+    menu.aifit = value;
+    try { localStorage.setItem('steerfone.aiFit', value); } catch (e) { /* */ }
   } else if (key === 'fs' && ['auto', 'off'].includes(value)) { // (v0.121)
     menu.fs = value;
     setFullscreenAuto(value === 'auto');
@@ -552,7 +561,7 @@ function drawMenu() {
   $('onCar').innerHTML = `<b>${VEHICLES[menu.car].name}</b>바꾸기`; // (v0.098 온라인: 친구는 '시작'이 없어서 여기서 고름)
   $('mMain').classList.toggle('no-tut', menu.mode === 'online'); // (v0.075 온라인 방에선 튜토리얼 단추 숨김)
   // 설정 단추 밑 한 줄: 지금 설정 (쉼표로)
-  const sum = [menu.gearbox === 'manual' ? '수동 변속' : '자동 변속', menu.music === 'off' ? '음악 끔' : '음악 켬', ...(menu.fs === 'off' ? ['전체화면 끔'] : []), `그래픽 ${menu.gfx === 'auto' ? '자동' : GFX_NAME[menu.gfx]}`];
+  const sum = [menu.gearbox === 'manual' ? '수동 변속' : '자동 변속', menu.music === 'off' ? '음악 끔' : '음악 켬', ...(menu.fs === 'off' ? ['전체화면 끔'] : []), ...(menu.aifit === 'off' ? ['AI 맞춤 끔'] : []), `그래픽 ${menu.gfx === 'auto' ? '자동' : GFX_NAME[menu.gfx]}`];
   $('setSum').textContent = sum.join(', ');
   drawP2();
   drawOnline();
@@ -1863,6 +1872,7 @@ function tickFrame(now) {
       if (r1.finish !== null && r2.finish !== null) { finishT += dt; if (finishT > AFTER.finish) { show('finish'); drawResults(); } } // (v0.047: 레이스가 끝나면 점수 합산으로)
     } else if (screen === 'race' && race.racer(player).finish !== null) {
       if (!SND.fin) { SND.fin = true; sfx.play('finish', MIX.finish); } // 완주
+      if (RFIT.on && !RFIT.done) { RFIT.done = true; fitAfter(RFIT.level, race.rankOf(player), race.racers.length); } // (v0.124) 다음 판 AI 실력 맞춤
       finishT += dt;
       if (finishT > AFTER.finish) afterDone(); // 3인칭으로 빠져서 내 차를 보다가 → 관전 (다 끝났으면 결과)
     }

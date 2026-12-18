@@ -7,13 +7,34 @@ const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
 // 전부 임시값
 export const AI = {
   levels: { easy: 0.84, normal: 0.91, hard: 0.97 }, // 한계 속도의 몇 %로 달리나
-  band: 0.05, // 실력 따라 자동 보정: 최대 ±5%
+  band: 0.05, // 실력 따라 자동 보정: 최대 ±5% ('AI 실력 맞춤'을 끄면 이것)
+  // (v0.124 사용자 요청 "ai 좀 유저에 맞춰서 난이도 조금 변경되게") 'AI 실력 맞춤'을 켜면(기본): 내가 뒤처지면 AI가 최대 7% 늦추고, 앞서가면 최대 4% 더 따라붙음
+  bandBehind: 0.07, bandAhead: 0.04,
+  // (v0.124 사용자 요청 "쉬움은 진짜 아예 맞춰주게") 쉬움 + AI 맞춤: 훨씬 세게 — 내가 60m 뒤처지면 AI가 35% 늦춰 기다리고, 앞서면 최대 10% 따라붙어 늘 가까이
+  easyFit: { gap: 60, behind: 0.35, ahead: 0.1 },
   bandGap: 150, // 플레이어와 이만큼(m) 벌어지면 보정 최대
   margin: 1.4, // 레이싱 라인이 도로 끝에서 떨어지는 거리 (m)
   brake: 10, // 속도 계획에 쓰는 제동 감속 (m/s²)
   // (v0.074 해안 맵 점프대 — 시속 110km는 돼야 넘음) 끊긴 자리 앞 jumpZone m 안에선 초속 jumpV m(시속 125km) 아래로 늦추지 않음
   jumpZone: 200, jumpV: 34.7, jumpMax: 41.7, // (v0.081 큰 점프대: 시속 150km 넘게 뛰면 직선 끝 커브 밖에 내려앉아서 AI는 그 아래로)
 };
+
+// (v0.124) 판이 끝날 때마다 AI 실력을 조금씩 맞춤 (혼자 하는 레이스만, 난이도마다 따로 기억)
+//   1등이면 +1%, 꼴찌면 −1.5%, 그 사이는 순위에 따라 비례. 쌓여도 −6% ~ +3% 안 (임시값)
+export const FIT = { key: 'steerfone.aiAdapt', win: 0.01, lose: 0.015, min: -0.06, max: 0.03 };
+const fitStore = () => { try { return JSON.parse(localStorage.getItem(FIT.key) || '{}') || {}; } catch (e) { return {}; } };
+export function loadFit(level) { const v = +fitStore()[level]; return Number.isFinite(v) ? clamp(v, FIT.min, FIT.max) : 0; }
+// rank: 내 순위 (1부터), of: 달린 차 수 → 바뀐 값 (저장도 함)
+export function fitNext(prev, rank, of) {
+  if (!(of > 1) || !(rank >= 1)) return prev;
+  const sc = (of + 1 - 2 * rank) / (of - 1); // 1등 +1 … 꼴찌 −1
+  return clamp(prev + (sc > 0 ? sc * FIT.win : sc * FIT.lose), FIT.min, FIT.max);
+}
+export function fitAfter(level, rank, of) {
+  const v = fitNext(loadFit(level), rank, of);
+  try { const all = fitStore(); all[level] = Math.round(v * 1e4) / 1e4; localStorage.setItem(FIT.key, JSON.stringify(all)); } catch (e) { /* 저장 안 되면 이번만 */ }
+  return v;
+}
 
 // 레이싱 라인: 중심선에서 옆으로 얼마나(+ = 왼쪽) — 고무줄처럼 당겨서 덜 꺾이는 선
 export function racingLine(track, margin = AI.margin) {
@@ -101,7 +122,12 @@ export class Driver {
     this.stuckT = 0; this.backT = 0;
   }
 
-  setLevel(level) { this.factor = AI.levels[level] || AI.levels.normal; }
+  // fit: 'AI 실력 맞춤' 켬 (판 안 보정을 뒤처짐 7%·앞섬 4%로), adapt: 지난 판들로 맞춘 실력 (−0.06 ~ +0.03)
+  setLevel(level, { fit = false, adapt = 0 } = {}) {
+    this.base = AI.levels[level] || AI.levels.normal;
+    this.factor = this.base * (1 + adapt);
+    this.fit = fit;
+  }
 
   // gap: 플레이어가 나보다 얼마나 앞에 있나 (m, 뒤에 있으면 −). others: 다른 차들
   control(gap, others) {
@@ -140,7 +166,9 @@ export class Driver {
     const steer = c.steerFor(delta);
 
     // 속도: 계획 속도 × 실력 × 자동 보정
-    const band = 1 + clamp(gap / AI.bandGap, -1, 1) * AI.band;
+    const E = this.fit && this.base <= AI.levels.easy ? AI.easyFit : null;
+    const g = clamp(gap / (E ? E.gap : AI.bandGap), -1, 1);
+    const band = 1 + g * (!this.fit ? AI.band : E ? (g < 0 ? E.behind : E.ahead) : g < 0 ? AI.bandBehind : AI.bandAhead);
     const k = Math.min(0.99, this.factor * this.personal * band);
     const ahead = this.plan[(i + Math.round((v * 0.15) / t.seg)) % N];
     let target = ahead * k;
@@ -151,7 +179,7 @@ export class Driver {
     if (B && v > 15 && follow === Infinity && this.plan[i] > 41.7) {
       let minAhead = Infinity;
       for (let kk = 0, n = Math.round(150 / t.seg); kk < n; kk += 2) minAhead = Math.min(minAhead, this.plan[(i + kk) % N]);
-      const keep = this.factor >= AI.levels.hard ? 0 : this.factor >= AI.levels.normal ? 0.12 : 0.3; // 남겨 둘 게이지
+      const keep = this.base >= AI.levels.hard ? 0 : this.base >= AI.levels.normal ? 0.12 : 0.3; // 남겨 둘 게이지
       boost = minAhead >= this.plan[i] * 0.98 && B.g > (B.on ? keep : keep + 0.3);
     }
     if (c.kind === 'horse') { // (v0.095 사용자 결정 'AI 말도 점프를 씀') 앞을 막은 느린 차를, 길이 곧을 때 뛰어넘음 (한 번 누른 셈, 뛰고 나서 3초는 또 안 뜀)
