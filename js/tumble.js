@@ -155,7 +155,7 @@ export class Tumble {
     // 땅 기울기 (무게중심 둘레 네 곳) → 닿는 면 방향
     const x = this.p[0], y = this.p[1];
     gAt(x, y, gi);
-    this.kind = gi.kind; this.dRoad = gi.d;
+    this.kind = gi.kind; this.dRoad = gi.d; const gh = gi.h;
     let n = [0, 0, 1];
     if (gi.h > -1e8) {
       // (v0.074) 두 점 중 하나는 도로(종류 0)인데 다른 하나는 도로 끝 밖으로 뚝 떨어진 땅이면(점프대 틈·다리 끝) 그 방향은 평평하게 —
@@ -174,7 +174,16 @@ export class Tumble {
       const Pi = P[i]; Pi.r = toWorld(A, ALL[i]); Pi.pt = add(this.p, Pi.r);
       gAt(Pi.pt[0], Pi.pt[1], gi); Pi.h = gi.h; Pi.kind = gi.kind; Pi.d = gi.d; Pi.rz = gi.rz;
     }
-    let F = [0, 0, -9.81 * m], tau = [0, 0, 0];
+    const hop = this.hop; // (v0.147 점프대) 묵직하게: 뜬 동안 중력을 키우고, 너무 세게 솟으면 눌러 줌. 바퀴가 다시 닿으면 끝
+    if (hop) { hop.t += dt; if (this.air) hop.air += dt; else if (hop.air > 0.2) this.hop = null; }
+    let F = [0, 0, -9.81 * m * (this.hop ? hop.g : 1)], tau = [0, 0, 0];
+    if (this.hop && this.air) {
+      const lim = hop.vz - 9.81 * hop.g * hop.t; if (this.v[2] > lim) this.v[2] = Math.max(lim, this.v[2] - 75 * dt);
+      const vh = Math.hypot(this.v[0], this.v[1]), fly = Math.max(-0.17, Math.min(0.26, Math.atan2(this.v[2], Math.max(5, vh)) * 0.8)),
+        tt = (this.p[2] - this.cg - gh) / Math.max(1, -this.v[2]), kl = this.v[2] < 0 && !this.rc ? Math.max(0, Math.min(1, (0.42 - tt) / 0.22)) : 0, road = Math.atan(-(n[0] * A[0][0] + n[1] * A[0][1]) / n[2]) + 0.015, // 닿기 직전엔 길 기울기에 맞춤 (앞이 먼저 박히지 않게)
+        rate = (fly + (road - fly) * kl - Math.asin(Math.max(-1, Math.min(1, A[0][2])))) * (7 + 5 * kl); // 앞머리가 나는 쪽을 봄
+      this.w = add(this.w, A[1], (-rate - dot(this.w, A[1])) * (1 - Math.exp(-dt * 12)));
+    }
     const sp = len(this.v);
     F = add(F, this.v, -(ctl ? ctl.drag : T.drag) * sp);
     if (ctl && ctl.df) { // 다운포스 (앞·뒤 축에서 차 아래로)

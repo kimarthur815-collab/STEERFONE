@@ -81,7 +81,9 @@ export const CAR = {
 //   점프 착지 손상은 land배 (사용자 결정 '절반' — 공중에 airT초 넘게 떠 있다 바로 서서 내려앉은 뒤 landT초 동안 구르기 손상)
 //   (v0.082 사용자 "점프대 구간은 내구도 깎이는 거 많이 줄여": 점프대에서 뛴 것만 land·landT — 높아진 점프대에서도 시속 110km 약 1.5%,
 //    other: 점프대가 아닌 데서 날았다 내려앉은 건 그대로 (v0.074 값))
-export const JUMP = { fallT: 3, back: 150, fall: 2.5, land: 0.01, airT: 0.25, landT: 0.6, other: { land: 0.5, landT: 0.5 } };
+//   (v0.147 사용자 요청 "너무 비현실적으로 점프해 속도 빠르면 더욱" — 사용자 결정 '높이 제한 + 묵직하게', 시속 280km에 약 100m)
+//   hs까지는 그대로, 그보다 높이 뜰 빠르기면 hc m를 안 넘게 눌러 줌 · 빠를수록(v0~v1 m/s) 중력을 최대 g배로 · 앞머리는 나는 쪽을 따라 숙임 (tumble.js hop)
+export const JUMP = { hs: 2.4, hc: 3.6, v0: 30, v1: 78, g: 2.0, fallT: 3, back: 150, fall: 2.5, land: 0.01, airT: 0.25, landT: 0.6, other: { land: 0.5, landT: 0.5 } };
 
 const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
 
@@ -751,6 +753,8 @@ export class Car {
     this.goOut(track.gap[0] - JUMP.back, track, false);
     this.tumble.v[2] = Math.max(0, (this.vAlong || 0) * track.gz[j]);
     this.out.jump = true;
+    const J = JUMP, h0 = this.tumble.v[2] ** 2 / (2 * G), h = h0 <= J.hs ? h0 : J.hs + (J.hc - J.hs) * (1 - Math.exp(-(h0 - J.hs) / (J.hc - J.hs))), gk = 1 + (J.g - 1) * clamp((Math.abs(this.vAlong || 0) - J.v0) / (J.v1 - J.v0), 0, 1);
+    this.tumble.hop = { vz: Math.sqrt(2 * G * gk * h), g: gk, t: 0, air: 0 }; // (v0.147)
     this.jumps = (this.jumps || 0) + 1;
   }
 

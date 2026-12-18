@@ -72,6 +72,12 @@ for (const kmh of [90, 130, 200]) {
   assert.ok(r.car.trackS > g1 && r.car.trackS < g1 + 110 && Math.abs(r.car.trackD) < tr.roadHalf, `${kmh}: 착지 자리 ${r.car.trackS.toFixed(1)} · 옆 ${r.car.trackD.toFixed(1)}`);
   assert.ok(r.car.dmg.hp > 96, `${kmh}: 내구도 ${r.car.dmg.hp.toFixed(1)}`);
 }
+// 3-2) (v0.147) 높이 제한 + 묵직하게: 아무리 빨라도 솟은 끝에서 4m 밑, 시속 280km에 80~110m, 느린 점프는 예전 그대로(2m 안팎), 앞머리가 숙여짐
+for (const [kmh, d0, d1] of [[90, 38, 50], [200, 70, 100], [280, 80, 110]]) {
+  const c = new Car(); c.autoReturn = false; c.manual = true; const i = Math.round((g0 - 12) / tr.seg); c.reset(tr.x[i], tr.y[i], Math.atan2(tr.ty[i], tr.tx[i]), tr.z[i]); c.hint = i; c.u = kmh / 3.6; c.gear = 6; let top = 0, pit = 0, air = 0, d = 0;
+  for (let k = 0; k < 5 / dt; k++) { c.step(dt, { steer: 0, gas: 0.6, brake: 0 }, tr); if (!c.out) { if (air > 0.3) break; continue; } if (c.tumble.air) { air += dt; top = Math.max(top, c.z - tr.z[tr.lip[0]]); pit = Math.min(pit, c.pitch * 57.3); d = c.trackS - g0; } else if (air > 0.3) break; }
+  console.log(`시속 ${kmh}km: 높이 ${top.toFixed(1)}m · 거리 ${d.toFixed(0)}m · 숙임 ${pit.toFixed(0)}°`); assert.ok(top > 1.5 && top < 4 && d > d0 && d < d1 && pit < -3, `${kmh} ${top} ${d} ${pit}`);
+}
 // 4) 넘는 문턱: 시속 70km는 못 넘고 85km는 넘음 (곧은 길 + 위로 휜 끝이라 예전 110km보다 쉬움)
 assert.ok(jumpAt(70).fellT !== null, '70km/h는 떨어짐');
 assert.ok(jumpAt(85).landed, '85km/h는 넘음');
