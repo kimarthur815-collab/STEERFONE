@@ -89,3 +89,4 @@
   - 헤드리스에선 navigator.webdriver 때문에 껍데기가 꺼져 있어 재현이 안 됐던 것. `--disable-blink-features=AutomationControlled`로 켜고 화면 픽셀을 찍어야 흰 화면이 보임 (DOM만 보면 로비가 있어 정상처럼 보임).
   - 고침(v0.128, 브랜치 fix-white): 껍데기를 따로 된 페이지 `play.html`로. index.html은 `location.replace`로 play.html로 가고, play.html은 주소창을 index 주소로 되돌린 뒤 iframe에 `?in=1`로 게임을 띄움. 10초 안에 게임이 안 뜨면 `?noshell=1`로 바로 열고 그 기기는 껍데기를 끔. main.js는 `window.__toShell`이면 아무것도 안 함.
   - 확인: PC·폰 화면 크기에서 껍데기가 켜진 채로 화면이 그려짐, 맵을 해안으로 바꿔도 전체화면 유지, 안쪽 문서를 막으면 껍데기 없이 열림.
+- 사용자가 "어"라고 해서 2026-12-18에 PR #9(v0.128)를 main에 합침 (GitHub Pages로 배포). 안 되면 되돌리지 말고 계속 고칠 것 (사용자 요청).
