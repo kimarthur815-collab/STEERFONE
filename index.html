@@ -18,28 +18,31 @@
   if (window.top !== window || /[?&]noshell\b/.test(q)) return;
   try { if (localStorage.getItem('steerfone.noshell') === '1' && !/[?&]shell\b/.test(q)) return; } catch (e) {}
   if (!/[?&]shell\b/.test(q) && (navigator.webdriver || !(d.fullscreenEnabled || d.webkitFullscreenEnabled))) return;
+  // (v0.127 흰·검은 화면 고침) 껍데기 때문에 빈 화면에 갇히지 않게: 껍데기를 쓰다 무엇이든 안 되면 껍데기 없이 예전처럼 바로 게임을 엶.
+  //   그 기기는 그 뒤로 껍데기를 쓰지 않음 (steerfone.noshell). 사용자 신고: 켜자마자 로딩 화면도 없이 검은 화면만.
+  var fall = function () { try { localStorage.setItem('steerfone.noshell', '1'); } catch (e) {} try { var v = new URL(location.href); v.searchParams.delete('shell'); v.searchParams.set('noshell', '1'); location.replace(v.href); } catch (e) { location.reload(); } };
   window.stop();
-  var st = d.createElement('style');
-  st.textContent = 'html,body{margin:0;height:100%;background:#0d0f12;overflow:hidden}#game{position:fixed;inset:0;width:100%;height:100%;border:0;display:block}';
-  d.head.appendChild(st);
-  var b = d.body || d.documentElement.appendChild(d.createElement('body'));
-  var f = d.createElement('iframe');
-  f.id = 'game'; f.title = 'STEERFONE';
-  f.allow = 'fullscreen; autoplay; gamepad; screen-wake-lock; accelerometer; gyroscope; clipboard-write';
-  // (v0.127 흰·검은 화면 고침) 안쪽 주소에 표시를 붙여 바깥과 다르게 (같은 주소를 품는 iframe은 브라우저가 막기도 함)
-  var u = new URL(location.href); u.searchParams.set('in', '1');
-  f.src = u.href;
-  f.onload = function () { try { f.contentWindow.focus(); } catch (e) {} }; // 다시 불러온 뒤에도 키보드가 바로 게임으로
-  b.appendChild(f);
-  // (v0.127) 안전장치: 게임(iframe)이 15초 안에 로딩 화면이라도 못 띄우면 껍데기를 버리고 예전처럼 바로 게임을 엶
-  //   (어떤 브라우저든 껍데기 때문에 빈 화면에 갇히지 않게. 그 기기는 그 뒤로 껍데기 없이)
-  var t0 = Date.now();
-  var fall = function () { try { localStorage.setItem('steerfone.noshell', '1'); } catch (e) {} var v = new URL(location.href); v.searchParams.delete('shell'); v.searchParams.set('noshell', '1'); location.replace(v.href); };
-  var chk = setInterval(function () {
-    var ok = false;
-    try { var id = f.contentDocument; ok = !!(id && id.getElementById('load')); } catch (e) { ok = false; } // (못 읽으면 = 오류 화면 등 → 안 된 것으로)
-    if (ok) clearInterval(chk); else if (Date.now() - t0 > 15000) { clearInterval(chk); fall(); }
-  }, 500);
+  try {
+    var st = d.createElement('style');
+    st.textContent = 'html,body{margin:0;height:100%;background:#0d0f12;overflow:hidden}#game{position:fixed;inset:0;width:100%;height:100%;border:0;display:block}#shellMsg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#8a8f98;font:600 15px/1.5 system-ui,sans-serif;letter-spacing:.08em}';
+    (d.head || d.documentElement).appendChild(st);
+    var b = d.body || d.documentElement.appendChild(d.createElement('body'));
+    var m = d.createElement('div'); m.id = 'shellMsg'; m.textContent = 'STEERFONE 불러오는 중'; b.appendChild(m); // (게임이 뜨기 전에도 완전히 검은 화면은 아니게)
+    var f = d.createElement('iframe');
+    f.id = 'game'; f.title = 'STEERFONE';
+    f.allow = 'fullscreen; autoplay; gamepad; screen-wake-lock; accelerometer; gyroscope; clipboard-write';
+    var u = new URL(location.href); u.searchParams.set('in', '1'); // (안쪽 주소를 바깥과 다르게 — 같은 주소를 품는 iframe은 브라우저가 막기도 함)
+    f.src = u.href;
+    f.onload = function () { try { f.contentWindow.focus(); } catch (e) {} }; // 다시 불러온 뒤에도 키보드가 바로 게임으로
+    b.appendChild(f);
+    // 게임(iframe)이 8초 안에 로딩 화면을 못 띄우면 껍데기를 버림 (로딩 화면은 보통 1초 안에 뜸)
+    var t0 = Date.now();
+    var chk = setInterval(function () {
+      var ok = false;
+      try { var id = f.contentDocument; ok = !!(id && id.getElementById('load')); } catch (e) { ok = false; } // (못 읽으면 = 오류 화면 등 → 안 된 것으로)
+      if (ok) clearInterval(chk); else if (Date.now() - t0 > 8000) { clearInterval(chk); fall(); }
+    }, 400);
+  } catch (e) { fall(); }
 })();
 </script>
 <link rel="stylesheet" href="fonts/pretendard/pretendardvariable-dynamic-subset.css">
