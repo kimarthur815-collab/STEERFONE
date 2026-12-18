@@ -22,12 +22,13 @@ const HITCH = [0, 0.7, 0.3]; // 루돌프가 썰매에 걸린 자리 (여기를 
 const TOE = { a: [0.12, 0.25, -0.22], b: [0.28, 0.03, -0.53], r: [0.1, 0.2, -2.84], l: [-0.22, 0.07, -2.9] };
 const PHASE = { a: 0, b: 0.13, r: 0.46, l: 0.6 }, DUTY = 0.34; // 질주: 뒷발 둘 → 앞발 둘
 const STAND = { a: 0.7, b: 0.31, r: -0.83, l: -0.35 }; // 서 있을 때 다리 각 (네 발이 다 땅에 닿게)
-export const SLED_LOOK = { url: 'assets/sled/sled.glb', farPx: 70, nose: [-0.245, 1.43, -2.95], hip: [0, 1.0, 1.93], foot: [0.17, 0.98, 1.16], hand: [0.11, 1.2, 1.43], rider: 0.93 };
+export const SLED_LOOK = { url: 'assets/sled/sled.glb', free: 0.23 /* 썰매만의 점은 z 0.23m 뒤부터 */, farPx: 70, nose: [-0.245, 1.43, -2.95], hip: [0, 1.0, 1.93], foot: [0.17, 0.98, 1.16], hand: [0.11, 1.2, 1.43], rider: 0.93 };
 // 줄 (모델의 뭉개진 줄을 떼고 새로): [시작 뼈, 자리, 끝 뼈, 자리, 굵기(반지름 m), 처짐] — 끄는 줄 둘(고리 → 썰매 앞 고리) · 고삐 둘(고리 → 레이서 손)
 const ROPES = [
   ['hips', [-0.305, 0.935, -0.8], 'sled', [-0.39, 0.685, 0.2], 0.021, 0.035], ['hips', [0.445, 0.89, -0.8], 'sled', [0.375, 0.675, 0.2], 0.021, 0.035],
   ['hips', [-0.25, 1.045, -0.86], 'handl', [0, -0.02, -0.03], 0.0105, 0.1], ['hips', [0.45, 1.02, -0.86], 'handr', [0, -0.02, -0.03], 0.0105, 0.1],
 ];
+const BONE = Object.fromEntries(Object.keys(RIG).map((n, i) => [n, i])); // 뼈 이름 → 그림의 뼈 번호 (RIG 차례)
 const RN = 12, RS = 6; // 줄 하나의 마디·둘레 칸
 const ROPE = { reins: 0.25, sub: 1 / 90, iter: 12, damp: 0.985, g: 9.81 }; // (v0.149) 고삐는 끄는 줄보다 이만큼 더 김 · 셈 한 번의 최대 초 · 길이 맞추기 횟수 · 흔들림이 남는 몫 · 중력
 const HAND = (n) => [(n === 'handl' ? -1 : 1) * 0.12, 1.2, 1.43]; // 손 자리 (레이서가 없을 때·줄 길이)
@@ -40,8 +41,14 @@ let kitP = null;
 export function loadSledKit() { return kitP || (kitP = loadGLB(`${SLED_LOOK.url}?v=${VERSION}`).then((g) => {
   const m = {}; let map = null; g.scene.traverse((o) => { if (o.isMesh) { m[o.name] = o.geometry; map = o.material.map; } });
   map.anisotropy = 8; for (const k of ['hi', 'lo']) m[k].boundingSphere = SPHERE.clone();
+  for (const k of ['hi', 'lo']) pinHarness(m[k]);
   return { geo: [m.hi, m.lo], map };
 })); }
+
+// (v0.151) 루돌프 엉덩이 뒤 마구(엉덩이 + 썰매 반반에 묶인 점)는 루돌프에게만 — 썰매가 줄 끝에서 따로 움직이면서 엉덩이·뒷다리 쪽이 늘어나 뒤틀려 보였음 (사용자 "루돌프 뒷다리도 이상하게 뒤틀려있음")
+export function pinHarness(g) {
+  const P = g.attributes.position, I = g.attributes.skinIndex, W = g.attributes.skinWeight; for (let i = 0; i < P.count; i++) { if (P.getZ(i) > SLED_LOOK.free) continue; let ws = 0; for (let c = 0; c < 4; c++) if (I.getComponent(i, c) === BONE.sled) ws += W.getComponent(i, c); if (ws <= 0) continue; for (let c = 0; c < 4; c++) { if (I.getComponent(i, c) === BONE.sled) W.setComponent(i, c, 0); } let h = -1; for (let c = 0; c < 4; c++) if (I.getComponent(i, c) === BONE.hips) h = c; if (h < 0) { h = 0; for (let c = 1; c < 4; c++) if (W.getComponent(i, c) < W.getComponent(i, h)) h = c; I.setComponent(i, h, BONE.hips); W.setComponent(i, h, 0); } W.setComponent(i, h, W.getComponent(i, h) + ws); } I.needsUpdate = W.needsUpdate = true;
+}
 
 // 썰매의 빨간 칠(그림의 알파) → 자리 색 + 반들반들, 루돌프 털은 무광
 function sledMaterial(map) {
@@ -80,7 +87,7 @@ export class SledCar extends THREE.LOD {
   constructor(kit) {
     super();
     this.sled = true; this.kit = kit; this.rotation.order = 'YXZ';
-    const names = Object.keys(RIG), B = (this.b = {}), root = (this.root = new THREE.Group()); this.add(root); root.position.z = DEER_Z;
+    const names = Object.keys(RIG), B = (this.b = {}), root = (this.root = new THREE.Group()); this.add(root);
     const at = { root: [0, 0, 0], deer: HITCH, ...RIG };
     B.deer = new THREE.Group(); B.deer.position.set(...HITCH); root.add(B.deer);
     this.off = {};
@@ -88,6 +95,7 @@ export class SledCar extends THREE.LOD {
     this.updateMatrixWorld(true);
     this.mat = sledMaterial(kit.map);
     const sk = new THREE.Skeleton(names.map((n) => B[n]));
+    root.position.z = DEER_Z; this.updateMatrixWorld(true); // (v0.151) 뼈 기준(역행렬)을 잡은 뒤에 옮김 — 먼저 옮기면 몸 그림은 제자리에 남고 레이서·줄만 1.9m 뒤로 밀림 (사용자 "레이서도 썰매 밖에 나가져있고")
     this.mesh = kit.geo.map((g) => { const m = new THREE.SkinnedMesh(g, this.mat); m.bind(sk, new THREE.Matrix4()); m.castShadow = m.receiveShadow = true; m.boundingSphere = SPHERE.clone(); return m; });
     this.addLevel(this.mesh[0], 0, 0.06); this.addLevel(this.mesh[1], 60, 0.06);
     // 루돌프 코 불빛
@@ -140,6 +148,7 @@ export class SledCar extends THREE.LOD {
     // (v0.149) 썰매: 줄 끝의 따로 움직이는 자리 (o.tdx 앞·tdy 왼쪽·tdz 위·tdh 방향, 루돌프 기준). 없으면(고르기·시상대) 모델 그대로
     const tx = o && o.tdx !== undefined ? o.tdx : -(TOW.deer + TOW.rest + TOW.hook), ty = (o && o.tdy) || 0, th = (o && o.tdh) || 0, tz = (o && o.tdz) || 0, back = Math.max(0, -tx);
     const slw = clamp((th - (this._th ?? th)) / Math.max(dt, 1e-3), -3, 3); this._th = th; this._slw = dt > 0 ? (this._slw || 0) + (slw - (this._slw || 0)) * K(6) : this._slw || 0;
+    this.root.position.z = o && o.tdx !== undefined ? DEER_Z : 0; // (v0.151) 게임: 루돌프가 차 가운데 · 고르기·시상대처럼 줄 자리가 없으면 예전처럼 모델 가운데
     B.sled.position.set(-ty, tz + back * Math.tan(clamp((o && o.pitch) || 0, -0.5, 0.5)) - 0.08 + rough * 2 + 0.05 * Math.sin(this._t * 2.1) * Math.min(1, sky), -tx - DEER_Z);
     rot('sled', rough + 0.1 * this._hit * Math.sin(this._t * 22) + al * 0.0015, th, clamp(-this._slw * 0.06, -0.15, 0.15) - this._roll * 0.6 + 0.03 * Math.sin(this._t * 1.6) * sky + 0.32 * D); // (옆으로 쓸릴 땐 바깥으로 기욺)
     this.root.rotation.set(this._pit, 0, this._roll * Math.min(1, sky * 3) * 3);
