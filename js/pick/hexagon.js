@@ -75,8 +75,8 @@ export class SkillCard {
   }
   set(id) {
     if (id === this.id) return;
-    const s = VEHICLES[id].skill, p = VEHICLES[id].base; this.id = id;
-    this.ps.dataset.kind = id; this.ps.querySelector('svg').innerHTML = BASE_ICON[id]; this.ps.querySelector('b span').textContent = p.name; this.ps.querySelector('small').textContent = p.text;
+    const s = VEHICLES[id].skill, p = VEHICLES[id].base || { name: '없음', text: '' }; this.id = id;
+    this.ps.dataset.kind = id; this.ps.querySelector('svg').innerHTML = BASE_ICON[id] || ''; this.ps.classList.toggle('none', !VEHICLES[id].base); this.ps.querySelector('b span').textContent = p.name; this.ps.querySelector('small').textContent = p.text;
     clearTimeout(this.pt); clearTimeout(this.pt2); this.el.classList.remove('on'); this.g.style.transition = ''; this.g.style.width = '100%'; this.gv = 100; // (보여 주던 중에 넘기면 처음으로)
     this.ic.innerHTML = SKILL_ICON[id]; this.nm.textContent = s.name; this.tx.textContent = s.text; this.el.dataset.kind = id;
     this.el.setAttribute('aria-label', `발동 능력 ${s.name}: ${s.text}. 누르면 보여 줘요`);

@@ -54,6 +54,7 @@
 .ab-tx b i { display:inline-block; margin-right:calc(.5 * var(--r)); padding:calc(.2 * var(--r)) calc(.42 * var(--r)); vertical-align:calc(.12 * var(--r)); font:700 calc(.76 * var(--r))/1 var(--f-ui); color:#101216; background:rgb(var(--sk)); border-radius:2px; }
 .ab.pv { grid-template-columns:auto minmax(0, 1fr); min-height:0; padding:calc(.6 * var(--r)) calc(.9 * var(--r)) calc(.6 * var(--r)) calc(.8 * var(--r)); background:rgba(24,26,31,.72); margin-bottom:calc(-.6 * var(--r)); }
 .pv .ab-ic { height:calc(3.1 * var(--r)); } .pv .ab-ic svg { width:62%; height:76%; }
+.ab.pv { height:calc(4.4 * var(--r)); } .pv small:empty { display:none; } .pv.none .ab-ic { opacity:.35; } .pv.none .ab-tx b span { color:#9aa0aa; }
 .pv .ab-tx b i { color:rgb(var(--sk)); background:rgba(var(--sk),.16); }
 
 /* ---------- 탈것 카드: 기운 판 위로 탈것이 조금 튀어나옴, 고른 것만 밝게 + 빨간 밑줄 ---------- */

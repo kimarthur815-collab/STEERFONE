@@ -19,7 +19,7 @@ for (const id of ids) {
   const s = mk(id); s.goOut(0, sand, false); for (let t = 0; t < 8; t += dt) s.step(dt, { steer: 0, gas: 1, brake: 0 }, sand); line.push(`모래 8초 ${s.kmh.toFixed(0)}km/h`); assert.ok(Math.abs(s.kmh - R.sand) < 2.5, `${id} 모래 ${s.kmh.toFixed(1)} ≠ ${R.sand}`);
   const h = mk(id); h.dmg.hit(150 / 3.6, 2.2, 0, 1, 0, () => 0.5); const tough = (base / (100 - h.dmg.hp)) * 100; line.push(`내구성 ${tough.toFixed(0)}`); assert.ok(Math.abs(tough - R.tough) < 2, `${id} 내구성 ${tough.toFixed(1)} ≠ ${R.tough}`);
   const p = scores(id); for (const { key, name } of AXES) { assert.ok(Number.isInteger(p[key]) && p[key] >= 1 && p[key] <= 10, `${id} ${name}`); assert.ok(axisNote(id, key).length > 4); }
-  assert.ok(VEHICLES[id].line && VEHICLES[id].skill.text && VEHICLES[id].base.text && SKILL_ICON[id] && BASE_ICON[id]); for (let i = 0; i < 6; i++) assert.ok(existsSync(new URL(`../img/vehicles/${id}-${i}.webp`, import.meta.url)), `${id}-${i} 그림`);
+  assert.ok(VEHICLES[id].line && VEHICLES[id].skill.text && SKILL_ICON[id] && (id === 'classic' ? VEHICLES[id].base === null : VEHICLES[id].base.name && BASE_ICON[id])); for (let i = 0; i < 6; i++) assert.ok(existsSync(new URL(`../img/vehicles/${id}-${i}.webp`, import.meta.url)), `${id}-${i} 그림`);
   console.log(`${VEHICLES[id].name}: ${line.join(' · ')} → ${AXES.map((x) => `${x.name} ${p[x.key]}`).join(' · ')}`);
 }
 // 말의 값이 스포츠카로 되돌아올 때 남지 않음

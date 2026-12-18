@@ -11,27 +11,27 @@ export const AXES = [ // 육각형 꼭짓점: 위에서부터 시계 방향 (맨
   { key: 'tough', name: '내구성' },
 ];
 
-// base = 기본 효과 (패시브, 늘 켜져 있음 — 사용자 결정: RC카 '작은 것', 스포츠카 '간지난다' / 스포츠카 것은 말뿐이고 성능은 그대로), skill = 발동 능력 (액티브)
+// base = 기본 효과 (패시브, 늘 켜져 있음 — 사용자 결정: 스포츠카 '간지난다' · 클래식 없음 · 말 '천리마' · RC카 '미니 사이즈' / 스포츠카 것은 말뿐이고 성능은 그대로), skill = 발동 능력 (액티브)
 // line = 소개 한 줄 (클래식은 사용자가 정한 말투 "평범한 자동차 입니다 로봇으로 변하는 것만 빼면요", 스포츠카·말은 사용자가 이쪽이 낫다고 함)
 export const VEHICLES = {
   sport: {
     id: 'sport', name: '스포츠카', line: '다섯 중 가장 빨라요',
     real: { speed: 259, brake: 97, sand: 69, tough: 100 }, feel: { style: 9, skill: 7 },
-    base: { name: '간지난다', text: '가만히 서 있어도 간지나요' },
+    base: { name: '간지난다', text: '' },
     skill: { name: '부스트', text: '가속을 두 번 누르고 있으면 불을 뿜으며 더 빨라져요', gauge: 1 },
     note: { style: '낮은 차체에 커다란 날개', skill: '게이지가 있는 만큼 나눠 쓸 수 있어요' },
   },
   classic: {
     id: 'classic', name: '클래식', line: '평범한 자동차입니다. 로봇으로 변하는 것만 빼면요.',
     real: { speed: 250, brake: 105, sand: 66, tough: 130 }, feel: { style: 10, skill: 9 },
-    base: { name: '튼튼하다', text: '다섯 중 가장 덜 부서져요' },
+    base: null, // (사용자 결정: 상시 효과 없음)
     skill: { name: '변신', text: '게이지가 가득 차면 10초 동안 로봇이 돼서 차를 밟아요', gauge: 1 },
     note: { style: '멀쩡한 세단이 로봇이 되니까', skill: '로봇일 때는 부딪혀도 안 다쳐요' },
   },
   horse: {
     id: 'horse', name: '말', line: '모래밭도 풀밭도 도로처럼 달려요',
     real: { speed: 245, brake: 112, sand: 150, tough: 100 }, feel: { style: 7, skill: 8 },
-    base: { name: '거침없다', text: '모래와 풀밭에서도 안 느려져요' },
+    base: { name: '천리마', text: '모래와 풀밭에서도 안 느려져요' },
     skill: { name: '점프', text: '게이지 3분의 1로 차와 가드레일을 뛰어넘어요', gauge: 1 / 3 },
     note: { style: '갈기 휘날리는 기수와 말', skill: '가득이면 세 번, 뛸 때마다 조금 빨라져요' },
   },
@@ -45,7 +45,7 @@ export const VEHICLES = {
   rc: {
     id: 'rc', name: 'RC카', line: '길이 1m, 주인은 출발점에서 조종기를 잡고 있어요',
     real: { speed: 255, brake: 100, sand: 102, tough: 40 }, feel: { style: 8, skill: 8 },
-    base: { name: '작다', text: '길이 1m라 차 사이로 쏙 빠져나가요' },
+    base: { name: '미니 사이즈', text: '길이 1m라 차 사이로 쏙 빠져나가요' },
     skill: { name: '거대화', text: '6초 동안 6m로 커져서 부딪히는 차를 다 튕겨 내요', gauge: 1 },
     note: { style: '작아서 더 눈에 띄는 빨간 버기', skill: '게이지가 가득 차야 쓰고, 커진 동안은 무적이에요' },
   },
