@@ -3,7 +3,7 @@
 export const MAP_MUSIC = {
   desert: 'audio/sunstruck-drive.mp3',
   coast: 'audio/bgm/coast.mp3',
-  circuit: 'audio/bgm/circuit.mp3',
+  circuit: 'audio/bgm/circuit.mp3', // (사용자 "서킷 다시 만들어 너무 빨라": 140 → 105 BPM으로 다시 만듦)
   winter: 'audio/bgm/winter.mp3',
 };
 export const DEFAULT_MUSIC = MAP_MUSIC.desert;

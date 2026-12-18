@@ -13,7 +13,7 @@ IN = '/tmp/sf/bgm'
 OUT = os.path.join(ROOT, 'audio', 'bgm')
 XF = 2.0  # 끝과 처음을 겹치는 초
 # 곡 끝의 페이드아웃이 시작되기 전 (초, 받은 파일을 1초씩 재서 정함). 반복 끝점은 이 앞 6초 안에서 박자가 처음과 가장 잘 맞는 곳
-END = {'coast': 60.0, 'circuit': 54.0, 'winter': 56.0}
+END = {'coast': 60.0, 'circuit': 55.0, 'winter': 56.0}
 
 
 def load(p):
