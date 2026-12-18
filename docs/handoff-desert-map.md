@@ -74,3 +74,9 @@
 - 혼자 하는 레이스만. 메뉴 'AI 맞춤' 켬·끔 (`steerfone.aiFit`). 숫자는 임시값이라 해 보고 바꾸면 됨
 - 확인: tests/aifit.test.mjs (40초 거리: 같이 1441m, 내가 뒤처지면 1350m, 앞서면 1486m)
 - 사용자가 "다 게임에 올려 좀 알아서"라고 해서 2026-12-18에 PR #5(v0.124)를 main에 합침 (GitHub Pages로 배포)
+
+## v0.125 (2026-12-18) PR #1 성능 피드백 합침
+- 사용자 "다 게임에 올려 좀 알아서": 어제(v0.097 때) 열어 둔 PR #1에 지금 main을 합침 (리베이스 없이 merge)
+- 충돌: 파일 버전값(stamp)은 main 쪽 + stamp 다시, package.json 테스트 목록 합침, phone.html 조향 감도 줄 살림, quality.js는 v0.105 DynRes에 onFloor만 끼움
+- tests/quality.test.mjs: 고정 50ms 대신 해상도 따라 시간이 줄어드는 느린 기기로 바꿈 (v0.105가 '내려도 안 빨라지면 되돌림'이라서)
+- 사용자가 "다 게임에 올려 좀 알아서"라고 해서 2026-12-18에 PR #1(v0.125)을 main에 합침 (GitHub Pages로 배포)
