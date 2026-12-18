@@ -1656,22 +1656,18 @@ const jumpCam = (c) => (JC.car && JC.car === c && JC.t >= 0 && JC.cam ? JC.at : 
 // ---------- (v0.075 튜토리얼) 사용자 결정: 직접 달리며 배우기 (v0.093 순서: 가속·조향·브레이크·사이드 드리프트·길게 드리프트·부스트·복귀), 처음 한 번 자동 + 메뉴 '튜토리얼' ----------
 // 자유 주행처럼 혼자 달리며 아래 가운데 판의 할 일을 해내면 초록으로 번쩍 → 다음. 건너뛰기·메뉴(Esc·폰 '메뉴')로 언제든 끝.
 // 끝나거나 건너뛰면 다시 저절로 나오지 않음 (localStorage). 할 일 문구는 조작 방법(키보드·핸들 폰·이 폰·버튼)마다 (전부 임시값)
-const TUTV = { steer: 0.6, gasKmh: 80, brakeFrom: 35, brakeKmh: 30, driftDeg: 20, driftKmh: 25, driftT: 0.15, steerKmh: 15, longKmh: 80, boostT: 0.6, okT: 1.1, endT: 3 };
+const TUTV = { steer: 0.4, driftDeg: 12, driftKmh: 20, driftT: 0.1, steerKmh: 10, longKmh: 80, boostT: 0.3, okT: 0.9, endT: 3.5, giveT: 20 }; // (v0.122 쉽게: 조향 0.6→0.4, 드리프트 20°→12°·0.15→0.1초, 부스트 0.6→0.3초, giveT초 지나면 저절로 다음)
 const TUT = { on: false, i: 0, ok: -1, end: -1, l: false, r: false, vb: 0, acc: 0, best: 0, resets: 0, dev: '',
   hold: false, lamps: 0, lt: 0, lo: 5, outAt: 0, badT: -1 }; // (v0.111 출발 신호 연습) 차를 세워 둠 · 켜진 불 수 · 신호 시작 뒤 초 · 꺼질 때 · 꺼진 시각 · 부정 출발 뒤 초
 const K = (k) => `<kbd>${k}</kbd>`;
+// (v0.122 사용자 요청 "튜토리얼 좀 짧게, 너무 어려워") 8단계 → 4단계: 달리기(가속+조향) · 드리프트 · 부스트 · 출발 신호.
+//   브레이크·길게 드리프트·복귀 단계는 뺌 (복귀는 끝 인사에 한 줄). 기준도 낮춤, 한 단계에서 TUTV.giveT초가 지나면 저절로 다음으로
 const TUT_STEPS = [
-  { key: 'gas', title: '가속', text: { kb: `${K('W')}를 누르고 있어 시속 ${TUTV.gasKmh}km까지`, wheel: `오른쪽 엄지(가속)를 누르고 있어 시속 ${TUTV.gasKmh}km까지`, solo: `화면 오른쪽을 누르고 있어 시속 ${TUTV.gasKmh}km까지`, btn: `${K('가속')}을 누르고 있어 시속 ${TUTV.gasKmh}km까지` } },
-  // (v0.093 사용자 "처음 조향 할 때 안 움직여서 이상해 보여" → '가속을 먼저 배우기': 달리면서 꺾어야 셈)
-  { key: 'steer', title: '조향', text: { kb: `${K('W')}로 달리면서 ${K('A')} ${K('D')}로 왼쪽·오른쪽 끝까지 꺾어 보세요`, wheel: '오른쪽 엄지(가속)로 달리면서 폰을 핸들처럼 왼쪽·오른쪽으로 크게 돌려 보세요', solo: '화면 오른쪽(가속)을 누르고 달리면서 폰을 핸들처럼 왼쪽·오른쪽으로 크게 돌려 보세요', btn: `${K('가속')}으로 달리면서 ${K('◀')} ${K('▶')}를 꾹 눌러 왼쪽·오른쪽 끝까지 꺾어 보세요` } },
-  { key: 'brake', title: '브레이크', text: { kb: `달리다가 ${K('S')}로 브레이크 — 시속 ${TUTV.brakeKmh}km 아래로`, wheel: `달리다가 왼쪽 엄지(브레이크)로 시속 ${TUTV.brakeKmh}km 아래로`, solo: `달리다가 화면 왼쪽을 눌러 브레이크 — 시속 ${TUTV.brakeKmh}km 아래로`, btn: `달리다가 ${K('브레이크')}로 시속 ${TUTV.brakeKmh}km 아래로` } },
-  { key: 'drift', title: '드리프트', text: { kb: `달리다 꺾으면서 ${K('W')}+${K('S')}를 같이 — 차 꼬리를 ${TUTV.driftDeg}° 넘게 미끄러뜨려 보세요`, wheel: `달리다 돌리면서 두 엄지를 같이 — 차 꼬리를 ${TUTV.driftDeg}° 넘게 미끄러뜨려 보세요`, solo: `달리다 돌리면서 화면 양쪽을 같이 — 차 꼬리를 ${TUTV.driftDeg}° 넘게 미끄러뜨려 보세요`, btn: `달리다 ${K('◀')}나 ${K('▶')}와 ${K('드리프트')}를 같이 — 차 꼬리를 ${TUTV.driftDeg}° 넘게 미끄러뜨려 보세요` } },
-  // (v0.093 사용자 결정 '길게 드리프트 단계 추가') 드리프트 평가(js/score.js) GOOD 이상을 한 번
-  { key: 'long', title: '길게 드리프트', text: { kb: `시속 ${TUTV.longKmh}km 넘게 달리다 꺾으면서 ${K('W')}+${K('S')}를 1초쯤 길게 — GOOD 이상이면 성공 (너무 오래 잡으면 돌아 버려요)`, wheel: `시속 ${TUTV.longKmh}km 넘게 달리다 돌리면서 두 엄지를 1초쯤 길게 — GOOD 이상이면 성공 (너무 오래 잡으면 돌아 버려요)`, solo: `시속 ${TUTV.longKmh}km 넘게 달리다 돌리면서 화면 양쪽을 1초쯤 길게 — GOOD 이상이면 성공 (너무 오래 잡으면 돌아 버려요)`, btn: `시속 ${TUTV.longKmh}km 넘게 달리다 ${K('◀')}나 ${K('▶')}와 ${K('드리프트')}를 1초쯤 길게 — GOOD 이상이면 성공 (너무 오래 잡으면 돌아 버려요)` } },
-  { key: 'boost', title: '부스트', text: { kb: `${K('W')}를 빠르게 두 번 누르고 꾹 — 게이지는 가득 채워 뒀어요 (드리프트·슬립스트림·점프로 참)`, wheel: '가속을 빠르게 두 번 누르고 꾹 — 게이지는 가득 채워 뒀어요 (드리프트·슬립스트림·점프로 참)', solo: '화면 오른쪽을 빠르게 두 번 누르고 꾹 — 게이지는 가득 채워 뒀어요 (드리프트·슬립스트림·점프로 참)', btn: `${K('부스트')}를 누르고 있기 — 게이지는 가득 채워 뒀어요 (드리프트·슬립스트림·점프로 참)` } },
-  { key: 'reset', title: '복귀', text: { kb: `${K('R')}을 눌러 보세요 — 길 밖에서 헤매거나 뒤집혔을 때 도로 가운데로 돌아와요`, wheel: `핸들 폰의 ${K('복귀')}를 눌러 보세요 — 길 밖에서 헤매거나 뒤집혔을 때 도로 가운데로 돌아와요`, solo: `화면의 ${K('복귀')}를 눌러 보세요 — 길 밖에서 헤매거나 뒤집혔을 때 도로 가운데로 돌아와요` } },
+  { key: 'drive', title: '달리기', text: { kb: `${K('W')}로 달리면서 ${K('A')} ${K('D')}로 왼쪽·오른쪽 한 번씩 꺾어 보세요`, wheel: '오른쪽 엄지(가속)로 달리면서 폰을 핸들처럼 왼쪽·오른쪽으로 돌려 보세요', solo: '화면 오른쪽(가속)을 누르고 달리면서 폰을 왼쪽·오른쪽으로 돌려 보세요', btn: `${K('가속')}으로 달리면서 ${K('◀')} ${K('▶')}를 한 번씩 눌러 보세요` } },
+  { key: 'drift', title: '드리프트', text: { kb: `달리다 꺾으면서 ${K('W')}+${K('S')}를 같이 — 차 꼬리가 살짝 미끄러지면 성공`, wheel: '달리다 돌리면서 두 엄지를 같이 — 차 꼬리가 살짝 미끄러지면 성공', solo: '달리다 돌리면서 화면 양쪽을 같이 — 차 꼬리가 살짝 미끄러지면 성공', btn: `달리다 ${K('◀')}나 ${K('▶')}와 ${K('드리프트')}를 같이 — 차 꼬리가 살짝 미끄러지면 성공` } },
+  { key: 'boost', title: '부스트', text: { kb: `${K('W')}를 빠르게 두 번 누르고 꾹 — 게이지는 가득 채워 뒀어요`, wheel: '가속을 빠르게 두 번 누르고 꾹 — 게이지는 가득 채워 뒀어요', solo: '화면 오른쪽을 빠르게 두 번 누르고 꾹 — 게이지는 가득 채워 뒀어요', btn: `${K('부스트')}를 누르고 있기 — 게이지는 가득 채워 뒀어요` } },
   // (v0.111 사용자 요청 "신호등도 튜토리얼에 추가" — 사용자 결정 '맨 마지막') 레이스처럼 출발해 보기
-  { key: 'light', title: '출발 신호', text: { kb: `빨간 불이 다 꺼지면 바로 ${K('W')}! 먼저 누르면 부정 출발 — 빨리 누를수록 출발 부스트를 받아요`, wheel: '빨간 불이 다 꺼지면 바로 오른쪽 엄지(가속)! 먼저 누르면 부정 출발 — 빨리 누를수록 출발 부스트를 받아요', solo: '빨간 불이 다 꺼지면 바로 화면 오른쪽(가속)! 먼저 누르면 부정 출발 — 빨리 누를수록 출발 부스트를 받아요', btn: `빨간 불이 다 꺼지면 바로 ${K('가속')}! 먼저 누르면 부정 출발 — 빨리 누를수록 출발 부스트를 받아요` } },
+  { key: 'light', title: '출발 신호', text: { kb: `빨간 불이 다 꺼지면 바로 ${K('W')}! 먼저 누르면 부정 출발`, wheel: '빨간 불이 다 꺼지면 바로 오른쪽 엄지(가속)! 먼저 누르면 부정 출발', solo: '빨간 불이 다 꺼지면 바로 화면 오른쪽(가속)! 먼저 누르면 부정 출발', btn: `빨간 불이 다 꺼지면 바로 ${K('가속')}! 먼저 누르면 부정 출발` } },
 ];
 // (v0.081) 클래식 튜토리얼 '변신' (부스트 자리): 게이지는 가득 채워 둠
 const TUT_ROBOT = { key: 'boost', text: { kb: `${K('W')}를 빠르게 두 번 누르면 변신 — 게이지는 가득 채워 뒀어요 (드리프트·슬립스트림·점프로 참, ${ROBOT.dur}초 동안 무적)`, wheel: `가속을 빠르게 두 번 누르면 변신 — 게이지는 가득 채워 뒀어요 (드리프트·슬립스트림·점프로 참, ${ROBOT.dur}초 동안 무적)`, solo: `화면 오른쪽을 빠르게 두 번 누르면 변신 — 게이지는 가득 채워 뒀어요 (${ROBOT.dur}초 동안 무적)`, btn: `${K('변신')}을 누르면 변신 — 게이지는 가득 채워 뒀어요 (${ROBOT.dur}초 동안 무적)` } };
@@ -1695,7 +1691,7 @@ function tutStart() {
   tutStep(0);
 }
 function tutStep(i) {
-  TUT.i = i; TUT.ok = -1; TUT.l = TUT.r = false; TUT.vb = 0; TUT.acc = 0; TUT.best = 0; TUT.resets = 0; TUT.dev = tutDev(); TUT.n0 = player.stats && player.stats.rated ? player.stats.rated.n : 0;
+  TUT.i = i; TUT.ok = -1; TUT.l = TUT.r = false; TUT.vb = 0; TUT.acc = 0; TUT.best = 0; TUT.resets = 0; TUT.dev = tutDev(); TUT.n0 = player.stats && player.stats.rated ? player.stats.rated.n : 0; TUT.t = 0;
   const el = $('tut');
   el.hidden = false; el.classList.remove('ok', 'end', 'in'); void el.offsetWidth; el.classList.add('in');
   $('tuNum').textContent = `${i + 1}/${TUT_STEPS.length}`;
@@ -1770,21 +1766,17 @@ function tutTick(rdt, now) {
     TUT.end = TUTV.endT;
     const el = $('tut'); el.classList.remove('ok', 'in'); void el.offsetWidth; el.classList.add('end', 'in');
     [...$('tuDots').children].forEach((d) => { d.className = 'done'; });
-    $('tuTitle').textContent = '다 배웠어요!'; $('tuText').textContent = '이제 레이스에서 달려 보세요 — 곧 메뉴로 돌아가요';
+    $('tuTitle').textContent = '다 배웠어요!'; $('tuText').innerHTML = `길에서 벗어나면 ${TUT.dev === 'kb' ? K('R') : K('복귀')}로 도로에 돌아와요. 이제 레이스에서 달려 보세요`; // (v0.122 복귀 단계 대신 한 줄)
     tutBar(1, ''); sfx.play('finish', MIX.lap);
     return;
   }
   const c = player, kmh = c.kmh;
   let k = 0, v = '', done = false;
-  if (st.key === 'steer') {
+  TUT.t = (TUT.t || 0) + rdt;
+  if (st.key === 'drive') {
     if (kmh > TUTV.steerKmh && input.steer < -TUTV.steer) TUT.l = true;
     if (kmh > TUTV.steerKmh && input.steer > TUTV.steer) TUT.r = true;
     k = (TUT.l + TUT.r) / 2; v = `◀ ${TUT.l ? '✓' : '·'}   ${TUT.r ? '✓' : '·'} ▶`; done = TUT.l && TUT.r;
-  } else if (st.key === 'gas') {
-    k = kmh / TUTV.gasKmh; v = `${Math.round(kmh)} / ${TUTV.gasKmh} km/h`; done = kmh >= TUTV.gasKmh;
-  } else if (st.key === 'brake') {
-    if (!TUT.vb && input.brake > 0.5 && input.gas < 0.5 && kmh > TUTV.brakeFrom) TUT.vb = kmh; // 달리다 밟은 때의 빠르기부터
-    k = TUT.vb ? (TUT.vb - kmh) / (TUT.vb - TUTV.brakeKmh) : 0; v = `${Math.round(kmh)} km/h`; done = !!TUT.vb && kmh < TUTV.brakeKmh;
   } else if (st.key === 'drift') {
     const b = Math.abs(Math.atan2(c.v || 0, Math.abs(c.u || 0))) * 180 / Math.PI;
     if (!c.out && kmh > TUTV.driftKmh) { if (b > TUTV.driftDeg) TUT.acc += rdt; TUT.best = Math.max(TUT.best, b); }
@@ -1802,9 +1794,8 @@ function tutTick(rdt, now) {
     if (c.boost.on) TUT.acc += rdt;
     k = TUT.acc / TUTV.boostT; v = `${Math.round(c.boost.g * 100)}%`; done = TUT.acc >= TUTV.boostT;
     if (c.kind === 'horse') { done = (c.hops || 0) > TUT.hops; k = done ? 1 : 0; }
-  } else if (st.key === 'reset') {
-    done = TUT.resets > 0; k = done ? 1 : 0;
   } else if (st.key === 'light') { ({ v, done } = tutLightTick(rdt, now)); k = done ? 1 : TUT.outAt ? 1 : TUT.lamps / 5; }
+  if (!done && TUT.t > TUTV.giveT) { done = true; k = 1; v = '괜찮아요, 다음!'; TUT.hold = false; reactHide(); } // (v0.122 어려우면 그냥 넘어감)
   tutBar(k, v);
   if (done) { TUT.ok = TUTV.okT; $('tut').classList.add('ok'); sfx.play('start-go', MIX.go); }
 }
