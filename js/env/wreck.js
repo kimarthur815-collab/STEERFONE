@@ -922,7 +922,7 @@ export class Wreck {
       else if (hs) this.sounds.push({ k: v.offmap ? 'horse-step-soft' : Math.random() < 0.5 ? 'horse-step' : 'horse-step-b', x: p.x, y: -p.z, gain: Math.min(1, 0.4 + spd / 25), rate: 0.9 + Math.random() * 0.2 });
       else this.sounds.push({ k: 'robot-step', x: p.x, y: -p.z, gain: 1, rate: 0.9 + Math.random() * 0.15 }); // (v0.086 쿵)
       if (hs && spd < 4) continue;
-      if (look.runner && !v.offmap) continue; // (도로에선 먼지 없음)
+      if ((look.runner || look.sled) && !v.offmap) continue; // (도로에선 먼지 없음)
       if (this._far(p, 160)) continue;
       const g = this.ground(p.x, p.z, p.y);
       for (let i = 0; i < S.n; i++) {

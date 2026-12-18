@@ -138,7 +138,7 @@ export class Picker {
   // 매 프레임: 무대를 움직이고 그릴 탈것 상태를 돌려줌
   tick(dt) {
     const S = this.stage, v = S.tick(dt, CALM.matches), M = this.mix;
-    if (S.appeared) { S.appeared = false; this.voice = S.kind === 'runner' ? this.sfx.play('jump-air', M.jumpAir * 0.7, 1.2) : S.kind === 'rc' ? this.sfx.play('rc-on', M.rcOn) : S.kind === 'horse' ? this.sfx.play('horse-neigh', M.neigh * 0.6) : this.sfx.play('engine-start', M.start * 0.5, S.kind === 'classic' ? 0.84 : 1); } // 새 탈것의 첫 소리
+    if (S.appeared) { S.appeared = false; this.voice = S.kind === 'sled' ? this.sfx.play('bells-up', M.bellsUp) : S.kind === 'runner' ? this.sfx.play('jump-air', M.jumpAir * 0.7, 1.2) : S.kind === 'rc' ? this.sfx.play('rc-on', M.rcOn) : S.kind === 'horse' ? this.sfx.play('horse-neigh', M.neigh * 0.6) : this.sfx.play('engine-start', M.start * 0.5, S.kind === 'classic' ? 0.84 : 1); } // 새 탈것의 첫 소리
     const G = { 'boost-start': M.boost, transform: M.transform, 'horse-snort': M.snort, 'horse-step': M.hoof, 'horse-step-b': M.hoof, 'horse-step-soft': M.hoof, 'robot-step': M.step * 0.8, 'exhaust-pop': M.pop, 'rc-zap': M.zap, 'jump-air': M.jumpAir, 'part-light': M.part };
     for (const e of [...S.sounds.splice(0), ...this.world.wreck.sounds.splice(0)]) if (G[e.k]) this.sfx.play(e.k, G[e.k] * e.gain, e.rate);
     const run = S.demo && S.demo.k === 'sport';

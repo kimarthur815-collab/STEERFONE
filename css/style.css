@@ -913,6 +913,7 @@ body.solobtn #tip { bottom:calc(8.6rem + env(safe-area-inset-bottom)); } /* 도�
 #bst.radio em { color:#b6ffdf; }
 /* (v0.133) 마라토너: 얻어타기 두 칸 · 회전수 줄 = 러너스 하이 */
 #bst.ride { --bg:255,138,76; } #bst.ride b { background:linear-gradient(180deg, #ffd3b0 0, #ff8a4c 55%, #b84d18 100%); } #bst.ride em { color:#ffd3b0; } #bst.ride span { letter-spacing:-.05em; }
+#bst.sky { --bg:255,214,110; } #bst.sky b { background:linear-gradient(180deg, #fff3cf 0, #ffd66e 55%, #c9922a 100%); } #bst.sky em { color:#fff0c4; } /* (v0.142 썰매) */
 #meter.runner #rpm i { background:linear-gradient(90deg, #ff9d4d, #ffd84a); } #meter.runner #rpm.red i { background:linear-gradient(90deg, #ffb52e, #fff2a8); animation:hiGlow .5s ease-in-out infinite alternate; }
 #meter.runner #gear { width:4.5rem; font:800 1.4rem/1 var(--f-ui); letter-spacing:-.02em; background:linear-gradient(180deg, #ff8f4a, #b84d18); } #meter.runner #gear.long { font-size:1.08rem; }
 #dmgBox.horse.runner { --acc:#ff8a4c; background:var(--pn); border-top-color:#ff8a4c; }

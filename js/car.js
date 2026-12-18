@@ -129,15 +129,19 @@ export const RC = { dur: 6, big: 6, grow: 0.35, mass: 10, shove: 9, yaw: 1.1, sl
 //   얻어 타기: 가속 두 번 → 앞 range m 안 가장 가까운 차 위로 jump초 동안 뛰어올라 최대 dur초 타고 있음(무적), 끝나면 앞으로 push m/s 더 빠르게·up m/s로 뛰어내림 (타고 있을 때 또 누르면 바로). 쓸 차가 없으면 게이지를 안 씀
 //   fall·down·up·grace: 쓰러짐 (말과 같은 뜻), light: 부딪힐 때 몇 배 가벼운 셈, toss: 날아가는 높이 [처음, 세기마다, 최대] m/s
 export const RUNNER = { highT: 35, minV: 14, bump: 2, drag: 0.2, pow: 0.1, cost: 0.5, range: 45, jump: 0.5, dur: 4, push: 7, up: 4.6, hop: 1.5, fall: 6, down: 1.7, upT: 0.6, grace: 1.5, light: 14, fly: 5, toss: [0.8, 0.13, 3.4],
-  seat: { sport: [-0.15, 1.17], classic: [-0.1, 1.47], horse: [-0.72, 1.46], rc: [0, 0.3] } }; // 올라서는 자리 (차 가운데에서 앞으로, 높이 m)
+  seat: { sport: [-0.15, 1.17], classic: [-0.1, 1.47], horse: [-0.72, 1.46], rc: [0, 0.3], sled: [-2.45, 1.18] } }; // 올라서는 자리 (차 가운데에서 앞으로, 높이 m)
+// (v0.142 사용자 결정 '하늘 날기 · 얼음·눈에서 안 미끄러짐 · 약 6m') 루돌프 썰매: 가속 두 번 → 게이지 cost만큼 쓰고 dur초 동안 높이 h m로 떠서 달림
+//   up·down: 떠오르고 내려앉는 초 · 떠 있는 동안: 차·가드레일에 안 부딪히고(코스 밖으로는 안 나감), 길 밖에서도 안 느려지고, 공기 저항 −drag
+export const SLED = { cost: 0.5, dur: 4, h: 3.6, up: 0.7, down: 0.8, drag: 0.12 };
 const LIGHT = { rc: 30, runner: 14 }; // 부딪힐 때 가벼운 탈것
 const KIND_P = {
   runner: { drag: 0.91, mu: 1.58, brakeForce: 17500, brakeManual: 26000, halfLength: 0.35, halfWidth: 0.3, offGrip: 1, offDrag: 0, offRoll: 2.2 },
   rc: { drag: 0.643, brakeForce: 14900, brakeManual: 20500, halfLength: 0.5, halfWidth: 0.335, offRoll: 0.35 },
   classic: { drag: 0.6916, brakeForce: 14600, brakeManual: 19000, offRoll: 1.3 },
+  sled: { drag: 0.686, mu: 1.36, brakeForce: 13900, brakeManual: 17900, halfLength: 3, halfWidth: 0.62, offRoll: 1.15 },
   horse: { drag: 0.7444, brakeForce: 13700, brakeManual: 17480, halfLength: 1.5, halfWidth: 0.5, offGrip: 1, offDrag: 0, offRoll: 2.8 },
 };
-const TOUGH = { classic: 1.3, rc: 0.4, runner: 0.8 };
+const TOUGH = { classic: 1.3, rc: 0.4, runner: 0.8, sled: 1.1 };
 const LIE = { steer: 0, gas: 0, brake: 0.6, hold: true, boost: false }; // 쓰러져 있는 동안: 끌리며 섬
 
 // (v0.051 사용자 요청 "먼저 출발하면 엔진 고장나서 느려지고, 빨리 알맞게 누르면 0.몇몇 뜨면서 가속") 출발 — 차 쪽:
@@ -185,7 +189,7 @@ export class Car {
     this.p = o ? { ...b, ...o, base: b } : b;
     this.dmg.simple = this.legs; this.high = 0; this.ride = null; this.dmg.tough = TOUGH[k] || 1;
   }
-  get legs() { return this._kind === 'horse' || this._kind === 'runner'; } // 다리로 달림 (구르지 않고 쓰러짐, 떨어질 부품·기어·불꽃이 없음)
+  get legs() { return this._kind === 'horse' || this._kind === 'runner' || this._kind === 'sled'; } // 다리로 달림 (구르지 않고 쓰러짐, 떨어질 부품·기어·불꽃이 없음)
   get riding() { return this.remote ? !!this.rideOn : !!this.ride; } // (v0.133 남의 차에 얻어 탐)
   // 수동 변속 (말은 기어가 없어서 늘 저절로 — 메뉴에서 수동을 골라 둬도)
   get manual() { return this._manual && !this.legs; }
@@ -200,10 +204,12 @@ export class Car {
   }
   // 쓰러지는 중 (일어나는 동작 전까지 — 그림·온라인·리플레이)
   get down() { return this.remote ? !!this.downOn : (this.downT || 0) > (this._kind === 'runner' ? RUNNER.upT : HORSE.up); }
+  // (v0.142) 썰매가 떠 있는 정도 0~1
+  get sky() { if (this._kind !== 'sled') return 0; if (this.remote) return this.skyK || 0; const t = this.skyT || 0; if (!(t > 0)) return 0; const a = Math.min(1, (SLED.dur - t) / SLED.up), b = Math.min(1, t / SLED.down), k = Math.max(0, Math.min(a, b)); return k * k * (3 - 2 * k); }
   get air() { return this.remote ? !!this.airOn : !!(this.out && this.tumble && this.tumble.air); }
   _spark(x, y, z, vx, vy, k, sx = 0, sy = 0) { if (this.kind === 'rc') spark(x, y, z - 0.15, vx, vy, k * 0.4, sx, sy, 0.4); else if (!this.legs) spark(x, y, z, vx, vy, k, sx, sy); } // (말은 불꽃이 안 튐, RC카는 작게)
 
-  boostReset(g = BOOST.start) { const B = this.boost; B.g = g; B.on = B.was = B.reqWas = B.lock = false; B.robotT = 0; this.robotOn = false; this.launchT = 0; this.penT = 0; this.bigT = 0; this.bashT = 0; } // (v0.051 새 판: 출발 부스트·엔진 고장도 없앰 · v0.081 로봇도)
+  boostReset(g = BOOST.start) { const B = this.boost; B.g = g; B.on = B.was = B.reqWas = B.lock = false; B.robotT = 0; this.robotOn = false; this.launchT = 0; this.penT = 0; this.bigT = 0; this.bashT = 0; this.skyT = 0; } // (v0.051 새 판: 출발 부스트·엔진 고장도 없앰 · v0.081 로봇도)
 
   // (v0.048) 부스트: 켤지 정하고 게이지를 씀 / 안 쓰면 드리프트·슬립스트림·시간으로 채움 (점프는 fly에서)
   //   req = 가속 두 번 누르고 있음, ok = 지금 쓸 수 있음 (가속 꽉·브레이크·사이드 아님·앞으로)
@@ -243,6 +249,7 @@ export class Car {
     else if (this.kind === 'horse') this._jump(dt, req, ok, sp); // (v0.095 말은 부스트 대신 점프)
     else if (this.kind === 'rc') this._giant(dt, req, sp); // (v0.135 RC카는 부스트 대신 거대화)
     else if (this.kind === 'runner') this._hitch(dt, req, sp);
+    else if (this.kind === 'sled') this._soar(dt, req, sp);
     else return false;
     return true;
   }
@@ -287,6 +294,13 @@ export class Car {
   _hitch(dt, req, sp) {
     const B = this.boost; B.on = B.was = false;
     if (req && !B.reqWas && B.g >= RUNNER.cost - 1e-6 && !this.dmg.dead && !(this.downT > 0)) this.rideReq = true;
+    B.reqWas = req; this._fill(dt, sp);
+  }
+  // (v0.142) 썰매 하늘 날기: 두 번 누른 순간 한 번 → dur초. 맵 밖에 나가 있을 땐 못 씀
+  _soar(dt, req, sp) {
+    const B = this.boost; B.on = B.was = false;
+    if (this.skyT > 0) { B.reqWas = req; return; }
+    if (req && !B.reqWas && B.g >= SLED.cost - 1e-6 && !this.dmg.dead && !this.out) { B.g = Math.max(0, B.g - SLED.cost); B.n++; this.skyT = SLED.dur; this.soars = (this.soars || 0) + 1; }
     B.reqWas = req; this._fill(dt, sp);
   }
   // 게이지: 시간·슬립스트림·드리프트로 참
@@ -422,7 +436,7 @@ export class Car {
     this.dmg.god = !!this.robotOn || this.big || this.safeT > 0; // (v0.081 클래식 로봇은 무적 · v0.135 거대한 RC카도)
     if (this.kind === 'rc') this._grow(dt);
     if (this.dmg.flatT > 0) this.dmg.flatT = Math.max(0, this.dmg.flatT - dt); // (밟혀 납작한 동안은 또 안 밟힘)
-    if (this.legs) inp = this._fall(dt, inp); // (v0.095 쓰러져 있으면 조종이 안 됨)
+    if (this.legs && this._kind !== 'sled') inp = this._fall(dt, inp); // (v0.095 쓰러져 있으면 조종이 안 됨)
     if (this.bashT > 0) { this.bashT = Math.max(0, this.bashT - dt); if (!inp.hold) inp = this._bashed(inp); } // (v0.135)
     if (this.flung) this._fling(track);
     if (this.out) { this.fly(dt, track, inp); return; }
@@ -433,7 +447,7 @@ export class Car {
     // 손상 (v0.034): 엔진 힘·공기 저항·앞뒤 다운포스. 부서지면 엔진이 꺼짐
     const dg = this.dmg, dead = !!(dg && dg.dead);
     const hi = this.kind === 'runner' ? this.high : 0; // (v0.133 러너스 하이)
-    const pw = (dg ? dg.power : 1) * (1 + RUNNER.pow * hi), dragK = (dg ? dg.dragK : 1) * (1 - RUNNER.drag * hi), aF = dg ? dg.aeroF : 1, aR = dg ? dg.aeroR : 1;
+    const pw = (dg ? dg.power : 1) * (1 + RUNNER.pow * hi), dragK = (dg ? dg.dragK : 1) * (1 - RUNNER.drag * hi) * (1 - SLED.drag * this.sky), aF = dg ? dg.aeroF : 1, aR = dg ? dg.aeroR : 1;
 
     // --- 노면·높이 ---
     let ch0 = Math.cos(this.heading), sh0 = Math.sin(this.heading), grade = 0;
@@ -446,8 +460,12 @@ export class Car {
       const kw = track.edge ? track.kerbAt(q.d, q.i) : 0, ad = Math.abs(q.d);
       this.kerb = kw > 0 && ad + 0.8 > track.roadHalf && ad - 0.8 < track.roadHalf + kw ? 1 : 0;
       this.z = q.z;
+      if (this.skyT > 0) { // (v0.142 썰매) 끊긴 자리 위에선 안 내려옴
+        this.skyT = Math.max(0, this.skyT - dt); if (track.gap && this.skyT < SLED.down + 0.1 && track.inGap((q.s + Math.max(0, this.u) * (SLED.down + 0.2)) % track.length)) this.skyT = SLED.down + 0.1;
+        this.z += SLED.h * this.sky; this.surface = 0; this.slam = 0;
+      }
       grade = q.gz * (ch0 * q.tx + sh0 * q.ty); // 차가 향한 쪽의 기울기 (+ = 오르막)
-      if (track.gap && track.ground && track.inGap(q.s) && Math.abs(q.d) < track.wallHalf + 1) { this.launch(track, q); this.fly(dt, track, inp); return; } // (v0.074 점프대 — 땅이 없는 시험용 코스에선 그냥 도로처럼)
+      if (track.gap && !(this.skyT > 0) && track.ground && track.inGap(q.s) && Math.abs(q.d) < track.wallHalf + 1) { this.launch(track, q); this.fly(dt, track, inp); return; } // (v0.074 점프대 — 땅이 없는 시험용 코스에선 그냥 도로처럼)
       this.vAlong = (this.u * ch0 - this.v * sh0) * q.tx + (this.u * sh0 + this.v * ch0) * q.ty;
     }
     this.pitch = Math.atan(grade);
@@ -640,7 +658,7 @@ export class Car {
         if (Math.abs(q.d) > track.wallHalf + 0.6) this.goOut(q.s, track, !!this.breach);
       } else if (track.open) { // (v0.044 서킷) 가드레일 없음: 탈출로로 그대로 달려 나감 (3D 물리 — 땅 종류·벽)
         const q = track.closest(this.x, this.y, this.hint, this.z, this._qs || (this._qs = {}));
-        if (Math.abs(q.d) > track.wallHalf) this.goOut(q.s, track, false);
+        if (Math.abs(q.d) > track.wallHalf) { this.skyT = 0; this.goOut(q.s, track, false); }
       }
       if (this.hopReq && track.ground) { if (!this.out) this.goOut(this.trackS, track, false); this._hop(); } // (v0.095 말 점프)
     }
@@ -896,6 +914,9 @@ export class Car {
       }
     }
     if (!found) return;
+    if (this.skyT > 0) { // (v0.142 하늘을 나는 썰매) 코스 가장자리에서 부드럽게 막힘 (부딪힘·손상 없음)
+      this.x -= nx * pen; this.y -= ny * pen; const a = this.u * ch - this.v * sh, b = this.u * sh + this.v * ch, o = Math.max(0, a * nx + b * ny), c = a - nx * o, d = b - ny * o; this.u = c * ch + d * sh; this.v = -c * sh + d * ch; return;
+    }
     this.touched = true;
     // 세계 좌표 속도
     let vx = this.u * ch - this.v * sh, vy = this.u * sh + this.v * ch;
@@ -991,7 +1012,7 @@ export function draftAll(cars) {
 export function rideTarget(c, cars, len) {
   let best = null, bd = RUNNER.range;
   for (const o of cars) {
-    if (o === c || o.kind === 'runner' || o.gone || o.out || o.robotOn || o.down || (o.dmg && (o.dmg.dead || o.dmg.flatT > 0)) || Math.abs(o.z - c.z) > 4) continue;
+    if (o === c || o.kind === 'runner' || o.sky > 0 || o.gone || o.out || o.robotOn || o.down || (o.dmg && (o.dmg.dead || o.dmg.flatT > 0)) || Math.abs(o.z - c.z) > 4) continue;
     if (cars.some((q) => q !== c && q.ride && q.ride.host === o)) continue;
     let d = o.trackS - c.trackS; d -= Math.round(d / len) * len;
     if (d > 1 && d < bd) { bd = d; best = o; }
@@ -1043,7 +1064,7 @@ export function steerFeel(x, kmh, f = STEER_FEEL) {
 // 다리 위·아래처럼 높이가 다르면 무시. 부딪힌 세기(m/s)를 돌려줌
 export function collideCars(a, b) {
   if (a.remote && a.kind === 'rc') a._grow(1); if (b.remote && b.kind === 'rc') b._grow(1); // (v0.135 남의 거대한 RC카 크기)
-  if (a.out || b.out || Math.abs(a.z - b.z) > 3 || a.riding || b.riding || a.passT > 0 || b.passT > 0) return 0;
+  if (a.out || b.out || Math.abs(a.z - b.z) > 3 || a.riding || b.riding || a.passT > 0 || b.passT > 0 || a.sky > 0.15 || b.sky > 0.15) return 0;
   const hl = a.p.halfLength, hw = a.p.halfWidth, hl2 = b.p.halfLength, hw2 = b.p.halfWidth; // (v0.095 말은 작음)
   const dx = b.x - a.x, dy = b.y - a.y;
   if (dx * dx + dy * dy > (Math.hypot(hl, hw) + Math.hypot(hl2, hw2)) ** 2) return 0;

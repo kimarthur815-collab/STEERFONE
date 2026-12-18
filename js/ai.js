@@ -1,5 +1,5 @@
 // AI 운전자: 레이싱 라인(코너 안쪽을 파고드는 선) + 속도 계획 + 조향·페달 (순수 JS)
-import { Car, CAR, HORSE, RUNNER, rideTarget } from './car.js';
+import { Car, CAR, HORSE, RUNNER, SLED, rideTarget } from './car.js';
 
 const G = 9.81;
 const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
@@ -200,7 +200,12 @@ export class Driver {
       if (!this.hopT && B.g >= RUNNER.cost && v > 16 && !c.out && !c.ride && !(c.downT > 0) && this.lookK++ % 24 === 0) { const o = rideTarget(c, others, t.length); if (o) { let d = o.trackS - c.trackS; d -= Math.round(d / t.length) * t.length; boost = d > 4 && d < 38; } }
       if (boost) this.hopT = 12;
     }
-    const hop = boost && (c.kind === 'horse' || c.kind === 'rc' || c.kind === 'runner');
+    if (c.kind === 'sled') { // (v0.142) AI 썰매: 앞을 막은 느린 차 위로 날아감 (한 번 날면 8초 쉼)
+      this.hopT = Math.max(0, (this.hopT || 0) - 1 / 240);
+      boost = !this.hopT && !!blk && blkA > 5 && blkA < 24 && v > 16 && v > blk.u - 0.5 && !c.out && !(c.skyT > 0) && B.g >= SLED.cost; if (boost) this.hopT = 8;
+      if (c.sky > 0.3) { follow = Infinity; this.side *= 0.99; }
+    }
+    const hop = boost && (c.kind === 'horse' || c.kind === 'rc' || c.kind === 'runner' || c.kind === 'sled');
     if (hop) boost = false;
     // 쓰는 동안: 계획 최고 + 초속 7m까지 / 끈 뒤 3초: 계획을 넘지 않는 만큼은 빨라진 속도 그대로 (부스트로 번 걸 바로 브레이크로 버리지 않게)
     if (boost) { this.carry = 3; target = Math.max(target, ahead + 7); }

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """탈것 고르기 카드·핸들 폰에 쓰는 탈것 그림 (투명 배경 WebP) 만들기 (v0.098)
-게임 안의 진짜 모델을 작은 스튜디오 조명에서 찍음 → img/vehicles/{sport,classic,horse,rc,runner}-{색 번호 0~5 = js/scene.js LIVERIES}.webp
+게임 안의 진짜 모델을 작은 스튜디오 조명에서 찍음 → img/vehicles/{sport,classic,horse,rc,runner,sled}-{색 번호 0~5 = js/scene.js LIVERIES}.webp
 쓰는 법: python3 -m http.server 8123 (저장소에서) 뒤에 python3 tools/vehicle-thumbs.py [주소] [탈것 하나만]"""
 import base64, io, pathlib, sys
 from PIL import Image
@@ -20,15 +20,15 @@ JS = """async ({W, H, ONLY}) => {
   const pm = new T.PMREMGenerator(r), env = pm.fromScene(room, 0.02).texture;
   const sc = new T.Scene(); sc.environment = env; sc.environmentIntensity = 1.1;
   const key = new T.DirectionalLight(0xfff4e6, 2.6); key.position.set(4, 6, -5); const rim = new T.DirectionalLight(0xffe0c0, 2.0); rim.position.set(-6, 4, 6); sc.add(key, rim);
-  for (const [k, ang, tilt, fov] of [['sport', 0.72, 0.16, 20], ['classic', 0.72, 0.16, 20], ['horse', 0.95, 0.07, 20], ['rc', 0.72, 0.2, 20], ['runner', 0.75, 0.05, 20]].filter(([k]) => !ONLY || k === ONLY)) {
+  for (const [k, ang, tilt, fov] of [['sport', 0.72, 0.16, 20], ['classic', 0.72, 0.16, 20], ['horse', 0.95, 0.07, 20], ['rc', 0.72, 0.2, 20], ['runner', 0.75, 0.05, 20], ['sled', 0.82, 0.14, 20]].filter(([k]) => !ONLY || k === ONLY)) {
     S.world.setPlayerKind(k); const m = S.world._meOutside(), par = m.parent;
     m.visible = true; m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); m.scale.set(1, 1, 1);
-    if (m.drive) for (let i = 0; i < 44; i++) m.drive({ u: 0, wu: k === 'runner' ? 14 : 0, v: 0, accLat: 0, accLong: 0, dmg: S.car.dmg }, 1 / 30, 1);
+    if (m.drive) for (let i = 0; i < 44; i++) m.drive({ u: 0, wu: k === 'runner' || k === 'sled' ? 14 : 0, v: 0, accLat: 0, accLong: 0, dmg: S.car.dmg }, 1 / 30, 1);
     m.levels.forEach((l, i) => { l.object.visible = i === 0; }); m.autoUpdate = false;
     if (m.rider) m.rider.visible = true; if (m.rc) { m.showOp = false; if (m.op) m.op.visible = false; m.guts.visible = false; }
     sc.add(m); m.updateMatrixWorld(true);
     const box = new T.Box3(), v = new T.Vector3();
-    const L = k === 'runner' ? [0.5, 1.82, 0.6] : k === 'rc' ? [0.335, 0.49, 0.5] : k === 'horse' ? [0.45, 2.62, 1.45] : [1.0, k === 'sport' ? 1.28 : 1.48, 2.32];
+    const L = k === 'sled' ? [0.66, 2.5, 3] : k === 'runner' ? [0.5, 1.82, 0.6] : k === 'rc' ? [0.335, 0.49, 0.5] : k === 'horse' ? [0.45, 2.62, 1.45] : [1.0, k === 'sport' ? 1.28 : 1.48, 2.32];
     const cam = new T.PerspectiveCamera(fov, W / H, 0.1, 100);
     // 앞(−z)이 화면 오른쪽 앞을 봄
     const dir = new T.Vector3(Math.sin(ang), Math.tan(tilt), -Math.cos(ang)).normalize(); // 카메라가 있는 쪽
@@ -48,7 +48,7 @@ with sync_playwright() as p:
     g = b.new_page(viewport={'width': 640, 'height': 360})
     g.on('pageerror', lambda e: print('E', str(e)[:500])); g.on('console', lambda m: m.type == 'error' and 'ERR_' not in m.text and print('C', m.text[:600]))
     g.goto(f'{url}/index.html?q=high', wait_until='domcontentloaded')
-    g.wait_for_function("window.__sf&&__sf.world.horseKit&&__sf.world.classicKit&&__sf.world.riderKit&&__sf.world.rcKit&&__sf.world.runKit", timeout=240000)
+    g.wait_for_function("window.__sf&&__sf.world.horseKit&&__sf.world.classicKit&&__sf.world.riderKit&&__sf.world.rcKit&&__sf.world.runKit&&__sf.world.sledKit", timeout=240000)
     g.evaluate("__sf.TEST.manual=true"); g.wait_for_timeout(1500)
     res = g.evaluate(JS, {'W': W, 'H': H, 'ONLY': sys.argv[2] if len(sys.argv) > 2 else None}); b.close()
 (root / 'img/vehicles').mkdir(parents=True, exist_ok=True)

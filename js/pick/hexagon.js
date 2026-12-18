@@ -88,7 +88,7 @@ export class SkillCard {
   // 폰: 게임 화면이 보여 주는 동안(dur초) 게이지만 흉내 내서 닳았다 다시 참
   play(dur) {
     clearTimeout(this.pt); clearTimeout(this.pt2);
-    const s = this.g.style, left = this.id === 'horse' ? 66.7 : this.id === 'runner' ? 50 : 0, use = this.id === 'horse' || this.id === 'runner' ? 0.35 : dur * 0.62;
+    const s = this.g.style, left = this.id === 'horse' ? 66.7 : this.id === 'runner' || this.id === 'sled' ? 50 : 0, use = this.id === 'horse' || this.id === 'sled' || this.id === 'runner' ? 0.35 : dur * 0.62;
     this.el.classList.add('on'); s.transition = `width ${use}s linear ${this.id === 'sport' ? 0.5 : 0.9}s`; s.width = `${left}%`;
     this.pt = setTimeout(() => { this.el.classList.remove('on'); s.transition = 'width .9s ease-out'; s.width = '100%'; this.pt2 = setTimeout(() => { s.transition = ''; }, 950); }, dur * 1000);
   }

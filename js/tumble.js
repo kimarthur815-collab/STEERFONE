@@ -118,7 +118,7 @@ export class Tumble {
     this.p = add([car.x, car.y, car.z], u, this.cg); // 무게중심
     this.v = vel.slice();
     this.w = add([0, 0, car.r || 0], toWorld(axes(this.q), spin)); // 세상 각속도 (+ 몸 축 회전 spin)
-    this.horse = car.kind === 'horse' || car.kind === 'runner'; // (v0.095) 험지에서도 도로 접지, 늘 바로 섬
+    this.horse = car.kind === 'horse' || car.kind === 'runner' || car.kind === 'sled'; this.sled = car.kind === 'sled'; // (v0.095) 험지에서도 도로 접지, 늘 바로 섬
     this.offRoll = (car.p && car.p.offRoll) || 1; // (v0.098) 탈것마다 맵 밖 굴림 저항
     this.rc = car.kind === 'rc';
     this.shape = car.kind === 'runner' ? RUN_SHAPE : this.horse ? HORSE_SHAPE : this.rc ? RC_SHAPE : CAR_SHAPE;
@@ -199,7 +199,7 @@ export class Tumble {
       if (ctl && i < 2 && ctl.delta) { const c = Math.cos(ctl.delta), s2 = Math.sin(ctl.delta); fw = add(scl(A[0], c), A[1], s2); }
       const d = norm(add(fw, n, -dot(fw, n))), lat = cross(n, d);
       const arm = rc ? add(Pi.r, A[0], rc.arm[i < 2 ? 0 : 1] - ALL[i][0]) : null, vq = rc ? add(this.v, cross(this.w, arm)) : vp; // (RC카: 큰 차 바퀴 자리의 빠르기)
-      const vt = add(vq, n, rc ? -dot(vq, n) : -vn), vl = dot(vt, d), vy = dot(vt, lat), kind = horse && Pi.kind !== 3 ? 0 : Pi.kind; // (v0.095 말: 풀·모래·자갈도 도로처럼)
+      const vt = add(vq, n, rc ? -dot(vq, n) : -vn), vl = dot(vt, d), vy = dot(vt, lat), kind = horse && !this.sled && Pi.kind !== 3 ? 0 : Pi.kind; // (v0.095 말: 풀·모래·자갈도 도로처럼)
       const cap = (T.mu[kind] + (kind ? Math.min(T.plowMax, T.plow * Math.max(0, Math.abs(vy) - T.plowFrom)) * (this.landK || 1) : 0)) * Fn * (ctl && ctl.grip ? ctl.grip : 1);
       let Fx = -Math.sign(vl) * Math.min(T.rollRes[kind] * (Pi.kind ? this.offRoll : 1) * Fn, 4000 * Math.abs(vl)), capY = cap;
       if (kind === 4) Fx -= Math.sign(vl) * Math.min(T.gravelDrag * Math.abs(vl), cap);
@@ -233,7 +233,7 @@ export class Tumble {
       const fw = norm(add(A[0], n, -dot(A[0], n))), lt = cross(n, fw), vf = dot(this.v, fw), vlat = dot(this.v, lt), sp2 = Math.hypot(vf, vlat);
       const beta = sp2 > 2 ? Math.atan2(vlat, Math.abs(vf)) : 0, rN = dot(this.w, n);
       if (Math.abs(beta) > (T.assistSlip * Math.PI) / 180 && sp2 > 2) {
-        const mu = T.mu[horse && this.kind !== 3 ? 0 : this.kind ?? 1], rMax = (mu * 9.81) / Math.max(sp2, 1), rDes = Math.max(-rMax, Math.min(rMax, (vf * Math.tan(ctl.delta || 0)) / 2.6)), over = rN - rDes;
+        const mu = T.mu[horse && !this.sled && this.kind !== 3 ? 0 : this.kind ?? 1], rMax = (mu * 9.81) / Math.max(sp2, 1), rDes = Math.max(-rMax, Math.min(rMax, (vf * Math.tan(ctl.delta || 0)) / 2.6)), over = rN - rDes;
         if (Math.sign(over) === Math.sign(rN)) tau = add(tau, n, -T.assist * over * I[2]);
       }
     }

@@ -15,7 +15,7 @@ export const AXES = [ // 육각형 꼭짓점: 위에서부터 시계 방향 (맨
 // line = 소개 한 줄 (클래식은 사용자가 정한 말투 "평범한 자동차 입니다 로봇으로 변하는 것만 빼면요", 스포츠카·말은 사용자가 이쪽이 낫다고 함)
 export const VEHICLES = {
   sport: {
-    id: 'sport', name: '스포츠카', line: '다섯 중 가장 빨라요',
+    id: 'sport', name: '스포츠카', line: '여섯 중 가장 빨라요',
     real: { speed: 259, brake: 97, sand: 69, tough: 100 }, feel: { style: 9, hard: 4 },
     base: { name: '간지난다', text: '' },
     skill: { name: '부스트', text: '가속을 두 번 누르고 있으면 불을 뿜으며 더 빨라져요', gauge: 1 },
@@ -41,6 +41,13 @@ export const VEHICLES = {
     base: { name: '러너스 하이', text: '안 부딪히고 달리면 점점 빨라져요' },
     skill: { name: '얻어 타기', text: '앞차 지붕에 올라탔다가 앞으로 뛰어내려요', gauge: 1 / 2 },
     note: { style: '헬멧 쓰고 자동차랑 달리기 시합', hard: '어려워요. 느려서 얻어 타기를 잘 써야 앞서요' },
+  },
+  sled: {
+    id: 'sled', name: '루돌프 썰매', line: '루돌프가 끄는 썰매예요. 급하면 하늘로 날아요',
+    real: { speed: 251, brake: 110, sand: 67, tough: 110 }, feel: { style: 10, hard: 6 },
+    base: { name: '눈길 전문', text: '눈과 얼음에서 안 미끄러져요' },
+    skill: { name: '하늘 날기', text: '게이지 절반으로 4초 동안 떠서 차들 위를 지나가요', gauge: 1 / 2 },
+    note: { style: '코가 빛나는 루돌프와 반짝이는 썰매', hard: '조금 어려워요. 길이가 6m라 좁은 데서 조심하고, 멈출 땐 일찍 줄여야 해요' },
   },
   rc: {
     id: 'rc', name: 'RC카', line: '길이 1m, 주인은 출발점에서 조종기를 잡고 있어요',
