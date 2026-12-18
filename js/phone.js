@@ -190,6 +190,7 @@ $('pMapBack').onclick = () => sendEvent({ kind: 'map', value: 'back' });
 
 // (v0.098 사용자 결정 '폰에도 넣기') 탈것 고르기: 그림 + 육각형 + 능력. 고르는 것은 게임 화면이 정하고 폰은 따라 그림
 const pHex = new Hexagon($('pcHex')), pSkill = new SkillCard($('pcSkill'), '화면에서 보기'), veh = (value) => sendEvent({ kind: 'veh', value });
+document.querySelector('.pc-foot').before(pSkill.ps); // (기본 효과는 육각형 밑에 — 왼쪽은 그림 자리가 모자람)
 const COLOR_NAME = ['빨강', '파랑', '노랑', '하양', '검정', '초록']; // (pick/picker.js와 같게 — 폰은 3D 코드를 안 불러옴)
 $('pcCol').onclick = (e) => { const b = e.target.closest('[data-c]'); if (b) veh(`c${b.dataset.c}`); };
 function pCols(v) { // (v0.103 색)

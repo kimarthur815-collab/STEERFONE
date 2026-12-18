@@ -1,6 +1,6 @@
 // 탈것 고르기의 육각형 능력표 + 능력 단추 (v0.098) — 게임 화면(js/pick/picker.js)과 핸들 폰(js/phone.js)이 같이 씀, 모양은 css/pick.css
 import { AXES, VEHICLES, scores, axisNote } from '../vehicles.js';
-import { SKILL_ICON } from './icons.js';
+import { BASE_ICON, SKILL_ICON } from './icons.js';
 
 const R = 112, VB = [-200, -152, 400, 304]; // 그림 크기: 반지름, 보이는 칸 (꼭짓점 글자 자리까지)
 const at = (i, r) => { const a = ((i * 60 - 90) * Math.PI) / 180; return [Math.cos(a) * r, Math.sin(a) * r]; };
@@ -63,20 +63,23 @@ export class Hexagon {
   }
 }
 
-// 능력 단추: 그림 · 이름 · 설명 · 게이지 (누르면 게임 화면의 3D에서 보여 줌)
+// 기본 효과 줄(늘 켜져 있음) + 능력 단추: 그림 · 이름 · 설명 · 게이지 (누르면 게임 화면의 3D에서 보여 줌)
 export class SkillCard {
   constructor(el, go = '보기') {
     this.el = el; this.id = null;
     el.classList.add('ab');
-    el.innerHTML = `<span class="ab-ic"><svg viewBox="0 0 24 24" aria-hidden="true"></svg></span><span class="ab-tx"><b></b><small></small></span><span class="ab-go"><i></i><em>${go}</em></span><span class="ab-g"><i></i></span>`;
-    this.ic = el.querySelector('svg'); this.nm = el.querySelector('.ab-tx b'); this.tx = el.querySelector('.ab-tx small'); this.g = el.querySelector('.ab-g i'); this.gv = -1;
+    el.innerHTML = `<span class="ab-ic"><svg viewBox="0 0 24 24" aria-hidden="true"></svg></span><span class="ab-tx"><b><i>발동 능력</i><span></span></b><small></small></span><span class="ab-go"><i></i><em>${go}</em></span><span class="ab-g"><i></i></span>`;
+    this.ps = document.createElement('div'); this.ps.className = 'ab pv'; el.before(this.ps);
+    this.ps.innerHTML = '<span class="ab-ic"><svg viewBox="0 0 24 24" aria-hidden="true"></svg></span><span class="ab-tx"><b><i>기본 효과</i><span></span></b><small></small></span>';
+    this.ic = el.querySelector('svg'); this.nm = el.querySelector('.ab-tx b span'); this.tx = el.querySelector('.ab-tx small'); this.g = el.querySelector('.ab-g i'); this.gv = -1;
   }
   set(id) {
     if (id === this.id) return;
-    const s = VEHICLES[id].skill; this.id = id;
+    const s = VEHICLES[id].skill, p = VEHICLES[id].base; this.id = id;
+    this.ps.dataset.kind = id; this.ps.querySelector('svg').innerHTML = BASE_ICON[id]; this.ps.querySelector('b span').textContent = p.name; this.ps.querySelector('small').textContent = p.text;
     clearTimeout(this.pt); clearTimeout(this.pt2); this.el.classList.remove('on'); this.g.style.transition = ''; this.g.style.width = '100%'; this.gv = 100; // (보여 주던 중에 넘기면 처음으로)
     this.ic.innerHTML = SKILL_ICON[id]; this.nm.textContent = s.name; this.tx.textContent = s.text; this.el.dataset.kind = id;
-    this.el.setAttribute('aria-label', `능력 ${s.name}: ${s.text}. 누르면 보여 줘요`);
+    this.el.setAttribute('aria-label', `발동 능력 ${s.name}: ${s.text}. 누르면 보여 줘요`);
   }
   gauge(v, on) { // v: 남은 게이지 0~1, on: 보여 주는 중
     const k = Math.round(v * 200) / 2; if (k !== this.gv) { this.gv = k; this.g.style.width = `${k}%`; }
