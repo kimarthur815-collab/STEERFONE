@@ -8,7 +8,9 @@ import { Sky } from './env/sky.js';
 import { Ocean } from './env/ocean.js';
 import { makeGroundMaterial } from './env/ground.js';
 import { Post } from './env/post.js';
-import { lightAt, exposureFor, nightFor, fixSun } from './env/daytime.js';
+import { lightAt, exposureFor, nightFor, fixSun, setDay } from './env/daytime.js';
+import { DESERT, desertProps, PROP_SIZE } from './desert.js';
+import { buildDesertProps } from './env/desertview.js';
 import { pickQuality, DynRes } from './env/quality.js';
 import { makeLampUniforms, addLampPools, setCheapLight, MAX_LAMPS } from './env/lamps.js';
 import { TreeKit } from './env/trees.js';
@@ -455,6 +457,7 @@ export class World {
     this.shared = { uTime: { value: 0 } };
     this.sky = new Sky(r, { envSize: Q.envSize, skySteps: Q.skySteps, cloudShadow: Q.cloudShadow, envStep: Q.envStep, pmremSize: Q.pmremSize });
     scene.add(this.sky.dome);
+    if (track.desert) this.sky.uniforms.uGround.value.set(0.17, 0.075, 0.035); // (v0.116 사막: 차에 비치는 땅도 붉은 모래빛)
     if (track.open) this.sky.uniforms.uGround.value.set(0.075, 0.105, 0.05); // (v0.104 서킷: 차에 비치는 땅이 해안의 누런 풀빛이라 차 가장자리에 노란 테가 보이던 것)
     this.sun = new THREE.DirectionalLight(0xffffff, 1);
     scene.add(this.sun, this.sun.target);
@@ -474,8 +477,10 @@ export class World {
 
     // (v0.044) 서킷: 바다 없는 들판 + 벽 안쪽 평평 (js/circuit.js), 해는 낮에 고정 (사용자 결정 '낮 고정')
     this.circuit = !!track.edge;
+    this.desert = !!track.desert; // (v0.116) 사막 협곡: 바다·숲·풀 없음, 땅은 js/desert.js, 해는 한낮 → 노을 (사용자 결정)
     fixSun(this.circuit ? SUN_FIXED : null);
-    this.terrain = this.circuit ? buildCircuitTerrain(track, track.edge) : buildTerrain(track);
+    setDay(this.desert ? DESERT.sun : null);
+    this.terrain = this.circuit ? buildCircuitTerrain(track, track.edge) : buildTerrain(track, track.terrainOpts || {});
     this._buildLand();
     this._buildTrack();
     this._buildTrees();
@@ -898,11 +903,11 @@ export class World {
     this.bbox = [bx0, bx1, by0, by1];
     FOREST.texSize = Q.trees.forestTex;
     const fcx = (bx0 + bx1) / 2, fcy = (by0 + by1) / 2;
-    this.coastDist = this.circuit ? () => CIRCUIT_INLAND : undefined; // (서킷: 늘 내륙 — 해송·사이프러스)
+    this.coastDist = this.circuit ? () => CIRCUIT_INLAND : this.desert ? () => 0 : undefined; // (서킷: 늘 내륙 — 해송·사이프러스, 사막: 나무 없음)
     const forestTex = forestDensityTexture(fcx, fcy, this.coastDist);
     this.forestInfo = { tex: forestTex, cx: fcx, cy: fcy, span: FOREST.texSpan, fade: [Q.trees.far * 0.75, Q.trees.far] };
     const circ = this.circuit ? { cx: fcx, cy: fcy, r: Math.max(bx1 - bx0, by1 - by0) * 0.62 } : null;
-    this.groundMat = addLampPools(makeGroundMaterial(this.shared, { bump: Q.bump, forest: this.forestInfo, circuit: circ }), this.lampU);
+    this.groundMat = addLampPools(makeGroundMaterial(this.shared, { bump: Q.bump, forest: this.desert ? null : this.forestInfo, circuit: circ, desert: this.desert ? { floor: DESERT.floor, wash: DESERT.wash } : null }), this.lampU);
     // 땅 (v0.029: 덩어리로 나눠 화면 밖 덩어리는 안 그림 — 점·법선은 같이 써서 모습은 그대로)
     //   자세한 땅(코스 둘레): 4×4 칸, 먼 땅: 코스 가운데 3km 안은 3×3 칸 + 그 밖은 방향별 8조각(폰은 4조각)
     const T = this.terrain, X1 = T.x0 + (T.nx - 1) * T.cell, Y1 = T.y0 + (T.ny - 1) * T.cell;
@@ -922,7 +927,7 @@ export class World {
     this.scene.add(this.farGround);
     // (v0.101 빠르게, 모습 그대로) 넓고 무거운 땅은 차·길·나무 다음에 — 가려진 픽셀을 안 칠하게 (불투명한 것끼리라 순서가 바뀌어도 그림은 같음)
     for (const m of this.farGround.children) m.renderOrder = 6;
-    if (this.circuit) { this.ocean = null; return; } // (서킷: 바다 없음)
+    if (this.circuit || this.desert) { this.ocean = null; return; } // (서킷·사막: 바다 없음)
     this.ocean = new Ocean(this.renderer, {
       detailSize: Q.oceanDet, detailWaves: Q.oceanWaves, every: Q.oceanEvery, lace: Q.lace, fragWaves: Q.fragWaves, nearDeriv: Q.nearDeriv,
     });
@@ -982,7 +987,7 @@ export class World {
     const spotAt = []; // 가드레일이 뚫리면 그 자리 것도 치움 { side 0 왼쪽·1 오른쪽, s }
     for (let i = 0; i < N; i += step) {
       if (tr.bridge[i]) continue;
-      for (const side of [1, -1]) { spots.push(place(i, side * (W + 0.55))); spotAt.push({ side: side > 0 ? 0 : 1, s: tr.s[i] }); } // 가드레일 기둥 바깥 (v0.027)
+      for (const side of [1, -1]) { if (tr.railGone && tr.railGone(side > 0 ? 0 : 1, tr.s[i])) continue; spots.push(place(i, side * (W + 0.55))); spotAt.push({ side: side > 0 ? 0 : 1, s: tr.s[i] }); } // 가드레일 기둥 바깥 (v0.027)
     }
     const inst = (geo, mat, list) => {
       const m = new THREE.InstancedMesh(geo, mat, list.length);
@@ -1104,6 +1109,13 @@ export class World {
     this._pv = new THREE.Matrix4();
     this._pv2 = new THREE.Matrix4();
     if (this.circuit) { this.grass = null; this.props = null; return; } // (서킷: 깎은 잔디는 땅 색으로, 덤불·바위 없음)
+    if (this.desert) { // (v0.116) 사막: 풀 없음, 소품은 트리포 모델 (뷰트·후두·바위·선인장) + 덤불
+      this.grass = null; this.props = null;
+      this.desertList = desertProps(this.track, roadDist, heightAt);
+      this.desertProps = buildDesertProps(this.desertList, heightAt, (m) => addLampPools(m, this.lampU, 'lamp-desert'), { shadows: !!Q.shadow });
+      this.scene.add(this.desertProps);
+      return;
+    }
     // 가까운 풀 (가드레일 바깥부터)
     if (Q.grass) this.grass = new Grass(T, { roadClear: this.track.wallHalf + 0.4, grid: Q.grass.grid, cell: Q.grass.cell, forest: this.forestInfo, shared: this.shared });
     if (this.grass) {

@@ -5,6 +5,7 @@ import { makeGround } from './terrain.js';
 import { circuitLayout, makeCircuitGround } from './circuit.js';
 import { gantrySpan } from './env/circuitview.js';
 import { MAPS, MAP_KEY, mapChoice } from './maps.js';
+import { PROP_SIZE } from './desert.js';
 import { MAP_ART } from './mapart.js';
 import { buildObstacles } from './obstacles.js';
 import { TREE } from './env/trees.js';
@@ -71,6 +72,10 @@ const world = new World($('gl'), track, { phone: PHONE_DISPLAY });
 track.groundAt = (x, y) => world.terrain.heightAt(x, y); // 맵 밖으로 날아간 차가 떨어질 땅
 track.ground = track.edge ? makeCircuitGround(track, world.terrain) : makeGround(track, world.terrain); // (v0.040) 도로·갓길 비탈·지형·바다 + 땅 종류 (맵 밖 운전·모래·물 튐), 서킷은 탈출로·자갈
 track.obstacles = buildObstacles(track, world.terrain, { trees: world.forest.data, treeVariants: TREE.variants, rocks: world.props ? world.props.rocks.data : null, bushes: world.props ? world.props.bushes.data : null, gantry: gantrySpan(track) }); // 나무·바위·기둥·덤불
+if (world.desertList) for (const p of world.desertList) { // (v0.116) 사막 소품: 뷰트·후두·바위·선인장 (덤불은 지나감)
+  const S = PROP_SIZE[p.kind], h = S.h * p.s;
+  if (S.solid) track.obstacles.add(p.x, p.y, S.r * h, world.terrain.heightAt(p.x, p.y) - 0.5, h);
+}
 // 길 밖 (덜컹 소리·진동·화면 떨림): 해안은 도로 밖(갓길 포함), 서킷은 풀(연석·아스팔트 탈출로는 도로) — 맵 밖은 땅 종류로 따로
 const offRoad = (c) => (track.edge ? (c.out ? c.out.kind > 0 : c.surface === 1) : Math.abs(c.trackD) > track.roadHalf);
 // 하루 중 때: 레이스는 내 진행에 맞춰 늦은 오후(0) → 중간에 노을(0.5) → 푸른 저녁(1). 자유 주행·메뉴는 노을 무렵 고정

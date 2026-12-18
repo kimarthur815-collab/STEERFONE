@@ -63,6 +63,10 @@ export class Track {
     this.grid = def.grid || null;
     this.groundReach = def.groundReach || this.wallHalf + 8; // 맵 밖 물리가 도로 옆 땅 종류를 보는 거리
     this.edge = null;
+    // (v0.116 사막) desert: 사막 협곡 맵 (화면이 바다·숲 대신 협곡을 그림), railGaps: 처음부터 없는 가드레일 [{ side 0 왼쪽·1 오른쪽, s0, s1 }] (지름길 구멍)
+    this.desert = !!def.desert;
+    this.railGaps = def.railGaps || [];
+    this.terrainOpts = def.terrain || null;
     // 1) 촘촘한 꺾은선 (높이 없으면 0)
     const P = def.points.map((q) => [q[0], q[1], q[2] || 0]), n = P.length, raw = [];
     for (let i = 0; i < n; i++) {
@@ -150,6 +154,17 @@ export class Track {
     if (!this.gap) return false;
     const L = this.length, d = (((s - this.gap[0]) % L) + L) % L;
     return d < this.gap[1] - this.gap[0];
+  }
+
+  // (v0.116) 코스 위치 s, 쪽 side에 가드레일이 처음부터 없나 (지름길 구멍)
+  railGone(side, s) {
+    const L = this.length;
+    for (const g of this.railGaps) {
+      if (g.side !== side) continue;
+      const d = (((s - g.s0) % L) + L) % L;
+      if (d < g.s1 - g.s0) return true;
+    }
+    return false;
   }
 
   // 출발 위치·방향

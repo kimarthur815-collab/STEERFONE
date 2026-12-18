@@ -43,15 +43,22 @@ vec3 landCover(vec2 xz, float slope, vec3 nrm, float fd, float h, float fw, out 
 // bump: 3 = 옆을 두 번 더 재서 법선 (PC), 1 = 화면 미분으로 한 번만 (폰, 가벼움)
 // forest(옵션): { tex: 숲 덮임 지도, cx, cy: 지도 가운데(물리 좌표), span: 지도 한 변(m), fade: [시작, 끝] 이보다 멀면 숲 색 }
 // circuit(옵션, v0.044 서킷): { cx, cy, r } — 깎은 잔디(줄무늬) + 반지름 r 밖은 밭 조각 (모래·바다 없음)
-export function makeGroundMaterial(shared, { bump = 3, forest = null, circuit = null } = {}) {
+// desert(옵션, v0.116 사막 협곡): { floor, wash: { a: [x, y], b: [x, y], half } } — 붉은 모래 바닥 + 높이 따라 줄무늬 진 절벽 + 마른 강바닥 (바다 없음)
+export function makeGroundMaterial(shared, { bump = 3, forest = null, circuit = null, desert = null } = {}) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0 });
-  m.customProgramCacheKey = () => `steerfone-ground-${bump}-${forest ? 1 : 0}-${circuit ? 1 : 0}`;
+  m.customProgramCacheKey = () => `steerfone-ground-${bump}-${forest ? 1 : 0}-${circuit ? 1 : 0}-${desert ? 1 : 0}`;
   m.defines = {};
   if (forest) m.defines.FOREST = 1;
   if (circuit) m.defines.CIRCUIT = 1;
+  if (desert) m.defines.DESERT = 1;
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = shared.uTime;
     if (circuit) sh.uniforms.uCirc = { value: new THREE.Vector3(circuit.cx, -circuit.cy, circuit.r) };
+    if (desert) {
+      const w = desert.wash;
+      sh.uniforms.uWash = { value: new THREE.Vector4(w.a[0], -w.a[1], w.b[0], -w.b[1]) }; // (셰이더 xz: z = -y)
+      sh.uniforms.uWashW = { value: new THREE.Vector2(w.half, desert.floor) };
+    }
     if (forest) {
       sh.uniforms.tForest = { value: forest.tex };
       sh.uniforms.uForest = { value: new THREE.Vector4(forest.cx, forest.cy, forest.span, 0) };
@@ -84,6 +91,10 @@ uniform vec2 uForestFade;
 #ifdef CIRCUIT
 uniform vec3 uCirc;
 #endif
+#ifdef DESERT
+uniform vec4 uWash;
+uniform vec2 uWashW;
+#endif
 float sandBump(vec2 p, float fw) {
   // 바람에 쓸린 낮은 둔덕 + 불규칙한 잔물결 + 모래 알갱이. 멀어서 픽셀보다 잘아지면 흐리게 (깜빡임 방지)
   float mound = vnoise(p * 0.33) * 0.03 + vnoise(p * 0.9 + 3.7) * 0.012;
@@ -102,7 +113,47 @@ float landBump(vec2 p, float fw) {
   return b;
 }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
-#ifdef CIRCUIT
+#ifdef DESERT
+{
+  // 사막 협곡 (v0.116): 바닥 = 붉은 모래 (바람 물결), 비탈 = 높이 따라 층층이 진 사암 (진홍·주황·크림·밤색 줄), 평평한 꼭대기 = 붉은 흙 + 덤불 점,
+  //   마른 강바닥 = 희끄무레한 자갈 (지름길). 색은 선형 albedo
+  vec2 xz = vWPos.xz;
+  float h = vWPos.y, slope = 1.0 - normalize(vWNor).y, fwL = length(fwidth(xz));
+  float n1 = vnoise(xz * 0.15), n2 = vnoise(xz * 0.011), n3 = vnoise(xz * 0.043), g1 = vnoise(xz * 3.1);
+  // 층: 높이를 살짝 흔들어 (지층이 기운 듯) 7m 남짓 주기로 네 색을 돎
+  float hw = h + (n2 - 0.5) * 9.0 + (n3 - 0.5) * 2.5 + xz.x * 0.006;
+  float L = hw / 7.3, f = fract(L), id = floor(L);
+  float hs = fract(sin(id * 91.7) * 43758.5453);
+  vec3 sA = hs < 0.3 ? vec3(0.36, 0.11, 0.045) : hs < 0.55 ? vec3(0.46, 0.2, 0.085) : hs < 0.8 ? vec3(0.29, 0.13, 0.07) : vec3(0.58, 0.43, 0.29);
+  float hs2 = fract(sin((id + 1.0) * 91.7) * 43758.5453);
+  vec3 sB = hs2 < 0.3 ? vec3(0.36, 0.11, 0.045) : hs2 < 0.55 ? vec3(0.46, 0.2, 0.085) : hs2 < 0.8 ? vec3(0.29, 0.13, 0.07) : vec3(0.58, 0.43, 0.29);
+  vec3 strata = mix(sA, sB, smoothstep(0.82, 0.98, f));
+  float fine = fwL < 3.0 ? vnoise(vec2(xz.x * 0.4, hw * 3.0)) : 0.5; // 가는 결 (가까이만)
+  strata *= (0.82 + 0.3 * fine) * (0.88 + 0.2 * g1);
+  // 붉은 모래 (바닥·완만한 곳)
+  vec3 sand = mix(vec3(0.5, 0.27, 0.13), vec3(0.6, 0.36, 0.19), n3 * 0.6 + n1 * 0.4) * (0.92 + 0.12 * g1);
+  // 꼭대기 흙 (붉은 흙 + 덤불 점)
+  vec3 top = mix(vec3(0.38, 0.17, 0.08), vec3(0.47, 0.25, 0.12), n1) * (0.88 + 0.2 * g1);
+  float scrub = smoothstep(0.66, 0.8, vnoise(xz * 0.31) * 0.6 + (fwL < 2.0 ? vnoise(xz * 1.3) : 0.5) * 0.4);
+  top = mix(top, vec3(0.08, 0.08, 0.035), scrub * 0.7);
+  float cliff = smoothstep(0.22, 0.45, slope + (n1 - 0.5) * 0.12);
+  float low = 1.0 - smoothstep(uWashW.y + 4.0, uWashW.y + 12.0, h + (n3 - 0.5) * 4.0); // 협곡 바닥 높이 근처 = 모래
+  vec3 flatC = mix(top, sand, max(low, smoothstep(0.55, 0.8, n2) * 0.6));
+  vec3 col = mix(flatC, strata, cliff);
+  // 마른 강바닥: 선분까지 거리 (끝으로 갈수록 가늘게)
+  vec2 ab = uWash.zw - uWash.xy, ap = xz - uWash.xy;
+  float t = clamp(dot(ap, ab) / dot(ab, ab), 0.0, 1.0);
+  float dw = length(ap - ab * t) + (vnoise(xz * 0.08) - 0.5) * 3.0;
+  float wash = (1.0 - smoothstep(uWashW.x - 2.0, uWashW.x + 2.5, dw)) * (1.0 - cliff);
+  vec3 grav = mix(vec3(0.42, 0.33, 0.24), vec3(0.52, 0.44, 0.34), n1) * (0.85 + 0.25 * g1);
+  if (fwL < 1.5) grav *= 0.82 + 0.3 * smoothstep(0.55, 0.75, vnoise(xz * 2.3)); // 자갈 알
+  col = mix(col, grav, wash);
+  gRock = max(cliff, wash * 0.6);
+  gSand = (1.0 - cliff) * (1.0 - wash) * low;
+  gWet = 0.0;
+  diffuseColor.rgb = col;
+}
+#elif defined(CIRCUIT)
 {
   // 서킷 (v0.044): 깎은 잔디 (짙은 초록 + 얼룩 + 깎은 줄무늬, 가까이만) → 서킷에서 멀면 밭 조각 (초록·누런 초록·밀·갈아엎은 흙) + 울타리 나무 줄
   vec2 xz = vWPos.xz;
