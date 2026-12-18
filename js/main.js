@@ -476,9 +476,9 @@ function startTick() {
   }
   if (ST.tip && race.time > 3) { // 출발하고 나서 부스트 알림 (v0.048)
     ST.tip = false;
-    showTip(player.kind === 'horse' ? `${kbMode && !SOLO.on ? 'W를' : '가속을'} 두 번 누르면 점프 (차·가드레일을 넘어요, 게이지 3분의 1) · 풀밭·모래에서도 안 느려져요`
-      : player.kind === 'classic' ? `변신 게이지가 가득 차면 ${kbMode && !SOLO.on ? 'W를' : '가속을'} 두 번 → ${ROBOT.dur}초 로봇 (무적 · 다른 차를 밟아 납작하게) · 게이지는 드리프트·슬립스트림·점프로 차요`
-      : `${kbMode && !SOLO.on ? 'W를' : '가속을'} 두 번 누르고 있으면 부스트 · 게이지는 드리프트·슬립스트림·점프로 차요`, 5);
+    showTip(player.kind === 'horse' ? `${kbMode && !SOLO.on ? 'F를' : '가속을 두 번'} 누르면 점프 (차·가드레일을 넘어요, 게이지 3분의 1) · 풀밭·모래에서도 안 느려져요`
+      : player.kind === 'classic' ? `변신 게이지가 가득 차면 ${kbMode && !SOLO.on ? 'F' : '가속 두 번'} → ${ROBOT.dur}초 로봇 (무적 · 다른 차를 밟아 납작하게) · 게이지는 드리프트·슬립스트림·점프로 차요`
+      : `${kbMode && !SOLO.on ? 'F를' : '가속을 두 번'} 누르고 있으면 부스트 · 게이지는 드리프트·슬립스트림·점프로 차요`, 5);
   }
 }
 // 반응 판: 가운데 위 (2인용은 그 사람 반쪽)
@@ -691,14 +691,43 @@ $('musicVol').oninput = (e) => { // (v0.121) 움직이는 대로 바로 들림. 
   try { localStorage.setItem('steerfone.musicVol', String(musicVol)); } catch (e2) { /* */ }
   if (musicVol > 0 && menu.music === 'off') setMenu('music', 'on');
 };
-$('musicVol').addEventListener('keydown', (e) => { if (e.code !== 'Escape') e.stopPropagation(); }); // (방향키로 조절할 때 메뉴가 같이 움직이지 않게)
+$('musicVol').addEventListener('keydown', (e) => { if (!['Escape', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.stopPropagation(); }); // (방향키로 조절할 때 메뉴가 같이 움직이지 않게)
 $('homeBtn').onclick = () => goHome();
 $('lbPhone').onclick = () => homePhone();
 
-// ---------- 키보드 (WASD). 키를 누르는 동안은 폰보다 키보드가 우선 ----------
-const KB = { w: false, a: false, s: false, d: false, steer: 0 };
+// ---------- 키보드 (WASD, 2인용이 아니면 방향키도 — v0.129). 키를 누르는 동안은 폰보다 키보드가 우선 ----------
+const KB = { w: false, a: false, s: false, d: false, sp: false, f: false, steer: 0 }; // (v0.129) sp 스페이스 = 드리프트(가속+브레이크), f = 가속+부스트 — 버튼 운전의 '드리프트'·'부스트'와 같음
 const KB_STEER = { in: 2.5, out: 5 }; // 조향이 끝까지 가는 속도·가운데로 돌아오는 속도 (1/s, 임시값)
-const KEYS = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd' }; // 한글 입력 상태여도 같은 자리 키로 인식
+const KEYS = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd', Space: 'sp', KeyF: 'f' }; // 한글 입력 상태여도 같은 자리 키로 인식
+// 처음 화면·메뉴를 키보드만으로 (v0.129 사용자 요청 "UI나 조작 쉽게"): ↑ ↓ 줄, ← → 고르기, Enter 시작 (설정 판은 완료). 처리했으면 true
+function menuKey(e) {
+  const enter = e.code === 'Enter' || e.code === 'NumpadEnter', foc = document.activeElement, seen = (b) => b.offsetParent && !b.disabled;
+  if (screen === 'lobby') {
+    if (!enter || e.repeat || $('lbMain').hidden || (foc && foc.tagName === 'BUTTON' && seen(foc))) return false; // (단추에 초점이 있으면 그 단추)
+    (homeHold ? $('lbPhone') : document.querySelector('#lbMain .kb')).click();
+    return true;
+  }
+  if (screen !== 'menu' || PK.on || MP.open) return false;
+  const set = !$('mSet').hidden, box = set ? $('mSet') : $('mMain');
+  const rows = [...box.querySelectorAll('.seg, .vol, .m-inline, .m-foot, #setDone')].map((r) => (r.matches('button') ? [r] : [...r.querySelectorAll('button, input')]).filter(seen)).filter((r) => r.length);
+  const ri = rows.findIndex((r) => r.includes(foc)), row = rows[ri], seg = !!foc && !!foc.closest('.seg');
+  if (enter) {
+    if (e.repeat) return true;
+    if (ri >= 0 && (!seg || !foc.classList.contains('on'))) return false; // 다른 단추면 그 단추를 누름
+    (set ? $('setDone') : $('startBtn')).click();
+    return true;
+  }
+  const dy = e.code === 'ArrowUp' ? -1 : e.code === 'ArrowDown' ? 1 : 0, dx = e.code === 'ArrowLeft' ? -1 : e.code === 'ArrowRight' ? 1 : 0;
+  if (!dy && !dx) return false;
+  if (ri < 0 || dy) { // 줄 옮기기: 그 줄에서 지금 골라진 것으로
+    const r = rows[ri < 0 ? 0 : Math.max(0, Math.min(rows.length - 1, ri + dy))];
+    (r.find((b) => b.classList.contains('on')) || r.find((b) => b.classList.contains('go')) || r[0]).focus();
+    return true;
+  }
+  const b = row[row.indexOf(foc) + dx];
+  if (b) { b.focus(); if (seg && b.dataset.k !== 'gfx') b.click(); } // (그래픽은 바꾸면 다시 불러오므로 Enter를 눌러야 바뀜)
+  return true;
+}
 window.addEventListener('keydown', (e) => {
   if (PK.on && PK.key(e)) { e.preventDefault(); return; } // (v0.098 탈것 고르기)
   if (MP.open && screen === 'menu') { // 맵 고르기: ← → 카드, Esc 뒤로 (Enter는 초점이 있는 카드)
@@ -707,10 +736,13 @@ window.addEventListener('keydown', (e) => {
     if (e.code === 'Escape') { mapBack(); e.preventDefault(); return; }
     if (e.repeat && ['Enter', 'NumpadEnter', 'Space'].includes(e.code)) { e.preventDefault(); return; } // (v0.107 탈것 고르기에서 Enter를 누르고 있으면 맵까지 골라져 바로 출발하던 것)
   }
+  if (menuKey(e)) { e.preventDefault(); return; }
   if (!e.repeat && e.code === 'KeyW') gasEdge(!isSplit() || !p1Phone() ? 1 : 2, true, e.timeStamp, 0); // (v0.048 부스트: 2인용에서 1P가 폰이면 WASD는 2P)
-  if (!e.repeat && e.code === 'ArrowUp' && isSplit()) gasEdge(2, true, e.timeStamp, 0);
+  if (!e.repeat && e.code === 'ArrowUp') gasEdge(isSplit() ? 2 : 1, true, e.timeStamp, 0);
+  if (!e.repeat && (e.code === 'Space' || e.code === 'KeyF')) PRESS[!isSplit() || !p1Phone() ? 1 : 2] = e.timeStamp; // (출발 반응: 이것도 가속)
   if (KEYS[e.code]) KB[KEYS[e.code]] = true;
-  if (KEYS2[e.code]) { KB2[KEYS2[e.code]] = true; if (isSplit()) e.preventDefault(); } // (v0.042 2P 방향키)
+  if (KEYS2[e.code]) KB2[KEYS2[e.code]] = true; // (v0.042 2인용은 2P, v0.129 혼자면 내 차)
+  if (driving() && (KEYS2[e.code] || e.code === 'Space')) e.preventDefault();
   const p1kb = !isSplit() || !p1Phone(); // 2인용에서 1P가 폰이면 WASD·R·E·Q는 2P 것
   if (!e.repeat && (e.code === 'KeyE' || e.code === 'KeyQ')) (p1kb ? doShift : doShift2)(e.code === 'KeyE' ? 1 : -1);
   if (e.code === 'KeyR' && !e.repeat) (p1kb ? doReset : doReset2)();
@@ -727,15 +759,15 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => {
   if (e.code === 'KeyW') gasEdge(!isSplit() || !p1Phone() ? 1 : 2, false, e.timeStamp);
-  if (e.code === 'ArrowUp' && isSplit()) gasEdge(2, false, e.timeStamp);
+  if (e.code === 'ArrowUp') gasEdge(isSplit() ? 2 : 1, false, e.timeStamp);
   if (KEYS[e.code]) KB[KEYS[e.code]] = false; if (KEYS2[e.code]) KB2[KEYS2[e.code]] = false;
 });
 window.addEventListener('blur', () => {
   // (v0.050) 창을 벗어나면 가속 키도 뗀 걸로 — 안 그러면 부스트가 켜진 채 남아서, 돌아와 한 번만 눌러도 부스트가 됐음
   const t = performance.now();
   if (KB.w) gasEdge(!isSplit() || !p1Phone() ? 1 : 2, false, t);
-  if (KB2.up && isSplit()) gasEdge(2, false, t);
-  KB.w = KB.a = KB.s = KB.d = false; KB2.up = KB2.down = KB2.left = KB2.right = false;
+  if (KB2.up) gasEdge(isSplit() ? 2 : 1, false, t);
+  KB.w = KB.a = KB.s = KB.d = KB.sp = KB.f = false; KB2.up = KB2.down = KB2.left = KB2.right = false;
 });
 for (const b of document.querySelectorAll('.kb')) {
   b.onclick = () => {
@@ -1602,9 +1634,9 @@ function p2Input(dt) {
   if (kt2 !== 0 || KB2.steer !== 0 || !ph) { input2.steer = KB2.steer; }
   else if (b2) { BTN2.st = btnRamp(BTN2.st, BTN2.left, BTN2.right, dt); input2.steer = btnSteer(BTN2, p2car ? p2car.kmh : 0); }
   else { input2.steer = steerFeel(phoneToSteer(P2.angle), p2car ? p2car.kmh : 0); }
-  input2.gas = (ph && P2.gas) || KB2.up || (wasd && KB.w) || (b2 && (BTN2.boost || BTN2.side)) ? 1 : 0;
-  input2.brake = (ph && P2.brake) || KB2.down || (wasd && KB.s) || (b2 && BTN2.side) ? 1 : 0;
-  input2.boost = (BT2.arm || (b2 && BTN2.boost)) && input2.gas > 0.5; // (v0.048 두 번 누름은 신호가 올 때 boostTap으로)
+  input2.gas = (ph && P2.gas) || KB2.up || (wasd && (KB.w || KB.sp || KB.f)) || (b2 && (BTN2.boost || BTN2.side)) ? 1 : 0;
+  input2.brake = (ph && P2.brake) || KB2.down || (wasd && (KB.s || KB.sp)) || (b2 && BTN2.side) ? 1 : 0;
+  input2.boost = (BT2.arm || (wasd && KB.f) || (b2 && BTN2.boost)) && input2.gas > 0.5; // (v0.048 두 번 누름은 신호가 올 때 boostTap으로)
 }
 const p2Done = () => !!(race && p2car) && race.racer(p2car).finish !== null;
 // 2인용 화면 (v0.042): 왼쪽 1P, 오른쪽 2P — 사람마다 카메라·미니맵을 바꿔 끼우며 차례로 그림
@@ -1717,17 +1749,17 @@ const K = (k) => `<kbd>${k}</kbd>`;
 // (v0.122 사용자 요청 "튜토리얼 좀 짧게, 너무 어려워") 8단계 → 4단계: 달리기(가속+조향) · 드리프트 · 부스트 · 출발 신호.
 //   브레이크·길게 드리프트·복귀 단계는 뺌 (복귀는 끝 인사에 한 줄). 기준도 낮춤, 한 단계에서 TUTV.giveT초가 지나면 저절로 다음으로
 const TUT_STEPS = [
-  { key: 'drive', title: '달리기', text: { kb: `${K('W')}로 달리면서 ${K('A')} ${K('D')}로 왼쪽·오른쪽 한 번씩 꺾어 보세요`, wheel: '오른쪽 엄지(가속)로 달리면서 폰을 핸들처럼 왼쪽·오른쪽으로 돌려 보세요', solo: '화면 오른쪽(가속)을 누르고 달리면서 폰을 왼쪽·오른쪽으로 돌려 보세요', btn: `${K('가속')}으로 달리면서 ${K('◀')} ${K('▶')}를 한 번씩 눌러 보세요` } },
-  { key: 'drift', title: '드리프트', text: { kb: `달리다 꺾으면서 ${K('W')}+${K('S')}를 같이 — 차 꼬리가 살짝 미끄러지면 성공`, wheel: '달리다 돌리면서 두 엄지를 같이 — 차 꼬리가 살짝 미끄러지면 성공', solo: '달리다 돌리면서 화면 양쪽을 같이 — 차 꼬리가 살짝 미끄러지면 성공', btn: `달리다 ${K('◀')}나 ${K('▶')}와 ${K('드리프트')}를 같이 — 차 꼬리가 살짝 미끄러지면 성공` } },
-  { key: 'boost', title: '부스트', text: { kb: `${K('W')}를 빠르게 두 번 누르고 꾹 — 게이지는 가득 채워 뒀어요`, wheel: '가속을 빠르게 두 번 누르고 꾹 — 게이지는 가득 채워 뒀어요', solo: '화면 오른쪽을 빠르게 두 번 누르고 꾹 — 게이지는 가득 채워 뒀어요', btn: `${K('부스트')}를 누르고 있기 — 게이지는 가득 채워 뒀어요` } },
+  { key: 'drive', title: '달리기', text: { kb: `${K('W')}나 ${K('↑')}로 달리면서 ${K('A')} ${K('D')}나 ${K('←')} ${K('→')}로 한 번씩 꺾어 보세요`, wheel: '오른쪽 엄지(가속)로 달리면서 폰을 핸들처럼 왼쪽·오른쪽으로 돌려 보세요', solo: '화면 오른쪽(가속)을 누르고 달리면서 폰을 왼쪽·오른쪽으로 돌려 보세요', btn: `${K('가속')}으로 달리면서 ${K('◀')} ${K('▶')}를 한 번씩 눌러 보세요` } },
+  { key: 'drift', title: '드리프트', text: { kb: `달리다 꺾으면서 ${K('스페이스')}를 꾹 — 차 꼬리가 살짝 미끄러지면 성공`, wheel: '달리다 돌리면서 두 엄지를 같이 — 차 꼬리가 살짝 미끄러지면 성공', solo: '달리다 돌리면서 화면 양쪽을 같이 — 차 꼬리가 살짝 미끄러지면 성공', btn: `달리다 ${K('◀')}나 ${K('▶')}와 ${K('드리프트')}를 같이 — 차 꼬리가 살짝 미끄러지면 성공` } },
+  { key: 'boost', title: '부스트', text: { kb: `${K('F')}를 누르고 있기 — 게이지는 가득 채워 뒀어요`, wheel: '가속을 빠르게 두 번 누르고 꾹 — 게이지는 가득 채워 뒀어요', solo: '화면 오른쪽을 빠르게 두 번 누르고 꾹 — 게이지는 가득 채워 뒀어요', btn: `${K('부스트')}를 누르고 있기 — 게이지는 가득 채워 뒀어요` } },
   // (v0.111 사용자 요청 "신호등도 튜토리얼에 추가" — 사용자 결정 '맨 마지막') 레이스처럼 출발해 보기
-  { key: 'light', title: '출발 신호', text: { kb: `빨간 불이 다 꺼지면 바로 ${K('W')}! 먼저 누르면 부정 출발`, wheel: '빨간 불이 다 꺼지면 바로 오른쪽 엄지(가속)! 먼저 누르면 부정 출발', solo: '빨간 불이 다 꺼지면 바로 화면 오른쪽(가속)! 먼저 누르면 부정 출발', btn: `빨간 불이 다 꺼지면 바로 ${K('가속')}! 먼저 누르면 부정 출발` } },
+  { key: 'light', title: '출발 신호', text: { kb: `빨간 불이 다 꺼지면 바로 ${K('W')}나 ${K('↑')}! 먼저 누르면 부정 출발`, wheel: '빨간 불이 다 꺼지면 바로 오른쪽 엄지(가속)! 먼저 누르면 부정 출발', solo: '빨간 불이 다 꺼지면 바로 화면 오른쪽(가속)! 먼저 누르면 부정 출발', btn: `빨간 불이 다 꺼지면 바로 ${K('가속')}! 먼저 누르면 부정 출발` } },
 ];
 // (v0.081) 클래식 튜토리얼 '변신' (부스트 자리): 게이지는 가득 채워 둠
-const TUT_ROBOT = { key: 'boost', text: { kb: `${K('W')}를 빠르게 두 번 누르면 변신 — 게이지는 가득 채워 뒀어요 (드리프트·슬립스트림·점프로 참, ${ROBOT.dur}초 동안 무적)`, wheel: `가속을 빠르게 두 번 누르면 변신 — 게이지는 가득 채워 뒀어요 (드리프트·슬립스트림·점프로 참, ${ROBOT.dur}초 동안 무적)`, solo: `화면 오른쪽을 빠르게 두 번 누르면 변신 — 게이지는 가득 채워 뒀어요 (${ROBOT.dur}초 동안 무적)`, btn: `${K('변신')}을 누르면 변신 — 게이지는 가득 채워 뒀어요 (${ROBOT.dur}초 동안 무적)` } };
+const TUT_ROBOT = { key: 'boost', text: { kb: `${K('F')}를 누르면 변신 — 게이지는 가득 채워 뒀어요 (드리프트·슬립스트림·점프로 참, ${ROBOT.dur}초 동안 무적)`, wheel: `가속을 빠르게 두 번 누르면 변신 — 게이지는 가득 채워 뒀어요 (드리프트·슬립스트림·점프로 참, ${ROBOT.dur}초 동안 무적)`, solo: `화면 오른쪽을 빠르게 두 번 누르면 변신 — 게이지는 가득 채워 뒀어요 (${ROBOT.dur}초 동안 무적)`, btn: `${K('변신')}을 누르면 변신 — 게이지는 가득 채워 뒀어요 (${ROBOT.dur}초 동안 무적)` } };
 // (v0.095) 말 튜토리얼 '점프' (부스트 자리)
 const HOP_TX = '두 번 누르면 점프 — 차와 가드레일을 넘어요. 게이지를 3분의 1씩 써요 (가득 채워 뒀어요)';
-const TUT_HOP = { key: 'boost', text: { kb: `${K('W')}를 빠르게 ${HOP_TX}`, wheel: `가속을 빠르게 ${HOP_TX}`, solo: `화면 오른쪽을 빠르게 ${HOP_TX}`, btn: `달리면서 ${K('점프')}를 눌러 보세요 — 차와 가드레일을 넘어요. 게이지를 3분의 1씩 써요` } };
+const TUT_HOP = { key: 'boost', text: { kb: `달리면서 ${K('F')}를 누르면 점프 — 차와 가드레일을 넘어요. 게이지를 3분의 1씩 써요 (가득 채워 뒀어요)`, wheel: `가속을 빠르게 ${HOP_TX}`, solo: `화면 오른쪽을 빠르게 ${HOP_TX}`, btn: `달리면서 ${K('점프')}를 눌러 보세요 — 차와 가드레일을 넘어요. 게이지를 3분의 1씩 써요` } };
 // 조작 방법: kb 키보드 · wheel 핸들 폰(기울이기) · solo 이 폰(기울이기) · btn 버튼 운전 (복귀 문구는 핸들 폰/이 폰으로)
 const tutDev = () => (SOLO.on ? (soloBtn() ? 'sbtn' : 'solo') : P1.link ? (BTN1.btn ? 'wbtn' : 'wheel') : 'kb');
 function tutText(st, dev) {
@@ -1871,7 +1903,8 @@ function tickFrame(now) {
   if (P2.link && now - P2.link.last > 2500) { P2.link = null; P2.zeroed = false; P2.gas = P2.brake = false; drawP2(); } // (v0.042 2P 폰: 소식이 없으면 키보드로)
   // 키보드 조향: 누르면 서서히 끝까지, 떼면 가운데로 (2인용에서 1P가 폰이면 WASD는 2P 것)
   const p1kb = !isSplit() || !p1Phone();
-  const kt = p1kb ? (KB.d ? 1 : 0) - (KB.a ? 1 : 0) : 0;
+  const ar = !isSplit(); // (v0.129 사용자 요청 "방향키로도") 2인용에선 방향키가 2P 것
+  const kt = p1kb ? (KB.d || (ar && KB2.right) ? 1 : 0) - (KB.a || (ar && KB2.left) ? 1 : 0) : 0;
   const rate = kt !== 0 && kt * KB.steer >= 0 ? KB_STEER.in : KB_STEER.out;
   KB.steer += Math.max(-rate * dt, Math.min(rate * dt, kt - KB.steer));
   const kbSteering = kt !== 0 || KB.steer !== 0;
@@ -1890,9 +1923,9 @@ function tickFrame(now) {
     input.steer = steerFeel(phoneToSteer(P1.angle), player.kmh);
   }
   const b1 = BTN1.btn && (SOLO.on || P1.link); // (v0.066) 부스트 버튼 = 가속 + 부스트, 사이드 버튼 = 가속 + 브레이크 (W+S 사이드와 같음)
-  input.gas = P1.gas || (p1kb && KB.w) || SOLO.gas || (b1 && (BTN1.boost || BTN1.side)) ? 1 : 0;
-  input.brake = P1.brake || (p1kb && KB.s) || SOLO.brake || (b1 && BTN1.side) ? 1 : 0;
-  input.boost = (BT1.arm || (b1 && BTN1.boost)) && input.gas > 0.5; // (v0.048 가속 두 번 → 누르고 있는 동안 부스트 — 두 번 누름은 신호가 올 때 boostTap으로)
+  input.gas = P1.gas || (p1kb && (KB.w || KB.sp || KB.f || (ar && KB2.up))) || SOLO.gas || (b1 && (BTN1.boost || BTN1.side)) ? 1 : 0;
+  input.brake = P1.brake || (p1kb && (KB.s || KB.sp || (ar && KB2.down))) || SOLO.brake || (b1 && BTN1.side) ? 1 : 0;
+  input.boost = (BT1.arm || (p1kb && KB.f) || (b1 && BTN1.boost)) && input.gas > 0.5; // (v0.048 가속 두 번 → 누르고 있는 동안 부스트 — 두 번 누름은 신호가 올 때 boostTap으로)
   if (isSplit()) p2Input(dt);
   // 폰 한 대 모드: 폰을 돌린 만큼 카메라도 같이 돌려서 화면 속 세상은 늘 수평 (운전 중에만)
   world.viewRoll = SOLO.on && !soloBtn() && ['grid', 'race', 'free'].includes(screen) && !paused ? -soloViewAngle(now) * (Math.PI / 180) : 0; // (v0.066 버튼이면 안 돌림)
@@ -2133,10 +2166,10 @@ function hud() {
   const l = P1.link && !paused ? P1.link : null;
   const tNow = performance.now();
   if (SOLO.on && tNow - SV.rt >= 1000) { SV.rate = Math.round((SV.n * 1000) / (tNow - SV.rt)); SV.n = 0; SV.rt = tNow; }
-  $('conn').textContent = isSplit() ? `1P ${p1Phone() ? '폰' : '키보드 WASD · R 복귀'} · 2P ${p2Phone() ? '폰' : p1Phone() ? '키보드 WASD·방향키 · R·/ 복귀' : '키보드 방향키 · / 복귀'}`
+  $('conn').textContent = isSplit() ? `1P ${p1Phone() ? '폰' : '키보드 WASD · 스페이스 드리프트 · F 부스트 · R 복귀'} · 2P ${p2Phone() ? '폰' : p1Phone() ? '키보드 WASD·방향키 · R·/ 복귀' : '키보드 방향키 · / 복귀'}`
     : SOLO.on ? `이 폰 · 핸들 ${Math.round(SOLO.angle)}° · ${Math.round(world.dyn.fps)}fps · 해상도 ${Math.round(world.dyn.scale * 100)}% · 센서 ${SV.rate}/초${SOLO.flat ? ' · 폰을 세워 주세요' : ''}`
     : l ? `1P · 지연 약 ${Math.round(l.rtt / 2)}ms · 핸들 ${Math.round(wheelDeg)}°`
-      : kbMode ? `키보드 · W 가속 · W 두 번 ${boostName(player.kind)} · S 브레이크 · W+S 드리프트 · A/D 조향 · R 복귀${shifts() ? ' · E/Q 변속' : ''}` : '1P · 연결 끊김';
+      : kbMode ? `키보드 · WASD나 방향키 · 스페이스 드리프트 · F ${boostName(player.kind)} · R 복귀${shifts() ? ' · E/Q 변속' : ''}` : '1P · 연결 끊김';
   $('conn').classList.toggle('bad', !SOLO.on && (!l && !kbMode || (l && l.rtt > 120)));
   if (screen === 'finish') drawResults();
   if (screen === 'finish' || screen === 'watch') sendUiSoon();

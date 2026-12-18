@@ -34,6 +34,9 @@ html { font-size:max(16px, min(calc(var(--vh) * 2.2), calc(var(--vw) * 1.25))); 
 [hidden] { display:none !important; }
 button { font-family:var(--f-ui); cursor:pointer; -webkit-tap-highlight-color:transparent; }
 button:focus-visible { outline:.18rem solid var(--acc); outline-offset:.15rem; }
+#menu button:focus-visible, #lobby button:focus-visible { outline-color:#fff; } /* (v0.129 방향키로 고를 때 빨간 단추 위에서도 보이게) */
+.touch .kbhint { display:none; }
+.kb small { margin-left:.4rem; font-size:.72em; opacity:.75; }
 .num { font-family:var(--f-num); }
 
 /* ---------- 겹침 화면 (첫 화면·메뉴·설정·결과 …) ----------
