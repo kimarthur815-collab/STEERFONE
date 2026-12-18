@@ -51,3 +51,18 @@ assert.equal(uiRotation(90, 90), 0);
 assert.equal(uiRotation(90, 270), 180);
 
 console.log('steer ok');
+
+// (성능 피드백) 폰 조향 감도: 보통이면 그대로, 예민하면 덜 돌려도 끝까지, ±180° 안으로
+{
+  const { scaleSteer, STEER_SENS } = await import('../js/steer.js');
+  assert.equal(STEER_SENS.normal, 1);
+  assert.equal(scaleSteer(37.5, STEER_SENS.normal), 37.5);
+  near(scaleSteer(50, STEER_SENS.sharp), 90);
+  near(scaleSteer(-50, STEER_SENS.sharp), -90);
+  near(scaleSteer(120, STEER_SENS.soft), 90);
+  assert.equal(scaleSteer(170, STEER_SENS.sharp), 180);
+  assert.equal(scaleSteer(-170, STEER_SENS.sharp), -180);
+  assert.equal(scaleSteer(40, NaN), 40);
+  assert.equal(scaleSteer(40, 0), 40);
+  console.log('steer sens ok');
+}

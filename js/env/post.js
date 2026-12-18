@@ -473,6 +473,7 @@ export class Post {
     if (overlay) this.composer.addPass(new OverlayPass(overlay.scene, camera, overlay.near, overlay.far));
     if (flat && !overlay) { this._fast(renderer, size, fxaa, meterMinY, bloomDiv); return; } // (v0.101 게임)
     this.haze = new ShaderPass(HAZE);
+    this.flat = flat;
     if (flat) this.haze.material.defines.FLAT = 1; // (v0.092 예전 게임은 운전석을 따로 그리며 깊이를 지워서 늘 이 모습이었음 — 그대로)
     this.haze.uniforms.uSkyLut.value = sky.lut.texture;
     this.composer.addPass(this.haze);
@@ -548,6 +549,8 @@ export class Post {
     g.tAdapt.value = this.meter.texture;
     g.uExpE.value = this.exposure;
     g.uNight.value = this.night;
+    // (성능 피드백) 게임(flat)은 먼 곳 공기를 안 그려서, 속도 흐림이 없을 땐 이 단계가 화면을 그대로 베끼기만 함 → 건너뜀 (보이는 건 똑같음)
+    this.haze.enabled = !this.flat || u.uBlur.value > 0.001;
     this.composer.render(dt);
   }
 }
