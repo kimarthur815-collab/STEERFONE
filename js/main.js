@@ -524,6 +524,9 @@ function changeMap(v, join = null) {
   showTip(join ? `방장 맵(${MAPS[v].name})으로 바꾸는 중…` : '맵 바꾸는 중…', 5);
   const u = new URL(location.href);
   u.searchParams.delete('map');
+  try { // (v0.123) 껍데기 페이지 안이면 맨 위 주소에서도 ?map= 을 지움 (나중에 새로고침해도 고른 맵 그대로)
+    if (window.top !== window) { const t = new URL(window.top.location.href); if (t.searchParams.has('map')) { t.searchParams.delete('map'); window.top.history.replaceState(window.top.history.state, '', t.href); } }
+  } catch (e) { /* 다른 주소 안이면 그냥 둠 */ }
   setTimeout(() => { if (u.href !== location.href) location.replace(u.href); else location.reload(); }, 150);
 }
 function changeGfx(v) {
