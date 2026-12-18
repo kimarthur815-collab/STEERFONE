@@ -698,31 +698,27 @@ export class World {
       if (o.yaw === undefined) o.yaw = want; o.yaw += wr(want - o.yaw) * (1 - Math.exp(-dt * 2.5));
       o.rotation.y = o.yaw;
       const D = Math.hypot(dx, dy), near = Math.max(0, 1 - D / 14);
-      o.tick(dt, { steer: v.delta || 0, gas: v.inGas || 0, look: wr(want - o.yaw), down: 0.08 + 0.75 * near, press: v.wave ? 1 : 0 });
+      o.tick(dt, { steer: v.delta || 0, gas: v.inGas || 0, look: wr(want - o.yaw), down: 0.08 + 0.75 * near, press: v.big ? 1 : 0 });
     }
     for (let k = n; k < L.length; k++) if (L[k]) L[k].visible = false;
   }
   oppLv(lv) { const i = LIVERIES.indexOf(lv); return LIVERIES[(i + 1) % LIVERIES.length]; } // (고르기 무대: 다른 색 하나)
   zap(x, y, z, color, max) { (this.rcWave || (this.rcWave = new RcWave(this.scene))).add(x, y, z, color, max, 0.9); } // (고르기 무대)
-  // (v0.131) 전파 방해 그림: 막 쏜 RC카에서 고리가 퍼지고, 걸린 차 위에서 파란 전기가 튐
-  _jamFx(list, dt) {
+  // (v0.135) 거대화: 커지는 순간 고리와 흙먼지 · (v0.133) 러너스 하이 불티
+  _skillFx(list, dt) {
     const W = this.rcWave || (this.rcWave = new RcWave(this.scene)), sp = this.wreck.fx.main.spark;
     for (const [g, v] of list) {
       if (!g || !v) continue;
       const u = g.userData;
-      if (v.wave && !u.waveWas) W.add(v.x, v.z, -v.y, u.lv ? u.lv.base : '#ffffff');
-      u.waveWas = !!v.wave;
+      if (g.rc && !!v.big !== !!u.bigWas) {
+        u.bigWas = !!v.big; if (v.big) W.add(v.x, v.z, -v.y, u.lv ? u.lv.base : '#ffffff', 11);
+        const sm = this.wreck.fx.main.smoke, c = Math.cos(v.heading) * v.u, s = Math.sin(v.heading) * v.u;
+        for (let i = 0; i < 26; i++) { const a = Math.random() * 2 * PI, o = 3 + Math.random() * 4, r = v.big ? 0.5 : 1.8, j = 0.72 + Math.random() * 0.2; sm.emit(v.x + Math.cos(a) * r, v.z + 0.25, -(v.y + Math.sin(a) * r), c * 0.8 + Math.cos(a) * o, 0.4 + Math.random() * 1.4, -(s * 0.8 + Math.sin(a) * o), 0.7 + Math.random() * 0.6, 0.5, 2 + Math.random(), j, j, j, 0.22, -0.02); }
+      }
       if (v.high > 0.15 && g.runner && !v.down && !v.ride && Math.abs(v.u) > 12 && !v.gone) { // (v0.133) 러너스 하이: 발 뒤로 금빛 불티 (찰수록 많이)
         u.hiA = (u.hiA || 0) + 42 * v.high * v.high * dt; const ch = Math.cos(v.heading), sh = Math.sin(v.heading);
         while (u.hiA >= 1) { u.hiA -= 1; const k = 0.7 + Math.random() * 0.6, s = (Math.random() - 0.5) * 0.3, o = Math.random();
           sp.emit(v.x - sh * s - ch * 0.3 * o, v.z + 0.1 + Math.random() * 0.35, -(v.y + ch * s - sh * 0.3 * o), v.u * ch * 0.72 + (Math.random() - 0.5), 0.5 + Math.random() * 1.4, -v.u * sh * 0.72 + (Math.random() - 0.5), 0.3 + Math.random() * 0.3, 0.05, 0.012, 5 * k, 3.2 * k, 0.7 * k, 1, 0.25, v.z); }
-      }
-      if (!v.jam || v.gone) continue;
-      u.jamA = (u.jamA || 0) + 34 * dt;
-      const h = g.rc ? 0.35 : g.runner ? 1.6 : g.horse ? 2 : 1.25, w = g.rc || g.runner ? 0.3 : 0.8, ch = Math.cos(v.heading), sh = Math.sin(v.heading), vx = (v.u || 0) * ch - (v.v || 0) * sh, vy = (v.u || 0) * sh + (v.v || 0) * ch;
-      while (u.jamA >= 1) {
-        u.jamA -= 1; const a = Math.random() * 2 * PI, o = 1 + Math.random() * 2.5, k = 0.6 + Math.random() * 0.8;
-        sp.emit(v.x + Math.cos(a) * w * Math.random(), v.z + h, -v.y + Math.sin(a) * w * Math.random(), vx * 0.96 + Math.cos(a) * o, 0.6 + Math.random() * 1.8, -vy * 0.96 + Math.sin(a) * o, 0.16 + Math.random() * 0.25, 0.05, 0.012, 1.2 * k, 3.4 * k, 6 * k, 1, 0.4, v.z);
       }
     }
     W.update(dt);
@@ -782,7 +778,7 @@ export class World {
   _flat(g) {
     if (g.horse || g.runner) return; // (v0.095 말은 납작해지는 대신 쓰러짐)
     const s = flatScale(g.userData.look, this._fs || (this._fs = new THREE.Vector2()));
-    g.scale.set(s.y, s.x, s.y);
+    { const b = g.rc ? g.big : 1; g.scale.set(s.y * b, s.x * b, s.y * b); }
   }
   setPlayerKind(kind) {
     this._myKind = kind;
@@ -1462,10 +1458,10 @@ export class World {
       }
     }
     if (shared) this._ghost(opt.ghost || null, dt, car); // (v0.103)
-    if (shared) { const L = [[mo, meV], ...others.map((o, k) => [this.opponents[k], o && !o.hide ? o : null])]; this._operators(L, dt, !!opt.show); if (!this.pick) this._jamFx(L, dt); else if (this.rcWave) this.rcWave.update(dt); for (const [g] of L) if (g && g.rc) g.showOp = !!(this.pick || opt.show); } // (v0.131)
+    if (shared) { const L = [[mo, meV], ...others.map((o, k) => [this.opponents[k], o && !o.hide ? o : null])]; this._operators(L, dt, !!opt.show); if (!this.pick) this._skillFx(L, dt); else if (this.rcWave) this.rcWave.update(dt); for (const [g] of L) if (g && g.rc) g.showOp = !!(this.pick || opt.show); } // (v0.131)
     // (v0.080) 3인칭 카메라가 따라가는 차가 클래식 로봇이면 카메라를 위·뒤로 (키 4.6m)
     const fm = split || watchOut ? this.opponents[watch] : mo;
-    this._tall = fm && fm.classic ? this.classicKit.tf.robotK(fm.k) : fm && fm.horse ? 0.16 : 0; this._small = (this._small || 0) + ((fm && fm.rc ? 1 : fm && fm.runner ? 0.3 : 0) - (this._small || 0)) * (1 - Math.exp(-dt * 8)); // (v0.095 말: 차보다 커서 카메라를 조금 위로)
+    this._tall = fm && fm.classic ? this.classicKit.tf.robotK(fm.k) : fm && fm.horse ? 0.16 : fm && fm.rc ? 0.1 * (fm.big - 1) : 0; this._small = (this._small || 0) + ((fm && fm.rc ? 1 - Math.min(1, (fm.big - 1) / 5) : fm && fm.runner ? 0.3 : 0) - (this._small || 0)) * (1 - Math.exp(-dt * 8)); // (v0.095 말: 차보다 커서 카메라를 조금 위로)
     // 부서짐 (v0.034): 카메라가 따라가는 내 차 먼저, 그다음 남의 차
     if (shared) {
       if (!watchOut) { this._bind(mo.userData.look, car.dmg); this.wreck.car(mo.userData.look, mo.models[0], car, dt, true); }

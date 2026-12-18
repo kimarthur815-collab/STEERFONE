@@ -40,8 +40,8 @@ export const VEHICLES = {
   rc: {
     id: 'rc', name: 'RC카', line: '길이 1m, 주인은 출발점에서 조종기를 잡고 있어요',
     real: { speed: 255, brake: 100, sand: 102, tough: 40 }, feel: { style: 8, skill: 8 },
-    skill: { name: '전파 방해', text: '가까운 앞차들의 조종이 3초 동안 말을 안 들어요', gauge: 1 / 2 },
-    note: { style: '작아서 더 눈에 띄는 빨간 버기', skill: '게이지 절반을 쓰고, 앞 80m 안에 차가 있어야 나가요' },
+    skill: { name: '거대화', text: '6초 동안 6m로 커져서 부딪히는 차를 다 튕겨 내요', gauge: 1 },
+    note: { style: '작아서 더 눈에 띄는 빨간 버기', skill: '게이지가 가득 차야 쓰고, 커진 동안은 무적이에요' },
   },
 };
 

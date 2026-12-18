@@ -46,7 +46,6 @@
 .ab-g i { position:absolute; left:0; top:0; bottom:0; width:100%; background:linear-gradient(180deg, rgba(255,255,255,.45), rgba(255,255,255,0) 60%) rgb(var(--sk)); }
 .ab-g::after { content:''; position:absolute; inset:0; background:repeating-linear-gradient(90deg, transparent 0 calc(10% - calc(.16 * var(--r))), #17191e calc(10% - calc(.16 * var(--r))) 10%); }
 .ab[data-kind="horse"] .ab-g::after { background:repeating-linear-gradient(90deg, transparent 0 calc(100% / 3 - calc(.22 * var(--r))), #17191e calc(100% / 3 - calc(.22 * var(--r))) calc(100% / 3)); }
-.ab[data-kind="rc"] .ab-g::after { background:repeating-linear-gradient(90deg, transparent 0 calc(100% / 2 - calc(.22 * var(--r))), #17191e calc(100% / 2 - calc(.22 * var(--r))) calc(100% / 2)); }
 .ab[data-kind="runner"] .ab-g::after { background:repeating-linear-gradient(90deg, transparent 0 calc(100% / 2 - calc(.22 * var(--r))), #17191e calc(100% / 2 - calc(.22 * var(--r))) calc(100% / 2)); }
 .ab.on { box-shadow:inset 0 0 0 1px rgba(var(--sk),.75), 0 0 calc(1.4 * var(--r)) rgba(var(--sk),.28); }
 .ab.on .ab-go { opacity:.35; }

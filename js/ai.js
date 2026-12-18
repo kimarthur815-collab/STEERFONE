@@ -1,5 +1,5 @@
 // AI 운전자: 레이싱 라인(코너 안쪽을 파고드는 선) + 속도 계획 + 조향·페달 (순수 JS)
-import { Car, CAR, HORSE, RC, RUNNER, jamTargets, rideTarget } from './car.js';
+import { Car, CAR, HORSE, RUNNER, rideTarget } from './car.js';
 
 const G = 9.81;
 const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
@@ -119,7 +119,7 @@ export class Driver {
     this.setLevel(level);
     this.personal = 1 + ((seed * 7919) % 7 - 3) * 0.006; // 차마다 아주 조금씩 다르게
     this.side = 0; // 추월하려고 옆으로 비킨 거리 (m)
-    this.stuckT = 0; this.backT = 0; this.jamK = 0;
+    this.stuckT = 0; this.backT = 0; this.lookK = 0;
   }
 
   // fit: 'AI 실력 맞춤' 켬 (판 안 보정을 뒤처짐 7%·앞섬 4%로), adapt: 지난 판들로 맞춘 실력 (−0.06 ~ +0.03)
@@ -138,6 +138,7 @@ export class Driver {
     // 앞차 피하기: 30m 안 앞에 있고 옆으로 겹치면 옆으로 비킴
     let wantSide = 0, follow = Infinity, blk = null, blkA = 1e9; // (blk: 바로 앞을 막은 차 — 말이 뛰어넘음)
     for (const o of others) {
+      if (c.big && !o.big && !o.robotOn) continue; // (v0.135 거대한 RC카는 안 비키고 그대로 밀고 감)
       if (o === c || Math.abs(o.z - c.z) > 4) continue;
       let ahead = o.trackS - c.trackS;
       if (ahead < -t.length / 2) ahead += t.length;
@@ -190,16 +191,13 @@ export class Driver {
         if (t.tx[i] * t.tx[m] + t.ty[i] * t.ty[m] > 0.985) { boost = true; this.hopT = 3; }
       }
     }
-    if (c.kind === 'rc') { // (v0.131) AI RC카: 앞 12~60m에 멀쩡한 차가 있으면 전파 방해 (한 번 쏘고 6초는 쉼)
-      boost = false;
-      this.hopT = Math.max(0, (this.hopT || 0) - 1 / 240);
-      if (!this.hopT && B.g >= RC.cost && v > 14 && !c.out && this.jamK++ % 24 === 0) boost = jamTargets(c, others, t.length).some((o) => { let d = o.trackS - c.trackS; d -= Math.round(d / t.length) * t.length; return d > 12 && d < 60 && !(o.jamT > 0); });
-      if (boost) this.hopT = 6;
+    if (c.kind === 'rc') { // (v0.135) AI RC카: 게이지가 가득이고 앞 4~22m에 따라잡는 차가 있으면 거대화
+      boost = B.g >= 0.999 && v > 14 && !c.out && this.lookK++ % 24 === 0 && others.some((o) => { if (o === c || o.out || o.gone) return false; let d = o.trackS - c.trackS; d -= Math.round(d / t.length) * t.length; return d > 4 && d < 22 && v > o.u - 1; });
     }
     if (c.kind === 'runner') { // (v0.133) AI 마라토너: 앞 4~38m에 탈 차가 있고 길이 곧으면 얻어 탐 (한 번 타고 12초는 쉼)
       boost = false;
       this.hopT = Math.max(0, (this.hopT || 0) - 1 / 240);
-      if (!this.hopT && B.g >= RUNNER.cost && v > 16 && !c.out && !c.ride && !(c.downT > 0) && this.jamK++ % 24 === 0) { const o = rideTarget(c, others, t.length); if (o) { let d = o.trackS - c.trackS; d -= Math.round(d / t.length) * t.length; boost = d > 4 && d < 38; } }
+      if (!this.hopT && B.g >= RUNNER.cost && v > 16 && !c.out && !c.ride && !(c.downT > 0) && this.lookK++ % 24 === 0) { const o = rideTarget(c, others, t.length); if (o) { let d = o.trackS - c.trackS; d -= Math.round(d / t.length) * t.length; boost = d > 4 && d < 38; } }
       if (boost) this.hopT = 12;
     }
     const hop = boost && (c.kind === 'horse' || c.kind === 'rc' || c.kind === 'runner');

@@ -21,7 +21,7 @@ const r2 = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 
 export function packCar(c, race) {
   const rc = race && race.racer(c);
   return [r2(c.x), r2(c.y), r2(c.z), r3(c.heading), r3(c.pitch), r3(c.roll || 0), r2(c.u), r2(c.v), r3(c.r), r3(c.delta), c.gear, Math.round(c.rpm),
-    (c.out ? 1 : 0) | (c.safeT > 0 ? 2 : 0) | (c.out && c.out.upright ? 4 : 0) | (c.boost && c.boost.on ? 8 : 0) | (c.penT > 0 ? 16 : 0) | (c.robotOn ? 32 : 0) | (c.down ? 64 : 0) | (c.air ? 128 : 0) | (c.waveT > 0 ? 256 : 0) | (c.jamT > 0 ? 512 : 0) | (c.ride ? 1024 : 0) | (c.high > 0.95 ? 2048 : 0), rc ? rc.cross : 0, rc && rc.finish !== null ? r3(rc.finish) : -1, // (v0.040 4 = 맵 밖을 바로 서서 달림 · v0.048 8 = 부스트 · v0.051 16 = 부정 출발 엔진 고장)
+    (c.out ? 1 : 0) | (c.safeT > 0 ? 2 : 0) | (c.out && c.out.upright ? 4 : 0) | (c.boost && c.boost.on ? 8 : 0) | (c.penT > 0 ? 16 : 0) | (c.robotOn ? 32 : 0) | (c.down ? 64 : 0) | (c.air ? 128 : 0) | (c.big ? 256 : 0) | (c.ride ? 1024 : 0) | (c.high > 0.95 ? 2048 : 0), rc ? rc.cross : 0, rc && rc.finish !== null ? r3(rc.finish) : -1, // (v0.040 4 = 맵 밖을 바로 서서 달림 · v0.048 8 = 부스트 · v0.051 16 = 부정 출발 엔진 고장)
     c.dmg ? Math.round(c.dmg.hp * 10) / 10 : 100, c.dmg && c.dmg.dead ? 1 : 0, // v0.034 내구도·부서짐
     Math.round((c.inGas || 0) * 10) / 10, Math.round((c.inBrk || 0) * 10) / 10]; // v0.036 페달 (관전 화면·엔진 소리)
 }
@@ -37,7 +37,7 @@ export function applyCar(c, a, lag = 0.05) {
   c.penOn = !!(a[12] & 16); // (v0.051 남의 차 부정 출발 연기)
   c.robotOn = !!(a[12] & 32); // (v0.081 남의 클래식 로봇 — 그림, 밟기)
   c.downOn = !!(a[12] & 64); c.airOn = !!(a[12] & 128); // (v0.095 남의 말: 쓰러짐·공중)
-  c.waveOn = !!(a[12] & 256); c.jamOn = !!(a[12] & 512); c.rideOn = !!(a[12] & 1024); c.high = a[12] & 2048 ? 1 : 0; // (v0.131 남의 RC카가 전파를 쏨 · 남의 차가 전파 방해에 걸림)
+  c.bigOn = !!(a[12] & 256); c.rideOn = !!(a[12] & 1024); c.high = a[12] & 2048 ? 1 : 0; // (v0.135 남의 RC카가 거대해짐 · v0.133 얻어 탐·러너스 하이)
   c.out = a[12] & 1 ? (c.out || { t: 0 }) : null;
   if (c.out) c.out.upright = !!(a[12] & 4);
   t.cross = a[13]; t.finish = a[14] >= 0 ? a[14] : null;

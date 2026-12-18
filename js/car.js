@@ -118,11 +118,12 @@ export const HORSE = { cost: 1 / 3, v: 7.4, push: 3.4, fall: 8, down: 2.6, up: 0
 //   스포츠카: 최고 시속 259km · 시속 200에서 99m 만에 섬 · 내구성 100 (그대로)
 //   클래식: 시속 250km · 105m · 내구성 130 (닳는 양 ÷ tough) / 말: 시속 245km · 112m · 내구성 100
 //   brakeForce = AI(ABS), brakeManual = 사람, offRoll = 맵 밖(풀·모래) 굴림 저항 배율 (모래에서 8초 뒤 시속 69 · 66 · 150km)
-// (v0.131 사용자 결정) RC카: 길이 1m, 능력 = 전파 방해 (가까운 앞차들의 조종이 잠깐 안 됨), 큰 차와 부딪히면 날아가고 잘 부서짐
-//   전파 방해: 가속 두 번 → 앞 range m 안의 차들이 dur초 동안 핸들이 덜 먹고(steer배) 저절로 흔들리고(sway) 가속이 gas배까지. 쓸 차가 없으면 게이지를 안 씀
+// (v0.131 사용자 결정) RC카: 길이 1m, 큰 차와 부딪히면 날아가고 잘 부서짐
+// (v0.135 사용자 결정 '거대화 · 6m · 가득 차면 6초 · 옆으로 튕겨 나감') 능력: 게이지가 가득 차면 가속 두 번 → dur초 동안 길이 1m → 6m (big배).
+//   거대한 동안 무적이고, 부딪힌 차는 옆으로 shove m/s 튕겨 나가며 돌고(yaw) slow초 동안 끌리듯 느려짐(브레이크 drag). grow: 커지고 작아지는 데 걸리는 초, mass: 몇 배 무거운 셈
 //   light: 다른 차와 부딪힐 때 몇 배 가벼운 셈 · fly: 이보다 세게(m/s) 부딪히면 날아감, up: 위로 [처음, 세기마다, 최대] m/s, spin: 구르는 빠르기 (rad/s)
 //   hurt: 부딪힌 상대 차가 받는 손상·흔들림 배율 · roll: 날아가 구르며 닳는 양 배율 · wheelR: 바퀴 반지름
-export const RC = { cost: 0.5, range: 80, dur: 3, steer: 0.55, sway: 0.16, gas: 0.7, light: 30, fly: 4.5, up: [1.6, 0.22, 6.5], spin: [6, 0.35, 13], hurt: 0.25, roll: 0.12, wheelR: 0.11 };
+export const RC = { dur: 6, big: 6, grow: 0.35, mass: 10, shove: 9, yaw: 1.1, slow: 1.5, drag: 0.8, light: 30, fly: 4.5, up: [1.6, 0.22, 6.5], spin: [6, 0.35, 13], hurt: 0.25, roll: 0.12, wheelR: 0.11 };
 // (v0.133 사용자 결정) 마라토너: 1.8m 사람 — 패시브 '러너스 하이' + 누르는 능력 '얻어 타기', 부딪히면 나뒹굴다 일어남, 최고 속도는 낮고 코너·제동이 좋음
 //   러너스 하이: 안 부딪히고 달릴수록(초속 minV m 넘게) highT초에 걸쳐 0 → 1, 다 차면 공기 저항 −drag·힘 +pow (최고 시속 약 229 → 253km). 초속 bump m 넘게 부딪히면 0부터
 //   얻어 타기: 가속 두 번 → 앞 range m 안 가장 가까운 차 위로 jump초 동안 뛰어올라 최대 dur초 타고 있음(무적), 끝나면 앞으로 push m/s 더 빠르게·up m/s로 뛰어내림 (타고 있을 때 또 누르면 바로). 쓸 차가 없으면 게이지를 안 씀
@@ -171,7 +172,7 @@ export class Car {
     this.autoReturn = true; // 맵 밖으로 나가면 저절로 복귀 (AI). 사람 차는 false: 맵 밖에서도 운전하고 R(복귀)로만 돌아옴 (v0.040)
     this.boost = { g: BOOST.start, on: false, n: 0 }; // (v0.048) 게이지 0~1 · 지금 켜짐 · 켠 횟수 — 복귀(R)로는 그대로, 새 판에 boostReset()
     this.launchT = 0; this.penT = 0; // (v0.051 출발) 빠른 출발 부스트 남은 초 · 부정 출발 엔진 고장 남은 초
-    this.jamT = 0; this.waveT = 0; this.jamReq = false; this.jams = 0; // (v0.131) 전파 방해에 걸린 남은 초 · 내가 전파를 쏜 뒤 남은 초 (그림·온라인) · 쏘려고 함 · 쏜 횟수
+    this.bigT = 0; this.bigK = 0; this.bigs = 0; this.bashT = 0; this.bashes = 0; // (v0.135) RC카 거대화 남은 초 · 커진 정도 0~1 · 쓴 횟수 | 거대한 RC카에 튕겨 힘이 빠진 남은 초 · 튕긴 횟수
     this.deadT = 0; this.safeT = 0; // (v0.110) 부서져 있은 초 (main.js respawnTick) · 다시 나온 뒤 안 부딪히는 남은 초
     this.reset(0, 0, 0);
   }
@@ -189,12 +190,20 @@ export class Car {
   // 수동 변속 (말은 기어가 없어서 늘 저절로 — 메뉴에서 수동을 골라 둬도)
   get manual() { return this._manual && !this.legs; }
   set manual(v) { this._manual = !!v; }
+  // (v0.135) RC카가 거대한 중 · 지금 몇 배 크기
+  get big() { return this.remote ? !!this.bigOn : this.bigT > 0; }
+  get bigSize() { return 1 + (RC.big - 1) * this.bigK; }
+  _grow(dt) {
+    const to = this.big ? 1 : 0; if (this.bigK === to) return;
+    this.bigK = to ? Math.min(1, this.bigK + dt / RC.grow) : Math.max(0, this.bigK - dt / RC.grow);
+    this.p.halfLength = KIND_P.rc.halfLength * this.bigSize; this.p.halfWidth = KIND_P.rc.halfWidth * this.bigSize; // (RC카의 p는 제 것이라 바꿔도 됨)
+  }
   // 쓰러지는 중 (일어나는 동작 전까지 — 그림·온라인·리플레이)
   get down() { return this.remote ? !!this.downOn : (this.downT || 0) > (this._kind === 'runner' ? RUNNER.upT : HORSE.up); }
   get air() { return this.remote ? !!this.airOn : !!(this.out && this.tumble && this.tumble.air); }
   _spark(x, y, z, vx, vy, k, sx = 0, sy = 0) { if (this.kind === 'rc') spark(x, y, z - 0.15, vx, vy, k * 0.4, sx, sy, 0.4); else if (!this.legs) spark(x, y, z, vx, vy, k, sx, sy); } // (말은 불꽃이 안 튐, RC카는 작게)
 
-  boostReset(g = BOOST.start) { const B = this.boost; B.g = g; B.on = B.was = B.reqWas = B.lock = false; B.robotT = 0; this.robotOn = false; this.launchT = 0; this.penT = 0; this.jamT = 0; this.waveT = 0; this.jamReq = false; } // (v0.051 새 판: 출발 부스트·엔진 고장도 없앰 · v0.081 로봇도)
+  boostReset(g = BOOST.start) { const B = this.boost; B.g = g; B.on = B.was = B.reqWas = B.lock = false; B.robotT = 0; this.robotOn = false; this.launchT = 0; this.penT = 0; this.bigT = 0; this.bashT = 0; } // (v0.051 새 판: 출발 부스트·엔진 고장도 없앰 · v0.081 로봇도)
 
   // (v0.048) 부스트: 켤지 정하고 게이지를 씀 / 안 쓰면 드리프트·슬립스트림·시간으로 채움 (점프는 fly에서)
   //   req = 가속 두 번 누르고 있음, ok = 지금 쓸 수 있음 (가속 꽉·브레이크·사이드 아님·앞으로)
@@ -232,7 +241,8 @@ export class Car {
   _skill(dt, req, ok, sp) {
     if (this.kind === 'classic') this._robot(dt, req, ok, sp); // (v0.081 클래식은 부스트 대신 변신)
     else if (this.kind === 'horse') this._jump(dt, req, ok, sp); // (v0.095 말은 부스트 대신 점프)
-    else if (this.kind === 'rc' || this.kind === 'runner') this._radio(dt, req, sp); // (v0.131 RC카는 부스트 대신 전파 방해)
+    else if (this.kind === 'rc') this._giant(dt, req, sp); // (v0.135 RC카는 부스트 대신 거대화)
+    else if (this.kind === 'runner') this._hitch(dt, req, sp);
     else return false;
     return true;
   }
@@ -266,25 +276,29 @@ export class Car {
     if (beta > 10 && sp > 8.3) add += (beta - 8) * sp * 0.1 * BOOST.drift;
     B.g = Math.min(1, B.g + add * dt);
   }
-  // (v0.131) RC카 전파: 두 번 누른 순간 한 번 쏘려고 함 → 맞을 차가 있는지는 jamAll이 봄 (게이지도 거기서 씀). 게이지는 부스트와 같은 법으로 참
-  _radio(dt, req, sp) {
+  // (v0.135) RC카 거대화: 가득 차야 쓰고, 거대한 동안 게이지가 닳음. 평소엔 부스트와 같은 법으로 참
+  _giant(dt, req, sp) {
+    const B = this.boost; B.on = B.was = false;
+    if (this.bigT > 0) { this.bigT = Math.max(0, this.bigT - dt); B.g = this.bigT / RC.dur; B.reqWas = req; return; }
+    if (req && !B.reqWas && B.g >= 0.999 && !this.dmg.dead) { this.bigT = RC.dur; this.bigs++; B.n++; B.reqWas = req; return; }
+    B.reqWas = req; this._fill(dt, sp);
+  }
+  // (v0.133) 마라토너 얻어타기: 두 번 누른 순간 한 번 → 얻어 탈 차는 rideAll이 고름 (게이지도 거기서 씀)
+  _hitch(dt, req, sp) {
+    const B = this.boost; B.on = B.was = false;
+    if (req && !B.reqWas && B.g >= RUNNER.cost - 1e-6 && !this.dmg.dead && !(this.downT > 0)) this.rideReq = true;
+    B.reqWas = req; this._fill(dt, sp);
+  }
+  // 게이지: 시간·슬립스트림·드리프트로 참
+  _fill(dt, sp) {
     const B = this.boost;
-    B.on = B.was = false;
-    if (req && !B.reqWas && B.g >= RC.cost - 1e-6 && !this.dmg.dead && !(this.downT > 0)) { if (this.kind === 'runner') this.rideReq = true; else this.jamReq = true; } // (v0.133 마라토너: 얻어 탈 차는 rideAll이 고름)
-    B.reqWas = req;
     let add = BOOST.time + BOOST.draft * (this.draft || 0);
     const beta = sp > 3 ? Math.abs(Math.atan2(this.v, Math.abs(this.u))) * (180 / Math.PI) : 0;
     if (beta > 10 && sp > 8.3) add += (beta - 8) * sp * 0.1 * BOOST.drift;
     B.g = Math.min(1, B.g + add * dt);
   }
-  // 전파 방해에 걸린 조종: 핸들이 덜 먹고 저절로 흔들림 + 가속이 약해짐 (끝나기 0.5초 전부터 서서히 풀림)
-  _jammed(inp) {
-    const o = this._ji || (this._ji = { steer: 0, gas: 0, brake: 0, boost: false, hold: false }), k = Math.min(1, this.jamT / 0.5), t = RC.dur - this.jamT;
-    const sway = RC.sway * (this._jamS || 1) * (0.75 * Math.sin(t * 5.2) + 0.45 * Math.sin(t * 11.3 + 1)) / (1 + Math.abs(this.u) / 45);
-    o.steer = clamp((+inp.steer || 0) * (1 - (1 - RC.steer) * k) + sway * k, -1, 1);
-    o.gas = Math.min(+inp.gas || 0, 1 - (1 - RC.gas) * k); o.brake = inp.brake; o.hold = inp.hold; o.boost = false;
-    return o;
-  }
+  // 거대한 RC카에 튕긴 뒤: 옆으로 비켜난 뒤 끌리듯 느려짐 (핸들은 그대로)
+  _bashed(inp) { const o = this._bi || (this._bi = {}); o.steer = inp.steer; const t = RC.slow - this.bashT; o.gas = 0; o.brake = Math.max(+inp.brake || 0, t > 0.25 ? RC.drag : 0); o.hold = inp.hold; o.boost = false; return o; }
   // (v0.133) 남의 차 위: 시간만 세고, 또 누르면 뛰어내림. 러너스 하이는 그대로 이어짐 · 무적
   _riding(dt, inp) {
     const R = this.ride, B = this.boost, req = !!inp.boost; R.t += dt;
@@ -341,7 +355,7 @@ export class Car {
     this.out = null; // 가드레일을 뚫고 맵 밖: { t: 지난 시간, s: 뚫은 코스 위치, hitCd } (움직임은 this.tumble 강체)
     this.tumble = null;
     this.downT = 0; this.downCd = 0; this.slam = 0; this.hopReq = false; // (v0.095 말)
-    this.flung = null; this.jamT = 0; // (v0.131 RC카)
+    this.flung = null; this.bashT = 0; // (v0.131 RC카)
     this.ride = null; this.rideReq = false; this.faceReq = false; this.passT = 0; // (v0.133 마라토너)
   }
 
@@ -405,11 +419,11 @@ export class Car {
     if (this.ride) { this._riding(dt, inp); return; } // (남의 차 위 — 자리는 rideAll이 옮김)
     this.touched0 = this.touched; this.touched = false; // (v0.047 깨끗한 주행) 이번 스텝 벽·가드레일·나무·남의 차에 닿았나
     if (this.safeT > 0) this.safeT = Math.max(0, this.safeT - dt); // (v0.110 부서졌다 다시 나온 뒤 잠깐)
-    this.dmg.god = !!this.robotOn || this.safeT > 0; // (v0.081 클래식 로봇은 무적)
+    this.dmg.god = !!this.robotOn || this.big || this.safeT > 0; // (v0.081 클래식 로봇은 무적 · v0.135 거대한 RC카도)
+    if (this.kind === 'rc') this._grow(dt);
     if (this.dmg.flatT > 0) this.dmg.flatT = Math.max(0, this.dmg.flatT - dt); // (밟혀 납작한 동안은 또 안 밟힘)
     if (this.legs) inp = this._fall(dt, inp); // (v0.095 쓰러져 있으면 조종이 안 됨)
-    if (this.waveT > 0) this.waveT = Math.max(0, this.waveT - dt);
-    if (this.jamT > 0) { this.jamT = Math.max(0, this.jamT - dt); if (this.jamT && !inp.hold) inp = this._jammed(inp); } // (v0.131 전파 방해에 걸림)
+    if (this.bashT > 0) { this.bashT = Math.max(0, this.bashT - dt); if (!inp.hold) inp = this._bashed(inp); } // (v0.135)
     if (this.flung) this._fling(track);
     if (this.out) { this.fly(dt, track, inp); return; }
     const p = this.p;
@@ -998,7 +1012,7 @@ export function rideAll(cars, track) {
     }
     const R = c.ride;
     if (!R) continue;
-    const o = R.host, S = RUNNER.seat[o.kind] || RUNNER.seat.sport, ch = Math.cos(o.heading), sh = Math.sin(o.heading), cp = Math.cos(o.pitch || 0), sp = Math.sin(o.pitch || 0);
+    const o = R.host, S = o.bigK > 0 ? RUNNER.seat.rc.map((x) => x * o.bigSize) : RUNNER.seat[o.kind] || RUNNER.seat.sport, ch = Math.cos(o.heading), sh = Math.sin(o.heading), cp = Math.cos(o.pitch || 0), sp = Math.sin(o.pitch || 0);
     const f = S[0] * cp - S[1] * sp, sx = o.x + f * ch, sy = o.y + f * sh, sz = o.z + S[1] * cp + S[0] * sp;
     const bad = o.gone || o.out || o.robotOn || o.down || (o.dmg && (o.dmg.dead || o.dmg.flatT > 0)) || Math.hypot(o.x - R.x, o.y - R.y) > 900;
     const k = Math.min(1, R.t / RUNNER.jump), e = k * k * (3 - 2 * k);
@@ -1016,32 +1030,6 @@ export function rideAll(cars, track) {
   }
 }
 
-// (v0.131) RC카 전파 방해: 쏘려는 RC카마다 앞 RC.range m 안(코스를 따라 잰 거리, 높이 6m 안)의 차에 걸고 게이지를 씀. 맞을 차가 없으면 안 씀 (jamMiss: 화면 알림)
-//   남의 기기 차(온라인): 쏜 걸 본(waveT가 막 켜짐) 내 기기가 제 차에 걺 — 여기선 remote에 그림만
-export function jamTargets(c, cars, len) {
-  return cars.filter((o) => {
-    if (o === c || o.gone || (o.dmg && o.dmg.dead)) return false;
-    let d = o.trackS - c.trackS; d -= Math.round(d / len) * len;
-    return d > 0 && d < RC.range && Math.abs(o.z - c.z) < 6;
-  });
-}
-export function jamAll(cars, len) {
-  for (const c of cars) {
-    if (c.kind !== 'rc') continue;
-    const net = c.remote && c.waveOn && !c.waveWas; // (남의 RC카가 막 쏨)
-    c.waveWas = !!c.waveOn;
-    if (!c.jamReq && !net) continue;
-    c.jamReq = false;
-    const list = jamTargets(c, cars, len);
-    if (!net) {
-      if (!list.length) { c.jamMiss = (c.jamMiss || 0) + 1; continue; }
-      c.boost.g = Math.max(0, c.boost.g - RC.cost); c.boost.n++;
-    }
-    c.waveT = 0.8; c.jams = (c.jams || 0) + 1;
-    for (const o of list) if (!o.remote && !o.robotOn && !(o.safeT > 0)) { o.jamT = RC.dur; o._jamS = (o._jamS || 1) < 0 ? 1 : -1; o.jammedBy = c; o.jamN = (o.jamN || 0) + 1; }
-  }
-}
-
 // 폰 핸들 손맛 (v0.025): 가운데는 섬세하게(기울기 0.55), 끝으로 갈수록 빠르게(1.45) + 빠를수록 끝까지 꺾이는 양을 줄임
 // (시속 90km부터 240km까지 100% → 70%: 고속에서 손이 조금만 떨려도 휙 돌지 않게). x: phoneToSteer 결과 −1..1
 export const STEER_FEEL = { center: 0.55, fastFrom: 90, fastTo: 240, fastLock: 0.7 };
@@ -1054,6 +1042,7 @@ export function steerFeel(x, kmh, f = STEER_FEEL) {
 // 차끼리 충돌: 두 직사각형(위에서 본 차)이 겹치면 밀어내고 튕김 (회전도 반영, 벽처럼 덜 돌게)
 // 다리 위·아래처럼 높이가 다르면 무시. 부딪힌 세기(m/s)를 돌려줌
 export function collideCars(a, b) {
+  if (a.remote && a.kind === 'rc') a._grow(1); if (b.remote && b.kind === 'rc') b._grow(1); // (v0.135 남의 거대한 RC카 크기)
   if (a.out || b.out || Math.abs(a.z - b.z) > 3 || a.riding || b.riding || a.passT > 0 || b.passT > 0) return 0;
   const hl = a.p.halfLength, hw = a.p.halfWidth, hl2 = b.p.halfLength, hw2 = b.p.halfWidth; // (v0.095 말은 작음)
   const dx = b.x - a.x, dy = b.y - a.y;
@@ -1084,7 +1073,8 @@ export function collideCars(a, b) {
   // (v0.081) 클래식 로봇이 차를 밟음: 로봇은 ROBOT.mass배 무거운 셈 (거의 안 밀림), 차는 납작 + 내구도 −50% (그 차를 모는 기기가)
   const ra = !!a.robotOn, rb = !!b.robotOn;
   let wa = ra && !rb ? 1 / ROBOT.mass : 1, wb = rb && !ra ? 1 / ROBOT.mass : 1;
-  const la = LIGHT[a.kind], lb = LIGHT[b.kind], ta = !!la && !lb, tb = !!lb && !la; // (v0.131 RC카: 가벼워서 혼자 날아가고, 상대는 거의 안 흔들림)
+  const ga = a.big, gb = b.big; if (ga && !gb && !rb) wa = 1 / RC.mass; if (gb && !ga && !ra) wb = 1 / RC.mass; // (v0.135 거대한 RC카: 무거움)
+  const la = ga ? 0 : LIGHT[a.kind], lb = gb ? 0 : LIGHT[b.kind], ta = !!la && !lb, tb = !!lb && !la; // (v0.131 RC카: 가벼워서 혼자 날아가고, 상대는 거의 안 흔들림)
   if (ta) wa *= la; if (tb) wb *= lb;
   const ws = wa + wb;
   // 겹친 만큼 밀어냄 (가벼운 쪽이 더)
@@ -1116,12 +1106,23 @@ export function collideCars(a, b) {
   b.u = bvx * cb + bvy * sb; b.v = -bvx * sb + bvy * cb; b.r = bw;
   // 손상 (v0.034): 둘 다 (온라인 남의 차는 그 기기가 계산), 닿은 곳에 불꽃
   const veff = -vn * DMG.carK;
-  if (ra !== rb) { const v = ra ? b : a; if (v.dmg && !v.remote) { v.dmg.stomp(); v.slam = 99; } } // (밟힌 차: 부딪힘 손상 대신 납작 −50%, 로봇은 무적)
+  if (ra !== rb && !ga && !gb) { const v = ra ? b : a; if (v.dmg && !v.remote) { v.dmg.stomp(); v.slam = 99; } } // (밟힌 차: 부딪힘 손상 대신 납작 −50%, 로봇은 무적)
   else {
     if (a.dmg && !a.remote) a.dmg.hit(veff * (ta && a.kind === 'rc' ? 1 / DMG.carK : tb ? RC.hurt : 1), rax * ca + ray * sa, -rax * sa + ray * ca, nx * ca + ny * sa, -nx * sa + ny * ca);
     if (b.dmg && !b.remote) b.dmg.hit(veff * (tb && b.kind === 'rc' ? 1 / DMG.carK : ta ? RC.hurt : 1), rbx * cb + rby * sb, -rbx * sb + rby * cb, -nx * cb - ny * sb, nx * sb - ny * cb);
   }
   for (const [c, on, sg] of [[a, la, -1], [b, lb, 1]]) if (on && !c.remote && -vn > (c.kind === 'runner' ? RUNNER.fly : RC.fly)) c.flung = { v: -vn, nx: nx * sg, ny: ny * sg, s: Math.sign(c.r) || 1 };
+  if (ga !== gb && !ra && !rb) bash(ga ? a : b, ga ? b : a, !!LIGHT[ga ? b.kind : a.kind]);
   if (-vn > 3 && !a.legs && !b.legs) spark(px, py, (a.z + b.z) / 2 + 0.4, (avx + bvx) / 2, (avy + bvy) / 2, Math.min(1, -vn / 12));
   return -vn;
+}
+
+// (v0.135 사용자 결정 '옆으로 튕겨 나감') 거대한 RC카 g가 v를 받음: 가까운 옆으로 밀어내며 조금 돌리고, 잠깐 느려짐 (가벼운 탈것은 제 식대로 날아감)
+function bash(g, v, light) {
+  if (v.bashT > RC.slow - 0.4) return; // (밀고 가는 동안 여러 번 안 먹음)
+  g.bashes++; v.bashT = RC.slow;
+  if (v.remote || light) return;
+  const cg = Math.cos(g.heading), sg = Math.sin(g.heading), l = -(v.x - g.x) * sg + (v.y - g.y) * cg, at = -Math.sign(v.trackD || 1) * Math.sign(Math.cos(g.heading - v.heading) || 1), sd = Math.abs(l) > 1 ? Math.sign(l) : at; // 거의 한가운데면 길이 넓은 쪽으로
+  const c = Math.cos(v.heading), s = Math.sin(v.heading), px = -sg * sd * RC.shove, py = cg * sd * RC.shove;
+  v.u += px * c + py * s; v.v += -px * s + py * c; v.r += sd * RC.yaw;
 }

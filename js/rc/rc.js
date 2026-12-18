@@ -1,5 +1,5 @@
 // RC카 (v0.131): 사용자가 트리포로 만든 빨간 버기 (tools/tripo-rc.mjs로 다듬음) — 길이 1m. 클래식(js/classic/game.js)과 같은 자리: scene.js가 자리·방향·바퀴·색을 넣고 drive()를 부름
-//   그물 하나 (부품마다 뼈 하나) · 부품이 떨어지면 속(모터·배터리·수신기)이 보임 · 안테나 휘청임 · 전파 쏠 때 퍼지는 고리 (RcWave)
+//   그물 하나 (부품마다 뼈 하나) · 부품이 떨어지면 속(모터·배터리·수신기)이 보임 · 안테나 휘청임 · 거대해질 때 퍼지는 고리 (RcWave)
 //   레이서(주인)는 js/rc/operator.js — 레이스에선 출발점에, 고르기 무대·시상대에선 차 옆에 섬 (showOp)
 import * as THREE from 'three';
 import { loadGLB } from '../classic/tripo.js';
@@ -130,7 +130,7 @@ function cutGeo(src, [v0, v1, i0, i1]) {
 export class RcCar extends THREE.LOD {
   constructor(kit) {
     super();
-    this.rc = true; this.kit = kit; this.rotation.order = 'YXZ';
+    this.rc = true; this.big = 1; this.kit = kit; this.rotation.order = 'YXZ';
     this.bones = kit.rest.map((p) => { const b = new THREE.Bone(); b.position.copy(p); this.add(b); return b; });
     this.updateMatrixWorld(true);
     this.mat = rcMaterial(kit.map, kit.tires);
@@ -149,13 +149,15 @@ export class RcCar extends THREE.LOD {
     return this._plain;
   }
   setRider(kit, lv) { if (!this.op) { this.op = new Operator(kit); const o = RC_LOOK.op; this.op.position.set(o[0], o[1], o[2]); this.op.rotation.y = o[3]; this.op.visible = false; this.add(this.op); } this.op.setColor(lv || this.lv); }
-  setLodK(k) { this.levels[1].distance = k / RC_LOOK.farPx; }
+  setLodK(k) { this.levels[1].distance = (k / RC_LOOK.farPx) * this.big; }
   setDistances() {}
   setLivery(lv) { this.lv = lv; this.mat.userData.tint.value.set(lv.base); if (this.op) this.op.setColor(lv); }
-  setWheels(spin, steer = 0) { this._spin = spin * (0.33 / RC_LOOK.wheelR); this._steer = steer; }
+  setWheels(spin, steer = 0) { this._spin += (spin - (this._sp0 ?? spin)) * (0.33 / (RC_LOOK.wheelR * this.big)); this._sp0 = spin; this._steer = steer; } // (커지면 바퀴도 커서 천천히 돎)
   setLamps() {}
 
   drive(o, dt, time = 0) {
+    // (v0.135) 거대화: o.big이면 쑥 커졌다(살짝 넘쳤다 돌아옴) 끝나면 줄어듦
+    if (dt > 0) { this._bt = Math.max(0, Math.min(1, (this._bt || 0) + (o && o.big ? dt : -dt) / 0.35)); const t = this._bt, e = o && o.big ? 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2 : t * t; this.big = 1 + 5 * (t > 0 ? Math.max(0, e) : 0); this.scale.setScalar(this.big); this.userData.look.small = this.big < 3; }
     const K = this.kit, L = this.userData.look, B = this.bones, q = this._q, lt = L.t || 0, shake = Math.min(1, 0.2 + (L.kmh || 0) / 60);
     K.names.forEach((n, i) => {
       const b = B[i], w = WHEEL[n], id = K.idOf[i], st = id >= 0 ? L.state[id] : 0;
@@ -176,7 +178,8 @@ export class RcCar extends THREE.LOD {
     }
     if (this._gw > 0 && dt > 0) this._gw--;
     this.guts.visible = this._gw > 0 || LOOK_IDS.some((id) => L.state[id] !== 0);
-    if (this.op) { this.op.visible = this.showOp; if (this.showOp) this.op.tick(dt, { steer: this._steer, gas: o ? o.inGas || 0 : 0, look: 0.55, down: 0.35, cheer: (o && o.cheer) || 0, press: (o && o.press) || 0 }); }
+    if (this.op) { const p = RC_LOOK.op, s = this.big; this.op.scale.setScalar(1 / s); this.op.position.set((p[0] - 0.32 * (s - 1)) / s, p[1] / s, p[2]); this.op.visible = this.showOp; // (레이서는 안 커지고 옆으로 비켜 섬)
+      if (this.showOp) this.op.tick(dt, { steer: this._steer, gas: o ? o.inGas || 0 : 0, look: 0.55, down: 0.35, cheer: (o && o.cheer) || 0, press: (o && o.press) || 0 }); }
   }
 }
 function rcPlain(map, tint) {
@@ -190,13 +193,13 @@ function rcPlain(map, tint) {
   return m;
 }
 
-// ---------- 전파 (능력): RC카에서 퍼지는 고리 세 겹 + 걸린 차 위에서 튀는 전기 ----------
+// ---------- 거대화 (능력): 커지는 순간 바닥으로 퍼지는 고리 세 겹 ----------
 export class RcWave {
   constructor(scene) {
     this.list = []; this.scene = scene;
     this.geo = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
   }
-  // 새 전파 하나 (max: 퍼지는 반지름 m, dur: 초)
+  // 새 고리 하나 (max: 퍼지는 반지름 m, dur: 초)
   add(x, y, z, color, max = 80, dur = 0.8) {
     let w = this.list.find((q) => q.t >= q.dur);
     if (!w) {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Track } from '../js/track.js';
 import { Rails } from '../js/rails.js';
 import { buildTerrain, makeGround } from '../js/terrain.js';
-import { Car, RUNNER, collideCars, rideAll, jamAll } from '../js/car.js';
+import { Car, RUNNER, collideCars, rideAll } from '../js/car.js';
 import { racingLine, speedPlan, Driver } from '../js/ai.js';
 import { packCar, applyCar } from '../js/online.js';
 
@@ -54,7 +54,7 @@ for (const kind of ['sport', 'classic', 'horse', 'rc']) for (const early of [fal
 {
   const ks = ['runner', 'sport', 'classic', 'horse'], cs = ks.map((k) => { const c = new Car(); c.kind = k; return c; }); cs.forEach((c, i) => put(c, at(i * 8 - 16), 0, i % 2 ? 1.8 : -1.8));
   const ds = cs.map((c, i) => new Driver(c, tr, line, plan, { level: 'hard', seed: i })); const dist = [0, 0, 0, 0], last = cs.map((c) => c.trackS); let hi = 0;
-  for (let t = 0; t < 120; t += dt) { cs.forEach((c, i) => { c.step(dt, ds[i].control(0, cs), tr); ds[i].watchdog(dt, t); }); for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++) collideCars(cs[a], cs[b]); jamAll(cs, tr.length); rideAll(cs, tr); hi = Math.max(hi, cs[0].high); cs.forEach((c, i) => { let d = c.trackS - last[i]; d -= Math.round(d / tr.length) * tr.length; dist[i] += d; last[i] = c.trackS; }); }
+  for (let t = 0; t < 120; t += dt) { cs.forEach((c, i) => { c.step(dt, ds[i].control(0, cs), tr); ds[i].watchdog(dt, t); }); for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++) collideCars(cs[a], cs[b]); rideAll(cs, tr); hi = Math.max(hi, cs[0].high); cs.forEach((c, i) => { let d = c.trackS - last[i]; d -= Math.round(d / tr.length) * tr.length; dist[i] += d; last[i] = c.trackS; }); }
   console.log(`AI 2분: ${ks.map((k, i) => `${k} ${(dist[i] / tr.length).toFixed(2)}`).join(' · ')}바퀴 · 얻어 타기 ${cs[0].rides || 0}번 · 하이 ${hi.toFixed(2)}`);
   assert.ok(dist[0] > tr.length * 1.2); assert.ok(cs[0].rides >= 1);
 }

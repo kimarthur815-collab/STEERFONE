@@ -613,18 +613,6 @@ body.touch.mmOn:not(.split) #notes { right:calc(1.4rem + var(--mmW)); }
 @keyframes reactPop { 0% { transform:translate(-50%, -50%) scale(.55); opacity:0; } 100% { transform:translate(-50%, -50%) scale(1); opacity:1; } }
 .react.tp { top:41%; }
 body.split #react { left:25%; } body.split #react2 { left:75%; }
-/* (v0.131) RC카 전파 방해에 걸림: 화면 가장자리 지직거림 + 위쪽 알림 (줄 = 남은 시간) */
-.jam { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
-.jam::before { content:''; position:absolute; inset:-12%; background:repeating-linear-gradient(0deg, rgba(120,255,205,.20) 0 1px, transparent 1px 5px), repeating-linear-gradient(0deg, rgba(0,0,0,.28) 0 2px, transparent 2px 9px);
-  -webkit-mask-image:radial-gradient(ellipse at 50% 52%, transparent 42%, #000 78%); mask-image:radial-gradient(ellipse at 50% 52%, transparent 42%, #000 78%); animation:jamRoll .42s steps(5) infinite; }
-.jam p { position:absolute; left:50%; top:24%; transform:translateX(-50%); margin:0; display:flex; flex-direction:column; align-items:center; gap:.15rem; padding:.5rem 1.8rem .7rem; background:var(--solid); clip-path:var(--clip); color:#fff; white-space:nowrap; }
-.jam b { font:800 1.5rem/1.1 var(--f-ui); color:#5cf0b4; animation:jamB .3s steps(2) infinite; }
-.jam span { font:700 .9rem/1.2 var(--f-ui); color:#dfe2e7; }
-.jam i { position:absolute; left:0; bottom:0; width:100%; height:.24rem; background:#5cf0b4; transform-origin:0 50%; }
-body.split .jam { right:50%; } body.split #jam2 { left:50%; right:0; }
-@keyframes jamRoll { 0% { transform:translate3d(0, 0, 0); } 25% { transform:translate3d(1.4%, 2.2%, 0); } 50% { transform:translate3d(-1.1%, -1.6%, 0); } 75% { transform:translate3d(.6%, 3.4%, 0); } 100% { transform:translate3d(0, 0, 0); } }
-@keyframes jamB { 0% { transform:translateX(0); } 50% { transform:translateX(.12rem); } }
-@media (prefers-reduced-motion: reduce) { .jam::before, .jam b { animation:none; } }
 /* 드리프트 평가 (v0.060): 가운데 위 — F1 중계 기록 색 (PERFECT 보라 · GREAT 초록 · GOOD 노랑 · BAD 빨강)
    글자가 크게 쾅 → 빛이 훑고 지나감 (GREAT·PERFECT) · 밑줄 띠가 쏘고 지나감 · PERFECT는 빛살이 터짐 · BAD는 흔들림 · 끝에 위로 사라짐 */
 .drate { position:absolute; left:50%; top:27%; transform:translate(-50%, -50%); display:flex; flex-direction:column; align-items:center; pointer-events:none; isolation:isolate;
@@ -903,8 +891,9 @@ body.solobtn #tip { bottom:calc(8.6rem + env(safe-area-inset-bottom)); } /* 도�
 #bst.jump i::after { background:repeating-linear-gradient(90deg, transparent 0 calc(100% / 3 - .22rem), var(--gap) calc(100% / 3 - .22rem) calc(100% / 3)); }
 #bst.jump b { background:linear-gradient(180deg, #ffe2a6 0, #e8b254 55%, #a86a1c 100%); }
 #bst.jump em { color:#ffe2a6; }
-/* (v0.131) RC카: 전파 게이지 두 칸 */
-#bst.radio { --bg:70,226,160; }
+/* (v0.135) RC카: 거대화 (가득 차야 씀) */
+#bst.big { --bg:70,226,160; } #bst.big em { color:#b6ffdf; } #bst.big b { background:linear-gradient(180deg, #b6ffdf 0, #3fd99a 55%, #168a5c 100%); }
+/* 게이지 두 칸 (마라토너) */
 #bst.radio i::after { background:repeating-linear-gradient(90deg, transparent 0 calc(50% - .22rem), var(--gap) calc(50% - .22rem) 50%); }
 #bst.radio b { background:linear-gradient(180deg, #b6ffdf 0, #3fd99a 55%, #168a5c 100%); }
 #bst.radio em { color:#b6ffdf; }

@@ -149,7 +149,7 @@ class Sfx {
     // (v0.034 부서짐: 엔진이 꺼지면 엔진 소리만 0.5초에 걸쳐 끔 — 소리 자체는 그대로)
     // (v0.038: 꺼질 때 소리도 같이 낮아지며 사라짐 — 꺼지는 소리 engine-die와 같이)
     set('engine-loop', s.engineOff || s.horse || s.rc ? 0 : (E.idle + (E.full - E.idle) * (0.55 * thr + 0.45 * r)) * fadeIn, s.engineOff ? 0.32 : clamp(s.rpm / E.rate0, E.rateMin, E.rateMax), s.engineOff ? 0.45 : 0.04);
-    { const on = s.rc && !s.engineOff, u = clamp(s.kmh / 255, 0, 1.1); set('rc-loop', on && (s.kmh > 1 || thr > 0.05) ? (MIX.rcLoop[0] + (MIX.rcLoop[1] - MIX.rcLoop[0]) * (0.6 * thr + 0.4 * u)) : 0, 0.45 + 1.5 * Math.sqrt(u) + 0.12 * thr, 0.06); } // (v0.131) 전기 모터: 빠르기만큼 높아짐
+    { const on = s.rc && !s.engineOff, u = clamp(s.kmh / 255, 0, 1.1); set('rc-loop', on && (s.kmh > 1 || thr > 0.05) ? (MIX.rcLoop[0] + (MIX.rcLoop[1] - MIX.rcLoop[0]) * (0.6 * thr + 0.4 * u)) : 0, (0.45 + 1.5 * Math.sqrt(u) + 0.12 * thr) * (s.rc === 2 ? 0.5 : 1), 0.06); } // (v0.131) 전기 모터: 빠르기만큼 높아짐
     if (V.engineLp) V.engineLp.frequency.setTargetAtTime(E.lpIdle + (E.lpFull - E.lpIdle) * clamp(0.6 * thr + 0.5 * r, 0, 1), this.ctx.currentTime, 0.05);
     // 타이어: 미끄러지는 만큼
     set('tire-loop', s.horse ? 0 : MIX.tire * clamp(s.slip, 0, 1), 0.92 + 0.16 * clamp(s.slip, 0, 1), 0.05);

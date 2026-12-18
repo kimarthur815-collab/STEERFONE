@@ -1,9 +1,9 @@
-// RC카 (v0.131): 큰 차와 부딪히면 날아갔다 저절로 바로 서서 다시 달림 (상대는 거의 안 흔들림) · 잘 부서짐 · 가드레일을 안 뚫음 · 맵 밖에서도 달림 · 전파 방해
+// RC카 (v0.131): 큰 차와 부딪히면 날아갔다 저절로 바로 서서 다시 달림 (상대는 거의 안 흔들림) · 잘 부서짐 · 가드레일을 안 뚫음 · 맵 밖에서도 달림 · 거대화 방해
 import assert from 'node:assert/strict';
 import { Track } from '../js/track.js';
 import { Rails } from '../js/rails.js';
 import { buildTerrain, makeGround, KIND } from '../js/terrain.js';
-import { Car, RC, collideCars, jamAll } from '../js/car.js';
+import { Car, RC, collideCars } from '../js/car.js';
 import { racingLine, speedPlan, Driver } from '../js/ai.js';
 import { packCar, applyCar } from '../js/online.js';
 
@@ -41,19 +41,21 @@ for (const [vb, off, yaw] of [[120, 0, 0], [160, 0.7, 0], [95, -0.5, 0], [200, 0
   const [h1, z1] = turn('rc'), [h2] = turn('sport'); console.log(`모래에서 2초 돌기: RC ${(h1 * 57.3).toFixed(0)}° · 스포츠카 ${(h2 * 57.3).toFixed(0)}° · RC 기울기 ${(z1 * 57.3).toFixed(0)}°`);
   assert.ok(Math.abs(h1 - h2) < 0.5 * Math.abs(h2), '비슷하게 돎'); assert.ok(z1 < 0.5);
 }
-// 4) 전파 방해: 앞차만 · 범위 · 게이지 · 맞을 차 없으면 안 씀 · 로봇은 안 걸림 · 온라인
+// 4) (v0.135) 거대화: 가득 차야 씀 · 1m → 6m · 6초 · 무적 · 부딪힌 차는 옆으로 튕겨 느려지지만 계속 달림 · 다시 작아짐 · 온라인
 {
-  const rc = mk('rc'), f = mk('sport'), back = mk('sport'), far = mk('classic'), bot = mk('classic'), n = (m) => (S0 + Math.round(m / tr.seg) + tr.count) % tr.count;
-  put(rc, S0, 80); put(f, n(30), 80, 1); put(back, n(-20), 80, 1); put(far, n(150), 80); put(bot, n(40), 80, -2); bot.robotOn = true; const all = [rc, f, back, far, bot];
-  rc.boost.g = 0.6; rc.step(dt, { ...GO, boost: true }, tr); assert.ok(rc.jamReq); jamAll(all, tr.length);
-  assert.equal(f.jamT, RC.dur); assert.equal(back.jamT + far.jamT + bot.jamT + rc.jamT, 0); assert.ok(Math.abs(rc.boost.g - 0.1) < 0.01 && rc.waveT > 0);
-  let sw = 0; for (let t = 0; t < RC.dur + 0.1; t += dt) { f.step(dt, GO, tr); sw = Math.max(sw, Math.abs(f.delta)); } assert.ok(sw > 0.002 && f.jamT === 0, '흔들렸다 풀림'); assert.ok(Math.abs(f.trackD) < tr.wallHalf);
-  const alone = mk('rc'); put(alone, S0, 80); alone.boost.g = 1; alone.step(dt, { ...GO, boost: true }, tr); jamAll([alone, back], tr.length); assert.ok(alone.boost.g > 0.99 && alone.jamMiss === 1, '맞을 차가 없으면 안 씀');
-  // 남의 기기: 쏜 표시가 켜지는 순간 내 차에 한 번
-  const r2 = mk('rc'); r2.remote = true; applyCar(r2, JSON.parse(JSON.stringify(packCar(rc, null)))); assert.ok(r2.waveOn); put(r2, S0, 80); const me = mk('sport'); put(me, n(20), 80); jamAll([r2, me], tr.length); assert.equal(me.jamT, RC.dur); me.jamT = 1; jamAll([r2, me], tr.length); assert.equal(me.jamT, 1);
-  const pm = mk('sport'), rm = mk('sport'); pm.jamT = 2; applyCar(rm, packCar(pm, null)); assert.ok(rm.jamOn);
+  const no = mk('rc'); put(no, S0, 80); no.boost.g = 0.95; no.step(dt, { ...GO, boost: true }, tr); assert.equal(no.bigT, 0, '가득 차야');
+  for (const [kind, off, yaw] of [['sport', 0, 0], ['sport', 1.2, 0], ['classic', -1, 0], ['horse', 0.3, 0], ['runner', 0, 0], ['rc', 0, 0], ['sport', 0.5, Math.PI]]) {
+    const g = mk('rc'), f = mk(kind), n = (m) => (S0 + Math.round(m / tr.seg) + tr.count) % tr.count;
+    put(g, S0, 130); put(f, n(16), yaw ? 60 : 90, off, yaw); g.boost.g = 1; g.step(dt, { ...GO, boost: true }, tr); assert.ok(g.big);
+    let t = 0, big = 0, side = 0, low = 1e9, hit = 0, rail = 0; const hp = f.dmg.hp;
+    for (; t < 9; t += dt) { g.step(dt, { gas: 0.7, brake: 0, steer: 0 }, tr); f.step(dt, GO, tr); const h = collideCars(g, f); if (h && !hit) hit = t; if (g.big) big += dt; side = Math.max(side, Math.abs(f.trackD - off)); if (hit && t < hit + 2) low = Math.min(low, f.kmh); if (t > 1 && t < 5) assert.ok(Math.abs(g.p.halfLength - 3) < 1e-6, '6m'); if (f.out && !f.flings) rail = 1; }
+    console.log(`거대화 → ${kind}${yaw ? ' (정면)' : ''}: 부딪힘 ${hit.toFixed(1)}초 · 옆으로 ${side.toFixed(1)}m · 상대 최저 ${low.toFixed(0)}km/h · 내구도 ${hp.toFixed(0)}→${f.dmg.hp.toFixed(0)} · RC ${g.dmg.hp.toFixed(0)} · 거대 ${big.toFixed(2)}초 · 튕김 ${g.bashes}${rail ? ' · 맵 밖' : ''}`);
+    assert.ok(hit > 0 && g.bashes >= 1, '부딪힘'); assert.ok(Math.abs(big - RC.dur) < 0.05 && g.p.halfLength === 0.5 && g.bigK === 0, '6초 뒤 1m'); assert.ok(!g.dmg.dead && !f.dmg.dead, kind);
+    if (kind === 'sport' || kind === 'classic') assert.ok(side > 0.8, '옆으로');
+  }
+  const g = mk('rc'); put(g, S0, 80); g.bigT = 3; const r2 = mk('rc'); r2.remote = true; applyCar(r2, JSON.parse(JSON.stringify(packCar(g, null)))); assert.ok(r2.big); put(r2, S0, 80); collideCars(r2, mk('sport')); assert.equal(r2.p.halfLength, 3);
 }
-// 5) AI: RC카 하나와 다른 차 셋이 2분 동안 달림 — 전파를 쓰고, 한 바퀴 넘게 감
+// 5) AI: RC카 하나와 다른 차 셋이 2분 동안 달림 — 거대화를 쓰고, 한 바퀴 넘게 감
 {
   const ks = ['rc', 'sport', 'classic', 'horse'], cs = ks.map((k) => { const c = new Car(); c.kind = k; return c; });
   cs.forEach((c, i) => put(c, (S0 + Math.round((24 - i * 8) / tr.seg)) % tr.count, 0, i % 2 ? 1.8 : -1.8)); put(cs[0], (S0 - Math.round(16 / tr.seg) + tr.count) % tr.count, 0, -1.8);
@@ -61,9 +63,9 @@ for (const [vb, off, yaw] of [[120, 0, 0], [160, 0.7, 0], [95, -0.5, 0], [200, 0
   for (let t = 0; t < 120; t += dt) {
     cs.forEach((c, i) => { c.step(dt, ds[i].control(0, cs), tr); ds[i].watchdog(dt, t); });
     for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++) collideCars(cs[a], cs[b]);
-    jamAll(cs, tr.length); let d = cs[0].trackS - last; d -= Math.round(d / tr.length) * tr.length; dist += d; last = cs[0].trackS;
+    let d = cs[0].trackS - last; d -= Math.round(d / tr.length) * tr.length; dist += d; last = cs[0].trackS;
   }
-  jam = cs[0].jams || 0; console.log(`AI 2분: RC ${(dist / tr.length).toFixed(2)}바퀴 · 전파 ${jam}번 · 날아감 ${cs[0].flings || 0}번 · 내구도 ${cs.map((c) => c.dmg.hp.toFixed(0)).join('/')}`);
+  jam = cs[0].bigs || 0; console.log(`AI 2분: RC ${(dist / tr.length).toFixed(2)}바퀴 · 거대화 ${jam}번(튕긴 차 ${cs[0].bashes}) · 날아감 ${cs[0].flings || 0}번 · 내구도 ${cs.map((c) => c.dmg.hp.toFixed(0)).join('/')}`);
   assert.ok(dist > tr.length * 0.9 || cs[0].dmg.dead); assert.ok(jam >= 1);
 }
 console.log('RC카 테스트 통과');

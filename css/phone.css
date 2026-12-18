@@ -66,7 +66,7 @@ section { position:absolute; inset:0; padding:1.2rem 1.8rem; }
 .phud { --gc:63,180,255; --n:10; position:relative; display:grid; grid-template-columns:auto 1fr; grid-template-areas:'r v' 'g g'; align-items:end; gap:.1rem .5rem; width:100%;
   padding:.45rem 1.3rem .55rem; background:var(--pn); clip-path:var(--clip); }
 .phud::before { content:''; position:absolute; left:0; right:0; top:0; height:.18rem; background:var(--acc); }
-.phud.robot { --gc:182,76,255; } .phud.jump { --gc:232,178,84; --n:3; } .phud.radio { --gc:63,217,154; --n:2; } .phud.ride { --gc:255,138,76; }
+.phud.robot { --gc:182,76,255; } .phud.jump { --gc:232,178,84; --n:3; } .phud.big { --gc:63,217,154; } .phud.radio { --n:2; } .phud.ride { --gc:255,138,76; }
 .phud b, .phud em { font-family:var(--f-num); font-weight:900; font-style:normal; font-variant-numeric:tabular-nums; }
 .phud small { font-size:.68rem; font-weight:700; color:var(--mute); }
 .ph-r { grid-area:r; display:flex; align-items:baseline; transform:skewX(var(--slant)); }
