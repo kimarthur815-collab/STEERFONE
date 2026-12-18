@@ -13,7 +13,7 @@ import { DESERT, desertProps, desertSide } from './desert.js';
 import { buildDesertProps } from './env/desertview.js';
 import { desertTextures } from './env/deserttex.js';
 import { DesertPlants } from './env/desertplants.js';
-import { DesertLife } from './env/desertlife.js';
+import { DesertLife, sandOnRoad } from './env/desertlife.js';
 import { buildDesertSide } from './env/desertside.js';
 import { pickQuality, DynRes } from './env/quality.js';
 import { makeLampUniforms, addLampPools, setCheapLight, MAX_LAMPS } from './env/lamps.js';
@@ -563,7 +563,8 @@ export class World {
     this._v1 = new THREE.Vector3();
     this._v2 = new THREE.Vector3();
     // 부서짐 (v0.034): 조각·연기·불꽃 (조각 그물은 지금 등급의 차에서 잘라 옴)
-    this.wreck = new Wreck({ main: this.scene, kit: this.kit, track: this.track });
+    const film = this.desert ? sandOnRoad(this.track) : null;
+    this.wreck = new Wreck({ main: this.scene, kit: this.kit, track: this.track, sand: { k: Q.sand, wind: this.treeKit.uniforms.uWindDir.value, film: film && ((i) => film[i] || 0) } }); // (v0.118 모래 튐)
     setTimeout(() => this.wreck.warm((this._meSport || (this._meSport = this._carOutside(this._myLv))).models[0].paint), 1500); // 첫 화면이 뜬 뒤
     setTimeout(() => this._loadHorse(), 1600); // (v0.095) 말도
     setTimeout(() => this._loadClassic(), 1000); // (v0.080) 클래식 차·로봇 모양 — 첫 화면이 뜬 뒤 미리 (레이스 시작 때 멈칫하지 않게)
@@ -1528,7 +1529,7 @@ export class World {
     W.sun.set(...light.ground).multiplyScalar(light.sun);
     W.amb.set(0.62, 0.72, 0.95).multiplyScalar(0.3 * light.sun).lerp(W.sun.clone().multiplyScalar(0.3), 0.5); // 하늘빛 ≈ 햇빛의 30%, 푸르게
     W.dir.set(dx, dy, dz);
-    this.wreck.setLight(W.sun, W.amb, W.dir, this.camera);
+    this.wreck.setLight(W.sun, W.amb, W.dir, this.camera, this.sky.illuminance(light.el));
     if (this.Q.shadow) this._placeShadow(camPos, light);
     // 헤드라이트: 해가 지면 서서히
     const [e0, e1] = LAMPS.on;

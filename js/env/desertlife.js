@@ -10,6 +10,12 @@ export const LIFE = {
   devils: [{ x: -470, y: -52, R: 26, h: 46 }, { x: 330, y: 62, R: 22, h: 38 }, { x: -60, y: 268, R: 18, h: 34 }], // 회오리 먼지: 도는 자리
 };
 const rand = (a, b) => a + (b - a) * Math.random();
+// 길 칸마다 모래바람이 흐르는 정도 0~1 (구간 끝은 서서히) — 그 위를 달리면 바퀴가 모래를 조금 날림 (v0.118 wreck.js _sandFx)
+export function sandOnRoad(track) {
+  const f = new Float32Array(track.count);
+  for (const [s0, s1] of LIFE.drift) for (let s = s0; s <= s1; s += track.seg) { const i = ((Math.round(s / track.seg) % track.count) + track.count) % track.count; if (!track.bridge[i]) f[i] = Math.min(1, Math.min(s - s0, s1 - s) / 25); }
+  return f;
+}
 
 // 마른 풀 공 그림: 둥근 자리 안에 엉킨 잔가지
 function weedTexture() {
@@ -158,7 +164,7 @@ uniform float uSeed; varying vec2 vU; varying float vF, vD;
 void main() {
   float t = uTime * 0.9 + uSeed;
   float a = texture2D(tN, vec2(vU.x * 0.25 + vU.y * 0.12 - t * 0.11, vU.y * 0.16 - t * 0.035)).g, b = texture2D(tN, vec2(vU.x * 0.5 - t * 0.17, vU.y * 0.4 - t * 0.05 + 0.3)).a;
-  float k = smoothstep(0.36, 0.72, a * 0.6 + b * 0.4) * pow(vF, 1.6) * smoothstep(0.0, 0.05, vU.y) * pow(1.0 - vU.y, 0.8) * smoothstep(14.0, 45.0, vD);
+  float k = smoothstep(0.36, 0.72, a * 0.6 + b * 0.4) * pow(max(vF, 0.0), 1.6) * smoothstep(0.0, 0.05, vU.y) * pow(max(1.0 - vU.y, 0.0), 0.8) * smoothstep(14.0, 45.0, vD);
   if (k < 0.004) discard;
   gl_FragColor = vec4(uCol * 1.05, k * (0.42 + 0.3 * (1.0 - vU.y)));
 }` });

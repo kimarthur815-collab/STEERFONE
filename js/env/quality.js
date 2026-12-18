@@ -10,6 +10,7 @@ const TIERS = {
     shadow: { size: 2048, range: 75 },
     props: { bush: [45, 180], rock: [70, 260], max: [200, 700] },
     desert: { bush: [45, 190], grass: 85, max: [110, 420, 1100], tex: 1024 }, // (v0.117 사막) 덤불 [가까운 모양 끝, 먼 모양 끝] · 풀 끝 (m)
+    sand: 1, // (v0.118) 바퀴에서 튀는 모래·먼지의 양
   },
   mid: {
     name: 'mid', dpr: 1.5, samples: 0, fxaa: true, envSize: 128, pmremSize: 64, envStep: 0.2, skySteps: 30, cloudShadow: 2,
@@ -20,6 +21,7 @@ const TIERS = {
     shadow: { size: 1024, range: 50 },
     props: { bush: [30, 130], rock: [50, 190], max: [140, 450] },
     desert: { bush: [30, 150], grass: 62, max: [80, 320, 700], tex: 1024 },
+    sand: 0.8,
   },
   low: {
     name: 'low', dpr: 1.25, samples: 0, fxaa: true, envSize: 64, pmremSize: 64, envStep: 0.3, skySteps: 24, cloudShadow: 1,
@@ -30,6 +32,7 @@ const TIERS = {
     shadow: null,
     props: { bush: [20, 90], rock: [30, 120], max: [70, 260] },
     desert: { bush: [20, 110], grass: 40, max: [50, 220, 380], tex: 512 },
+    sand: 0.55,
   },
   // 아주 낮음 (v0.102 사용자 결정 "60fps가 안 나오면 '아주 낮음'을 새로"): 내장 그래픽 + 큰 화면용.
   //   풀 없음, 나무·덤불은 가까운 것만 3D, 길·땅·나무의 빛은 간단히(cheap: 번들거림 없이), 번짐은 4분의 1 크기
@@ -42,6 +45,7 @@ const TIERS = {
     shadow: null,
     props: { bush: [10, 50], rock: [15, 70], max: [30, 120] },
     desert: { bush: [10, 70], grass: 24, max: [24, 130, 160], tex: 512 },
+    sand: 0.35,
   },
 };
 

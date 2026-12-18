@@ -43,6 +43,7 @@
 - **절벽·땅**: 셈으로 그리던 무늬를 그림(`assets/desert/rock.jpg`·`ground.jpg`, `tools/desert-tex.py`)으로. 지층 색은 높이로 정함(`js/env/deserttex.js` LAYERS — `js/desert.js` steps의 절벽·턱 높이와 맞춤). 따로 선 바위도 같은 무늬(`js/env/desertrock.js`)
 - **바위 모양**: 아치·미튼 뷰트·바위 기둥은 `tools/desert-rock.py`로 만들고 `tools/desert-pack.mjs`로 묶음(가까운 모양 hi + 먼 모양 lo). 트리포 메사(`mesa.glb`)는 뒤가 뚫린 껍데기라 뺌
 - **자리**: `js/desert.js` — `ARCH`(아치), `BIG`(바위산), `GAS`(주유소), `POLES`·`SIGNS`(전봇대·표지판), `DESERT.overlook`(내려다보이는 구간)
+- **모래 튐** `js/env/sand.js` (v0.118: 바퀴에서 튀는 모래·먼지, 숫자는 SAND·색은 PAL, 그림은 `tools/sand-tex.py`)
 - **식물** `js/env/desertplants.js` · **움직이는 것** `js/env/desertlife.js`(숫자는 LIFE) · **전봇대·표지판** `js/env/desertside.js`
 - **해**: 레이스가 끝날 때(흐름 0.5) 협곡 서쪽 끝으로 지게 `DESERT.sun.endAz` 357
 - 트리포 주유소 모델 id 01a286ee-fe86-7a7c-aeb7-1c1a06f15163 (Nexus-v2.0, 삼각형 7,623) → `node tools/desert-pack.mjs --lod 받은.glb assets/desert/gas.glb 1900 1024`
