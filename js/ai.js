@@ -10,6 +10,8 @@ export const AI = {
   band: 0.05, // 실력 따라 자동 보정: 최대 ±5% ('AI 실력 맞춤'을 끄면 이것)
   // (v0.124 사용자 요청 "ai 좀 유저에 맞춰서 난이도 조금 변경되게") 'AI 실력 맞춤'을 켜면(기본): 내가 뒤처지면 AI가 최대 7% 늦추고, 앞서가면 최대 4% 더 따라붙음
   bandBehind: 0.07, bandAhead: 0.04,
+  // (v0.124 사용자 요청 "쉬움은 진짜 아예 맞춰주게") 쉬움 + AI 맞춤: 훨씬 세게 — 내가 60m 뒤처지면 AI가 35% 늦춰 기다리고, 앞서면 최대 10% 따라붙어 늘 가까이
+  easyFit: { gap: 60, behind: 0.35, ahead: 0.1 },
   bandGap: 150, // 플레이어와 이만큼(m) 벌어지면 보정 최대
   margin: 1.4, // 레이싱 라인이 도로 끝에서 떨어지는 거리 (m)
   brake: 10, // 속도 계획에 쓰는 제동 감속 (m/s²)
@@ -164,8 +166,9 @@ export class Driver {
     const steer = c.steerFor(delta);
 
     // 속도: 계획 속도 × 실력 × 자동 보정
-    const g = clamp(gap / AI.bandGap, -1, 1);
-    const band = 1 + g * (!this.fit ? AI.band : g < 0 ? AI.bandBehind : AI.bandAhead);
+    const E = this.fit && this.base <= AI.levels.easy ? AI.easyFit : null;
+    const g = clamp(gap / (E ? E.gap : AI.bandGap), -1, 1);
+    const band = 1 + g * (!this.fit ? AI.band : E ? (g < 0 ? E.behind : E.ahead) : g < 0 ? AI.bandBehind : AI.bandAhead);
     const k = Math.min(0.99, this.factor * this.personal * band);
     const ahead = this.plan[(i + Math.round((v * 0.15) / t.seg)) % N];
     let target = ahead * k;

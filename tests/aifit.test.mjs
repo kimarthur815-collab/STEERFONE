@@ -22,10 +22,10 @@ import { racingLine, speedPlan, Driver, FIT, fitNext, loadFit } from '../js/ai.j
 // 2) 판 안: 같은 AI를 40초 달려 본 거리
 const tr = new Track();
 const line = racingLine(tr), plan = speedPlan(tr, line), dt = 1 / 120;
-const run = (gap, opt) => {
+const run = (gap, opt, level = 'normal') => {
   const c = new Car(); c.autoReturn = true;
-  const d = new Driver(c, tr, line, plan, { level: 'normal', seed: 2 });
-  d.setLevel('normal', opt);
+  const d = new Driver(c, tr, line, plan, { level, seed: 2 });
+  d.setLevel(level, opt);
   c.reset(tr.x[0], tr.y[0], Math.atan2(tr.ty[0], tr.tx[0]), tr.z[0]); c.hint = 0;
   let dist = 0, lastS = c.trackS;
   for (let t = 0; t < 40; t += dt) {
@@ -42,5 +42,12 @@ const run = (gap, opt) => {
   assert.ok(behindFit < behindOld && behindOld < even, '내가 뒤처지면 AI가 예전보다 더 늦춤');
   assert.ok(ahead > even, '내가 앞서면 AI가 따라붙음');
   assert.ok(slow < even && fast > even, '판 사이 맞춤이 속도에 반영');
+}
+// 3) 쉬움 + 맞춤: 내가 뒤처지면 확 늦춰 기다리고, 앞서면 따라붙음 (보통보다 훨씬 셈)
+{
+  const even = run(0, { fit: true }, 'easy'), behind = run(-100, { fit: true }, 'easy'), old = run(-100, {}, 'easy'), ahead = run(100, { fit: true }, 'easy');
+  console.log(`  쉬움 40초: 같이 ${even.toFixed(0)}m · 내가 뒤처짐 ${behind.toFixed(0)}m (맞춤 끔 ${old.toFixed(0)}m) · 내가 앞섬 ${ahead.toFixed(0)}m`);
+  assert.ok(behind < even * 0.8, '쉬움: 뒤처지면 20% 넘게 늦춤');
+  assert.ok(ahead > even * 1.04, '쉬움: 앞서면 따라붙음');
 }
 console.log('aifit ok');
