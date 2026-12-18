@@ -75,6 +75,7 @@ export function flatScale(look, out) {
 const STEP = { n: 9, out: [1.2, 3.2], up: [0.2, 0.9], keep: 0.25, life: [0.7, 1.3], size: [0.5, 1.6, 2.6], a: 0.22, road: [0.74, 0.71, 0.66], sand: [0.86, 0.76, 0.56], red: [0.74, 0.5, 0.31], chips: 5 }; // (red: v0.118 사막 붉은 모래)
 const HOOF = { ...STEP, n: 2, out: [0.4, 1.4], up: [0.2, 0.7], keep: 0.12, life: [0.35, 0.7], size: [0.15, 0.4, 0.8], a: 0.1, chips: 1 }; // (v0.095 말발굽)
 const WHEELS = [[1.2, -0.8], [1.2, 0.8], [-1.4, -0.8], [-1.4, 0.8]]; // 바퀴 자리 (앞, 왼쪽): 앞오른쪽 · 앞왼쪽 · 뒤오른쪽 · 뒤왼쪽 (tumble.js와 같은 차례)
+const WHEELS_S = [[0.35, -0.28], [0.35, 0.28], [-0.3, -0.28], [-0.3, 0.28]]; // (v0.131 RC카: look.small — 바퀴 자리·먼지·연기가 작음)
 const TIRE = { brakeMark: 0.55, sandSp: 14, sand: 110, sandDust: 16, dirtSp: 16, dirt: 60, dirtDust: 13, waterSp: 8, water: 130, gravelSp: 18, gravel: 40, gravelDust: 11 };
 
 // ---------- 차 한 대의 부서진 모습 (같은 차의 여러 등급 모양에 똑같이) ----------
@@ -799,12 +800,13 @@ export class Wreck {
     const keys = look._skidKeys || (look._skidKeys = ['rl', 'rr', 'fl', 'fr'].map((k) => ({ k })));
     if (look.noFx) { for (const k of keys) this.skids.cut(k); this._shoulder(look, v, pos, vel, dt, ch, sh, sp, 0); return; } // (v0.081 클래식 로봇은 뛰니까 바퀴 자국·타이어 연기 없음 — 갓길 흙은 튐)
     const mR = Math.max(rear, bk), mF = bk;
-    const W = [[-1.4, 0.8, mR], [-1.4, -0.8, mR], [1.2, 0.8, mF], [1.2, -0.8, mF]], paved = look._rPaved || (look._rPaved = [false, false]);
+    const sm = look.small ? 0.35 : 1, rx = look.small ? -0.3 : -1.4, ry = look.small ? 0.28 : 0.8; // (RC카: 작은 연기, 바퀴 자국은 안 남김)
+    const W = [[rx, ry, mR], [rx, -ry, mR], [1.2, 0.8, mF], [1.2, -0.8, mF]], paved = look._rPaved || (look._rPaved = [false, false]);
     for (let i = 0; i < 4; i++) {
       const [lx, ly, s] = W[i], key = keys[i];
       const dw = this._wheelD(v, lx, ly, ch, sh), onRoad = dw === null ? !v.off : this._paved(v, dw);
       if (i < 2) paved[i] = onRoad; // (v0.072 불티는 도로 위 뒷바퀴만)
-      if (s <= 0.05 || !onRoad) { this.skids.cut(key); continue; }
+      if (s <= 0.05 || !onRoad || look.small) { this.skids.cut(key); continue; }
       const [wx, wy] = wheel(lx, ly);
       this.skids.add(key, wx, v.z, -wy, Math.min(1, 0.35 + s), sp * dt * 2 + 0.5);
     }
@@ -815,20 +817,20 @@ export class Wreck {
     const thick = v.hb || v.drift ? RUN.driftSmoke : 1; // (v0.048 사용자 결정 '드리프트 연기 진하게': 사이드·드리프트 중엔 더 많이·오래·크게)
     const D = RUN.drift, beta = sp > 3 ? Math.atan2(lat, Math.abs(v.u || 0)) * 57.3 : 0;
     const k = thick > 1 ? Math.min(1, Math.max(0, (beta - D.ang[0]) / (D.ang[1] - D.ang[0]))) : 0; // (v0.072) 드리프트 각이 클수록 0 → 1
-    look._tAcc = (look._tAcc || 0) + amt * Math.min(46 + D.cap * k, 10 + sp * 1.2) * thick * (1 + D.rate * k) * dt;
-    const fx = this.fx.main.smoke, sw = 0.15 + D.spread * k;
+    look._tAcc = (look._tAcc || 0) + amt * Math.min(46 + D.cap * k, 10 + sp * 1.2) * thick * (1 + D.rate * k) * dt * (look.small ? 0.6 : 1);
+    const fx = this.fx.main.smoke, sw = (0.15 + D.spread * k) * sm;
     while (look._tAcc >= 1) {
       look._tAcc -= 1;
-      const side = Math.random() < 0.5 ? 0.8 : -0.8;
+      const side = Math.random() < 0.5 ? ry : -ry;
       if (this.track.desert && !paved[side > 0 ? 0 : 1]) continue; // (v0.118 모래 위에선 타이어 연기가 아니라 모래)
-      const [wx, wy] = wheel(-1.4, side), g = 0.8 + Math.random() * 0.1;
+      const [wx, wy] = wheel(rx, side), g = 0.8 + Math.random() * 0.1;
       fx.emit(wx + rand(-sw, sw), v.z + rand(0.08, 0.25), -wy + rand(-sw, sw),
         vel.x * rand(0.15, 0.35) + rand(-0.7, 0.7), rand(0.25, 0.9) * (1 + 0.6 * k), vel.z * rand(0.15, 0.35) + rand(-0.7, 0.7),
-        rand(1.5, 2.6) * (thick > 1 ? RUN.driftLife : 1) * (1 + D.life * k), rand(0.35, 0.55) * (1 + D.size0 * k),
-        rand(2.0, 3.2) * (0.6 + 0.4 * amt) * (thick > 1 ? RUN.driftSize : 1) * (1 + D.size * k), g, g, g * 1.03, (0.16 + 0.2 * amt) * (thick > 1 ? RUN.driftAlpha : 1) * (1 + D.alpha * k), -0.03 * k); // (커진 연기가 땅에 덜 묻히게 조금 떠오름)
+        rand(1.5, 2.6) * (thick > 1 ? RUN.driftLife : 1) * (1 + D.life * k), rand(0.35, 0.55) * (1 + D.size0 * k) * sm,
+        rand(2.0, 3.2) * (0.6 + 0.4 * amt) * (thick > 1 ? RUN.driftSize : 1) * (1 + D.size * k) * sm, g, g, g * 1.03, (0.16 + 0.2 * amt) * (thick > 1 ? RUN.driftAlpha : 1) * (1 + D.alpha * k), -0.03 * k); // (커진 연기가 땅에 덜 묻히게 조금 떠오름)
     }
     // (v0.072 뒷바퀴 불티) 도로 위에서 미끄러지는 뒷바퀴 바닥에서 작은 불꽃이 차 뒤·바깥으로 튐 (각이 클수록 많이)
-    if (k <= 0 || sp < D.sparkSp || !(look._rPaved[0] || look._rPaved[1]) || this._far(pos, 90)) return;
+    if (look.small || k <= 0 || sp < D.sparkSp || !(look._rPaved[0] || look._rPaved[1]) || this._far(pos, 90)) return;
     look._dsAcc = (look._dsAcc || 0) + D.sparks * k * Math.min(1, sp / 25) * dt; // (_sAcc는 갓길 자갈이 씀)
     const fs = this.fx.main.spark;
     while (look._dsAcc >= 1) {
@@ -938,20 +940,20 @@ export class Wreck {
   _boom(look, v, pos, vel) {
     look.boomT = this.t; look.fire = 1;
     this.booms = (this.booms || 0) + 1;
-    this.sounds.push({ k: 'explosion', x: v.x, y: v.y, gain: 1, rate: 0.92 + Math.random() * 0.12 }); // (v0.086)
-    const B = BOOM, fx = this.fx.main, cx = pos.x, cy = pos.y + 0.7, cz = pos.z;
-    for (let i = 0; i < B.fire.n; i++) {
+    this.sounds.push({ k: 'explosion', x: v.x, y: v.y, gain: look.small ? 0.6 : 1, rate: 0.92 + Math.random() * 0.12 }); // (v0.086)
+    const B = BOOM, fx = this.fx.main, cx = pos.x, cy = pos.y + (look.small ? 0.2 : 0.7), cz = pos.z, sm = look.small ? 0.45 : 1; // (RC카: 작은 폭발)
+    for (let i = 0; i < B.fire.n * sm; i++) {
       const a = Math.random() * Math.PI * 2, up = Math.random(), sp = rand(B.fire.out[0], B.fire.out[1]);
       fx.flame.emit(cx + rand(-0.8, 0.8), cy + rand(-0.2, 0.6), cz + rand(-0.8, 0.8),
         vel.x * 0.6 + Math.cos(a) * sp * (1 - up * 0.6), sp * (0.3 + up), vel.z * 0.6 + Math.sin(a) * sp * (1 - up * 0.6),
-        rand(B.fire.life[0], B.fire.life[1]), B.fire.size[0] * rand(0.7, 1.2), B.fire.size[1] * rand(0.75, 1.25), B.fire.col[0], B.fire.col[1], B.fire.col[2], B.fire.a, 0);
+        rand(B.fire.life[0], B.fire.life[1]), B.fire.size[0] * rand(0.7, 1.2) * sm, B.fire.size[1] * rand(0.75, 1.25) * sm, B.fire.col[0], B.fire.col[1], B.fire.col[2], B.fire.a, 0);
     }
-    for (let i = 0; i < B.smoke.n; i++) {
+    for (let i = 0; i < B.smoke.n * sm; i++) {
       const a = Math.random() * Math.PI * 2, sp = rand(1, 4.5), g = rand(0.05, 0.12);
       fx.smoke.emit(cx + rand(-1, 1), cy + rand(0, 1.2), cz + rand(-1, 1), vel.x * 0.4 + Math.cos(a) * sp, rand(1.5, 4.5), vel.z * 0.4 + Math.sin(a) * sp,
-        rand(B.smoke.life[0], B.smoke.life[1]), B.smoke.size[0] * rand(0.8, 1.2), B.smoke.size[1] * rand(0.8, 1.2), g, g, g, 0.55, -0.02);
+        rand(B.smoke.life[0], B.smoke.life[1]), B.smoke.size[0] * rand(0.8, 1.2) * sm, B.smoke.size[1] * rand(0.8, 1.2) * sm, g, g, g, 0.55, -0.02);
     }
-    for (let i = 0; i < B.sparks; i++) {
+    for (let i = 0; i < B.sparks * sm; i++) {
       const a = Math.random() * Math.PI * 2, sp = rand(6, 16), hot = Math.random();
       fx.spark.emit(cx, cy, cz, vel.x * 0.5 + Math.cos(a) * sp, rand(3, 11), vel.z * 0.5 + Math.sin(a) * sp,
         rand(0.5, 1.2), rand(0.05, 0.08), 0.015, 5 + 3 * hot, 1.6 + 1.6 * hot, 0.3 + 0.35 * hot, 1, 1, pos.y - 0.05);
@@ -968,11 +970,11 @@ export class Wreck {
     look.fire = Math.max(0, look.fire - dt / F.burn);
     if (v.gone || this._far(pos, 180)) return;
     look.fAcc = (look.fAcc || 0) + F.rate * (0.35 + 0.65 * look.fire) * dt;
-    const at = this._carPt(v, F.at[0], F.at[1], F.at[2], this._bp || (this._bp = new THREE.Vector3()));
-    const k = 0.5 + 0.5 * look.fire;
+    const sm = look.small ? 0.3 : 1, at = this._carPt(v, F.at[0] * sm, F.at[1] * sm, F.at[2] * sm, this._bp || (this._bp = new THREE.Vector3())); // (RC카: 작은 불)
+    const k = (0.5 + 0.5 * look.fire) * (look.small ? 0.45 : 1), w = 0.55 * sm;
     while (look.fAcc >= 1) {
       look.fAcc -= 1;
-      this.fx.main.flame.emit(at.x + rand(-0.55, 0.55), at.y + rand(-0.1, 0.25), at.z + rand(-0.55, 0.55),
+      this.fx.main.flame.emit(at.x + rand(-w, w), at.y + rand(-0.1, 0.25) * sm, at.z + rand(-w, w),
         vel.x * 0.9 + rand(-0.6, 0.6), rand(1.2, 3.2), vel.z * 0.9 + rand(-0.6, 0.6),
         rand(F.life[0], F.life[1]), F.size[0] * k, F.size[1] * k * rand(0.8, 1.2), F.col[0], F.col[1], F.col[2], F.a, 0);
     }
@@ -1035,14 +1037,14 @@ export class Wreck {
     const acc = look._sAcc || (look._sAcc = new Float32Array(8));
     const bx = -ch, by = -sh; // 차 뒤쪽 (게임 좌표)
     for (let i = 0; i < 4; i++) {
-      const lx = i < 2 ? 1.2 : -1.4, ly = i % 2 ? 0.8 : -0.8, rear = i >= 2;
+      const [lx, ly] = (look.small ? WHEELS_S : WHEELS)[i], rear = i >= 2;
       const dw = this._wheelD(v, lx, ly, ch, sh), on = dw === null ? v.off : tr.edge ? edgeKind(tr.edge, tr.roadHalf, v.hint, dw) === 1 : Math.abs(dw) > R && Math.abs(dw) < Wo;
       if (!on) continue;
       const grass = !!tr.edge; // (v0.044 서킷: 연석 밖 풀 — 흙·풀 조각, 흙먼지)
       const amt = Math.min(1.6, Math.min(1.1, sp / TIRE.gravelSp) * (rear ? 1 : 0.5) + slide * (rear ? 0.9 : 0.4));
       if (amt < 0.04) continue;
-      acc[i] += amt * TIRE.gravel * dt;
-      acc[i + 4] += amt * TIRE.gravelDust * dt;
+      acc[i] += amt * TIRE.gravel * dt * (look.small ? 0.4 : 1);
+      acc[i + 4] += amt * TIRE.gravelDust * dt * (look.small ? 0.3 : 1);
       const wx = v.x + lx * ch - ly * sh, wy = v.y + lx * sh + ly * ch, ox = -sh * (ly > 0 ? 1 : -1), oy = ch * (ly > 0 ? 1 : -1);
       while (acc[i] >= 1) { // 자갈: 바퀴 뒤로 튀어 떨어짐
         acc[i] -= 1;
@@ -1069,7 +1071,7 @@ export class Wreck {
     const q = gr.near(v.x, v.y, v.z, v.hint ?? -1, look._gq || (look._gq = {})), g = look._gg || (look._gg = {});
     const wc = look._wc || (look._wc = [0, 1, 2, 3].map(() => ({})));
     for (let i = 0; i < 4; i++) {
-      const [lx, ly] = WHEELS[i], x = v.x + lx * ch - ly * sh, y = v.y + lx * sh + ly * ch, w = wc[i];
+      const [lx, ly] = (look.small ? WHEELS_S : WHEELS)[i], x = v.x + lx * ch - ly * sh, y = v.y + lx * sh + ly * ch, w = wc[i];
       gr.at(x, y, q, g, v.z);
       w.x = x; w.y = y; w.h = g.h; w.kind = g.kind; w.on = Math.abs(v.z - g.h) < 0.5; w.sub = g.h < 0 ? Math.max(0, -Math.max(v.z, g.h)) : 0; w.slip = 0;
     }
@@ -1087,11 +1089,11 @@ export class Wreck {
     if (d > SAND.far[1]) return;
     const u = v.u || 0, vl = v.v || 0, sp = Math.hypot(u, vl), gas = v.inGas || 0, brk = v.offmap ? ((v.inBrk || 0) > 0.6 && (v.gear || 1) >= 1 && u > 3 ? 0.6 : 0) : (v.brk || 0) * 0.8;
     const ch = Math.cos(v.heading), sh = Math.sin(v.heading), cd = Math.cos(v.delta || 0), sd = Math.sin(v.delta || 0), W = st.W;
-    const wc = v.offmap ? this._wheelsAt(look, v, ch, sh) : null, R = tr.roadHalf, hoof = look.noFx; // (로봇·말은 바퀴가 아니라서 조금만)
+    const wc = v.offmap ? this._wheelsAt(look, v, ch, sh) : null, R = tr.roadHalf, hoof = look.noFx || look.small; // (로봇·말은 바퀴가 아니라서 조금만)
     if (v.offmap && !wc) return;
     W.ch = ch; W.sh = sh; W.u = u; W.vx = vel.x; W.vy = -vel.z; W.d = d; W.back = (v.gear || 1) < 1 && u < 1;
     for (let i = 0; i < 4; i++) {
-      const [lx, ly] = WHEELS[i], rear = i >= 2, w = wc && wc[i];
+      const [lx, ly] = (look.small ? WHEELS_S : WHEELS)[i], rear = i >= 2, w = wc && wc[i];
       let amt = 0, pal = st.pal[i], film = 0;
       if (w) { W.x = w.x; W.y = w.y; W.h = w.h; } else { W.x = v.x + lx * ch - ly * sh; W.y = v.y + lx * sh + ly * ch; W.h = v.z + 0.03; }
       if (w && !w.on) continue;
@@ -1138,7 +1140,7 @@ export class Wreck {
         acc[i] += amt * TIRE.water * dt;
         while (acc[i] >= 1) {
           acc[i] -= 1;
-          const out = rand(1.5, 5) * amt, up = rand(2.2, 6) * Math.min(1.3, amt), back = rand(0, 2.5) * Math.min(1, amt);
+          const out = rand(1.5, 5) * amt * (look.small ? 0.6 : 1), up = rand(2.2, 6) * Math.min(1.3, amt), back = rand(0, 2.5) * Math.min(1, amt);
           W.emit(w.x + ox * 0.3 + rand(-0.2, 0.2), 0.05, -(w.y + oy * 0.3) + rand(-0.2, 0.2),
             vel.x * rand(0.2, 0.55) + ox * out - ch * back, up, vel.z * rand(0.2, 0.55) - oy * out + sh * back,
             rand(0.55, 1.1), rand(0.03, 0.055), rand(0.04, 0.075), 0.86, 0.91, 0.95, 0.6, 1, -1e9);
@@ -1212,11 +1214,11 @@ export class Wreck {
     this._tires(look, v, pos, vel, dt);
     this._offFx(look, v, pos, vel, dt);
     this._sandFx(look, v, pos, vel, dt); // (v0.118)
-    if (!look.noFx) this._exhaust(look, v, pos, vel, dt); // (v0.048 달릴 때 이펙트) 배기 불꽃·부스트 불꽃 (v0.080 클래식 변신 중·로봇은 없음)
+    if (!look.noFx && !look.small) this._exhaust(look, v, pos, vel, dt); // (v0.048 달릴 때 이펙트) 배기 불꽃·부스트 불꽃 (v0.080 클래식 변신 중·로봇은 없음)
     if (look.fire > 0) this._burn(look, v, pos, vel, dt); // (v0.049) 부서진 차 불길
     if (look.steps && look.steps.length) this._steps(look, v, vel); // (v0.081 클래식 로봇 발 디딤 먼지)
     this._brakeGlow(look, v, dt); // 브레이크 디스크 달아오름
-    if (!look.noFx) this._trail(v, pos, vel, focus, look.trailLamp); // 후미등 빛 꼬리
+    if (!look.noFx && !look.small) this._trail(v, pos, vel, focus, look.trailLamp); // 후미등 빛 꼬리
     // 새로 생긴 일: 떨어진 부품 → 조각, 부딪힘 → 부스러기
     if (dmg.fx.length) {
       for (const e of dmg.fx) {
@@ -1241,9 +1243,9 @@ export class Wreck {
       const rate = [0, 7, 14, 24][lvl] + Math.min(40, sp * 0.9);
       look._acc = (look._acc || 0) + rate * dt;
       const fx = this.fx.main.smoke;
-      const src = _v.set(0, 0.8, -1.3).applyAxisAngle(_up, v.heading - PI / 2);
-      const pitchY = Math.sin(v.pitch || 0) * 1.3;
-      const grey = [0, 0.62, 0.38, 0.08][lvl], alpha = [0, 0.22, 0.36, 0.55][lvl], big = lvl === 3 ? 1.5 : 1;
+      const ks = look.small ? 0.4 : 1, src = _v.set(0, look.small ? 0.2 : 0.8, look.small ? 0 : -1.3).applyAxisAngle(_up, v.heading - PI / 2);
+      const pitchY = look.small ? 0 : Math.sin(v.pitch || 0) * 1.3;
+      const grey = [0, 0.62, 0.38, 0.08][lvl], alpha = [0, 0.22, 0.36, 0.55][lvl], big = (lvl === 3 ? 1.5 : 1) * ks;
       while (look._acc >= 1) {
         look._acc -= 1;
         const j = Math.random();
@@ -1274,7 +1276,7 @@ export class Wreck {
     for (let i = 0; i < n; i++) {
       const g = glass || (lamp && i % 2 === 0);
       const c = g ? (red ? [0.6, 0.05, 0.04] : [0.75, 0.8, 0.85]) : i % 3 === 0 ? [0.03, 0.03, 0.035] : col;
-      const sz = g ? rand(0.015, 0.04) : rand(0.03, 0.08);
+      const sz = (g ? rand(0.015, 0.04) : rand(0.03, 0.08)) * (look.small ? 0.4 : 1);
       fx.emit(at.x + rand(-0.3, 0.3), at.y + rand(-0.1, 0.2), at.z + rand(-0.3, 0.3),
         vel.x * rand(0.5, 0.9) + rand(-3, 3), rand(1, 4), vel.z * rand(0.5, 0.9) + rand(-3, 3),
         rand(1.2, 2.2), sz, sz, c[0], c[1], c[2], 1, 1, v.z + 0.01);
@@ -1284,14 +1286,14 @@ export class Wreck {
   // 부딪힌 자리 부스러기 (lx, ly: 차 기준 닿은 곳)
   _chips(look, v, lx, ly, amt, vel) {
     const ch = Math.cos(v.heading), sh = Math.sin(v.heading);
-    const p = this._w(v.x + lx * ch - ly * sh, v.y + lx * sh + ly * ch, v.z + 0.45, new THREE.Vector3());
-    const fx = this.fx.main.chip;
+    const p = this._w(v.x + lx * ch - ly * sh, v.y + lx * sh + ly * ch, v.z + (look.small ? 0.15 : 0.45), new THREE.Vector3());
+    const fx = this.fx.main.chip, sm = look.small ? 0.4 : 1; // (RC카: 작은 부스러기)
     const col = look.color;
     const n = Math.min(18, Math.round(3 + amt * 0.6));
     for (let i = 0; i < n; i++) {
       const c = i % 3 === 0 ? [0.03, 0.03, 0.035] : col;
-      const sz = rand(0.02, 0.06);
-      fx.emit(p.x, p.y + rand(-0.15, 0.2), p.z, vel.x * rand(0.4, 0.9) + rand(-3, 3), rand(1, 3.5), vel.z * rand(0.4, 0.9) + rand(-3, 3),
+      const sz = rand(0.02, 0.06) * sm;
+      fx.emit(p.x, p.y + rand(-0.15, 0.2) * sm, p.z, vel.x * rand(0.4, 0.9) + rand(-3, 3), rand(1, 3.5), vel.z * rand(0.4, 0.9) + rand(-3, 3),
         rand(0.9, 1.8), sz, sz, c[0], c[1], c[2], 1, 1, v.z + 0.01);
     }
   }
@@ -1305,12 +1307,12 @@ export class Wreck {
     for (const s of FX.sparks) {
       const p = this._w(s.x, s.y, s.z, new THREE.Vector3());
       const fx = this.fx.main.spark;
-      const n = Math.round(4 + s.k * 12);
+      const z = s.sz || 1, n = Math.round((4 + s.k * 12) * z);
       for (let i = 0; i < n; i++) {
-        const hot = Math.random(), out = rand(1.5, 4.5); // 뜨거울수록 노랗게, 벽에서 튀어 나오는 빠르기
+        const hot = Math.random(), out = rand(1.5, 4.5) * z; // 뜨거울수록 노랗게, 벽에서 튀어 나오는 빠르기
         fx.emit(p.x, p.y, p.z,
           s.vx * rand(0.5, 0.85) + (s.sx || 0) * out + rand(-2, 2), rand(1, 4.5), -s.vy * rand(0.5, 0.85) - (s.sy || 0) * out + rand(-2, 2),
-          rand(0.3, 0.75), rand(0.045, 0.075), 0.015, 5 + 3 * hot, 1.6 + 1.6 * hot, 0.3 + 0.35 * hot, 1, 1, p.y - 0.3);
+          rand(0.3, 0.75) * (0.4 + 0.6 * z), rand(0.045, 0.075) * z, 0.015 * z, 5 + 3 * hot, 1.6 + 1.6 * hot, 0.3 + 0.35 * hot, 1, 1, p.y - 0.3);
       }
     }
     FX.sparks.length = 0;

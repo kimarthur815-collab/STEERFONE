@@ -354,6 +354,6 @@ const r3 = (v) => Math.round(v * 1000) / 1000;
 export const FX = { sparks: [], max: 96 };
 // (v0.037 고침: 예전엔 맨 앞 car 칸 때문에 값이 한 칸씩 밀려 불꽃이 하나도 안 생겼음)
 // sx, sy = 튀어 나가는 쪽 (게임 좌표 단위 벡터, 벽에서 멀어지는 쪽 등). 없으면 사방
-export function spark(x, y, z, vx, vy, k, sx = 0, sy = 0) {
-  if (FX.sparks.length < FX.max && Number.isFinite(x + y + z + vx + vy + k)) FX.sparks.push({ x, y, z, vx, vy, k, sx, sy });
+export function spark(x, y, z, vx, vy, k, sx = 0, sy = 0, sz = 1) { // sz: 크기·수 배율 (RC카는 작게)
+  if (FX.sparks.length < FX.max && Number.isFinite(x + y + z + vx + vy + k)) FX.sparks.push({ x, y, z, vx, vy, k, sx, sy, sz });
 }

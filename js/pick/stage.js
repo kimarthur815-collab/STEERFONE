@@ -16,7 +16,7 @@ export const STAGE = {
   spin: 0.14, idle: 1.4, // 저절로 도는 빠르기 (rad/s), 손을 떼고 다시 돌기 시작할 때까지 (초)
   key: 150, keyAng: 0.46, env: 1.7, // 조명 세기·폭 (rad), 하늘빛이 탈것에 비치는 세기
   // 탈것마다: top 꼭대기 높이 (받침대 앞 끝부터 여기까지 빈자리에 들어오게, m), eye 카메라 높이 (받침대 위 m)
-  view: { sport: { top: 1.3, eye: 1.35 }, classic: { top: 1.5, eye: 1.4 }, horse: { top: 2.8, eye: 1.4 }, robot: { top: 5.5, eye: 1.5 }, jump: { top: 5.05, eye: 1.6 } },
+  view: { sport: { top: 1.3, eye: 1.35 }, classic: { top: 1.5, eye: 1.4 }, horse: { top: 2.8, eye: 1.4 }, robot: { top: 5.5, eye: 1.5 }, jump: { top: 5.05, eye: 1.6 }, rc: { top: 1.95, eye: 1.15 } },
   wide: 1.04, // 받침대가 빈자리 폭보다 이만큼 넓어도 됨 (양 끝이 살짝 넘침)
   ring: 0.9, // 받침대 둘레 불빛 세기
   swap: { off: 0.13, on: 0.5 }, // 바꿀 때 조명이 꺼지고 켜지는 시간 (초)
@@ -25,6 +25,7 @@ export const STAGE = {
 const DEMO = {
   sport: { dur: 4.3, on: [0.6, 3.4], yaw: PI + 0.66 },
   classic: { dur: 6.4, on: [0.15, 4.7], run: [2.2, 4.2], yaw: 0.34 },
+  rc: { dur: 3.6, at: [0.7, 1.7], run: [0.2, 3.0], yaw: 0.5 },
   horse: { dur: 3.5, trot: [0.1, 2.9], air: 0.95, v: 7.4, g: 10.9, yaw: PI / 2 - 0.3 },
 };
 const ease = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -135,7 +136,7 @@ export class PickStage {
     this.demo = { t: 0, k: this.kind, air: false }; this.yawT = null; this.drag = null;
     return true;
   }
-  _end() { this.demo = null; Object.assign(this.v, { boost: false, robot: false, air: false, inGas: 0, rpm: 0, wu: 0, pitch: 0, z: this.z }); }
+  _end() { this.demo = null; Object.assign(this.v, { boost: false, robot: false, air: false, inGas: 0, rpm: 0, wu: 0, pitch: 0, z: this.z, delta: 0, press: 0 }); }
   get demoDur() { return DEMO[this.kind].dur; }
 
   // ---------- 끌어서 돌리기 (px: 화면 폭에 대한 비율로 움직인 양) ----------
@@ -196,6 +197,12 @@ export class PickStage {
       v.wu = t < D.on[1] ? 12.5 * ease(D.run[0], D.run[0] + 0.5, t) * (1 - ease(D.run[1] - 0.4, D.run[1], t)) : 0;
       this.shake = 0.25 * (v.wu > 2 ? 1 : 0);
       this.gauge = 1 - ease(D.on[0] + 1.5, D.on[1], t);
+    } else if (d.k === 'rc') { // 레이서가 조종기를 내밀고 두 번 쏨 → 전파 고리가 받침대 밖으로 퍼짐, 바퀴가 좌우로 꺾이며 돎
+      const k = ease(D.run[0], D.run[0] + 0.5, t) * (1 - ease(D.run[1] - 0.5, D.run[1], t));
+      v.wu = 9 * k; v.inGas = k; v.delta = 0.36 * k * Math.sin(t * 4.2); v.press = D.at.some((a) => t > a - 0.18 && t < a + 0.45) ? 1 : 0;
+      for (const a of D.at) if (hit(a)) { this.sounds.push({ k: 'rc-zap', gain: 1, rate: a === D.at[0] ? 1 : 1.08 }); this.shake = 0.5; this.world.zap(v.x, this.z, -v.y, this.lv.base, 9); }
+      this.shake = damp(this.shake, 0, 7, dt);
+      this.gauge = 1 - 0.5 * ease(D.at[0], D.at[0] + 0.25, t) - 0.5 * ease(D.at[1], D.at[1] + 0.25, t);
     } else {
       v.wu = 8.5 * ease(D.trot[0], D.trot[0] + 0.5, t) * (1 - ease(D.trot[1] - 0.6, D.trot[1], t));
       const a = t - D.air, z = a > 0 ? D.v * a - (D.g * a * a) / 2 : 0, up = a > 0 && z > 0;
@@ -256,9 +263,9 @@ export class PickStage {
     const on = Math.round(this.ringN * this.gauge), per = this.ring.geometry.userData.per;
     this.ring.geometry.setDrawRange(0, on * per); this.ringBack.geometry.setDrawRange(on * per, (this.ringN - on) * per);
     this.turn.rotation.y = this.v.heading - PI / 2;
-    const up = this.v.z - this.z, k = 1 / (1 + up * 0.5), rk = d && d.k === 'classic' ? this.robotK || 0 : 0, car = this.kind !== 'horse';
+    const up = this.v.z - this.z, k = 1 / (1 + up * 0.5), rk = d && d.k === 'classic' ? this.robotK || 0 : 0, car = this.kind !== 'horse', rc = this.kind === 'rc' ? 0.3 : 1;
     const tx = car ? this.shCar : this.shHorse; if (this.shade.material.map !== tx) { this.shade.material.map = tx; this.shade.material.needsUpdate = true; }
-    this.shade.scale.set((car ? 2.9 : 1.7) * (2 - k), (car ? 5.6 - 2.4 * rk : 3.7) * (2 - k), 1); this.shade.material.opacity = 0.92 * k * k;
+    this.shade.scale.set((car ? 2.9 : 1.7) * (2 - k) * rc, (car ? 5.6 - 2.4 * rk : 3.7) * (2 - k) * rc * 0.95, 1); this.shade.material.opacity = 0.92 * k * k;
     const hz = W.post.haze.uniforms; // 부스트: 탈것 둘레로 배경이 흐름
     hz.uBlur.value = this.blur; hz.uBlurC.value.set(F.x + F.w / 2, 1 - (F.y + F.h / 2)); hz.uBlurIn.value = 0.2;
   }

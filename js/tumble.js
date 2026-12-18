@@ -60,6 +60,16 @@ const BOX = [2.25, 0.95, 0.12 - 0.4, 0.3 - 0.4]; // 몸통 상자 (몸 좌표): 
 // (v0.095) 말 모양: 발 네 자리는 바퀴와 같은 앞뒤 자리(달리는 느낌이 같게) + 좁은 몸통. 구르지 않음 (아래 horse)
 const HW = [[0.4, -0.045, -1.2], [-0.4, -0.045, -1.2], [0.4, -0.045, 1.4], [-0.4, -0.045, 1.4]].map(toBody);
 const HB = [[0.4, 0.45, -1.45], [-0.4, 0.45, -1.45], [0.4, 0.45, 1.45], [-0.4, 0.45, 1.45], [0.5, 0.8, 0], [-0.5, 0.8, 0], [0, 1.9, -1.2], [0, 1.6, 0.6]].map(toBody);
+// (v0.131) RC카 모양 (1m): 무게중심이 낮고 가벼운 몸통 관성으로 잘 구름. 도는 성질(조향)만 큰 차와 같게 — 타이어 힘의 팔을 큰 차 바퀴 자리로 셈 (조종감이 도로 물리와 같게)
+const RCG = 0.13, rb = (p) => [-p[2], -p[0], p[1] - RCG];
+const RW = [[0.28, -0.01, -0.35], [-0.28, -0.01, -0.35], [0.28, -0.01, 0.3], [-0.28, -0.01, 0.3]].map(rb);
+const RB = [
+  [0.24, 0.05, -0.5], [-0.24, 0.05, -0.5], [0.18, 0.06, 0.45], [-0.18, 0.06, 0.45], // 앞뒤 아래
+  [0.335, 0.11, -0.45], [-0.335, 0.11, -0.45], [0.335, 0.11, 0.41], [-0.335, 0.11, 0.41], // 바퀴 끝
+  [0.33, 0.215, -0.35], [-0.33, 0.215, -0.35], [0.33, 0.215, 0.3], [-0.33, 0.215, 0.3], // 바퀴 위
+  [0.1, 0.29, 0.05], [-0.1, 0.29, 0.05], [0.23, 0.36, 0.48], [-0.23, 0.36, 0.48], // 지붕·날개
+].map(rb);
+const RC_SHAPE = { WB: RW, ALL: RW.concat(RB), BOX: [0.5, 0.33, 0.05 - RCG, 0.12 - RCG], cg: RCG, I: [45, 95, 130], yawI: 2400, arm: [1.2, -1.4], spin: 14, lowU: -0.06, roofU: 0.14, wheelsX: [0.35, -0.3] };
 const CAR_SHAPE = { WB, ALL, BOX }, HORSE_SHAPE = { WB: HW, ALL: HW.concat(HB), BOX: [1.45, 0.45, 0.2 - 0.4, 0.6 - 0.4] };
 
 // ---------- 작은 벡터·사원수 ----------
@@ -101,12 +111,14 @@ export class Tumble {
     let l = l0;
     if (rl) { const c = Math.cos(rl), s = Math.sin(rl); l = add(scl(l0, c), u, s); u = cross(f, l); }
     this.q = fromAxes(f, l, u);
-    this.p = add([car.x, car.y, car.z], u, TUMBLE.cg); // 무게중심
+    this.cg = car.kind === 'rc' ? RCG : TUMBLE.cg;
+    this.p = add([car.x, car.y, car.z], u, this.cg); // 무게중심
     this.v = vel.slice();
     this.w = add([0, 0, car.r || 0], toWorld(axes(this.q), spin)); // 세상 각속도 (+ 몸 축 회전 spin)
     this.horse = car.kind === 'horse'; // (v0.095) 험지에서도 도로 접지, 늘 바로 섬
     this.offRoll = (car.p && car.p.offRoll) || 1; // (v0.098) 탈것마다 맵 밖 굴림 저항
-    this.shape = this.horse ? HORSE_SHAPE : CAR_SHAPE;
+    this.rc = car.kind === 'rc';
+    this.shape = this.horse ? HORSE_SHAPE : this.rc ? RC_SHAPE : CAR_SHAPE;
     this.hits = []; // 이번 스텝 세게 부딪힌 곳 [앞, 왼쪽, 세기, 손상 배율, 땅이면 1] (손상용)
     this.hint = car.hint ?? -1; // 가까운 도로 찾기 (코스 표본 번호)
     this.ctl = null; this.onRail = null; this.wheelsOn = 0; this.wheelsRoad = 0; this.sub = 0; this.upDot = 1;
@@ -119,10 +131,10 @@ export class Tumble {
     if (gr) {
       const reach = track.groundReach || track.wallHalf + 8, far = this._q && Math.abs(this._q.d) > reach;
       if (!this._q || !far || (this._qn = (this._qn || 0) + 1) % 4 === 0) {
-        this._q = gr.near(this.p[0], this.p[1], this.p[2] - TUMBLE.cg, this.hint ?? -1, this._q || {});
+        this._q = gr.near(this.p[0], this.p[1], this.p[2] - this.cg, this.hint ?? -1, this._q || {});
         this.hint = this._q.i;
       }
-      const q = Math.abs(this._q.d) < (track.groundReach || track.wallHalf + 8) ? this._q : null, zRef = this.p[2] - TUMBLE.cg;
+      const q = Math.abs(this._q.d) < (track.groundReach || track.wallHalf + 8) ? this._q : null, zRef = this.p[2] - this.cg;
       return (x, y, out) => gr.at(x, y, q, out, zRef);
     }
     const g = track && track.groundAt;
@@ -133,7 +145,8 @@ export class Tumble {
   // dt초 (물리 1/240초 그대로). this.ctl = 운전 { delta 앞바퀴 각, drive 뒷바퀴 미는 힘 N, brake 브레이크 힘 N, hb 사이드, df [앞, 뒤] 다운포스 N, drag } — 없으면 굴러가기만
   step(dt, track, m) {
     const { WB, ALL, BOX } = this.shape, horse = this.horse;
-    const T = TUMBLE, A = axes(this.q), I = T.inertia, ctl = this.ctl || null;
+    const rc = this.rc ? this.shape : null, lowU = rc ? rc.lowU : TUMBLE.lowU, roofU = rc ? rc.roofU : TUMBLE.roofU;
+    const T = TUMBLE, A = axes(this.q), I = rc ? rc.I : T.inertia, ctl = this.ctl || null;
     const invIw = (vec) => { const b = toLocal(A, vec); return toWorld(A, [b[0] / I[0], b[1] / I[1], b[2] / I[2]]); };
     const gAt = this._groundFn(track), gi = this._gi || (this._gi = {});
     // 땅 기울기 (무게중심 둘레 네 곳) → 닿는 면 방향
@@ -163,7 +176,7 @@ export class Tumble {
     F = add(F, this.v, -(ctl ? ctl.drag : T.drag) * sp);
     if (ctl && ctl.df) { // 다운포스 (앞·뒤 축에서 차 아래로)
       const down = scl(A[2], -1);
-      for (const [k, at] of [[0, [1.2, 0, -T.cg]], [1, [-1.4, 0, -T.cg]]]) { const f = scl(down, ctl.df[k]); F = add(F, f); tau = add(tau, cross(toWorld(A, at), f)); }
+      for (const [k, at] of rc ? [[0, [rc.wheelsX[0], 0, 0]], [1, [rc.wheelsX[1], 0, 0]]] : [[0, [1.2, 0, -T.cg]], [1, [-1.4, 0, -T.cg]]]) { const f = scl(down, ctl.df[k]); F = add(F, f); tau = add(tau, cross(toWorld(A, at), f)); }
     }
     // 바퀴: 서스펜션 스프링·댐퍼 + 타이어 (구르는 쪽은 엔진·브레이크, 옆은 미끄럼 각만큼, 땅마다 접지) — 차가 바로 섰을 때만
     const upDot = dot(A[2], n);
@@ -182,7 +195,8 @@ export class Tumble {
       let fw = A[0];
       if (ctl && i < 2 && ctl.delta) { const c = Math.cos(ctl.delta), s2 = Math.sin(ctl.delta); fw = add(scl(A[0], c), A[1], s2); }
       const d = norm(add(fw, n, -dot(fw, n))), lat = cross(n, d);
-      const vt = add(vp, n, -vn), vl = dot(vt, d), vy = dot(vt, lat), kind = horse && Pi.kind !== 3 ? 0 : Pi.kind; // (v0.095 말: 풀·모래·자갈도 도로처럼)
+      const arm = rc ? add(Pi.r, A[0], rc.arm[i < 2 ? 0 : 1] - ALL[i][0]) : null, vq = rc ? add(this.v, cross(this.w, arm)) : vp; // (RC카: 큰 차 바퀴 자리의 빠르기)
+      const vt = add(vq, n, rc ? -dot(vq, n) : -vn), vl = dot(vt, d), vy = dot(vt, lat), kind = horse && Pi.kind !== 3 ? 0 : Pi.kind; // (v0.095 말: 풀·모래·자갈도 도로처럼)
       const cap = (T.mu[kind] + (kind ? Math.min(T.plowMax, T.plow * Math.max(0, Math.abs(vy) - T.plowFrom)) * (this.landK || 1) : 0)) * Fn * (ctl && ctl.grip ? ctl.grip : 1);
       let Fx = -Math.sign(vl) * Math.min(T.rollRes[kind] * (Pi.kind ? this.offRoll : 1) * Fn, 4000 * Math.abs(vl)), capY = cap;
       if (kind === 4) Fx -= Math.sign(vl) * Math.min(T.gravelDrag * Math.abs(vl), cap);
@@ -207,7 +221,9 @@ export class Tumble {
         if (e2 > 1) { const k = 1 / Math.sqrt(e2); Fx *= k; Fy *= k; w.slip = 1 - k; } // 한계 넘음: 헛돎·미끄러짐 (모래 튐 세기)
       }
       const f = add(add(scl(n, Fn), d, Fx), lat, Fy);
-      F = add(F, f); tau = add(tau, cross(Pi.r, f));
+      F = add(F, f); let mo = cross(Pi.r, f);
+      if (rc) mo = add(mo, n, dot(cross(arm, f), n) * (I[2] / rc.yawI) - dot(mo, n)); // (도는 힘만 큰 차처럼)
+      tau = add(tau, mo);
     }
     // 자세 보조 (도로 물리와 같게): 운전 중 바로 서서 바퀴가 닿아 있고, 사이드가 아닐 때 — 뒤가 미끄러지며 핸들이 원하는 것보다 더 돌면 되돌림
     if (ctl && !ctl.hb && this.wheelsOn >= 3 && upDot > 0.8) {
@@ -256,6 +272,19 @@ export class Tumble {
       const b = toLocal(A, this.w), up = toLocal(A, this.wheelsOn ? n : [0, 0, 1]), k = this.wheelsOn ? 12 : 5, lim = (v) => Math.max(-6, Math.min(6, v));
       b[0] = lim(-up[1] * k); b[1] = lim(up[0] * k);
       this.w = toWorld(A, b);
+    }
+    if (rc) { // (v0.131 RC카) 뒤집혀 있거나 1초 넘게 구르면 저절로 바로 섬 (땅이면 톡 튀어 오르며) · 너무 빨리 안 돎
+      const stand = this.wheelsOn >= 3 && upDot > 0.8;
+      this.tipT = stand ? 0 : (this.tipT || 0) + dt;
+      if (this.tipT > 1) {
+        if (!this.air && upDot < 0.5 && !(this.kick > 0)) { this.v = add(this.v, [0, 0, Math.max(0, 2.6 - Math.max(0, this.v[2]))]); this.kick = 0.7; }
+        const b = toLocal(A, this.w), up = toLocal(A, [0, 0, 1]), k = 9, lim = (v) => Math.max(-9, Math.min(9, v)), g = 1 - Math.exp(-dt * 14);
+        const t0 = up[2] < -0.95 ? 9 : lim(-up[1] * k * (up[2] < 0 ? 2 : 1)), t1 = lim(up[0] * k);
+        b[0] += (t0 - b[0]) * g; b[1] += (t1 - b[1]) * g; b[2] *= Math.exp(-dt * 3);
+        this.w = toWorld(A, b);
+      }
+      this.kick = Math.max(0, (this.kick || 0) - dt);
+      const wl = len(this.w); if (wl > rc.spin) this.w = scl(this.w, rc.spin / wl);
     }
     // (v0.050 떨어져도 덜 구르게) 공중: 구름·앞뒤 돎을 줄이고 바로 서는 쪽으로 / 내려앉은 직후: 덜 파고들고 덜 구름
     //   (떨어질 때만: 가드레일을 뚫고·미끄러지며 맵 밖으로 나간 뒤 5초 안 — 그 밖의 구르기(v0.046)는 그대로)
@@ -309,8 +338,8 @@ export class Tumble {
         const vn = dot(add(this.v, cross(this.w, r)), n);
         if (vn >= 0) continue;
         if (it === 0 && -vn > T.hitMin) this.hits.push([ALL[i][0], ALL[i][1], -vn, T.hitK, 1]);
-        if (it === 0 && ALL[i][2] > T.roofU && upDot < -0.2 && -vn > roofV) roofV = -vn;
-        const count = ALL[i][2] > T.lowU || -vn > T.hitMin, e0 = count ? ke() : 0;
+        if (it === 0 && ALL[i][2] > roofU && upDot < -0.2 && -vn > roofV) roofV = -vn;
+        const count = ALL[i][2] > lowU || -vn > T.hitMin, e0 = count ? ke() : 0;
         impulse(r, n, vn, -vn > T.bounceMin ? T.bounce : 0, T.body[Pi.kind]);
         if (count) { const dw = e0 - ke(); if (dw > 0) { work += dw; if (dw > wMax) { wMax = dw; wAt = i; } } }
       }
@@ -394,7 +423,7 @@ export class Tumble {
   // 차에 자세 써 넣기: x·y·z = 바퀴 바닥 기준점 (무게중심에서 몸 아래로 cg), heading·pitch·roll = 그림(three.js YXZ)과 같은 순서로 풀어 냄
   pose(car) {
     const A = axes(this.q), [f, l, u] = A;
-    const o = add(this.p, u, -TUMBLE.cg);
+    const o = add(this.p, u, -this.cg);
     car.x = o[0]; car.y = o[1]; car.z = o[2];
     // three 좌표 (X, Z, −Y): 모델 x(오른쪽) = −l, y(위) = u, z(뒤) = −f
     const T3 = (a) => [a[0], a[2], -a[1]];

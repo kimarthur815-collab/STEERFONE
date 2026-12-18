@@ -1,5 +1,5 @@
 // AI 운전자: 레이싱 라인(코너 안쪽을 파고드는 선) + 속도 계획 + 조향·페달 (순수 JS)
-import { Car, CAR, HORSE } from './car.js';
+import { Car, CAR, HORSE, RC, jamTargets } from './car.js';
 
 const G = 9.81;
 const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
@@ -119,7 +119,7 @@ export class Driver {
     this.setLevel(level);
     this.personal = 1 + ((seed * 7919) % 7 - 3) * 0.006; // 차마다 아주 조금씩 다르게
     this.side = 0; // 추월하려고 옆으로 비킨 거리 (m)
-    this.stuckT = 0; this.backT = 0;
+    this.stuckT = 0; this.backT = 0; this.jamK = 0;
   }
 
   // fit: 'AI 실력 맞춤' 켬 (판 안 보정을 뒤처짐 7%·앞섬 4%로), adapt: 지난 판들로 맞춘 실력 (−0.06 ~ +0.03)
@@ -190,7 +190,13 @@ export class Driver {
         if (t.tx[i] * t.tx[m] + t.ty[i] * t.ty[m] > 0.985) { boost = true; this.hopT = 3; }
       }
     }
-    const hop = boost && c.kind === 'horse';
+    if (c.kind === 'rc') { // (v0.131) AI RC카: 앞 12~60m에 멀쩡한 차가 있으면 전파 방해 (한 번 쏘고 6초는 쉼)
+      boost = false;
+      this.hopT = Math.max(0, (this.hopT || 0) - 1 / 240);
+      if (!this.hopT && B.g >= RC.cost && v > 14 && !c.out && this.jamK++ % 24 === 0) boost = jamTargets(c, others, t.length).some((o) => { let d = o.trackS - c.trackS; d -= Math.round(d / t.length) * t.length; return d > 12 && d < 60 && !(o.jamT > 0); });
+      if (boost) this.hopT = 6;
+    }
+    const hop = boost && (c.kind === 'horse' || c.kind === 'rc');
     if (hop) boost = false;
     // 쓰는 동안: 계획 최고 + 초속 7m까지 / 끈 뒤 3초: 계획을 넘지 않는 만큼은 빨라진 속도 그대로 (부스트로 번 걸 바로 브레이크로 버리지 않게)
     if (boost) { this.carry = 3; target = Math.max(target, ahead + 7); }
