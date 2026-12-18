@@ -46,3 +46,12 @@ export function holdFromUp(up) {
 export function uiRotation(hold, screenAngle) {
   return (((hold - screenAngle) % 360) + 360) % 360;
 }
+
+// (성능 피드백: 폰 조향 감도) 폰을 돌린 각도에 곱해서 게임으로 보냄. 보통(1)이면 지금처럼 90°에 끝까지,
+// 예민할수록 덜 돌려도 끝까지 (아주 예민 = 50°, 폰 한 대 모드 45°와 비슷). 폰에 기억
+export const STEER_SENS = { soft: 0.75, normal: 1, quick: 1.4, sharp: 1.8 };
+export const STEER_SENS_KEY = 'steerfone.sens';
+export function scaleSteer(deg, sens = 1) {
+  const k = Number.isFinite(sens) && sens > 0 ? sens : 1;
+  return Math.max(-180, Math.min(180, deg * k));
+}
