@@ -205,15 +205,14 @@ export class Car {
     if (this.penT > 0) this.penT = Math.max(0, this.penT - dt);
     if (this.launchT > 0) { // (v0.051) 빠른 출발 부스트: 정해진 시간 동안 (가속을 누르고 있을 때), 게이지는 그대로
       this.launchT = Math.max(0, this.launchT - dt);
-      if (this.kind === 'runner' && req && !B.reqWas && B.g >= RUNNER.cost - 1e-6 && !this.dmg.dead && !(this.downT > 0)) this.rideReq = true; // (v0.133 출발 부스트 중에도 얻어 탈 수 있음)
+      const was = B.was, g = B.g;
+      if (ok && this._skill(dt, req, ok, sp)) B.g = Math.min(B.g, g); // (v0.134) 출발 부스트 중에도 점프·변신·전파·얻어타기가 먹힘 (게이지는 안 참)
       B.on = ok; B.reqWas = req;
-      if (B.on && !B.was) B.n++;
+      if (B.on && !was) B.n++;
       B.was = B.on;
       if (B.on) return;
     }
-    if (this.kind === 'classic') { this._robot(dt, req, ok, sp); return; } // (v0.081 클래식은 부스트 대신 변신)
-    if (this.kind === 'horse') { this._jump(dt, req, ok, sp); return; } // (v0.095 말은 부스트 대신 점프)
-    if (this.kind === 'rc' || this.kind === 'runner') { this._radio(dt, req, sp); return; } // (v0.131 RC카는 부스트 대신 전파 방해)
+    if (this._skill(dt, req, ok, sp)) return;
     if (!req) B.lock = false;
     const can = ok && B.g > (B.on ? 0 : BOOST.min);
     if (req && !B.reqWas && !can) B.lock = true;
@@ -227,6 +226,15 @@ export class Car {
     const beta = sp > 3 ? Math.abs(Math.atan2(this.v, Math.abs(this.u))) * (180 / Math.PI) : 0;
     if (beta > 10 && sp > 8.3) add += (beta - 8) * sp * 0.1 * BOOST.drift;
     B.g = Math.min(1, B.g + add * dt);
+  }
+
+  // 부스트 대신 쓰는 탈것별 능력 (능력이 따로 없는 스포츠카·종류 없는 차면 false)
+  _skill(dt, req, ok, sp) {
+    if (this.kind === 'classic') this._robot(dt, req, ok, sp); // (v0.081 클래식은 부스트 대신 변신)
+    else if (this.kind === 'horse') this._jump(dt, req, ok, sp); // (v0.095 말은 부스트 대신 점프)
+    else if (this.kind === 'rc' || this.kind === 'runner') this._radio(dt, req, sp); // (v0.131 RC카는 부스트 대신 전파 방해)
+    else return false;
+    return true;
   }
 
   // (v0.081) 클래식 변신: 로봇인 동안 게이지가 dur초에 걸쳐 닳고 그동안 부스트 힘 (가속을 떼도 로봇은 그대로), 끝나면 드리프트·슬립스트림으로만 참

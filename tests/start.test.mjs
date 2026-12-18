@@ -33,3 +33,11 @@ assert.ok(fast.used <= 0.001, '출발 부스트는 게이지를 안 씀');
 const c = new Car(); c.penT = 3; c.launchT = 1; c.boostReset();
 assert.ok(c.penT === 0 && c.launchT === 0);
 console.log(`start ok: 5초 뒤 보통 ${base.x.toFixed(1)}m · 부정 출발 ${pen.x.toFixed(1)}m · 출발 부스트 ${fast.x.toFixed(1)}m`);
+// (v0.134) 출발 부스트 중에도 능력이 먹힘 + 출발 부스트는 그대로 이어짐
+for (const [kind, hit] of [['horse', (c) => c.hopReq || c.hops > 0 || c.air], ['rc', (c) => c.jamReq], ['runner', (c) => c.rideReq], ['classic', (c) => c.robotOn]]) {
+  const c = new Car(); c.kind = kind; c.boostReset(1); c.launchT = 1.5; c.u = 20;
+  let got = false; const n0 = c.boost.n;
+  for (let i = 0; i < 120; i++) { c._boost(1 / 240, i > 20, true, 20); got = got || !!hit(c); }
+  assert.ok(got, kind + ' 출발 부스트 중 능력'); assert.ok(c.boost.on && c.launchT > 0.9, kind + ' 출발 부스트 유지'); assert.ok(c.boost.n - n0 <= 2, kind + ' 횟수');
+}
+console.log('출발 부스트 중 능력 ok');
