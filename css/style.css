@@ -108,6 +108,10 @@ button:focus-visible { outline:.18rem solid var(--acc); outline-offset:.15rem; }
   font:700 .98rem/1.2 var(--f-ui); white-space:nowrap; }
 .seg button:hover { color:var(--ink); }
 .seg button.on { background:var(--me); color:var(--me-ink); }
+/* (v0.121) 배경 음량 막대 */
+.vol { display:flex; align-items:center; gap:.7rem; min-width:0; padding:.35rem .6rem; background:var(--well); border-radius:var(--rad); }
+.vol input { flex:1; min-width:0; accent-color:var(--me); height:1.6rem; cursor:pointer; }
+.vol b { min-width:3.2rem; text-align:right; font-family:var(--f-num); font-size:1.05rem; }
 .seg button small { font:600 .7rem var(--f-ui); opacity:.7; }
 .m-note { margin:-.25rem 0 .2rem 5.5rem !important; font-size:.8rem; }
 .m-foot { display:grid; grid-template-columns:1fr 1.6fr; gap:.6rem; margin-top:var(--gapY); }

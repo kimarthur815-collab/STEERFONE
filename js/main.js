@@ -145,6 +145,10 @@ const bgm = new Audio('audio/sunstruck-drive.mp3');
 bgm.loop = true;
 bgm.preload = 'auto';
 bgm.volume = 0.5; // (v0.083 사용자 "노래 10%정도 줄여줘": 0.55 → 0.5)
+// (v0.121 사용자 요청 "배경음량 조절 설정") 메뉴 설정 '배경 음량' 0~100% (기본 50% = 예전 크기), 이 기기에 기억. 효과음은 따로 (그대로)
+let musicVol = 50;
+try { const v = parseInt(localStorage.getItem('steerfone.musicVol'), 10); if (v >= 0 && v <= 100) musicVol = v; } catch (e) { /* */ }
+bgm.volume = musicVol / 100;
 try { menu.music = localStorage.getItem('steerfone.music') === 'off' ? 'off' : 'on'; } catch (e) { menu.music = 'on'; }
 function musicSync() {
   if (menu.music === 'on' && document.visibilityState === 'visible') { if (bgm.paused) bgm.play().catch(() => { /* 아직 건드리기 전 */ }); } else bgm.pause();
@@ -627,6 +631,13 @@ $('wPrev').onclick = () => watchStep(-1);
 $('wNext').onclick = () => watchStep(1);
 $('wResult').onclick = () => watchResults();
 $('menuBtn').onclick = () => enterMenu();
+$('musicVol').value = musicVol; $('musicVolV').textContent = `${musicVol}%`;
+$('musicVol').oninput = (e) => { // (v0.121) 움직이는 대로 바로 들림. 음악이 꺼져 있었으면 켬 (0%면 그대로)
+  musicVol = +e.target.value; bgm.volume = musicVol / 100; $('musicVolV').textContent = `${musicVol}%`;
+  try { localStorage.setItem('steerfone.musicVol', String(musicVol)); } catch (e2) { /* */ }
+  if (musicVol > 0 && menu.music === 'off') setMenu('music', 'on');
+};
+$('musicVol').addEventListener('keydown', (e) => { if (e.code !== 'Escape') e.stopPropagation(); }); // (방향키로 조절할 때 메뉴가 같이 움직이지 않게)
 $('homeBtn').onclick = () => goHome();
 $('lbPhone').onclick = () => homePhone();
 
