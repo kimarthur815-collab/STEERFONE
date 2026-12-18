@@ -20,12 +20,19 @@ export function makeLampUniforms() {
   };
 }
 
+// (v0.143 겨울 산장) 등불·창문 빛: 세상 좌표로 구워 둔 그림을 길·땅·나무·집이 같이 씀 — setGlow를 재질을 만들기 전에 부름
+let GLOW = null;
+export function setGlow(g) { GLOW = g; } // { tex, x0, y0, size } (게임 좌표) | null
+const glowGLSL = () => (GLOW ? `
+uniform sampler2D tGlow; uniform vec3 uGlow;
+vec3 glowAt(vec3 wp) { vec2 u = (vec2(wp.x, -wp.z) - uGlow.xy) * uGlow.z; if (u.x < 0.0 || u.y < 0.0 || u.x > 1.0 || u.y > 1.0) return vec3(0.0); vec4 g = texture2D(tGlow, u); return g.rgb * 0.52 * exp(-max(wp.y - g.a - 3.0, 0.0) * 0.22); }
+` : 'vec3 glowAt(vec3 wp) { return vec3(0.0); }\n');
 export const LAMP_GLSL = /* glsl */ `
 uniform vec4 uLampP[${MAX_LAMPS}];
 uniform vec4 uLampD[${MAX_LAMPS}];
 uniform vec3 uLampCol;
 vec3 lampPools(vec3 wp) {
-  vec3 E = vec3(0.0);
+  vec3 E = glowAt(wp);
   for (int i = 0; i < ${MAX_LAMPS}; i++) {
     float a = uLampP[i].w;
     if (a <= 0.0) continue;
@@ -81,6 +88,7 @@ export function addLampPools(material, uniforms, key = 'lamp', cheap = CHEAP.on 
   material.onBeforeCompile = (sh, r) => {
     if (prev) prev.call(material, sh, r);
     Object.assign(sh.uniforms, uniforms);
+    if (GLOW) { sh.uniforms.tGlow = { value: GLOW.tex }; sh.uniforms.uGlow = { value: new THREE.Vector3(GLOW.x0, GLOW.y0, 1 / GLOW.size) }; }
     const hasW = sh.vertexShader.includes('varying vec3 vWPos;');
     if (!hasW) {
       sh.vertexShader = sh.vertexShader
@@ -89,11 +97,11 @@ export function addLampPools(material, uniforms, key = 'lamp', cheap = CHEAP.on 
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos;');
     }
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${LAMP_GLSL}`)
+      .replace('#include <common>', `#include <common>\n${glowGLSL()}${LAMP_GLSL}`)
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse += lampPools(vWPos) * BRDF_Lambert(material.diffuseColor);');
     if (cheap) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', (add ? CHEAP_GLSL.replace('material.diffuseColor + 0.013', 'material.diffuseColor') : CHEAP_GLSL) + add).replace('#include <lights_fragment_maps>', '').replace('#include <lights_fragment_end>', '');
   };
   const prevKey = material.customProgramCacheKey.bind(material);
-  material.customProgramCacheKey = () => `${prevKey()}-${key}${cheap ? '-c' : ''}`;
+  material.customProgramCacheKey = () => `${prevKey()}-${key}${cheap ? '-c' : ''}${GLOW ? '-g' : ''}`;
   return material;
 }

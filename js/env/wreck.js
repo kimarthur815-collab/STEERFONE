@@ -822,7 +822,7 @@ export class Wreck {
     while (look._tAcc >= 1) {
       look._tAcc -= 1;
       const side = Math.random() < 0.5 ? ry : -ry;
-      if (this.track.desert && !paved[side > 0 ? 0 : 1]) continue; // (v0.118 모래 위에선 타이어 연기가 아니라 모래)
+      if ((this.track.desert || this.track.winter) && !paved[side > 0 ? 0 : 1]) continue; // (v0.118 모래 위에선 타이어 연기가 아니라 모래)
       const [wx, wy] = wheel(rx, side), g = 0.8 + Math.random() * 0.1;
       fx.emit(wx + rand(-sw, sw), v.z + rand(0.08, 0.25), -wy + rand(-sw, sw),
         vel.x * rand(0.15, 0.35) + rand(-0.7, 0.7), rand(0.25, 0.9) * (1 + 0.6 * k), vel.z * rand(0.15, 0.35) + rand(-0.7, 0.7),
@@ -915,7 +915,7 @@ export class Wreck {
 
   // (v0.081) 로봇 발 디딤: 발밑에서 먼지가 낮게 퍼지고 작은 부스러기가 튐 (길은 회색, 맵 밖은 모랫빛 — 4.6m 로봇이라 무겁게)
   _steps(look, v, vel) {
-    const hs = !!look.horse, S = hs ? HOOF : STEP, fx = this.fx.main.smoke, chip = this.fx.main.chip, c = v.offmap ? (this.track.desert ? S.red : S.sand) : S.road; // (v0.095 말발굽: 작고 가볍게)
+    const hs = !!look.horse, S = hs ? HOOF : STEP, fx = this.fx.main.smoke, chip = this.fx.main.chip, c = this.track.winter ? [0.84, 0.89, 0.97] : v.offmap ? (this.track.desert ? S.red : S.sand) : S.road; // (v0.095 말발굽: 작고 가볍게)
     const spd = Math.hypot(v.u || 0, v.v || 0);
     for (const p of look.steps) {
       if (look.runner) { if (spd > 2) this.sounds.push({ k: 'horse-step-soft', x: p.x, y: -p.z, gain: Math.min(0.75, 0.3 + spd / 50), rate: 1.35 + Math.random() * 0.25 }); } // (v0.133 운동화)
@@ -1033,7 +1033,7 @@ export class Wreck {
   // 갓길(흙길) 바퀴 (v0.043 사용자 요청 "흙길 … 사이드 브레이크 안밟아도 … 모래 나오게"): 도로 끝~가드레일 1.5m에 걸친 바퀴마다
   // 뒤로 자갈 + 먼지 (빠를수록, 미끄러지거나 세게 밟으면 더). 바퀴 하나만 걸쳐도 그 바퀴에서만
   _shoulder(look, v, pos, vel, dt, ch, sh, sp, slide) {
-    if (this.track.desert || v.out || v.gone || sp < 2 || this._far(pos, 140)) return; // (v0.118 사막은 _sandFx)
+    if (this.track.desert || this.track.winter || v.out || v.gone || sp < 2 || this._far(pos, 140)) return; // (v0.118 사막은 _sandFx)
     const tr = this.track, R = tr.roadHalf + 0.05, Wo = tr.wallHalf + 0.35;
     const D = this.fx.main.dirt, S = this.fx.main.smoke;
     const acc = look._sAcc || (look._sAcc = new Float32Array(8));
@@ -1086,7 +1086,7 @@ export class Wreck {
     const tr = this.track, st = look._sand || (look._sand = { acc: new Float32Array(16), load: [0, 0, 0, 0], pal: [PAL.side, PAL.side, PAL.side, PAL.side], h: v.heading, W: {} });
     const dh = v.heading - st.h, yaw = dt > 0 ? Math.max(-4, Math.min(4, (dh - Math.round(dh / (2 * PI)) * 2 * PI) / dt)) : 0;
     st.h = v.heading;
-    if (tr.edge || dt <= 0 || v.gone || v.air || (v.out && !v.offmap) || (!tr.desert && !v.offmap && !(st.load[2] + st.load[3] > 0.02))) return; // (서킷은 모래가 없음)
+    if (tr.edge || dt <= 0 || v.gone || v.air || (v.out && !v.offmap) || (!tr.desert && !tr.winter && !v.offmap && !(st.load[2] + st.load[3] > 0.02))) return; // (서킷은 모래가 없음)
     const d = this.split ? 0 : pos.distanceTo(this.view);
     if (d > SAND.far[1]) return;
     const u = v.u || 0, vl = v.v || 0, sp = Math.hypot(u, vl), gas = v.inGas || 0, brk = v.offmap ? ((v.inBrk || 0) > 0.6 && (v.gear || 1) >= 1 && u > 3 ? 0.6 : 0) : (v.brk || 0) * 0.8;
@@ -1101,8 +1101,12 @@ export class Wreck {
       if (w && !w.on) continue;
       const dw = w ? null : this._wheelD(v, lx, ly, ch, sh), ad = dw === null ? (w ? 0 : v.off ? R + 1 : 0) : Math.abs(dw);
       if (w && w.kind !== 0) {
-        if (tr.desert) { pal = washDist(w.x, w.y) < DESERT.wash.half + 1 ? PAL.wash : w.kind === 2 ? PAL.floor : PAL.top; amt = pal === PAL.top ? 0.85 : 1; }
+        if (tr.winter) { const ic = w.kind === 5; pal = ic ? PAL.ice : PAL.snow; amt = ic ? 0.22 : 1; }
+        else if (tr.desert) { pal = washDist(w.x, w.y) < DESERT.wash.half + 1 ? PAL.wash : w.kind === 2 ? PAL.floor : PAL.top; amt = pal === PAL.top ? 0.85 : 1; }
         else if (w.kind === 2) { const wet = landDist(w.x, w.y) < 5.5; pal = wet ? PAL.wet : PAL.beach; amt = wet ? 0.75 : 1; }
+      } else if (tr.winter) { // (v0.143) 갓길 눈 · 길 위 얇은 눈 · 얼음 부스러기
+        const ic = tr.ice && v.hint >= 0 ? tr.ice[v.hint] : 0;
+        if (ic > 0.5) { film = 0.06 + 0.5 * Math.min(1, Math.abs(vl) / 6); pal = PAL.ice; } else if (ad > R + 0.05) { pal = PAL.snow; amt = 0.95; } else { film = 0.05 + 0.3 * Math.max(0, (ad - R + 1.2) / 1.2); pal = PAL.snow; }
       } else if (tr.desert) {
         if (ad > R + 0.05) { pal = PAL.side; amt = 0.95; } // 갓길
         else { film = Math.max(0.3 * Math.max(0, (ad - R + 0.9) / 0.9), this.film && !v.offmap ? this.film(v.hint ?? 0) * 0.2 : 0); pal = film > 0 ? PAL.side : pal; }
@@ -1151,7 +1155,7 @@ export class Wreck {
         }
         continue;
       }
-      if (!w.on || w.kind === 0 || this.track.desert || w.kind === 2) continue; // (v0.118 사막 땅·해변 모래는 _sandFx)
+      if (!w.on || w.kind === 0 || this.track.desert || this.track.winter || w.kind === 2) continue; // (v0.118 사막 땅·해변 모래는 _sandFx)
       // 모래(2)·풀흙(1)·젖은 모래(3, 물 밖): 미는 만큼 + 빠를수록 (뒷바퀴가 많이, 앞바퀴도 조금)
       const sand = w.kind !== 1, wetSand = w.kind === 3, gravel = w.kind === 4; // (v0.044 서킷 자갈밭: 회색빛 자갈 + 밝은 먼지)
       const spin = rear ? Math.max(w.slip || 0, gas > 0.3 && sp < 12 ? gas * 0.6 : 0) : 0;

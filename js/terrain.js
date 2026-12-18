@@ -110,7 +110,7 @@ export const GROUND = {
   verge: 2.5, // 갓길 끝(가드레일 0.3m 바깥)에서 땅까지 내려가는 비탈 폭 (m) — 도로 판이 땅보다 33cm 높음 (약 7.5°, 범퍼가 덜 걸리게)
   sandC: 50, sandH: 3.2, // 해안에서 이만큼 안쪽(m)까지, 이보다 낮은(m) 곳은 모래 (땅 셰이더와 같은 대략값)
 };
-export const KIND = { road: 0, grass: 1, sand: 2, sea: 3, gravel: 4 }; // (gravel: v0.044 서킷 자갈밭)
+export const KIND = { road: 0, grass: 1, sand: 2, sea: 3, gravel: 4, ice: 5, snow: 6 }; // (gravel: v0.044 서킷 자갈밭)
 
 // q: track.closest 결과 (가까운 곳 한 번 찾아 둔 것) — (x, y)가 q를 찾은 점에서 몇 m 안이면 직선으로 옮겨 씀
 export function makeGround(track, terrain) {
@@ -138,8 +138,8 @@ export function makeGround(track, terrain) {
       const sa = q.gapS + ox * q.tx + oy * q.ty;
       if (track.inGap(sa) || (zRef !== null && track.inGap(sa - track.jump.edge) && rz > zRef + track.jump.face)) return out;
     }
-    const edge = q.bridge ? W + 0.4 : W + 0.3; // 다리는 상판 끝에서 뚝 떨어짐
-    if (ad <= edge) { out.h = rz + (ad <= R ? 0.03 : 0.02); out.kind = KIND.road; }
+    const wd = track.wide ? track.wide[q.i] : 0, edge = q.bridge ? W + 0.4 : W + 0.3 + wd; // 다리는 상판 끝에서 뚝 떨어짐
+    if (ad <= edge) { out.h = rz + (ad <= R + wd ? 0.03 : 0.02); out.kind = KIND.road; }
     else if (!q.bridge && ad < edge + V && th < rz) { // 갓길 → 땅 비탈
       const k = (ad - edge) / V;
       out.h = rz + 0.02 + (th - rz - 0.02) * k;

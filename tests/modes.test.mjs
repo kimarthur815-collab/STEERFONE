@@ -6,6 +6,7 @@ import { Track } from '../js/track.js';
 import { revealPlan } from '../js/score.js';
 
 assert.deepEqual(gpMaps(['coast', 'circuit', 'desert'], 'desert'), ['desert', 'coast', 'circuit']);
+assert.deepEqual(gpMaps(['coast', 'circuit', 'desert', 'winter'], 'desert', 3), ['desert', 'winter', 'coast']); // (v0.143 맵 수 고르기)
 { // 네 대: n−1대가 바퀴를 끝낸 순간 남은 한 대만, 한 바퀴에 한 대
   const tr = new Track(), cars = [0, 1, 2, 3].map(() => ({ trackS: 0, trackD: 0 })), R = new Race(tr, cars, 3); R.rule = 'surv';
   const q = R.racers; q.forEach((r) => { r.cross = 1; });

@@ -401,7 +401,7 @@ export class Car {
   }
 
   // 지금 속도에서 앞바퀴가 꺾일 수 있는 최대 각 (rad): 저속은 maxSteer, 빠르면 타이어 한계로 도는 각
-  maxSteerAngle(mu = this.p.mu) {
+  maxSteerAngle(mu = this.p.mu * (this.muS || 1)) {
     const p = this.p, sp = Math.abs(this.u), L = p.a + p.b;
     const aMax = mu * (G + (p.downforce * this.aero() * this.u * this.u) / p.mass);
     const limit = sp > 0.5 ? Math.atan((L * aMax) / (sp * sp)) + p.steerLimitSlip * D2R : Infinity;
@@ -470,7 +470,9 @@ export class Car {
     }
     this.pitch = Math.atan(grade);
     const off = this.surface === 1;
-    const mu = p.mu * (off ? p.offGrip : 1) * (dg ? dg.grip : 1); // (v0.040 바퀴가 빠지면 접지 −30%)
+    // (v0.143 얼음) 접지가 줄어듦 — 핸들 끝은 접지만큼 다 줄이지 않아서 살살 꺾으면 버티고 세게 꺾으면 미끄러짐. 썰매는 안 미끄러짐 (기본 효과)
+    const ig = track && track.ice && this.kind !== 'sled' && !(this.skyT > 0) ? track.gripAt(this.hint) : 1; this.iceK = 1 - ig; this.muS = 1 - 0.15 * (1 - ig);
+    const mu = p.mu * ig * (off ? p.offGrip : 1) * (dg ? dg.grip : 1); // (v0.040 바퀴가 빠지면 접지 −30%)
     const df0 = p.downforce * this.u * this.u; // 다운포스 (N, 멀쩡할 때)
     const dfF = df0 * p.downforceFront * aF, dfR = df0 * (1 - p.downforceFront) * aR; // 앞·뒤 (윙·스플리터가 떨어지면 줄어듦)
     const df = dfF + dfR;
@@ -497,7 +499,7 @@ export class Car {
     const drift = clamp((this.driftT || 0) / 0.5, 0, 1); // 0 보통 ~ 1 드리프트
 
     // --- 조향: 폰 끝까지 = 이 속도에서 타이어 한계로 도는 각 (드리프트 중엔 역핸들을 더 꺾을 수 있음) ---
-    const steerMax = this.maxSteerAngle(mu) + (Math.max(this.maxSteerAngle(mu), p.driftSteer * D2R) - this.maxSteerAngle(mu)) * drift;
+    const muT = (mu / ig) * this.muS, steerMax = this.maxSteerAngle(muT) + (Math.max(this.maxSteerAngle(muT), p.driftSteer * D2R) - this.maxSteerAngle(muT)) * drift;
     const target = -clamp(inp.steer || 0, -1, 1) * steerMax;
     const dmax = p.steerRate * dt;
     this.delta += clamp(target - this.delta, -dmax, dmax);
@@ -536,7 +538,7 @@ export class Car {
     const dir = this.gear === -1 ? -1 : 1;
     // 굴리는 힘 (뒷바퀴)
     const Nf = (m * G * p.b) / L + dfF, Nr = (m * G * p.a) / L + dfR;
-    const capR = mu * p.rearGrip * Nr, capF = mu * Nf;
+    const capR = mu * p.rearGrip * (1 - 0.3 * this.iceK) * Nr, capF = mu * Nf;
     // 뒤가 미끄러지는 각 (아케이드 보조에 씀)
     const beta = sp > 2 ? Math.atan2(this.v, Math.abs(this.u)) : 0;
     const slipOver = Math.max(0, Math.abs(beta) - p.assistSlip * D2R);
@@ -544,14 +546,15 @@ export class Car {
     if (throttle > 0 && this.shiftT <= 0 && !limiter) {
       drive = (throttle * pwr * bst * torqueCurve(p, rpmEff) * ratio * p.finalDrive * p.efficiency) / p.wheelRadius;
       drive = Math.min(drive, (p.tractionShare + (p.driftTraction - p.tractionShare) * drift) * capR * lGrip) * dir;
-      if (p.assist > 0) drive *= clamp(1 - slipOver / (10 * D2R), 0.3, 1) * (1 - drift) + drift; // 미끄러지면 힘 줄임 (드리프트 중엔 안 줄임)
+      if (p.assist > 0) drive *= clamp(1 - slipOver / ((10 + 16 * this.iceK) * D2R), 0.3, 1) * (1 - drift) + drift; // 미끄러지면 힘 줄임 (드리프트 중엔 안 줄임)
     }
     const sgnU = this.u > 0.05 ? 1 : this.u < -0.05 ? -1 : 0;
     const eb = -sgnU * (1 - throttle) * p.engineBrake * clamp(rpmWheels / p.redline, 0, 1);
     let brakeFf, brakeFr;
     if (this.abs) {
-      brakeFf = -sgnU * brake * p.brakeForce * p.brakeFront;
-      brakeFr = -sgnU * brake * p.brakeForce * (1 - p.brakeFront);
+      const bF = p.brakeForce * ig;
+      brakeFf = -sgnU * brake * bF * p.brakeFront;
+      brakeFr = -sgnU * brake * bF * (1 - p.brakeFront);
     } else {
       // 페달이 서서히 들어가고(떼면 바로), 앞뒤 모두 접지 안에서만 — 꽉 밟아도 안 미끄러지고 핸들이 먹음 (v0.110)
       this.brakeIn += clamp(brake - this.brakeIn, -dt * 12, dt * p.brakeRamp);
@@ -588,7 +591,7 @@ export class Car {
       const rMax = aMax / Math.max(sp, 1);
       const rDes = clamp((this.u * Math.tan(this.delta)) / L, -rMax, rMax);
       const over = this.r - rDes;
-      if (Math.sign(over) === Math.sign(this.r)) Mesc = -p.assist * (1 - (1 - p.driftAssist) * drift) * over * p.yawInertia;
+      if (Math.sign(over) === Math.sign(this.r)) Mesc = -p.assist * (1 - (1 - p.driftAssist) * drift) * (1 - 1.3 * this.iceK) * over * p.yawInertia;
     }
     const exitK = this.hbExitT > 0 ? Math.min(1, this.hbExitT / 0.3) : 0; // (v0.040 사이드 놓은 뒤: 돌린 방향 유지)
     if (exitK > 0 && Mesc * this.hbDir < 0) Mesc *= 1 - exitK; // 원래 방향으로 되돌리는 자세 보조는 끔 (역핸들을 꺾고 있어도)
@@ -655,7 +658,7 @@ export class Car {
       // 가드레일 뚫린 자리로 차 가운데가 빠져나가면 맵 밖 (멀쩡한 가드레일에선 가운데가 여기까지 못 감)
       if (track.rails) {
         const q = track.closest(this.x, this.y, this.hint, this.z, this._qs || (this._qs = {}));
-        if (Math.abs(q.d) > track.wallHalf + 0.6) this.goOut(q.s, track, !!this.breach);
+        if (Math.abs(q.d) > track.wallAt(q.i) + 0.6) this.goOut(q.s, track, !!this.breach);
       } else if (track.open) { // (v0.044 서킷) 가드레일 없음: 탈출로로 그대로 달려 나감 (3D 물리 — 땅 종류·벽)
         const q = track.closest(this.x, this.y, this.hint, this.z, this._qs || (this._qs = {}));
         if (Math.abs(q.d) > track.wallHalf) { this.skyT = 0; this.goOut(q.s, track, false); }
@@ -792,7 +795,7 @@ export class Car {
     o.stuckT = (!tb.upright || tb.floating) && this.speed < 2 ? o.stuckT + dt : 0;
     // 도로로 다시 들어옴: 바로 서서 네 바퀴가 도로 위, 차 귀퉁이가 다 가드레일 안 → 보통 물리로 (v0.074 점프는 AI도)
     if ((!this.autoReturn || ((o.jump || o.hop) && !o.fell)) && q && tb.upright && tb.wheelsRoad === 4 && Math.abs(tb.v[2]) < 1.5) {
-      const W = track.wallHalf, p = this.p;
+      const W = track.wallAt(q.i), p = this.p;
       let inside = true;
       for (const [i, j] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
         const cx = this.x + p.halfLength * i * ch - p.halfWidth * j * sh, cy = this.y + p.halfLength * i * sh + p.halfWidth * j * ch;
@@ -808,6 +811,7 @@ export class Car {
     const sp = Math.abs(this.u);
     // (v0.043 사용자 질문 "맵 밖에서 커브 불편": 예전엔 핸들 끝 각도를 그 땅 접지에 맞춰 줄여서(풀 70%·모래 60%) 같은 만큼 돌려도 덜 돌았음
     //  → 도로와 같은 각도: 살짝 돌릴 땐 도로처럼 돌고, 끝까지 돌리면 접지가 모자라 바깥으로 밀림)
+    this.muS = 1;
     const steerMax = this.maxSteerAngle(p.mu * (dg ? dg.grip : 1));
     const target = -clamp(inp.steer || 0, -1, 1) * steerMax, dmax = p.steerRate * dt;
     this.delta += clamp(target - this.delta, -dmax, dmax);
@@ -893,6 +897,7 @@ export class Car {
   // 벽 충돌: 차 네 귀퉁이가 벽을 넘으면 밀어내고 튕김 (회전도 반영)
   // 가드레일(track.rails)이 있으면: 뚫린 자리는 안 막고, 찌그러진 만큼 바깥에서 막고, 세게 박으면 찌그러지거나 뚫림
   collide(track) {
+    if (track.wide && this.hint >= 0 && track.wide[this.hint] > 0.5) return; // (v0.143 얼음길: 양옆이 트여 있음)
     if (track.open) return; // (v0.044 서킷: 2D 구간엔 벽 없음 — 벽은 탈출로 끝, 3D 물리에서)
     const p = this.p, W = track.wallHalf, R = track.rails || null;
     const ch = Math.cos(this.heading), sh = Math.sin(this.heading);

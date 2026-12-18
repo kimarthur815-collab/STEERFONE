@@ -41,7 +41,7 @@ export class Race {
       // v0.040: 복귀(R·AI 복귀)로 옮겨진 건 선을 지난 게 아님 (예전엔 결승선 바로 앞에서 R을 누르면 한 바퀴로 셈)
       if ((c.teleported || 0) !== (r.tp || 0)) { r.tp = c.teleported || 0; continue; }
       const near = Math.abs(c.trackD) < this.track.wallHalf + LAP.near; // 결승선 둘레 (맵 밖이어도 이 안이면 선을 지난 셈 — 지름길 인정)
-      if (Math.abs(c.trackD) < this.track.wallHalf + LAP.road) { // (v0.073) 도로 위로 지난 칸
+      if (Math.abs(c.trackD) < (this.track.wide ? this.track.wallAt(c.hint < 0 ? 0 : c.hint) : this.track.wallHalf) + LAP.road) { // (v0.073) 도로 위로 지난 칸
         const b = Math.min(this.nBins - 1, Math.floor((s / L) * this.nBins));
         if (!r.bins[b]) { r.bins[b] = 1; r.cov++; }
       }

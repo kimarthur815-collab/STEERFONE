@@ -3,11 +3,13 @@
 import { TRACK } from './track.js';
 import { circuitDef } from './circuit.js';
 import { desertDef } from './desert.js';
+import { winterDef } from './winter.js';
 
 export const MAPS = {
   coast: { id: 'coast', name: '해안 고가', title: '8자 고가 · 산길·해안', desc: '산길과 해안을 지나는 8자 고가, 1.9km', def: () => TRACK },
   circuit: { id: 'circuit', name: '서킷', title: '서킷 · 3.3km · 16코너', desc: 'F1 느낌 서킷, 3.3km에 코너 16개', def: circuitDef },
   desert: { id: 'desert', name: '사막 협곡', title: '사막 협곡 · 2.8km · 점프·지름길', desc: '협곡 바닥에서 절벽 위로, 골짜기를 뛰어넘고 내려오는 2.8km. 마른 강바닥 지름길', def: desertDef },
+  winter: { id: 'winter', name: '겨울 산장', title: '겨울 산장 · 2.2km · 얼음길', desc: '눈 내리는 밤의 산골 마을. 큰 트리를 빙 돌아 전나무 숲을 넘고 언 호수를 가로지르는 2.2km', def: winterDef },
 };
 export const MAP_KEY = 'steerfone.map';
 

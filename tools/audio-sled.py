@@ -23,3 +23,10 @@ t = np.arange(n) / SR
 for k, f in enumerate([1319, 1568, 1976, 2637, 3136]):  # 위로 올라가는 반짝임
     s = int(k * .085 * SR); u = t[:n - s]; x[s:] += 1.5 * np.sin(2 * np.pi * f * u) * np.exp(-u * 5.5) * np.minimum(1, u / .004)
 x[-3000:] *= np.linspace(1, 0, 3000); save('bells-up', x, -3)
+# 눈사람 펑 (v0.143): 푹신한 눈덩이가 터지는 소리 (snow-poof)
+from scipy.signal import butter, sosfilt
+f2 = lambda x, a, b: sosfilt(butter(2, [a, b], 'bandpass', fs=SR, output='sos'), x)
+n = int(.7 * SR); t = np.arange(n) / SR; nz = rng.standard_normal(n)
+x = f2(nz, 120, 900) * np.exp(-t * 17) * 2.2 + f2(nz, 900, 5200) * np.exp(-t * 11) * .55 + np.sin(2 * np.pi * (95 * t - 40 * t * t)) * np.exp(-t * 22) * .9
+for _ in range(26): i = int((.03 + rng.random() ** 2 * .45) * SR); m = int(.02 * SR); x[i:i + m] += f2(rng.standard_normal(m), 700, 3600) * np.exp(-np.arange(m) / SR * 220) * rng.uniform(.1, .5)
+x[:80] *= np.linspace(0, 1, 80); x[-2000:] *= np.linspace(1, 0, 2000); save('snow-poof', x, -2)

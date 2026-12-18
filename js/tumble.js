@@ -9,7 +9,7 @@ export const TUMBLE = {
   cg: 0.4, // 무게중심 높이 (바퀴 바닥에서, 물리 CAR.cgHeight)
   wheelK: 70000, wheelC: 6000, // 바퀴(서스펜션) 하나: 스프링 N/m · 댐퍼 N·s/m
   plow: 0.14, plowMax: 1.6, plowFrom: 5, // 흙·풀·모래에서 옆으로 초속 5m 넘게 미끄러지면 바퀴가 파고들어 마찰이 커짐 (1m/s마다 +0.14, 최대 +1.6) → 걸려 넘어감
-  body: [0.45, 0.55, 0.6, 0.4, 0.65], // 몸통이 땅에 끌릴 때 마찰 (도로·풀·모래·물속·자갈)
+  body: [0.45, 0.55, 0.6, 0.4, 0.65, 0.12, 0.5], // 몸통이 땅에 끌릴 때 마찰 (도로·풀·모래·물속·자갈)
   bounce: 0.22, bounceMin: 2, // 몸통이 땅에 부딪혀 튀는 정도 (초속 2m 밑은 안 튐 — 바닥에서 떨지 않게)
   drag: 0.45, spinDrag: 0.15, // 공기 (½ρC·A, 1/s) — 운전 중엔 차 값(CAR.drag)
   buoy: 2.0, waterLin: 40, waterQuad: 8, // 물: 점마다 잠긴 만큼(0.5m에 다) 뜨는 힘 (다 잠기면 무게의 2배 → 약 0.75m 깊이부터 뜸), 물 저항 N·s/m + N·s²/m²
@@ -29,8 +29,8 @@ export const TUMBLE = {
   peak: [0.12, 0.11], shape: 1.2, // 앞·뒤 타이어 힘이 최대가 되는 미끄럼 각 (rad), 모양 (CAR와 같음)
   assist: 6, assistSlip: 4, // 자세 보조 (CAR와 같음): 뒤가 4° 넘게 미끄러지며 핸들보다 더 돌면 되돌림 (1/s)
   circle: 0.25, // 운전 중 가속·제동이 옆 접지를 줄이는 정도 (CAR.frictionCircle과 같음 — 예전엔 원 전체라 가속하면 뒤가 쉽게 빠졌음)
-  mu: [1.35, 0.8, 0.62, 0.55, 0.5], // 접지 (도로·풀·모래·물속 모래·자갈 — v0.044 서킷 자갈밭)
-  rollRes: [0.015, 0.035, 0.11, 0.08, 0.18], // 굴림 저항 (바퀴 무게 비율) — 모래는 푹푹 빠져 무거움
+  mu: [1.35, 0.8, 0.62, 0.55, 0.5, 0.5, 0.62], // 접지 (도로·풀·모래·물속 모래·자갈 — v0.044 서킷 자갈밭)
+  rollRes: [0.015, 0.035, 0.11, 0.08, 0.18, 0.012, 0.1], // 굴림 저항 (바퀴 무게 비율) — 모래는 푹푹 빠져 무거움
   gravelDrag: 120, // (v0.044 서킷 자갈밭: 차를 세우려고 만든 곳) 빠를수록 더 빠져 서는 힘 N·s/m (바퀴 하나) → 시속 100km로 들어가면 약 50m, 200km면 약 120m에 섬. 느리면 천천히 빠져나올 수 있음
   rail: [0.05, 0.25, -0.1, 0.85], // 가드레일: 안쪽 면 W−0.05, 바깥 면 W+0.25 (m), 높이 도로 위 −0.1 ~ 0.85m
   railBounce: 0.2, railFric: 0.35, obstBounce: 0.15, obstFric: 0.9, // 가드레일·나무·바위·기둥에 부딪힐 때 튕김·마찰 (나무는 범퍼가 찌그러지며 파고들어 잘 안 미끄러짐)
@@ -199,8 +199,8 @@ export class Tumble {
       if (ctl && i < 2 && ctl.delta) { const c = Math.cos(ctl.delta), s2 = Math.sin(ctl.delta); fw = add(scl(A[0], c), A[1], s2); }
       const d = norm(add(fw, n, -dot(fw, n))), lat = cross(n, d);
       const arm = rc ? add(Pi.r, A[0], rc.arm[i < 2 ? 0 : 1] - ALL[i][0]) : null, vq = rc ? add(this.v, cross(this.w, arm)) : vp; // (RC카: 큰 차 바퀴 자리의 빠르기)
-      const vt = add(vq, n, rc ? -dot(vq, n) : -vn), vl = dot(vt, d), vy = dot(vt, lat), kind = horse && !this.sled && Pi.kind !== 3 ? 0 : Pi.kind; // (v0.095 말: 풀·모래·자갈도 도로처럼)
-      const cap = (T.mu[kind] + (kind ? Math.min(T.plowMax, T.plow * Math.max(0, Math.abs(vy) - T.plowFrom)) * (this.landK || 1) : 0)) * Fn * (ctl && ctl.grip ? ctl.grip : 1);
+      const vt = add(vq, n, rc ? -dot(vq, n) : -vn), vl = dot(vt, d), vy = dot(vt, lat), kind = horse && (!this.sled || Pi.kind > 4) && Pi.kind !== 3 && (this.sled || Pi.kind !== 5) ? 0 : Pi.kind; // (v0.095 말: 풀·모래·자갈도 도로처럼)
+      const cap = (T.mu[kind] + (kind && kind !== 5 ? Math.min(T.plowMax, T.plow * Math.max(0, Math.abs(vy) - T.plowFrom)) * (this.landK || 1) : 0)) * Fn * (ctl && ctl.grip ? ctl.grip : 1);
       let Fx = -Math.sign(vl) * Math.min(T.rollRes[kind] * (Pi.kind ? this.offRoll : 1) * Fn, 4000 * Math.abs(vl)), capY = cap;
       if (kind === 4) Fx -= Math.sign(vl) * Math.min(T.gravelDrag * Math.abs(vl), cap);
       if (ctl) {

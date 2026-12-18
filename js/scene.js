@@ -16,8 +16,12 @@ import { desertTextures } from './env/deserttex.js';
 import { DesertPlants } from './env/desertplants.js';
 import { DesertLife, sandOnRoad } from './env/desertlife.js';
 import { buildDesertSide } from './env/desertside.js';
+import { WINTER, winterProps, bakeGlow, lakeDist } from './winter.js';
+import { makeSnowGround, NIGHT, SOFT_GLSL } from './env/winterground.js';
+import { WinterView } from './env/winterview.js';
+import { winterRoad } from './env/winterroad.js';
 import { pickQuality, DynRes } from './env/quality.js';
-import { makeLampUniforms, addLampPools, setCheapLight, MAX_LAMPS } from './env/lamps.js';
+import { makeLampUniforms, addLampPools, setCheapLight, setGlow, MAX_LAMPS } from './env/lamps.js';
 import { TreeKit } from './env/trees.js';
 import { Forest, plant, forestDensityTexture, FOREST } from './env/forest.js';
 import { Grass } from './env/grass.js';
@@ -114,7 +118,7 @@ function canvasTex(w, h, draw, repeat = true) {
 
 // 중심선을 따라가는 띠: 옆으로 d0~d1 (+ = 왼쪽), 도로 높이에서 y0~y1 위 (벽이면 d0 = d1)
 // only(i): 이 표본을 넣을지 (다리 구간만 등)
-function ribbon(track, d0, d1, y0, y1, vLen, only = null) {
+function ribbon(track, d0, d1, y0, y1, vLen, only = null) { // (v0.143) d0·d1은 표본마다 다른 값(함수)도 됨
   const N = track.count;
   const pos = [], uv = [], idx = [];
   let prev = false;
@@ -125,7 +129,8 @@ function ribbon(track, d0, d1, y0, y1, vLen, only = null) {
       const nx = -track.ty[i], ny = track.tx[i];
       const s = k === N ? track.length : track.s[i];
       const base = pos.length / 3;
-      for (const [d, y, e] of [[d0, y0, 0], [d1, y1, 1]]) {
+      for (const [dd, y, e] of [[d0, y0, 0], [d1, y1, 1]]) {
+        const d = typeof dd === 'function' ? dd(i) : dd;
         pos.push(track.x[i] + nx * d, track.z[i] + y, -(track.y[i] + ny * d));
         uv.push(e, s / vLen);
       }
@@ -141,6 +146,19 @@ function ribbon(track, d0, d1, y0, y1, vLen, only = null) {
   return g;
 }
 
+// (v0.143) 얼음길 양옆으로 밀어 놓은 눈 둔덕 (둥근 단면, 높이가 조금씩 들쭉날쭉)
+function bankGeometry(tr, side, W, on) {
+  const N = tr.count, prof = [[-0.1, 0.0], [0.15, 0.22], [0.55, 0.42], [1.0, 0.4], [1.5, 0.2], [2.2, -0.32]], M = prof.length, pos = [], idx = []; let prev = -1;
+  for (let k = 0; k <= N; k++) {
+    const i = k % N; if (!on(i)) { prev = -1; continue; }
+    const base = pos.length / 3, hk = 0.75 + 0.35 * Math.sin(i * 0.21) * Math.sin(i * 0.083 + side) + 0.15 * Math.sin(i * 0.71), nx = -tr.ty[i], ny = tr.tx[i], e = Math.min(1, tr.wide[i] / 2);
+    for (const [d, y] of prof) { const q = side * (W + tr.wide[i] + d); pos.push(tr.x[i] + nx * q, tr.z[i] + 0.02 + (y > 0 ? y * hk * e : y), -(tr.y[i] + ny * q)); }
+    if (prev >= 0) for (let j = 0; j < M - 1; j++) { const a = prev + j, b = base + j; if (side > 0) idx.push(a, b, a + 1, a + 1, b, b + 1); else idx.push(a, a + 1, b, a + 1, b + 1, b); }
+    prev = base;
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+
 // 갓길 비탈 (v0.040): 갓길 끝(가드레일 0.3m 바깥, 도로 높이 +0.02)에서 GROUND.verge m 바깥 땅까지 (조금 땅 속으로), 다리는 빼고
 function vergeGeometry(track, terrain) {
   const N = track.count, W = track.wallHalf, a = W + 0.3, b = a + GROUND.verge, M = 4; // 비탈을 가로로 4칸 (땅 높이 따라)
@@ -150,9 +168,9 @@ function vergeGeometry(track, terrain) {
     for (let k = 0; k <= N; k++) {
       const i = k % N, use = !track.bridge[i] && !track.bridge[(i + 1) % N] && !track.bridge[(i - 1 + N) % N];
       if (!use) { prev = -1; continue; }
-      const nx = -track.ty[i], ny = track.tx[i], base = pos.length / 3;
+      const nx = -track.ty[i], ny = track.tx[i], base = pos.length / 3, wd = track.wide ? track.wide[i] : 0;
       for (let j = 0; j <= M; j++) {
-        const t = j / M, d = side * (a + (b - a) * t), x = track.x[i] + nx * d, y = track.y[i] + ny * d;
+        const t = j / M, d = side * (a + wd + (b - a) * t), x = track.x[i] + nx * d, y = track.y[i] + ny * d;
         const th = terrain.heightAt(x, y), top = track.z[i] + 0.02;
         const h = th < top ? top + (th - top) * t - (j === M ? 0.06 : 0) : top - 0.05 * t; // (땅이 더 높으면 거의 평평하게 땅 속으로)
         pos.push(x, h, -y);
@@ -397,7 +415,7 @@ export function buildRoad(tr, terrain, mat) {
     g.fillStyle = '#d9b84a';
     g.fillRect(w / 2 - lw * 0.6, 0, lw * 1.2, h);
   });
-  const desertRoad = tr.desert ? desertRoadTextures(R) : null; // (v0.117 사막) 햇볕에 바랜 길 + 갓길 모래·자갈
+  const desertRoad = tr.desert ? desertRoadTextures(R) : tr.winter ? winterRoad(R, canvasTex, rng) : null; // (v0.117 사막) 햇볕에 바랜 길 + 갓길 모래·자갈
   // (v0.074 점프대) 끊긴 자리엔 도로가 없음: 앞뒤 점이 다 도로인 칸만 (ribbon은 점이나 다음 점이 맞으면 그 점을 쓰니 틈 가장자리에서 딱 끝나게)
   const N0 = tr.count, solid = (i) => !tr.inGap || !tr.inGap(tr.s[i]);
   const paved = tr.gap ? (i) => solid(i) && solid((i - 1 + N0) % N0) : null;
@@ -405,8 +423,15 @@ export function buildRoad(tr, terrain, mat) {
 
   // 갓길 (도로 끝 ~ 가드레일)
   const mShoulder = desertRoad ? mat({ map: desertRoad.left }) : mat({ color: 0x77786f }), mShoulderR = desertRoad ? mat({ map: desertRoad.right }) : mShoulder;
-  group.add(new THREE.Mesh(ribbon(tr, R, W + 0.3, 0.02, 0.02, 10, paved), mShoulder));
-  group.add(new THREE.Mesh(ribbon(tr, -W - 0.3, -R, 0.02, 0.02, 10, paved), mShoulderR));
+  const wd = tr.wide || null, sh0 = wd ? (i) => R + wd[i] : R, sh1 = wd ? (i) => W + 0.3 + wd[i] : W + 0.3;
+  group.add(new THREE.Mesh(ribbon(tr, sh0, sh1, 0.02, 0.02, 10, paved), mShoulder));
+  group.add(new THREE.Mesh(ribbon(tr, wd ? (i) => -sh1(i) : -W - 0.3, wd ? (i) => -sh0(i) : -R, 0.02, 0.02, 10, paved), mShoulderR));
+  if (wd) { // (v0.143 얼음길) 넓은 얼음 판 + 양옆 눈 둔덕
+    const on = (i) => tr.ice[i] > 0, iceMat = mat({ map: desertRoad.ice, roughness: 0.34 }); iceMat.envMapIntensity = 1.1;
+    group.add(new THREE.Mesh(ribbon(tr, (i) => -R - wd[i], (i) => R + wd[i], 0.036, 0.036, desertRoad.iceLen, on), iceMat));
+    { const f = iceMat.onBeforeCompile; iceMat.onBeforeCompile = (sh, r) => { f.call(iceMat, sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${SOFT_GLSL}`).replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directSpecular = softSpec(reflectedLight.directSpecular);'); }; const k = iceMat.customProgramCacheKey.bind(iceMat); iceMat.customProgramCacheKey = () => `${k()}-ice`; }
+    for (const s of [1, -1]) group.add(new THREE.Mesh(bankGeometry(tr, s, W, on), mat({ color: 0xd9e4f2, roughness: 0.9, side: THREE.DoubleSide })));
+  }
 
   // 갓길 끝 → 땅 비탈 (v0.040 맵 밖 운전): 도로 판이 땅보다 33cm 높아 맵 밖에서 보면 떠 있고 턱이 졌음 → 2.5m 비탈로 이음
   // (모양은 물리 js/terrain.js makeGround와 같음, 재질은 땅 재질이 있으면 그것 — 땅과 이어져 보이게)
@@ -527,7 +552,8 @@ export class World {
     // 하늘·해·구름 (조명용 큐브맵 포함)
     const Q = this.Q;
     this.shared = { uTime: { value: 0 } };
-    this.sky = new Sky(r, { envSize: Q.envSize, skySteps: Q.skySteps, cloudShadow: Q.cloudShadow, envStep: Q.envStep, pmremSize: Q.pmremSize });
+    this.sky = new Sky(r, { envSize: Q.envSize, skySteps: Q.skySteps, cloudShadow: Q.cloudShadow, envStep: Q.envStep, pmremSize: Q.pmremSize, night: track.winter ? { ...NIGHT, aur: Q.name === 'min' ? 4 : Q.name === 'low' ? 6 : 10 } : null });
+    if (track.winter) { this.sky.uniforms.uGround.value.set(0.06, 0.09, 0.165); this.sky.uniforms.uSunR.value = 0.055; } // (v0.143 겨울: 눈밭에서 튀는 푸른 빛, 큰 보름달)
     scene.add(this.sky.dome);
     if (track.desert) { this.sky.uniforms.uGround.value.set(0.27, 0.125, 0.06); this.sky.uniforms.uLit.value = 1; } // (v0.116 사막: 차·그늘진 절벽에 비치는 땅도 붉은 모래빛, v0.117 조금 밝게 + 한낮 흰 구름)
     if (track.open) this.sky.uniforms.uGround.value.set(0.075, 0.105, 0.05); // (v0.104 서킷: 차에 비치는 땅이 해안의 누런 풀빛이라 차 가장자리에 노란 테가 보이던 것)
@@ -550,7 +576,8 @@ export class World {
     // (v0.044) 서킷: 바다 없는 들판 + 벽 안쪽 평평 (js/circuit.js), 해는 낮에 고정 (사용자 결정 '낮 고정')
     this.circuit = !!track.edge;
     this.desert = !!track.desert; // (v0.116) 사막 협곡: 바다·숲·풀 없음, 땅은 js/desert.js, 해는 한낮 → 노을 (사용자 결정)
-    fixSun(this.circuit ? SUN_FIXED : null);
+    this.winter = !!track.winter; // (v0.143) 겨울 산장: 밝은 밤 (달을 해 자리에 고정)
+    fixSun(this.circuit ? SUN_FIXED : this.winter ? WINTER.moon : null);
     setDay(this.desert ? DESERT.sun : null);
     this.terrain = this.circuit ? buildCircuitTerrain(track, track.edge) : buildTerrain(track, track.terrainOpts || {});
     this._buildLand();
@@ -711,6 +738,13 @@ export class World {
       o.tick(dt, { steer: v.delta || 0, gas: v.inGas || 0, look: wr(want - o.yaw), down: 0.08 + 0.75 * near, press: v.big ? 1 : 0 });
     }
     for (let k = n; k < L.length; k++) if (L[k]) L[k].visible = false;
+  }
+  // (v0.143) 눈사람이 부서짐: 눈덩이와 눈가루가 차가 가던 쪽으로 튐 + 모자·목도리·당근 조각
+  snowPuff(s, c) {
+    const sm = this.wreck.fx.main.smoke, d = this.wreck.fx.main.dirt, vx = (c.u || 0) * Math.cos(c.heading), vy = (c.u || 0) * Math.sin(c.heading), R = Math.random, H = s.h;
+    for (let i = 0; i < 46; i++) { const a = R() * 2 * PI, o = 1 + R() * 3.4, h = R() * H, r = 0.3 * R(); d.emit(s.x + Math.cos(a) * r, s.z + h, -(s.y + Math.sin(a) * r), vx * (0.35 + 0.5 * R()) + Math.cos(a) * o, 1.5 + R() * 4.2, -(vy * (0.35 + 0.5 * R()) + Math.sin(a) * o), 0.7 + R() * 0.8, 0.05 + 0.13 * R(), 0.04, 0.82, 0.88, 0.97, 1, 1, s.z); }
+    for (const [col, n] of [[[0.45, 0.02, 0.03], 9], [[0.02, 0.02, 0.025], 8], [[0.75, 0.22, 0.02], 3]]) for (let i = 0; i < n; i++) { const a = R() * 2 * PI, o = 1 + R() * 2.5; d.emit(s.x, s.z + H * (0.65 + 0.3 * R()), -s.y, vx * 0.6 + Math.cos(a) * o, 3 + R() * 4, -(vy * 0.6 + Math.sin(a) * o), 0.9 + R() * 0.8, 0.07 + 0.06 * R(), 0.06, ...col, 1, 1, s.z); }
+    for (let i = 0; i < 16; i++) { const a = R() * 2 * PI, o = 0.6 + R() * 2; sm.emit(s.x + Math.cos(a) * 0.3, s.z + R() * H, -(s.y + Math.sin(a) * 0.3), vx * 0.3 + Math.cos(a) * o, 0.4 + R() * 1.2, -(vy * 0.3 + Math.sin(a) * o), 0.7 + R() * 0.7, 0.5, 2 + R() * 1.2, 0.86, 0.91, 0.98, 0.5, 0); }
   }
   oppLv(lv) { const i = LIVERIES.indexOf(lv); return LIVERIES[(i + 1) % LIVERIES.length]; } // (고르기 무대: 다른 색 하나)
   zap(x, y, z, color, max) { (this.rcWave || (this.rcWave = new RcWave(this.scene))).add(x, y, z, color, max, 0.9); } // (고르기 무대)
@@ -1057,19 +1091,21 @@ export class World {
     this.bbox = [bx0, bx1, by0, by1];
     FOREST.texSize = Q.trees.forestTex;
     const fcx = (bx0 + bx1) / 2, fcy = (by0 + by1) / 2;
-    this.coastDist = this.circuit ? () => CIRCUIT_INLAND : this.desert ? () => 0 : undefined; // (서킷: 늘 내륙 — 해송·사이프러스, 사막: 나무 없음)
+    this.coastDist = this.circuit ? () => CIRCUIT_INLAND : this.desert || this.winter ? () => 0 : undefined; // (서킷: 늘 내륙 — 해송·사이프러스, 사막: 나무 없음)
     const forestTex = forestDensityTexture(fcx, fcy, this.coastDist);
     this.forestInfo = { tex: forestTex, cx: fcx, cy: fcy, span: FOREST.texSpan, fade: [Q.trees.far * 0.75, Q.trees.far] };
     if (this.desert) this.desertTex = desertTextures(Math.min(Q.name === 'high' ? 8 : (Q.base || Q.name) === 'low' ? 2 : 4, this.renderer.capabilities.getMaxAnisotropy())); // (v0.117)
     const circ = this.circuit ? { cx: fcx, cy: fcy, r: Math.max(bx1 - bx0, by1 - by0) * 0.62 } : null;
-    this.groundMat = addLampPools(makeGroundMaterial(this.shared, { bump: Q.bump, forest: this.desert ? null : this.forestInfo, circuit: circ, desert: this.desert ? { floor: DESERT.floor, wash: DESERT.wash, tex: this.desertTex.uni, noise: this.sky.noise.texture, fine: (Q.base || Q.name) !== 'low' } : null }), this.lampU, 'lamp-ground'); if (Q.noiseTex) { bakeNoise(this.renderer); noiseTex(this.groundMat); }
+    if (this.winter) this._winterLand();
+    else this.groundMat = addLampPools(makeGroundMaterial(this.shared, { bump: Q.bump, forest: this.desert ? null : this.forestInfo, circuit: circ, desert: this.desert ? { floor: DESERT.floor, wash: DESERT.wash, tex: this.desertTex.uni, noise: this.sky.noise.texture, fine: (Q.base || Q.name) !== 'low' } : null }), this.lampU, 'lamp-ground'); if (Q.noiseTex && !this.winter) { bakeNoise(this.renderer); noiseTex(this.groundMat); }
     // 땅 (v0.029: 덩어리로 나눠 화면 밖 덩어리는 안 그림 — 점·법선은 같이 써서 모습은 그대로)
     //   자세한 땅(코스 둘레): 4×4 칸, 먼 땅: 코스 가운데 3km 안은 3×3 칸 + 그 밖은 방향별 8조각(폰은 4조각)
     const T = this.terrain, X1 = T.x0 + (T.nx - 1) * T.cell, Y1 = T.y0 + (T.ny - 1) * T.cell;
     const center = [(T.x0 + X1) / 2, -(T.y0 + Y1) / 2];
     const grid = (x0, z0, x1, z1, k) => (x, z) => Math.min(k - 1, Math.max(0, Math.floor(((x - x0) / (x1 - x0)) * k))) + k * Math.min(k - 1, Math.max(0, Math.floor(((z - z0) / (z1 - z0)) * k)));
     this._tiles = (g, order) => { const t = new TileGroup().addTiles(splitGeometry(g, grid(T.x0, -Y1, X1, -T.y0, 4), center), this.groundMat); for (const m of t.children) m.renderOrder = order; return t; };
-    this.ground = this._tiles(terrainGeometry(T), 5);
+    const tg = terrainGeometry(T); if (this.winter) this._iceAttr(tg);
+    this.ground = this._tiles(tg, 5);
     this.scene.add(this.ground);
     const [fine, mid, coarse] = Q.far;
     const R0 = 3000, nS = (Q.base || Q.name) === 'low' ? 4 : 8, inner = grid(center[0] - R0, center[1] - R0, center[0] + R0, center[1] + R0, 3);
@@ -1082,7 +1118,7 @@ export class World {
     this.scene.add(this.farGround);
     // (v0.101 빠르게, 모습 그대로) 넓고 무거운 땅은 차·길·나무 다음에 — 가려진 픽셀을 안 칠하게 (불투명한 것끼리라 순서가 바뀌어도 그림은 같음)
     for (const m of this.farGround.children) m.renderOrder = 6;
-    if (this.circuit || this.desert) { this.ocean = null; return; } // (서킷·사막: 바다 없음)
+    if (this.circuit || this.desert || this.winter) { this.ocean = null; return; } // (서킷·사막: 바다 없음)
     this.ocean = new Ocean(this.renderer, {
       detailSize: Q.oceanDet, detailWaves: Q.oceanWaves, every: Q.oceanEvery, lace: Q.lace, fragWaves: Q.fragWaves, nearDeriv: Q.nearDeriv,
     });
@@ -1264,6 +1300,11 @@ export class World {
     this._pv = new THREE.Matrix4();
     this._pv2 = new THREE.Matrix4();
     if (this.circuit) { this.grass = null; this.props = null; return; } // (서킷: 깎은 잔디는 땅 색으로, 덤불·바위 없음)
+    if (this.winter) { // (v0.143) 겨울 산장: 집·등불·전나무·눈사람·큰 트리·눈송이·산타 썰매
+      this.grass = null; this.props = null;
+      this.winterView = new WinterView(this.winterP, heightAt, (m) => addLampPools(m, this.lampU, 'lamp-winter'), { Q, renderer: this.renderer, time: this.shared.uTime }); this.scene.add(this.winterView.group);
+      return;
+    }
     if (this.desert) { // (v0.116) 사막: 소품 (바위 아치·뷰트·바위 기둥·선인장) + 마른 덤불·풀
       this.grass = null;
       this.props = new DesertPlants(kit, T, this.track.wallHalf, { ...Q.desert, a2c: Q.samples > 0, shadows: !!Q.shadow }); // (v0.117) 마른 덤불·풀
@@ -1294,6 +1335,15 @@ export class World {
     this._pv2 = new THREE.Matrix4();
   }
 
+
+  // (v0.143) 겨울 땅 재질 + 소품 자리 + 등불이 번진 빛 그림
+  _winterLand() {
+    const T = this.terrain, Q = this.Q, P = (this.winterP = winterProps(this.track, (x, y) => T.roadDist(x, y), T.heightAt)), n = (Q.base || Q.name) === 'low' ? 384 : 640, G = { x0: -640, y0: -300, size: 1010, n };
+    const t = new THREE.DataTexture(THREE.DataUtils ? Uint16Array.from(bakeGlow(P, T.heightAt, G), (v) => THREE.DataUtils.toHalfFloat(v)) : null, n, n, THREE.RGBAFormat, THREE.HalfFloatType); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
+    setGlow({ tex: t, ...G });
+    this.groundMat = addLampPools(makeSnowGround(this.shared, this.sky.noise.texture, { fine: (Q.base || Q.name) !== 'low' }), this.lampU, 'lamp-ground');
+  }
+  _iceAttr(g) { const P = g.attributes.position, a = new Float32Array(P.count); for (let i = 0; i < P.count; i++) { const d = lakeDist(P.getX(i), -P.getZ(i)); a[i] = Math.min(1, Math.max(0, 0.5 - d / 12)); } g.setAttribute('aIce', new THREE.BufferAttribute(a, 1)); }
 
   _buildCar() {
     // 바깥 세상 쪽: 카메라·내 헤드라이트만 (차 위치를 따라감)
@@ -1604,7 +1654,7 @@ export class World {
   // second: 같은 프레임 두 번째 화면 (2인용 2P) — 시간·해상도 조절은 첫 화면에서만
   render(dt = 1 / 60, ms = 16.7, second = false) {
     if (!second) { this.time += dt; this.dyn.frame(ms); this._frameNo = (this._frameNo || 0) + 1; }
-    const light = lightAt(this.tod);
+    let light = lightAt(this.tod); if (this.winter) light = this._moonL || (this._moonL = { ...light, ground: NIGHT.moon, sun: NIGHT.sun }); // (v0.143 달빛)
     this.scene.updateMatrixWorld();
     const camPos = this.camera.getWorldPosition(this._v3 || (this._v3 = new THREE.Vector3()));
     this.shared.uTime.value = this.time;
@@ -1620,12 +1670,12 @@ export class World {
     W.sun.set(...light.ground).multiplyScalar(light.sun);
     W.amb.set(0.62, 0.72, 0.95).multiplyScalar(0.3 * light.sun).lerp((W.tmp || (W.tmp = new THREE.Vector3())).copy(W.sun).multiplyScalar(0.3), 0.5); // 하늘빛 ≈ 햇빛의 30%, 푸르게
     W.dir.set(dx, dy, dz);
-    this.wreck.setLight(W.sun, W.amb, W.dir, this.camera, this.sky.illuminance(light.el));
+    this.wreck.setLight(W.sun, W.amb, W.dir, this.camera, this.winter ? 1.1 : this.sky.illuminance(light.el));
     if (this.Q.shadow) this._placeShadow(camPos, light);
     // 헤드라이트: 해가 지면 서서히
     const [e0, e1] = LAMPS.on;
     const x = Math.min(1, Math.max(0, (e0 - light.el) / (e0 - e1)));
-    const amt = (this.lampAmt = this.lampsOff ? 0 : x * x * (3 - 2 * x)); // (v0.071 처음 화면은 끔 — 사용자 요청)
+    const amt = (this.lampAmt = this.lampsOff ? 0 : this.winter ? 1 : x * x * (3 - 2 * x)); // (v0.071 처음 화면은 끔 — 사용자 요청)
     this.headlight.intensity = this.pick ? this.pick.keyI : LAMPS.spot * amt; // (v0.098 탈것 고르기: 이 등 하나를 무대 조명으로 — 등을 더 만들면 셰이더를 다시 만들어야 해서)
     // 빛 웅덩이: 내 차 + AI 차 (차 앞 끝 위치, 앞 방향)
     const P = this.lampU.uLampP.value, D = this.lampU.uLampD.value;
@@ -1660,14 +1710,15 @@ export class World {
     this.forest.layout('main');
     if (this.props) this.props.update(camPos, F);
     if (this.life) { this.desertProps.userData.update(camPos, F); if (!second) this.life.update(dt, this.camera, cars, light, this.sky.illuminance(light.el)); }
+    if (this.winterView) this.winterView.update(dt, camPos, F, second);
     if (this.railView) this.railView.cull(camPos, this._postCull || Infinity); // 아주 먼 가드레일 기둥 (0.5픽셀 밑)
     const mainF = this._mainF || (this._mainF = [this._frustum]);
     this.ground.cull(mainF); this.farGround.cull(mainF); if (this.verge) this.verge.cull(mainF);
     let E = this.sky.illuminance(light.el);
     if (this.desert && light.el > 36) E *= (Math.sin((light.el * PI) / 180) / 0.588) * (1 + 0.009 * (light.el - 36)); // (v0.117 사막 한낮) 밝기 표가 해 높이 36°까지라 더 높은 해에선 화면이 허옇게 뜨던 것
-    this.post.exposure = exposureFor(E, light.el);
+    this.post.exposure = this.winter ? NIGHT.exposure : exposureFor(E, light.el);
     this.post.grade.uniforms.uLift.value = this.lampsOff ? SHOW.bright : 1; // (v0.071 처음 화면은 '조금만' 밝게 — 사용자 요청, 자동 노출 뒤에 곱함)
-    this.post.night = nightFor(light.el);
+    this.post.night = this.winter ? 0 : nightFor(light.el);
     this.post.render(dt);
   }
 }

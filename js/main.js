@@ -1,12 +1,13 @@
 // 게임 화면 (PC·노트북·TV·폰·태블릿, 가로만)
 // QR로 폰 연결(또는 키보드) → 메뉴(레이스/자유 주행, 바퀴 수, AI 실력) → 출발 신호 → 레이스 → 결과
 import { displayNet, netKept } from './net.js';
-import { RULES, gpMaps, survivalOut, gpScores, survScores } from './modes.js';
+import { RULES, GP_N, gpMaps, survivalOut, gpScores, survScores } from './modes.js';
 import { makeGround } from './terrain.js';
 import { circuitLayout, makeCircuitGround } from './circuit.js';
 import { gantrySpan } from './env/circuitview.js';
 import { MAPS, MAP_KEY, mapChoice } from './maps.js';
 import { PROP_SIZE } from './desert.js';
+import { WINTER } from './winter.js';
 import { MAP_ART } from './mapart.js';
 import { buildObstacles } from './obstacles.js';
 import { TREE } from './env/trees.js';
@@ -119,8 +120,19 @@ if (world.desertList) for (const p of world.desertList) { // (v0.116) 사막 소
   const S = PROP_SIZE[p.kind], h = S.h * p.s;
   if (S.solid) track.obstacles.add(p.x, p.y, S.r * h, world.terrain.heightAt(p.x, p.y) - 0.5, (p.h || h) + 0.5);
 }
+if (world.winterP) for (const p of world.winterP.solids) track.obstacles.add(p.x, p.y, p.r, world.terrain.heightAt(p.x, p.y) - 0.5, p.h + 0.5); // (v0.143) 겨울 산장: 집·등불·전나무·큰 트리
+// (v0.143) 눈사람: 차가 닿으면 펑 부서지고 속도는 거의 그대로 (사용자 결정). 기기마다 따로 셈 (온라인 남의 차도 부숨)
+const menCars = [];
+function snowmenTick(dt, cars) {
+  const V = world.winterView; if (!V || !V.men) return; const L = world.winterP.snowmen; menCars.length = 0; for (const c of cars) if (c && !c.gone) menCars.push(c);
+  for (const c of menCars) { if (c.sky > 0.4) continue; const ch = Math.cos(c.heading), sh = Math.sin(c.heading), hl = c.p.halfLength + 0.4, hw = c.p.halfWidth + 0.45;
+    for (let i = 0; i < L.length; i++) { const s = L[i], dx = s.x - c.x, dy = s.y - c.y; if (s.gone > 0 || dx * dx + dy * dy > 20 || Math.abs(s.z - c.z) > 1.8) continue; const f = dx * ch + dy * sh, l = -dx * sh + dy * ch; if (Math.abs(f) > hl || Math.abs(l) > hw || Math.abs(c.u) < 1.5) continue;
+      if (!V.smash(i)) continue; if (!c.remote) { c.u *= WINTER.snowman.slow; c.kickL = (c.kickL || 0) - 0.5; } world.snowPuff(s, c); S_men.push({ k: 'snow-poof', x: s.x, y: s.y, gain: 1, rate: 0.9 + Math.random() * 0.25 }); } }
+  V.respawn(dt, menCars);
+}
+const S_men = [], SOLO_CAR = [player];
 // 길 밖 (덜컹 소리·진동·화면 떨림): 해안은 도로 밖(갓길 포함), 서킷은 풀(연석·아스팔트 탈출로는 도로) — 맵 밖은 땅 종류로 따로
-const offRoad = (c) => (track.edge ? (c.out ? c.out.kind > 0 : c.surface === 1) : Math.abs(c.trackD) > track.roadHalf);
+const offRoad = (c) => (track.edge ? (c.out ? c.out.kind > 0 : c.surface === 1) : Math.abs(c.trackD) > track.roadHalf + (track.wide && c.hint >= 0 ? track.wide[c.hint] : 0));
 // 하루 중 때: 레이스는 내 진행에 맞춰 늦은 오후(0) → 중간에 노을(0.5) → 푸른 저녁(1). 자유 주행·메뉴는 노을 무렵 고정
 const FREE_TOD = 0.47; // (임시값: 해가 수평선에 막 닿는 무렵)
 const RACE_TOD_END = 0.5; // 레이스 끝 = 해가 수평선에 닿는 노을 (밤 없음, 사용자 결정 v0.017)
@@ -146,7 +158,7 @@ let kbMode = false; // '키보드로 하기'로 시작했으면 폰이 없어도
 const SOLO = { on: false, up: null, zero: null, angle: 0, flat: false, gas: false, brake: false, hold: null };
 const SOLO_FULL_DEG = 45; // 폰을 이만큼 돌리면 끝까지 꺾임 (사용자 결정)
 const LAPS = { min: 1, max: 20 }, okLaps = (n) => Number.isInteger(n) && n >= LAPS.min && n <= LAPS.max; // (v0.140 사용자 요청 "몇 바퀴 돌지 숫자 더 자세하게") 1·3·5 → 1~20
-const menu = { rule: 'race', mode: 'race', laps: 3, level: 'normal', gearbox: 'auto', aifill: 'on', ai2: 'on' }; // 처음 고른 값 (임시). ai2: 2인용 AI 차 — (v0.080 사용자 결정 "1인칭은 다 빼자": 시점 고르기 없이 늘 3인칭)
+const menu = { rule: 'race', gpn: 3, mode: 'race', laps: 3, level: 'normal', gearbox: 'auto', aifill: 'on', ai2: 'on' }; // 처음 고른 값 (임시). ai2: 2인용 AI 차 — (v0.080 사용자 결정 "1인칭은 다 빼자": 시점 고르기 없이 늘 3인칭)
 // 변속(자동/수동)은 고른 걸 다음에도 기억
 try { if (localStorage.getItem('steerfone.gearbox') === 'manual') menu.gearbox = 'manual'; } catch (e) { /* 저장 안 되는 브라우저 */ }
 menu.steer = 'tilt'; try { if (localStorage.getItem('steerfone.steer') === 'btn') menu.steer = 'btn'; } catch (e) { /* */ } // (v0.066) 폰 조향: 기울이기 · 버튼
@@ -183,6 +195,7 @@ if (resume && resume.menu) {
   if (['race', 'free', 'split'].includes(m.mode)) menu.mode = m.mode;
   if (okLaps(m.laps)) menu.laps = m.laps;
   if (RULES[m.rule]) menu.rule = m.rule;
+  if (GP_N.includes(m.gpn)) menu.gpn = m.gpn;
   if (['easy', 'normal', 'hard'].includes(m.level)) menu.level = m.level;
 }
 player.manual = manual();
@@ -339,11 +352,11 @@ function homePhone() { if (screen !== 'lobby' || !homeHold) return; homeHold = f
 // ---------- 레이스 방식 (v0.141, js/modes.js) ----------
 const ruleNow = () => (['race', 'split'].includes(menu.mode) ? menu.rule : 'race');
 const pkGo = () => (ruleNow() === 'gp' ? '출발' : '맵 고르기');
-// 그랑프리: i번째 맵, tot 지난 맵까지 점수, cars 나오는 차들 (세 맵 내내 같은 AI·탈것·색), next 이번 맵까지 점수
+// 그랑프리: i번째 맵, tot 지난 맵까지 점수, cars 나오는 차들 (맵이 바뀌어도 같은 AI·탈것·색), next 이번 맵까지 점수
 const GP = { on: false, i: 0, maps: [], tot: {}, next: {}, cars: null };
 if (resume && resume.gp) Object.assign(GP, resume.gp, { on: true });
 const gpMore = () => !!race && race.rule === 'gp' && GP.on && GP.i < GP.maps.length - 1;
-function gpStart() { Object.assign(GP, { on: true, i: 0, maps: gpMaps(Object.keys(MAPS), MAP.id), tot: {}, next: {}, cars: null }); }
+function gpStart() { Object.assign(GP, { on: true, i: 0, maps: gpMaps(Object.keys(MAPS), MAP.id, menu.gpn), tot: {}, next: {}, cars: null }); }
 function againPress() { // 점수 화면의 첫 단추: 그랑프리 중간이면 다음 맵, 아니면 다시 하기
   if (!gpMore()) { GP.on = false; startGame(); return; }
   if (GP.going) return;
@@ -394,6 +407,7 @@ function startGame(tut = false) { // tut: (v0.075) 튜토리얼 — 자유 주�
   wrongT = 0;
   SND.startT = 0; SND.beepN = 0; SND.fin = false; SND.pass.clear(); SND.brk = 0; SND.wallT = 0; SND.gear = '';
   startSound(menu.car); // 시동
+  if (world.winterView) world.winterView.resetMen();
   if (track.rails) track.rails.reset(); // 새 판: 가드레일 다시 멀쩡하게
   freshCars();
   if (tut || menu.mode === 'free') {
@@ -438,6 +452,7 @@ function beginRace(msg, myId) {
   ghostStop();
   jumpReset(); // (v0.074 레이스: 첫 바퀴 첫 점프)
   SND.startT = 0; SND.beepN = 0; SND.fin = false; SND.pass.clear(); SND.brk = 0; SND.wallT = 0; SND.gear = '';
+  if (world.winterView) world.winterView.resetMen();
   if (track.rails) track.rails.reset();
   freshCars();
   const put = (car, slot) => {
@@ -573,6 +588,7 @@ function setMenu(key, value) {
   else if (key === 'mode' && value === 'split') { if (SOLO.on) { showTip('2인용은 게임 화면이 따로 있을 때만 돼요', 3); return; } menu.mode = value; }
   else if (key === 'ai2' && ['on', 'off'].includes(value)) menu.ai2 = value;
   else if (key === 'rule' && RULES[value]) menu.rule = value; // (v0.141)
+  else if (key === 'gpn' && GP_N.includes(+value)) menu.gpn = +value; // (v0.143)
   else if ((key === 'car' || key === 'car2') && KINDS.includes(value)) { // (v0.080) 차
     menu[key] = value;
     try { localStorage.setItem(`steerfone.${key}`, value); } catch (e) { /* */ }
@@ -627,7 +643,7 @@ function saveResume(join = null) {
   sessionStorage.setItem('steerfone.resume', JSON.stringify({
     phones: [P1.link ? 1 : 0, P2.link ? 1 : 0], // (불러온 뒤 이 폰들이 다시 붙을 때까지 잠깐 기다림)
     start: RESUME_START,
-    menu: { mode: menu.mode, rule: menu.rule, laps: menu.laps, level: menu.level }, gp: GP.on ? { i: GP.i, maps: GP.maps, tot: GP.tot, cars: GP.cars } : null,
+    menu: { mode: menu.mode, rule: menu.rule, gpn: menu.gpn, laps: menu.laps, level: menu.level }, gp: GP.on ? { i: GP.i, maps: GP.maps, tot: GP.tot, cars: GP.cars } : null,
     input: SOLO.on ? 'solo' : kbMode ? 'kb' : 'phone', code: net.code, zero: SOLO.zero, join,
   }));
 }
@@ -674,8 +690,8 @@ function drawMenu() {
   if (autoBtn) autoBtn.innerHTML = `자동 <small>${GFX_NAME[autoTier()]}</small>`;
   $('lapsN').textContent = menu.laps;
   for (const b of document.querySelectorAll('#menu .mrow button')) b.classList.toggle('on', String(menu[b.dataset.k]) === b.dataset.v);
-  for (const r of document.querySelectorAll('#menu .race-only')) r.hidden = menu.mode === 'free' || (r.classList.contains('laps-row') && ruleNow() === 'surv') || (r.classList.contains('rule-row') && menu.mode === 'online');
-  $('ruleHelp').hidden = ruleNow() === 'race'; $('ruleHelp').textContent = ruleNow() === 'gp' ? '세 맵을 이어서 달리고, 등수 점수를 더해 우승을 정해요' : '한 바퀴마다 꼴찌가 터져요. 마지막까지 남으면 우승이에요';
+  for (const r of document.querySelectorAll('#menu .race-only')) r.hidden = menu.mode === 'free' || (r.classList.contains('laps-row') && ruleNow() === 'surv') || (r.classList.contains('rule-row') && menu.mode === 'online') || (r.classList.contains('gp-row') && ruleNow() !== 'gp');
+  $('ruleHelp').hidden = ruleNow() === 'race'; $('ruleHelp').textContent = ruleNow() === 'gp' ? `${MAP.name}부터 맵 ${menu.gpn}개를 이어서 달리고, 등수 점수를 더해 우승을 정해요` : '한 바퀴마다 꼴찌가 터져요. 마지막까지 남으면 우승이에요';
   for (const r of document.querySelectorAll('#menu .split-only')) r.hidden = menu.mode !== 'split';
   $('onCar').innerHTML = `<b>${VEHICLES[menu.car].name}</b>바꾸기`; // (v0.098 온라인: 친구는 '시작'이 없어서 여기서 고름)
   $('mMain').classList.toggle('no-tut', menu.mode === 'online'); // (v0.075 온라인 방에선 튜토리얼 단추 숨김)
@@ -734,7 +750,7 @@ function carNext() {
   if (pkFrom !== 'start') { carClose(); return; }
   if (menu.mode === 'split' && PK.who === 1) { carPicker(2); return; }
   PK.hide(); $('menu').hidden = false;
-  if (ruleNow() === 'gp') { startGame(); return; } // (그랑프리는 세 맵을 다 도니까 맵을 안 고름)
+  if (ruleNow() === 'gp') { startGame(); return; } // (그랑프리는 지금 맵부터 차례로 도니까 맵을 안 고름)
   mapPicker(true);
 }
 function carBack() { if (PK.who === 2) carPicker(1); else carClose(); }
@@ -1515,7 +1531,7 @@ function lapTick(dt) {
   // (v0.040) 복귀로 옮겨진 건 선을 지난 게 아님, 맵 밖은 결승선 둘레만 (race.js LAP과 같게)
   const tp = (player.teleported || 0) !== (lapClock.tp || 0), near = !tp && Math.abs(player.trackD) < track.wallHalf + LAP.near;
   lapClock.tp = player.teleported || 0;
-  if (!tp && Math.abs(player.trackD) < track.wallHalf + LAP.road) { const b = Math.min(B.length - 1, Math.floor((s / L) * B.length)); if (!B[b]) { B[b] = 1; lapClock.cov++; } }
+  if (!tp && Math.abs(player.trackD) < (track.wide && player.hint >= 0 ? track.wallAt(player.hint) : track.wallHalf) + LAP.road) { const b = Math.min(B.length - 1, Math.floor((s / L) * B.length)); if (!B[b]) { B[b] = 1; lapClock.cov++; } }
   if (near && last > L * 0.8 && s < L * 0.2 && L - last + s < LAP.jump) {
     const lapT = lapClock.on && lapClock.t > 20 && lapClock.cov >= B.length * LAP.need ? lapClock.t : 0, was = lapClock.best; // 출발 직후 선을 넘는 짧은 조각은 빼고
     if (lapT) {
@@ -1726,6 +1742,7 @@ function sounds(now, dt, offroad, hit) {
       e.robot = !!c.robotOn; e.jumps = c.jumps || 0; SND.ev.set(c, e);
     }
     base.transform = MIX.transform; base['jump-land'] = MIX.jumpLand; base['jump-air'] = MIX.jumpAir;
+    if (S_men.length) S.push(...S_men.splice(0, 6)); base['snow-poof'] = MIX.poof;
     for (const e of S.splice(0, 12)) {
       const dx = e.x - fc.x, dy = e.y - fc.y, d = Math.hypot(dx, dy);
       if (d > 80) continue;
@@ -2074,6 +2091,7 @@ function tickFrame(now) {
   if (driving() && !paused) {
     acc += dt;
     while (acc >= STEP) { savePrev(); physics(STEP); acc -= STEP; }
+    if (world.winterView) snowmenTick(dt, race ? allCars : SOLO_CAR); // (v0.143)
     if (screen === 'grid') {
       if (!TEST.hold) lightsT += dt;
       const n = Math.min(5, Math.floor(lightsT) + 1);
@@ -3055,7 +3073,7 @@ function scoreFinal() {
   $('scTitle').textContent = !win ? '점수 합산' : mid ? `지금 1위 · ${scName(win)}` : `${race.rule === 'gp' ? '그랑프리 우승' : '우승'} · ${scName(win)}`;
   $('scHead').classList.add('flag');
   $('scCat').textContent = '합계';
-  $('scDesc').textContent = !win ? '' : race.rule === 'gp' ? (mid ? `${win.total}점 — 다음 맵은 ${MAPS[GP.maps[GP.i + 1]].name}` : `세 맵 합계 ${win.total}점`) : race.rule === 'surv' ? '끝까지 살아남았어요' : `${fmtPts(win.total)}점 — 점수 합산 1등이 이겨요`;
+  $('scDesc').textContent = !win ? '' : race.rule === 'gp' ? (mid ? `${win.total}점 — 다음 맵은 ${MAPS[GP.maps[GP.i + 1]].name}` : `맵 ${GP.maps.length}개 합계 ${win.total}점`) : race.rule === 'surv' ? '끝까지 살아남았어요' : `${fmtPts(win.total)}점 — 점수 합산 1등이 이겨요`;
   $('scStep').textContent = '';
   $('score').querySelector('.sc-cat').classList.remove('big', 'minus');
   $('scNext').hidden = $('scSkip').hidden = true;

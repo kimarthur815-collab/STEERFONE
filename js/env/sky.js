@@ -289,6 +289,44 @@ vec4 layer(vec3 d, float H, bool high, vec3 sky, vec3 amb) {
   return vec4(col, alpha);
 }
 
+#ifdef NIGHT
+// (v0.143 겨울 산장) 밝은 밤: 짙은 파랑 + 별 + 큰 보름달과 달무리 + 오로라 + 얇은 구름
+uniform vec3 uHor, uZen;
+float nh(vec3 p) { p = fract(p * 0.3183099 + vec3(0.1, 0.23, 0.37)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+vec3 aurora(vec3 d) {
+  vec3 c = vec3(0.0); if (d.y < 0.04) return c;
+  float north = 0.35 + 0.65 * smoothstep(-0.5, 0.5, -d.z * 0.86 - d.x * 0.3);
+  north *= 1.0 - smoothstep(0.55, 0.95, dot(d, uSunDir));
+  if (north <= 0.0) return c;
+  float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  for (int i = 0; i < AUR; i++) {
+    float k = (float(i) + j) / float(AUR); vec2 p = d.xz / (d.y + 0.09) * (1.0 + 0.42 * k);
+    float w = texture2D(uNoise, p * 0.021 + vec2(uTime * 0.0011, uTime * 0.0004)).r, f = texture2D(uNoise, vec2(p.x * 0.16 + w * 0.6 + uTime * 0.004, p.y * 0.025)).g;
+    float band = exp(-pow((w - 0.5) / 0.022, 2.0)) + 0.65 * exp(-pow((w - 0.62) / 0.016, 2.0));
+    c += mix(vec3(0.05, 0.95, 0.42), vec3(0.42, 0.16, 0.95), smoothstep(0.1, 0.95, k)) * band * (0.35 + 1.5 * smoothstep(0.35, 0.75, f)) * exp(-k * 2.1);
+  }
+  return c * (2.0 / float(AUR)) * north * smoothstep(0.04, 0.14, d.y) * (1.0 - smoothstep(0.75, 0.98, d.y)) * 0.5;
+}
+void main() {
+  vec3 d = normalize(vDir); bool below = d.y < 0.0; vec3 q = below ? vec3(d.x, -d.y, d.z) : d;
+  float mu = dot(q, uSunDir), h = pow(1.0 - clamp(q.y, 0.0, 1.0), 3.2);
+  vec3 col = mix(uZen, uHor, h) + vec3(0.10, 0.15, 0.24) * pow(max(mu, 0.0), 6.0) * 0.16 + vec3(0.42, 0.55, 0.8) * pow(max(mu, 0.0), 90.0) * 0.15 + vec3(0.8, 0.95, 1.2) * pow(max(mu, 0.0), 1400.0) * 0.28;
+  col += aurora(q) * (uEnv > 0.5 ? 0.22 : 0.62);
+  if (uEnv < 0.5 && !below) {
+    vec3 s = q * 130.0, c = floor(s); float r = nh(c);
+    if (r > 0.9885) { vec3 o = fract(s) - 0.5 - 0.3 * (vec3(nh(c + 7.1), nh(c + 3.7), nh(c + 9.2)) - 0.5); float b = (r - 0.9885) / 0.0115; col += mix(vec3(0.7, 0.85, 1.25), vec3(1.2, 1.0, 0.75), nh(c + 1.3)) * exp(-dot(o, o) * 46.0) * (0.35 + 3.6 * b * b * b) * (0.75 + 0.25 * sin(uTime * (2.0 + 5.0 * nh(c + 5.0)) + r * 900.0)) * smoothstep(0.02, 0.22, q.y); }
+    vec3 sd = normalize(cross(vec3(0.0, 1.0, 0.0), uSunDir)), up = cross(uSunDir, sd); vec2 m = vec2(dot(q, sd), dot(q, up)) / uSunR; float rr = length(m);
+    if (rr < 1.06 && mu > 0.0) { // 보름달: 바다 얼룩·가장자리 어둑
+      vec4 a = texture2D(uNoise, m * 0.13 + 0.21), e = texture2D(uNoise, m * 0.42 + 0.6); float sea = smoothstep(0.46, 0.62, a.r * 0.7 + a.g * 0.3), disc = 1.0 - smoothstep(0.985, 1.03, rr);
+      col = mix(col, vec3(1.0, 0.98, 0.9) * 1.45 * mix(1.0, 0.56, sea) * (0.86 + 0.28 * e.b) * (1.0 - 0.28 * pow(min(rr, 1.0), 4.0)), disc);
+    }
+  }
+  float cl = texture2D(uNoise, q.xz / (q.y + 0.16) * 0.055 + vec2(uTime * 0.0006, 0.0)).r * 0.6 + texture2D(uNoise, q.xz / (q.y + 0.16) * 0.2 + vec2(uTime * 0.0012, 0.3)).g * 0.4;
+  cl = smoothstep(0.56, 0.78, cl) * smoothstep(0.0, 0.16, q.y) * 0.45 * (1.0 - 0.8 * smoothstep(0.97, 0.999, mu)); col = mix(col, uHor * 0.95 + vec3(0.5, 0.62, 0.85) * (0.02 + 0.28 * pow(max(mu, 0.0), 14.0)), cl);
+  if (below) col = uEnv > 0.5 ? mix(col, uGround, smoothstep(0.0, 0.12, -d.y)) : uHor * 0.9;
+  gl_FragColor = vec4(col, 1.0);
+}
+#else
 void main() {
   vec3 d = normalize(vDir);
   bool below = d.y < 0.0;
@@ -329,7 +367,8 @@ void main() {
     col = mix(col, grd, smoothstep(0.0, 0.06, -d.y));
   }
   gl_FragColor = vec4(col, 1.0);
-}`;
+}
+#endif`;
 
 function fullscreen(frag, uniforms) {
   const mat = new THREE.ShaderMaterial({ uniforms, vertexShader: FULL_VERT, fragmentShader: frag, depthTest: false, depthWrite: false });
@@ -345,7 +384,8 @@ const target = (w, h, o = {}) => new THREE.WebGLRenderTarget(w, h, {
 });
 
 export class Sky {
-  constructor(renderer, { envSize = 128, skySteps = 40, cloudShadow = 3, envStep = 0.12, pmremSize = 128 } = {}) {
+  constructor(renderer, { envSize = 128, skySteps = 40, cloudShadow = 3, envStep = 0.12, pmremSize = 128, night = null } = {}) {
+    this.night = night;
     this.renderer = renderer;
     this.envStep = envStep;
     const cam = (this.quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1));
@@ -388,10 +428,11 @@ export class Sky {
       uTime: { value: 0 },
       uLow: { value: 0.6 }, uHigh: { value: 0.55 }, // 구름 양 (setClouds로 바꿈)
       uWind: { value: new THREE.Vector2(0.94, 0.34) },
+      uHor: { value: new THREE.Vector3(...(night ? night.hor : [0, 0, 0])) }, uZen: { value: new THREE.Vector3(...(night ? night.zen : [0, 0, 0])) }, // (v0.143 밤)
       uLit: { value: 0 }, // (v0.117) 한낮에 구름을 희게 (사막만 1)
     };
     const mat = (env) => new THREE.ShaderMaterial({
-      uniforms: { ...this.uniforms, uEnv: { value: env } }, defines: { CLOUD_SHADOW: cloudShadow },
+      uniforms: { ...this.uniforms, uEnv: { value: env } }, defines: { CLOUD_SHADOW: cloudShadow, ...(night ? { NIGHT: 1, AUR: env ? 5 : night.aur || 9 } : {}) },
       vertexShader: DOME_VERT, fragmentShader: DOME_FRAG, side: THREE.BackSide, depthWrite: false,
     });
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(10, 96, 48), mat(0));
@@ -461,7 +502,7 @@ export class Sky {
     u.uTime.value = time;
     this.dome.position.copy(camPos);
     // 하늘 표는 해나 카메라 높이가 바뀌었을 때만 다시 굽기
-    if (viewDirty) {
+    if (viewDirty && !this.night) {
       Object.assign(v, { x, y, z, h: camH });
       this._run(this.viewPass, this.lut);
     }

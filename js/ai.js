@@ -38,7 +38,7 @@ export function fitAfter(level, rank, of) {
 
 // 레이싱 라인: 중심선에서 옆으로 얼마나(+ = 왼쪽) — 고무줄처럼 당겨서 덜 꺾이는 선
 export function racingLine(track, margin = AI.margin) {
-  const N = track.count, lim = track.roadHalf - margin;
+  const N = track.count, lim0 = track.roadHalf - margin, limAt = (i) => lim0 + (track.wide ? track.wide[i] * 0.8 : 0);
   const o = new Float64Array(N);
   const px = new Float64Array(N), py = new Float64Array(N);
   const relax = (k, iters) => {
@@ -51,7 +51,7 @@ export function racingLine(track, margin = AI.margin) {
         const a = (i - k + N) % N, b = (i + k) % N;
         const mx = (px[a] + px[b]) / 2 - track.x[i], my = (py[a] + py[b]) / 2 - track.y[i];
         const want = -mx * track.ty[i] + my * track.tx[i];
-        o[i] = clamp(o[i] + (want - o[i]) * 0.5, -lim, lim);
+        const lim = limAt(i); o[i] = clamp(o[i] + (want - o[i]) * 0.5, -lim, lim);
       }
     }
   };
@@ -93,8 +93,8 @@ export function speedPlan(track, line, p = CAR) {
     const ax = x[i] - x[a], ay = y[i] - y[a], bx = x[b] - x[i], by = y[b] - y[i];
     const cross = ax * by - ay * bx, la = Math.hypot(ax, ay), lb = Math.hypot(bx, by), lc = Math.hypot(x[b] - x[a], y[b] - y[a]);
     const R = Math.abs(cross) > 1e-6 ? (la * lb * lc) / (2 * Math.abs(cross)) : 1e6;
-    const q = R * p.mu * dfk;
-    vmax[i] = Math.min(75, q < 1 ? Math.sqrt((R * p.mu * G) / (1 - q)) : 75);
+    const mu = p.mu * (track.ice ? track.gripAt(i) * (track.ice[i] ? 0.96 : 1) : 1), q = R * mu * dfk; // (v0.143 얼음)
+    vmax[i] = Math.min(75, q < 1 ? Math.sqrt((R * mu * G) / (1 - q)) : 75);
   }
   const v = Float64Array.from(vmax), ds = track.seg;
   for (let pass = 0; pass < 3; pass++) {
@@ -105,7 +105,7 @@ export function speedPlan(track, line, p = CAR) {
     }
     for (let j = N - 1; j >= -1; j--) {
       const b = (j + 1 + N) % N, a = (j + N) % N;
-      const dec = Math.max(2, AI.brake + G * track.gz[a]);
+      const dec = Math.max(2, AI.brake * (track.ice ? track.gripAt(a) : 1) + G * track.gz[a]);
       v[a] = Math.min(v[a], Math.sqrt(v[b] * v[b] + 2 * dec * ds));
     }
   }
@@ -147,7 +147,7 @@ export class Driver {
       const myD = this.line[i] + this.side;
       if (Math.abs(o.trackD - myD) > 2.6) continue;
       if (ahead < blkA) { blkA = ahead; blk = o; }
-      const room = t.roadHalf - 1.2;
+      const room = t.roadHalf - 1.2 + (t.wide ? t.wide[i] * 0.8 : 0);
       wantSide = (o.trackD > 0 ? -room : room) - this.line[i];
       if (o.dmg && o.dmg.dead) continue; // 부서져서 길가에 선 차: 비켜 가기만 (따라 서지 않음)
       if (ahead < 9 && o.u < v) follow = Math.min(follow, o.u - 0.5);
@@ -157,7 +157,7 @@ export class Driver {
     // 조향: 앞쪽 목표점을 따라가는 방식 (pure pursuit)
     const Ld = 7 + 0.45 * v;
     const j = (i + Math.round(Ld / t.seg)) % N;
-    const off = clamp(this.line[j] + this.side, -(t.roadHalf - 1.1), t.roadHalf - 1.1);
+    const hw = t.roadHalf - 1.1 + (t.wide ? t.wide[j] : 0), off = clamp(this.line[j] + this.side, -hw, hw);
     const tx = t.x[j] - t.ty[j] * off, ty = t.y[j] + t.tx[j] * off;
     const dx = tx - c.x, dy = ty - c.y;
     const ch = Math.cos(c.heading), sh = Math.sin(c.heading);

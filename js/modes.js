@@ -1,10 +1,11 @@
-// 레이스 방식 (v0.141 사용자 결정): 그랑프리 = 세 맵을 이어 달리고 등수 점수를 더해 최종 우승 · 서바이벌 = 한 바퀴마다 꼴찌가 터짐, 마지막 남은 차가 우승 (순수 JS)
+// 레이스 방식 (v0.141 사용자 결정): 그랑프리 = 여러 맵을 이어 달리고 등수 점수를 더해 최종 우승 · 서바이벌 = 한 바퀴마다 꼴찌가 터짐, 마지막 남은 차가 우승 (순수 JS)
 //   혼자와 2인용만 (온라인은 나중에). 이름 '서바이벌'은 사용자가 정함
 export const RULES = { race: '기본', gp: '그랑프리', surv: '서바이벌' };
+export const GP_N = [2, 3, 4]; // (v0.143 사용자 결정 "몇개나 달릴 지 고르기") 그랑프리 맵 수
 export const GP_PTS = [10, 7, 5, 3]; // 등수 점수 (사용자 결정)
 
 // 그랑프리에서 도는 차례: 지금 맵부터 (첫 판은 다시 안 불러와도 되게)
-export function gpMaps(ids, now) { const i = Math.max(0, ids.indexOf(now)); return ids.map((_, k) => ids[(i + k) % ids.length]); }
+export function gpMaps(ids, now, n = ids.length) { const i = Math.max(0, ids.indexOf(now)); return ids.map((_, k) => ids[(i + k) % ids.length]).slice(0, n); }
 
 // 서바이벌: 달리는 차가 n대면 n−1대가 이번 바퀴를 끝낸 순간, 남은 한 대가 탈락. → 이번에 탈락할 racer 또는 null
 //   racers: [{ cross, done }], round: 1부터 (출발선을 처음 넘으면 cross 1 → round 바퀴를 끝내면 round + 1)

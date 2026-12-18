@@ -65,6 +65,7 @@ export class Track {
     this.edge = null;
     // (v0.116 사막) desert: 사막 협곡 맵 (화면이 바다·숲 대신 협곡을 그림), railGaps: 처음부터 없는 가드레일 [{ side 0 왼쪽·1 오른쪽, s0, s1 }] (지름길 구멍)
     this.desert = !!def.desert;
+    this.winter = !!def.winter; // (v0.143) 겨울 산장
     this.railGaps = def.railGaps || [];
     this.terrainOpts = def.terrain || null;
     // 1) 촘촘한 꺾은선 (높이 없으면 0)
@@ -118,6 +119,12 @@ export class Track {
         this.z[i] = this.z[a] + (this.z[b] - this.z[a]) * k;
       }
       this.lip = [a, b]; // 틈 앞뒤 마지막 도로 점
+    }
+    // (v0.143 겨울) 얼음길: ice[i] 0~1 (접지 iceGrip배까지), wide[i] 도로가 양옆으로 더 넓어진 m
+    this.ice = this.wide = null; this.iceGrip = 1;
+    if (def.ice) {
+      const I = def.ice; this.ice = new Float32Array(N); this.wide = new Float32Array(N); this.iceGrip = I.grip;
+      for (let i = 0; i < N; i++) { const t = Math.min(this.s[i] - I.s0, I.s1 - this.s[i]), k = Math.min(1, Math.max(0, t / I.ramp)); this.ice[i] = Math.min(1, Math.max(0, t / 4)); this.wide[i] = I.wide * k * k * (3 - 2 * k); }
     }
     for (let i = 0; i < N; i++) {
       const a = (i - 1 + N) % N, b = (i + 1) % N;
@@ -240,10 +247,15 @@ export class Track {
   surface(d, i = -1) {
     const ad = Math.abs(d);
     if (ad <= this.roadHalf) return 0;
+    if (this.wide && i >= 0 && this.wide[i] > 0 && ad <= this.roadHalf + this.wide[i]) return 0; // (v0.143 얼음길)
     const e = this.edge;
     if (e && i >= 0) { const side = d >= 0 ? 0 : 1; if (ad <= this.roadHalf + Math.max(e.kerb[side][i], e.asph[side][i])) return 0; }
     return 1;
   }
+
+  // (v0.143) 그 표본에서 가드레일·갓길 끝까지 · 접지 배율 (얼음)
+  wallAt(i) { return this.wallHalf + (this.wide ? this.wide[i] : 0); }
+  gripAt(i) { return this.ice ? 1 - (1 - this.iceGrip) * this.ice[i] : 1; }
 
   // (v0.044 서킷) 연석 폭 (그 표본·쪽, 없으면 0)
   kerbAt(d, i) {
