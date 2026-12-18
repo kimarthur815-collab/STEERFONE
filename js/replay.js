@@ -23,7 +23,7 @@ export const REPLAY = {
 };
 
 // 한 차 한 번에 적는 것
-const KEYS = ['x', 'y', 'z', 'heading', 'pitch', 'roll', 'u', 'v', 'delta', 'accLat', 'accLong', 'inGas', 'inBrk', 'gear', 'rpm', 'brk', 'hint', 'd', 'hp'];
+const KEYS = ['x', 'y', 'z', 'heading', 'pitch', 'roll', 'u', 'v', 'delta', 'accLat', 'accLong', 'inGas', 'inBrk', 'gear', 'rpm', 'brk', 'hint', 'd', 'hp', 'tdx', 'tdy', 'tdz', 'tdh']; // (v0.149 썰매 자리: js/sled/tow.js towView)
 const F = KEYS.length + 1; // + 표시 (부스트·엔진 고장·사이드·길 밖·드리프트·구름·맵 밖·사라짐)
 const FLAGS = ['boost', 'pen', 'hb', 'off', 'drift', 'out', 'offmap', 'gone', 'robot', 'down', 'air', 'big', 'ride']; // (v0.081 robot: 클래식 로봇 · v0.095 down·air: 말이 쓰러짐·공중)
 const ANG = new Set([3, 5]); // 각도 (섞을 때 한 바퀴 넘김)

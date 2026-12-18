@@ -17,6 +17,7 @@ import { KINDS, Online, packCar, applyCar, proxyStep, MAX_PLAYERS } from './onli
 import { Track } from './track.js';
 import { Rails } from './rails.js';
 import { sfx, MIX, PASS_PEAK } from './audio.js';
+import { towView, towHit } from './sled/tow.js'; // (v0.149)
 import { Car, phoneToSteer, steerFeel, STEER_MAP, STEER_FEEL, collideCars, draftAll, rideAll, BOOST, ROBOT, HORSE, RUNNER, SLED, RC as RADIO, boostTap, tapState } from './car.js';
 import { bindBtnPad, btnRamp } from './btnpad.js';
 import { START, lightsOutAt, launchFor, aiReact, reactWord } from './start.js';
@@ -1516,6 +1517,7 @@ function viewOf(c, a) {
   v.pen = c.remote ? !!c.penOn : (c.penT || 0) > 0; // (v0.051 부정 출발 엔진 고장: 보닛 연기)
   v.robot = !!c.robotOn; // (v0.081 클래식 로봇)
   v.sky = c.sky; // (v0.142 썰매 하늘 날기)
+  if (c.kind === 'sled') towView(c, v); // (v0.149 줄에 매인 썰매 자리)
   v.big = c.big; // (v0.135 RC카 거대화)
   v.ride = c.riding; v.high = c.kind === 'runner' ? c.high || 0 : 0; // (v0.133 마라토너)
   v.down = !!c.down; v.air = !!c.air; // (v0.095 말: 쓰러짐 · 공중)
@@ -1691,6 +1693,7 @@ function physics(dt) {
       }
     }
   }
+  for (const c of all) if (c.tow && !c.remote) for (const o of all) if (o !== c) { const h = towHit(c, o); if (h > 2) SND.crash = Math.max(SND.crash, h * (c === player || o === player ? 0.6 : 0.2)); } // (v0.149 끌려오는 썰매가 다른 차와 부딪힘)
   rideAll(all, track); // (v0.133 마라토너 얻어 타기 — 모두 움직인 뒤에)
   if (racing || finished) { race.update(dt); if (race.rule === 'surv') survTick(dt); gapLog(); statsTick(dt); }
   hitMax = Math.max(hitMax, player.hit);
@@ -1914,6 +1917,7 @@ function jumpCheck(c) {
   if (!c || !track.gap || c.out || paused || now - (JC.done.get(c) ?? -1e9) < JCINE.again) return;
   const L = track.length, ahead = (((track.gap[0] - c.trackS) % L) + L) % L;
   if (c.vAlong < JCINE.minV || ahead > c.vAlong * JCINE.pre || Math.abs(c.trackD) > track.wallHalf) return;
+  if (c.skyT > 0 || c.sky > 0) return; // (썰매 날기 버그: 날아서 건너면 땅에 '내려앉음'이 없어 레터박스·고정 카메라가 9초씩 남았음 — 나는 썰매는 점프 연출 없음)
   JC.done.set(c, now); // (다른 느린 화면 중이라 못 보여 줘도 이번 점프는 지나감)
   if (JC.t >= 0 || SM.t >= 0) return;
   const i = Math.round((track.gap[0] + JCINE.at) / track.seg) % track.count;
@@ -1928,8 +1932,9 @@ function jumpScale(rdt) {
   if (paused || !driving()) { jumpEnd(); return 1; }
   JC.t += rdt;
   const c = JC.car, online = !!(race && race.online);
+  if (c.skyT > 0 || c.sky > 0) { JC.cam = false; if (JC.end < 0) JC.end = JC.t + JCINE.out; } // (점프 중에 날아오르면 바로 돌아옴)
   jumpCut(c);
-  if (online) { if (JC.t >= JCINE.online) jumpEnd(); return 1; }
+  if (online) { if (JC.t >= JCINE.online || JC.end >= 0) jumpEnd(); return 1; }
   if (JC.end < 0) {
     if (JC.hit < 0 && ((!c.out && (c.jumps || 0) > JC.j0) || (c.out && c.out.fell))) JC.hit = JC.t; // 내려앉음 / 떨어짐
     if ((JC.hit >= 0 && JC.t - JC.hit >= JCINE.hold) || JC.t >= JCINE.dur - JCINE.out) JC.end = JC.t + JCINE.out;

@@ -55,7 +55,8 @@ const SUN_FIXED = { el: 52, az: 200 }, CIRCUIT_INLAND = 600;
 // (v0.050 사용자 요청 "사이드 브레이크 할 때 카메라 진짜 조금만 빠르게 차 보는 쪽으로"): 3인칭 카메라가 차 방향을 따라가는 빠르기(1/s)와
 //   드리프트 때 가는 쪽을 섞는 몫 — 사이드를 당기는 동안(hbIn초에 걸쳐) rate → hbRate, mix → hbMix (차가 도는 만큼 약 4° 덜 늦게 따라감)
 const CAM_YAW = { rate: 7, mix: 0.55, hbRate: 9.5, hbMix: 0.45, hbIn: 0.15, fast: [60, 200, 0.3] }; // (v0.054 사용자 요청 "빠르게 달릴 때 카메라가 살짝 더 빨리 좌우로 쫓아가게": 시속 fast[0] → fast[1]km에 빠르기 +fast[2]배까지, 메뉴 감도 world.camK를 곱함)
-const RC_CAM = { back: 3.0, up: 1.35, pitch: 0.06 }; // (v0.131) RC카를 따라가는 카메라 (CHASE와 같은 뜻, pitch는 더함)
+const RC_CAM = { back: 3.0, up: 1.35, pitch: 0.06 };
+const SLED_CAM = { back: 4.6, up: 1.1, pitch: 0.02 }; // (v0.149 사용자 "루돌프가 폰체고 시점이 가게": 카메라는 루돌프를 따라가고, 줄 끝 썰매(약 5m 뒤)를 넘겨 보게 더 뒤·위로) // (v0.131) RC카를 따라가는 카메라 (CHASE와 같은 뜻, pitch는 더함)
 const CHASE = { back: 5.8, up: 2.8, pitch: -0.27 };
 // (v0.055 사용자 요청 "우승 차 둘레 카메라") 점수 발표가 끝나면 우승 차 둘레를 천천히 돎: 반지름·높이(m)·1초에 도는 각(rad)·처음 각(0 = 바로 뒤)·보는 높이(m, 폭죽이 보이게 차보다 조금 위)
 // 처음 화면 (v0.071 사용자 결정 '차는 왼쪽에 가만히 멋진 각도로, 배경 노을'): 해 쪽을 보는 낮은 카메라 — 차까지 r m, 높이 h m,
@@ -762,7 +763,7 @@ export class World {
       if (g.sled && !v.gone) { // (v0.142) 하늘을 나는 썰매: 날 밑으로 금빛·하얀 별가루, 떠오를 때 고리
         const on = v.sky > 0.02; if (on && !u.skyWas) W.add(v.x, v.z, -v.y, '#ffe9a8', 9); u.skyWas = on;
         u.skA = (u.skA || 0) + (v.sky || 0) * (this.Q.name === 'high' ? 110 : 60) * dt; const ch = Math.cos(v.heading), sh = Math.sin(v.heading);
-        while (u.skA >= 1) { u.skA -= 1; const f = 3 - Math.random() * 6, s = (Math.random() - 0.5) * 1.5, w = Math.random() < 0.45;
+        while (u.skA >= 1) { u.skA -= 1; const sl = Math.random() < 0.65, f = sl ? (v.tdx ?? -3.3) + 1.5 - Math.random() * 3 : 1.1 - Math.random() * 2.2, s = (sl ? v.tdy || 0 : 0) + (Math.random() - 0.5) * 1.5, w = Math.random() < 0.45; // (v0.149 썰매는 줄 끝에서 따로)
           sp.emit(v.x + ch * f - sh * s, v.z + 0.1 + Math.random() * 0.5, -(v.y + sh * f + ch * s), (v.u || 0) * ch * 0.35 + (Math.random() - 0.5), -0.4 + Math.random(), -(v.u || 0) * sh * 0.35 + (Math.random() - 0.5), 0.6 + Math.random() * 0.7, 0.06, 0.015, ...(w ? [4, 4.4, 5] : [6, 4, 1.2]), 1, 0.12); }
       }
       if (v.high > 0.15 && g.runner && !v.down && !v.ride && Math.abs(v.u) > 12 && !v.gone) { // (v0.133) 러너스 하이: 발 뒤로 금빛 불티 (찰수록 많이)
@@ -1529,7 +1530,7 @@ export class World {
     if (shared) { const L = [[mo, meV], ...others.map((o, k) => [this.opponents[k], o && !o.hide ? o : null])]; this._operators(L, dt, !!opt.show); if (!this.pick) this._skillFx(L, dt); else if (this.rcWave) this.rcWave.update(dt); for (const [g] of L) if (g && g.rc) g.showOp = !!(this.pick || opt.show); } // (v0.131)
     // (v0.080) 3인칭 카메라가 따라가는 차가 클래식 로봇이면 카메라를 위·뒤로 (키 4.6m)
     const fm = split || watchOut ? this.opponents[watch] : mo;
-    this._tall = fm && fm.classic ? this.classicKit.tf.robotK(fm.k) : fm && fm.horse ? 0.16 : fm && fm.sled ? 0.3 : fm && fm.rc ? 0.1 * (fm.big - 1) : 0; this._small = (this._small || 0) + ((fm && fm.rc ? 1 - Math.min(1, (fm.big - 1) / 5) : fm && fm.runner ? 0.3 : 0) - (this._small || 0)) * (1 - Math.exp(-dt * 8)); // (v0.095 말: 차보다 커서 카메라를 조금 위로)
+    this._tall = fm && fm.classic ? this.classicKit.tf.robotK(fm.k) : fm && fm.horse ? 0.16 : fm && fm.sled ? 0 : fm && fm.rc ? 0.1 * (fm.big - 1) : 0; this._small = (this._small || 0) + ((fm && fm.rc ? 1 - Math.min(1, (fm.big - 1) / 5) : fm && fm.runner ? 0.3 : 0) - (this._small || 0)) * (1 - Math.exp(-dt * 8)); // (v0.095 말: 차보다 커서 카메라를 조금 위로)
     // 부서짐 (v0.034): 카메라가 따라가는 내 차 먼저, 그다음 남의 차
     if (shared) {
       if (!watchOut) { this._bind(mo.userData.look, car.dmg); this.wreck.car(mo.userData.look, mo.models[0], car, dt, true); }
@@ -1543,6 +1544,7 @@ export class World {
     // 3인칭 (v0.036): 차 뒤 위
     const k3 = this._chaseFeel(dt, car, dash);
     this.cam.position.set(k3.x, k3.up + 2.4 * (this._tall || 0), k3.back + 3.2 * (this._tall || 0)); // (v0.080 클래식 로봇: 위·뒤로)
+    if (fm && fm.sled) { this.cam.position.z += SLED_CAM.back; this.cam.position.y += SLED_CAM.up; k3.pitch += SLED_CAM.pitch; }
     if (this._small > 0.01) { const C = RC_CAM, k = this._small, back = this.cam.position.z; this.cam.position.set(k3.x * (1 - 0.4 * k), k3.up + (C.up + (k3.up - CHASE.up) * 0.4 - k3.up) * k, back + (C.back + (back - CHASE.back) * 0.5 - back) * k); k3.pitch += C.pitch * k; } // (v0.131 RC카: 낮고 가까이)
     this.cam.rotation.set(k3.pitch, 0, this.viewRoll); // (폰 한 대 모드: 폰을 돌려도 세상은 수평)
     if (opt.orbit) { // (v0.055) 우승 차 둘레를 천천히 돎

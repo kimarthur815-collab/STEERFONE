@@ -6,6 +6,7 @@ import { Rails } from '../js/rails.js';
 import { buildTerrain, makeGround } from '../js/terrain.js';
 import { racingLine, speedPlan, Driver } from '../js/ai.js';
 import { packCar, applyCar, proxyStep } from '../js/online.js';
+import { TOW, towView } from '../js/sled/tow.js';
 
 const dt = 1 / 240, GO = { steer: 0, gas: 1, brake: 0 }, tr = new Track(), T = buildTerrain(tr);
 tr.rails = new Rails(tr); tr.groundAt = T.heightAt; tr.ground = makeGround(tr, T);
@@ -49,5 +50,18 @@ const put = (c, s, kmh, d = 0) => { const i = ((Math.round(s / tr.seg) % tr.coun
 { // 5) AI: 혼자 한 바퀴 + 앞이 막히면 날아감
   const c = mk('sled'), dr = new Driver(c, tr, line, plan); put(c, tr.length - 20, 0); let t = 0, ok = false, dn = 0; for (; t < 130; t += dt) { c.step(dt, dr.control(0, []), tr); dr.watchdog(dt, t); if (c.out) dn += dt; if (t > 20 && c.trackS < 30) { ok = true; break; } } assert.ok(ok && dn < 6, `${t} ${dn}`); console.log(`AI 한 바퀴 ${t.toFixed(1)}초`);
   const d = mk('sled'), o = mk('sport'), d2 = new Driver(d, tr, line, plan); put(d, 600, 100); put(o, 622, 50, line[Math.round(622 / tr.seg)]); d.boost.g = 0.9; for (let k = 0; k < 4; k += dt) { const q = [d, o]; d.step(dt, d2.control(0, q), tr); o.step(dt, { steer: 0, gas: 0.1, brake: 0 }, tr); collideCars(d, o); } assert.ok(d.soars >= 1, 'AI가 날아감');
+}
+{ // 6) (v0.149) 헐렁한 줄: 썰매는 루돌프 뒤에 줄로 매여 따로 — 늘어지면 힘 없음, 당기면 루돌프도 끌림(더 늦게 붙음), 꺾으면 썰매가 흔들리다 잦아듦, 온라인 남의 썰매도 줄 자리
+  const hd = (c) => Math.hypot(c.tow.hx - (c.tow.x + Math.cos(c.tow.h) * TOW.hook), c.tow.hy - (c.tow.y + Math.sin(c.tow.h) * TOW.hook));
+  const c = mk('sled'); put(c, 700, 0); c.step(dt, { steer: 0, gas: 0, brake: 1 }, tr); assert.ok(c.tow && c.tow.ten === 0 && hd(c) < TOW.len, '처음엔 늘어짐');
+  let maxT = 0; for (let t = 0; t < 3; t += dt) { c.step(dt, GO, tr); maxT = Math.max(maxT, c.tow.ten); if (t > 0.5) assert.ok(hd(c) < TOW.len + TOW.max / TOW.k + 0.05, `줄이 너무 늘어남 ${hd(c)}`); }
+  const s0 = mk('sled'); s0.step = (a, b, d) => s0._step(a, b, d); put(s0, 700, 0); for (let t = 0; t < 3; t += dt) s0.step(dt, GO, tr); // 줄 없는 같은 몸
+  const u3 = c.u; assert.ok(maxT > 500 && u3 < s0.u - 0.05, `끌림 ${maxT} ${u3} ${s0.u}`);
+  const v = {}; towView(c, v); assert.ok(v.tdx < -(TOW.deer + TOW.hook) && Math.abs(v.tdy) < 0.5, `자리 ${v.tdx} ${v.tdy}`);
+  put(c, 1150, 70); c.tow = null; for (let t = 0; t < 1; t += dt) c.step(dt, { steer: 0, gas: 0.5, brake: 0 }, tr); let sw = 0, late = 0; // (곧은 길, 점프대 앞)
+  for (let t = 0; t < 3; t += dt) { c.step(dt, { steer: t < 0.4 ? 0.4 : 0, gas: 0.5, brake: 0 }, tr); const a = Math.abs(Math.atan2(Math.sin(c.tow.h - c.heading), Math.cos(c.tow.h - c.heading))); sw = Math.max(sw, a); if (t > 2.5) late = Math.max(late, a); }
+  assert.ok(sw > 0.05 && late < sw * 0.5, `흔들림 ${sw} → ${late}`);
+  const n = mk('sled'); n.remote = true; applyCar(n, JSON.parse(JSON.stringify(packCar(c, null)))); for (let t = 0; t < 1; t += dt) proxyStep(n, dt, tr); assert.ok(n.tow && hd(n) < TOW.len + 0.5, '온라인 줄');
+  console.log(`줄: 출발 때 가장 센 장력 ${(maxT / 1000).toFixed(1)}kN · 3초 뒤 ${(u3 * 3.6).toFixed(1)}km/h (줄 없으면 ${(s0.u * 3.6).toFixed(1)}) · 꺾을 때 썰매 각 ${(sw * 57.3).toFixed(0)}° → ${(late * 57.3).toFixed(0)}°`);
 }
 console.log('썰매 테스트 통과');

@@ -7,6 +7,7 @@ import { PREFIX, peerOptions } from './net.js';
 import { seatFor } from './modes.js';
 
 export const MAX_PLAYERS = 4;
+import { towStep } from './sled/tow.js';
 export const KINDS = ['sport', 'classic', 'horse', 'runner', 'rc', 'sled']; // 탈것 (v0.095 말)
 const COLORS = 6; // 색 수 (scene.js LIVERIES)
 const RATE = 1 / 30; // 상태 보내는 간격 (초)
@@ -68,6 +69,7 @@ export function proxyStep(c, dt, track) {
     c.hint = q.i; c.trackD = q.d; c.trackS = q.s;
   }
   c.hit = 0; c.railHit = null;
+  if (c.kind === 'sled') towStep(c, dt, track, false); // (v0.149 남의 썰매: 받은 루돌프 움직임으로 줄·썰매를 이 기기에서 셈 — 그림만)
 }
 
 // ---------- 방 ----------

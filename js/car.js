@@ -6,6 +6,7 @@
 
 import { Damage, DMG, spark } from './damage.js';
 import { Tumble, TUMBLE } from './tumble.js';
+import { towStep } from './sled/tow.js'; // (v0.149)
 
 const D2R = Math.PI / 180;
 const G = 9.81;
@@ -131,7 +132,7 @@ export const RC = { dur: 6, big: 6, grow: 0.35, mass: 10, shove: 9, yaw: 1.1, sl
 //   얻어 타기: 가속 두 번 → 앞 range m 안 가장 가까운 차 위로 jump초 동안 뛰어올라 최대 dur초 타고 있음(무적), 끝나면 앞으로 push m/s 더 빠르게·up m/s로 뛰어내림 (타고 있을 때 또 누르면 바로). 쓸 차가 없으면 게이지를 안 씀
 //   fall·down·up·grace: 쓰러짐 (말과 같은 뜻), light: 부딪힐 때 몇 배 가벼운 셈, toss: 날아가는 높이 [처음, 세기마다, 최대] m/s
 export const RUNNER = { highT: 35, minV: 14, bump: 2, drag: 0.2, pow: 0.1, cost: 0.5, range: 45, jump: 0.5, dur: 4, push: 7, up: 4.6, hop: 1.5, fall: 6, down: 1.7, upT: 0.6, grace: 1.5, light: 14, fly: 5, toss: [0.8, 0.13, 3.4],
-  seat: { sport: [-0.15, 1.17], classic: [-0.1, 1.47], horse: [-0.72, 1.46], rc: [0, 0.3], sled: [-2.45, 1.18] } }; // 올라서는 자리 (차 가운데에서 앞으로, 높이 m)
+  seat: { sport: [-0.15, 1.17], classic: [-0.1, 1.47], horse: [-0.72, 1.46], rc: [0, 0.3], sled: [-0.3, 1.55] } }; // (v0.149 썰매: 이제 차 가운데 = 루돌프, 그 등 위) // 올라서는 자리 (차 가운데에서 앞으로, 높이 m)
 // (v0.142 사용자 결정 '하늘 날기 · 얼음·눈에서 안 미끄러짐 · 약 6m') 루돌프 썰매: 가속 두 번 → 게이지 cost만큼 쓰고 dur초 동안 높이 h m로 떠서 달림
 //   up·down: 떠오르고 내려앉는 초 · 떠 있는 동안: 차·가드레일에 안 부딪히고, 길 밖에서도 안 느려지고, 공기 저항 −drag
 //   (v0.144 사용자 요청 "날 때 가드레일이나 장애물 위로 날기 가능하게") 코스 밖으로도 날아감. 앞 look초 길에 나무·집·언덕이 있으면 그 위 over m까지 솟음 (climb·sink: 오르내리는 최고 빠르기 m/s).
@@ -142,7 +143,7 @@ const KIND_P = {
   runner: { drag: 0.91, mu: 1.58, brakeForce: 17500, brakeManual: 26000, halfLength: 0.35, halfWidth: 0.3, offGrip: 1, offDrag: 0, offRoll: 2.2 },
   rc: { drag: 0.643, brakeForce: 14900, brakeManual: 20500, halfLength: 0.5, halfWidth: 0.335, offRoll: 0.35 },
   classic: { drag: 0.6916, brakeForce: 14600, brakeManual: 19000, offRoll: 1.3 },
-  sled: { drag: 0.686, mu: 1.36, brakeForce: 13900, brakeManual: 17900, halfLength: 3, halfWidth: 0.62, offRoll: 1.15 },
+  sled: { drag: 0.686, mu: 1.36, brakeForce: 13900, brakeManual: 17900, halfLength: 1.15, halfWidth: 0.45, offRoll: 1.15 }, // (v0.149 몸은 루돌프만 — 썰매는 줄로 따로, js/sled/tow.js)
   horse: { drag: 0.7444, brakeForce: 13700, brakeManual: 17480, halfLength: 1.5, halfWidth: 0.5, offGrip: 1, offDrag: 0, offRoll: 2.8 },
 };
 const TOUGH = { classic: 1.3, rc: 0.4, runner: 0.8, sled: 1.1 };
@@ -386,7 +387,7 @@ export class Car {
   }
 
   reset(x, y, heading, z = 0) {
-    this.x = x; this.y = y; this.heading = heading; this.z = z;
+    this.x = x; this.y = y; this.heading = heading; this.z = z; this.tow = null;
     this.pitch = 0; // 앞이 들리면 + (rad)
     this.vAlong = 0; // 코스 진행 방향으로의 속도 (거꾸로 가면 −)
     this.u = 0; this.v = 0; this.r = 0;
@@ -468,7 +469,12 @@ export class Car {
   }
 
   // inp: { steer: -1..1 (+ = 오른쪽), gas: 0~1, brake: 0~1, hold: 출발 전·완주 뒤처럼 브레이크로 세워만 둠(후진 안 함) }
+  // (v0.149 썰매) 조종하는 몸은 루돌프, 썰매는 줄에 매여 따로 (js/sled/tow.js)
   step(dt, inp, track) {
+    this._step(dt, inp, track);
+    if (this._kind === 'sled') towStep(this, dt, track, true); else if (this.tow) this.tow = null;
+  }
+  _step(dt, inp, track) {
     if (this.passT > 0) this.passT = Math.max(0, this.passT - dt); // (v0.133 막 뛰어내림: 잠깐 안 부딪힘)
     if (this.ride) { this._riding(dt, inp); return; } // (남의 차 위 — 자리는 rideAll이 옮김)
     this.touched0 = this.touched; this.touched = false; // (v0.047 깨끗한 주행) 이번 스텝 벽·가드레일·나무·남의 차에 닿았나

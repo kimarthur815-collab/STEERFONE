@@ -1,12 +1,15 @@
 // 루돌프 썰매 (v0.142): 사용자가 트리포로 만든 모델 (tools/sled/sled.py로 다듬고 뼈를 심음) — 루돌프부터 썰매 끝까지 6m, 레이서가 썰매에 앉아 고삐를 쥠
 //   클래식·말과 같은 자리: scene.js가 자리·방향·색을 넣고 drive()를 부름. 달리기 동작은 셈으로 만듦 (네 다리 질주 + 발이 땅에 닿게 몸 높이를 맞춤)
 //   능력 '하늘 날기': 물리(js/car.js)가 높이를 올리고, 여기선 몸 기울기·코 불빛만
+//   (v0.149) 차 가운데 = 루돌프 몸 가운데 (DEER_Z만큼 모델을 뒤로 옮김). 썰매 뼈(+레이서)는 물리(js/sled/tow.js)가 준 자리로 따로 옮기고,
+//   줄 넷(끄는 줄 둘·고삐 둘)은 마디마다 무게·관성이 있는 줄로 셈 (verlet: 양 끝을 고리에 묶고, 마디 사이 길이를 지키며 중력으로 처지고 흔들림)
 import * as THREE from 'three';
 import { DriftPose } from '../driftpose.js';
 import { loadGLB } from '../classic/tripo.js';
 import { PARTS } from '../carmodel/partlist.js';
 import { Rider } from '../horse/rider.js';
 import { VERSION } from '../version.js';
+import { TOW } from './tow.js';
 
 const V = THREE.Vector3, Q = THREE.Quaternion;
 // 뼈 [x 오른쪽, y 위, z 뒤] m, 부모 — tools/sled/sled.py RIG와 같음 (차례도)
@@ -26,7 +29,10 @@ const ROPES = [
   ['hips', [-0.25, 1.045, -0.86], 'handl', [0, -0.02, -0.03], 0.0105, 0.1], ['hips', [0.45, 1.02, -0.86], 'handr', [0, -0.02, -0.03], 0.0105, 0.1],
 ];
 const RN = 12, RS = 6; // 줄 하나의 마디·둘레 칸
-const SPHERE = new THREE.Sphere(new V(0, 1, 0), 3.6), AX = new V(1, 0, 0), AY = new V(0, 1, 0), AZ = new V(0, 0, 1), _q = new Q(), _v = new V(), _a = new V(), _b = new V();
+const ROPE = { reins: 0.25, sub: 1 / 90, iter: 12, damp: 0.985, g: 9.81 }; // (v0.149) 고삐는 끄는 줄보다 이만큼 더 김 · 셈 한 번의 최대 초 · 길이 맞추기 횟수 · 흔들림이 남는 몫 · 중력
+const HAND = (n) => [(n === 'handl' ? -1 : 1) * 0.12, 1.2, 1.43]; // 손 자리 (레이서가 없을 때·줄 길이)
+const DEER_Z = 1.9; // (v0.149) 모델에서 루돌프 몸 가운데 (뒤로 −1.9m) → 차 가운데로
+const SPHERE = new THREE.Sphere(new V(0, 1, 2.4), 7.5), AX = new V(1, 0, 0), AY = new V(0, 1, 0), AZ = new V(0, 0, 1), _q = new Q(), _v = new V(), _a = new V(), _b = new V();
 const ease = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const mix = (a, b, k) => a + (b - a) * k, clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
@@ -74,7 +80,7 @@ export class SledCar extends THREE.LOD {
   constructor(kit) {
     super();
     this.sled = true; this.kit = kit; this.rotation.order = 'YXZ';
-    const names = Object.keys(RIG), B = (this.b = {}), root = (this.root = new THREE.Group()); this.add(root);
+    const names = Object.keys(RIG), B = (this.b = {}), root = (this.root = new THREE.Group()); this.add(root); root.position.z = DEER_Z;
     const at = { root: [0, 0, 0], deer: HITCH, ...RIG };
     B.deer = new THREE.Group(); B.deer.position.set(...HITCH); root.add(B.deer);
     this.off = {};
@@ -131,12 +137,16 @@ export class SledCar extends THREE.LOD {
     B.hips.position.y += this.h;
     // 썰매: 날(바닥 8cm 위)을 땅에, 덜컹임·기욺
     const rough = go * (0.004 * Math.sin(this._t * 41) + 0.003 * Math.sin(this._t * 27.3)) * (1 - Math.min(1, sky * 2));
-    B.sled.position.set(0, -0.08 + rough * 2 + 0.05 * Math.sin(this._t * 2.1) * Math.min(1, sky), RIG.sled[2]); rot('sled', rough + 0.1 * this._hit * Math.sin(this._t * 22) + al * 0.0015 + 0.012 * dk * Math.sin(this._t * 37), dr * 0.2, dr * 0.12 - this._roll * 1.2 + 0.03 * Math.sin(this._t * 1.6) * sky + 0.32 * D);
+    // (v0.149) 썰매: 줄 끝의 따로 움직이는 자리 (o.tdx 앞·tdy 왼쪽·tdz 위·tdh 방향, 루돌프 기준). 없으면(고르기·시상대) 모델 그대로
+    const tx = o && o.tdx !== undefined ? o.tdx : -(TOW.deer + TOW.rest + TOW.hook), ty = (o && o.tdy) || 0, th = (o && o.tdh) || 0, tz = (o && o.tdz) || 0, back = Math.max(0, -tx);
+    const slw = clamp((th - (this._th ?? th)) / Math.max(dt, 1e-3), -3, 3); this._th = th; this._slw = dt > 0 ? (this._slw || 0) + (slw - (this._slw || 0)) * K(6) : this._slw || 0;
+    B.sled.position.set(-ty, tz + back * Math.tan(clamp((o && o.pitch) || 0, -0.5, 0.5)) - 0.08 + rough * 2 + 0.05 * Math.sin(this._t * 2.1) * Math.min(1, sky), -tx - DEER_Z);
+    rot('sled', rough + 0.1 * this._hit * Math.sin(this._t * 22) + al * 0.0015, th, clamp(-this._slw * 0.06, -0.15, 0.15) - this._roll * 0.6 + 0.03 * Math.sin(this._t * 1.6) * sky + 0.32 * D); // (옆으로 쓸릴 땐 바깥으로 기욺)
     this.root.rotation.set(this._pit, 0, this._roll * Math.min(1, sky * 3) * 3);
     if (this._st && this._st.length) { const L = this.userData.look; for (const k of this._st) if (L.steps.length < 4) L.steps.push(new V().setFromMatrixPosition(B[k + 2].matrixWorld).setY(this.position.y)); this._st.length = 0; }
     const g = 0.16 + 0.04 * Math.sin(this._t * 5) + 0.5 * Math.min(1, sky * 1.5) + 0.25 * (o && o.shine || 0); this.nose.scale.setScalar(g * (1 - 0.9 * D)); this.nose.material.opacity = 0.55 + 0.45 * Math.min(1, sky);
     if (this.rider) this._sit(steer, al, (o && o.cheer) || 0);
-    this._rope(go);
+    this._rope(go, dt);
     if (this.dp.puff(dt)) { const L = this.userData.look, sd = dr > 0 ? 0.42 : -0.42; (L.slide || (L.slide = [])).push(new V(sd - RIG.sled[0], 0.1, (Math.random() - 0.5) * 1.6).applyMatrix4(B.sled.matrixWorld)); }
   }
   _ropes() {
@@ -145,21 +155,55 @@ export class SledCar extends THREE.LOD {
     ROPES.forEach((_, r) => { for (let i = 0; i < RN; i++) for (let k = 0; k < RS; k++) { const a = (r * (RN + 1) + i) * RS, b = a + RS, q = (k + 1) % RS; idx.push(a + k, b + k, a + q, a + q, b + k, b + q); } });
     g.setIndex(idx); g.boundingSphere = SPHERE.clone();
     this.rope = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x5a0d10, roughness: 0.55, side: THREE.DoubleSide })); this.rope.castShadow = true; this.add(this.rope);
+    // (v0.149) 줄마다 길이 = 모델의 두 고리 사이 + 늘어진 몫 (TOW.slack), 마디 자리(세상 좌표)·한 번 전 자리
+    this.ropeL = ROPES.map(([, o0, n1, o1]) => { const e = RIG[n1] ? o1 : HAND(n1); return Math.hypot(e[0] - o0[0], e[1] - o0[1], e[2] - o0[2]) + TOW.slack + (RIG[n1] ? 0 : ROPE.reins); });
+    this.ropeP = ROPES.map(() => new Float32Array((RN + 1) * 3)); this.ropeQ = ROPES.map(() => new Float32Array((RN + 1) * 3)); this.ropeOk = false;
   }
-  // 줄을 지금 뼈·손 자리에 맞춰 다시 그림 (가운데가 살짝 처지고 달릴 땐 잔떨림)
-  _rope(go) {
+  // (v0.149) 줄 물리: 양 끝(고리·손)은 뼈를 따라가고, 사이 마디는 관성·중력으로 움직이다 마디 길이를 지키게 여러 번 맞춤 → 늘어지면 처지고, 루돌프가 꺾으면 출렁이고, 팽팽하면 곧게
+  _rope(go, dt = 0) {
     this.updateMatrixWorld(true);
-    const P = this.rope.geometry.attributes.position, N = this.rope.geometry.attributes.normal, a = _a, b = _b;
-    const at = (n, o, out) => { if (RIG[n]) { out.set(o[0] - RIG[n][0], o[1] - RIG[n][1], o[2] - RIG[n][2]).applyMatrix4(this.b[n].matrixWorld); } else if (this.rider) out.set(...o).applyMatrix4(this.rider.b[n].matrixWorld); else out.set((n === 'handl' ? -1 : 1) * 0.12 - RIG.sled[0], 1.2, 1.43 - RIG.sled[2]).applyMatrix4(this.b.sled.matrixWorld); return this.worldToLocal(out); };
+    const P = this.rope.geometry.attributes.position, N = this.rope.geometry.attributes.normal, a = _a, b = _b, inv = this._inv || (this._inv = new THREE.Matrix4());
+    const at = (n, o, out) => { if (RIG[n]) out.set(o[0] - RIG[n][0], o[1] - RIG[n][1], o[2] - RIG[n][2]).applyMatrix4(this.b[n].matrixWorld); else if (this.rider) out.set(...o).applyMatrix4(this.rider.b[n].matrixWorld); else { const h = HAND(n); out.set(h[0] - RIG.sled[0], h[1] - RIG.sled[1], h[2] - RIG.sled[2]).applyMatrix4(this.b.sled.matrixWorld); } return out; };
+    const sky = this._sky || 0, floor0 = sky > 0.05 ? -1e9 : this.getWorldPosition(_v).y + 0.03, floor1 = sky > 0.05 ? -1e9 : _v.setFromMatrixPosition(this.b.sled.matrixWorld).y + 0.05;
+    const steps = dt > 0 ? Math.min(4, Math.ceil(dt / ROPE.sub)) : 0, h = steps ? dt / steps : 0, g = ROPE.g * h * h;
+    inv.copy(this.matrixWorld).invert();
     let v = 0;
-    ROPES.forEach(([n0, o0, n1, o1, r, sag], j) => {
-      at(n0, o0, a); at(n1, o1, b); const s = sag * (1 - 0.45 * go) + 0.012 * go * Math.sin(this._t * 23 + j * 1.7);
-      const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz) || 1, sx = dz / L, sz = -dx / L; // 옆 방향
+    ROPES.forEach(([n0, o0, n1, o1, r], j) => {
+      at(n0, o0, a); at(n1, o1, b);
+      const X = this.ropeP[j], Y = this.ropeQ[j], L = this.ropeL[j], seg = L / RN;
+      if (!this.ropeOk || Math.hypot(X[0] - a.x, X[1] - a.y, X[2] - a.z) > 4 || Math.hypot(X[RN * 3] - b.x, X[RN * 3 + 1] - b.y, X[RN * 3 + 2] - b.z) > 4) { // 처음·순간 이동: 처진 줄로 놓음
+        const d = a.distanceTo(b), sag = d < L ? Math.sqrt((3 * d * (L - d)) / 8) : 0;
+        for (let i = 0; i <= RN; i++) { const t = i / RN, k = i * 3; X[k] = Y[k] = a.x + (b.x - a.x) * t; X[k + 1] = Y[k + 1] = a.y + (b.y - a.y) * t - sag * 4 * t * (1 - t); X[k + 2] = Y[k + 2] = a.z + (b.z - a.z) * t; }
+      }
+      for (let st = 0; st < steps; st++) {
+        const f = (st + 1) / steps; // 끝은 이번 프레임 동안 고르게 옮김
+        for (let i = 1; i < RN; i++) { const k = i * 3; for (let c = 0; c < 3; c++) { const x = X[k + c], vx = (x - Y[k + c]) * ROPE.damp; Y[k + c] = x; X[k + c] = x + vx; } X[k + 1] -= g; }
+        const e0x = X[0] + (a.x - X[0]) * f, e0y = X[1] + (a.y - X[1]) * f, e0z = X[2] + (a.z - X[2]) * f, e1x = X[RN * 3] + (b.x - X[RN * 3]) * f, e1y = X[RN * 3 + 1] + (b.y - X[RN * 3 + 1]) * f, e1z = X[RN * 3 + 2] + (b.z - X[RN * 3 + 2]) * f;
+        for (let it = 0; it < ROPE.iter; it++) {
+          X[0] = e0x; X[1] = e0y; X[2] = e0z; X[RN * 3] = e1x; X[RN * 3 + 1] = e1y; X[RN * 3 + 2] = e1z;
+          for (let i = 0; i < RN; i++) {
+            const p = i * 3, q = p + 3, dx = X[q] - X[p], dy = X[q + 1] - X[p + 1], dz = X[q + 2] - X[p + 2], d = Math.hypot(dx, dy, dz) || 1e-6, k = (d - seg) / d;
+            const wa = i === 0 ? 0 : i === RN - 1 ? 1 : 0.5, wb = i === RN - 1 ? 0 : i === 0 ? 1 : 0.5;
+            X[p] += dx * k * wa; X[p + 1] += dy * k * wa; X[p + 2] += dz * k * wa; X[q] -= dx * k * wb; X[q + 1] -= dy * k * wb; X[q + 2] -= dz * k * wb;
+          }
+          for (let i = 1; i < RN; i++) { const fl = floor0 + (floor1 - floor0) * (i / RN), k = i * 3 + 1; if (X[k] < fl) { X[k] = fl; Y[k] = fl; } } // 땅을 뚫지 않음 (끌림)
+        }
+      }
+      X[0] = a.x; X[1] = a.y; X[2] = a.z; X[RN * 3] = b.x; X[RN * 3 + 1] = b.y; X[RN * 3 + 2] = b.z;
+      // 관 모양으로 (모델 좌표로 바꿔서)
       for (let i = 0; i <= RN; i++) {
-        const t = i / RN, x = a.x + dx * t, y = a.y + (b.y - a.y) * t - s * 4 * t * (1 - t), z = a.z + dz * t;
-        for (let k = 0; k < RS; k++, v++) { const q = (k / RS) * 2 * Math.PI, c = Math.cos(q), e = Math.sin(q); P.setXYZ(v, x + sx * c * r, y + e * r * 0.75, z + sz * c * r); N.setXYZ(v, sx * c, e, sz * c); }
+        const p = Math.max(0, i - 1) * 3, q = Math.min(RN, i + 1) * 3; _q.set(0, 0, 0, 1);
+        const tx = X[q] - X[p], ty = X[q + 1] - X[p + 1], tz = X[q + 2] - X[p + 2], tl = Math.hypot(tx, ty, tz) || 1;
+        let sx = tz, sz = -tx; const sl = Math.hypot(sx, sz); if (sl < 1e-4) { sx = 1; sz = 0; } else { sx /= sl; sz /= sl; } // 옆 = 접선 × 위
+        const ux = (ty * sz) / tl, uy = (tz * sx - tx * sz) / tl, uz = (-ty * sx) / tl; // 위쪽 = 옆 × 접선
+        for (let k = 0; k < RS; k++, v++) {
+          const ang = (k / RS) * 2 * Math.PI, c = Math.cos(ang), e = Math.sin(ang), nx = sx * c + ux * e, ny = uy * e, nz = sz * c + uz * e;
+          _v.set(X[i * 3] + nx * r, X[i * 3 + 1] + ny * r, X[i * 3 + 2] + nz * r).applyMatrix4(inv); P.setXYZ(v, _v.x, _v.y, _v.z);
+          _v.set(nx, ny, nz).transformDirection(inv); N.setXYZ(v, _v.x, _v.y, _v.z);
+        }
       }
     });
+    this.ropeOk = true;
     P.needsUpdate = N.needsUpdate = true;
   }
   // 레이서: 썰매 바닥에 앉아 발을 앞으로, 두 손으로 고삐 손잡이
