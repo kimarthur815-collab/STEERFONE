@@ -691,9 +691,9 @@ body.split #dRate { left:25%; } body.split #dRate2 { left:75%; } body.split .dra
 .touch #tip { bottom:4.2rem; }
 body:not(.touch) #hud:has(#watchBar:not([hidden])) #tip { bottom:5.6rem; } /* (v0.093 관전 막대 위로) */
 body.split #tip { max-width:calc(50vw - 14.2rem); } /* (v0.093 2인용: 1P 내구도·속도판 왼쪽까지만) */
-/* 튜토리얼 (v0.075): 아래 가운데 판 — 몇 번째·점·건너뛰기 / 할 일 이름 / 할 일 / 진행 막대·값. 해내면 초록으로 번쩍 (.ok), 끝나면 .end */
-#tut { position:absolute; left:50%; bottom:1.2rem; translate:-50% 0; width:min(36rem, calc(var(--vw) * 48)); padding:.7rem 1.4rem .8rem 1.1rem;
-  background:var(--pn); color:var(--ink); border-left:.32rem solid var(--acc); clip-path:var(--clip); pointer-events:none; z-index:3;
+/* 튜토리얼 (v0.075 · v0.146 왼쪽 위 + 큰 그림, 차와 신호등을 안 가리게): 판 — 몇 번째·점·건너뛰기 / 할 일 이름 / 할 일 / 진행 막대·값. 해내면 초록으로 번쩍 (.ok), 끝나면 .end */
+#tut { position:absolute; left:max(1.1rem, calc(var(--vw) * 50 - 39rem)); top:2.1rem; width:min(25rem, calc(var(--vw) * 40)); padding:.6rem 1.4rem .7rem 1.1rem;
+  background:var(--pn); color:var(--ink); border-left:.32rem solid var(--acc); pointer-events:none; z-index:3;
   transition:border-color .25s, transform .35s cubic-bezier(.3,1.4,.5,1); }
 #tut[hidden] { display:none; }
 #tut.in { animation:tuIn .45s cubic-bezier(.2,1.2,.4,1); }
@@ -706,7 +706,9 @@ body.split #tip { max-width:calc(50vw - 14.2rem); } /* (v0.093 2인용: 1P 내�
 .tu-dots i.done { background:var(--gas); } .tu-dots i.now { background:var(--acc); }
 .tu-skip { pointer-events:auto; margin:0; padding:.28rem .8rem; font:700 .74rem var(--f-ui); color:var(--ink); background:rgba(255,255,255,.08); border:1px solid var(--line); border-radius:0; clip-path:var(--clip); cursor:pointer; }
 .tu-skip:hover { background:rgba(255,255,255,.18); }
-.tu-title { margin-top:.35rem; font:900 1.45rem/1.15 var(--f-ui); }
+.tu-pic { margin-top:.5rem; } .tu-pic svg { display:block; width:100%; max-height:calc(var(--vh) * 34); border-radius:4px; background:#16171b; }
+.tu-pic text { text-anchor:middle; dominant-baseline:central; font-family:var(--f-ui); font-weight:800; } .tu-pic .tp-k { font-size:13px; fill:#f2f3f5; } .tu-pic .tp-n .tp-k { font-size:10px; } .tu-pic .tp-s { font-size:11px; fill:#f2f3f5; } .tu-pic g > .tp-k[fill] { fill:#08130c; }
+.tu-title { margin-top:.5rem; font:900 1.45rem/1.15 var(--f-ui); }
 .tu-text { margin-top:.2rem; font:700 1rem/1.4 var(--f-ui); color:#e9ebef; }
 .tu-text kbd { display:inline-block; min-width:1.5em; padding:0 .35em; margin:0 .08em; font:800 .9em/1.45 var(--f-num); text-align:center; color:#111; background:#f2f3f5; border-radius:.2em; box-shadow:0 .12em 0 #9aa0a8; }
 .tu-foot { display:flex; align-items:center; gap:.8rem; margin-top:.55rem; }
@@ -720,7 +722,6 @@ body.split #tip { max-width:calc(50vw - 14.2rem); } /* (v0.093 2인용: 1P 내�
 body.tut #freeHud { display:none; } /* (튜토리얼 동안 랩 시간 대신) */
 .touch #tut { left:1.1rem; top:2.1rem; bottom:auto; translate:none; width:min(24rem, calc(var(--vw) * 40)); padding:.55rem 1.1rem .6rem .85rem; } /* (폰: 아래는 페달·버튼 자리라 왼쪽 위 랩 시간 자리에) */
 .touch .tu-title { margin-top:.25rem; font-size:1.15rem; } .touch .tu-text { font-size:.84rem; } .touch .tu-foot { margin-top:.4rem; } .touch .tu-val { min-width:4.5rem; font-size:.9rem; }
-body.mmOn:not(.touch) #tut { left:calc(50% + var(--mmW) * .25); width:min(34rem, calc(100vw - var(--mmW) * 2 - 18rem)); } /* (PC: 왼쪽 아래 미니맵과 겹치지 않게) */
 @media (prefers-reduced-motion: reduce) { #tut, #tut.in { transition:none; animation:none; } #tut.ok { transform:none; } }
 #wrong { position:absolute; left:50%; top:34%; transform:translate(-50%, -50%); padding:.7rem 3rem; background:var(--acc); color:#fff; clip-path:var(--clip); }
 #wrong { transition:top .45s ease, transform .45s ease, opacity .45s ease; }
@@ -733,6 +734,7 @@ body.mmOn:not(.touch) #tut { left:calc(50% + var(--mmW) * .25); width:min(34rem,
 .chip small { margin-left:.3rem; font:700 .7rem var(--f-num); color:var(--mute); }
 /* (v0.093 사용자 결정 '버튼을 왼쪽 위로' — 신호등·남은 시간을 가려서) 순위표 바로 오른쪽에 위에서부터 메뉴·복귀·가운데. 2인용은 화면 가운데 위 그대로 */
 :root { --btnX:calc(1.1rem + 15.5rem * var(--hudK) + .45rem); }
+body.tut { --btnX:calc(max(1.1rem, var(--vw) * 50 - 39rem) + min(25rem, var(--vw) * 40) + .5rem); }
 body.touch.tut { --btnX:calc(1.1rem + min(24rem, var(--vw) * 40) + .5rem); } /* (폰 튜토리얼 판이 왼쪽 위라 그 오른쪽) */
 #menuBtn { position:absolute; left:var(--btnX); top:2.1rem; pointer-events:auto; }
 body.split #menuBtn { left:50%; top:.6rem; translate:-50% 0; }

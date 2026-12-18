@@ -2,6 +2,7 @@
 // QR로 폰 연결(또는 키보드) → 메뉴(레이스/자유 주행, 바퀴 수, AI 실력) → 출발 신호 → 레이스 → 결과
 import { displayNet, netKept } from './net.js';
 import { RULES, GP_N, gpMaps, survivalOut, gpScores, survScores } from './modes.js';
+import { tutPic, tutPicLight } from './tutpic.js';
 import { makeGround } from './terrain.js';
 import { circuitLayout, makeCircuitGround } from './circuit.js';
 import { gantrySpan } from './env/circuitview.js';
@@ -1892,32 +1893,23 @@ const jumpCam = (c) => (JC.car && JC.car === c && JC.t >= 0 && JC.cam ? JC.at : 
 // ---------- (v0.075 튜토리얼) 사용자 결정: 직접 달리며 배우기 (v0.093 순서: 가속·조향·브레이크·사이드 드리프트·길게 드리프트·부스트·복귀), 처음 한 번 자동 + 메뉴 '튜토리얼' ----------
 // 자유 주행처럼 혼자 달리며 아래 가운데 판의 할 일을 해내면 초록으로 번쩍 → 다음. 건너뛰기·메뉴(Esc·폰 '메뉴')로 언제든 끝.
 // 끝나거나 건너뛰면 다시 저절로 나오지 않음 (localStorage). 할 일 문구는 조작 방법(키보드·핸들 폰·이 폰·버튼)마다 (전부 임시값)
-const TUTV = { steer: 0.4, driftDeg: 12, driftKmh: 20, driftT: 0.1, steerKmh: 10, longKmh: 80, boostT: 0.3, okT: 0.9, endT: 3.5, giveT: 20 }; // (v0.122 쉽게: 조향 0.6→0.4, 드리프트 20°→12°·0.15→0.1초, 부스트 0.6→0.3초, giveT초 지나면 저절로 다음)
+const TUTV = { steer: 0.4, driftDeg: 12, driftKmh: 20, driftT: 0.1, steerKmh: 10, longKmh: 80, boostT: 0.3, okT: 0.9, endT: 3.5, giveT: 20, demoT: 5 }; // (v0.122 쉽게: 조향 0.6→0.4, 드리프트 20°→12°·0.15→0.1초, 부스트 0.6→0.3초, giveT초 지나면 저절로 다음)
 const TUT = { on: false, i: 0, ok: -1, end: -1, l: false, r: false, vb: 0, acc: 0, best: 0, resets: 0, dev: '',
   hold: false, lamps: 0, lt: 0, lo: 5, outAt: 0, badT: -1 }; // (v0.111 출발 신호 연습) 차를 세워 둠 · 켜진 불 수 · 신호 시작 뒤 초 · 꺼질 때 · 꺼진 시각 · 부정 출발 뒤 초
 const K = (k) => `<kbd>${k}</kbd>`;
 // (v0.122 사용자 요청 "튜토리얼 좀 짧게, 너무 어려워") 8단계 → 4단계: 달리기(가속+조향) · 드리프트 · 부스트 · 출발 신호.
 //   브레이크·길게 드리프트·복귀 단계는 뺌 (복귀는 끝 인사에 한 줄). 기준도 낮춤, 한 단계에서 TUTV.giveT초가 지나면 저절로 다음으로
+// (v0.146 사용자 요청 "튜토리얼 좀 쉽게" — 드리프트·출발 신호가 어려움, 사용자 결정 '큰 그림으로 보여 주기') 글은 한 줄, 누르는 법은 움직이는 그림(js/tutpic.js)
 const TUT_STEPS = [
-  { key: 'drive', title: '달리기', text: { kb: `${K('W')}나 ${K('↑')}로 달리면서 ${K('A')} ${K('D')}나 ${K('←')} ${K('→')}로 한 번씩 꺾어 보세요`, wheel: '오른쪽 엄지(가속)로 달리면서 폰을 핸들처럼 왼쪽·오른쪽으로 돌려 보세요', solo: '화면 오른쪽(가속)을 누르고 달리면서 폰을 왼쪽·오른쪽으로 돌려 보세요', btn: `${K('가속')}으로 달리면서 ${K('◀')} ${K('▶')}를 한 번씩 눌러 보세요` } },
-  { key: 'drift', title: '드리프트', text: { kb: `달리다 꺾으면서 ${K('스페이스')}를 꾹 — 차 꼬리가 살짝 미끄러지면 성공`, wheel: '달리다 돌리면서 두 엄지를 같이 — 차 꼬리가 살짝 미끄러지면 성공', solo: '달리다 돌리면서 화면 양쪽을 같이 — 차 꼬리가 살짝 미끄러지면 성공', btn: `달리다 ${K('◀')}나 ${K('▶')}와 ${K('드리프트')}를 같이 — 차 꼬리가 살짝 미끄러지면 성공` } },
-  { key: 'boost', title: '부스트', text: { kb: `${K('F')}를 누르고 있기 — 게이지는 가득 채워 뒀어요`, wheel: '가속을 빠르게 두 번 누르고 꾹 — 게이지는 가득 채워 뒀어요', solo: '화면 오른쪽을 빠르게 두 번 누르고 꾹 — 게이지는 가득 채워 뒀어요', btn: `${K('부스트')}를 누르고 있기 — 게이지는 가득 채워 뒀어요` } },
+  { key: 'drive', title: '달리기', text: { kb: '달리면서 왼쪽·오른쪽으로 한 번씩 (방향키도 돼요)', wheel: '달리면서 폰을 핸들처럼 왼쪽·오른쪽으로', btn: '달리면서 왼쪽·오른쪽을 한 번씩' } },
+  { key: 'drift', title: '드리프트', text: { kb: `꺾으면서 ${K('스페이스')}를 꾹`, wheel: '폰을 돌리면서 두 엄지를 같이 꾹', solo: '폰을 돌리면서 화면 양쪽을 같이 꾹', btn: `꺾으면서 ${K('드리프트')}를 꾹` } },
+  { key: 'boost', title: '부스트', text: { kb: `${K('F')}를 꾹`, wheel: '가속을 톡, 그리고 바로 꾹', solo: '화면 오른쪽을 톡, 그리고 바로 꾹', btn: `${K('부스트')}를 꾹` } },
   // (v0.111 사용자 요청 "신호등도 튜토리얼에 추가" — 사용자 결정 '맨 마지막') 레이스처럼 출발해 보기
-  { key: 'light', title: '출발 신호', text: { kb: `빨간 불이 다 꺼지면 바로 ${K('W')}나 ${K('↑')}! 먼저 누르면 부정 출발`, wheel: '빨간 불이 다 꺼지면 바로 오른쪽 엄지(가속)! 먼저 누르면 부정 출발', solo: '빨간 불이 다 꺼지면 바로 화면 오른쪽(가속)! 먼저 누르면 부정 출발', btn: `빨간 불이 다 꺼지면 바로 ${K('가속')}! 먼저 누르면 부정 출발` } },
+  { key: 'light', title: '출발 신호', text: { kb: `빨간 불이 다 꺼지면 ${K('W')}`, wheel: '빨간 불이 다 꺼지면 가속', solo: '빨간 불이 다 꺼지면 화면 오른쪽', btn: `빨간 불이 다 꺼지면 ${K('가속')}` } },
 ];
-// (v0.081) 클래식 튜토리얼 '변신' (부스트 자리): 게이지는 가득 채워 둠
-const TUT_ROBOT = { key: 'boost', text: { kb: `${K('F')}를 누르면 변신 — 게이지는 가득 채워 뒀어요 (드리프트·슬립스트림·점프로 참, ${ROBOT.dur}초 동안 무적)`, wheel: `가속을 빠르게 두 번 누르면 변신 — 게이지는 가득 채워 뒀어요 (드리프트·슬립스트림·점프로 참, ${ROBOT.dur}초 동안 무적)`, solo: `화면 오른쪽을 빠르게 두 번 누르면 변신 — 게이지는 가득 채워 뒀어요 (${ROBOT.dur}초 동안 무적)`, btn: `${K('변신')}을 누르면 변신 — 게이지는 가득 채워 뒀어요 (${ROBOT.dur}초 동안 무적)` } };
-// (v0.095) 말 튜토리얼 '점프' (부스트 자리)
-const HOP_TX = '두 번 누르면 점프 — 차와 가드레일을 넘어요. 게이지를 3분의 1씩 써요 (가득 채워 뒀어요)';
-const TUT_HOP = { key: 'boost', text: { kb: `달리면서 ${K('F')}를 누르면 점프 — 차와 가드레일을 넘어요. 게이지를 3분의 1씩 써요 (가득 채워 뒀어요)`, wheel: `가속을 빠르게 ${HOP_TX}`, solo: `화면 오른쪽을 빠르게 ${HOP_TX}`, btn: `달리면서 ${K('점프')}를 눌러 보세요 — 차와 가드레일을 넘어요. 게이지를 3분의 1씩 써요` } };
-// (v0.135) RC카 튜토리얼 '거대화' (부스트 자리)
-const BIG_TX = `${RADIO.dur}초 동안 1m에서 6m로 커져요. 레이스에선 부딪힌 차가 튕겨 나가요 (게이지는 가득 채워 뒀어요)`;
-const SKY_TX = `${SLED.dur}초 동안 하늘을 날아요. 차·가드레일·나무 위로 넘어갈 수 있어요 (게이지 절반)`;
-const TUT_SKY = { key: 'boost', text: { kb: `${K('F')}를 누르면 하늘 날기 — ${SKY_TX}`, wheel: `가속을 빠르게 두 번 누르면 하늘 날기 — ${SKY_TX}`, solo: `화면 오른쪽을 빠르게 두 번 누르면 하늘 날기 — ${SKY_TX}`, btn: `'날기'를 누르면 하늘 날기 — ${SKY_TX}` } };
-const TUT_BIG = { key: 'boost', text: { kb: `${K('F')}를 누르면 거대화 — ${BIG_TX}`, wheel: `가속을 빠르게 두 번 누르면 거대화 — ${BIG_TX}`, solo: `화면 오른쪽을 빠르게 두 번 누르면 거대화 — ${BIG_TX}`, btn: `'거대화'를 누르면 거대화 — ${BIG_TX}` } };
-// (v0.133) 마라토너 튜토리얼 '얻어타기': 혼자라 탈 차가 없어서 누르는 것만 익힘
-const RIDE_TX = `레이스에서 앞 ${RUNNER.range}m 안 차 지붕에 올라탔다가 앞으로 뛰어내려요 (여기엔 탈 차가 없으니 눌러만 보세요)`;
-const TUT_RIDE = { key: 'boost', text: { kb: `${K('F')}를 누르면 얻어 타기 — ${RIDE_TX}`, wheel: `가속을 빠르게 두 번 누르면 얻어 타기 — ${RIDE_TX}`, solo: `화면 오른쪽을 빠르게 두 번 누르면 얻어 타기 — ${RIDE_TX}`, btn: `'얻어타기'를 누르면 얻어 타기 — ${RIDE_TX}` } };
+// 탈것 능력 (부스트 자리): 누르는 법 + 뭐가 되는지 한마디 (v0.081 변신 · v0.095 점프 · v0.133 얻어타기 · v0.135 거대화 · v0.142 하늘 날기)
+const TUT_SKILL = { classic: '로봇으로 변신해요', horse: '펄쩍 뛰어넘어요', runner: '레이스에선 앞차 지붕에 타요 (지금은 눌러만 보세요)', rc: '6m로 커져요', sled: '하늘을 날아요' };
+const tutSkill = (kind) => ({ text: { kb: `${K('F')}를 누르면 ${TUT_SKILL[kind]}`, wheel: `가속을 톡톡 — ${TUT_SKILL[kind]}`, solo: `화면 오른쪽을 톡톡 — ${TUT_SKILL[kind]}`, btn: `${K(boostName(kind))}를 누르면 ${TUT_SKILL[kind]}` } });
 // 조작 방법: kb 키보드 · wheel 핸들 폰(기울이기) · solo 이 폰(기울이기) · btn 버튼 운전 (복귀 문구는 핸들 폰/이 폰으로)
 const tutDev = () => (SOLO.on ? (soloBtn() ? 'sbtn' : 'solo') : P1.link ? (BTN1.btn ? 'wbtn' : 'wheel') : 'kb');
 function tutText(st, dev) {
@@ -1934,6 +1926,13 @@ function tutStart() {
   $('tuDots').innerHTML = TUT_STEPS.map(() => '<i></i>').join('');
   tutStep(0);
 }
+// 그림과 글 (출발 신호는 demoT초 동안 보여 준 뒤 진짜 신호를 그림에도 똑같이 비춤)
+function tutDraw() {
+  const st = TUT_STEPS[TUT.i], kind = player.kind, skill = st.key === 'boost' && kind !== 'sport', live = st.key === 'light' && !(TUT.demo > 0), el = $('tuPic');
+  $('tuText').innerHTML = tutText(skill ? tutSkill(kind) : st, TUT.dev);
+  el.hidden = false; el._tp = null; el.innerHTML = tutPic(st.key, { dev: TUT.dev, kind, color: menu.color, boost: boostName(kind), live });
+  $('tut').classList.toggle('demo', st.key === 'light' && !live);
+}
 function tutStep(i) {
   TUT.i = i; TUT.ok = -1; TUT.l = TUT.r = false; TUT.vb = 0; TUT.acc = 0; TUT.best = 0; TUT.resets = 0; TUT.dev = tutDev(); TUT.n0 = player.stats && player.stats.rated ? player.stats.rated.n : 0; TUT.t = 0;
   const el = $('tut');
@@ -1942,12 +1941,12 @@ function tutStep(i) {
   [...$('tuDots').children].forEach((d, k) => { d.className = k < i ? 'done' : k === i ? 'now' : ''; });
   const robot = TUT_STEPS[i].key === 'boost' && player.kind !== 'sport'; // (v0.081 클래식은 부스트 대신 변신 · v0.095 말은 점프)
   TUT.hops = (player.hops || 0) + (player.bigs || 0) + (player.soars || 0) + (player.rideMiss || 0);
-  $('tuTitle').textContent = robot ? boostName(player.kind) : TUT_STEPS[i].title;
-  $('tuText').innerHTML = robot ? tutText(player.kind === 'sled' ? TUT_SKY : player.kind === 'horse' ? TUT_HOP : player.kind === 'runner' ? TUT_RIDE : player.kind === 'rc' ? TUT_BIG : TUT_ROBOT, TUT.dev) : tutText(TUT_STEPS[i], TUT.dev);
+  $('tuTitle').textContent = robot ? boostName(player.kind) : TUT_STEPS[i].title; TUT.demo = TUT_STEPS[i].key === 'light' ? TUTV.demoT : 0;
+  tutDraw();
   if (TUT_STEPS[i].key === 'boost') { player.boost.g = 1; } // 게이지를 채워 둠 (가득 알림도 이때 보임)
   TUT.hold = false; TUT.lamps = 0;
   if (TUT_STEPS[i].key === 'long') tutRunUp();
-  else if (TUT_STEPS[i].key === 'light') { tutLight(); fadeV = 1; }
+  else if (TUT_STEPS[i].key === 'light') { tutLight(); TUT.lt = -TUTV.demoT - 0.6; TUT.t = -TUTV.demoT; fadeV = 1; } // (보여 주는 동안은 신호를 안 켬)
   else if (TUT_STEPS[i].key === 'boost' && (player.kmh < 30 || player.out)) { player.resetToTrack(track); fadeV = 1; } // (드리프트 끝에 가드레일을 보고 섰으면 도로 가운데에서)
   tutBar(0, '');
 }
@@ -1968,6 +1967,8 @@ function tutLight() {
 }
 function tutLightTick(rdt, now) { // 돌려줌: { v 오른쪽 글, done }
   const gas = gasOf(1) > 0.5;
+  if (TUT.demo > 0) { TUT.lt += rdt; if ((TUT.demo -= rdt) <= 0) { TUT.demo = 0; tutDraw(); } return { v: '먼저 보세요', done: false }; } // (v0.146)
+  tutPicLight($('tuPic'), TUT.outAt || TUT.badT >= 0 ? 0 : TUT.lamps, !!TUT.outAt);
   if (TUT.badT >= 0) { if ((TUT.badT += rdt) > 1.8 && !gas) { reactHide(); tutLight(); } return { v: gas ? '가속을 떼세요' : '다시 해요', done: false }; }
   const bad = (r) => { TUT.badT = 0; TUT.hold = true; TUT.lamps = 0; buzz([90, 50, 180]); reactShow(1, r, true); $('react').querySelector('span').textContent = '레이스에선 5초 동안 힘이 절반이 돼요'; RX.t[1] = 1.8; return { v: '부정 출발', done: false }; };
   if (TUT.outAt) { // 꺼진 뒤 처음 누른 때 = 반응 시간
@@ -2002,7 +2003,7 @@ function tutTick(rdt, now) {
   if (screen !== 'free' || paused) return;
   const dev = tutDev(), st = TUT_STEPS[TUT.i];
   if (TUT.end >= 0) { if ((TUT.end -= rdt) <= 0) enterMenu(); return; }
-  if (dev !== TUT.dev) { TUT.dev = dev; $('tuText').innerHTML = tutText(st, dev); } // (조작 방법이 바뀌면 문구도)
+  if (dev !== TUT.dev) { TUT.dev = dev; tutDraw(); } // (조작 방법이 바뀌면 문구·그림도)
   if (TUT.ok >= 0) {
     if ((TUT.ok -= rdt) > 0) return;
     if (TUT.i + 1 < TUT_STEPS.length) { tutStep(TUT.i + 1); return; }
@@ -2010,7 +2011,7 @@ function tutTick(rdt, now) {
     TUT.end = TUTV.endT;
     const el = $('tut'); el.classList.remove('ok', 'in'); void el.offsetWidth; el.classList.add('end', 'in');
     [...$('tuDots').children].forEach((d) => { d.className = 'done'; });
-    $('tuTitle').textContent = '다 배웠어요!'; $('tuText').innerHTML = `길에서 벗어나면 ${TUT.dev === 'kb' ? K('R') : K('복귀')}로 도로에 돌아와요. 이제 레이스에서 달려 보세요`; // (v0.122 복귀 단계 대신 한 줄)
+    $('tuPic').hidden = true; $('tuTitle').textContent = '다 배웠어요!'; $('tuText').innerHTML = `길에서 벗어나면 ${TUT.dev === 'kb' ? K('R') : K('복귀')}로 도로에 돌아와요. 이제 레이스에서 달려 보세요`; // (v0.122 복귀 단계 대신 한 줄)
     tutBar(1, ''); sfx.play('finish', MIX.lap);
     return;
   }
