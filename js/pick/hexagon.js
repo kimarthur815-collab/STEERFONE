@@ -6,7 +6,7 @@ const R = 112, VB = [-200, -152, 400, 304]; // 그림 크기: 반지름, 보이�
 const at = (i, r) => { const a = ((i * 60 - 90) * Math.PI) / 180; return [Math.cos(a) * r, Math.sin(a) * r]; };
 const ring = (k) => AXES.map((_, i) => at(i, R * k).map((v) => v.toFixed(1)).join()).join(' ');
 const BEST = {}; // 셋 중 가장 좋은 꼭짓점 (숫자를 또렷하게)
-for (const { key } of AXES) { const all = Object.keys(VEHICLES).map((id) => [id, scores(id)[key]]), m = Math.max(...all.map((x) => x[1])); BEST[key] = new Set(all.filter((x) => x[1] === m).map((x) => x[0])); }
+for (const { key } of AXES) { const all = Object.keys(VEHICLES).map((id) => [id, scores(id)[key]]), m = Math.max(...all.map((x) => x[1])); BEST[key] = new Set(key === 'hard' ? [] : all.filter((x) => x[1] === m).map((x) => x[0])); }
 
 export class Hexagon {
   constructor(el) {

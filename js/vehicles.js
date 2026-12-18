@@ -1,12 +1,12 @@
 // 탈것 자료 (v0.098 탈것 고르기) — 게임 화면(js/main.js)과 핸들 폰(js/phone.js)이 같이 씀
 // real = 실제 물리로 잰 값 (tests/vehicles.test.mjs가 다시 재서 다르면 알려 줌) → 육각형의 속력·제동력·기동성·내구성은 이 값에서 나옴
 //   speed 부스트 없이 최고 시속 km · brake 시속 200km에서 멈추는 거리 m · sand 모래밭에서 8초 밟은 뒤 시속 km · tough 내구성
-// feel = 잴 수 없는 것 (10점 만점): style 간지 (사용자 결정 '클래식 조금 더 높게, 스포츠카도 좀 높게'), skill 능력 (임시값)
-export const AXES = [ // 육각형 꼭짓점: 위에서부터 시계 방향 (맨 아래 '능력' 바로 밑에 능력 단추가 옴)
+// feel = 잴 수 없는 것 (10점 만점): style 간지 (사용자 결정 '클래식 조금 더 높게, 스포츠카도 좀 높게'), hard 난이도 (임시값, 높을수록 어려움)
+export const AXES = [ // 육각형 꼭짓점: 위에서부터 시계 방향 (맨 아래 = 난이도)
   { key: 'speed', name: '속력' },
   { key: 'brake', name: '제동력' }, // (사용자가 정한 이름)
   { key: 'move', name: '기동성' }, // (사용자가 정한 이름 — 모래·풀밭에서 얼마나 잘 달리는지)
-  { key: 'skill', name: '능력' },
+  { key: 'hard', name: '난이도' }, // (v0.138 사용자 결정: 능력 대신 난이도 — 높을수록 어려움)
   { key: 'style', name: '간지' },
   { key: 'tough', name: '내구성' },
 ];
@@ -16,38 +16,38 @@ export const AXES = [ // 육각형 꼭짓점: 위에서부터 시계 방향 (맨
 export const VEHICLES = {
   sport: {
     id: 'sport', name: '스포츠카', line: '다섯 중 가장 빨라요',
-    real: { speed: 259, brake: 97, sand: 69, tough: 100 }, feel: { style: 9, skill: 7 },
+    real: { speed: 259, brake: 97, sand: 69, tough: 100 }, feel: { style: 9, hard: 4 },
     base: { name: '간지난다', text: '' },
     skill: { name: '부스트', text: '가속을 두 번 누르고 있으면 불을 뿜으며 더 빨라져요', gauge: 1 },
-    note: { style: '낮은 차체에 커다란 날개', skill: '게이지가 있는 만큼 나눠 쓸 수 있어요' },
+    note: { style: '낮은 차체에 커다란 날개', hard: '쉬워요. 빨라서 커브 앞에서 미리 줄이기만 하면 돼요' },
   },
   classic: {
     id: 'classic', name: '클래식', line: '평범한 자동차입니다. 로봇으로 변하는 것만 빼면요.',
-    real: { speed: 250, brake: 105, sand: 66, tough: 130 }, feel: { style: 10, skill: 9 },
+    real: { speed: 250, brake: 105, sand: 66, tough: 130 }, feel: { style: 10, hard: 3 },
     base: null, // (사용자 결정: 상시 효과 없음)
     skill: { name: '변신', text: '게이지가 가득 차면 10초 동안 로봇이 돼서 차를 밟아요', gauge: 1 },
-    note: { style: '멀쩡한 세단이 로봇이 되니까', skill: '로봇일 때는 부딪혀도 안 다쳐요' },
+    note: { style: '멀쩡한 세단이 로봇이 되니까', hard: '가장 쉬워요. 튼튼해서 부딪혀도 잘 버텨요' },
   },
   horse: {
     id: 'horse', name: '말', line: '모래밭도 풀밭도 도로처럼 달려요',
-    real: { speed: 245, brake: 112, sand: 150, tough: 100 }, feel: { style: 7, skill: 8 },
+    real: { speed: 245, brake: 112, sand: 150, tough: 100 }, feel: { style: 7, hard: 5 },
     base: { name: '천리마', text: '모래와 풀밭에서도 안 느려져요' },
     skill: { name: '점프', text: '게이지 3분의 1로 차와 가드레일을 뛰어넘어요', gauge: 1 / 3 },
-    note: { style: '갈기 휘날리는 기수와 말', skill: '가득이면 세 번, 뛸 때마다 조금 빨라져요' },
+    note: { style: '갈기 휘날리는 기수와 말', hard: '보통이에요. 브레이크가 늦게 들고 점프할 때를 골라야 해요' },
   },
   runner: {
     id: 'runner', name: '마라토너', line: '차 사이에서 두 발로 뛰는 사람이에요',
-    real: { speed: 230, brake: 84, sand: 150, tough: 80 }, feel: { style: 8, skill: 9 },
+    real: { speed: 230, brake: 84, sand: 150, tough: 80 }, feel: { style: 8, hard: 7 },
     base: { name: '러너스 하이', text: '안 부딪히고 달리면 점점 빨라져요' },
     skill: { name: '얻어 타기', text: '앞차 지붕에 올라탔다가 앞으로 뛰어내려요', gauge: 1 / 2 },
-    note: { style: '헬멧 쓰고 자동차랑 달리기 시합', skill: '차 위에 타고 있는 동안은 안 다쳐요' },
+    note: { style: '헬멧 쓰고 자동차랑 달리기 시합', hard: '어려워요. 느려서 얻어 타기를 잘 써야 앞서요' },
   },
   rc: {
     id: 'rc', name: 'RC카', line: '길이 1m, 주인은 출발점에서 조종기를 잡고 있어요',
-    real: { speed: 255, brake: 100, sand: 102, tough: 40 }, feel: { style: 8, skill: 8 },
+    real: { speed: 255, brake: 100, sand: 102, tough: 40 }, feel: { style: 8, hard: 9 },
     base: { name: '미니 사이즈', text: '길이 1m라 차 사이로 쏙 빠져나가요' },
     skill: { name: '거대화', text: '6초 동안 6m로 커져서 부딪히는 차를 다 튕겨 내요', gauge: 1 },
-    note: { style: '작아서 더 눈에 띄는 빨간 버기', skill: '게이지가 가득 차야 쓰고, 커진 동안은 무적이에요' },
+    note: { style: '작아서 더 눈에 띄는 빨간 버기', hard: '가장 어려워요. 작고 약해서 치이면 바로 날아가요' },
   },
 };
 
