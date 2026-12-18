@@ -13,7 +13,7 @@ const TIERS = {
     sand: 1, // (v0.118) 바퀴에서 튀는 모래·먼지의 양
   },
   mid: {
-    name: 'mid', dpr: 1.5, samples: 0, fxaa: true, envSize: 128, pmremSize: 64, envStep: 0.2, skySteps: 30, cloudShadow: 2,
+    name: 'mid', noiseTex: true, dpr: 1.5, samples: 0, fxaa: true, envSize: 128, pmremSize: 64, envStep: 0.2, skySteps: 30, cloudShadow: 2,
     oceanDet: 192, oceanWaves: 40, oceanEvery: 1, lace: 1, fragWaves: 6, nearDeriv: true, bump: 1, far: [90, 800, 4000],
     minScale: 0.5, slowMs: 30, fastMs: 20,
     trees: { near: 45, band: 12, mid: 250, midBand: 45, far: 1600, farBand: 300, nearMax: 80, midMax: 250, midDensity: 0.1, impCell: 128, leafTex: 512, forestTex: 512, leafDensity: 0.75 },
@@ -24,7 +24,7 @@ const TIERS = {
     sand: 0.8,
   },
   low: {
-    name: 'low', dpr: 1.25, samples: 0, fxaa: true, envSize: 64, pmremSize: 64, envStep: 0.3, skySteps: 24, cloudShadow: 1,
+    name: 'low', noiseTex: true, cheapNature: true, bloomDiv: 2, dpr: 1.25, samples: 0, fxaa: true, envSize: 64, pmremSize: 64, envStep: 0.3, skySteps: 24, cloudShadow: 1,
     oceanDet: 128, oceanWaves: 32, oceanEvery: 1, lace: 1, fragWaves: 5, nearDeriv: true, bump: 1, far: [120, 1000, 5000],
     minScale: 0.45, slowMs: 30, fastMs: 20,
     trees: { near: 25, band: 8, mid: 80, midBand: 20, far: 650, farBand: 150, nearMax: 40, midMax: 80, midDensity: 0.2, impCell: 128, leafTex: 512, forestTex: 512, leafDensity: 0.55 },
@@ -37,7 +37,7 @@ const TIERS = {
   // 아주 낮음 (v0.102 사용자 결정 "60fps가 안 나오면 '아주 낮음'을 새로"): 내장 그래픽 + 큰 화면용.
   //   풀 없음, 나무·덤불은 가까운 것만 3D, 길·땅·나무의 빛은 간단히(cheap: 번들거림 없이), 번짐은 4분의 1 크기
   min: {
-    name: 'min', base: 'low', cheap: true, lod: 0.6, dpr: 1, samples: 0, fxaa: true, envSize: 64, pmremSize: 64, envStep: 0.3, skySteps: 16, cloudShadow: 1,
+    name: 'min', base: 'low', noiseTex: true, cheap: true, bloomDiv: 2, lod: 0.6, dpr: 1, samples: 0, fxaa: true, envSize: 64, pmremSize: 64, envStep: 0.3, skySteps: 16, cloudShadow: 1,
     oceanDet: 64, oceanWaves: 24, oceanEvery: 2, lace: 1, fragWaves: 3, nearDeriv: true, bump: 1, far: [120, 1000, 5000],
     minScale: 0.33, slowMs: 18.6, fastMs: 17.3,
     trees: { near: 14, band: 6, mid: 45, midBand: 14, far: 480, farBand: 120, nearMax: 20, midMax: 40, midDensity: 0.2, impCell: 128, leafTex: 512, forestTex: 512, leafDensity: 0.55 },
