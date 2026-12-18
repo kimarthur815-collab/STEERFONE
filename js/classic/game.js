@@ -9,6 +9,7 @@ import { PART, PARTS } from '../carmodel/partlist.js';
 import { RULES, LOOSE, OFF } from '../damage.js';
 import { VERSION } from '../version.js';
 import { Dance } from './dance.js';
+import { DriftPose } from '../driftpose.js';
 import { buildGuts } from './guts.js';
 
 export const GAME = {
@@ -317,13 +318,14 @@ export class ClassicCar extends THREE.LOD {
     this.rotation.x *= 1 - rk; this.rotation.z *= 1 - rk; // 로봇은 차가 기울어도 똑바로
     const lean = o ? Math.max(-GAME.lean[1], Math.min(GAME.lean[1], (o.accLat || 0) * GAME.lean[0])) : 0; // 도는 쪽으로 몸을 기울임 (달리는 사람처럼)
     this._lean += (lean - this._lean) * (1 - Math.exp(-dt * 5));
-    this.rotation.z += this._lean * rk;
+    this.rotation.z += this._lean * rk * (1 - Math.abs(this.dp ? this.dp.k : 0)); // (드리프트 자세는 몸이 따로 기욺)
     // 발 디딤 → 화면 좌표 (wreck.js가 먼지를 냄)
     const L = this.userData.look;
     if (this.steps.length) {
       if (t > 0.9) { this.updateMatrixWorld(true); for (const p of this.steps) if (L.steps.length < 4) L.steps.push(p.applyMatrix4(this.rig.matrixWorld)); }
       this.steps.length = 0;
     }
+    if (this.slideAt && this.slideAt.length) { if (t > 0.9) { this.updateMatrixWorld(true); for (const p of this.slideAt) (L.slide || (L.slide = [])).push(p.setX(p.x + kit.tf.robotX).applyMatrix4(this.rig.matrixWorld)); } this.slideAt.length = 0; }
     const robotOn = t > 0.02, carOn = t < 0.995;
     for (const m of this.robotMesh) m.visible = robotOn;
     for (const m of this.carMesh) m.visible = carOn;
@@ -358,8 +360,11 @@ export class ClassicCar extends THREE.LOD {
       L.quaternion.premultiply(pq.setFromAxisAngle(ax, side * GAME.legOut));
     }
     if (this.upLegs.length) this.rigRoot.updateMatrixWorld(true);
+    // (v0.145) 드리프트: 달리던 자세에서 미끄러지며 버티는 자세로 (뼈를 잠깐 바꿔 쓰고 되돌림 — 달리기 셈이 안 흐트러지게)
+    const dk = (this.dp || (this.dp = new DriftPose())).update(o, dt, dn !== null), dA = Math.abs(dk), sl = dA > 0.01 && dn === null;
+    if (sl) { if (!this.dance) this.dance = new Dance(R.scene, this.rigRoot); this._dt = (this._dt || 0) + dt; this.dance.slide(dA * dA * (3 - 2 * dA), dk, this._dt); this.rigRoot.updateMatrixWorld(true); }
     // 발 디딤: 발끝 뼈가 (지금까지 가장 낮았던 높이 + 18cm) 밑으로 내려오는 순간 (먼지 — wreck.js)
-    if (dt > 0 && dn === null) for (const f of this.feet) {
+    if (dt > 0 && dn === null && dA < 0.4) for (const f of this.feet) {
       const p = this._fp || (this._fp = new THREE.Vector3());
       p.setFromMatrixPosition(f.J.matrixWorld).applyMatrix4(R.A);
       f.y = p.y; f.min = Math.min(f.min, p.y);
@@ -374,6 +379,11 @@ export class ClassicCar extends THREE.LOD {
       this.pose.pos[j].copy(rest[j]).sub(R.p0[j]).applyQuaternion(q).add(P.applyMatrix4(R.A));
       if (mv < 1) { this.pose.pos[j].lerpVectors(rest[j], this.pose.pos[j], mv); q.slerpQuaternions(STAND, q, mv); } // 서 있는 자세(차렷)와 섞음
     });
+    if (sl) { // 낮은 발이 땅에 닿게
+      let lo = 9; this.feet.forEach((f, i) => { lo = Math.min(lo, P.setFromMatrixPosition(f.J.matrixWorld).applyMatrix4(R.A).y - R.footRest[i]); }); lo *= dA; this._slo = lo;
+      for (const q of this.pose.pos) q.y -= lo;
+    }
+    if (sl) { if (this.dp.puff(dt)) (this.slideAt || (this.slideAt = [])).push((this._sv || (this._sv = new THREE.Vector3())).setFromMatrixPosition(this.feet[dk > 0 ? 1 : 0].J.matrixWorld).applyMatrix4(R.A).clone()); this.dance.restore(); }
     return this.pose;
   }
 

@@ -2,6 +2,7 @@
 //   클래식·말과 같은 자리: scene.js가 자리·방향·색을 넣고 drive()를 부름. 달리기 동작은 셈으로 만듦 (네 다리 질주 + 발이 땅에 닿게 몸 높이를 맞춤)
 //   능력 '하늘 날기': 물리(js/car.js)가 높이를 올리고, 여기선 몸 기울기·코 불빛만
 import * as THREE from 'three';
+import { DriftPose } from '../driftpose.js';
 import { loadGLB } from '../classic/tripo.js';
 import { PARTS } from '../carmodel/partlist.js';
 import { Rider } from '../horse/rider.js';
@@ -106,7 +107,8 @@ export class SledCar extends THREE.LOD {
     this._t += dt; this._sky = sky; this._dead += ((dead ? 1 : 0) - this._dead) * K(6);
     if (dt > 0 && o) { const j = Math.abs(u - (this._u ?? u)); if (j > 3 && j < 60) this._hit = Math.min(1, j / 10); this._u = u; } this._hit *= 1 - K(3);
     const z = this.position.y, vz = dt > 0 && this._z !== undefined && Math.abs(z - this._z) < 2 ? (z - this._z) / dt : 0; this._z = z; this._vz = (this._vz || 0) + (vz - (this._vz || 0)) * K(8);
-    const go = ease(0.4, 9, u), hz = u < 0.3 ? 0 : mix(1.0, 2.55, ease(1, 30, u)), was = this.ph; this.ph += hz * dt;
+    const dr = (this.dp || (this.dp = new DriftPose())).update(o, dt, dead || sky > 0.15 || !!(o && o.cheer)), dk = Math.abs(dr); this._dr = dr; // (v0.145 드리프트)
+    const go = ease(0.4, 9, u) * (1 - 0.35 * dk), hz = u < 0.3 ? 0 : mix(1.0, 2.55, ease(1, 30, u)) * (1 - 0.3 * dk), was = this.ph; this.ph += hz * dt;
     const steer = this._steer || 0, ac = o ? clamp(o.accLat || 0, -14, 14) : 0, al = o ? clamp(o.accLong || 0, -14, 14) : 0;
     this._yaw += (clamp(steer * 0.55, -0.3, 0.3) - this._yaw) * K(6); this._roll += (-ac * 0.006 - this._roll) * K(5); this._pit += (al * 0.004 + clamp(this._vz * 0.05, -0.2, 0.25) * Math.min(1, sky * 3) - this._pit) * K(5);
     const p = this.ph * 2 * Math.PI, breathe = Math.sin(this._t * 1.7) * (1 - go);
@@ -121,7 +123,7 @@ export class SledCar extends THREE.LOD {
     const D = this._dead, wave = Math.sin(p) * go;
     rot('hips', -0.05 * wave * (1 - D) + 0.02 * breathe - 0.05 * go, 0); rot('chest', 0.09 * wave); rot('neck', -0.1 * wave + 0.1 * go + 0.02 * breathe + 0.55 * D, 0.09 + this._yaw * 0.35); rot('head', -0.03 * wave - 0.06 * go + 0.35 * D, 0.12 + this._yaw * 0.6 + 0.1 * Math.sin(this._t * 0.6) * (1 - go));
     rot('tail', 0.3 * go + 0.12 * Math.sin(p * 2) * go, 0.5 * Math.sin(this._t * 7) * (1 - go) * ease(0.6, 1, Math.sin(this._t * 0.9)));
-    B.deer.rotation.set(0, this._yaw, 0);
+    B.deer.rotation.set(0, this._yaw - dr * 0.3, dr * 0.24); // (드리프트: 루돌프는 미끄러지는 쪽으로 머리를 틀고 안쪽으로 기욺)
     // 몸 높이: 가장 낮은 발이 땅에 (하늘에선 가운데)
     B.hips.position.copy(this.off.hips); this.updateMatrixWorld(true);
     let lo = 9; for (const k in TOE) { _v.copy(this.toe[k]).applyMatrix4(B[k + 2].matrixWorld); this.worldToLocal(_v); lo = Math.min(lo, _v.y); }
@@ -129,12 +131,13 @@ export class SledCar extends THREE.LOD {
     B.hips.position.y += this.h;
     // 썰매: 날(바닥 8cm 위)을 땅에, 덜컹임·기욺
     const rough = go * (0.004 * Math.sin(this._t * 41) + 0.003 * Math.sin(this._t * 27.3)) * (1 - Math.min(1, sky * 2));
-    B.sled.position.set(0, -0.08 + rough * 2 + 0.05 * Math.sin(this._t * 2.1) * Math.min(1, sky), RIG.sled[2]); rot('sled', rough + 0.1 * this._hit * Math.sin(this._t * 22) + al * 0.0015, 0, -this._roll * 1.2 + 0.03 * Math.sin(this._t * 1.6) * sky + 0.32 * D);
+    B.sled.position.set(0, -0.08 + rough * 2 + 0.05 * Math.sin(this._t * 2.1) * Math.min(1, sky), RIG.sled[2]); rot('sled', rough + 0.1 * this._hit * Math.sin(this._t * 22) + al * 0.0015 + 0.012 * dk * Math.sin(this._t * 37), dr * 0.2, dr * 0.12 - this._roll * 1.2 + 0.03 * Math.sin(this._t * 1.6) * sky + 0.32 * D);
     this.root.rotation.set(this._pit, 0, this._roll * Math.min(1, sky * 3) * 3);
     if (this._st && this._st.length) { const L = this.userData.look; for (const k of this._st) if (L.steps.length < 4) L.steps.push(new V().setFromMatrixPosition(B[k + 2].matrixWorld).setY(this.position.y)); this._st.length = 0; }
     const g = 0.16 + 0.04 * Math.sin(this._t * 5) + 0.5 * Math.min(1, sky * 1.5) + 0.25 * (o && o.shine || 0); this.nose.scale.setScalar(g * (1 - 0.9 * D)); this.nose.material.opacity = 0.55 + 0.45 * Math.min(1, sky);
     if (this.rider) this._sit(steer, al, (o && o.cheer) || 0);
     this._rope(go);
+    if (this.dp.puff(dt)) { const L = this.userData.look, sd = dr > 0 ? 0.42 : -0.42; (L.slide || (L.slide = [])).push(new V(sd - RIG.sled[0], 0.1, (Math.random() - 0.5) * 1.6).applyMatrix4(B.sled.matrixWorld)); }
   }
   _ropes() {
     const g = new THREE.BufferGeometry(), n = ROPES.length * (RN + 1) * RS, idx = [];
@@ -162,7 +165,7 @@ export class SledCar extends THREE.LOD {
   // 레이서: 썰매 바닥에 앉아 발을 앞으로, 두 손으로 고삐 손잡이
   _sit(steer, al, cheer) {
     const r = this.rider, S = SLED_LOOK, k = S.rider, P = (x, y, z) => new V(x, y, z).divideScalar(k), I = new Q();
-    const lean = 0.2 - 0.14 * ease(6, 30, Math.abs(this._u || 0)) + al * 0.006, sway = clamp(-(this._roll || 0) * 2.2, -0.25, 0.25), w = 0.012 * Math.sin(this.ph * 4 * Math.PI) * ease(1, 12, Math.abs(this._u || 0));
+    const lean = 0.2 - 0.14 * ease(6, 30, Math.abs(this._u || 0)) + al * 0.006, sway = clamp(-(this._roll || 0) * 2.2, -0.25, 0.25) + 0.34 * (this._dr || 0), w = 0.012 * Math.sin(this.ph * 4 * Math.PI) * ease(1, 12, Math.abs(this._u || 0));
     I.setFromAxisAngle(AZ, sway);
     r.torso(P(S.hip[0], S.hip[1] + w, S.hip[2]), I, lean, lean * 0.6, lean * 0.1 - 0.05, -0.06, -0.05, clamp(steer * 0.8, -0.4, 0.4));
     for (const sd of [-1, 1]) {

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { loadPeople, Rider, RiderRag } from '../horse/rider.js';
 import { PARTS } from '../carmodel/partlist.js';
 import { BPM } from '../classic/dance.js';
+import { DriftPose } from '../driftpose.js';
 
 const URLS = ['assets/runner/runner.glb', 'assets/runner/runner-far.glb'];
 const V = (x, y, z) => new THREE.Vector3(x, y, z), Q = THREE.Quaternion, AX = V(1, 0, 0), UP = V(0, 1, 0), AZ = V(0, 0, 1), PI = Math.PI;
@@ -37,7 +38,7 @@ export class RunnerCar extends THREE.LOD {
     this.runner = true; this.kit = kit; this.rotation.order = 'YXZ';
     this.man = new Rider(kit); this.add(this.man); this.models = [this];
     this.userData.look = new RunnerLook(this);
-    this.P = blank(); this.B = blank(); this.ph = Math.random(); this.t = Math.random() * 50; this.vs = 0; this.kAir = 0; this.kRide = 0; this.kRun = 0; this.rt = 0; this.lean = 0; this.turn = 0; this.up = 1; this.down = false; this.rag = null; this.on = [false, false];
+    this.P = blank(); this.B = blank(); this.ph = Math.random(); this.t = Math.random() * 50; this.vs = 0; this.kAir = 0; this.kRide = 0; this.kRun = 0; this.dp = new DriftPose(); this.rt = 0; this.lean = 0; this.turn = 0; this.up = 1; this.down = false; this.rag = null; this.on = [false, false];
     this._hist = []; this._sp = kit.names.map(() => V(0, 0, 0)); this._sq = kit.names.map(() => new Q());
     this.drive(null, 0);
   }
@@ -79,6 +80,13 @@ export class RunnerCar extends THREE.LOD {
     const t = this.t, L = this.kit.rest.footl.y, s = Math.sin(t * 2.3), s2 = Math.sin(t * 3.7 + 1); p.hip.set(0.02 * s, 0.72 + 0.025 * s2, 0.02); p.yaw = -1.05 + 0.08 * s; p.roll = 0.1 * s - this.turn * 0.25; p.look = 0.85; p.a = [-0.28, -0.22, 0.02, 0.05, 0.02];
     p.foot[0].set(-0.04, L, -0.3); p.foot[1].set(0.05, L, 0.28); p.toe = [0, 0];
     p.hand[0].set(-0.1 + 0.05 * s2, 1.32 + 0.1 * s, -0.66); p.hand[1].set(0.12 - 0.05 * s2, 1.34 - 0.1 * s, 0.62); p.elbow[0].set(0.2, -1, -0.2); p.elbow[1].set(0.2, -1, 0.2);
+  }
+  // (v0.145) 드리프트: 안쪽 무릎을 깊이 굽혀 주저앉고 바깥 다리를 쭉 뻗어 신발로 버팀, 안쪽 손은 땅을 짚고 바깥 팔은 뒤로 번쩍 (s: + 왼쪽으로 돎)
+  _slide(p, s, b) {
+    const L = this.kit.rest.footl.y, j = 0.012 * Math.sin(this.t * 47), j2 = 0.01 * Math.sin(this.t * 61 + 1), o = s > 0 ? 1 : 0, i = 1 - o, f = Math.cos(Math.min(1.5, b * 0.8)); // o 바깥 · i 안쪽, f: 앞으로 뻗는 만큼 (옆으로 많이 미끄러질수록 옆으로)
+    p.hip.set(-s * 0.1, 0.44 + j, 0.1); p.yaw = -s * 0.25; p.roll = s * 0.72; p.look = -s * 0.5; p.a = [-0.34, -0.42, -0.46, 0.14, 0.3];
+    p.foot[o].set(s * (0.64 - 0.14 * f), L + j2, -0.16 - 0.38 * f); p.toe[o] = 0.3; p.foot[i].set(-s * 0.2, L + 0.02, 0.2); p.toe[i] = -0.5;
+    p.hand[i].set(-s * 0.66, 0.06 + j2, -0.26); p.elbow[i].set(-s * 0.6, 0.3, 0.8); p.hand[o].set(s * 0.5, 1.42 + 2 * j, 0.42); p.elbow[o].set(s * 0.6, -0.5, 0.8);
   }
   _dance(p, T, win) { // 시상대: 1등은 네 동작 × 8박, 2·3등은 박수
     const b = T / (60 / BPM), n = Math.floor(b), u = b - n, mv = win ? Math.floor(b / 8) % 4 : 4, go = ss(0, 0.4, u), alt = n % 2 ? 1 : -1, sw = mix(-alt, alt, go), bob = 0.5 - 0.5 * Math.cos(2 * PI * u), L = this.kit.rest.footl.y;
@@ -133,6 +141,7 @@ export class RunnerCar extends THREE.LOD {
     if (o && o.dance != null) { this._dance(p, o.dance, (o.rank || 0) === 0); } else {
       this._run(p, this.vs, dt);
       if (this.kRun < 0.99) { this._idle(B); blend(p, B, 1 - this.kRun); }
+      const dk = this.dp.update(o, dt, air || ride); if (Math.abs(dk) > 0.01) { this._slide(B, dk > 0 ? 1 : -1, this.dp.b); blend(p, B, ss(0, 1, Math.abs(dk))); }
       if (this.kAir > 0.01) { this._leap(B); blend(p, B, this.kAir); }
       if (this.kRide > 0.01) { this._surf(B); blend(p, B, this.kRide); }
     }
@@ -143,6 +152,7 @@ export class RunnerCar extends THREE.LOD {
     }
     // 발 디딤 → 화면 좌표 (wreck.js가 먼지·발소리)
     const st = this._steps;
-    if (st && st.length) { if (dt > 0 && this.kRun > 0.5 && this.kAir < 0.4 && !ride && this.up >= 1 && L.steps.length < 4) { this.updateMatrixWorld(true); for (const i of st) L.steps.push(V(i ? 0.08 : -0.08, 0.02, -0.2).applyMatrix4(this.matrixWorld)); } st.length = 0; }
+    if (o && o.dance == null && this.dp.puff(dt)) { this.updateMatrixWorld(true); const f = p.foot[this.dp.k > 0 ? 1 : 0]; (L.slide || (L.slide = [])).push(V(f.x, 0.04, f.z).applyMatrix4(this.matrixWorld)); }
+    if (st && st.length) { if (dt > 0 && Math.abs(this.dp.k) < 0.4 && this.kRun > 0.5 && this.kAir < 0.4 && !ride && this.up >= 1 && L.steps.length < 4) { this.updateMatrixWorld(true); for (const i of st) L.steps.push(V(i ? 0.08 : -0.08, 0.02, -0.2).applyMatrix4(this.matrixWorld)); } st.length = 0; }
   }
 }

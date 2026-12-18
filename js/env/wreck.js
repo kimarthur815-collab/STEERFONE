@@ -1223,6 +1223,11 @@ export class Wreck {
     if (!look.noFx && !look.small) this._exhaust(look, v, pos, vel, dt); // (v0.048 달릴 때 이펙트) 배기 불꽃·부스트 불꽃 (v0.080 클래식 변신 중·로봇은 없음)
     if (look.fire > 0) this._burn(look, v, pos, vel, dt); // (v0.049) 부서진 차 불길
     if (look.steps && look.steps.length) this._steps(look, v, vel); // (v0.081 클래식 로봇 발 디딤 먼지)
+    if (look.slide && look.slide.length) { // (v0.145 드리프트 자세: 버티는 발밑에서 먼지)
+      const c = this.track.winter ? [0.84, 0.89, 0.97] : v.offmap ? (this.track.desert ? STEP.red : STEP.sand) : STEP.road, z = look.horse ? 1 : 1.7;
+      for (const p of look.slide) if (!this._far(p, 160)) this.fx.main.smoke.emit(p.x + rand(-0.15, 0.15), p.y + 0.08, p.z + rand(-0.15, 0.15), vel.x * 0.35 + rand(-0.8, 0.8), rand(0.3, 1.1), vel.z * 0.35 + rand(-0.8, 0.8), rand(0.5, 1), 0.3 * z, rand(0.9, 1.6) * z, c[0], c[1], c[2], 0.2, -0.02);
+      look.slide.length = 0;
+    }
     this._brakeGlow(look, v, dt); // 브레이크 디스크 달아오름
     if (!look.noFx && !look.small) this._trail(v, pos, vel, focus, look.trailLamp); // 후미등 빛 꼬리
     // 새로 생긴 일: 떨어진 부품 → 조각, 부딪힘 → 부스러기

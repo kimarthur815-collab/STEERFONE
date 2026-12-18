@@ -47,6 +47,19 @@ export class Dance {
     this.j.Hips.o.position.copy(this._v.copy(this.hip0).add({ x: sway, y: lift - down, z: 0 })).applyMatrix4(this.hipP);
   }
 
+  // (v0.145) 드리프트: 안쪽 무릎을 깊이 굽혀 앉고 바깥 다리를 쭉 뻗어 버팀, 안쪽 손은 땅, 바깥 팔은 뒤로. k: 0~1 (지금 자세와 섞음), s: + 왼쪽으로 돎, t: 떨림
+  slide(k, s, t) {
+    this.save();
+    const inL = s > 0, I = inL ? 'Left' : 'Right', O = inL ? 'Right' : 'Left', e = inL ? 1 : -1, j = 0.012 * Math.sin(t * 41), th = 1.2, kn = 2.0, down = L1 + L2 - (L1 * Math.cos(th) + L2 * Math.cos(kn - th)), ab = Math.acos(Math.min(1, (L1 + L2 - down) / (L1 + L2))), bk = 0.28;
+    this._set(I + 'UpLeg', -th, 0, e * 0.3); this._set(I + 'Leg', kn, 0, 0); this._set(I + 'Foot', th - kn + 0.1, 0, 0); this._set(I + 'ToeBase', 0.25);
+    this._set(O + 'UpLeg', -0.3, 0, -e * (ab - 0.04)); this._set(O + 'Leg', 0.12, 0, 0); this._set(O + 'Foot', 0.18, 0, e * (ab - 0.25)); this._set(O + 'ToeBase');
+    this.j.Hips.o.position.copy(this._v.copy(this.hip0).add({ x: e * 0.05, y: -down + j, z: -0.02 })).applyMatrix4(this.hipP);
+    this._set('Hips'); this._set('Spine', bk, 0, -e * 0.2); this._set('Spine1', bk, -e * 0.1, -e * 0.2); this._set('Spine2', bk * 0.6, -e * 0.1, -e * 0.16);
+    this._set('Neck', -0.2, -e * 0.25, e * 0.2); this._set('Head', -0.25, -e * 0.3, e * 0.2);
+    this._arm(inL, 1.0, 1.0, 0, 0, 0); this._arm(!inL, 1.45, -0.55, 0.4, 0, 0);
+    if (k < 1) { for (const n in this.j) { const J = this.j[n]; J.o.quaternion.slerpQuaternions(J.q, this._q.copy(J.o.quaternion), k); } this.j.Hips.o.position.lerpVectors(this.hipL, this._v.copy(this.j.Hips.o.position), k); }
+  }
+
   // t: 춤추기 시작한 뒤 (초)
   pose(t) {
     const b = t / BEAT, n = Math.floor(b), u = b - n, mv = Math.floor(b / 4) % 4, k = ss(0, 0.32, u), alt = n % 2 ? 1 : -1; // k: 박마다 딱 옮겨 감

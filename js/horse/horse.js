@@ -2,6 +2,7 @@
 // 모양: 사용자가 트리포(Tripo AI)로 만든 갈색 말 (tools/horse/ 로 다듬음: 털결·갈기 올 명암, 뼈 32개로 정리, 길이 2.9m) → 가까운·먼 GLB
 // 동작: js/horse/motion.js (걷기·질주·점프) · 세게 부딪히면 힘없이 쓰러짐(레그돌, 아래 Ragdoll) → 2.6초 뒤 일어나 다시 달림
 import * as THREE from 'three';
+import { DriftPose } from '../driftpose.js';
 import { loadGLB } from '../classic/tripo.js';
 import { HorseMotion, LEGS } from './motion.js';
 import { Verlet } from './verlet.js';
@@ -177,6 +178,7 @@ export class HorseCar extends THREE.LOD {
       this._u = u; this._vl = vl;
     }
     s.v = u; s.air = !!(o && o.air); s.vz = this._vz || 0; s.steer = (this._steer || 0) * 2.2; s.accLat = o ? o.accLat : 0; s.accLong = o ? o.accLong : 0;
+    s.drift = (this.dp || (this.dp = new DriftPose())).update(o, dt, s.air || down || this.up < 1 || !!(o && (o.rear || o.dance != null))); // (v0.145)
     s.low = !down && this.up < 1 ? 0.8 * (1 - ease(0.3, 1, this.up)) : 0; // 일어날 때: 다리를 몸 밑에 접고 웅크렸다 펴며 섬
     s.rear = (o && o.rear) || 0; s.paw = (o && o.paw) || 0; s.cheer = (o && o.cheer) || 0; // (v0.115 시상대)
     const P = M.update(dt, s);
@@ -195,6 +197,10 @@ export class HorseCar extends THREE.LOD {
     if (down) { if (dt > 0) this.rag.step(this, dt); this.rag.pose(this); this._local(); this._fromRag(0, P); }
     else if (this.up < 1) { this.up = Math.min(1, this.up + dt / HORSE_LOOK.getUp); this._fromRag(this.up, P); }
     else this._apply(P);
+    if (Math.abs(s.drift) > 0.01 && !down) { // (v0.145) 드리프트: 기운 몸에서 가장 낮은 발굽이 땅에 닿게
+      this.updateMatrixWorld(true); let lo = 9; for (const n of ['fl4', 'fr4', 'hl4', 'hr4']) lo = Math.min(lo, this.worldToLocal(_v.setFromMatrixPosition(this.bone[n].matrixWorld)).y - this.kit.rest[n][1]);
+      this.body.position.y -= lo * Math.abs(P.lr || 0);
+    }
     // (v0.132 시상대 1등) 두 발로 서서 사람처럼 춤 — 기수는 내려서 옆에서 만세
     const dn = o && o.dance != null && !down ? o.dance : null;
     if (dn !== null) { if (!this.dance) this.dance = new HorseDance(this); this.dance.pose(dn - HDANCE.up[1], ease(HDANCE.up[0], HDANCE.up[1], dn)); }
@@ -202,6 +208,7 @@ export class HorseCar extends THREE.LOD {
     if (this.fan) { this.fan.visible = dn !== null; if (dn !== null) { const a = -(o.spin || 0); this.fan.position.set(1.28 * Math.cos(a) + 0.35 * Math.sin(a), -(o.lift || 0), 0.35 * Math.cos(a) - 1.28 * Math.sin(a)); this.fan.rotation.y = 0.25 + a; } if (dn !== null) this.fan.tick(dt, { cheer: 1, look: 0.35 * Math.sin(dn * 0.9), down: 0 }); }
     if (this.rider) this.rider.mesh.forEach((m) => { m.layers.mask = dn !== null ? 0 : 1; }); // (말 위 기수는 잠깐 안 그림)
     if (this.rider && dn === null) this.rider.onHorse(this, M, s, dt, now);
+    if (o && !down && this.dp.puff(dt)) { this.updateMatrixWorld(true); const n = (Math.random() < 0.5 ? 'h' : 'f') + (Math.random() < 0.5 ? 'l' : 'r'); (L.slide || (L.slide = [])).push(new THREE.Vector3().setFromMatrixPosition(this.bone[n + 4].matrixWorld)); }
     // 발 디딤 → 화면 좌표 (wreck.js가 먼지·발굽 소리)
     if (M.steps.length && !down && this.up >= 1 && dt > 0) {
       this.updateMatrixWorld(true);
@@ -216,6 +223,7 @@ export class HorseCar extends THREE.LOD {
     this.bones.forEach((b, i) => {
       const n = b.name, pi = K.parent[i], pa = pi >= 0 ? a[K.names[pi]] || 0 : 0, q = Q ? Q[i] : b.quaternion;
       q.setFromAxisAngle(AX, (a[n] || 0) - pa);
+      if (P.lr && n.length === 3 && n[2] === '0' && /^[fh][lr]/.test(n)) q.premultiply(_q2.setFromAxisAngle(AZ, P.lr * (n[0] === 'f' ? 0.5 : 0.46))); // (드리프트: 네 다리를 바깥으로 버팀)
       if (yaw[n]) q.premultiply(_q2.setFromAxisAngle(n.startsWith('tail') ? AZ : AY, yaw[n]));
       if (!Q) { b.position.copy(this.off[i]); if (P.dz[n]) b.position.z += P.dz[n]; }
     });

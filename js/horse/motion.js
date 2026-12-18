@@ -80,7 +80,8 @@ export class HorseMotion {
     this.turn += (clamp(s.steer || 0, -1, 1) - this.turn) * K(5);
     const G = gaitAt(this.vs, this._g || (this._g = {})), mv = this.mv, gal = ss(5.5, 10, this.vs), fast = ss(6, 30, this.vs);
     // 공중에선 다리를 안 젓고, 내려앉을 때 앞발부터 딛게 때를 맞춰 둠
-    if (this.air < 0.5) this.ph = (this.ph + back * dt * G.hz * Math.max(0.25, mv) * (v > 0.2 ? 1 : mv)) % 1; else this.ph = (G.at[1] + 0.97) % 1;
+    const dr = s.drift || 0, dk = ss(0, 1, Math.abs(dr)) * (1 - this.air), ds = dr < 0 ? -1 : 1; // (v0.145) 드리프트: 주저앉아 네 발로 버팀
+    if (this.air < 0.5) this.ph = (this.ph + back * dt * G.hz * (1 - dk) * Math.max(0.25, mv) * (v > 0.2 ? 1 : mv)) % 1; else this.ph = (G.at[1] + 0.97) % 1;
     if (this.ph < 0) this.ph += 1;
     const p = this.ph * PI2, air = ss(0, 1, this.air), vz = clamp((s.vz || 0) / 7, -1.15, 1.15);
     const st = this.stT < 1 ? Math.sin(Math.min(1, this.stT / 0.22) * Math.PI / 2) * Math.exp(-this.stT * 3.2) * this.stS : 0; // 비틀거림
@@ -92,11 +93,13 @@ export class HorseMotion {
     o.roll = clamp((s.accLat || 0) * 0.02, -0.3, 0.3) * g0 + 0.16 * st * Math.sin(this.stT * 13) * 1.4;
     const rr = s.rear || 0; // 앞발 들기: 몸통을 뒤로 세우고, 엉덩이가 뒷발 위에 오게 올리며 뒤로
     if (rr) { o.pitch += 0.92 * rr; o.y += 0.3 * rr; o.z += 0.46 * rr; }
+    if (dk) { const jt = 0.012 * Math.sin(this.t * 39); o.roll = mix(o.roll, ds * 0.3, dk); o.pitch = mix(o.pitch, 0.06 + jt, dk); o.y = mix(o.y, -0.3 + jt, dk); o.z += 0.04 * dk; }
     const tuck = G.flex * mv * g0 * (0.25 + Math.cos(p - 0.15)) + air * 0.12 * (1 - Math.abs(vz)); // 뒷다리가 앞으로 올 때 허리를 굽힘 (+)
     const a = o.a, piv = [1.42, -0.1], at = (q, base) => add(add(piv, rot(sub(q, piv), base)), [o.y, o.z]);
     const body = o.pitch;
     a.spine1 = body + tuck * 0.35; a.pelvis = body + tuck; a.spine2 = body - tuck * 0.12; a.chest = body - tuck * 0.35;
     if (rr) { a.pelvis -= 0.16 * rr; a.spine1 -= 0.06 * rr; a.chest += 0.08 * rr; } // (등이 활처럼)
+    if (dk) { a.pelvis += 0.26 * dk; a.spine1 += 0.1 * dk; a.chest -= 0.06 * dk; }
     // 뼈대 순서: 몸통(가운데) → 허리 → 골반 / 가슴. 자리: 가운데(spine2 자리)에서 앞뒤로 이어 감
     const Pm = at(J.spine2, body); // spine2 자리
     const Pc = add(Pm, rot(sub(J.chest, J.spine2), a.spine2)), Ps = sub(Pm, rot(sub(J.spine2, J.spine1), a.spine1)), Pp = sub(Ps, rot(sub(J.spine1, J.pelvis), a.pelvis));
@@ -137,6 +140,11 @@ export class HorseMotion {
         const pw = Math.sin((s.paw || 0) * 9 + (L[1] === 'l' ? 0 : Math.PI)), q = add(hip, rot([-0.4 + 0.13 * pw, -0.4 - 0.1 * pw], body));
         ty = mix(ty, q[0], rr); tz = mix(tz, q[1], rr);
       }
+      if (dk) { // 드리프트: 뒷발은 배 밑으로, 앞발은 앞으로 뻗어 버팀 (바깥 다리가 더 멀리)
+        const ot = (L[1] === 'r') === (ds > 0) ? 1 : -1, jt = 0.02 * Math.sin(this.t * 43 + i * 2.1);
+        ty = mix(ty, home[0] + (ot > 0 ? -0.1 : 0.12) - (f ? 0.13 : 0), dk); tz = mix(tz, home[1] + (f ? -0.24 : -0.4) - 0.07 * ot + jt, dk); hoof = mix(hoof, 0.16, dk); past = mix(past, 0.3, dk);
+      }
+      o.lr = dk * ds;
       if (f) { // 어깨뼈: 앞다리가 나가고 들어오는 쪽으로 어깨가 밀림 (사람 눈엔 어깨가 도는 것)
         const sh = clamp((tz - home[1]) * 0.27, -0.2, 0.16) ;
         o.dz[L + '0'] = sh; hip = add(hip, [Math.abs(sh) * 0.12, sh]);
@@ -153,15 +161,17 @@ export class HorseMotion {
     a.neck1 = -low * 0.75 + nod * 0.7 + idle + body * 0.45 - 0.5 * Math.max(0, st) + air * (-0.12 * (1 - vz * vz) - 0.1 * vz);
     a.neck2 = -low + nod + idle * 1.5 + body * 0.3 - 0.6 * Math.max(0, st) + air * -0.1;
     a.head = -low * 0.15 + nod * 0.5 + idle * 1.2 + body * 0.15 + 0.12 * gal - 0.3 * Math.max(0, st) + air * 0.1;
+    if (dk) { a.neck1 = mix(a.neck1, 0.1, dk); a.neck2 = mix(a.neck2, 0.02, dk); a.head = mix(a.head, -0.2, dk); }
     if (rr) { const tw = 0.1 * Math.sin((s.paw || 0) * 7); a.neck1 -= (0.05 - tw) * rr; a.neck2 -= (0.12 - tw) * rr; a.head -= (0.42 - tw) * rr; } // 목을 둥글게 말고 턱을 당김, 조금 흔듦
     o.s.neck1 = look * 0.1; o.s.neck2 = look * 0.22 + (1 - mv) * 0.06 * Math.sin(this.t * 0.31); o.s.head = look * 0.3 + (1 - mv) * 0.12 * Math.sin(this.t * 0.31);
+    if (dk) { o.s.neck1 += -ds * 0.16 * dk; o.s.neck2 += -ds * 0.22 * dk; o.s.head += -ds * 0.16 * dk; } // 미끄러지는 쪽을 봄
     o.s.spine2 = look * 0.03; o.s.pelvis = -look * 0.05;
     // ---------- 꼬리: 빠르면 뒤로 날리고 물결침 ----------
     const flow = ss(2, 22, this.vs), N = this.tail.length;
     for (let i = 0; i < N; i++) {
       const T = this.tail[i], wv = Math.sin(p - i * 0.85 + 0.6), sw = (1 - mv) * 0.22 * Math.pow(Math.max(0, Math.sin(this.t * 0.7)), 6) * Math.sin(this.t * 5 - i * 0.5);
-      const ta = a.pelvis - [0.35, 0.75, 0.95, 1.0, 0.95][i] * flow * (0.95 + 0.1 * Math.sin(this.t * 3.1)) + wv * (0.05 + 0.05 * i) * mv * (0.4 + 0.6 * flow) + air * vz * 0.3 + br * 0.01 - 0.62 * rr;
-      const ts = -look * 0.12 * (i + 1) * 0.6 + sw * (i + 1) * 0.5 + Math.sin(this.t * 4.3 - i * 0.9) * 0.05 * flow * i;
+      const ta = a.pelvis - 0.5 * dk - [0.35, 0.75, 0.95, 1.0, 0.95][i] * flow * (0.95 + 0.1 * Math.sin(this.t * 3.1)) + wv * (0.05 + 0.05 * i) * mv * (0.4 + 0.6 * flow) + air * vz * 0.3 + br * 0.01 - 0.62 * rr;
+      const ts = -ds * 0.12 * dk * (i + 1) - look * 0.12 * (i + 1) * 0.6 + sw * (i + 1) * 0.5 + Math.sin(this.t * 4.3 - i * 0.9) * 0.05 * flow * i;
       const w = 16 - i * 1.8, z = 0.6;
       for (let h = dt; h > 1e-6; h -= 1 / 120) { const q = Math.min(h, 1 / 120); T.av += (w * w * (ta - T.a) - 2 * z * w * T.av) * q; T.a += T.av * q; T.sv += (w * w * (ts - T.s) - 2 * z * w * T.sv) * q; T.s += T.sv * q; }
       a['tail' + i] = T.a; o.s['tail' + i] = T.s;
