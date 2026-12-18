@@ -255,6 +255,24 @@ function enterMenu() {
   if (resume && resume.start) { resume.start = false; setTimeout(() => { if (screen === 'menu') startGame(); }, 700); } // (v0.067 맵 바꾼 뒤 바로 출발)
 }
 
+// 처음 화면으로 (v0.119 사용자 요청 "메인화면으로 갈 수 있게 … 제일 처음 화면"): 메뉴 오른쪽 위 '처음 화면'·Esc → 어떻게 할지(이 폰·키보드·폰 핸들)부터 다시 고름
+let homeHold = false; // 이미 맞춰 둔 폰 핸들이 연결된 채 왔으면 폰 값이 와도 저절로 메뉴로 안 돌아감 ('연결된 폰으로 하기'나 폰의 '메뉴'를 눌러야)
+function goHome() {
+  if (screen !== 'menu' || PK.on || MP.open) return;
+  if (onlineNet.inRoom) { onlineNet.leave(); onMsg(''); } // (온라인 방에 있었으면 방에서도 나감)
+  kbMode = paused = false;
+  $('pause').hidden = true;
+  if (SOLO.on) { SOLO.on = false; soloLayout(); }
+  homeHold = !!P1.link && !!P1.zeroed;
+  $('lbPhone').hidden = !homeHold;
+  fadeV = 0.9; // (차 자리가 바뀌니 잠깐 어둠에서)
+  show('lobby');
+  lobbyPlace();
+  world.setTime(FREE_TOD, true);
+  lobbyQr(!!P1.link && !homeHold);
+}
+function homePhone() { if (screen !== 'lobby' || !homeHold) return; homeHold = false; enterMenu(); }
+
 function startGame(tut = false) { // tut: (v0.075) 튜토리얼 — 자유 주행처럼 혼자, 그 위에 할 일 판
   if (!tut && menu.mode === 'online' && onlineNet.role !== 'host') return; // 온라인: 방장만 시작
   if (isSplit() && (tut || menu.mode !== 'split')) splitMode(false);
@@ -605,6 +623,8 @@ $('wPrev').onclick = () => watchStep(-1);
 $('wNext').onclick = () => watchStep(1);
 $('wResult').onclick = () => watchResults();
 $('menuBtn').onclick = () => enterMenu();
+$('homeBtn').onclick = () => goHome();
+$('lbPhone').onclick = () => homePhone();
 
 // ---------- 키보드 (WASD). 키를 누르는 동안은 폰보다 키보드가 우선 ----------
 const KB = { w: false, a: false, s: false, d: false, steer: 0 };
@@ -634,6 +654,7 @@ window.addEventListener('keydown', (e) => {
   } else if (screen === 'finish' && !e.repeat && e.code === 'Enter' && canEnd()) { e.preventDefault(); watchResults(); } // (v0.113)
   else if (screen === 'score' && !e.repeat && (e.code === 'Enter' || e.code === 'Space')) { e.preventDefault(); scoreNext(); } // (v0.112 한 항목씩 넘기기 — 예전엔 통째로 건너뛰기)
   if (e.code === 'Escape' && driving()) enterMenu();
+  else if (e.code === 'Escape' && screen === 'menu' && !e.repeat && e.target.tagName !== 'INPUT') { if (!$('mSet').hidden) setPanel(false, true); else goHome(); } // (v0.119 · repeat: 꾹 눌러도 한 번에 하나씩)
 });
 window.addEventListener('keyup', (e) => {
   if (e.code === 'KeyW') gasEdge(!isSplit() || !p1Phone() ? 1 : 2, false, e.timeStamp);
@@ -731,6 +752,7 @@ net.on('phone', (slot, link) => {
   if (slot === 1) { P2.link = link; P2.zeroed = false; drawP2(); sendUi(); return; } // (v0.042 2P 폰)
   if (slot !== 0) return;
   P1.link = link;
+  homeHold = false; $('lbPhone').hidden = true;
   if (screen === 'lobby') { lobbyMsg("폰 연결됨 — 폰을 가로로 두 손에 쥐고 '가운데 맞추기'를 누르세요", 'ok'); lobbyQr(true); }
   sendUi();
 });
@@ -738,6 +760,7 @@ net.on('phone-lost', (slot) => {
   if (slot === 1) { P2.link = null; P2.zeroed = false; P2.gas = P2.brake = false; drawP2(); return; }
   if (slot !== 0) return;
   P1.link = null;
+  homeHold = false; $('lbPhone').hidden = true;
   phoneLost();
 });
 function btnFrom(b, s) { b.btn = !!s.btn; b.left = !!s.left; b.right = !!s.right; b.boost = !!s.boost; b.side = !!s.side; } // (v0.066 핸들 폰 버튼)
@@ -756,8 +779,8 @@ net.on('input', (slot, s) => {
   if (slot !== 0) return;
   if (!!s.gas !== !!P1.gas) gasEdge(1, !!s.gas, performance.now()); // (v0.048 부스트: 폰 가속 두 번)
   P1.angle = s.angle; P1.gas = s.gas; P1.brake = s.brake; P1.zeroed = s.zeroed; btnFrom(BTN1, s);
-  if (!s.zeroed) return;
-  if (screen === 'lobby') enterMenu();
+  if (!s.zeroed) { homeHold = false; return; }
+  if (screen === 'lobby' && !homeHold) enterMenu();
   if (paused) { paused = false; $('pause').hidden = true; }
 });
 net.on('event', (slot, ev) => {
@@ -790,6 +813,7 @@ net.on('event', (slot, ev) => {
   else if (ev.kind === 'watch' && screen === 'watch') watchStep(ev.d > 0 ? 1 : -1);
   else if (ev.kind === 'watch' && screen === 'finish') watchStart();
   else if (ev.kind === 'results' && screen === 'watch') watchResults();
+  else if (ev.kind === 'menu' && screen === 'lobby') homePhone();
   else if (ev.kind === 'menu' && driving()) enterMenu();
 });
 

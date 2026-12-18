@@ -62,7 +62,7 @@ button:focus-visible { outline:.18rem solid var(--acc); outline-offset:.15rem; }
 .lb-side { display:flex; flex-direction:column; gap:1.7rem; width:min(21rem, 40vw); }
 .lb-side .mark { font-size:clamp(2.3rem, 5vw, 3.9rem); text-shadow:0 .12em .5em rgba(0,0,0,.45); }
 .lb-act { display:flex; flex-direction:column; gap:.6rem; }
-.lb-act .kb, .lb-act .solo, .lb-act .ghost { margin:0; }
+.lb-act .kb, .lb-act .solo, .lb-act .go, .lb-act .ghost { margin:0; }
 .lb-act .kb { background:var(--acc); color:#fff; } .lb-act .kb:hover { background:#e01822; }
 .touch .lb-act .kb { background:var(--well2); } /* (터치 기기는 '이 폰으로 하기'가 빨강) */
 .lb-setbtn { background:rgba(28,30,35,.88); }
@@ -714,7 +714,7 @@ body.touch.tut { --btnX:calc(1.1rem + min(24rem, var(--vw) * 40) + .5rem); } /* 
 #menuBtn { position:absolute; left:var(--btnX); top:2.1rem; pointer-events:auto; }
 body.split #menuBtn { left:50%; top:.6rem; translate:-50% 0; }
 #soloBtns { position:absolute; left:var(--btnX); top:4.25rem; display:flex; flex-direction:column; align-items:flex-start; gap:.35rem; pointer-events:auto; }
-.touch #menuBtn small { display:none; } /* (폰엔 Esc가 없음) */
+.touch #menuBtn small, .touch #homeBtn small { display:none; } /* (폰엔 Esc가 없음) */
 @media (max-width: 720px) { .touch .tower { --hudK:.58; } body.touch { --btnX:calc(1.1rem + 15.5rem * .58 + .3rem); } .touch #menuBtn, .touch #soloBtns .chip { padding-left:.75rem; padding-right:.75rem; } } /* (작은 폰: 순위표를 줄여 메뉴가 신호등에 안 걸리게) */
 
 /* 출발 신호: 신호대 5칸 (칸마다 불 둘) + 숫자 */
