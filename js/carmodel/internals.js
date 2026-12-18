@@ -138,6 +138,7 @@ export function internalsCenter(mb, S, level) {
   const seg = rich ? 20 : 8;
   // 엔진룸 바닥판·방화벽 (몸통 바퀴집 벽 x ±0.57 사이, 대시보드 밑 선반 바로 앞)
   box(mb, 'carbonMatte', P, [0, 0.125, -1.355], [1.12, 0.012, 1.19]);
+  box(mb, 'carbonMatte', P, [0, 0.125, 1.275], [0.9, 0.014, 0.65]); // (뒤쪽은 바닥이 좁아짐)
   box(mb, 'carbonMatte', P, [0, 0.405, -0.765], [1.12, 0.57, 0.012]);
   // 엔진 V8 (앞 차축 바로 뒤): 오일 팬·블록·두 줄 실린더(45°)·빨간 헤드 덮개
   const ez = -1.12;
@@ -197,4 +198,36 @@ export function internalsCenter(mb, S, level) {
     const n = v3.cross([1, 0, 0], v);
     lathe(mb, 'black', P, [[0.0, 0.0], [0.08, 0.0], [0.08, 0.025], [0.0, 0.025]], { c: v3.add(o, v3.scale(n, 0.035)), ax: n, ...frameFor(n) }, seg, { smooth: false });
   }
+}
+
+// 뚫려 보이던 자리 채우기 (v0.130 사용자 요청 "차 부서질 때 투명한 부분 안 나오게 … 부품이나 다른 거 좀 넣어서"): 다 몸통 안쪽이라 붙어 있을 땐 안 보임
+//   실내 바닥·가운데 터널, 문 안쪽 충격 흡수판, 조수석 자리 장비 통, 앞 범퍼 옆 공기 통로, 뒤 범퍼 옆 소음기, 뒤 바닥 밑 덮개
+// side: 오른쪽 절반(거울로 왼쪽까지) / 아니면 가운데 하나뿐인 것
+export function internalsFill(mb, level, side) {
+  const { rich, rear } = LV[level] || LV.mid, P = PART.body, sg = rich ? 16 : 8;
+  if (!rear) return; // (1인칭 내 차는 안에서 봐서 뺌)
+  if (side) {
+    // 문 안쪽: 벌집 충격 흡수판 (검은 판 + 알루미늄 띠 둘)
+    box(mb, 'carbonMatte', P, [0.665, 0.29, 0.05], [0.03, 0.25, 1.2]);
+    for (const y of [0.235, 0.345]) box(mb, 'alu', P, [0.682, y, 0.05], [0.006, 0.018, 1.1]);
+    for (const z of [-0.35, 0.05, 0.45]) box(mb, 'interior', P, [0.683, 0.29, z], [0.006, 0.07, 0.16], undefined, C.strap);
+    // 앞 범퍼 옆: 브레이크 식히는 공기 통로
+    box(mb, 'carbonMatte', P, [0.665, 0.34, -1.71], [0.2, 0.32, 0.2]);
+    box(mb, 'mesh', P, [0.665, 0.34, -1.815], [0.15, 0.22, 0.01]);
+    // 뒤 범퍼 옆: 검은 벽 + 소음기 통 + 띠
+    box(mb, 'carbonMatte', P, [0.69, 0.5, 1.86], [0.26, 0.52, 0.05]);
+    const fr = { c: [0.67, 0.42, 1.96], ax: [0, 1, 0], u: [1, 0, 0], v: [0, 0, -1] };
+    lathe(mb, 'housing', P, [[0.0, -0.13], [0.07, -0.12], [0.08, -0.1], [0.08, 0.2], [0.07, 0.22], [0.0, 0.23]], fr, sg, { smooth: false });
+    for (const y of [-0.04, 0.13]) lathe(mb, 'black', P, [[0.084, y], [0.084, y + 0.025]], fr, sg);
+    return;
+  }
+  // 실내: 바닥판 · 가운데 터널 · 조수석 자리 장비 통(뚜껑 + 손잡이 띠)
+  box(mb, 'carbonMatte', P, [0, 0.125, 0.095], [1.3, 0.014, 1.71]);
+  box(mb, 'carbonMatte', P, [0, 0.125, 1.275], [0.9, 0.014, 0.65]); // (뒤쪽은 바닥이 좁아짐)
+  box(mb, 'carbonMatte', P, [0, 0.2, 0.1], [0.16, 0.15, 1.6]);
+  box(mb, 'interior', P, [0.36, 0.29, 0.42], [0.42, 0.3, 0.5], undefined, C.dark);
+  box(mb, 'alu', P, [0.36, 0.448, 0.42], [0.43, 0.016, 0.51]);
+  for (const x of [0.24, 0.48]) box(mb, 'interior', P, [x, 0.3, 0.42], [0.03, 0.31, 0.52], undefined, C.strap);
+  // 뒤 바닥 밑: 트렁크 바닥판과 길 사이
+  box(mb, 'black', P, [0, 0.285, 1.83], [1.1, 0.13, 0.4]);
 }

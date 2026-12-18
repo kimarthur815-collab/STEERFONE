@@ -9,6 +9,7 @@ import { PART, PARTS } from '../carmodel/partlist.js';
 import { RULES, LOOSE, OFF } from '../damage.js';
 import { VERSION } from '../version.js';
 import { Dance } from './dance.js';
+import { buildGuts } from './guts.js';
 
 export const GAME = {
   urls: ['assets/classic/game-car.glb', 'assets/classic/game-car-far.glb', 'assets/classic/game-robot.glb', 'assets/classic/game-robot-far.glb', 'assets/classic/robot-run.glb'],
@@ -52,7 +53,7 @@ function amplify(q, m, f) {
 
 // 손상 부품(스포츠카 부품 이름) → 클래식 차 부품 번호 (트리포 부품, 트리포 x > 0 = 왼쪽). 스포츠카에만 있는 것(리어 윙)은 비움
 const DMG_PARTS = {
-  bumperF: [23, 25, 46, 54, 52, 58, 61, 43], splitter: [36, 31], hood: [1],
+  bumperF: [23, 25, 46, 54, 52, 58, 61, 43, 78, 79], splitter: [36, 31], hood: [1],
   head_l: [35], head_r: [53], mirror_l: [20], mirror_r: [19],
   door_l: [10], win_l: [48], door_r: [24, 59], win_r: [41],
   skirt_l: [30], skirt_r: [33], bumperR: [7, 64], diffuser: [28], trunk: [21], wing: [],
@@ -132,7 +133,7 @@ async function buildKit() {
   const carMap = car.parts[0].mesh.material.map, robotMap = robot.parts[0].mesh.material.map; // (아틀라스: 먼 모양도 이걸로 — 밉맵이 알아서 흐리게)
   const debris = [];
   const kit = {
-    tf, rig, debris,
+    tf, rig, debris, guts: buildGuts(GAME.back), // (v0.130 부품이 떨어지면 보이는 속)
     car: { parts: car.parts, rest: carRest, kinds: CAR_KINDS, map: carMap, near: bake(car, car.parts, CAR_KINDS, (p) => p.mat, rig, debris), far: bake(carF, car.parts, CAR_KINDS, (p) => p.mat, rig) },
     robot: { parts: robot.parts, rest: robotRest, kinds: ROBOT_KINDS, map: robotMap, near: bake(robot, robot.parts, ROBOT_KINDS, (p) => (p.mat === 'tire' ? 'rtire' : 'armor'), rig), far: bake(robotF, robot.parts, ROBOT_KINDS, (p) => (p.mat === 'tire' ? 'rtire' : 'armor'), rig) },
     mats: Object.fromEntries(['plain', 'trim', 'wheel', 'tire', 'head', 'tail'].map((k) => [k, classicMaterial(k, carMap)])),
@@ -262,6 +263,8 @@ export class ClassicCar extends THREE.LOD {
     const L0 = new THREE.Group(), L1 = new THREE.Group();
     L0.add(this.carMesh[0], this.robotMesh[0]); L1.add(this.carMesh[1], this.robotMesh[1]);
     this.addLevel(L0, 0, 0.06); this.addLevel(L1, 60, 0.06);
+    this.guts = new THREE.Mesh(kit.guts.geo, kit.guts.mat); this.guts.receiveShadow = true; this._gw = 4; // (처음 몇 장은 그려서 셰이더를 미리 — 온전한 차는 껍데기에 가려 안 보임)
+    this.add(this.guts);
     this.models = [this]; // (wreck.car가 받는 '모양' 자리 — 조각은 look.detach가 만듦)
     this.userData.look = new ClassicLook(this);
     // 달리기: 뼈 묶음을 차마다 하나씩 (장면엔 안 넣고 움직임만 셈)
@@ -324,6 +327,8 @@ export class ClassicCar extends THREE.LOD {
     const robotOn = t > 0.02, carOn = t < 0.995;
     for (const m of this.robotMesh) m.visible = robotOn;
     for (const m of this.carMesh) m.visible = carOn;
+    if (this._gw > 0 && dt > 0) this._gw--;
+    this.guts.visible = t === 0 && (this._gw > 0 || LOOK_IDS.some((id) => L.state[id] !== 0));
   }
 
   // 달리기 한 순간: 속도에 맞춰 돌린 뒤, 부품마다 붙은 뼈가 쉰 자세에서 움직인 만큼 부품도 (통째로)

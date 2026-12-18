@@ -34,10 +34,11 @@ import { CAR } from '../js/car.js';
 {
   const { MeshBuilder } = await import('../js/carmodel/mesh.js');
   const { BodySurface } = await import('../js/carmodel/surface.js');
-  const { internalsCenter } = await import('../js/carmodel/internals.js');
+  const { internalsCenter, internalsFill } = await import('../js/carmodel/internals.js');
   const { noseZ, tailZ } = await import('../js/carmodel/layout.js');
   const S = new BodySurface(), mb = new MeshBuilder();
   internalsCenter(mb, S, 'high');
+  internalsFill(mb, 'high', true); internalsFill(mb, 'high', false); // (v0.130 채운 속도)
   const secs = new Map();
   const section = (z) => { // 오른쪽 절반 단면 (위 가운데 → 아래 가운데)
     const k = Math.round(z * 100) / 100;
