@@ -2,6 +2,7 @@
 // QR로 폰 연결(또는 키보드) → 메뉴(레이스/자유 주행, 바퀴 수, AI 실력) → 출발 신호 → 레이스 → 결과
 import { displayNet, netKept } from './net.js';
 import { RULES, GP_N, gpMaps, survivalOut, gpScores, survScores } from './modes.js';
+import { musicFor } from './music.js';
 import { tutPic, tutPicLight } from './tutpic.js';
 import { makeGround } from './terrain.js';
 import { circuitLayout, makeCircuitGround } from './circuit.js';
@@ -203,7 +204,7 @@ player.manual = manual();
 player.kind = menu.car; world.setPlayerKind(menu.car); world.setPlayerLivery(LIVERIES[menu.color]); // (v0.080 메뉴 뒤 배경 차도 고른 차로)
 // 배경 음악 (v0.024, 사용자가 준 "Sunstruck Drive" — 앞뒤 빈 소리 자르고 소리 크기 맞춤): 첫 터치·클릭·키 뒤부터 계속 반복
 // 메뉴 '음악'으로 켜고 끔 (이 기기에 기억). 브라우저는 사용자가 한 번 건드리기 전엔 소리를 못 냄
-const bgm = new Audio('audio/sunstruck-drive.mp3');
+const bgm = new Audio(musicFor(MAP.id)); // (v0.148) 맵마다 다른 곡 (js/music.js)
 bgm.loop = true;
 bgm.preload = 'auto';
 bgm.volume = 0.5; // (v0.083 사용자 "노래 10%정도 줄여줘": 0.55 → 0.5)
