@@ -404,6 +404,13 @@ body.cine::before, body.cine::after { transform:scaleY(1); }
 body.rpcine::before, body.rpcine::after { transform:scaleY(1); transition-duration:.5s; } /* (v0.064 리플레이 먼저: 영화처럼 위아래 검은 띠) */
 @media (prefers-reduced-motion: reduce) { body::before, body::after { transition:none; } }
 /* 맨 처음 차가 들어온 뒤 남은 시간 (화면 위 가운데) */
+/* (v0.141 서바이벌) 이번 바퀴 꼴찌 경고: 화면 위 가운데 (2인용은 제 반쪽) */
+.elim { position:absolute; left:50%; top:5.6rem; transform:translateX(-50%); padding:.5rem 1.3rem .55rem; background:rgba(150,18,24,.92); color:#fff; font:800 1.35rem/1.1 var(--f-ui); clip-path:var(--clipL); white-space:nowrap; font-variant-numeric:tabular-nums; }
+.elim[hidden] { display:none; } .elim.hurry { background:var(--acc); animation:elimP .5s ease-in-out infinite alternate; }
+body.split .elim { left:25%; font-size:1.1rem; } body.split #elim2 { left:75%; }
+@keyframes elimP { to { filter:brightness(1.45); } }
+@media (prefers-reduced-motion: reduce) { .elim.hurry { animation:none; } }
+.rule-help { margin:-.1rem 0 .1rem; text-align:right; }
 #endCd { position:absolute; left:50%; top:.7rem; transform:translateX(-50%); /* (v0.093 메뉴·복귀가 왼쪽 위로 가서 가운데 위는 신호등·남은 시간만) */ display:flex; align-items:center; gap:.65rem; padding:.35rem .95rem .4rem;
   background:var(--panel); border-radius:var(--rad); box-shadow:0 0 0 1px rgba(255,255,255,.08); }
 #endCd span { font:700 .85rem var(--f-ui); color:var(--mute); }

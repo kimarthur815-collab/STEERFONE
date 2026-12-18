@@ -270,7 +270,7 @@ function applyUi() {
     $('pLapsN').textContent = ui.menu.laps;
     for (const b of document.querySelectorAll('#menuScreen .mrow button')) b.classList.toggle('on', String(ui.menu[b.dataset.k]) === b.dataset.v);
     drawSens();
-    for (const r of document.querySelectorAll('#menuScreen .race-only')) r.hidden = ui.menu.mode === 'free';
+    for (const r of document.querySelectorAll('#menuScreen .race-only')) r.hidden = ui.menu.mode === 'free' || (ui.menu.mode !== 'online' && ui.menu.rule === 'surv' && r.classList.contains('laps-row')) || (ui.menu.mode === 'online' && r.classList.contains('rule-row'));
     for (const r of document.querySelectorAll('#menuScreen .online-note')) r.hidden = ui.menu.mode !== 'online'; // 온라인 방은 게임 화면에서
     $('pTut').hidden = ui.menu.mode === 'online'; // (v0.075 튜토리얼은 혼자)
   }
@@ -284,6 +284,7 @@ function applyUi() {
   $('fSkip').hidden = !going; $('fNext').hidden = !(going || early); // (v0.112 '다음': 한 항목씩 · v0.113 아직 발표 전이면 '바로 발표 보기')
   $('fNext').textContent = early ? '바로 발표 보기' : '다음';
   $('fAgain').hidden = going || sc === 'finish'; // (다시 하기는 발표가 끝난 뒤에)
+  $('fAgain').textContent = (ui.score && ui.score.again) || '다시 하기'; // (v0.141 그랑프리: 다음 맵)
   if (sc === 'score') { // (v0.047) 발표 중엔 '건너뛰기', 끝나면 합계 순위·점수
     const s = ui.score || { done: false };
     $('fWatch').hidden = true;

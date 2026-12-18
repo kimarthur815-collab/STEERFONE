@@ -234,6 +234,9 @@ export class Damage {
     return amt;
   }
 
+  // (v0.141 서바이벌 탈락) 남은 내구도·무적과 상관없이 그 자리에서 펑
+  blast() { this.hp = 0; this.dead = true; this._ev(['x']); this._blowOff(); this.ver++; }
+
   _wear(amt, zone) {
     this.hp = Math.max(0, this.hp - amt);
     for (const h of HP_NOTES) if (this.hp < h && this.noteHp > h) { this.noteHp = h; if (this.notes && this.hp > 0) this.notes.push({ hp: h }); } // (v0.040)

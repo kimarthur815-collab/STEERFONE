@@ -1,0 +1,23 @@
+// 레이스 방식 (v0.141): 서바이벌 탈락 순서 · 그랑프리 점수
+import assert from 'node:assert/strict';
+import { gpMaps, survivalOut, gpScores, survScores } from '../js/modes.js';
+import { Race } from '../js/race.js';
+import { Track } from '../js/track.js';
+import { revealPlan } from '../js/score.js';
+
+assert.deepEqual(gpMaps(['coast', 'circuit', 'desert'], 'desert'), ['desert', 'coast', 'circuit']);
+{ // 네 대: n−1대가 바퀴를 끝낸 순간 남은 한 대만, 한 바퀴에 한 대
+  const tr = new Track(), cars = [0, 1, 2, 3].map(() => ({ trackS: 0, trackD: 0 })), R = new Race(tr, cars, 3); R.rule = 'surv';
+  const q = R.racers; q.forEach((r) => { r.cross = 1; });
+  assert.equal(survivalOut(q, 1), null); q[0].cross = 2; q[1].cross = 2; assert.equal(survivalOut(q, 1), null); q[3].cross = 2; assert.equal(survivalOut(q, 1), q[2]);
+  q[2].out = 50; assert.ok(q[2].done); assert.equal(survivalOut(q, 2), null); q[3].cross = 3; q[1].cross = 3; assert.equal(survivalOut(q, 2), q[0]); q[0].out = 90;
+  q[1].cross = 4; assert.equal(survivalOut(q, 3), q[3]); q[3].out = 130; assert.equal(survivalOut(q, 4), null); q[1].finish = 130;
+  assert.deepEqual(R.standings().map((r) => r.k), [1, 3, 0, 2]); assert.ok(R.allDone());
+}
+const base = { cats: [], n: 3, rows: [['a', 2], ['b', 1], ['c', 3]].map(([id, order]) => ({ id, order, pts: { pos: 700 }, val: {}, total: 1000, title: { name: 'x' }, fin: '완주' })) };
+{ // 등수 점수가 쌓이고, 같으면 이번 등수가 앞선 쪽
+  const s = gpScores(base, { a: 10, b: 7, c: 5 }); assert.deepEqual(s.rows.map((r) => [r.id, r.pts.pos, r.total, r.rank]), [['a', 7, 17, 2], ['b', 10, 17, 1], ['c', 5, 10, 3]]); assert.equal(s.winner, 'b');
+  const p = revealPlan(s); assert.equal(p.length, 1); assert.deepEqual(p[0].after, { a: 17, b: 17, c: 10 }); assert.equal(s.rows[0].title.name, 'x');
+}
+{ const s = survScores(base, { a: 120, b: 120, c: 60 }, { a: 1, b: 2, c: 0 }); assert.equal(s.winner, 'b'); assert.deepEqual(s.rows.map((r) => r.rank), [2, 1, 3]); assert.match(s.rows[2].val.pos, /1바퀴째 탈락/); }
+console.log('modes ok');

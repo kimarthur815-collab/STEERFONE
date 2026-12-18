@@ -25,7 +25,7 @@ export class Race {
     this.laps = laps;
     this.time = 0;
     this.nBins = Math.max(1, Math.round(track.length / LAP.bin));
-    this.racers = cars.map((car, k) => ({ car, k, cross: 0, bins: new Uint8Array(this.nBins), cov: 0, lastS: car.trackS, finish: null, lapT0: null, best: null }));
+    this.racers = cars.map((car, k) => ({ car, k, cross: 0, bins: new Uint8Array(this.nBins), cov: 0, lastS: car.trackS, finish: null, out: null, get done() { return this.finish !== null || this.out !== null; }, lapT0: null, best: null })); // (v0.141 out: 서바이벌에서 탈락한 때)
     this.endAt = null; // (v0.047) 맨 처음 차가 들어온 뒤 레이스가 끝나는 때 (main.js가 정함)
     this.over = false;
   }
@@ -35,7 +35,7 @@ export class Race {
     this.time += dt;
     const L = this.track.length;
     for (const r of this.racers) {
-      if (r.finish !== null || r.car.remote) continue; // 온라인 남의 차는 그 기기가 센 바퀴·완주를 받아서 씀
+      if (r.done || r.car.remote) continue; // 온라인 남의 차는 그 기기가 센 바퀴·완주를 받아서 씀
       const c = r.car, s = c.trackS, last = r.lastS;
       r.lastS = s;
       // v0.040: 복귀(R·AI 복귀)로 옮겨진 건 선을 지난 게 아님 (예전엔 결승선 바로 앞에서 R을 누르면 한 바퀴로 셈)
@@ -51,7 +51,7 @@ export class Race {
           r.bins.fill(0); r.cov = 0;
           if (r.cross >= 2 && r.lapT0 !== null) { const lt = this.time - r.lapT0; if (r.best === null || lt < r.best) { r.best = lt; r.bestAt = this.time; } } // (v0.047 가장 빠른 바퀴 · v0.057 끝난 때)
           r.lapT0 = this.time;
-          if (r.cross > this.laps) r.finish = this.time;
+          if (r.cross > this.laps && this.rule !== 'surv') r.finish = this.time; // (서바이벌은 마지막 한 대가 남을 때 — main.js survTick)
         }
       } else if (near && last < L * 0.2 && s > L * 0.8 && last + L - s < LAP.jump) {
         r.bins.fill(0); r.cov = 0; // 거꾸로 넘으면 이번 바퀴는 처음부터 다시 돌아야 함
@@ -69,13 +69,15 @@ export class Race {
     return this.racers.slice().sort((a, b) => {
       const fa = a.finish !== null, fb = b.finish !== null;
       if (fa !== fb) return fa ? -1 : 1;
+      if ((a.out !== null) !== (b.out !== null)) return a.out === null ? -1 : 1; // 탈락한 차는 뒤로, 늦게 탈락한 차가 앞
+      if (a.out !== null) return b.out - a.out;
       return fa ? a.finish - b.finish : this.progress(b) - this.progress(a);
     });
   }
 
   // (v0.047) 다 끝났나: 모두 완주 (나간 차는 빼고)
   allDone() {
-    return this.racers.every((r) => r.finish !== null || r.car.gone);
+    return this.racers.every((r) => r.done || r.car.gone);
   }
 
   rankOf(car) {

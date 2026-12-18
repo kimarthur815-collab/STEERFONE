@@ -318,7 +318,7 @@ export function scoreRace(entries, raceLen) {
 // 발표 순서표: 점수가 모두 0인 항목은 건너뜀 (순위는 늘). 항목마다 { key, 항목 정보, 끝난 뒤 합계 }
 export function revealPlan(res) {
   const plan = [];
-  const run = Object.fromEntries(res.rows.map((r) => [r.id, 0]));
+  const run = Object.fromEntries(res.rows.map((r) => [r.id, (res.base && res.base[r.id]) || 0])); // (v0.141 base: 그랑프리 지난 맵까지 점수)
   for (const c of res.cats) {
     const any = res.rows.some((r) => r.pts[c.key] !== 0);
     if (!any && c.key !== 'pos') continue;
