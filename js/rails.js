@@ -29,9 +29,15 @@ export class Rails {
       const a = k * this.len, b = a + this.len;
       if (b > track.gap[0] - 0.5 && a < track.gap[1] + 0.5) this.gone[k] = 1;
     }
+    // (v0.116 사막) 한쪽만 처음부터 없는 판 (지름길 구멍): goneS[쪽][판]
+    this.goneS = [new Uint8Array(this.n), new Uint8Array(this.n)];
+    if (track.railGaps && track.railGaps.length) for (let side = 0; side < 2; side++) for (let k = 0; k < this.n; k++) {
+      if (track.railGone(side, (k + 0.5) * this.len)) this.goneS[side][k] = 1;
+    }
     this._gone();
   }
-  _gone() { for (let s = 0; s < 2; s++) for (let k = 0; k < this.n; k++) if (this.gone[k]) this.broken[s][k] = 1; }
+  isGone(side, k) { return !!(this.gone[k] || this.goneS[side][k]); }
+  _gone() { for (let s = 0; s < 2; s++) for (let k = 0; k < this.n; k++) if (this.isGone(s, k)) this.broken[s][k] = 1; }
 
   // 새 판 (레이스·자유 주행 시작)
   reset() {
@@ -47,7 +53,7 @@ export class Rails {
   // 코스 위치 s에서 가드레일이 바깥으로 밀려난 깊이 (m). 판 가운데 값 사이를 부드럽게 이음 (찌그러짐이 옆 판으로 번짐)
   offsetAt(side, s) {
     const x = s / this.len - 0.5, k0 = Math.floor(x), f = x - k0, t = f * f * (3 - 2 * f);
-    const v = (k) => { k = this.wrap(k); return this.gone[k] ? 0 : this.broken[side][k] ? this.p.brokenBend : this.dent[side][k]; }; // (끊긴 자리 옆 판은 안 휨)
+    const v = (k) => { k = this.wrap(k); return this.isGone(side, k) ? 0 : this.broken[side][k] ? this.p.brokenBend : this.dent[side][k]; }; // (끊긴 자리 옆 판은 안 휨)
     const a = v(k0), b = v(k0 + 1);
     return a + (b - a) * t;
   }

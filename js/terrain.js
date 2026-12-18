@@ -56,7 +56,8 @@ export function baseHeight(x, y) {
   return beach + (inland - beach) * smooth(45, 80, c);
 }
 
-export function buildTerrain(track, { cell = 6, margin = 500, reach = 32 } = {}) {
+// (v0.116 사막) base: 기본 지형 함수 (없으면 해안), kindOf: 땅 종류 함수 (x, y, h) → KIND (없으면 해안 — 모래사장·풀·바다)
+export function buildTerrain(track, { cell = 6, margin = 500, reach = 32, base = baseHeight, kindOf = null } = {}) {
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   for (let i = 0; i < track.count; i++) {
     x0 = Math.min(x0, track.x[i]); x1 = Math.max(x1, track.x[i]);
@@ -83,7 +84,7 @@ export function buildTerrain(track, { cell = 6, margin = 500, reach = 32 } = {})
   for (let gy = 0; gy < ny; gy++) {
     for (let gx = 0; gx < nx; gx++) {
       const k = gy * nx + gx;
-      const b = baseHeight(x0 + gx * cell, y0 + gy * cell);
+      const b = base(x0 + gx * cell, y0 + gy * cell);
       if (near[k] < reach) {
         const w = smooth(inner, reach, near[k]);
         h[k] = (roadZ[k] - 0.3) * (1 - w) + b * w;
@@ -97,7 +98,7 @@ export function buildTerrain(track, { cell = 6, margin = 500, reach = 32 } = {})
     return (a * (1 - tx) + b2 * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty;
   };
   const roadDist = (x, y) => near[Math.round((y - y0) / cell) * nx + Math.round((x - x0) / cell)] ?? Infinity;
-  return { x0, y0, cell, nx, ny, h, heightAt, roadDist };
+  return { x0, y0, cell, nx, ny, h, heightAt, roadDist, base: base === baseHeight ? undefined : base, kindOf };
 }
 
 // ---------- 맵 밖 운전 (v0.040 사용자 요청 "맵 나가도 어디 부딪히는 거만 아니면 괜찮게", 지름길) ----------
@@ -112,7 +113,7 @@ export const KIND = { road: 0, grass: 1, sand: 2, sea: 3, gravel: 4 }; // (grave
 // q: track.closest 결과 (가까운 곳 한 번 찾아 둔 것) — (x, y)가 q를 찾은 점에서 몇 m 안이면 직선으로 옮겨 씀
 export function makeGround(track, terrain) {
   const W = track.wallHalf, R = track.roadHalf, V = GROUND.verge;
-  const kindOf = (x, y, h) => (h < 0 ? KIND.sea : (landDist(x, y) < GROUND.sandC && h < GROUND.sandH ? KIND.sand : KIND.grass));
+  const kindOf = terrain.kindOf || ((x, y, h) => (h < 0 ? KIND.sea : (landDist(x, y) < GROUND.sandC && h < GROUND.sandH ? KIND.sand : KIND.grass)));
   // 가까운 도로 찾기 (z: 지금 높이 — 다리 위·아래 고름). 결과에 찾은 점(px, py)을 같이 둠
   function near(x, y, z, hint, out) {
     const q = track.closest(x, y, hint, z, out);

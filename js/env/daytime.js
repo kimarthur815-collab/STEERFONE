@@ -9,6 +9,10 @@ export const DAY = {
   ease: 1.6, // 클수록 해가 낮은(금빛) 시간이 길어짐
 };
 
+// (v0.116 사막 협곡, 사용자 결정 '한낮 → 노을'): 맵마다 해 흐름을 바꿈 — null이면 위 DAY (해안)
+let PROFILE = DAY;
+export function setDay(p) { PROFILE = p ? { ...DAY, ...p } : DAY; _lastT = NaN; }
+
 // (v0.044 서킷, 사용자 결정 '낮 고정'): 해를 한 자리에 둠 { el, az } — null이면 진행 따라
 let FIXED = null;
 export function fixSun(f) { FIXED = f || null; _lastT = NaN; }
@@ -17,8 +21,9 @@ export function fixSun(f) { FIXED = f || null; _lastT = NaN; }
 export function sunAngles(t) {
   if (FIXED) return { el: FIXED.el, az: FIXED.az };
   t = Math.min(1, Math.max(0, t));
-  const el = t <= 0.5 ? DAY.startEl * (1 - t / 0.5) ** DAY.ease : DAY.endEl * ((t - 0.5) / 0.5) ** 0.8;
-  const az = DAY.startAz + (DAY.endAz - DAY.startAz) * t;
+  const D = PROFILE;
+  const el = t <= 0.5 ? D.startEl * (1 - t / 0.5) ** D.ease : D.endEl * ((t - 0.5) / 0.5) ** 0.8;
+  const az = D.startAz + (D.endAz - D.startAz) * t;
   return { el, az };
 }
 
