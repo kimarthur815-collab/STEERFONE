@@ -1,0 +1,8 @@
+# 홍보영상 (2026-12-20, 43.7초 · 1080p)
+- **사용자가 한 말**: "홍보영상 하나만 만들어줘 공 많이 들여서" · "좀 ai 티 덜나게" · "유료 구독 애바인데" · "ai티는 폰트나 ui같은 디자인에서 나는 거니까 조심해서 최대한 게임 그래픽 자랑 하면서 인게임 자랑하자"
+- 그래서: 전부 게임 '높음' 그래픽을 한 장씩 그려 찍은 진짜 게임 장면. 글자는 게임 화면(HUD·폰)과 끝의 로고·주소뿐. 유료 서비스 안 씀. 음악은 게임의 Sunstruck Drive(뒤쪽을 박에 맞춰 이음), 효과음은 그 장면에서 게임이 실제로 낸 소리
+- 영상 파일은 저장소에 없음 (채팅으로 보냄). 다시 만들기·장면 바꾸기: `tools/promo/`
+  1. `tools/promo/serve.sh` (촬영용 복사본을 8126에) → `python3 tools/promo/edl.py` (박에 맞춘 편집표) → `python3 tools/promo/logo.py` · `python3 tools/promo/phoneseq.py 1.2` (폰 화면)
+  2. 장면 모양은 `shots.js` (차 자리·몰기·카메라·느리기), 순서와 박 수는 `edl.py` `SHOTS`. 미리 보기 `tools/promo/prev.sh desert c2,c3` · 값만 보기 `sim.py`
+  3. 찍기 `python3 tools/promo/film.py coast p1,e1 --mp4 --out final` (한 장 약 4초, CPU 하나씩 쓰니 맵 둘을 같이 돌리면 45분쯤) → `python3 tools/promo/mix.py final` (소리) → `python3 tools/promo/join.py` (합치기, `/tmp/promo`에 나옴)
+- 장면 하나만 바꾸면: 그 장면만 film.py → mix.py → join.py
