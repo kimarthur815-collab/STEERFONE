@@ -126,7 +126,7 @@ export class RunnerCar extends THREE.LOD {
     if (down) { // 나뒹굴기
       if (!this.down || (this._px && this._px.distanceToSquared(this.position) > 64)) {
         if (!this.rag) { this.rag = new RiderRag(this.man); this.rag.pull = 22; this.rag.drag = 7; this.rag.far = 3; }
-        this.rag.side = Math.random() < 0.5 ? 1 : -1; this.rag.start(this.man, this, now);
+        this.rag.side = this.fallSide || (Math.random() < 0.5 ? 1 : -1); this.fallSide = 0; this.rag.start(this.man, this, now); // (v0.154 fallSide: 정해진 쪽으로 넘어짐 — 자리 뺏기)
       }
       if (dt > 0) this.rag.step(this, dt);
       this.rag.pose(this.man, this); this.up = 0; this.down = true; (this._px || (this._px = V(0, 0, 0))).copy(this.position);

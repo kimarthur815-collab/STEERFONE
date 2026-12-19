@@ -24,7 +24,7 @@ const mk = (k) => { const c = new Car(); c.kind = k; c.autoReturn = false; retur
 for (const kind of ['sport', 'classic', 'horse', 'rc', 'sled']) for (const early of [false, true]) {
   const c = mk('runner'), o = mk(kind), dr = new Driver(o, tr, line, plan, { level: 'easy' }); put(c, S0, 100, 0); put(o, at(18), 100, 0.5); c.boost.g = 0.8; c.high = 0.5;
   const cd = c.dmg, od = o.dmg, ev = [];
-  let on = 0, t0 = null, t1 = null, sOld = 0, run = 0, last = 0, down = 0;
+  let on = 0, t0 = null, t1 = null, sOld = 0, run = 0, last = 0, down = 0, px = 0, py = 0, jump = 0, door = 0;
   for (let t = 0; t < 9; t += dt) {
     const press = t < 0.1 || (early && t > 1.5 && t < 1.6);
     const s0 = o.trackS;
@@ -36,10 +36,11 @@ for (const kind of ['sport', 'classic', 'horse', 'rc', 'sled']) for (const early
       assert.ok(Math.abs(Math.abs(o.trackD - c.trackD) - STEAL.side) < 0.6 && o.downT > 0, '옆에 끌려 나와 넘어짐'); assert.ok(Math.abs(c.boost.g - 0.3) < 0.01);
       last = o.trackS;
     }
-    if (c.swap) { on += dt; let d = o.trackS - last; d -= Math.round(d / tr.length) * tr.length; run += d; last = o.trackS; if (o.down) down += dt; assert.ok(!o.boost.on && !c.boost.on); }
-    else if (t0 !== null && t1 === null) t1 = t;
+    if (c.swap) { px = c.x; py = c.y; on += dt; let d = o.trackS - last; d -= Math.round(d / tr.length) * tr.length; run += d; last = o.trackS; if (o.down) down += dt; assert.ok(!o.boost.on && !c.boost.on); }
+    else if (t0 !== null && t1 === null) { t1 = t; jump = Math.hypot(o.x - px, o.y - py); door = Math.hypot(c.x - o.x, c.y - o.y); }
   }
-  console.log(`자리 뺏기 ${kind}${early ? ' (일찍 내림)' : ''}: 몬 시간 ${on.toFixed(1)}초 · 끌려난 레이서 ${run.toFixed(0)}m 달림 (쓰러짐 ${down.toFixed(1)}초)`);
+  console.log(`자리 뺏기 ${kind}${early ? ' (일찍 내림)' : ''}: 몬 시간 ${on.toFixed(1)}초 · 끌려난 레이서 ${run.toFixed(0)}m 달림 (쓰러짐 ${down.toFixed(1)}초) · 끝날 때 탈것 ${jump.toFixed(2)}m 움직임, 마라토너는 ${door.toFixed(1)}m 옆`);
+  assert.ok(jump < 1 && door > 0.6 && door < 2, '(v0.154) 탈것은 그 자리에서 돌려줌, 마라토너는 운전석 옆으로');
   assert.ok(early ? on > 1.3 && on < 1.7 : on > STEAL.dur - 0.1 && on < STEAL.dur + 0.1, `${on}`);
   assert.ok(t1 !== null && c.kind === 'runner' && o.kind === kind && c.dmg === cd && o.dmg === od, '끝나면 원래대로');
   assert.ok(down > 1 && down < 2.6 && (early || run > 25), `달림 ${run}`); assert.equal(c.steals, 1); assert.equal(ev.length, 2); assert.ok(ev[0].on && !ev[1].on && ev[0].a === c && ev[0].b === o);
@@ -74,5 +75,12 @@ for (const kind of ['sport', 'classic', 'horse', 'rc', 'sled']) for (const early
   console.log(`AI 2분: ${ks.map((k, i) => `${k} ${(dist[i] / tr.length).toFixed(2)}`).join(' · ')}바퀴 · 자리 뺏기 ${cs[0].steals || 0}번 · 하이 ${hi.toFixed(2)}`);
   assert.ok(dist[0] > tr.length * 1.2); assert.ok(cs[0].steals >= 1);
   assert.equal(cs.filter((c) => c.kind === 'runner').length, 1, '마라토너 몸은 늘 한 명'); assert.deepEqual(cs.filter((c) => !c.swap).map((c) => c.kind), cs.filter((c) => !c.swap).map((c) => ks[cs.indexOf(c)]));
+}
+// 6) (v0.154) 탈것을 돌려받아 앞으로 옮겨진 레이서: 그사이 출발선을 지났으면 한 바퀴로 셈, 뒤로 옮겨지면 안 셈
+{
+  const { Race } = await import('../js/race.js');
+  const c = mk('sport'), R = new Race(tr, [c], 3), r = R.racer(c), L = tr.length; r.cross = 1; r.bins.fill(1); r.cov = R.nBins; r.lapT0 = 0;
+  c.trackS = L - 30; r.lastS = c.trackS; c.trackS = 25; c.teleported = 1; R.jumped(c, L - 30); R.update(dt); assert.equal(r.cross, 2, '출발선을 지남'); assert.ok(r.cov > 0);
+  c.trackS = 10; R.jumped(c, 60); assert.equal(r.cross, 2, '뒤로는 안 셈');
 }
 console.log('마라토너 테스트 통과');

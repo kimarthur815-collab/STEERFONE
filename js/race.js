@@ -46,17 +46,32 @@ export class Race {
         if (!r.bins[b]) { r.bins[b] = 1; r.cov++; }
       }
       if (near && last > L * 0.8 && s < L * 0.2 && L - last + s < LAP.jump) { // 출발선을 앞으로 지남
-        if (r.cross === 0 || r.cov >= this.nBins * LAP.need) {
-          r.cross++;
-          r.bins.fill(0); r.cov = 0;
-          if (r.cross >= 2 && r.lapT0 !== null) { const lt = this.time - r.lapT0; if (r.best === null || lt < r.best) { r.best = lt; r.bestAt = this.time; } } // (v0.047 가장 빠른 바퀴 · v0.057 끝난 때)
-          r.lapT0 = this.time;
-          if (r.cross > this.laps && this.rule !== 'surv') r.finish = this.time; // (서바이벌은 마지막 한 대가 남을 때 — main.js survTick)
-        }
+        this._cross(r);
       } else if (near && last < L * 0.2 && s > L * 0.8 && last + L - s < LAP.jump) {
         r.bins.fill(0); r.cov = 0; // 거꾸로 넘으면 이번 바퀴는 처음부터 다시 돌아야 함
       }
     }
+  }
+
+  // 출발선을 앞으로 지남: 이번 바퀴 도로를 충분히 돌았으면 한 바퀴
+  _cross(r) {
+    if (r.cross === 0 || r.cov >= this.nBins * LAP.need) {
+      r.cross++;
+      r.bins.fill(0); r.cov = 0;
+      if (r.cross >= 2 && r.lapT0 !== null) { const lt = this.time - r.lapT0; if (r.best === null || lt < r.best) { r.best = lt; r.bestAt = this.time; } } // (v0.047 가장 빠른 바퀴 · v0.057 끝난 때)
+      r.lapT0 = this.time;
+      if (r.cross > this.laps && this.rule !== 'surv') r.finish = this.time; // (서바이벌은 마지막 한 대가 남을 때 — main.js survTick)
+    }
+  }
+  // (v0.154 자리 뺏기) 돌려받은 탈것 자리로 옮겨진 차 (c.teleported도 올려서 update는 그 스텝을 건너뜀): s0 → 지금 자리까지 앞으로 간 길을 돈 셈으로, 그사이 출발선을 지났으면 지난 셈
+  jumped(c, s0) {
+    const r = this.racer(c);
+    if (!r || r.done || c.remote) return;
+    const L = this.track.length, n = this.nBins, d = (((c.trackS - s0) % L) + L) % L;
+    r.lastS = c.trackS;
+    if (d > L / 2) return; // 뒤로 옮겨진 건 셈하지 않음
+    const mark = (a, b) => { for (let x = a; x < b; x += L / n) { const k = Math.min(n - 1, Math.floor((x / L) * n)); if (!r.bins[k]) { r.bins[k] = 1; r.cov++; } } };
+    if (s0 + d >= L) { mark(s0, L); this._cross(r); mark(0, s0 + d - L); } else mark(s0, s0 + d);
   }
 
   // 진행 거리 (순위용): 출발선 넘기 전은 음수

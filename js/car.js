@@ -141,9 +141,9 @@ export const RUNNER = { highT: 35, minV: 14, bump: 2, drag: 0.2, pow: 0.1, cost:
 //   떨어져 나간 레이서는 마라토너가 자기 탈 것 타는 동안 마라토너처럼 레이서 모습으로 달릴 수 있게") 얻어 타기 대신 자리 뺏기:
 //   가속 두 번 → 게이지 cost를 쓰고, 앞 ahead m ~ 뒤 behind m 안(코스 거리) 가장 가까운 탈것의 레이서를 끌어내려 dur초 동안 그 탈것을 몲.
 //   끌려난 레이서는 그동안 마라토너 몸으로 옆 side m에 넘어졌다가(쓰러짐 RUNNER.down초) 일어나 달림 (빠르기는 keep배로 시작).
-//   타는 동안 둘 다 능력·부스트를 못 씀. 또 누르면 바로 내림. 끝나면 마라토너는 앞으로 뛰어내리고(up m/s), 탈것은 제 레이서 밑으로 돌아감.
+//   타는 동안 둘 다 능력·부스트를 못 씀. 또 누르면 바로 내림. 끝나면 마라토너는 운전석 옆으로 뛰어내리고(up m/s), 레이서가 그 자리에서 탈것을 돌려받음 (v0.154).
 //   pass: 바꾼 뒤 안 부딪히는 초 · 탈것이 부서지면(완전히) 바로 내림 → 원래 레이서는 부서진 탈것을 돌려받아 다시 나옴
-export const STEAL = { cost: 0.5, dur: 6, ahead: 30, behind: 12, side: 2.4, keep: 0.6, pass: 1.2, up: 4.6 };
+export const STEAL = { cost: 0.5, dur: 6, ahead: 30, behind: 12, side: 2.4, keep: 0.6, pass: 1.2, up: 4.6, door: 1.1, kick: 2.5 }; // (v0.154 door·kick: 끝날 때 마라토너가 운전석 옆으로 뛰어내리는 자리 m·옆 빠르기 m/s)
 // (v0.152 사용자 "날기 눌러서 부스터처럼 쓰게 … 꾹 눌러서 게이지 형태로 … 게이지 좀 적게") 누르면 떠오르고(start만큼 씀), 꾹 누르는 동안 높이 떠서 1초에 drain씩 닳음 → 떼거나 다 쓰면 cruise초 뒤 내려옴
 //   dur = 살짝 눌렀을 때 가장 짧게 나는 시간 (up 떠오름 + cruise + down 내려옴). 가득 찬 게이지로 약 4.5초 (예전엔 4초 × 2번)
 export const SLED = { start: 0.15, drain: 0.3, cruise: 0.2, dur: 1.7, ai: 1.6, h: 3.6, up: 0.7, down: 0.8, drag: 0.12, look: 1.5, over: 1.2, climb: 26, sink: 13, hold: 4 };
@@ -1179,12 +1179,21 @@ export function swapEnd(c, track = null, crash = false) {
   const t = S.thief ? c : S.mate, v = S.thief ? S.mate : c, T = t.swap, V = v.swap;
   const d = t.dmg; t.dmg = v.dmg; v.dmg = d;
   t.swap = v.swap = null; t.kind = T.kind; v.kind = V.kind; t.high = T.high; t.swapOff = v.swapOff = false;
+  // (v0.154 사용자 요청 "좀 더 자연스럽게좀") 탈것은 순간 이동하지 않고 그 자리에서 원래 레이서에게 돌아감: 레이서가 탈것 자리로 옮겨 타고(teleported·swJump),
+  //   마라토너는 운전석 옆(도로 가운데 쪽 STEAL.door m)으로 뛰어내림
+  if (!v.remote) {
+    const s0 = v.trackS, sk = !t.remote || t.net ? t : null; // (온라인 남의 마라토너: 받은 자리가 있을 때만)
+    if (sk) { for (const k of BODY) v[k] = sk[k]; if (!t.remote) t.tow = null; v.teleported = (v.teleported || 0) + 1; v.swJump = s0; }
+    v.downT = 0; v.slam = 0; v.flung = null; v.passT = Math.max(v.passT || 0, STEAL.pass); fitGear(v);
+  }
+  else if (v.net && t.net) { for (const k of ['x', 'y', 'z', 'heading', 'pitch', 'roll', 'u', 'v', 'r']) v[k] = t[k]; Object.assign(v.net, { x: t.x, y: t.y, z: t.z, heading: t.heading }); } // (온라인 남의 둘: 받기 전에도 탈것이 튀지 않게)
   if (!t.remote) {
-    t.passT = 0.9; t.gear = 1; t.rpm = t.p.idleRpm; t.hb = false; t.driftT = 0;
+    t.passT = STEAL.pass; t.gear = 1; t.rpm = t.p.idleRpm; t.hb = false; t.driftT = 0; t.tow = null;
+    const sg = (t.trackD || 0) > 0 ? -1 : 1, lx = -Math.sin(t.heading), ly = Math.cos(t.heading);
+    t.x += lx * sg * STEAL.door; t.y += ly * sg * STEAL.door; t.trackD = (t.trackD || 0) + sg * STEAL.door; t.v += sg * STEAL.kick;
     if (crash) { t.downT = RUNNER.down; t.downCd = 0; t.u *= 0.5; }
     else if (track && track.ground && !t.out) { t.goOut(t.trackS, track, false); t.tumble.v[2] = STEAL.up; t.out.hop = true; }
   }
-  if (!v.remote) { v.downT = 0; v.slam = 0; v.flung = null; v.passT = Math.max(v.passT || 0, 0.6); fitGear(v); }
 }
 // 물리 스텝 끝에 한 번 (rideAll 다음): 누른 마라토너의 자리 뺏기를 시작하고, 시간이 다 되거나 다시 누르거나 탈것이 부서지면 끝냄
 // ok(c): 아직 레이스 중인 차 (완주·탈락한 차는 뺏지도 뺏기지도 않음). ev: 이 기기가 시작·끝낸 일 [{ on, a: 뺏은 차, b: 뺏긴 차 }] (온라인으로 알림)

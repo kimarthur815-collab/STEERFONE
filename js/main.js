@@ -1160,10 +1160,12 @@ onlineNet.on('dmg', applyDmg);
 // (v0.150 사용자 요청 "마라토너 발동능력 자리 뺏기로") 자리 뺏기: 시작·끝은 뺏은 차를 모는 기기가 정하고 온라인으론 소식을 보냄
 const swapOk = (c) => screen === 'race' && !!race && !c.gone && !(race.racer(c) && race.racer(c).done); // 레이스 중인 차만 (완주·탈락 빼고)
 function swapTick() {
+  for (const c of allCars) if (c.swJump != null) { if (race) race.jumped(c, c.swJump); c.swJump = null; } // (v0.154 탈것을 그 자리에서 돌려받음: 그사이 지난 출발선도 셈)
   for (const e of SWAP.ev.splice(0)) if (race && race.online && onlineNet.inRoom) onlineNet.sendSwap({ a: e.a.meta.id, b: e.b.meta.id, on: e.on });
   const me = player.swap ? (player.swap.thief ? 1 : 2) : 0;
   if (me !== SWAP.me) {
-    SWAP.me = me; boostLabel();
+    const was = SWAP.me; SWAP.me = me; boostLabel();
+    if (!me && was === 2 && screen === 'race') showTip('탈것을 돌려받았어요', 1.6); // (v0.154 그 자리에서 돌려받음)
     if (me === 1) showTip(`${who(player.swap.mate).name}의 탈것을 뺏었어요 · ${STEAL.dur}초 · ${kbMode && !SOLO.on ? 'F' : '가속 두 번'} = 바로 내리기`, 2.5);
     else if (me === 2) { showTip(`${who(player.swap.mate).name}에게 자리를 뺏겼어요 · ${STEAL.dur}초 동안 뛰어서 따라가요`, 2.5); buzz([80, 40, 80]); }
   }

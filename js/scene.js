@@ -38,7 +38,7 @@ import { loadRiderKit, Rider, CAR_SEAT } from './horse/rider.js';
 import { loadRcKit, RcCar, RcWave } from './rc/rc.js';
 import { Operator } from './rc/operator.js';
 import { loadRunnerKit, RunnerCar } from './runner/runner.js';
-const SWA = { leap: 0.45, out: 0.35, hop: 0.35, arc: 0.9 }; // (v0.153 자리 뺏기 움직임: 뛰어드는·끌려 나오는 초, 높이 m)
+const SWA = { leap: 0.55, crouch: 0.18, out: 0.4, hop: 0.3, arc: 0.7, seat: 0.45, near: 9 }; // (v0.153·v0.154 자리 뺏기 움직임: 뛰어드는 초(처음 crouch 몫은 웅크림)·끌려 나오는 초, 높이 m, 운전석 높이, 돌아올 때 뛰어오르는 거리 m)
 const mix3 = (a, b, k) => a + (b - a) * k, ss3 = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 import { loadSledKit, SledCar } from './sled/sled.js';
 import { DRIVER } from './carmodel/driver.js';
@@ -830,7 +830,7 @@ export class World {
       if (shared) P[j] = s;
     }
     if (shared) P.length = n; // (자리 수가 줄면 남은 기록은 버림 — 다음 판에 '끝남'으로 보이지 않게)
-    if (shared) for (let j = 0; j < An.length; j++) { const a = An[j]; if (a) { a.t += dt; if (a.t > SWA.leap + 0.05) { An[j] = null; if (a.k !== 'out') { a.g.scale.setScalar(1); if (a.k === 'back') a.g.visible = false; } } } }
+    if (shared) for (let j = 0; j < An.length; j++) { const a = An[j]; if (a) { a.t += dt; if (a.t > SWA.leap + 0.05) { An[j] = null; if (a.k !== 'out') this._swLand(a); } } }
     const anim = An.some((a) => a);
     if (!any && !anim) { if (this._swOn) { this._swOn = false; for (const g of A) if (g) g.visible = false; } return null; }
     this._swOn = true;
@@ -845,50 +845,67 @@ export class World {
     return D;
   }
   // 바뀐 순간 (j 자리: was → s)
+  // (v0.154 사용자 요청 "좀 더 자연스럽게좀") 고리 대신 먼지만 · 줄어들며 사라지지 않고 운전석 사람과 바뀜 · 넘어지는 쪽은 끌려 나온 쪽 · 탈것은 그 자리에서 돌려줌
   _swChange(j, was, s, base, V) {
-    const An = this._swA, v = V[j], W = this.rcWave || (this.rcWave = new RcWave(this.scene));
-    if (s > 0 && !was) { // 뺏음: 제 마라토너 모습이 서 있던 데서 탈것으로 뛰어듦, 운전석 사람은 내 색
+    const An = this._swA, v = V[j], old = An[j];
+    if (old) { if (old.k !== 'out') this._swLand(old, false); An[j] = null; } // (움직임 도중에 또 바뀌면 바로 끝냄 — 모습은 숨기지 않음)
+    if (s > 0 && !was) { // 뺏음: 제 마라토너 모습이 서 있던 데서 살짝 웅크렸다 운전석으로 뛰어듦 → 내려앉는 순간 운전석 사람(내 색)과 바뀜
       const R = base[j], car = base[s - 1], lv = R && R.userData.lv;
-      if (R && R.runner) An[j] = { k: 'in', t: 0, g: R, from: R.position.clone(), to: car };
+      if (R && R.runner && car) { An[j] = { k: 'in', t: 0, g: R, from: R.position.clone(), vel: this._swVel(v), yaw: R.rotation.y, to: car }; car.userData.swHide = true; if (car.rider) car.rider.visible = false; }
       if (car && car.rider && lv) car.rider.setColor(lv);
-      if (v) { W.add(v.x, v.z + 0.4, -v.y, lv ? lv.base : '#ffffff', 5, 0.5); this._swDust(v, 14); }
-    } else if (s < 0 && !was) { // 뺏김: 운전석(탈것이 있던 자리)에서 끌려 나옴
-      const g = this._swRunner(j, base[j]);
-      if (g) { g.down = false; An[j] = { k: 'out', t: 0, g, from: (base[j] || g).position.clone() }; }
-    } else if (!s && was > 0) { // 뺏은 쪽 끝: 운전석 사람 색을 돌려놓음
+      if (v) this._swDust(v, 8);
+    } else if (s < 0 && !was) { // 뺏김: 운전석에서 끌려 나와 끌려 나온 쪽으로 나뒹굶
+      const g = this._swRunner(j, base[j]), c = base[j];
+      if (g && c) {
+        g.down = false; g._hist.length = 0;
+        const h = v ? v.heading : 0, dx = (v ? v.x : c.position.x) - c.position.x, dz = (v ? -v.y : c.position.z) - c.position.z; // 끌려 나온 쪽 (세상 좌표, 몸 오른쪽 = (sin h, 0, cos h))
+        g.fallSide = dx * Math.sin(h) + dz * Math.cos(h) > 0 ? -1 : 1;
+        An[j] = { k: 'out', t: 0, g, off: c.position.clone().sub(g.position.set(v ? v.x : c.position.x, v ? v.z + 0.03 : c.position.y, v ? -v.y : c.position.z)) }; // (운전석 자리 − 레이서 자리: 같이 달리며 줄어듦)
+      }
+    } else if (!s && was > 0) { // 뺏은 쪽 끝: 운전석 사람 색을 돌려놓음 (마라토너는 운전석 옆으로 뛰어내림 — 물리)
       const car = base[was - 1]; if (car && car.rider) car.rider.setColor(car.userData.lv);
-      if (v) this._swDust(v, 10);
-    } else if (!s && was < 0) { // 뺏긴 쪽 끝: 레이서가 제 탈것으로 뛰어오름
-      const g = (this._swRn || [])[j];
-      if (g && g.visible) An[j] = { k: 'back', t: 0, g, from: g.position.clone() };
-      if (v) { W.add(v.x, v.z + 0.4, -v.y, base[j] && base[j].userData.lv ? base[j].userData.lv.base : '#ffffff', 5, 0.5); this._swDust(v, 12); }
+      if (v) this._swDust(v, 6);
+    } else if (!s && was < 0) { // 뺏긴 쪽 끝: 탈것을 그 자리에서 돌려받음 — 가까이 달려왔으면 운전석으로 뛰어오르고, 멀면 먼지 속에 사라짐
+      const g = (this._swRn || [])[j], car = base[j];
+      if (g && g.visible && car && g.position.distanceTo(car.position) < SWA.near) { An[j] = { k: 'back', t: 0, g, from: g.position.clone(), vel: this._swVel(v), yaw: g.rotation.y, to: car }; car.userData.swHide = true; if (car.rider) car.rider.visible = false; }
+      else if (g && g.visible) this._swDust({ x: g.position.x, y: -g.position.z, z: g.position.y, heading: 0, u: 0 }, 8);
+      if (v) this._swDust(v, 6);
     }
   }
+  _swVel(v) { const u = v ? v.u || 0 : 0, h = v ? v.heading || 0 : 0; return { x: Math.cos(h) * u, z: -Math.sin(h) * u }; } // (세상 좌표 빠르기)
   _swDust(v, n) {
     const sm = this.wreck.fx.main.smoke, c = Math.cos(v.heading) * (v.u || 0), s = Math.sin(v.heading) * (v.u || 0);
-    for (let i = 0; i < n; i++) { const a = Math.random() * 2 * PI, o = 1 + Math.random() * 2.5, j = 0.7 + Math.random() * 0.2; sm.emit(v.x + Math.cos(a) * 0.8, v.z + 0.2, -(v.y + Math.sin(a) * 0.8), c * 0.7 + Math.cos(a) * o, 0.3 + Math.random() * 1.1, -(s * 0.7 + Math.sin(a) * o), 0.5 + Math.random() * 0.5, 0.4, 1.4 + Math.random(), j, j, j, 0.18, -0.02); }
+    for (let i = 0; i < n; i++) { const a = Math.random() * 2 * PI, o = 0.6 + Math.random() * 1.6, j = 0.7 + Math.random() * 0.2; sm.emit(v.x + Math.cos(a) * 0.8, v.z + 0.15, -(v.y + Math.sin(a) * 0.8), c * 0.8 + Math.cos(a) * o, 0.2 + Math.random() * 0.7, -(s * 0.8 + Math.sin(a) * o), 0.45 + Math.random() * 0.4, 0.35, 1.2 + Math.random() * 0.8, j, j, j, 0.14, -0.02); }
   }
-  // 그린 자리에 바뀌는 움직임을 덧댐 (scene 차 그리기에서 자리를 넣은 뒤, drive 전에): 끌려 나오는 레이서는 운전석에서 옆으로
+  // 그린 자리에 바뀌는 움직임을 덧댐 (차 그리기에서 자리를 넣은 뒤, drive 전에): 끌려 나오는 레이서는 운전석 높이에서 옆으로 (처음엔 빨리, 끝엔 천천히)
   _swPos(g, j) {
     const a = this._swA && this._swA[j];
     if (!a || a.k !== 'out' || a.g !== g) return;
-    const k = Math.min(1, a.t / SWA.out), e = k * k * (3 - 2 * k);
-    g.position.set(mix3(a.from.x, g.position.x, e), mix3(a.from.y + 0.5, g.position.y, e) + SWA.hop * Math.sin(PI * k), mix3(a.from.z, g.position.z, e));
+    const k = Math.min(1, a.t / SWA.out), w = (1 - k) * (1 - k) * (1 - k); // (처음엔 빨리 끌려 나오고 끝엔 천천히)
+    g.position.set(g.position.x + a.off.x * w, g.position.y + (a.off.y + SWA.seat) * w + SWA.hop * Math.sin(PI * k) * (1 - k), g.position.z + a.off.z * w);
   }
-  // 따로 그리는 사람 (뛰어드는 마라토너 · 제 탈것으로 뛰어오르는 레이서) — 차들을 다 놓은 뒤
+  // 따로 그리는 사람 (뛰어드는 마라토너 · 운전석으로 뛰어오르는 레이서) — 차들을 다 놓은 뒤
+  //   처음 SWA.crouch 몫은 제자리에서 웅크림(준비), 그다음 포물선으로 운전석 위까지, 내려앉으면 운전석 사람이 나타나고 탈것이 살짝 출렁임
   _swExtra(dt) {
     const An = this._swA; if (!An) return;
     for (const a of An) {
       if (!a || a.k === 'out') continue;
-      const g = a.g, k = Math.min(1, a.t / SWA.leap), e = k * k * (3 - 2 * k);
-      if (k >= 1 || (a.k === 'in' && !a.to)) { g.scale.setScalar(1); if (a.k === 'back') g.visible = false; continue; }
-      const to = a.k === 'in' ? a.to.position : a.from, up = a.k === 'in' ? 0.55 : 0.6;
+      const g = a.g, to = a.to, k = Math.min(1, a.t / SWA.leap), pre = SWA.crouch;
+      if (k >= 1) { this._swLand(a); continue; }
+      const f = Math.max(0, (k - pre) / (1 - pre)), e = f * f * (3 - 2 * f), seat = to.position.y + SWA.seat, fx = a.from.x + a.vel.x * a.t, fz = a.from.z + a.vel.z * a.t; // (뛰기 시작한 자리도 같이 달림)
       g.visible = true;
-      g.position.set(mix3(a.from.x, to.x, e), mix3(a.from.y, to.y + up, e) + SWA.arc * Math.sin(PI * k) - (a.k === 'back' ? 0.9 * ss3(0.55, 1, k) : 0), mix3(a.from.z, to.z, e));
-      if (a.k === 'in') g.rotation.set(0, a.to.rotation.y, 0);
-      g.drive({ u: 7, air: true }, dt, this.time);
-      g.scale.setScalar(a.k === 'back' ? 1 - 0.6 * ss3(0.6, 1, k) : 1 - 0.5 * ss3(0.7, 1, k)); // (운전석에 쏙 들어감)
+      g.position.set(mix3(fx, to.position.x, e), mix3(a.from.y, seat, e) + SWA.arc * Math.sin(PI * f) - 0.12 * Math.sin(PI * Math.min(1, k / pre)), mix3(fz, to.position.z, e));
+      let dy = to.rotation.y - a.yaw; dy -= Math.round(dy / (2 * PI)) * 2 * PI;
+      g.rotation.set(0, a.yaw + dy * ss3(0, 0.7, f), 0);
+      g.drive(k < pre ? { u: Math.min(12, Math.hypot(a.vel.x, a.vel.z)) } : { u: 6, air: true }, dt, this.time); // (달리던 걸음으로 웅크렸다 뛰어오름)
+      if (to.rider) to.rider.visible = false;
+      if (f > 0.85) to.position.y -= 0.05 * Math.sin(PI * (f - 0.85) / 0.15); // (내려앉는 무게로 탈것이 살짝 출렁)
     }
+  }
+  _swLand(a, hide = true) {
+    if (a.done) return; a.done = true;
+    const to = a.to; to.userData.swHide = false; if (to.rider) to.rider.visible = true;
+    if (hide) a.g.visible = false; a.g.scale.setScalar(1);
   }
   _swRunner(j, b) {
     const kit = this.riderKit || this.runKit; // (v0.153 레이서 옷 — 기수·운전석 사람과 같은 모양. 아직 못 불러왔으면 마라토너 모양)
@@ -1698,7 +1715,7 @@ export class World {
       //  옆으로 지나가는 차가 화면 아래 귀퉁이에서 갑자기 나타났음 → 카메라가 그 차 몸통(+ 가까이 잘리는 0.8m) 안에 들어갈 때만 숨김)
       const lp = this._chaseL || (this._chaseL = new THREE.Vector3());
       // (v0.095) 사람: 말 위 25m 넘으면 단순한 모양, 차 안은 30m 넘으면 안 그림
-      for (const g of [...opp, mo]) if (g && g.runner) g.far(g.position.distanceToSquared(cp) > 625); else if (g && g.rider) { const d2 = g.position.distanceToSquared(cp); if (g.horse) g.rider.far(d2 > 625); else if (g.sled) g.rider.far(d2 > 625); else g.rider.visible = d2 < 900; }
+      for (const g of [...opp, mo]) if (g && g.runner) g.far(g.position.distanceToSquared(cp) > 625); else if (g && g.rider) { const d2 = g.position.distanceToSquared(cp); if (g.horse) g.rider.far(d2 > 625); else if (g.sled) g.rider.far(d2 > 625); else g.rider.visible = d2 < 900 && !g.userData.swHide; }
       for (const g of opp) {
         if (!g || !g.visible) continue;
         g.updateMatrixWorld(); g.worldToLocal(lp.copy(cp));
