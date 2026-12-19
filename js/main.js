@@ -1165,7 +1165,7 @@ function swapTick() {
   if (me !== SWAP.me) {
     SWAP.me = me; boostLabel();
     if (me === 1) showTip(`${who(player.swap.mate).name}의 탈것을 뺏었어요 · ${STEAL.dur}초 · ${kbMode && !SOLO.on ? 'F' : '가속 두 번'} = 바로 내리기`, 2.5);
-    else if (me === 2) { showTip(`${who(player.swap.mate).name}에게 자리를 뺏겼어요 · ${STEAL.dur}초 동안 마라토너로 달려요`, 2.5); buzz([80, 40, 80]); }
+    else if (me === 2) { showTip(`${who(player.swap.mate).name}에게 자리를 뺏겼어요 · ${STEAL.dur}초 동안 뛰어서 따라가요`, 2.5); buzz([80, 40, 80]); }
   }
 }
 function swapStop(c) { if (c.swap) swapEnd(c, track); } // (서바이벌 탈락: 기기마다 같은 때에 풂)
