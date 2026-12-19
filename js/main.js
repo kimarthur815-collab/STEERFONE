@@ -7,7 +7,7 @@ import { tutPic, tutPicLight } from './tutpic.js';
 import { makeGround } from './terrain.js';
 import { circuitLayout, makeCircuitGround } from './circuit.js';
 import { gantrySpan } from './env/circuitview.js';
-import { MAPS, MAP_KEY, mapChoice } from './maps.js';
+import { MAPS, MAP_KEY, mapChoice, nextMapId } from './maps.js';
 import { PROP_SIZE } from './desert.js';
 import { WINTER } from './winter.js';
 import { MAP_ART } from './mapart.js';
@@ -203,6 +203,10 @@ if (resume && resume.menu) {
   if (['easy', 'normal', 'hard'].includes(m.level)) menu.level = m.level;
   if (['on', 'off'].includes(m.aifill)) menu.aifill = m.aifill;
 }
+// (v0.156 사용자 요청 "다른 맵 불러올 때 이어서 하기 말고 불러오는 중만 뜨고 바로 시작") 맵을 골라 다시 불러와 바로 출발할 땐
+//   로딩 화면('불러오는 중')을 출발 화면이 뜰 때까지 걷지 않음 — 메뉴·처음 화면을 거치는 게 안 보이게. 온라인(친구 기다림)은 예전처럼, 길어도 11초
+const LOADHOLD = { on: !!(resume && resume.start && !resume.online && !resume.gpJoin), until: performance.now() + 11000 };
+function loadRelease() { if (!LOADHOLD.on) return; LOADHOLD.on = false; if (window.__load) window.__load(1, 0.2); }
 player.manual = manual();
 player.kind = menu.car; world.setPlayerKind(menu.car); world.setPlayerLivery(LIVERIES[menu.color]); // (v0.080 메뉴 뒤 배경 차도 고른 차로)
 // 배경 음악 (v0.024, 사용자가 준 "Sunstruck Drive" — 앞뒤 빈 소리 자르고 소리 크기 맞춤): 첫 터치·클릭·키 뒤부터 계속 반복
@@ -345,7 +349,7 @@ function resumeStart(until) {
     setTimeout(() => { if (screen === 'menu') resumeStart(until); }, 300); return;
   }
   GPW.until = 0;
-  setTimeout(() => { if (screen === 'menu') startGame(); }, 700);
+  setTimeout(() => { if (screen === 'menu') startGame(); }, LOADHOLD.on ? 150 : 700); // (v0.156 로딩 화면 뒤라 메뉴를 보여 줄 까닭이 없음)
 }
 
 // 처음 화면으로 (v0.119 사용자 요청 "메인화면으로 갈 수 있게 … 제일 처음 화면"): 메뉴 오른쪽 위 '처음 화면'·Esc → 어떻게 할지(이 폰·키보드·폰 핸들)부터 다시 고름
@@ -374,6 +378,13 @@ const GP = { on: false, i: 0, maps: [], tot: {}, next: {}, cars: null };
 if (resume && resume.gp) Object.assign(GP, resume.gp, { on: true });
 const gpMore = () => !!race && race.rule === 'gp' && GP.on && GP.i < GP.maps.length - 1;
 function gpStart() { Object.assign(GP, { on: true, i: 0, maps: gpMaps(Object.keys(MAPS), MAP.id, menu.gpn), tot: {}, next: {}, cars: null }); }
+// (v0.156 사용자 요청 "결과 화면에 다음 맵 버튼") 고른 탈것·설정 그대로 다음 맵으로 바로 출발 (온라인·그랑프리 중간은 빼고 — 거긴 첫 단추가 다음 맵)
+const canNextMap = () => !!race && !race.online && !gpMore();
+function nextMapPress() {
+  if (screen !== 'score' || !SC.done || !canNextMap() || GP.going) return;
+  GP.on = false; GP.going = true; RESUME_START = true;
+  changeMap(nextMapId(MAP.id));
+}
 function againPress() { // 점수 화면의 첫 단추: 그랑프리 중간이면 다음 맵, 아니면 다시 하기
   if (race && race.online && onlineNet.role !== 'host') return; // (온라인 친구: 방장이 정함)
   if (!gpMore()) { GP.on = false; startGame(); return; }
@@ -1081,6 +1092,7 @@ net.on('event', (slot, ev) => {
     else if (ev.kind === 'map' && screen === 'menu') { if (ev.value === 'back') mapBack(); else pickMap(ev.value); } // (v0.067)
     else if (ev.kind === 'veh') vehEvent(slot, ev.value); // (v0.098 탈것 고르기)
     else if (ev.kind === 'again' && screen === 'score' && SC.done) againPress();
+    else if (ev.kind === 'nextmap') nextMapPress(); // (v0.156)
     else if (ev.kind === 'next' && screen === 'finish') { if (canEnd()) watchResults(); } // (v0.113 '바로 발표 보기')
     else if (ev.kind === 'skip' && screen === 'score') scoreSkip();
     else if (ev.kind === 'next' && screen === 'score') scoreNext(); // (v0.112)
@@ -1096,6 +1108,7 @@ net.on('event', (slot, ev) => {
   else if (ev.kind === 'map' && screen === 'menu') { if (ev.value === 'back') mapBack(); else pickMap(ev.value); } // (v0.067)
   else if (ev.kind === 'veh') vehEvent(slot, ev.value); // (v0.098 탈것 고르기)
   else if (ev.kind === 'again' && screen === 'score' && SC.done) againPress();
+  else if (ev.kind === 'nextmap') nextMapPress(); // (v0.156)
   else if (ev.kind === 'next' && screen === 'finish') { if (canEnd()) watchResults(); } // (v0.113 '바로 발표 보기')
   else if (ev.kind === 'skip' && screen === 'score') scoreSkip();
   else if (ev.kind === 'next' && screen === 'score') scoreNext(); // (v0.112)
@@ -1404,6 +1417,30 @@ async function soloBegin(zero = null) {
 $('solo').onclick = () => soloBegin();
 $('soloPortrait').onclick = () => soloBegin(); // (v0.038 세로로 고정된 폰: 쥔 방향을 센서로 알아내 페이지를 돌려 세움)
 $('resumeSoloBtn').onclick = () => { $('resumeSolo').hidden = true; soloBegin(resume && typeof resume.zero === 'number' ? resume.zero : null); };
+// (v0.156 사용자 요청 "맵 바꿀 때 이어서 하기 누르지 말고 바로") 다시 불러온 뒤 폰 한 대: 누르지 않고 바로 이어서.
+//   누름이 필요했던 건 전체화면·센서 권한 — 전체화면은 껍데기가 잡고 있고(안 풀림), 센서는 이미 허락했으면 누르지 않아도 값이 옴
+//   (안드로이드는 권한이 없고, 아이폰은 한 번 허락하면 그 뒤로). 그래서 센서 값이 1.5초 안에 들어오면 바로 출발, 안 오면 예전처럼 한 번 누르기
+async function soloResume() {
+  const zero = resume && typeof resume.zero === 'number' ? resume.zero : null;
+  $('lobby').hidden = true;
+  if (menu.steer === 'btn') { soloBtnStart(); return; } // (버튼 운전: 센서가 필요 없음)
+  if (zero !== null) {
+    window.addEventListener('deviceorientation', soloOrient);
+    const t0 = performance.now();
+    while (!SOLO.up && performance.now() - t0 < 1500) await new Promise((r) => setTimeout(r, 100));
+    if (SOLO.up) {
+      goFullscreen('landscape');
+      keepAwake();
+      SOLO.zero = zero;
+      SOLO.on = true;
+      enterMenu();
+      return;
+    }
+    window.removeEventListener('deviceorientation', soloOrient);
+  }
+  loadRelease();
+  $('resumeSolo').hidden = false;
+}
 function soloSetZero() {
   if (!SOLO.up) { $('soloHint').textContent = '모션 센서 값이 아직 안 들어왔어요'; return false; }
   if (upright(SOLO.up) < 0.4) { $('soloHint').textContent = '폰을 핸들처럼 세워서 쥔 채로 눌러 주세요'; return false; }
@@ -2147,7 +2184,8 @@ let loadFrames = 0; // (v0.071 로딩 화면: 처음 몇 프레임(셰이더 준
 // (v0.113) 한 번 오류가 나도 게임이 통째로 멈추지 않게: 다음 프레임은 늘 이어짐 (v0.110~0.112에서 '결과 보기'를 누르면 얼어붙던 일)
 function frame(now) { try { tickFrame(now); } finally { if (!TEST.manual) requestAnimationFrame(frame); } }
 function tickFrame(now) {
-  if (loadFrames < 3 && ++loadFrames === 3 && window.__load) window.__load(1, 0.5);
+  if (loadFrames < 3 && ++loadFrames === 3 && window.__load && !LOADHOLD.on) window.__load(1, 0.5);
+  if (LOADHOLD.on && loadFrames >= 3 && (['grid', 'race', 'free'].includes(screen) || now > LOADHOLD.until)) loadRelease(); // (v0.156)
   const realMs = Math.max(0, now - last); // (첫 프레임 시각이 앞설 때 음수가 되지 않게)
   const rdt = TEST.rdt ?? Math.min(0.1, realMs / 1000);
   realDt = rdt;
@@ -3175,6 +3213,7 @@ function scoreFinal() {
   $('score').querySelector('.sc-cat').classList.remove('big', 'minus');
   $('scNext').hidden = $('scSkip').hidden = true;
   $('scBtns').hidden = false;
+  $('scNextMap').hidden = !canNextMap(); $('scNextMap').textContent = `다음 맵 · ${MAPS[nextMapId(MAP.id)].name}`; // (v0.156)
   CEL.t = 0; CEL.ringT = 0; // (v0.055) 우승 차 둘레 폭죽 → 카메라
   CEL.delay = $('score').classList.contains('rp') ? 0 : PARTY_T.orbit; // (v0.057 판이 이미 왼쪽이면 둘레 카메라를 곧바로)
   SC.shift = boardShift(); // (v0.112)
@@ -3200,11 +3239,12 @@ function scoreNext() {
 function scoreUi(c) {
   if (!SC.res || !c || !c.meta) return { done: false };
   const r = SC.res.rows.find((x) => x.id === c.meta.id);
-  return { done: SC.done, rank: r ? r.rank : 0, of: SC.res.rows.length, total: r ? r.total : 0, win: !!r && r.id === SC.res.winner && !gpMore(), again: gpMore() ? '다음 맵' : '', title: (r && r.title && r.title.name) || '' }; // (v0.112 별명)
+  return { done: SC.done, rank: r ? r.rank : 0, of: SC.res.rows.length, total: r ? r.total : 0, win: !!r && r.id === SC.res.winner && !gpMore(), again: gpMore() ? '다음 맵' : '', next: canNextMap() ? MAPS[nextMapId(MAP.id)].name : '', title: (r && r.title && r.title.name) || '' }; // (v0.112 별명 · v0.156 next = 다음 맵 이름)
 }
 for (const id of ['scSkip', 'rpSkip']) $(id).onclick = () => scoreSkip();
 for (const id of ['scNext', 'rpNext']) $(id).onclick = () => { $(id).blur(); scoreNext(); }; // (v0.112 · blur: 누른 뒤 스페이스가 단추까지 또 누르지 않게)
 $('scAgain').onclick = () => againPress();
+$('scNextMap').onclick = () => nextMapPress(); // (v0.156)
 $('scMenu').onclick = () => enterMenu();
 
 show('lobby');
@@ -3213,7 +3253,7 @@ await loadStep(0.97, 3.5); // (v0.071) 첫 그림(셰이더 준비)도 몇 초 �
 requestAnimationFrame(frame);
 // 그래픽을 바꿔 다시 불러왔으면 이어서: 키보드는 바로 메뉴, 폰 한 대는 한 번 눌러서(전체화면·센서), 핸들 폰은 같은 방으로 다시 붙기를 기다림
 if (resume && resume.input === 'kb') { kbMode = true; enterMenu(); }
-else if (resume && resume.input === 'solo') { $('lobby').hidden = true; $('resumeSolo').hidden = false; }
+else if (resume && resume.input === 'solo') soloResume(); // (v0.156 예전엔 늘 '이어서 하기'를 눌러야 했음)
 else if (resume && resume.input === 'phone') { lobbyMsg('다시 불러왔어요 — 핸들 폰이 다시 연결되는 중…'); lobbyQr(true); }
 
 // 자동 테스트용 (게임에는 영향 없음): hold = 출발 신호를 멈춰 둠 (스크린샷)

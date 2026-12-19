@@ -285,6 +285,7 @@ function applyUi() {
   $('fNext').textContent = early ? '바로 발표 보기' : '다음';
   $('fAgain').hidden = going || sc === 'finish'; // (다시 하기는 발표가 끝난 뒤에)
   $('fAgain').textContent = (ui.score && ui.score.again) || '다시 하기'; // (v0.141 그랑프리: 다음 맵)
+  { const nx = sc === 'score' && ui.score && ui.score.done ? ui.score.next : ''; $('fMap').hidden = !nx; $('fMap').textContent = nx ? `다음 맵 · ${nx}` : ''; } // (v0.156)
   if (sc === 'score') { // (v0.047) 발표 중엔 '건너뛰기', 끝나면 합계 순위·점수
     const s = ui.score || { done: false };
     $('fWatch').hidden = true;
@@ -313,6 +314,7 @@ $('pTut').onclick = () => sendEvent({ kind: 'tutorial' }); // (v0.075)
 $('pSetBtn').onclick = () => pPanel(true);
 $('pSetDone').onclick = () => pPanel(false);
 $('fAgain').onclick = () => sendEvent({ kind: 'again' });
+$('fMap').onclick = () => sendEvent({ kind: 'nextmap' }); // (v0.156 결과 화면: 다음 맵으로 바로)
 $('fMenu').onclick = () => sendEvent({ kind: 'menu' });
 $('fWatch').onclick = () => sendEvent({ kind: 'watch', d: 0 });
 $('fNext').onclick = () => sendEvent({ kind: 'next' });
