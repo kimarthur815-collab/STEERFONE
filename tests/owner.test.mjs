@@ -11,7 +11,7 @@ import { OWNER, ownerAll, ownerHit, ownerSafe, ownerSlots, ownerSpot } from '../
 import { Online } from '../js/online.js';
 import { Recorder } from '../js/replay.js';
 
-const dt = 1 / 240, KINDS = ['sport', 'classic', 'horse', 'runner', 'sled', 'rc', 'bike'];
+const dt = 1 / 240, KINDS = ['sport', 'classic', 'horse', 'runner', 'sled', 'rc', 'bike', 'bit'];
 const mk = (id, kind) => { const c = new Car(); c.meta = { id }; c.kind = kind; c.autoReturn = false; return c; };
 
 // 1) 자리: 사람 먼저 → AI, 차례가 달라도(온라인 기기마다 내 차가 맨 앞) 같은 자리

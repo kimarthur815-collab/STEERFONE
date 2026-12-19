@@ -50,6 +50,7 @@ const BIKE_CAM = { tilt: 1, back: 3.2, up: 1.4, in: 0.4, out: 0.6, near: 1.5, lo
 const OWN_CAM = { near: 5.2, side: 1.2, h: 1.4, follow: 1.8 }; // (v0.160 치인 조종자를 보는 카메라) 앞쪽 m · 길 쪽 m · 높이 m · 따라가는 빠르기
 const SPOT = { dark: 0.45, t: 0.7 }; // (v0.160 튜토리얼 신호등) 둘레를 어둡게 하는 정도 · 어두워지는 초
 import { loadBikeKit, BikeCar } from './bike/bike.js'; // (오토바이)
+import { loadBitKit, BitCar } from './bit/bit.js'; // (v0.163 8비트)
 import { DRIVER } from './carmodel/driver.js';
 DRIVER.on = false; // (v0.095) 운전석의 단순한 사람 대신 새 사람 모델 (CarLOD.setRider)
 
@@ -96,7 +97,7 @@ const CRASH_FEEL = { flash: [9, 0.04, 0.5], ca: [6, 18], flashFade: 9, caFade: 4
 const CHASE_FEEL = { kmh: [40, 230], back: 0.6, up: -0.65, fov: 18, vMax: 78, blur: 1.8, blurIn: 0.27, long: 0.09, longMax: [-0.7, 1.1], lat: 0.055, latMax: 0.75, w: 5, z: 0.55 };
 // (v0.042 한 화면 2인용) 사람마다 따로인 것: 카메라·미니맵·카메라 흔들림 상태
 const AXIS_Z = new THREE.Vector3(0, 0, 1);
-const RIG_KEYS = ['car', 'cam', 'camera', '_camYaw', '_hbCam', '_camX', '_camY', '_camLift', '_spd3', '_bkK', '_flK', '_cs', '_bst', '_flash', '_ca', '_fovKick', '_hbWas', '_hNow', '_vMax',
+const RIG_KEYS = ['car', 'cam', 'camera', '_camYaw', '_hbCam', '_camX', '_camY', '_camLift', '_spd3', '_bkK', '_flK', '_cs', '_bst', '_flash', '_ca', '_fovKick', '_hbWas', '_glWas', '_hNow', '_vMax',
   'navCanvas', '_navI', '_navR', '_navLast', '_navBg', '_navHalo', '_rdK', '_rdT', '_rdD', '_rdL'];
 // 미니맵 (v0.037 그림, v0.070부터 화면 미니맵): 캔버스 크기, 보이는 앞쪽 거리 (멈춤 near → 시속 farKmh 이상 far m), 커브로 칠 반지름·합칠 거리, 급커브 반지름, 판 여백·작은 지도 크기, 글꼴
 const NAV = { w: 512, h: 288, near: 170, far: 320, farKmh: 220, curveR: 110, merge: 40, hairpinR: 50, pad: 12, mini: 116,
@@ -619,6 +620,7 @@ export class World {
     setTimeout(() => this._loadRc(), 2200); // (v0.131) RC카도
     setTimeout(() => this._loadSled(), 3400); // (v0.142) 썰매도
     setTimeout(() => this._loadBike(), 4000); // (오토바이도)
+    setTimeout(() => this._loadBit(), 1200); // (v0.163 8비트 — 받을 파일이 없어 바로)
     setTimeout(() => this._loadRunner(), 2800); // (v0.133) 마라토너도
     setTimeout(() => this._loadClassic(), 1000); // (v0.080) 클래식 차·로봇 모양 — 첫 화면이 뜬 뒤 미리 (레이스 시작 때 멈칫하지 않게)
     this.resize();
@@ -654,6 +656,7 @@ export class World {
     this._rnPool = this._rnPool || []; // (v0.133 마라토너)
     this._slPool = this._slPool || []; // (v0.142 썰매)
     this._bkPool = this._bkPool || []; // (오토바이)
+    this._btPool = this._btPool || []; // (v0.163 8비트)
     this._opp = { n, liveries, kinds };
     if (this._swA) for (const x of this._swA) if (x && x.g) x.g.scale.setScalar(1); // (v0.153 자리 뺏기 움직임은 새 판에서 지움)
     this._swA = []; this._swPrev = [];
@@ -677,9 +680,11 @@ export class World {
       if (sl && !this._slPool[k]) this._slPool[k] = this._classicOutside(this.sledKit, LIVERIES[1 + (k % (LIVERIES.length - 1))], SledCar);
       const bk = !!this.bikeKit && !!kinds && kinds[k] === 'bike';
       if (bk && !this._bkPool[k]) this._bkPool[k] = this._classicOutside(this.bikeKit, LIVERIES[1 + (k % (LIVERIES.length - 1))], BikeCar);
-      this.opponents.push(bk ? this._bkPool[k] : sl ? this._slPool[k] : rn ? this._rnPool[k] : rc ? this._rcPool[k] : hrs ? this._hrsPool[k] : cls ? this._clsPool[k] : this._oppPool[k]);
+      const bt = !!this.bitKit && !!kinds && kinds[k] === 'bit';
+      if (bt && !this._btPool[k]) this._btPool[k] = this._classicOutside(this.bitKit, LIVERIES[1 + (k % (LIVERIES.length - 1))], BitCar);
+      this.opponents.push(bt ? this._btPool[k] : bk ? this._bkPool[k] : sl ? this._slPool[k] : rn ? this._rnPool[k] : rc ? this._rcPool[k] : hrs ? this._hrsPool[k] : cls ? this._clsPool[k] : this._oppPool[k]);
     }
-    for (const g of [...this._oppPool, ...this._clsPool, ...this._hrsPool, ...this._rcPool, ...this._rnPool, ...this._slPool, ...this._bkPool]) if (g) g.visible = this.opponents.includes(g);
+    for (const g of [...this._oppPool, ...this._clsPool, ...this._hrsPool, ...this._rcPool, ...this._rnPool, ...this._slPool, ...this._bkPool, ...this._btPool]) if (g) g.visible = this.opponents.includes(g);
     // 색·번호 (v0.033 온라인: 사람·AI마다 자리 색) — 주면 그걸로, 안 주면 처음 정한 대로
     if (liveries) this.opponents.forEach((g, k) => { if (liveries[k] && g.userData.lv !== liveries[k]) { g.setLivery(liveries[k]); g.userData.lv = liveries[k]; g.userData.look.color = new THREE.Color(liveries[k].base).toArray(); } });
   }
@@ -720,7 +725,7 @@ export class World {
   // (v0.161 사용자 "맵 바꾸고 시작할 때 … 좀 늦게 불러와지는 버그") 맵을 바꿔 바로 출발할 때: 이번 판에 나올 탈것(kinds)·사람·맵 소품을 바로 받고, 다 오면 끝나는 약속
   //   (예전엔 첫 화면 뒤 1~4초에 하나씩 받아서, 출발하고도 오토바이·썰매가 늦게 나타났음)
   readyFor(kinds) {
-    const L = { classic: '_loadClassic', horse: '_loadHorse', rc: '_loadRc', sled: '_loadSled', bike: '_loadBike', runner: '_loadRunner' };
+    const L = { classic: '_loadClassic', horse: '_loadHorse', rc: '_loadRc', sled: '_loadSled', bike: '_loadBike', runner: '_loadRunner', bit: '_loadBit' };
     this._warm();
     return Promise.all([this._loadRider(), ...[...new Set(kinds)].map((k) => L[k] && this[L[k]]()), this.propsReady()]);
   }
@@ -741,6 +746,9 @@ export class World {
   }
   _loadBike() {
     return this._bkP || (this._bkP = loadBikeKit().then((kit) => { this.bikeKit = kit; this._classicReady(); return kit; }).catch((e) => console.warn('오토바이 모양을 못 불러옴', e)));
+  }
+  _loadBit() {
+    return this._btP || (this._btP = loadBitKit().then((kit) => { this.bitKit = kit; this._classicReady(); return kit; }).catch((e) => console.warn('8비트 모양을 못 만듦', e)));
   }
   _loadRunner() {
     return this._rnP || (this._rnP = loadRunnerKit().then((kit) => { this.runKit = kit; this._classicReady(); return kit; }).catch((e) => console.warn('마라토너 모양을 못 불러옴', e)));
@@ -840,9 +848,9 @@ export class World {
   setGhost(kind) {
     if (this.ghost) this.ghost.visible = false;
     this.ghost = null; this._ghKind = kind || null;
-    if (!kind || (kind === 'classic' && !this.classicKit) || (kind === 'horse' && !this.horseKit) || (kind === 'rc' && !this.rcKit) || (kind === 'runner' && !this.runKit) || (kind === 'sled' && !this.sledKit) || (kind === 'bike' && !this.bikeKit)) return; // (모양을 다 불러오면 _classicReady가 다시 부름)
+    if (!kind || (kind === 'classic' && !this.classicKit) || (kind === 'horse' && !this.horseKit) || (kind === 'rc' && !this.rcKit) || (kind === 'runner' && !this.runKit) || (kind === 'sled' && !this.sledKit) || (kind === 'bike' && !this.bikeKit) || (kind === 'bit' && !this.bitKit)) return; // (모양을 다 불러오면 _classicReady가 다시 부름)
     const P = this._ghPool || (this._ghPool = {}), M = this._ghMat || (this._ghMat = makeGhostMaterials(this.post));
-    this.ghost = P[kind] || (P[kind] = ghostify(kind === 'bike' ? this._classicOutside(this.bikeKit, LIVERIES[0], BikeCar) : kind === 'sled' ? this._classicOutside(this.sledKit, LIVERIES[0], SledCar) : kind === 'runner' ? this._classicOutside(this.runKit, LIVERIES[0], RunnerCar) : kind === 'rc' ? this._classicOutside(this.rcKit, LIVERIES[0], RcCar) : kind === 'horse' ? this._horseOutside(this.horseKit, LIVERIES[0]) : kind === 'classic' ? this._classicOutside(this.classicKit, LIVERIES[0]) : this._carOutside(LIVERIES[0]), M));
+    this.ghost = P[kind] || (P[kind] = ghostify(kind === 'bit' ? this._classicOutside(this.bitKit, LIVERIES[0], BitCar) : kind === 'bike' ? this._classicOutside(this.bikeKit, LIVERIES[0], BikeCar) : kind === 'sled' ? this._classicOutside(this.sledKit, LIVERIES[0], SledCar) : kind === 'runner' ? this._classicOutside(this.runKit, LIVERIES[0], RunnerCar) : kind === 'rc' ? this._classicOutside(this.rcKit, LIVERIES[0], RcCar) : kind === 'horse' ? this._horseOutside(this.horseKit, LIVERIES[0]) : kind === 'classic' ? this._classicOutside(this.classicKit, LIVERIES[0]) : this._carOutside(LIVERIES[0]), M));
   }
   // v: 유령의 지금 모습 (없으면 숨김), near: 내 차 자리
   _ghost(v, dt, near) {
@@ -857,11 +865,11 @@ export class World {
     g.visible = a > 0.02;
     if (!v) return;
     this._ghMat.uniforms.uA.value = a;
-    g.position.set(v.x, v.z + (g.rc || g.bike ? 0.006 : 0.03), -v.y);
+    g.position.set(v.x, v.z + (g.rc || g.bike || g.bit ? 0.006 : 0.03), -v.y);
     g.rotation.set(v.pitch, v.heading - PI / 2, v.roll || 0);
     g.userData.spin += ((v.u || 0) / 0.33) * dt;
     g.setWheels(g.userData.spin, v.delta || 0);
-    if (g.classic || g.horse || g.rc || g.runner || g.sled || g.bike) g.drive(v, dt, this.time);
+    if (g.classic || g.horse || g.rc || g.runner || g.sled || g.bike || g.bit) g.drive(v, dt, this.time);
     if (g.userData.look.steps) g.userData.look.steps.length = 0; // (먼지·발굽 소리는 안 냄)
   }
 
@@ -974,14 +982,15 @@ export class World {
     const cls = this._myKind === 'classic' && !!this.classicKit, hrs = this._myKind === 'horse' && !!this.horseKit, rc = this._myKind === 'rc' && !!this.rcKit;
     const rn = this._myKind === 'runner' && !!this.runKit;
     const sl = this._myKind === 'sled' && !!this.sledKit, bk = this._myKind === 'bike' && !!this.bikeKit;
+    const bt = this._myKind === 'bit' && !!this.bitKit; if (bt && !this._meBt) this._meBt = this._classicOutside(this.bitKit, this._myLv, BitCar); // (v0.163)
     if (bk && !this._meBk) this._meBk = this._classicOutside(this.bikeKit, this._myLv, BikeCar);
     if (sl && !this._meSl) this._meSl = this._classicOutside(this.sledKit, this._myLv, SledCar);
     if (rn && !this._meRn) this._meRn = this._classicOutside(this.runKit, this._myLv, RunnerCar);
     if (rc && !this._meRc) this._meRc = this._classicOutside(this.rcKit, this._myLv, RcCar);
     if (hrs && !this._meHrs) this._meHrs = this._horseOutside(this.horseKit, this._myLv);
     if (cls && !this._meCls) this._meCls = this._classicOutside(this.classicKit, this._myLv);
-    if (!cls && !hrs && !rc && !rn && !sl && !bk && !this._meSport) this._meSport = this._carOutside(this._myLv);
-    const m = bk ? this._meBk : sl ? this._meSl : rn ? this._meRn : rc ? this._meRc : hrs ? this._meHrs : cls ? this._meCls : this._meSport;
+    if (!cls && !hrs && !rc && !rn && !sl && !bk && !bt && !this._meSport) this._meSport = this._carOutside(this._myLv);
+    const m = bt ? this._meBt : bk ? this._meBk : sl ? this._meSl : rn ? this._meRn : rc ? this._meRc : hrs ? this._meHrs : cls ? this._meCls : this._meSport;
     if (this.meOut && this.meOut !== m) this.meOut.visible = false;
     this.meOut = m;
     if (m.userData.lv !== this._myLv) { m.setLivery(this._myLv); m.userData.lv = this._myLv; m.userData.look.color = new THREE.Color(this._myLv.base).toArray(); }
@@ -989,7 +998,7 @@ export class World {
   }
   // (v0.081) 클래식 로봇에게 밟힌 차: 납작하게 (끝에 다시 펴짐)
   _flat(g) {
-    if (g.horse || g.runner || g.sled || g.bike) return; // (v0.095 말은 납작해지는 대신 쓰러짐)
+    if (g.horse || g.runner || g.sled || g.bike || g.bit) return; // (v0.095 말은 납작해지는 대신 쓰러짐 · v0.163 8비트는 네모로 흩어짐)
     const s = flatScale(g.userData.look, this._fs || (this._fs = new THREE.Vector2()));
     { const b = g.rc ? g.big : 1; g.scale.set(s.y * b, s.x * b, s.y * b); }
   }
@@ -1620,6 +1629,7 @@ export class World {
     // 사이드브레이크를 당기면 잠깐 화면이 넓어졌다 돌아옴 (v0.039)
     if (dash && dash.hb && !this._hbWas) this._fovKick = 1;
     this._hbWas = !!(dash && dash.hb);
+    if (dash && dash.gl && !this._glWas && !calm) { this._fovKick = 1.6; this._ca = Math.max(this._ca || 0, 0.85); } this._glWas = !!(dash && dash.gl); // (v0.163 8비트 글리치: 확 넓어지며 색이 갈라짐)
     this._fovKick = (this._fovKick || 0) * Math.exp(-dt * 3.5);
     // (v0.048) 부스트: 켜면 시야가 확 넓어지고 가장자리가 더 흐름 (켜질 때 빨리, 꺼지면 천천히)
     const bTo = dash && dash.boost && on && kmh > 5 ? 1 : 0; // (v0.093 멈춰 선 로봇은 화면이 안 흐르게)
@@ -1685,25 +1695,25 @@ export class World {
       const g = opp[k];
       if (!g) return;
       g.visible = !o.hide && !(o.blink && blinkOff); // (hide: v0.115 시상대에 안 선 차)
-      g.position.set(o.x, o.z + (g.rc || g.bike ? 0.006 : 0.03), -o.y);
+      g.position.set(o.x, o.z + (g.rc || g.bike || g.bit ? 0.006 : 0.03), -o.y);
       if (D) this._swPos(g, k + 1);
       g.rotation.set(o.pitch, o.heading - PI / 2, o.roll || 0);
       spin(g, o.u);
       g.setWheels(g.userData.spin, o.delta || 0);
-      if (g.bike) g.noShade = !!this.pick;
-      if (g.classic || g.horse || g.rc || g.runner || g.sled || g.bike) { g.drive(o, g.userData.driveF === fno ? 0 : dt, this.time); g.userData.driveF = fno; } // (v0.080 부스트 = 로봇 변신, 한 프레임에 한 번)
+      if (g.bike || g.bit) g.noShade = !!this.pick;
+      if (g.classic || g.horse || g.rc || g.runner || g.sled || g.bike || g.bit) { g.drive(o, g.userData.driveF === fno ? 0 : dt, this.time); g.userData.driveF = fno; } // (v0.080 부스트 = 로봇 변신, 한 프레임에 한 번)
       this._flat(g);
     });
     if (mo) {
       mo.visible = !!meV && !meV.hide && !(meV.blink && blinkOff); // (hide: v0.161 선택창 자리 뺏기 시범 — 남의 차 안에 앉은 동안)
       if (meV) {
-        mo.position.set(meV.x, meV.z + (mo.rc || mo.bike ? 0.006 : 0.03), -meV.y);
+        mo.position.set(meV.x, meV.z + (mo.rc || mo.bike || mo.bit ? 0.006 : 0.03), -meV.y);
         if (D) this._swPos(mo, 0);
         mo.rotation.set(meV.pitch, meV.heading - PI / 2, meV.roll || 0);
         spin(mo, meV.wu ?? meV.u); // (wu: v0.098 선택창 무대에서 제자리로 도는 바퀴)
         mo.setWheels(mo.userData.spin, meV.delta || 0);
-        if (mo.bike) mo.noShade = !!this.pick;
-        if (mo.classic || mo.horse || mo.rc || mo.runner || mo.sled || mo.bike) { mo.drive(meV, mo.userData.driveF === fno ? 0 : dt, this.time); mo.userData.driveF = fno; }
+        if (mo.bike || mo.bit) mo.noShade = !!this.pick;
+        if (mo.classic || mo.horse || mo.rc || mo.runner || mo.sled || mo.bike || mo.bit) { mo.drive(meV, mo.userData.driveF === fno ? 0 : dt, this.time); mo.userData.driveF = fno; }
         this._flat(mo);
       }
     }
@@ -1778,8 +1788,9 @@ export class World {
     const own = !opt.pick && opt.own && this._ownCam(opt.own.slot, dt); // (v0.160)
     if (!own && !opt.pick && !opt.jump && !opt.orbit && !opt.show) this._riderCam(fm && fm.bike ? fm : null, dt); else this._rdK = 0; // (v0.161)
     if (opt.pick) this._pickCam(opt.pick); // (v0.098 탈것 고르기 무대)
+    const film = this.film && this.film(this, fm, dt); if (film) this._filmCam(film); // (v0.163 시험·촬영용: 밖에서 정한 카메라)
     if (own) { const cp = this.cam.getWorldPosition(this._chaseP || (this._chaseP = new THREE.Vector3())); for (const g of opp) if (g && g.visible && g.position.distanceToSquared(cp) < 6) g.visible = false; } // (카메라를 뚫고 지나가는 차)
-    if (!opt.jump && !opt.pick && !own) {
+    if (!opt.jump && !opt.pick && !own && !film) {
       this.car.updateMatrixWorld(true);
       let cp = this.cam.getWorldPosition(this._chaseP || (this._chaseP = new THREE.Vector3()));
       // (v0.040 맵 밖) 비탈을 내려갈 때 카메라가 뒤쪽 땅 속으로 들어가지 않게: 땅보다 1m 위로 올리고 그만큼 더 내려다봄
@@ -1821,6 +1832,14 @@ export class World {
     const qw = (this._jcQ || (this._jcQ = new THREE.Quaternion())).setFromRotationMatrix((this._jcM || (this._jcM = new THREE.Matrix4())).lookAt(cp, w.copy(T).setY(T.y + 0.15), UP_Y));
     cq.slerp(qw, e);
     this.cam.quaternion.copy(this.car.getWorldQuaternion(this._jcQ2 || (this._jcQ2 = new THREE.Quaternion())).invert().multiply(cq)); this.cam.position.copy(this.car.worldToLocal(cp));
+  }
+
+  // (v0.163) 밖에서 정한 카메라 (시험 사진·홍보영상 촬영 — 게임에선 안 씀): world.film = (world, 보는 차) => ({ pos, look: [x, y, z] 화면 좌표, fov, roll })
+  _filmCam(F) {
+    const p = this._fmP || (this._fmP = new THREE.Vector3()), t = this._fmT || (this._fmT = new THREE.Vector3()), q = (this._fmQ || (this._fmQ = new THREE.Quaternion())).setFromRotationMatrix((this._fmM || (this._fmM = new THREE.Matrix4())).lookAt(p.set(...F.pos), t.set(...F.look), UP_Y));
+    if (F.roll) q.multiply((this._fmR || (this._fmR = new THREE.Quaternion())).setFromAxisAngle(AXIS_Z, F.roll));
+    this.car.updateMatrixWorld(true); this.cam.quaternion.copy(this.car.getWorldQuaternion(this._fmR2 || (this._fmR2 = new THREE.Quaternion())).invert().multiply(q)); this.cam.position.copy(this.car.worldToLocal(p)); this._camLift = 0;
+    if (F.fov && this.camera.fov !== F.fov) { this.camera.fov = F.fov; this.camera.updateProjectionMatrix(); }
   }
 
   // (v0.098) 탈것 고르기 무대 (js/pick/stage.js): 세상 좌표로 정한 카메라·조명을 차에 붙은 자리로 바꿔 넣음

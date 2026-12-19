@@ -13,7 +13,7 @@ export const PODIUM = {
   w: 4.1, d: 5.3, h: [1.75, 1.25, 0.85], // 한 칸의 폭·깊이(m), 1·2·3위 높이
   order: [1, 0, 2], // 화면 왼쪽부터 2위 · 1위 · 3위
   yaw: [-0.34, 0.42, -0.42], // 1·2·3위가 비스듬히 선 각 (옆 칸은 가운데 쪽을 봄)
-  fov: 30, eye: 2.5, top: { sport: 1.35, classic: 4.9, horse: 2.95, rc: 2.35, runner: 2.35, sled: 3.3, bike: 2.3, dance: 4.05 }, // (dance: 두 발로 선 말)
+  fov: 30, eye: 2.5, top: { sport: 1.35, classic: 4.9, horse: 2.95, rc: 2.35, runner: 2.35, sled: 3.3, bike: 2.3, bit: 1.5, dance: 4.05 }, // (dance: 두 발로 선 말)
   // (위 줄: 세로 시야, 카메라 높이(바닥 위 m), 탈것마다 꼭대기 높이)
   sun: 0.02, key: 1000, // 해가 보일 화면 자리 (−1 왼쪽 끝 ~ 1 오른쪽 끝), 조명 세기
   medal: ['#ffcf1a', '#dfe4ea', '#e79a63'], // 금·은·동 (등수 숫자)
@@ -115,7 +115,7 @@ export class Podium {
     if (this.warm > 0) { this.warm--; W.post.snap(); } else this.t += dt;
     const t = this.t;
     if (t > this.cfT && this.cfN < 6) { this.confetti(this.cfN ? 60 : 240); this.cfN++; this.cfT = t + 5; } // 꽃가루: 처음에 크게, 그 뒤 5초마다 조금
-    this.list.forEach((r, i) => { r.kind === 'classic' ? this._robot(r, t - i * 0.12, dt) : r.kind === 'runner' ? this._runner(r, t, i) : r.kind === 'rc' ? this._rc(r, t - i * 0.4, dt, still) : r.kind === 'sled' ? this._sled(r, t - i * 0.4, i, still) : r.kind === 'bike' ? this._bike(r, t - i * 0.5, i, still) : r.kind === 'horse' ? (i === 0 && !still ? this._horseDance(r, t) : this._horse(r, t - i * 0.5, dt, still)) : this._car(r, t - i * 0.7, dt, still); });
+    this.list.forEach((r, i) => { r.kind === 'classic' ? this._robot(r, t - i * 0.12, dt) : r.kind === 'runner' ? this._runner(r, t, i) : r.kind === 'rc' ? this._rc(r, t - i * 0.4, dt, still) : r.kind === 'sled' ? this._sled(r, t - i * 0.4, i, still) : r.kind === 'bike' ? this._bike(r, t - i * 0.5, i, still) : r.kind === 'bit' ? this._bit(r, t - i * 0.6, i, still) : r.kind === 'horse' ? (i === 0 && !still ? this._horseDance(r, t) : this._horse(r, t - i * 0.5, dt, still)) : this._car(r, t - i * 0.7, dt, still); });
     for (const r of this.list) { // 그늘: 뜨면 옅고 넓게
       const up = Math.max(0, r.v.z - r.z), k = 1 / (1 + up), rob = r.kind === 'classic' && r.v.robot, sm = r.kind === 'rc' ? 0.32 : r.kind === 'runner' ? 0.28 : 1;
       r.shade.scale.set((r.kind === 'horse' || r.kind === 'sled' || r.kind === 'bike' ? 1.5 : 2.7) * (2 - k) * sm, (r.kind === 'horse' || r.kind === 'bike' ? 3.2 : rob ? 2.6 : 5) * (2 - k) * sm, 1); r.shade.material.opacity = 0.75 * k; r.shade.rotation.z = r.v.heading - PI / 2;
@@ -173,6 +173,12 @@ export class Podium {
     if (t < 0) return; const v = r.v, u = (t % 3.8) - 1, on = u > 0 && u < 1.2, k = on ? Math.sin(PI * Math.min(1, u / 1.2)) : 0;
     if (on && this._hit(r, Math.floor(t / 3.8))) this.sounds.push({ k: 'boost-start', gain: 0.45, rate: 1.35 });
     v.rear = still ? 0 : k * (i ? 0.22 : 0.5); v.rpm = 1500 + 6500 * k; v.inGas = on ? 1 : 0; v.cheer = ease(0.2, 0.7, t) * (1 - k);
+  }
+  // (v0.163) 8비트: 조각으로 흩어졌다 반 바퀴 돌아선 모습으로 다시 쌓임 (1등은 공중에서), 운전자는 고개를 까딱까딱
+  _bit(r, t, i, still) {
+    if (t < 0) return; const v = r.v, E = 3.4, u = t % E, n = Math.floor(t / E), g = 0.34; v.cheer = 1; v.gl = !still && u > 1 && u < 1 + g;
+    if (!still && u > 1 + g * 0.5) v.heading = r.yaw + Math.PI * (n + 1); else if (!still) v.heading = r.yaw + Math.PI * n; const k = (u - 1) / 0.7; v.z = r.z + (!i && !still && k > 0 && k < 1 ? 1.1 * 4 * k * (1 - k) : 0);
+    if (!still && this._hit(r, u > 1 ? n : n - 1) && u > 1) this.sounds.push({ k: 'bit-back', gain: 0.5, rate: 1 });
   }
   // (v0.131) RC카: 주인이 조종기를 번쩍 들고 환호, RC카는 제자리에서 폴짝 뛰어 한 바퀴
   _rc(r, t, dt, still) {

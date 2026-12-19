@@ -154,11 +154,18 @@ export const SLED = { start: 0.15, drain: 0.3, cruise: 0.2, dur: 1.7, ai: 1.6, h
 //     turn: 윌리 중 핸들이 덜 꺾이는 정도 (사용자 결정 '조금 덜 꺾임') · trod: 밟힌 차가 느려지는 초 (사용자 결정 '잠깐 느려짐', 손상은 없음)
 //   발차기: kickT 옆에 있는 초 · side 몸통 사이 틈 m · loose 잠깐 벗어나도 봐주는 초 · shove 밀리는 빠르기 m/s · wob 휘청거리는 초 [핸들이 먹는 정도, 저절로 흔들리는 정도]
 //   공중 회전 (v0.162 사용자 "오토바이 공중에서 윌리하면 회전하게 멋지게" — 사용자 결정: 뒤로 한 바퀴 · 앞차를 밟고 넘을 때도 · 다 돌고 내리면 게이지 보상 · 덜 돌아도 안 넘어짐):
-//     need 내려앉기까지 이만큼 초는 남아야 돎 · lead 내려앉기 이만큼 초 전에 다 돎 · t 한 바퀴 도는 초 [가장 빨리, 가장 천천히] · g 보상으로 차는 게이지. 한 번 뜬 동안 한 바퀴
+//     need 내려앉기까지 이만큼 초는 남아야 돎 · lead 내려앉기 이만큼 초 전에 다 돎 · t 한 바퀴 도는 초 [가장 빨리, 가장 천천히] · g 보상으로 차는 게이지 [한 바퀴, 두 바퀴, 세 바퀴]
+//     more (v0.163 사용자 "잘 하면 더 돌기도 가능하게"): 도는 동안 가속을 뗐다 다시 누를 때마다 한 바퀴 더 (max까지, 그만큼 빨리 돎 — 한 바퀴 t초보다 빨리는 못 돎).
+//       남은 시간이 모자라도 risk배까지는 돌기 시작함 → 덜 돌고 내려앉으면 보상 없음 (욕심낸 값, 안 넘어지는 건 그대로). gap: 이보다 짧게 뗀 건 손가락이 떨린 것 · ok: 이만큼(바퀴) 모자란 건 봐줌
 //   사고: 초속 fall m 넘게 부딪히면 레이서가 튕겨 나가고(ej = 나가는 빠르기) down초 뒤 다시 탐 (그중 마지막 upT초는 올라타는 동작), 그 뒤 grace초는 또 안 넘어짐
-export const BIKE = { dur: 3, force: 1.7, rise: 0.25, push: 7.5, over: 0.45, hop: 1.25, pass: 1.3, turn: 0.3, trod: 0.6, top: { sport: 1.15, classic: 1.45, horse: 1.5, runner: 1.6, rc: 0.35, sled: 1.3, bike: 1.2 },
+export const BIKE = { dur: 3, force: 1.7, rise: 0.25, push: 7.5, over: 0.45, hop: 1.25, pass: 1.3, turn: 0.3, trod: 0.6, top: { sport: 1.15, classic: 1.45, horse: 1.5, runner: 1.6, rc: 0.35, sled: 1.3, bike: 1.2, bit: 1.25 },
   kickT: 3, side: 1.7, loose: 0.35, minV: 8, shove: 7, wob: 1.3, wobK: [0.4, 0.4], fall: 7.5, down: 2.8, upT: 0.7, grace: 1.5, slide: 0.35,
-  flip: { need: 0.55, lead: 0.42, t: [0.55, 1.0], g: 0.4 } };
+  flip: { need: 0.55, lead: 0.42, t: [0.55, 1.0], g: [0.4, 0.8, 1], more: { max: 3, lead: 0.1, t: 0.36, risk: 0.5, gap: 0.04, ok: 0.08 } } };
+// (v0.163 사용자 "도트 자동차 하나 만들어줘" — 이름 '8비트'는 사용자가 고름, 능력·숫자는 내가 정한 기본값)
+//   글리치: 가속 두 번 → 게이지 cost를 쓰고 t초 동안 네모 조각으로 흩어져 코스를 따라 dist m 앞자리로 (차선은 그대로). 그동안과 뒤 pass초는 안 부딪히고 안 다침
+//     minV 이보다 느리면(m/s) 안 됨 · gap 점프대 앞 이만큼 m 안에선 안 됨 (끊긴 길 위에 나타나지 않게) · 길 밖에서도 안 됨
+//   컨티뉴 (기본 효과): 한 판에 한 번, 부서져도 wait초 뒤 그 자리에서 내구도 hp%로 바로 이어서 달림 (리타이어로 안 침 — js/main.js respawnTick · js/score.js)
+export const BIT = { cost: 0.5, t: 0.36, dist: 22, pass: 0.45, minV: 8, gap: 70, wait: 1.1, hp: 60 };
 const LIGHT = { rc: 30, runner: 14, bike: 4 }; // 부딪힐 때 가벼운 탈것
 const KIND_P = {
   runner: { drag: 0.91, mu: 1.58, brakeForce: 17500, brakeManual: 26000, halfLength: 0.35, halfWidth: 0.3, offGrip: 1, offDrag: 0, offRoll: 2.2 },
@@ -166,9 +173,10 @@ const KIND_P = {
   classic: { drag: 0.6916, brakeForce: 14600, brakeManual: 19000, offRoll: 1.3 },
   sled: { drag: 0.686, mu: 1.36, brakeForce: 13900, brakeManual: 17900, halfLength: 1.15, halfWidth: 0.45, offRoll: 1.15 }, // (v0.149 몸은 루돌프만 — 썰매는 줄로 따로, js/sled/tow.js)
   bike: { drag: 0.606, mu: 1.5, brakeForce: 17000, brakeManual: 25500, halfLength: 1.05, halfWidth: 0.38 },
+  bit: { drag: 0.64, brakeForce: 16300, brakeManual: 23500, offRoll: 0.86 },
   horse: { drag: 0.7444, brakeForce: 13700, brakeManual: 17480, halfLength: 1.5, halfWidth: 0.5, offGrip: 1, offDrag: 0, offRoll: 2.8 },
 };
-const TOUGH = { classic: 1.3, rc: 0.4, runner: 0.8, sled: 1.1, bike: 0.6 };
+const TOUGH = { classic: 1.3, rc: 0.4, runner: 0.8, sled: 1.1, bike: 0.6, bit: 0.9 };
 const SLIDE = { steer: 0, gas: 0, brake: BIKE.slide, hold: true, boost: false }; // 넘어져 미끄러지는 오토바이
 const LIE = { steer: 0, gas: 0, brake: 0.6, hold: true, boost: false }; // 쓰러져 있는 동안: 끌리며 섬
 
@@ -224,6 +232,8 @@ export class Car {
   set manual(v) { this._manual = !!v; }
   // (v0.135) RC카가 거대한 중 · 지금 몇 배 크기
   get big() { return this.remote ? !!this.bigOn : this.bigT > 0; }
+  get glitch() { return this.remote ? !!this.glOn : this.glT > 0; } // (v0.163 8비트가 조각으로 흩어져 앞으로 가는 중)
+  get canContinue() { return this._kind === 'bit' && !this.contUsed && !(this.swap && this.swap.thief); } // (컨티뉴가 남음 — 자리를 뺏은 사람은 못 씀)
   get bigSize() { return 1 + (RC.big - 1) * this.bigK; }
   _grow(dt) {
     const to = this.big ? 1 : 0; if (this.bigK === to) return;
@@ -239,7 +249,7 @@ export class Car {
   get air() { return this.remote ? !!this.airOn : !!(this.out && this.tumble && this.tumble.air); }
   _spark(x, y, z, vx, vy, k, sx = 0, sy = 0) { if (this.kind === 'rc') spark(x, y, z - 0.15, vx, vy, k * 0.4, sx, sy, 0.4); else if (!this.legs) spark(x, y, z, vx, vy, k, sx, sy); } // (말은 불꽃이 안 튐, RC카는 작게)
 
-  boostReset(g = BOOST.start) { const B = this.boost; B.g = g; B.on = B.was = B.reqWas = B.lock = false; B.robotT = 0; this.robotOn = false; this.launchT = 0; this.penT = 0; this.bigT = 0; this.bashT = 0; this.skyT = 0; } // (v0.051 새 판: 출발 부스트·엔진 고장도 없앰 · v0.081 로봇도)
+  boostReset(g = BOOST.start) { const B = this.boost; B.g = g; B.on = B.was = B.reqWas = B.lock = false; B.robotT = 0; this.robotOn = false; this.launchT = 0; this.penT = 0; this.bigT = 0; this.bashT = 0; this.skyT = 0; this.glT = 0; this.contUsed = false; } // (v0.163 컨티뉴도 새 판마다) // (v0.051 새 판: 출발 부스트·엔진 고장도 없앰 · v0.081 로봇도)
 
   // (v0.048) 부스트: 켤지 정하고 게이지를 씀 / 안 쓰면 드리프트·슬립스트림·시간으로 채움 (점프는 fly에서)
   //   req = 가속 두 번 누르고 있음, ok = 지금 쓸 수 있음 (가속 꽉·브레이크·사이드 아님·앞으로)
@@ -282,6 +292,7 @@ export class Car {
     else if (this.kind === 'rc') this._giant(dt, req, sp); // (v0.135 RC카는 부스트 대신 거대화)
     else if (this.kind === 'runner') this._hitch(dt, req, sp);
     else if (this.kind === 'sled') this._soar(dt, req, sp);
+    else if (this.kind === 'bit') this._blink(dt, req, sp); // (v0.163 8비트는 부스트 대신 글리치)
     else return false;
     return true;
   }
@@ -333,6 +344,26 @@ export class Car {
   _swapped(req) {
     const B = this.boost; B.on = B.was = false;
     B.reqWas = req;
+  }
+  // (v0.163) 8비트 글리치: 두 번 누른 순간 한 번 (실제로 되는지는 길을 보고 _glitch가)
+  _blink(dt, req, sp) {
+    const B = this.boost; B.on = B.was = false;
+    if (req && !B.reqWas && !(this.glT > 0) && B.g >= BIT.cost - 1e-6 && !this.dmg.dead && this.u > BIT.minV) this.glReq = true;
+    B.reqWas = req; this._fill(dt, sp);
+  }
+  // 흩어져 앞으로: 코스를 따라 옮기고(차선·코스에 대한 방향 그대로) 속도는 그대로
+  _glitch(dt, track, q) {
+    const G1 = BIT;
+    if (this.glReq) {
+      this.glReq = false; const L = track.length, a = track.gap ? (((track.gap[0] - q.s) % L) + L) % L : 1e9;
+      if (Math.abs(q.d) > track.wallAt(q.i) + 0.5 || a < G1.gap + G1.dist || (track.gap && track.inGap(q.s)) || this.vAlong < G1.minV * 0.5) this.glNo = (this.glNo || 0) + 1;
+      else { this.boost.g = Math.max(0, this.boost.g - G1.cost); this.boost.n++; this.glT = G1.t; this.glitches = (this.glitches || 0) + 1; const lim = track.wallAt(q.i) - this.p.halfWidth - 0.25; this.glD = clamp(q.d, -lim, lim); }
+    }
+    if (!(this.glT > 0)) return;
+    const h = Math.min(dt, this.glT), k = this.glT / G1.t, ds = (G1.dist * h / G1.t) * (6 * k * (1 - k)), n = track.count, j = (q.i + 1) % n, e = Math.min(1, dt * 14); // (처음과 끝은 천천히 — 화면이 덜 튐)
+    this.x += q.tx * ds + q.nx * (this.glD - q.d) * e; this.y += q.ty * ds + q.ny * (this.glD - q.d) * e;
+    const c = track.tx[q.i] * track.ty[j] - track.ty[q.i] * track.tx[j]; this.heading += (Math.asin(clamp(c, -1, 1)) * ds) / track.seg; // 길이 휜 만큼 같이 돎
+    this.glT -= h; this.glV = ds / dt; this.passT = Math.max(this.passT, G1.pass); this.dmg.god = true; if (this.glT <= 1e-6) { this.glT = 0; this.glV = 0; }
   }
   // (v0.142) 썰매 하늘 날기 (v0.144 맵 밖에 바로 서 있을 때도) · (v0.152) 부스터처럼 꾹 눌러서: 누르는 동안 떠 있고 게이지가 닳음, 떼면 내려옴
   _soar(dt, req, sp) {
@@ -439,24 +470,33 @@ export class Car {
     this.out.hop = true;
     this.flipReq = true; // (v0.162 사용자 결정 '앞차 넘을 때도 회전' — AI는 넘자마자 윌리를 놓아서 여기서 정해 둠)
   }
-  // (v0.162 오토바이 공중 회전) 공중에서 윌리를 누르고 있으면 뒤로 한 바퀴. flip = 돈 각 (rad, 0 = 안 돎) — 그림만 돌고 물리 몸통은 그대로 서 있어서 덜 돌고 내려앉아도 안 넘어짐
-  //   flipN 돌기 시작한 수 (소리) · flips 다 돌고 바로 내려앉은 수 (게이지 보상·글)
-  _flip(dt) {
-    const F = BIKE.flip, sick = this.downT > 0 || this.dmg.dead || !!(this.out && this.out.fell), air = this.air && !sick;
-    if (this.flipD > 0) {
-      if (!air) { this.flipD = this.flip = 0; return; } // 덜 돌고 내려앉음: 보상 없이 바로 섬 (남은 만큼은 js/bike/bike.js가 마저 돌림)
-      this.flipT += dt / this.flipD; this.flip = Math.min(1, this.flipT) * 2 * Math.PI;
-      if (this.flipT >= 1) { this.flipD = this.flip = 0; this.flipOk = true; }
+  // (v0.162 오토바이 공중 회전) 공중에서 윌리를 누르고 있으면 뒤로 한 바퀴. flip = 돈 각 (rad, 0 = 안 돎, 두 바퀴째면 2π를 넘음) — 그림만 돌고 물리 몸통은 그대로 서 있어서 덜 돌고 내려앉아도 안 넘어짐
+  //   (v0.163) 도는 동안 가속을 다시 누르면 한 바퀴 더: flipG 돌기로 한 바퀴 수 · flipX 돈 바퀴 수 (소수) · flipD 한 바퀴에 걸리는 초
+  //   flipN 돌기 시작한 수 (소리) · flipTaps 더 돌기로 한 수 (소리·글) · flips 다 돌고 바로 내려앉은 수 (게이지 보상·글, flipLast 바퀴 수) · flipMiss 욕심내다 덜 돌고 내려앉은 수
+  _flip(dt, inp) {
+    const F = BIKE.flip, M = F.more, sick = this.downT > 0 || this.dmg.dead || !!(this.out && this.out.fell), air = this.air && !sick;
+    const gas = !this.autoReturn && +inp.gas > 0.5; let tap = gas && !this._fg && this._fgT > M.gap; this._fgT = gas ? 0 : (this._fgT || 0) + dt; this._fg = gas; // (더 돌기는 사람만)
+    if (inp.taps !== undefined && !this.autoReturn) { tap = this._fp !== undefined && inp.taps > this._fp; this._fp = inp.taps; } // (화면 쪽이 진짜 시간으로 센 것 — js/main.js pressTick)
+    if (!air) {
+      if (this.flipD > 0 && !sick && this.flipG > 1 && this.flipG - this.flipX < M.ok) { this.flipD = 0; this.flipOk = true; } // (거의 다 돌았으면 봐줌)
+      if (this.flipD > 0) { if (this.flipG > 1) this.flipMiss = (this.flipMiss || 0) + 1; } // 덜 돌고 내려앉음: 보상 없이 바로 섬 (남은 만큼은 js/bike/bike.js가 마저 돌림)
+      else if (this.flipOk && !sick) { this.flipLast = this.flipG; this.boost.g = Math.min(1, this.boost.g + F.g[this.flipG - 1]); this.flips = (this.flips || 0) + 1; }
+      this.flipD = this.flip = this.flipX = this.flipG = 0; this.flipOk = this.flipUsed = false; if (!this.out || sick) this.flipReq = false;
       return;
     }
-    if (!air) {
-      if (this.flipOk && !sick) { this.boost.g = Math.min(1, this.boost.g + F.g); this.flips = (this.flips || 0) + 1; }
-      this.flipOk = this.flipUsed = false; if (!this.out || sick) this.flipReq = false;
+    if (tap && this.flipUsed && this.flipG < M.max) {
+      const rest = this.flipG + 1 - this.flipX, t = (this._airLeft() - M.lead) / rest;
+      if (t > M.t * M.risk) { this.flipG++; this.flipD = clamp(t, M.t, this.flipD > 0 ? this.flipD : F.t[0]); this.flipOk = false; this.flipTaps = (this.flipTaps || 0) + 1; }
+    }
+    if (this.flipD > 0) {
+      const n = this.flipG, x = this.flipX = Math.min(n, this.flipX + dt / this.flipD), E = (p) => 0.45 * p + 0.55 * p * p * (3 - 2 * p); // 처음 반 바퀴와 마지막 반 바퀴만 천천히 시작하고 끝남
+      this.flip = Math.max(this.flip, 2 * Math.PI * (x < 0.5 ? E(x) : x > n - 0.5 ? n - 1 + E(x - n + 1) : x));
+      if (x >= n) { this.flipD = this.flip = 0; this.flipOk = true; }
       return;
     }
     if (this.flipUsed || !(this.wheelie || this.flipReq)) return;
     const left = this._airLeft(); if (left < F.need) return;
-    this.flipUsed = true; this.flipReq = false; this.flipT = 0; this.flipD = clamp(left - F.lead, F.t[0], F.t[1]); this.flipN = (this.flipN || 0) + 1;
+    this.flipUsed = true; this.flipReq = false; this.flipX = 0; this.flipG = 1; this.flipD = clamp(left - F.lead, F.t[0], F.t[1]); this.flipN = (this.flipN || 0) + 1;
   }
   // 내려앉기까지 남은 시간 어림 (s): 지금 높이·위아래 빠르기로 (점프대는 무거운 중력, 틈 위에선 도로 높이)
   _airLeft() {
@@ -491,8 +531,9 @@ export class Car {
     this.downT = 0; this.downCd = 0; this.slam = 0; this.hopReq = false; // (v0.095 말)
     this.flung = null; this.bashT = 0; // (v0.131 RC카)
     this.climb = null; this.trod = 0; this.wobT = 0; this.ej = null; this.whK = 0; this.kkT = 0; this.kkO = null; // (오토바이)
-    this.flip = 0; this.flipD = 0; this.flipT = 0; this.flipOk = this.flipUsed = this.flipReq = false; // (v0.162 공중 회전)
+    this.flip = this.flipD = this.flipX = this.flipG = 0; this.flipOk = this.flipUsed = this.flipReq = false; // (v0.162 공중 회전)
     this.ride = null; this.rideReq = false; this.faceReq = false; this.passT = 0; // (v0.133 마라토너)
+    this.glT = 0; this.glV = 0; this.glReq = false; // (v0.163 8비트 글리치)
     this.swapReq = false; this.swapOff = false; // (v0.150 자리 뺏기 — swap 자체는 swapEnd만 풂: 뺏긴 사람이 다시 나와도 이어짐)
   }
 
@@ -542,6 +583,12 @@ export class Car {
     return d ? f * d.aeroF + (1 - f) * d.aeroR : 1;
   }
 
+  // (v0.163) 컨티뉴: 부서진 그 자리에서 이어서 (길 밖이면 가까운 도로 가운데로). 흩어진 네모가 돌아와 다시 쌓임 (js/bit/fx.js)
+  continueHere(track) {
+    this.contUsed = true; this.continues = (this.continues || 0) + 1; const u = Math.max(8, this.u * 0.6); if (this.out) this.resetToTrack(track); else { this.downT = 0; this.slam = 0; }
+    this.dmg.revive(); this.dmg.hp = BIT.hp; this.dmg.noteHp = BIT.hp; this.dmg.ver++; this.u = Math.max(this.u, this.out ? 0 : u); this.gear = Math.max(1, this.gear); this.deadT = 0; this.safeT = 2;
+  }
+
   // 도로 가운데로 다시 놓기 (복귀): 지금 위치에서 가장 가까운 중심선, 코스 방향, 멈춘 채
   resetToTrack(track) {
     const q = track.closest(this.x, this.y, this.hint, this.z);
@@ -561,10 +608,10 @@ export class Car {
     if (this.ride) { this._riding(dt, inp); return; } // (남의 차 위 — 자리는 rideAll이 옮김)
     this.touched0 = this.touched; this.touched = false; // (v0.047 깨끗한 주행) 이번 스텝 벽·가드레일·나무·남의 차에 닿았나
     if (this.safeT > 0) this.safeT = Math.max(0, this.safeT - dt); // (v0.110 부서졌다 다시 나온 뒤 잠깐)
-    this.dmg.god = !!this.robotOn || this.big || this.safeT > 0; // (v0.081 클래식 로봇은 무적 · v0.135 거대한 RC카도)
+    this.dmg.god = !!this.robotOn || this.big || this.safeT > 0 || this.glT > 0; // (v0.081 클래식 로봇은 무적 · v0.135 거대한 RC카도)
     if (this.kind === 'rc') { this._grow(dt); if (this.ownT > 0 && !inp.hold) inp = LOST_PAD; } // (v0.160 조종하는 사람이 치임: 스스로 섬)
     if (this.dmg.flatT > 0) this.dmg.flatT = Math.max(0, this.dmg.flatT - dt); // (밟혀 납작한 동안은 또 안 밟힘)
-    if (this._kind === 'bike') { const on = this.wheelie ? 1 : 0; this.whK = clamp((this.whK || 0) + (on ? dt : -dt) / BIKE.rise, 0, 1); this._flip(dt); }
+    if (this._kind === 'bike') { const on = this.wheelie ? 1 : 0; this.whK = clamp((this.whK || 0) + (on ? dt : -dt) / BIKE.rise, 0, 1); this._flip(dt, inp); }
     if ((this.legs && this._kind !== 'sled') || this._kind === 'bike') inp = this._fall(dt, inp); // (v0.095 쓰러져 있으면 조종이 안 됨)
     if (this.bashT > 0) { this.bashT = Math.max(0, this.bashT - dt); if (!inp.hold) inp = this._bashed(inp); } // (v0.135)
     if (this.trod > 0) this.trod = Math.max(0, this.trod - dt);
@@ -587,6 +634,7 @@ export class Car {
     if (track) {
       const q = track.closest(this.x, this.y, this.hint, this.z, this._qs || (this._qs = {}));
       this.hint = q.i; this.trackD = q.d; this.trackS = q.s;
+      if (this._kind === 'bit' && (this.glReq || this.glT > 0)) { this._glitch(dt, track, q); ch0 = Math.cos(this.heading); sh0 = Math.sin(this.heading); } // (v0.163 글리치)
       if (this.faceReq) { this.faceReq = false; const vx = this.u * ch0 - this.v * sh0, vy = this.u * sh0 + this.v * ch0; if (Math.cos(this.heading - Math.atan2(q.ty, q.tx)) < 0.8) { this.heading = Math.atan2(q.ty, q.tx); this.u = Math.max(0, vx * q.tx + vy * q.ty); this.v = this.r = 0; ch0 = Math.cos(this.heading); sh0 = Math.sin(this.heading); } } // (v0.133 마라토너)
       this.surface = track.surface(q.d, q.i);
       // (v0.044 서킷) 연석 위 바퀴 (바깥 바퀴가 도로 끝을 넘어 연석에 걸침): 진동·화면 떨림
@@ -1302,7 +1350,7 @@ export function steerFeel(x, kmh, f = STEER_FEEL) {
 // 다리 위·아래처럼 높이가 다르면 무시. 부딪힌 세기(m/s)를 돌려줌
 export function collideCars(a, b) {
   if (a.remote && a.kind === 'rc') a._grow(1); if (b.remote && b.kind === 'rc') b._grow(1); // (v0.135 남의 거대한 RC카 크기)
-  if (a.out || b.out || Math.abs(a.z - b.z) > 3 || a.riding || b.riding || a.passT > 0 || b.passT > 0 || a.sky > 0.15 || b.sky > 0.15) return 0;
+  if (a.out || b.out || Math.abs(a.z - b.z) > 3 || a.riding || b.riding || a.passT > 0 || b.passT > 0 || a.glitch || b.glitch || a.sky > 0.15 || b.sky > 0.15) return 0;
   const hl = a.p.halfLength, hw = a.p.halfWidth, hl2 = b.p.halfLength, hw2 = b.p.halfWidth; // (v0.095 말은 작음)
   const dx = b.x - a.x, dy = b.y - a.y;
   if (dx * dx + dy * dy > (Math.hypot(hl, hw) + Math.hypot(hl2, hw2)) ** 2) return 0;

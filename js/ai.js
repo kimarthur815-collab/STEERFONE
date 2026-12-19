@@ -1,5 +1,5 @@
 // AI 운전자: 레이싱 라인(코너 안쪽을 파고드는 선) + 속도 계획 + 조향·페달 (순수 JS)
-import { Car, CAR, HORSE, SLED, STEAL, swapTarget } from './car.js';
+import { Car, CAR, HORSE, SLED, STEAL, BIT, swapTarget } from './car.js';
 
 const G = 9.81;
 const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
@@ -207,6 +207,11 @@ export class Driver {
       boost = this.flyT > 0 && (c.skyT > 0 || this.flyT >= SLED.ai - 0.05);
       if (c.sky > 0.3) { follow = Infinity; this.side *= 0.99; }
     }
+    if (c.kind === 'bit') { // (v0.163) AI 8비트: 앞을 막은 차가 글리치로 지날 만큼 가까우면 지나감 · 게이지가 다 찼으면 곧은 길에서 그냥 씀 (한 번 쓰고 4초 쉼)
+      boost = false; this.hopT = Math.max(0, (this.hopT || 0) - 1 / 240);
+      const pass = !!blk && blkA > 4 && blkA < BIT.dist - 4 && v > blk.u - 1 && Math.abs(blk.trackD - c.trackD) < 2.2;
+      if (!this.hopT && !c.out && !c.glitch && v > 18 && B.g >= BIT.cost && (pass || (B.g > 0.99 && Math.abs(c.delta) < 0.03))) { boost = true; this.hopT = 4; }
+    }
     if (c.kind === 'bike') { // AI 오토바이: 앞을 막은 느린 차가 가까우면 비키지 않고 윌리로 밟고 넘음 (한 번 넘고 5초 쉼)
       this.hopT = Math.max(0, (this.hopT || 0) - 1 / 240);
       if (blk && !this.hopT && !c.out && !(c.downT > 0) && !blk.robotOn && !blk.big && v > 14 && blkA < 30 && (blkA - 3) / Math.max(0.5, v - Math.max(0, blk.u)) < 2.2 && B.g > 0.3 && Math.abs(blk.trackD - c.trackD) < 1.6) this.wh = 2.5; // (이만큼 초 동안 누름)
@@ -218,7 +223,7 @@ export class Driver {
       this.whN = c.climbs || 0;
     }
     if (c.swap && !c.swap.thief) boost = false; // (v0.150 뺏은 탈것·끌려난 동안: 능력 없음 — 누르면 바로 내려 버림)
-    const hop = boost && (c.kind === 'horse' || c.kind === 'rc' || c.kind === 'runner' || c.kind === 'sled');
+    const hop = boost && (c.kind === 'horse' || c.kind === 'rc' || c.kind === 'runner' || c.kind === 'sled' || c.kind === 'bit');
     if (hop) boost = false;
     // 쓰는 동안: 계획 최고 + 초속 7m까지 / 끈 뒤 3초: 계획을 넘지 않는 만큼은 빨라진 속도 그대로 (부스트로 번 걸 바로 브레이크로 버리지 않게)
     if (boost) { this.carry = 3; target = Math.max(target, ahead + 7); }

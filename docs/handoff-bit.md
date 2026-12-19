@@ -1,0 +1,12 @@
+# 8비트 (v0.163)
+- **사용자가 한 말**: "도트 자동차 하나 만들어줘 그럴듯 하게 복셀로 … 발로란트에 레디언트 엔터테이먼트 시스템 스킨 같은 느낌 참고만 해서" · "오락기 안에 옛날 도트 자동차 느낌" · "오락실 컨셉 아니라고 그냥 옛날 게임 컨셉임" (오락기 화면·조이스틱·동전 요소 금지) · "UI도 좀 도트 스럽게" · "쌔게 부딫히면 픽셀들 … 물리법칙으로 흩어졌다 돌아오게 해주고 내구도 닳으면 부딫힌 도트 떨어지게" · 이름 **8비트** (고름)
+- **내가 정한 것** (사용자가 자는 동안 — 바꿔도 됨): 소개 글 "해상도는 낮게, 속도는 높게" · 능력 글리치 · 기본 효과 컨티뉴 · 아래 값들
+- **어디**
+  - 물리·능력 `js/car.js` `BIT` (`_blink` 누름 → `_glitch` 코스를 따라 옮김 · `continueHere`), 다시 나오기 `js/main.js` `respawnTick`, 부서진 걸로 안 세기 `js/score.js`
+  - 모양 `js/bit/shape.js` (네모 한 변 12.5cm로 통일, 16×11×36칸, 색은 네 단계) → 그물 `js/bit/mesh.js` (맞닿은 면을 빼고 AO, 네모가 빠질 때마다 다시 쌓음 약 1ms)
+  - 차 `js/bit/bit.js`: 차체·바퀴·고개는 1초에 12장으로 한 칸씩. `BitLook.sync`가 손상(떨어진 부품 · 찌그러진 자리 · 내구도)만 보고 없어질 칸을 정함 → 온라인·리플레이도 같음
+  - 흩어진 네모·연기·불꽃·빛 꼬리 `js/bit/cubes.js` (InstancedMesh 하나, 1300개까지) · 언제 흩어지고 돌아오는지 `js/bit/fx.js` (`js/env/wreck.js` `car()`가 부름)
+  - 도트 화면 `js/bit/hud.js` + `css/bit.css` (`body.bitui`), 글꼴 갈무리 `fonts/galmuri` (OFL, 상용 한글 2350자만 남김)
+  - 소리 `tools/audio-bit.py` → `audio/sfx/bit-*.mp3` (사각파로 직접 만듦) · 그림 `python3 tools/vehicle-thumbs.py <주소> bit` · 시험 `tests/bit.test.mjs`
+- 촬영용 카메라: `__sf.world.film = (world, 차) => ({ pos, look, fov, roll })` (시험 사진·홍보영상에만 씀)
+- 아직 안 해 본 것: 실제 PC·폰 · 진짜 온라인 두 기기 · 2인용 화면

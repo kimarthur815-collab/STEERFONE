@@ -15,7 +15,7 @@ export const AXES = [ // 육각형 꼭짓점: 위에서부터 시계 방향 (맨
 // line = 소개 한 줄 (클래식은 사용자가 정한 말투 "평범한 자동차 입니다 로봇으로 변하는 것만 빼면요", 스포츠카·말은 사용자가 이쪽이 낫다고 함)
 export const VEHICLES = {
   sport: {
-    id: 'sport', name: '스포츠카', line: '일곱 중 가장 빨라요',
+    id: 'sport', name: '스포츠카', line: '여덟 중 가장 빨라요',
     real: { speed: 259, brake: 97, sand: 69, tough: 100 }, feel: { style: 9, hard: 4 },
     base: { name: '간지난다', text: '' },
     skill: { name: '부스트', text: '가속을 두 번 누르고 있으면 불을 뿜으며 더 빨라져요', gauge: 1 },
@@ -43,7 +43,8 @@ export const VEHICLES = {
     note: { style: '헬멧 쓰고 자동차랑 달리기 시합', hard: '어려워요. 느려서 자리 뺏기를 잘 써야 앞서요' },
   },
   sled: {
-    id: 'sled', name: '루돌프 썰매', line: '루돌프가 끄는 썰매예요. 급하면 하늘로 날아요',
+    id: 'sled', name: '루돌프 썰매', short: '썰매', // (short: 작은 카드에 쓰는 이름 — 길면 그림을 가림)
+    line: '루돌프가 끄는 썰매예요. 급하면 하늘로 날아요',
     real: { speed: 237, brake: 123, sand: 46, tough: 110 }, feel: { style: 10, hard: 8 }, // (v0.149 줄에 끌려오는 썰매라 더 어려움: 6 → 8)
     base: { name: '눈길 전문', text: '눈과 얼음에서 안 미끄러져요' },
     skill: { name: '하늘 날기', text: '꾹 누르는 동안 차·가드레일·나무 위를 날아요 (가득 찬 게이지로 약 4.5초)', gauge: 1 },
@@ -60,8 +61,15 @@ export const VEHICLES = {
     id: 'bike', name: '오토바이', line: '수명은 짧게, 배기음은 길게', // (사용자가 정한 글)
     real: { speed: 259, brake: 87, sand: 68, tough: 60 }, feel: { style: 9, hard: 7 },
     base: { name: '발차기', text: '3초쯤 옆에 있는 탈것은 저절로 발로 차서 밀어내요' },
-    skill: { name: '윌리', text: '꾹 누르면 앞바퀴를 들고 급가속해요. 앞차를 밟고 넘고, 공중에선 뒤로 한 바퀴 돌아요', gauge: 1 },
+    skill: { name: '윌리', text: '꾹 누르면 앞바퀴를 들고 급가속해요. 앞차를 밟고 넘고, 공중에선 뒤로 한 바퀴 — 그때 또 누르면 한 바퀴씩 더 돌아요', gauge: 1 },
     note: { style: '무릎이 땅에 닿을 듯 눕는 빨간 레이싱 바이크', hard: '어려워요. 빠르고 잘 꺾이지만 세게 부딪히면 튕겨 나가요' },
+  },
+  bit: {
+    id: 'bit', name: '8비트', line: '해상도는 낮게, 속도는 높게', // (이름은 사용자가 고름)
+    real: { speed: 255, brake: 94, sand: 72, tough: 90 }, feel: { style: 10, hard: 5 },
+    base: { name: '컨티뉴', text: '부서져도 한 판에 한 번은 그 자리에서 바로 다시 달려요' },
+    skill: { name: '글리치', text: '게이지 절반으로 조각조각 흩어졌다가 앞차를 지나 22m 앞에 다시 나타나요', gauge: 1 / 2 },
+    note: { style: '옛날 게임에서 그대로 튀어나온 도트 자동차', hard: '보통이에요. 부딪히면 네모가 우수수 떨어지지만 한 번은 다시 살아나요' },
   },
 };
 

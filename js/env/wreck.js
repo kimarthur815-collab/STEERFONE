@@ -2,6 +2,7 @@
 // 연기(내구도가 낮을수록 짙게, 완전히 부서지면 검게)·불꽃(긁히거나 박을 때)·잔해 부스러기
 import { bikeFx } from '../bike/fx.js';
 import { LightTrail } from '../bike/trail.js';
+import { bitFx } from '../bit/fx.js';
 import * as THREE from 'three';
 import { PART, PARTS } from '../carmodel/partlist.js';
 import { DENT_N, CRACK_N } from '../carmodel/materials.js';
@@ -789,7 +790,7 @@ export class Wreck {
     for (const set of Object.values(this.fx)) for (const p of Object.values(set)) p.clear();
     FX.sparks.length = 0;
     if (this.skids) this.skids.clear();
-    this.sand.clear();
+    this.sand.clear(); if (this.bits) this.bits.clear(); this._quiet = true; // (새 판: 부서졌던 8비트도 바로 멀쩡하게)
   }
 
   // 타이어 연기·바퀴 자국 (v0.039 사이드브레이크·드리프트): 뒷바퀴가 미끄러지는 만큼 (사이드로 잠기면 차 속도 그대로, 드리프트면 옆으로 가는 빠르기),
@@ -1222,6 +1223,7 @@ export class Wreck {
     const pos = this._w(v.x, v.y, v.z, new THREE.Vector3());
     if (focus) this.view.copy(pos);
     this.cars.push({ p: pos, v: vel });
+    if (look.bit) { bitFx(this, look, v, pos, vel, dt, focus); return; } // (v0.163 8비트: 연기·불꽃·조각이 전부 네모 — js/bit/fx.js)
     this._tires(look, v, pos, vel, dt);
     this._offFx(look, v, pos, vel, dt);
     this._sandFx(look, v, pos, vel, dt); // (v0.118)
@@ -1349,11 +1351,11 @@ export class Wreck {
     this.debris.cull(this.view, this.split ? 1e5 : 150);
     this._partyTick(dt);
     if (!this._warm) for (const set of Object.values(this.fx)) for (const p of Object.values(set)) p.update(dt);
-    this.sand.update(dt);
+    this.sand.update(dt); if (this.bits) this.bits.update(dt); // (v0.163 8비트의 흩어진 네모)
     if (this._warm) { const z = _warmV, c = [0, 0, 0]; this.trails.add(z, z, z, 0, 1); this.winds.add(z, z, z, 0, 1); this.jets.add(z, z, 0, 0, 0, 0, c, c); } // (v0.161 빛 꼬리·불길 셰이더도 미리 — 안 보이는 크기 0)
     this.trails.flush(); this.winds.flush(); this.bikeTrail.flush(!!this._warm);
     this.jets.flush(this.t);
-    this.cars.length = 0;
+    this.cars.length = 0; this._quiet = false;
   }
 
   // 빛 (매 프레임): 햇빛 (색 × 세기), 하늘빛, 해 방향 (화면 좌표) → 카메라 기준. E: 땅이 받는 조도 (v0.118 모래)

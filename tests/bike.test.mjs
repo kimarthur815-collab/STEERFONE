@@ -27,7 +27,7 @@ const hold = (c, off) => { const q = tr.closest(c.x, c.y, c.hint, c.z), h = Math
   put(a, S0, 100); a.boostReset(1); for (let t = 0; t < 0.5; t += dt) a.step(dt, { ...GO, boost: true }, tr); for (let t = 0; t < 0.4; t += dt) a.step(dt, GO, tr); assert.ok(!a.wheelie && a.whK === 0 && a.boost.g > 0.8, '떼면 내려옴');
 }
 // 2) 앞차를 밟고 넘어감: 모든 탈것, 손상 없이 앞지르고 도로에 바로 내려앉음. 윌리가 아니면 그냥 부딪힘
-for (const k of ['sport', 'classic', 'horse', 'rc', 'runner', 'sled', 'bike']) {
+for (const k of ['sport', 'classic', 'horse', 'rc', 'runner', 'sled', 'bike', 'bit']) {
   const a = mk('bike'), o = mk(k); put(a, S0, 110); put(o, at(9), 80); a.boost.g = 1; let hit = 0, top = 0;
   for (let t = 0; t < 2.6; t += dt) { a.step(dt, { ...GO, steer: a.out ? 0 : hold(a, 0), boost: true }, tr); o.step(dt, { steer: hold(o, 0), gas: 0.4, brake: 0 }, tr); hit = Math.max(hit, collideCars(a, o)); if (a.out) top = Math.max(top, a.z - tr.closest(a.x, a.y, a.hint, a.z).z); }
   const d = a.trackS - o.trackS;
@@ -102,5 +102,21 @@ for (const k of ['sport', 'rc', 'horse', 'sled']) {
   for (let t = 0; t < 2.5; t += dt) { a.step(dt, GO, tr); if (a.flip > 1 && !seen) { seen = 1; applyCar(r, JSON.parse(JSON.stringify(packCar(a, null)))); assert.ok(r.flipOn, '도는 중'); a.tumble.v[2] = -9; } }
   console.log(`덜 돌고 내려앉음: 다 돎 ${a.flips || 0} · 넘어짐 ${a.falls || 0} · ${a.kmh.toFixed(0)}km/h`); assert.ok(seen && !a.flips && !a.falls && a.flip === 0 && a.dmg.hp > 95);
   applyCar(r, packCar(a, null)); assert.ok(!r.flipOn);
+}
+// 8) (v0.163 사용자 "잘 하면 더 돌기도 가능하게") 공중에서 가속을 뗐다 다시 누를 때마다 한 바퀴 더 (세 바퀴까지): 보상 80·100%, 너무 늦게 욕심내면 덜 돌아서 보상 없음 (안 넘어짐)
+{
+  const T2 = track2(desertDef()), run = (kmh, taps, T = T2) => {
+    const a = mk('bike'), i = Math.round((T.gap[0] - 55) / T.seg); T.rails.reset(); a.reset(T.x[i], T.y[i], Math.atan2(T.ty[i], T.tx[i]), T.z[i]); a.hint = i; a.trackS = T.s[i]; a.u = kmh / 3.6; a.gear = 5; a.boostReset(0); const g = [0];
+    let air = 0, w = 0, n = 0, top = 0, fast = 0; const r = mk('bike'); r.remote = true;
+    for (let t = 0; t < 4.5; t += dt) {
+      if (a.air) air += dt; const up = n < taps.length && air > taps[n] && w < 0.06; if (up) w += dt; else if (w) { w = 0; n++; } // (0.06초 뗐다 다시 누름)
+      if (a.air && !a.flipUsed) a.flipReq = true; if (air > 0.5 && !a.air) { air += 1; if (air > 60) break; } a.step(dt, { steer: 0, gas: up || (air > 0.5 && !a.air) ? 0 : 1, brake: 0 }, T); top = Math.max(top, a.flip); if (a.flipG > 1 && a.flip > 0 && !fast) { fast = 1; applyCar(r, JSON.parse(JSON.stringify(packCar(a, null)))); assert.ok(r.flipOn && r.flipFast); } if (a.flips && !g[0]) g[0] = a.boost.g;
+    }
+    return { a, air: air % 1 + (air % 1 < 0.7 ? 1 : 0), top: top / 6.2832, g: g[0] };
+  };
+  for (const [name, T] of [['사막', T2], ['해안', tr]]) for (const kmh of [150, 200, 250]) for (const [taps, want] of [[[], 1], [[0.12], 2], [[0.08, 0.2], 3], [[0.75], 2], [[kmh === 150 ? 1.24 : kmh === 200 ? 1.06 : name === '사막' ? 0.9 : 0.93], 0]]) {
+    const { a, air, top, g } = run(kmh, taps, T); console.log(`${name} ${kmh}km/h 다시 누름 ${taps.length}번(${taps.join('·')}): 공중 ${air.toFixed(2)}초 · ${top.toFixed(2)}바퀴 · 성공 ${a.flips || 0}(${a.flipLast || 0}바퀴) · 덜 돎 ${a.flipMiss || 0} · 게이지 ${g.toFixed(2)} · 넘어짐 ${a.falls || 0}`);
+    assert.ok(!a.falls && a.dmg.hp > 95 && a.flip === 0 && (want ? a.flips === 1 && a.flipLast === want && top > want - 0.02 && g >= [0.4, 0.8, 1][want - 1] - 1e-6 && !a.flipMiss : !a.flips && a.flipMiss === 1 && g === 0), `${name} ${kmh} ${taps}`);
+  }
 }
 console.log('오토바이 테스트 통과');

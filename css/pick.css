@@ -30,7 +30,7 @@
 /* ---------- 능력 단추: 누르면 3D에서 보여 주고, 밑 게이지가 쓰는 만큼 닳음 ---------- */
 .ab { --sk:63,180,255; position:relative; display:grid; grid-template-columns:auto minmax(0, 1fr) auto; align-items:center; gap:calc(1 * var(--r)); width:100%; min-height:calc(7 * var(--r)); margin:0; padding:calc(.8 * var(--r)) calc(.9 * var(--r)) calc(1.35 * var(--r)) calc(.8 * var(--r)); border:0; border-radius:var(--rad);
   background:rgba(24,26,31,.9); box-shadow:inset 0 0 0 1px rgba(255,255,255,.07); color:#fff; text-align:left; transition:background .15s; }
-.ab[data-kind="classic"] { --sk:190,98,255; } .ab[data-kind="horse"] { --sk:232,178,84; } .ab[data-kind="rc"] { --sk:63,217,154; } .ab[data-kind="runner"] { --sk:255,138,76; } .ab[data-kind="bike"] { --sk:255,92,72; }
+.ab[data-kind="classic"] { --sk:190,98,255; } .ab[data-kind="horse"] { --sk:232,178,84; } .ab[data-kind="rc"] { --sk:63,217,154; } .ab[data-kind="runner"] { --sk:255,138,76; } .ab[data-kind="bike"] { --sk:255,92,72; } .ab[data-kind="bit"] { --sk:255,79,180; }
 .ab:hover { background:rgba(36,38,45,.94); }
 .ab:active .ab-go { transform:translateY(1px); }
 .ab-ic { display:grid; place-items:center; width:calc(4 * var(--r)); height:calc(4 * var(--r)); background:linear-gradient(160deg, rgba(var(--sk),.3), rgba(var(--sk),.1)); color:rgb(var(--sk)); border-radius:calc(var(--rad) - 1px); }
@@ -46,6 +46,7 @@
 .ab-g i { position:absolute; left:0; top:0; bottom:0; width:100%; background:linear-gradient(180deg, rgba(255,255,255,.45), rgba(255,255,255,0) 60%) rgb(var(--sk)); }
 .ab-g::after { content:''; position:absolute; inset:0; background:repeating-linear-gradient(90deg, transparent 0 calc(10% - calc(.16 * var(--r))), #17191e calc(10% - calc(.16 * var(--r))) 10%); }
 .ab[data-kind="horse"] .ab-g::after { background:repeating-linear-gradient(90deg, transparent 0 calc(100% / 3 - calc(.22 * var(--r))), #17191e calc(100% / 3 - calc(.22 * var(--r))) calc(100% / 3)); }
+.ab[data-kind="bit"] .ab-g::after { background:repeating-linear-gradient(90deg, transparent 0 calc(100% / 2 - calc(.22 * var(--r))), #17191e calc(100% / 2 - calc(.22 * var(--r))) calc(100% / 2)); }
 .ab[data-kind="runner"] .ab-g::after { background:repeating-linear-gradient(90deg, transparent 0 calc(100% / 2 - calc(.22 * var(--r))), #17191e calc(100% / 2 - calc(.22 * var(--r))) calc(100% / 2)); }
 .ab.on { box-shadow:inset 0 0 0 1px rgba(var(--sk),.75), 0 0 calc(1.4 * var(--r)) rgba(var(--sk),.28); }
 .ab.on .ab-go { opacity:.35; }

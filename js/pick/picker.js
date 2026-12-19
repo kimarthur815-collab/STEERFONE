@@ -19,7 +19,7 @@ export class Picker {
     Object.assign(this, o);
     this.on = false; this.kind = 'sport'; this.stage = null; this.paint = 0; this.el = $('pick');
     this.hex = new Hexagon($('pkHex')); this.card = new SkillCard($('pkSkill'));
-    $('pkCars').innerHTML = IDS.map((id) => `<button type="button" class="vc" role="radio" data-car="${id}"><img alt="" draggable="false"><span>${VEHICLES[id].name}</span><em></em></button>`).join('');
+    $('pkCars').innerHTML = IDS.map((id) => `<button type="button" class="vc" role="radio" data-car="${id}"><img alt="" draggable="false"><span>${VEHICLES[id].short || VEHICLES[id].name}</span><em></em></button>`).join('');
     this.cards = [...$('pkCars').children];
     $('pkCars').onclick = (e) => { const b = e.target.closest('[data-car]'); if (b) this.pick(b.dataset.car); };
     $('pkCol').innerHTML = this.liveries.map((l, i) => `<button type="button" role="radio" data-c="${i}" aria-label="${COLOR_NAME[i]}" title="${COLOR_NAME[i]}" style="--c:${l.base}"><i></i><em></em></button>`).join('');
@@ -138,8 +138,8 @@ export class Picker {
   // 매 프레임: 무대를 움직이고 그릴 탈것 상태를 돌려줌
   tick(dt) {
     const S = this.stage, v = S.tick(dt, CALM.matches), M = this.mix;
-    if (S.appeared) { S.appeared = false; this.voice = S.kind === 'sled' ? this.sfx.play('bells-up', M.bellsUp) : S.kind === 'runner' ? this.sfx.play('jump-air', M.jumpAir * 0.7, 1.2) : S.kind === 'rc' ? this.sfx.play('rc-on', M.rcOn) : S.kind === 'horse' ? this.sfx.play('horse-neigh', M.neigh * 0.6) : this.sfx.play('engine-start', M.start * 0.5, S.kind === 'classic' ? 0.84 : 1); } // 새 탈것의 첫 소리
-    const G = { 'boost-start': M.boost, transform: M.transform, 'horse-snort': M.snort, 'horse-step': M.hoof, 'horse-step-b': M.hoof, 'horse-step-soft': M.hoof, 'robot-step': M.step * 0.8, 'exhaust-pop': M.pop, 'rc-zap': M.zap, 'jump-air': M.jumpAir, 'part-light': M.part, stomp: M.stomp || 0.5 };
+    if (S.appeared) { S.appeared = false; this.voice = S.kind === 'sled' ? this.sfx.play('bells-up', M.bellsUp) : S.kind === 'runner' ? this.sfx.play('jump-air', M.jumpAir * 0.7, 1.2) : S.kind === 'rc' ? this.sfx.play('rc-on', M.rcOn) : S.kind === 'bit' ? this.sfx.play('bit-on', M.bitOn) : S.kind === 'horse' ? this.sfx.play('horse-neigh', M.neigh * 0.6) : this.sfx.play('engine-start', M.start * 0.5, S.kind === 'classic' ? 0.84 : 1); } // 새 탈것의 첫 소리
+    const G = { 'boost-start': M.boost, transform: M.transform, 'horse-snort': M.snort, 'horse-step': M.hoof, 'horse-step-b': M.hoof, 'horse-step-soft': M.hoof, 'robot-step': M.step * 0.8, 'exhaust-pop': M.pop, 'rc-zap': M.zap, 'jump-air': M.jumpAir, 'part-light': M.part, stomp: M.stomp || 0.5, ...M.bitFx };
     for (const e of [...S.sounds.splice(0), ...this.world.wreck.sounds.splice(0)]) if (G[e.k]) this.sfx.play(e.k, G[e.k] * e.gain, e.rate);
     const run = !S.demo ? null : S.demo.k === 'sport' || S.demo.k === 'bike' ? v : S.demo.drv ? S.pv : null; // (v0.161 drv: 마라토너가 뺏은 차를 모는 동안)
     this.sfx.update(run ? { active: true, rpm: run.rpm * (S.kind === 'bike' ? 1.35 : 1), redline: 8200, throttle: run.inGas, kmh: 0, slip: S.shake * 0.5, scrape: 0, offroad: 0, startT: 99, engineOff: false, boost: run.boost || !!run.whl, horse: false } : { active: false });

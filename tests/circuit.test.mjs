@@ -137,7 +137,7 @@ const drive = (c, secs, inp, each = null) => {
   }
 }
 // 10) 드리프트 배우기: 가속을 누른 채 커브 20m 앞 ~ 16m 뒤 어디서 꺾으며 드리프트를 눌러도 해냄 (모든 탈것, main.js TUTV: 12°로 0.1초)
-for (const kind of ['sport', 'classic', 'horse', 'runner', 'sled', 'rc', 'bike']) for (const at of [-20, 0, 16]) {
+for (const kind of ['sport', 'classic', 'horse', 'runner', 'sled', 'rc', 'bike', 'bit']) for (const at of [-20, 0, 16]) {
   const c5 = E.corners.find((k) => k.item === 5), A = def.tut.drift, c = new Car(); c.kind = kind; c.abs = false;
   const i = idx(A.s * tr.length / def.specLength); c.reset(tr.x[i], tr.y[i], Math.atan2(tr.ty[i], tr.tx[i]), tr.z[i]); c.hint = i; c.trackS = tr.s[i]; c.u = A.v / 3.6; c.gear = 3;
   let acc = 0;

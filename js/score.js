@@ -70,7 +70,7 @@ export class CarStats {
     }
     this.hp = hp;
     if (car.dmg && car.dmg.dead) { // (v0.110) 부서져 있는 동안은 아무것도 안 셈 (5초 뒤 새 차로 이어서)
-      if (!this.deadNow) {
+      if (!this.deadNow && !car.canContinue) { // (v0.163 8비트 컨티뉴: 바로 이어서 달리니 부서진 걸로 안 셈)
         this.deadNow = true;
         this.deaths.push({ t, by: this.by !== null && t - this.byT <= SCORE.killCredit ? this.by : null });
         if (this.cur) this._badDrift('hit');

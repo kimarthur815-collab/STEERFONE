@@ -23,7 +23,7 @@ def block(prefix):
 
 # (페이지, importmap 기준 경로, src 기준 경로, 시작 모듈, css들)
 PAGES = (
-    ('index.html', './', '', 'js/main.js', ('css/style.css', 'css/pick.css')),
+    ('index.html', './', '', 'js/main.js', ('css/style.css', 'css/pick.css', 'css/bit.css')),
     ('phone.html', './', '', 'js/phone.js', ('css/phone.css', 'css/pick.css')),
     ('preview/background.html', '../', '../', 'js/preview-bg.js', ()),
     ('preview/trees.html', '../', '../', 'js/preview-trees.js', ()),

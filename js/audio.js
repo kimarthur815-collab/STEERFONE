@@ -6,9 +6,10 @@ const FILES = ['engine-start', 'engine-loop', 'tire-loop', 'wind-loop', 'scrape-
   // (v0.086 사용자 요청 "일레븐 랩스 커넥터 한걸로 부족한 오디오들 좀 만들어줘" — tools/audio-eleven.py)
   'boost-start', 'boost-loop', 'exhaust-pop', 'jump-air', 'jump-land', 'splash', 'transform', 'robot-step', 'stomp', 'explosion', 'firework',
   'score-tick', 'score-hit', 'score-win', 'drift-rate', 'slowmo', 'boost-full',
-  'horse-step', 'horse-step-b', 'horse-step-soft', 'horse-neigh', 'horse-snort', 'horse-fall', 'rc-loop', 'rc-zap', 'rc-on', 'bells-loop', 'bells-up', 'snow-poof']; // (v0.131 RC카 — tools/audio-rc.py) · (v0.095 말 — 일레븐랩스)
+  'horse-step', 'horse-step-b', 'horse-step-soft', 'horse-neigh', 'horse-snort', 'horse-fall', 'rc-loop', 'rc-zap', 'rc-on', 'bells-loop', 'bells-up', 'snow-poof',
+  'bit-loop', 'bit-on', 'bit-shift', 'bit-hit', 'bit-back', 'bit-drop', 'bit-glitch', 'bit-boom', 'bit-build', 'bit-cont']; // (v0.163 8비트 — tools/audio-bit.py) // (v0.131 RC카 — tools/audio-rc.py) · (v0.095 말 — 일레븐랩스)
 const PAD = 0.25;
-const LOOP = { 'engine-loop': 8.0, 'tire-loop': 0.5, 'wind-loop': 1.9, 'scrape-loop': 1.2, 'offroad-loop': 1.6, 'boost-loop': 2.0, 'rc-loop': 1.0, 'bells-loop': 1.6 }; // 반복 몸통 길이 (초)
+const LOOP = { 'engine-loop': 8.0, 'tire-loop': 0.5, 'wind-loop': 1.9, 'scrape-loop': 1.2, 'offroad-loop': 1.6, 'boost-loop': 2.0, 'rc-loop': 1.0, 'bells-loop': 1.6, 'bit-loop': 1.0 }; // 반복 몸통 길이 (초)
 export const PASS_PEAK = 1.15; // 지나가는 소리가 가장 클 때 (초, 파일 처음부터)
 
 // 섞는 크기 (임시값 — 들어 보고 바꿀 것)
@@ -29,6 +30,7 @@ export const MIX = {
   hoof: 0.5, neigh: 0.6, snort: 0.5, fall: 0.9, // v0.095 말발굽·울음·콧김·쓰러짐
   rcLoop: [0.1, 0.3], zap: 0.7, rcOn: 0.5, // v0.131 RC카 모터 [가만히, 꽉] · 전파 · 켜는 소리
   poof: 0.8, // v0.143 눈사람 펑
+  bitLoop: [0.07, 0.2], bitOn: 0.45, bitCont: 0.6, bitFx: { 'bit-shift': 0.3, 'bit-hit': 0.7, 'bit-back': 0.5, 'bit-drop': 0.4, 'bit-glitch': 0.55, 'bit-boom': 0.8, 'bit-build': 0.6 }, // v0.163 8비트 엔진 [가만히, 꽉] · 켜는 소리 · 컨티뉴 · 이펙트
   bells: 0.34, bellsUp: 0.6, // v0.142 썰매 방울 (tools/audio-sled.py)
   boostFull: 0.5, // v0.093 부스트·변신 게이지가 가득 찬 순간
 };
@@ -171,8 +173,9 @@ class Sfx {
     const r = clamp(s.rpm / s.redline, 0, 1.05);
     // (v0.034 부서짐: 엔진이 꺼지면 엔진 소리만 0.5초에 걸쳐 끔 — 소리 자체는 그대로)
     // (v0.038: 꺼질 때 소리도 같이 낮아지며 사라짐 — 꺼지는 소리 engine-die와 같이)
-    set('engine-loop', s.engineOff || s.horse || s.rc ? 0 : (E.idle + (E.full - E.idle) * (0.55 * thr + 0.45 * r)) * fadeIn, s.engineOff ? 0.32 : clamp(s.rpm / E.rate0, E.rateMin, E.rateMax), s.engineOff ? 0.45 : 0.04);
+    set('engine-loop', s.engineOff || s.horse || s.rc || s.bit ? 0 : (E.idle + (E.full - E.idle) * (0.55 * thr + 0.45 * r)) * fadeIn, s.engineOff ? 0.32 : clamp(s.rpm / E.rate0, E.rateMin, E.rateMax), s.engineOff ? 0.45 : 0.04);
     { const on = s.rc && !s.engineOff, u = clamp(s.kmh / 255, 0, 1.1); set('rc-loop', on && (s.kmh > 1 || thr > 0.05) ? (MIX.rcLoop[0] + (MIX.rcLoop[1] - MIX.rcLoop[0]) * (0.6 * thr + 0.4 * u)) : 0, (0.45 + 1.5 * Math.sqrt(u) + 0.12 * thr) * (s.rc === 2 ? 0.5 : 1), 0.06); } // (v0.131) 전기 모터: 빠르기만큼 높아짐
+    { const on = s.bit && !s.engineOff, B = MIX.bitLoop; set('bit-loop', on ? (B[0] + (B[1] - B[0]) * (0.6 * thr + 0.4 * r)) * Math.min(1, s.startT * 2) : 0, 0.5 + Math.round(clamp(r, 0, 1) * 22) / 22 * 1.5, 0.02); } // (v0.163 8비트 엔진: 음이 계단처럼 올라감)
     { const on = s.sled && !s.engineOff && s.kmh > 3, u = clamp(s.kmh / 200, 0, 1.2); set('bells-loop', on ? MIX.bells * (0.35 + 0.65 * u) * (s.sled === 2 ? 1.3 : 1) : 0, 0.72 + 0.42 * u, 0.12); }
     if (V.engineLp) V.engineLp.frequency.setTargetAtTime(E.lpIdle + (E.lpFull - E.lpIdle) * clamp(0.6 * thr + 0.5 * r, 0, 1), this.ctx.currentTime, 0.05);
     // 타이어: 미끄러지는 만큼
