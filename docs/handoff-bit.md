@@ -9,4 +9,5 @@
   - 도트 화면 `js/bit/hud.js` + `css/bit.css` (`body.bitui`), 글꼴 갈무리 `fonts/galmuri` (OFL, 상용 한글 2350자만 남김)
   - 소리 `tools/audio-bit.py` → `audio/sfx/bit-*.mp3` (사각파로 직접 만듦) · 그림 `python3 tools/vehicle-thumbs.py <주소> bit` · 시험 `tests/bit.test.mjs`
 - 촬영용 카메라: `__sf.world.film = (world, 차) => ({ pos, look, fov, roll })` (시험 사진·홍보영상에만 씀)
-- 아직 안 해 본 것: 실제 PC·폰 · 진짜 온라인 두 기기 · 2인용 화면
+- 사용자 PC(HD 4600, 1280×720, 낮음, 사막)에서 한 장 그리는 시간: 8비트 30~32ms · 오토바이 31ms · 스포츠카 34~38ms, 산산이 터지는 동안 40ms (창이 가려진 채 한 장씩 끝날 때까지 기다려 잰 값이라 서로 비교만)
+- 아직 안 해 본 것: 실제 폰 · 진짜 온라인 두 기기 · 2인용 화면
