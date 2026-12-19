@@ -74,6 +74,7 @@ export function proxyStep(c, dt, track) {
 
 // ---------- 방 ----------
 // 방장: DisplayNet의 Peer에 'racer'로 들어오는 연결을 받음. 친구: 자기 Peer로 방장에게 붙음
+const vec2 = (v) => [0, 1].map((k) => Math.round(Math.max(-99, Math.min(99, +v[k] || 0)) * 10) / 10);
 export class Online extends Emitter {
   constructor(net, version, map = 'coast') {
     super();
@@ -163,6 +164,11 @@ export class Online extends Emitter {
       }
       else if (d.t === 'kick' && d.a === `p${L.slot}` && typeof d.b === 'string') { // (오토바이 발차기: 받고, 다른 친구들에게 전함)
         const m = { t: 'kick', a: d.a, b: d.b, s: d.s < 0 ? -1 : 1 };
+        this.emit('ctl', m);
+        for (const L2 of this.links.values()) if (L2 !== L) this._send(L2.ctl, m);
+      }
+      else if (d.t === 'own' && d.a === `p${L.slot}` && typeof d.b === 'string' && Array.isArray(d.v)) { // (v0.160 친구 차가 RC카 조종하는 사람을 침)
+        const m = { t: 'own', a: d.a, b: d.b, v: vec2(d.v) };
         this.emit('ctl', m);
         for (const L2 of this.links.values()) if (L2 !== L) this._send(L2.ctl, m);
       }
@@ -323,6 +329,8 @@ export class Online extends Emitter {
   }
   // (오토바이 발차기) 내 기기가 모는 오토바이 a가 b를 왼쪽(1)·오른쪽(−1)으로 참
   sendKick(m) { const x = { t: 'kick', a: m.a, b: m.b, s: m.s }; if (this.role === 'guest') this.toHost(x); else this.broadcast(x); }
+  // (v0.160) 내 기기가 모는 차 a가 RC카 b를 조종하는 사람을 침 (v = 치던 빠르기 x·y m/s)
+  sendOwn(m) { const x = { t: 'own', a: m.a, b: m.b, v: vec2(m.v) }; if (this.role === 'guest') this.toHost(x); else this.broadcast(x); }
   // (v0.047 점수 합산) 방장 → 다들: 남은 시간·레이스 끝(최종 순위)·점수 / 친구 → 방장: 내 차 기록
   broadcast(msg) { if (this.role === 'host') for (const L of this.links.values()) this._send(L.ctl, msg); }
   toHost(msg) { if (this.role === 'guest' && this.host) this._send(this.host.ctl, msg); }

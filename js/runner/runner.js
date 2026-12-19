@@ -25,7 +25,7 @@ class RunnerLook {
 }
 
 // 자세 하나: 엉덩이 자리 · 몸통 각 · 손발 목표 (말 좌표와 같음: 오른쪽 +x, 위 +y, 뒤 +z)
-const blank = () => ({ hip: V(0, 0.97, 0), yaw: 0, roll: 0, a: [0, 0, 0, 0, 0], look: 0, hand: [V(0, 0, 0), V(0, 0, 0)], elbow: [V(-0.5, -0.3, 1), V(0.5, -0.3, 1)], foot: [V(0, 0, 0), V(0, 0, 0)], toe: [0, 0] });
+export const blank = () => ({ hip: V(0, 0.97, 0), yaw: 0, roll: 0, a: [0, 0, 0, 0, 0], look: 0, hand: [V(0, 0, 0), V(0, 0, 0)], elbow: [V(-0.5, -0.3, 1), V(0.5, -0.3, 1)], foot: [V(0, 0, 0), V(0, 0, 0)], toe: [0, 0] });
 function blend(o, b, k) { // o ← o와 b를 섞음
   o.hip.lerp(b.hip, k); o.yaw = mix(o.yaw, b.yaw, k); o.roll = mix(o.roll, b.roll, k); o.look = mix(o.look, b.look, k);
   for (let i = 0; i < 5; i++) o.a[i] = mix(o.a[i], b.a[i], k);

@@ -385,7 +385,7 @@ export function buildCircuit(track, terrain, mat, { fence = true } = {}) {
 
   // 7) 육교 (뒷직선 가운데): 길 위 7m, 양쪽 벽 바깥 탑, 앞뒤 현수막
   {
-    const c = E.corners.find((k) => k.item === 19) || E.corners[Math.floor(E.corners.length / 2)];
+    const c = E.corners.find((k) => k.item === 9) || E.corners[Math.floor(E.corners.length / 2)];
     const i = idxAt(track, (c.s0 + c.s1) / 2 - 120), L = E.bar[0][i] + 2, Rr = E.bar[1][i] + 2;
     const a = P(i, L), b = P(i, -Rr), len = a.distanceTo(b), mid = a.clone().add(b).multiplyScalar(0.5);
     const br = new THREE.Group(); br.position.set(mid.x, track.z[i], mid.z); br.rotation.y = Math.atan2(-(b.z - a.z), b.x - a.x);

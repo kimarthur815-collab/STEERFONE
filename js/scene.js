@@ -37,10 +37,13 @@ import { loadHorseKit, HorseCar } from './horse/horse.js';
 import { loadRiderKit, Rider, CAR_SEAT } from './horse/rider.js';
 import { loadRcKit, RcCar, RcWave } from './rc/rc.js';
 import { Operator } from './rc/operator.js';
+import { ownerSpot } from './rc/owner.js';
 import { loadRunnerKit, RunnerCar } from './runner/runner.js';
 const SWA = { leap: 0.55, crouch: 0.18, out: 0.4, hop: 0.3, arc: 0.7, seat: 0.45, near: 9 }; // (v0.153·v0.154 자리 뺏기 움직임: 뛰어드는 초(처음 crouch 몫은 웅크림)·끌려 나오는 초, 높이 m, 운전석 높이, 돌아올 때 뛰어오르는 거리 m)
 const mix3 = (a, b, k) => a + (b - a) * k, ss3 = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 import { loadSledKit, SledCar } from './sled/sled.js';
+const OWN_CAM = { near: 5.2, side: 1.2, h: 1.4, follow: 1.8 }; // (v0.160 치인 조종자를 보는 카메라) 앞쪽 m · 길 쪽 m · 높이 m · 따라가는 빠르기
+const SPOT = { dark: 0.45, t: 0.7 }; // (v0.160 튜토리얼 신호등) 둘레를 어둡게 하는 정도 · 어두워지는 초
 import { loadBikeKit, BikeCar } from './bike/bike.js'; // (오토바이)
 import { DRIVER } from './carmodel/driver.js';
 DRIVER.on = false; // (v0.095) 운전석의 단순한 사람 대신 새 사람 모델 (CarLOD.setRider)
@@ -725,32 +728,55 @@ export class World {
   _loadRunner() {
     return this._rnP || (this._rnP = loadRunnerKit().then((kit) => { this.runKit = kit; this._classicReady(); return kit; }).catch((e) => console.warn('마라토너 모양을 못 불러옴', e)));
   }
-  // (v0.131) RC카를 조종하는 레이서: 출발선 옆(가드레일 밖)에 서서 제 RC카를 봄. cars: 이번 프레임의 [그림, 보이는 상태] (내 차 먼저)
+  // (v0.131) RC카를 조종하는 레이서: 출발선 조금 앞 길가에 서서 제 RC카를 봄. cars: 이번 프레임의 [그림, 보이는 상태] (내 차 먼저)
+  // (v0.160 사용자 요청 "칠 수 있게" · 결정 '도로 안쪽 길가') 가드레일 안쪽 (js/rc/owner.js). 치이면(v.own) 튕겨 나갔다 일어나 조종기를 주움 (js/rc/operator.js FALL)
   _operators(cars, dt, show) {
-    const L = this._ops || (this._ops = []), tr = this.track, on = !this.pick && !show && !!this.riderKit;
-    let n = 0;
+    const L = this._ops || (this._ops = []), tr = this.track, on = !this.pick && !show && !!this.riderKit, used = this._opU || (this._opU = new Set());
+    let n = 0; used.clear();
     if (on) for (const [g, v] of cars) {
       if (!g || !g.rc || !v) continue;
-      let o = L[n];
-      if (!o) { o = L[n] = new Operator(this.riderKit); this.scene.add(o); }
+      const slot = v.ownS ?? n; n++; used.add(slot);
+      let o = L[slot];
+      if (!o) { o = L[slot] = new Operator(this.riderKit); this.scene.add(o); }
       if (o.lv !== g.userData.lv) { o.lv = g.userData.lv; o.setColor(o.lv); }
-      const i = (Math.round((6 + n * 1.7) / tr.seg) + tr.count) % tr.count;
-      if (o.at !== i || o.tr !== tr) { // 자리: 출발선 조금 앞, 길 왼쪽 가드레일 밖 (서킷은 벽 안쪽 풀밭)
-        o.at = i; o.tr = tr; const d = tr.wallHalf + (tr.edge ? 1.2 : 1.1), x = tr.x[i] - tr.ty[i] * d, y = tr.y[i] + tr.tx[i] * d;
-        o.gx = x; o.gy = y; o.position.set(x, Math.max(tr.groundAt ? tr.groundAt(x, y) : tr.z[i], tr.z[i] - 0.35), -y); o.base = Math.atan2(-tr.tx[i], tr.ty[i]); // (길 쪽을 봄)
+      const p = ownerSpot(tr, slot, this._opP || (this._opP = {}));
+      if (o.at !== p.i || o.tr !== tr) {
+        o.at = p.i; o.tr = tr; o.gx = p.x; o.gy = p.y; o.home.set(p.x, p.z, -p.y); o.position.copy(o.home); o.fall = null;
+        (o.tan || (o.tan = new THREE.Vector3())).set(tr.tx[p.i], 0, -tr.ty[p.i]); (o.road || (o.road = new THREE.Vector3())).set(tr.ty[p.i] * p.side, 0, tr.tx[p.i] * p.side); o.slope = tr.gz ? tr.gz[p.i] : 0; // tan 길을 따라 앞 · road 길 쪽
       }
-      const c = this.camera.getWorldPosition(this._opC || (this._opC = new THREE.Vector3())), far = c.distanceToSquared(o.position);
-      o.visible = far < 220 * 220; n++;
-      if (!o.visible) continue;
+      if (v.own && !o.ownWas) { // 치임: 친 차가 가던 쪽(길을 따라)으로 날아감
+        const V = v.ownV || [tr.tx[p.i] * 14, tr.ty[p.i] * 14], sp = Math.hypot(V[0], V[1]), sg = V[0] * tr.tx[p.i] + V[1] * tr.ty[p.i] < 0 ? -1 : 1, sm = this.wreck.fx.main.smoke;
+        o.knock((this._opD || (this._opD = new THREE.Vector3())).copy(o.tan).multiplyScalar(sg), sp, o.slope * sg); o.camS = o.fall.L + OWN_CAM.near;
+        for (let i = 0; i < 12; i++) { const a = Math.random() * 2 * PI, q = 0.5 + Math.random() * 1.6; sm.emit(o.home.x, o.home.y + 0.2 + Math.random() * 0.8, o.home.z, o.fall.dir.x * 3 + Math.cos(a) * q, 0.5 + Math.random(), o.fall.dir.z * 3 + Math.sin(a) * q, 0.5 + Math.random() * 0.5, 0.35, 1.6 + Math.random(), 0.5, 0.48, 0.44, 0.35); }
+      }
+      o.ownWas = !!v.own;
+      const c = this.camera.getWorldPosition(this._opC || (this._opC = new THREE.Vector3())), far = v.ownCam ? 0 : c.distanceToSquared(o.position);
+      o.visible = far < 220 * 220;
+      if (!o.visible && !o.fall) continue;
       o.far(far > 900);
       // 게임 좌표 각 → 그림 (앞 = −z): 몸은 차 쪽으로 천천히, 고개는 바로
       const dx = v.x - o.gx, dy = v.y - o.gy, want = Math.atan2(dy, dx) - PI / 2, wr = (a) => a - Math.round(a / (2 * PI)) * 2 * PI;
+      const D = Math.hypot(dx, dy), near = Math.max(0, 1 - D / 14), act = { steer: v.delta || 0, gas: v.inGas || 0, look: 0, down: 0.08 + 0.75 * near, press: v.big ? 1 : 0 };
+      if (o.fall && o.fallTick(dt, act)) continue;
       if (o.yaw === undefined) o.yaw = want; o.yaw += wr(want - o.yaw) * (1 - Math.exp(-dt * 2.5));
-      o.rotation.y = o.yaw;
-      const D = Math.hypot(dx, dy), near = Math.max(0, 1 - D / 14);
-      o.tick(dt, { steer: v.delta || 0, gas: v.inGas || 0, look: wr(want - o.yaw), down: 0.08 + 0.75 * near, press: v.big ? 1 : 0 });
+      o.rotation.y = o.yaw; act.look = wr(want - o.yaw);
+      o.tick(dt, act);
     }
-    for (let k = n; k < L.length; k++) if (L[k]) L[k].visible = false;
+    L.forEach((o, k) => { if (!used.has(k)) { o.visible = false; o.fall = null; o.ownWas = false; o.position.copy(o.home); } });
+  }
+  // (v0.160 사용자 결정 "조종자 시점으로 잠깐 감, 5초동안 일어나는 거 봐야함") 치인 사람 앞쪽 길가에서 그 사람을 따라 봄 (차에 붙은 카메라 자리로 바꿔 넣음)
+  _ownCam(slot, dt) {
+    const o = this._ops && this._ops[slot], f = o && o.fall, C = OWN_CAM;
+    if (!o || !o.dirC && !f) return false;
+    const dir = o.dirC || (o.dirC = new THREE.Vector3()); if (f) dir.copy(f.dir);
+    const fa = (o.focus.x - o.home.x) * dir.x + (o.focus.z - o.home.z) * dir.z;
+    o.camS += (Math.max(fa + C.near, C.near) - o.camS) * (1 - Math.exp(-dt * C.follow));
+    const wp = (this._jcP || (this._jcP = new THREE.Vector3())).copy(o.home).addScaledVector(dir, o.camS).addScaledVector(o.road, C.side); wp.y = Math.max(o.home.y + o.camS * dir.dot(o.tan) * o.slope, this.terrain.heightAt(wp.x, -wp.z)) + C.h;
+    const qw = (this._jcQ || (this._jcQ = new THREE.Quaternion())).setFromRotationMatrix((this._jcM || (this._jcM = new THREE.Matrix4())).lookAt(wp, o.focus, this.cam.up));
+    this.car.updateMatrixWorld(true);
+    this.cam.quaternion.copy(this.car.getWorldQuaternion(this._jcQ2 || (this._jcQ2 = new THREE.Quaternion())).invert().multiply(qw));
+    this.cam.position.copy(this.car.worldToLocal(wp)); this._camLift = 0;
+    return true;
   }
   // (v0.143) 눈사람이 부서짐: 눈덩이와 눈가루가 차가 가던 쪽으로 튐 + 모자·목도리·당근 조각
   snowPuff(s, c) {
@@ -1267,6 +1293,18 @@ export class World {
 
   // 출발 신호: 켜진 빨간 불 줄 수 (0 = 다 꺼짐)
   setStartLights(n) { this.gantry.userData.setLights(n); }
+  // (v0.160 사용자 요청 "신호등 3D모델링 그거만 빼고 주변 다 살짝 어두워지게") 출발 문만 밝게: 다 그린 위에 옅은 검은 막을 씌우고 문은 그 위에 다시 그림
+  //   on: 켤까 · 막은 천천히 짙어졌다 걷힘. 어두워진 만큼 눈(노출)이 밝아지지 않게 잡아 둠
+  spotGantry(on, dt) {
+    if (!on && !this._spK) return;
+    const G = this.gantry, was = this._spK || 0, k = this._spK = Math.max(0, Math.min(1, was + (on ? dt : -dt) / SPOT.t));
+    if (!this._spM) {
+      const m = this._spM = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { uA: { value: 0 } }, vertexShader: 'void main(){ gl_Position = vec4( position.xy, 0.0, 1.0 ); }', fragmentShader: 'uniform float uA; void main(){ gl_FragColor = vec4( 0.0, 0.0, 0.0, uA ); }' }));
+      m.frustumCulled = false; m.renderOrder = 900; this.scene.add(m);
+    }
+    this._spM.visible = k > 0; this._spM.material.uniforms.uA.value = SPOT.dark * k * k * (3 - 2 * k); this.post.meter.hold = k > 0;
+    if (!was !== !k) G.traverse((o) => { if (o.isMesh) { o.renderOrder = k ? 901 : 0; o.material.transparent = !!k; o.material.needsUpdate = true; } });
+  }
   // (v0.055) 축하: 'line' = 결승선 꽃가루·폭죽 ({ win }), 'ring' = 우승 차({ v: 보기 }) 둘레 폭죽 한 발
   celebrate(kind, o) {
     this.wreck.finishLine = { g: this.gantry, span: this.gantry.userData.span };
@@ -1661,7 +1699,7 @@ export class World {
       this.wreck.update(dt);
     } else if (split && mo && opt.me) { this._bind(mo.userData.look, opt.me.dmg); mo.userData.look.sync(opt.me.dmg); } // (두 번째 화면: 조각·연기는 첫 화면에서 이미)
     if (shared) this._rails(dt);
-    this._speedFeel(dt, dash, !!(opt.jump || opt.pick));
+    this._speedFeel(dt, dash, !!(opt.jump || opt.pick || opt.own));
     // 3인칭 (v0.036): 차 뒤 위
     const k3 = this._chaseFeel(dt, car, dash);
     this.cam.position.set(k3.x, k3.up + 2.4 * (this._tall || 0), k3.back + 3.2 * (this._tall || 0)); // (v0.080 클래식 로봇: 위·뒤로)
@@ -1706,8 +1744,10 @@ export class World {
       this.cam.position.set(CC.r * Math.sin(th), CC.h, CC.r * Math.cos(th)); // (차 기준: 각 0 = 바로 뒤)
       this.cam.rotation.set(-Math.atan2(CC.h - 0.6, CC.r), th, 0); // 차 가운데를 봄
     }
+    const own = !opt.pick && opt.own && this._ownCam(opt.own.slot, dt); // (v0.160)
     if (opt.pick) this._pickCam(opt.pick); // (v0.098 탈것 고르기 무대)
-    if (!opt.jump && !opt.pick) {
+    if (own) { const cp = this.cam.getWorldPosition(this._chaseP || (this._chaseP = new THREE.Vector3())); for (const g of opp) if (g && g.visible && g.position.distanceToSquared(cp) < 6) g.visible = false; } // (카메라를 뚫고 지나가는 차)
+    if (!opt.jump && !opt.pick && !own) {
       this.car.updateMatrixWorld(true);
       let cp = this.cam.getWorldPosition(this._chaseP || (this._chaseP = new THREE.Vector3()));
       // (v0.040 맵 밖) 비탈을 내려갈 때 카메라가 뒤쪽 땅 속으로 들어가지 않게: 땅보다 1m 위로 올리고 그만큼 더 내려다봄

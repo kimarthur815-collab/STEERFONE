@@ -1,8 +1,9 @@
 // (v0.156) 결과 화면 '다음 맵': 맵 목록 순서로 하나씩, 끝에서 처음으로 — node tests/maps.test.mjs
 import assert from 'node:assert/strict';
-import { MAPS, nextMapId } from '../js/maps.js';
+import { MAPS, PLAY_MAPS, nextMapId } from '../js/maps.js';
 
-const ids = Object.keys(MAPS);
+const ids = PLAY_MAPS;
+assert.deepEqual(ids, ['desert', 'coast', 'winter'], '사막이 첫 번째, 서킷은 튜토리얼에서만');
 const seen = new Set();
 let id = ids[0];
 for (let k = 0; k < ids.length; k++) {

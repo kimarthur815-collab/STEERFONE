@@ -229,7 +229,7 @@ $('pcL').onclick = () => veh('l'); $('pcR').onclick = () => veh('r'); $('pcGo').
 const HUDS = [...document.querySelectorAll('.phud')].map((el) => ({ el, r: el.querySelector('.ph-r'), v: el.querySelector('.ph-v b'), g: el.querySelector('.ph-g i b'), nm: el.querySelector('.ph-g small'), num: el.querySelector('.ph-g em') }));
 const skillName = (k) => (k === 'sled' ? '날기' : k === 'runner' ? '뺏기' : k === 'rc' ? '거대화' : k === 'classic' ? '변신' : k === 'horse' ? '점프' : k === 'bike' ? '윌리' : '부스트');
 function pHud(d) {
-  for (const id of ['reset', 'bReset']) { const b = $(id), on = !!d.st; if (b.classList.contains('rescue') !== on) { b.classList.toggle('rescue', on); b.textContent = on ? '복귀하기' : '복귀'; if (on && navigator.vibrate) navigator.vibrate([40, 60, 40]); } } // (v0.158 걸려서 못 움직이면 복귀 단추가 빛남)
+  for (const id of ['reset', 'bReset']) { const b = $(id), on = !!d.st; if (b.classList.contains('rescue') !== on) { b.classList.toggle('rescue', on); if (on && navigator.vibrate) navigator.vibrate([40, 60, 40]); } } // (v0.158 걸려서 못 움직이면 복귀 단추가 깜빡임)
   const jumps = d.k === 'horse', rc = d.k === 'runner', need = rc ? 50 : d.k === 'sled' ? 15 : d.k === 'classic' || d.k === 'rc' ? 100 : jumps ? 33 : 10; // 이만큼 차야 쓸 수 있음
   for (const h of HUDS) {
     const c = h.el.classList;

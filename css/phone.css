@@ -169,5 +169,6 @@ section { position:absolute; inset:0; padding:1.2rem 1.8rem; }
 .mc-rand b { position:absolute; z-index:1; left:50%; top:50%; transform:translate(-50%, -52%) skewX(-12deg); font:900 4.6rem/1 var(--f-num); color:#fff; text-shadow:0 .2rem 0 var(--acc), 0 0 1.4rem rgba(0,0,0,.7); }
 
 /* (v0.158) 걸려서 못 움직이면 복귀 단추가 크게 빛남 */
-@keyframes rescueGlow { from { box-shadow:0 0 0 0 rgba(255,214,64,.0); filter:brightness(1); } to { box-shadow:0 0 1.4rem .4rem rgba(255,214,64,.85); filter:brightness(1.25); } }
-.small.rescue { flex:2; background:#ffd640; color:#1a1400; font-size:1.15rem; padding:.9rem .4rem; clip-path:none; border-radius:.5rem; animation:rescueGlow .55s ease-in-out infinite alternate; }
+/* (v0.160 사용자 요청 "복귀가 '살짝만' 커지고 깜빡이게") */
+@keyframes rescueBlink { 0%, 45% { background:#ffd640; color:#1a1400; } 55%, 100% { background:rgba(255,214,64,.28); color:#ffe9a0; } }
+.small.rescue { transform:scale(1.1); z-index:2; animation:rescueBlink .8s ease-in-out infinite; }

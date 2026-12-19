@@ -23,7 +23,7 @@ const ROWS = [
   { key: 'transform', name: '변신', btns: [['▶ 로봇으로', () => sfx.play('transform', MIX.transform, 1)], ['▶ 차로', () => sfx.play('transform', MIX.transform, 1.12)]] },
   { key: 'step', name: '로봇 발소리 (3초 달리기)', btns: [['▶', () => { for (let i = 0; i < 6; i++) later(i * 0.55, () => sfx.play('robot-step', MIX.step, rnd(0.9, 1.05))); }]] },
   { key: 'stomp', name: '밟기 (쿵 + 우지끈)', btns: [['▶', () => { sfx.play('stomp', MIX.stomp, rnd(0.92, 1.04)); sfx.play('glass-break', MIX.glass * 0.45, rnd(0.85, 0.95)); }]] },
-  { key: 'boom', name: '폭발 (완전히 부서짐)', btns: [['▶', () => sfx.play('explosion', MIX.boom, rnd(0.92, 1.04))]] },
+  { key: 'boom', name: '폭발 (리타이어)', btns: [['▶', () => sfx.play('explosion', MIX.boom, rnd(0.92, 1.04))]] },
   ['연출'],
   { key: 'firework', name: '폭죽 (결승선 첫 차 · 3발)', btns: [['▶', () => { for (let i = 0; i < 3; i++) later(i * rnd(0.18, 0.44), () => sfx.play('firework', MIX.firework * rnd(0.75, 1.15), rnd(0.88, 1.13), rnd(-0.6, 0.6))); }]] },
   { key: 'tick', name: '점수 올라가는 째깍 (3초 뒤 멈춤 쾅)', btns: [['▶', () => {

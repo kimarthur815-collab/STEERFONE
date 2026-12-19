@@ -8,45 +8,26 @@ const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 // 조각: ['S', 길이] 직선 · ['A', 반지름, 각(도, + 왼쪽)] 원호. 마지막 값(있으면) = 그 조각 끝 높이 m (사이는 거리로 이어 붙임)
-// 시계 반대 방향, 출발선(0, 0)에서 동쪽으로. 26·28번 직선 길이는 고리가 닫히게 풀어서 정함 (FREE)
+// 시계 반대 방향, 출발선(0, 0)에서 동쪽으로. FREE 두 직선 길이는 고리가 닫히게 풀어서 정함
+// (v0.160 사용자 요청 "서킷은 튜토리얼용으로 다시 만들고" — 사용자 결정 '짧고 쉬운 새 코스: 배우는 순서대로 곧은 길, 완만한 커브, 드리프트 커브, 부스트 직선') 예전 3.3km 16코너 → 약 1.5km, 길도 넓게
 export const CIRCUIT_SPEC = [
-  ['S', 330, 4], // 0 메인 직선 (출발선 → 1번 코너, 피트는 왼쪽)
-  ['A', 24, 105, 3.5], // 1 T1 왼쪽 급커브 (긴 직선 끝 — 세게 섬)
-  ['S', 40],
-  ['A', 45, -55, 4.5], // 3 T2 오른쪽
-  ['S', 120, 7], // 4 오르막
-  ['A', 160, 30, 8], // 5 T3 빠른 왼쪽
-  ['S', 80, 9.5],
-  ['A', 75, -50, 11], // 7 에스(S자) 오른쪽
-  ['S', 15],
-  ['A', 70, 70, 13], // 9 왼쪽
-  ['S', 15],
-  ['A', 80, -60, 14.5], // 11 오른쪽
-  ['S', 15],
-  ['A', 90, 40, 16], // 13 왼쪽
-  ['S', 100, 17.5],
-  ['A', 70, 50, 18], // 15 T8 두 번 꺾이는 왼쪽 (첫 꼭짓점)
-  ['S', 20],
-  ['A', 40, 65, 18], // 17 (두 번째 꼭짓점)
-  ['S', 340, 15.5], // 18 뒷직선
-  ['A', 300, -12], // 19 전속력 꺾임
-  ['S', 340, 12.5],
-  ['A', 20, -40, 12.5], // 21 시케인 오른쪽
-  ['S', 15],
-  ['A', 20, 40], // 23 시케인 왼쪽
-  ['S', 200, 13],
-  ['A', 17, 175, 13], // 25 헤어핀 (왼쪽 175°)
-  ['S', 0, 12.5], // 26 (풀어서 정함)
-  ['A', 42, -95, 12], // 27 T13 오른쪽
-  ['S', 0, 6], // 28 내리막 (풀어서 정함)
-  ['A', 95, 70, 5], // 29 T14 빠른 왼쪽
-  ['S', 60],
-  ['A', 50, -50, 4.5], // 31 T15 오른쪽
-  ['S', 80],
-  ['A', 75, 77, 4], // 33 T16 마지막 왼쪽 (메인 직선으로)
-  ['S', 80, 4],
+  ['S', 130, 2], // 0 출발 직선 (출발 신호 연습도 여기)
+  ['A', 115, -26, 2], // 1~3 달리기: 완만한 S자 (오른쪽 → 왼쪽 → 오른쪽)
+  ['A', 115, 52, 2.5],
+  ['A', 115, -26, 3],
+  ['S', 70, 3],
+  ['A', 42, 110, 3.5], // 5 드리프트: 넓고 긴 왼쪽
+  ['S', 45, 3.5],
+  ['A', 80, 70, 3.5], // 7 큰 왼쪽
+  ['S', 0, 3], // 8 부스트 직선 (풀어서 정함)
+  ['A', 55, 90, 2.5], // 9
+  ['S', 0, 2], // 10 (풀어서 정함)
+  ['A', 55, 90, 2], // 11 마지막 왼쪽 (출발 직선으로)
+  ['S', 110, 2],
 ];
-const FREE = [26, 28];
+const FREE = [8, 10];
+// 튜토리얼 단계마다 시작하는 자리: [조각 번호, 그 조각 처음에서 m, 도로 가운데에서 왼쪽 m, 처음 빠르기 km/h, 몸을 튼 각 rad] (js/main.js tutGo)
+export const TUT_AT = { drive: [0, 20, 0, 0, 0], drift: [4, 0, 0, 50, 0], boost: [8, 15, 0, 60, 0], back: [8, 260, -16.5, 0, -1.25] };
 
 // 조각을 따라 걸음: 점들 (step m마다) + 조각마다 시작·끝 거리
 function walk(spec, step) {
@@ -91,7 +72,8 @@ export function circuitDef() {
   const points = w.pts.slice(0, -1).map(([x, y, s]) => [x, y, zAt(s)]);
   const corners = [];
   w.items.forEach((it, k) => { if (it.e[0] === 'A') corners.push({ item: k, s0: it.s0, s1: it.s1, R: it.e[1], deg: it.e[2], pre: straightBefore(w.items, k) }); });
-  return { name: '서킷', roadHalf: 6.5, wallHalf: 8.5, open: true, points, corners, specLength: w.length, grid: { back: 14, gap: 8, side: 2.9 }, groundReach: 140 };
+  const tut = Object.fromEntries(Object.entries(TUT_AT).map(([k, [i, m, d, v, yaw]]) => [k, { s: w.items[i].s0 + m, d, v, yaw }]));
+  return { name: '연습 서킷', roadHalf: 8, wallHalf: 10, open: true, tut, points, corners, specLength: w.length, grid: { back: 14, gap: 8, side: 2.9 }, groundReach: 140 };
 }
 // 그 코너 앞 직선 길이 (앞 코너까지) — 길면 세게 서니 탈출로를 넓게
 function straightBefore(items, k) {
@@ -110,7 +92,7 @@ export const EDGE = {
   slow: { asph: 6, grav: 28, pre: 45, post: 45, heavy: 12 }, // 반지름 30m 밑
   medium: { asph: 10, grav: 16, pre: 35, post: 45, heavy: 8 }, // 100m 밑
   fast: { asph: 22, grav: 0, pre: 25, post: 55, heavy: 6 }, // 그 위
-  pit: { s0: -70, s1: 290, wall: 5, lane: [6.2, 18], garage: [19, 35] }, // 메인 직선 왼쪽: 피트 벽 (도로 끝에서), 피트 길, 차고 (출발선 기준 s)
+  pit: { s0: -85, s1: 105, wall: 5, lane: [6.2, 18], garage: [19, 35] }, // 메인 직선 왼쪽: 피트 벽 (도로 끝에서), 피트 길, 차고 (출발선 기준 s)
 };
 
 // 가까운 표본 찾기 (공간 칸): 서킷 모양을 계산할 때만 씀
@@ -293,9 +275,9 @@ export class Walls {
 // 관중석 자리: 메인 직선 바깥(오른쪽)·T1 바깥·헤어핀 바깥·마지막 코너 바깥, 벽 뒤 8m (가운데 금 안에 들어갈 때만)
 function standSpots(track, edge) {
   const out = [], N = track.count, seg = track.seg;
-  const want = [{ s0: -50, s1: 250, side: 1, name: 'main' }];
+  const want = [{ s0: -80, s1: 110, side: 1, name: 'main' }, { s0: edge.corners[edge.corners.length - 2].s0 - 230, s1: edge.corners[edge.corners.length - 2].s0 - 60, side: 1, name: 'boost' }];
   for (const c of edge.corners) {
-    const big = (c.R < 30 && c.pre > 150) || c.item === 33;
+    const big = c.item === 5;
     if (big) want.push({ s0: c.s0 - 40, s1: c.s1 + 30, side: c.deg > 0 ? 1 : 0, name: `c${c.item}` });
   }
   for (const w of want) {
@@ -316,7 +298,7 @@ const span = (r, N) => (r.to - r.from + N) % N;
 function brakeBoards(track, edge) {
   const out = [];
   for (const c of edge.corners) {
-    if (c.R > 60 || c.pre < 150) continue;
+    if (c.R > 60 || c.pre < 200) continue;
     const side = c.deg > 0 ? 1 : 0;
     for (const m of [150, 100, 50]) out.push({ s: c.s0 - m, side, m });
   }

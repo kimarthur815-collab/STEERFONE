@@ -157,7 +157,7 @@ class MeterPass extends Pass {
     this.sumQuad.render(renderer);
     const next = 1 - this.cur, u = this.adaptQuad.material.uniforms;
     u.tPrev.value = this.adapt[this.cur].texture;
-    u.uK.value = 1 - Math.exp(-this.dt * POST.adaptSpeed);
+    u.uK.value = this.hold ? 0 : 1 - Math.exp(-this.dt * POST.adaptSpeed); // (hold: v0.160 일부러 어둡게 한 동안 눈이 안 따라감)
     u.uSnap.value = this.snap ? 1 : 0;
     this.snap = false;
     renderer.setRenderTarget(this.adapt[next]);

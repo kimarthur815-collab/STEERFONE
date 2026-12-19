@@ -212,7 +212,7 @@ export const CATS = [
   { key: 'kills', name: '완전히 부순 차', desc: '내가 부딪혀 완전히 부서진 차' },
   { key: 'jumpst', name: '부정 출발', desc: '불이 꺼지기 전에 출발하면 빼요', minus: true }, // (v0.051)
   { key: 'taken', name: '깎인 내구도', desc: '내 차가 닳은 만큼 빼요', minus: true },
-  { key: 'broken', name: '부서짐', desc: '완전히 부서질 때마다 빼요', minus: true }, // (v0.110)
+  { key: 'broken', name: '리타이어', desc: '리타이어할 때마다 빼요', minus: true }, // (v0.110)
   { key: 'pos', name: '순위', desc: '결승선을 지난 차례 (못 들어온 차는 그때 달리던 차례)', big: true },
 ];
 

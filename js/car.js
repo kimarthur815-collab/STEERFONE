@@ -127,6 +127,7 @@ export const HORSE = { cost: 1 / 3, v: 7.4, push: 3.4, fall: 8, down: 2.6, up: 0
 //   light: 다른 차와 부딪힐 때 몇 배 가벼운 셈 · fly: 이보다 세게(m/s) 부딪히면 날아감, up: 위로 [처음, 세기마다, 최대] m/s, spin: 구르는 빠르기 (rad/s)
 //   hurt: 부딪힌 상대 차가 받는 손상·흔들림 배율 · roll: 날아가 구르며 닳는 양 배율 · wheelR: 바퀴 반지름
 export const RC = { dur: 6, big: 6, grow: 0.35, mass: 10, shove: 9, yaw: 1.1, slow: 1.5, drag: 0.8, light: 30, fly: 4.5, up: [1.6, 0.22, 6.5], spin: [6, 0.35, 13], hurt: 0.25, roll: 0.12, wheelR: 0.11 };
+const LOST_PAD = { steer: 0, gas: 0, brake: 0.45, boost: false, hold: true }; // (v0.160) 조종기를 놓친 RC카: 신호가 끊기면 서는 진짜 RC카처럼 살살 브레이크 (js/rc/owner.js)
 // (v0.133 사용자 결정) 마라토너: 1.8m 사람 — 패시브 '러너스 하이' + 누르는 능력 '얻어 타기', 부딪히면 나뒹굴다 일어남, 최고 속도는 낮고 코너·제동이 좋음
 //   러너스 하이: 안 부딪히고 달릴수록(초속 minV m 넘게) highT초에 걸쳐 0 → 1, 다 차면 공기 저항 −drag·힘 +pow (최고 시속 약 229 → 253km). 초속 bump m 넘게 부딪히면 0부터
 //   얻어 타기: 가속 두 번 → 앞 range m 안 가장 가까운 차 위로 jump초 동안 뛰어올라 최대 dur초 타고 있음(무적), 끝나면 앞으로 push m/s 더 빠르게·up m/s로 뛰어내림 (타고 있을 때 또 누르면 바로). 쓸 차가 없으면 게이지를 안 씀
@@ -530,7 +531,7 @@ export class Car {
     this.touched0 = this.touched; this.touched = false; // (v0.047 깨끗한 주행) 이번 스텝 벽·가드레일·나무·남의 차에 닿았나
     if (this.safeT > 0) this.safeT = Math.max(0, this.safeT - dt); // (v0.110 부서졌다 다시 나온 뒤 잠깐)
     this.dmg.god = !!this.robotOn || this.big || this.safeT > 0; // (v0.081 클래식 로봇은 무적 · v0.135 거대한 RC카도)
-    if (this.kind === 'rc') this._grow(dt);
+    if (this.kind === 'rc') { this._grow(dt); if (this.ownT > 0 && !inp.hold) inp = LOST_PAD; } // (v0.160 조종하는 사람이 치임: 스스로 섬)
     if (this.dmg.flatT > 0) this.dmg.flatT = Math.max(0, this.dmg.flatT - dt); // (밟혀 납작한 동안은 또 안 밟힘)
     if (this._kind === 'bike') { const on = this.wheelie ? 1 : 0; this.whK = clamp((this.whK || 0) + (on ? dt : -dt) / BIKE.rise, 0, 1); }
     if ((this.legs && this._kind !== 'sled') || this._kind === 'bike') inp = this._fall(dt, inp); // (v0.095 쓰러져 있으면 조종이 안 됨)
