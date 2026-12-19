@@ -753,6 +753,12 @@ body.split #menuBtn { left:50%; top:.6rem; translate:-50% 0; }
 #soloPad .gas span { right:calc(19rem + env(safe-area-inset-right)); border-bottom-color:var(--gas); }
 #soloPad .brake.on span { background:var(--brk); color:#fff; }
 #soloPad .gas.on span { background:var(--gas); color:#06140b; }
+/* (v0.158 조작감 피드백) 능력 단추: 가속 글자 위. 누르는 동안 가속 + 능력 (키보드 F와 같음) */
+#soloPad .abil { position:absolute; right:calc(19rem + env(safe-area-inset-right)); bottom:calc(3.6rem + env(safe-area-inset-bottom)); width:6.2rem; height:3.6rem;
+  display:flex; align-items:center; justify-content:center; clip-path:var(--clip); background:var(--pn); border-bottom:.22rem solid var(--acc); }
+#soloPad .abil span { color:var(--ink); font:800 .95rem/1.2 var(--f-ui); }
+#soloPad .abil.on { background:var(--acc); }
+#soloPad .abil.on span { color:var(--acc-ink); }
 #soloShift .shiftBtn { position:fixed; z-index:4; top:max(46%, 10rem); /* 왼쪽 위 순위표 아래 */ width:5.6rem; height:4.4rem; border:0; clip-path:var(--clip); background:var(--pn); touch-action:none; }
 #soloShift .shiftBtn::before { content:''; position:absolute; left:50%; top:50%; width:1.9rem; height:1.2rem; margin:-.6rem 0 0 -.95rem; background:var(--ink);
   clip-path:polygon(50% 0, 100% 62%, 82% 100%, 50% 42%, 18% 100%, 0 62%); }
@@ -921,3 +927,9 @@ body.solobtn #tip { bottom:calc(8.6rem + env(safe-area-inset-bottom)); } /* 도�
 #dmgBox.horse.runner { --acc:#ff8a4c; background:var(--pn); border-top-color:#ff8a4c; }
 @keyframes hiGlow { from { filter:brightness(1); } to { filter:brightness(1.35) drop-shadow(0 0 .35rem #ffcf5a); } }
 @media (prefers-reduced-motion: reduce) { #meter.runner #rpm.red i { animation:none; } }
+
+/* (v0.158 조작감 피드백) 일시정지 판 · 걸렸을 때 빛나는 복귀 */
+#pzBox .card { width:min(calc(var(--vw) * 90), 22rem); }
+.touch #pzBox .pz-key { display:none; }
+@keyframes rescueGlow { from { box-shadow:0 0 0 0 rgba(255,214,64,0); filter:brightness(1); } to { box-shadow:0 0 1.2rem .35rem rgba(255,214,64,.85); filter:brightness(1.2); } }
+#soloReset.rescue { clip-path:none; border-radius:.45rem; background:#ffd640; color:#1a1400; font-size:1.05rem; padding:.7rem 1.4rem; animation:rescueGlow .55s ease-in-out infinite alternate; }

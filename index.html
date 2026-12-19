@@ -170,7 +170,7 @@
 </div>
 
 <!-- 폰 한 대 모드: 화면 오른쪽 절반 = 가속, 왼쪽 절반 = 브레이크 -->
-<div id="soloPad" hidden><div class="pedal brake"><span>브레이크</span></div><div class="pedal gas"><span>가속</span></div></div>
+<div id="soloPad" hidden><div class="pedal brake"><span>브레이크</span></div><div class="pedal gas"><span>가속</span></div><div class="abil" aria-label="능력"><span>부스트</span></div></div> <!-- (v0.158 능력 단추: 가속 위) -->
 <!-- 수동 변속 (폰 한 대 모드): 엄지 위쪽, 왼쪽 = 내림 · 오른쪽 = 올림 -->
 <!-- 버튼 운전 (v0.066, 폰 조향 '버튼'): 왼쪽 엄지 ◀ ▶, 오른쪽 엄지 드리프트·부스트 / 브레이크·가속 (누른 채 옆 버튼으로 밀어도 됨) -->
 <div id="soloBtnPad" class="bpad" hidden>
@@ -240,6 +240,9 @@
       <div class="mrow"><span>변속</span><div class="seg"><button data-k="gearbox" data-v="auto">자동</button><button data-k="gearbox" data-v="manual">수동</button></div></div>
       <!-- (v0.066) 폰 조향: 폰을 돌리기 · 버튼(◀ ▶) — 폰 한 대 모드와 핸들 폰 -->
       <div class="mrow"><span>폰 조향</span><div class="seg"><button data-k="steer" data-v="tilt">기울이기</button><button data-k="steer" data-v="btn">버튼</button></div></div>
+      <!-- (v0.158) 이 폰 하나로 할 때 조향 감도 (핸들 폰은 폰 쪽 설정) · 가속 두 번 = 능력 켬·끔 -->
+      <div class="mrow solo-only" hidden><span>조향 감도</span><div class="seg"><button data-k="sens" data-v="soft">둔하게</button><button data-k="sens" data-v="normal">보통</button><button data-k="sens" data-v="quick">예민</button><button data-k="sens" data-v="sharp">아주 예민</button></div></div>
+      <div class="mrow"><span>가속 두 번</span><div class="seg"><button data-k="dbl" data-v="on">능력 켬</button><button data-k="dbl" data-v="off">끔</button></div></div>
       <div class="mrow"><span>3인칭 카메라</span><div class="seg"><button data-k="camk" data-v="low">느리게</button><button data-k="camk" data-v="mid">보통</button><button data-k="camk" data-v="high">빠르게</button></div></div>
       <div class="mrow"><span>전체화면</span><div class="seg"><button data-k="fs" data-v="auto">자동</button><button data-k="fs" data-v="off">끔</button></div></div>
       <div class="mrow"><span>음악</span><div class="seg"><button data-k="music" data-v="on">켬</button><button data-k="music" data-v="off">끔</button></div></div>
@@ -294,6 +297,18 @@
   </div>
 </section>
 
+<!-- (v0.158 조작감 피드백) 일시정지: 달리는 중 메뉴·Esc·폰 '일시정지' → 바로 끝내지 않고 이 판 (js/main.js PZ) -->
+<section id="pzBox" class="overlay" hidden>
+  <div class="card">
+    <div class="cd-head"><span class="cd-title">일시정지</span></div>
+    <p id="pzNote"></p>
+    <button id="pzGo" class="go">계속하기</button>
+    <button id="pzRestart" class="ghost big">처음부터</button>
+    <button id="pzMenu" class="ghost big">메뉴로</button>
+    <p class="hint pz-key">Esc를 한 번 더 누르면 계속해요</p>
+  </div>
+</section>
+
 <section id="pause" class="overlay" hidden>
   <div class="card">
     <div class="cd-head warn"><span class="cd-title"><span id="pauseWho">폰</span> 연결이 끊겼어요</span></div>
@@ -309,7 +324,7 @@
     <p>폰을 가로로 두 손에 편하게 쥐고,<br>핸들을 똑바로 한 자세에서 눌러 주세요.</p>
     <button id="soloZeroBtn" class="go">가운데 맞추기</button>
     <button id="soloBtnMode" class="chip wide">기울이지 않고 버튼으로 하기</button>
-    <p id="soloHint" class="hint">폰을 돌리면 조향, 45° 돌리면 끝까지 꺾여요</p>
+    <p id="soloHint" class="hint">폰을 돌리면 조향, 45° 돌리면 끝까지 꺾여요 (설정 → 조향 감도)</p>
   </div>
 </section>
 

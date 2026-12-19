@@ -47,11 +47,39 @@ export function uiRotation(hold, screenAngle) {
   return (((hold - screenAngle) % 360) + 360) % 360;
 }
 
-// (성능 피드백: 폰 조향 감도) 폰을 돌린 각도에 곱해서 게임으로 보냄. 보통(1)이면 지금처럼 90°에 끝까지,
-// 예민할수록 덜 돌려도 끝까지 (아주 예민 = 50°, 폰 한 대 모드 45°와 비슷). 폰에 기억
-export const STEER_SENS = { soft: 0.75, normal: 1, quick: 1.4, sharp: 1.8 };
+// (성능 피드백: 폰 조향 감도) 폰을 돌린 각도에 곱해서 게임으로 보냄. 폰에 기억
+// (v0.158 조작감 피드백) 핸들 폰 기본: 예전엔 90° 돌려야 끝까지 → 60°에 끝까지 (PHONE_BASE). 감도는 그 위에 곱함:
+//   둔하게 80° · 보통 60° · 예민 46° · 아주 예민 37.5° (폰 한 대 모드는 45°가 보통 → 60·45·35·28°)
+export const STEER_SENS = { soft: 0.75, normal: 1, quick: 1.3, sharp: 1.6 };
 export const STEER_SENS_KEY = 'steerfone.sens';
+export const PHONE_FULL_DEG = 60; // 핸들 폰을 이만큼 돌리면 끝까지 (게임 쪽 STEER_MAP.fullLockDeg 90°로 늘려 보냄)
+export const PHONE_BASE = 90 / PHONE_FULL_DEG;
 export function scaleSteer(deg, sens = 1) {
   const k = Number.isFinite(sens) && sens > 0 ? sens : 1;
   return Math.max(-180, Math.min(180, deg * k));
+}
+export function sensOf(key) { return STEER_SENS[key] || 1; }
+
+// (v0.038 폰 한 대 모드 → v0.158 핸들 폰도) 센서 값 다듬기
+//  ① 튐 막기: 한 번에 초당 maxRate°보다 빠르게 바뀐 값은 거기까지만 (센서가 가끔 크게 튀는 것 — 사람 손은 그보다 느림)
+//  ② 손떨림: One Euro 필터 — 천천히 돌릴 땐 부드럽게(떨림 없앰), 빠르게 돌리면 거의 바로. 폰을 눕혀 쥘수록(값이 흔들림) 더 부드럽게
+// a: 가운데 기준 각도(도), t: 센서 시각(ms), up: upright() 값. 다듬은 각도를 돌려줌
+export function makeSteerFilter(o = {}) {
+  const F = { x: null, dx: 0, t: 0, minCut: 3, beta: 0.03, dCut: 1.2, maxRate: 700, ...o };
+  const fn = (a, t, up = 1) => {
+    if (F.x === null || t - F.t > 250 || t <= F.t) { F.x = a; F.dx = 0; F.t = t; return a; }
+    const dt = (t - F.t) / 1000;
+    F.t = t;
+    let d = wrapDeg(a - F.x);
+    const lim = F.maxRate * dt;
+    d = Math.max(-lim, Math.min(lim, d));
+    const al = (cut) => 1 / (1 + 1 / (2 * Math.PI * cut * dt));
+    F.dx += (d / dt - F.dx) * al(F.dCut);
+    const cut = (F.minCut + F.beta * Math.abs(F.dx)) * Math.min(1, Math.max(0.35, (up - 0.25) / 0.4));
+    F.x = wrapDeg(F.x + d * al(cut));
+    return F.x;
+  };
+  fn.reset = () => { F.x = null; F.dx = 0; };
+  fn.state = F;
+  return fn;
 }

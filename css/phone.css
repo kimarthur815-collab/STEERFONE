@@ -167,3 +167,10 @@ section { position:absolute; inset:0; padding:1.2rem 1.8rem; }
 .mc-rand i:last-of-type { clip-path:polygon(calc(var(--a) + 12%) 0, 100% 0, 100% 100%, calc(var(--a) - 12%) 100%); }
 .mc-rand::after { background:radial-gradient(circle at 50% 50%, rgba(8,9,12,.15), rgba(8,9,12,.6)); }
 .mc-rand b { position:absolute; z-index:1; left:50%; top:50%; transform:translate(-50%, -52%) skewX(-12deg); font:900 4.6rem/1 var(--f-num); color:#fff; text-shadow:0 .2rem 0 var(--acc), 0 0 1.4rem rgba(0,0,0,.7); }
+
+/* (v0.158 조작감 피드백) 기울이기 판 능력 단추: 가속 바로 위. 누르는 동안 가속 + 능력 */
+.abil { flex:0 0 24%; background:var(--pn2); clip-path:var(--clip); touch-action:none; font-weight:800; font-size:1rem; color:var(--ink); border-bottom:.3rem solid var(--acc, #e8463a); }
+.abil.on { background:var(--acc, #e8463a); color:#fff; }
+/* (v0.158) 걸려서 못 움직이면 복귀 단추가 크게 빛남 */
+@keyframes rescueGlow { from { box-shadow:0 0 0 0 rgba(255,214,64,.0); filter:brightness(1); } to { box-shadow:0 0 1.4rem .4rem rgba(255,214,64,.85); filter:brightness(1.25); } }
+.small.rescue { flex:2; background:#ffd640; color:#1a1400; font-size:1.15rem; padding:.9rem .4rem; clip-path:none; border-radius:.5rem; animation:rescueGlow .55s ease-in-out infinite alternate; }
