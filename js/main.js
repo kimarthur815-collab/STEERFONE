@@ -35,7 +35,7 @@ import { OFF, FX, PART_INFO, Damage } from './damage.js';
 const DMG_OFF = OFF; // (부품 상태 '떨어짐')
 import { PART } from './carmodel/partlist.js';
 import { PHONE_DISPLAY, autoFullscreen, goFullscreen, fullscreenAuto, setFullscreenAuto } from './device.js';
-import { upFromBetaGamma, rollAngle, steerAngle, upright, holdFromUp, uiRotation, wrapDeg } from './steer.js';
+import { upFromBetaGamma, rollAngle, steerAngle, upright, holdFromUp, uiRotation, makeSteerFilter, STEER_SENS, STEER_SENS_KEY, sensOf } from './steer.js';
 import { VERSION } from './version.js';
 import { qualityChoice, autoTier, QUALITY_KEY, probeGL, qualitySource, saveCap, tierBelow } from './env/quality.js';
 import qrcode from '../vendor/qrcode.js';
@@ -157,6 +157,8 @@ const soloTouches = new Map(); // 폰 한 대 페달 판의 손가락들 (soloPa
 let soloBtnPad = null; // 버튼 판 (아래에서 묶음)
 let screen = 'lobby'; // lobby → menu → grid → race → finish, 또는 menu → free
 let paused = false; // 폰 연결이 끊겨 멈춤
+const PZ = { on: false }; // (v0.158 일시정지 판 — 아래 pauseOpen)
+const pauseable = (name = screen) => ['grid', 'race', 'free'].includes(name);
 let kbMode = false; // '키보드로 하기'로 시작했으면 폰이 없어도 멈추지 않음
 // 폰 한 대 모드: 이 폰이 화면이자 핸들. 폰을 돌린 각도(가운데 기준)로 조향, 화면 오른쪽 절반 가속·왼쪽 절반 브레이크
 const SOLO = { on: false, up: null, zero: null, angle: 0, flat: false, gas: false, brake: false, hold: null };
@@ -168,6 +170,7 @@ try { if (localStorage.getItem('steerfone.gearbox') === 'manual') menu.gearbox =
 menu.steer = 'tilt'; try { if (localStorage.getItem('steerfone.steer') === 'btn') menu.steer = 'btn'; } catch (e) { /* */ } // (v0.066) 폰 조향: 기울이기 · 버튼
 // (v0.054 사용자 요청 "카메라가 차를 따라가는 감도 설정 가능하게") 3인칭 카메라가 차 방향을 따라가는 빠르기: 느리게·보통·빠르게
 menu.camk = 'mid';
+menu.sens = 'normal'; try { const v = localStorage.getItem(STEER_SENS_KEY); if (STEER_SENS[v]) menu.sens = v; } catch (e) { /* */ } // (v0.158 폰 한 대 모드 조향 감도 — 핸들 폰과 같은 저장 이름)
 try { const v = localStorage.getItem('steerfone.camk'); if (['low', 'mid', 'high'].includes(v)) menu.camk = v; } catch (e) { /* */ }
 const CAMK = { low: 0.7, mid: 1, high: 1.4 };
 world.camK = CAMK[menu.camk];
@@ -268,6 +271,8 @@ function lobbyPlace() {
 // ---------- 화면 전환 ----------
 function show(name) {
   screen = name;
+  if (PZ.on && !pauseable(name)) pauseClose(); // (v0.158 레이스가 끝나거나 화면이 바뀌면 일시정지 판도 닫힘)
+  $('menuBtn').firstChild.textContent = pauseable(name) ? '일시정지 ' : '메뉴 ';
   if (PD.on && name !== 'score') { PD.s.close(); fadeV = 0.9; } // (v0.115 시상대를 치움)
   if (PK.live) { PK.close(); fadeV = 0.9; } // (v0.098 탈것 고르기 무대를 치움 — 장면이 바뀌니 잠깐 어둠에서)
   world.lobbySun(name === 'lobby'); // (v0.071 처음 화면은 노을 — 서킷도)
@@ -313,6 +318,7 @@ function splitMode(on) {
 }
 
 function enterMenu() {
+  if (PZ.on) { PZ.on = false; $('pzBox').hidden = true; } // (v0.158)
   const first = screen === 'lobby' && !resume && !pendingJoin && !P2.link && !tutSeen(); // (v0.075 처음 한 번: 처음 화면에서 들어오면 바로 튜토리얼)
   if (TUT.on) tutStop();
   if (LOST.size) { LOST.clear(); paused = false; $('pause').hidden = true; }
@@ -686,6 +692,9 @@ function setMenu(key, value) {
     menu.steer = value;
     try { localStorage.setItem('steerfone.steer', value); } catch (e) { /* */ }
     if (SOLO.on) { soloSwitch(); if (value === 'tilt' && SOLO.zero === null) soloTiltStart(); }
+  } else if (key === 'sens' && STEER_SENS[value]) { // (v0.158 폰 한 대 모드 조향 감도)
+    menu.sens = value;
+    try { localStorage.setItem(STEER_SENS_KEY, value); } catch (e) { /* */ }
   } else if (key === 'aifit' && ['on', 'off'].includes(value)) { // (v0.124)
     menu.aifit = value;
     try { localStorage.setItem('steerfone.aiFit', value); } catch (e) { /* */ }
@@ -758,6 +767,7 @@ function drawMenu() {
   for (const r of document.querySelectorAll('#menu .race-only')) r.hidden = menu.mode === 'free' || (r.classList.contains('laps-row') && ruleNow() !== 'race') || (r.classList.contains('gp-row') && ruleNow() !== 'gp');
   $('ruleHelp').hidden = ruleNow() === 'race'; $('ruleHelp').textContent = ruleNow() === 'gp' ? `${MAP.name}부터 맵 ${menu.gpn}개를 한 바퀴씩 이어서 달려요. 맵마다 1등 10점 · 2등 8점 · 3등 6점 · 4등 4점, 합계가 가장 높으면 우승 (같으면 마지막 맵 등수)` : '한 바퀴마다 꼴찌가 터져요. 마지막까지 남으면 우승이에요';
   for (const r of document.querySelectorAll('#menu .split-only')) r.hidden = menu.mode !== 'split';
+  for (const r of document.querySelectorAll('#menu .solo-only')) r.hidden = !SOLO.on; // (v0.158 조향 감도: 핸들 폰은 폰 쪽 설정)
   $('onCar').innerHTML = `<b>${VEHICLES[menu.car].name}</b>바꾸기`; // (v0.098 온라인: 친구는 '시작'이 없어서 여기서 고름)
   $('mMain').classList.toggle('no-tut', menu.mode === 'online'); // (v0.075 온라인 방에선 튜토리얼 단추 숨김)
   // 설정 단추 밑 한 줄: 지금 설정 (쉼표로)
@@ -845,7 +855,7 @@ $('finWatchBtn').onclick = () => watchStart();
 $('wPrev').onclick = () => watchStep(-1);
 $('wNext').onclick = () => watchStep(1);
 $('wResult').onclick = () => watchResults();
-$('menuBtn').onclick = () => enterMenu();
+$('menuBtn').onclick = () => menuPress(); // (v0.158 달리는 중이면 일시정지)
 $('musicVol').value = musicVol; $('musicVolV').textContent = `${musicVol}%`;
 $('musicVol').oninput = (e) => { // (v0.121) 움직이는 대로 바로 들림. 음악이 꺼져 있었으면 켬 (0%면 그대로)
   musicVol = +e.target.value; bgm.volume = musicVol / 100; $('musicVolV').textContent = `${musicVol}%`;
@@ -916,7 +926,7 @@ window.addEventListener('keydown', (e) => {
     else if (e.code === 'Enter') { e.preventDefault(); watchResults(); }
   } else if (screen === 'finish' && !e.repeat && e.code === 'Enter' && canEnd()) { e.preventDefault(); watchResults(); } // (v0.113)
   else if (screen === 'score' && !e.repeat && (e.code === 'Enter' || e.code === 'Space')) { e.preventDefault(); scoreNext(); } // (v0.112 한 항목씩 넘기기 — 예전엔 통째로 건너뛰기)
-  if (e.code === 'Escape' && driving()) enterMenu();
+  if (e.code === 'Escape' && driving()) { if (!e.repeat) menuPress(); } // (v0.158 달리는 중이면 일시정지, 한 번 더 누르면 계속)
   else if (e.code === 'Escape' && screen === 'menu' && !e.repeat && e.target.tagName !== 'INPUT') { if (!$('mSet').hidden) setPanel(false, true); else goHome(); } // (v0.119 · repeat: 꾹 눌러도 한 번에 하나씩)
 });
 window.addEventListener('keyup', (e) => {
@@ -1097,7 +1107,10 @@ net.on('event', (slot, ev) => {
     else if (ev.kind === 'next' && screen === 'finish') { if (canEnd()) watchResults(); } // (v0.113 '바로 발표 보기')
     else if (ev.kind === 'skip' && screen === 'score') scoreSkip();
     else if (ev.kind === 'next' && screen === 'score') scoreNext(); // (v0.112)
-    else if (ev.kind === 'menu' && driving()) enterMenu();
+    else if (ev.kind === 'menu' && driving()) menuPress(); // (v0.158 달리는 중이면 일시정지)
+    else if (ev.kind === 'resume') pauseClose();
+    else if (ev.kind === 'restart') pauseRestart();
+    else if (ev.kind === 'quit') pauseQuit();
     return;
   }
   if (slot !== 0) return;
@@ -1117,7 +1130,10 @@ net.on('event', (slot, ev) => {
   else if (ev.kind === 'watch' && screen === 'finish') watchStart();
   else if (ev.kind === 'results' && screen === 'watch') watchResults();
   else if (ev.kind === 'menu' && screen === 'lobby') homePhone();
-  else if (ev.kind === 'menu' && driving()) enterMenu();
+  else if (ev.kind === 'menu' && driving()) menuPress(); // (v0.158 달리는 중이면 일시정지)
+  else if (ev.kind === 'resume') pauseClose();
+  else if (ev.kind === 'restart') pauseRestart();
+  else if (ev.kind === 'quit') pauseQuit();
 });
 
 // ---------- 온라인 (v0.033): 방 만들기·코드로 들어가기, 방장이 출발 신호, 상태 주고받기 ----------
@@ -1268,6 +1284,7 @@ $('onLeave').onclick = () => { onlineNet.leave(); onMsg('방에서 나왔어요'
 function sendUi() {
   if (!P1.link && !P2.link) return;
   const msg = { t: 'ui', screen, menu, kind: player.kind }; // (v0.081 kind: 모는 차 — 클래식이면 폰 '부스트' 단추가 '변신')
+  if (PZ.on) msg.pause = pzInfo(); // (v0.158 일시정지 판을 폰에도)
   if (screen === 'menu' && PK.on) msg.veh = { kind: PK.kind, who: PK.who, tag: $('pkTag').textContent, next: pkFrom !== 'start' ? '완료' : PK.who === 1 && menu.mode === 'split' ? '2P 고르기' : pkGo(), paint: PK.paint, hc: hexColor(PK.lv), cols: LIVERIES.map((l) => l.base), taken: PK.taken, demo: PK.stage.demo ? PK.stage.demoDur : 0, mine: vehMine(0) }; // (v0.098)
   if (screen === 'menu' && MP.open) msg.pick = Object.values(MAPS).map((m) => ({ id: m.id, name: m.name, desc: m.desc })); // (v0.067 맵 고르기)
   if (screen === 'finish' && race) {
@@ -1295,7 +1312,7 @@ function phoneHud(now) {
   [[P1, player], [P2, isSplit() ? p2car : null]].forEach(([P, c], i) => {
     if (PH.link[i] !== P.link) { PH.link[i] = P.link; PH.last[i] = ''; }
     if (!P.link || !c) return;
-    const B = c.boost, d = { t: 'hud', v: Math.round(Math.abs(c.kmh)), g: B ? Math.round(B.g * 100) : 0, b: (B && B.on) || c.big || c.sky > 0.02 ? 1 : 0, k: c.kind, r: race ? race.rankOf(c) : 0, n: race ? race.racers.length : 0 }, s = JSON.stringify(d);
+    const B = c.boost, d = { t: 'hud', v: Math.round(Math.abs(c.kmh)), g: B ? Math.round(B.g * 100) : 0, b: (B && B.on) || c.big || c.sky > 0.02 ? 1 : 0, k: c.kind, r: race ? race.rankOf(c) : 0, n: race ? race.racers.length : 0, st: stuckOn(i) ? 1 : 0 }, s = JSON.stringify(d); // (v0.158 st: 걸림 → 복귀 단추 빛남)
     if (s !== PH.last[i]) { PH.last[i] = s; net.send(i, d); }
   });
 }
@@ -1317,23 +1334,8 @@ function soloOrient(e) {
   if (!SOLO.flat) SOLO.angle = soloFilter(steerAngle(SOLO.up, SOLO.zero), t, upright(SOLO.up));
   soloSample(SOLO.angle, t);
 }
-// (v0.038 사용자 "화면이 툭툭 끊겨… 갑자기 확 돌아감"): 센서 값 다듬기
-//  ① 튐 막기: 한 번에 초당 700°보다 빠르게 바뀐 값은 거기까지만 (센서가 가끔 크게 튀는 것 — 사람 손은 그보다 느림)
-//  ② 손떨림: One Euro 필터 — 천천히 돌릴 땐 부드럽게(떨림 없앰), 빠르게 돌리면 거의 바로. 폰을 눕혀 쥘수록(값이 흔들림) 더 부드럽게
-const SF = { x: null, dx: 0, t: 0, minCut: 3, beta: 0.03, dCut: 1.2, maxRate: 700 };
-function soloFilter(a, t, up) {
-  if (SF.x === null || t - SF.t > 250 || t <= SF.t) { SF.x = a; SF.dx = 0; SF.t = t; return a; }
-  const dt = (t - SF.t) / 1000;
-  SF.t = t;
-  let d = wrapDeg(a - SF.x);
-  const lim = SF.maxRate * dt;
-  d = Math.max(-lim, Math.min(lim, d));
-  const al = (cut) => 1 / (1 + 1 / (2 * Math.PI * cut * dt));
-  SF.dx += (d / dt - SF.dx) * al(SF.dCut);
-  const cut = (SF.minCut + SF.beta * Math.abs(SF.dx)) * Math.min(1, Math.max(0.35, (up - 0.25) / 0.4));
-  SF.x = wrapDeg(SF.x + d * al(cut));
-  return SF.x;
-}
+// (v0.038 사용자 "화면이 툭툭 끊겨… 갑자기 확 돌아감"): 센서 값 다듬기 — 튐 막기 + One Euro (js/steer.js makeSteerFilter)
+const soloFilter = makeSteerFilter(); // (v0.158 steer.js로 옮김 — 핸들 폰도 같은 필터)
 // (v0.038) 폰 한 대 모드: 브라우저가 화면을 돌려도 (아이폰 세로 고정, 핸들을 크게 돌려 화면이 세로로 바뀜) 게임은 쥔 방향 그대로 —
 // 페이지(body)를 통째로 돌려 세움 (폰 핸들 화면 phone.js와 같은 방법). 한 대 모드가 아니면 그대로
 function screenAngle() {
@@ -1450,7 +1452,7 @@ function soloSetZero() {
   SOLO.angle = 0;
   SOLO.flat = false;
   SV.a0 = SV.a1 = 0;
-  SF.x = null;
+  soloFilter.reset();
   soloLayout();
   return true;
 }
@@ -1676,6 +1678,59 @@ function lapTick(dt) {
   }
   lapClock.lastS = s;
 }
+
+// (v0.158 조작감 피드백 '빛나게') 걸려서 못 움직임: 가속을 밟는데 1.5초 넘게 거의 안 움직이거나(벽·차에 걸림), 맵 밖에서 뒤집혀 멈췄거나 너무 멀면
+//   → 핸들 폰·이 폰의 '복귀' 단추가 크게 빛남 (키보드는 알림 한 번). 움직이거나 복귀하면 꺼짐
+const STUCK = { kmh: 4, t: 1.5, s: [{ t: 0, on: false }, { t: 0, on: false }] };
+function stuckTick(k, c, inp, dt) {
+  const S = STUCK.s[k], live = ['race', 'free'].includes(screen) && !paused && !c.dmg.dead && !c.ride && !c.down && !(c.swap && !c.swap.thief) && !(race && race.racer(c) && race.racer(c).done) && !(TUT.on && TUT.hold);
+  S.t = live && (inp.gas || 0) > 0.5 && Math.abs(c.kmh) < STUCK.kmh ? S.t + dt : 0;
+  const o = c.out, on = live && (S.t > STUCK.t || (!!o && (o.stuckT > 1.5 || !!o.far)));
+  if (on === S.on) return;
+  S.on = on;
+  if (k === 0) $('soloReset').classList.toggle('rescue', on);
+  if (on && !o && (k === 1 ? !p2Phone() : kbMode && !SOLO.on)) showTip(`${k ? '2P ' : ''}걸렸어요 · ${k ? '/' : 'R'}로 복귀`, 2.5); // (폰은 단추가 빛나서 알림 없음, 맵 밖은 offTick 알림)
+  else if (on && !o && k === 0 && SOLO.on) showTip('걸렸어요 · 빛나는 복귀를 눌러요', 2.5);
+}
+const stuckOn = (k) => STUCK.s[k].on;
+
+// (v0.158 조작감 피드백 '만들어') 일시정지: 달리는 중(출발 신호·레이스·자유 주행) 메뉴·Esc·폰 '일시정지' → 바로 끝내지 않고 이 판
+//   계속하기 · 처음부터(혼자 하는 기본 레이스·자유 주행·2인용) · 메뉴로. 온라인은 남들이 달리니 멈추지 않고 판만 띄움
+const pzOnline = () => !!(race && race.online);
+const pzRestart = () => !pzOnline() && !TUT.on && !GP.on;
+function pzInfo() {
+  const online = pzOnline(), host = online && onlineNet.role === 'host';
+  return {
+    note: online ? (host ? '온라인이라 레이스는 계속 흘러가요. 메뉴로 가면 다 같이 방으로 돌아가요' : '온라인이라 레이스는 계속 흘러가요') : TUT.on ? '튜토리얼을 멈췄어요' : GP.on ? '멈췄어요. 메뉴로 가면 그랑프리가 끝나요' : '멈췄어요',
+    restart: pzRestart(), menu: TUT.on ? '튜토리얼 끝내기' : online && !host ? '방에서 나가기' : '메뉴로',
+  };
+}
+function pauseOpen() {
+  if (PZ.on || !pauseable()) return;
+  PZ.on = true;
+  if (!pzOnline()) paused = true;
+  if (soloTouches.size) { soloTouches.clear(); soloPedals(); }
+  if (soloBtnPad) soloBtnPad.release();
+  const I = pzInfo();
+  $('pzNote').textContent = I.note; $('pzRestart').hidden = !I.restart; $('pzMenu').textContent = I.menu;
+  $('pzBox').hidden = false;
+  $('pzGo').focus({ preventScroll: true });
+  sendUi();
+}
+function pauseClose() {
+  if (!PZ.on) return;
+  PZ.on = false;
+  $('pzBox').hidden = true;
+  paused = LOST.size > 0;
+  sendUi();
+}
+function pauseRestart() { if (!PZ.on || !pzRestart()) return; pauseClose(); startGame(); }
+function pauseQuit() { if (!PZ.on) return; pauseClose(); enterMenu(); }
+// 메뉴 단추·Esc·폰 '메뉴'(일시정지): 달리는 중이면 일시정지 판, 판이 열려 있으면 닫기, 그 밖(완주 뒤·관전·결과)은 예전처럼 메뉴로
+function menuPress() { if (PZ.on) pauseClose(); else if (pauseable()) pauseOpen(); else if (driving()) enterMenu(); }
+$('pzGo').onclick = () => pauseClose();
+$('pzRestart').onclick = () => pauseRestart();
+$('pzMenu').onclick = () => pauseQuit();
 
 // 맵 밖 (v0.040): 처음 나가면 한 번, 뒤집히거나 물에 떠서 못 움직이면, 너무 멀리 가면 — 'R(복귀)' 알려 줌
 const OFFMAP = { was: false, tipT: 0 };
@@ -2187,6 +2242,7 @@ function frame(now) { try { tickFrame(now); } finally { if (!TEST.manual) reques
 function tickFrame(now) {
   if (loadFrames < 3 && ++loadFrames === 3 && window.__load && !LOADHOLD.on) window.__load(1, 0.5);
   if (LOADHOLD.on && loadFrames >= 3 && (['grid', 'race', 'free'].includes(screen) || now > LOADHOLD.until)) loadRelease(); // (v0.156)
+  if (PZ.on && !paused && !pzOnline()) paused = true; // (v0.158 일시정지 판이 열려 있는 동안 — 다른 곳에서 paused를 풀어도)
   const realMs = Math.max(0, now - last); // (첫 프레임 시각이 앞설 때 음수가 되지 않게)
   const rdt = TEST.rdt ?? Math.min(0.1, realMs / 1000);
   realDt = rdt;
@@ -2211,7 +2267,7 @@ function tickFrame(now) {
     input.steer = btnSteer(BTN1, player.kmh);
   } else if (SOLO.on) {
     wheelDeg = soloViewAngle(now); // 화면 속 핸들은 폰과 똑같이 돎
-    input.steer = steerFeel(phoneToSteer(SOLO.angle * (STEER_MAP.fullLockDeg / SOLO_FULL_DEG)), player.kmh);
+    input.steer = steerFeel(phoneToSteer(SOLO.angle * ((STEER_MAP.fullLockDeg * sensOf(menu.sens)) / SOLO_FULL_DEG)), player.kmh); // (v0.158 조향 감도도 이 폰에)
   } else {
     wheelDeg = P1.angle;
     input.steer = steerFeel(phoneToSteer(P1.angle), player.kmh);
@@ -2252,6 +2308,7 @@ function tickFrame(now) {
     if (race && ['race', 'finish', 'watch', 'score'].includes(screen)) partyTick(rdt);
     wrongT = ['race', 'free'].includes(screen) && player.vAlong < -2 && !player.out ? wrongT + dt : 0; // 코스 반대 방향 (맵 밖에선 안 셈)
     offTick(dt);
+    stuckTick(0, player, input, dt); if (isSplit() && p2car) stuckTick(1, p2car, input2, dt); // (v0.158)
     if (TUT.on) tutTick(rdt, now); // (v0.075)
     if (['race', 'free'].includes(screen)) {
       jumpCheck(player); if (isSplit() && p2car) jumpCheck(p2car); // (v0.074)

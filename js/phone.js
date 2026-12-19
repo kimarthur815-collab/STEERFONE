@@ -1,6 +1,6 @@
 // 폰 핸들: 폰을 가로로 쥐고 핸들처럼 돌린 각도 + 엄지 페달(디지털)을 게임 화면으로 보냄
 import { PhoneNet, packState, makeEventSender } from './net.js';
-import { upFromBetaGamma, rollAngle, steerAngle, holdFromUp, upright, uiRotation, STEER_SENS, STEER_SENS_KEY, scaleSteer } from './steer.js';
+import { upFromBetaGamma, rollAngle, steerAngle, holdFromUp, upright, uiRotation, STEER_SENS, STEER_SENS_KEY, scaleSteer, makeSteerFilter, PHONE_BASE } from './steer.js';
 import { goFullscreen } from './device.js';
 import { bindBtnPad } from './btnpad.js';
 import { MAP_ART } from './mapart.js';
@@ -53,12 +53,14 @@ if (screen.orientation) screen.orientation.addEventListener('change', layout);
 layout();
 
 // ---------- 센서 ----------
+const steerFilter = makeSteerFilter();
 function onOrient(e) {
   if (e.beta == null || e.gamma == null) return;
   liveUp = upFromBetaGamma(e.beta, e.gamma);
   if (zeroDeg !== null) {
-    S.flat = upright(liveUp) < 0.25; // 거의 눕히면 각도를 못 읽으니 마지막 값 유지
-    if (!S.flat) S.angle = steerAngle(liveUp, zeroDeg);
+    const u = upright(liveUp);
+    S.flat = u < 0.25; // 거의 눕히면 각도를 못 읽으니 마지막 값 유지
+    if (!S.flat) S.angle = steerFilter(steerAngle(liveUp, zeroDeg), e.timeStamp || performance.now(), u); // (v0.158 폰 한 대 모드와 같은 필터: 센서 튐·손떨림)
     drawWheel();
     send();
   } else layout();
@@ -77,8 +79,8 @@ try { const v = localStorage.getItem(STEER_SENS_KEY); if (STEER_SENS[v]) sensKey
 function drawSens() { for (const b of document.querySelectorAll('#pSens button')) b.classList.toggle('on', b.dataset.s === sensKey); }
 function send() {
   if (!net || !net.open) return;
-  const k = STEER_SENS[sensKey];
-  net.send(packState(++seq, k === 1 ? S : { ...S, angle: scaleSteer(S.angle, k) }));
+  const k = STEER_SENS[sensKey] * PHONE_BASE; // (v0.158 보통 = 60°에 끝까지 — 게임은 90°를 끝으로 봄)
+  net.send(packState(++seq, { ...S, angle: scaleSteer(S.angle, k) }));
 }
 const sendEvent = makeEventSender((m) => { if (net && net.open) net.send(m); });
 setInterval(send, 50); // 센서가 조용해도 페달 상태는 계속 (초당 20번)
@@ -143,6 +145,7 @@ function setZero() {
   if (!liveUp) { $('zeroHint').textContent = '모션 센서 값이 아직 안 들어왔어요'; return false; }
   if (upright(liveUp) < 0.4) { $('zeroHint').textContent = '폰을 핸들처럼 세워서 쥔 채로 눌러 주세요'; return false; }
   zeroDeg = rollAngle(liveUp);
+  steerFilter.reset();
   const a = screenAngle();
   hold = a === 90 || a === 270 ? a : holdFromUp(liveUp);
   S.angle = 0; S.flat = false; S.zeroed = true;
@@ -226,6 +229,7 @@ $('pcL').onclick = () => veh('l'); $('pcR').onclick = () => veh('r'); $('pcGo').
 const HUDS = [...document.querySelectorAll('.phud')].map((el) => ({ el, r: el.querySelector('.ph-r'), v: el.querySelector('.ph-v b'), g: el.querySelector('.ph-g i b'), nm: el.querySelector('.ph-g small'), num: el.querySelector('.ph-g em') }));
 const skillName = (k) => (k === 'sled' ? '날기' : k === 'runner' ? '뺏기' : k === 'rc' ? '거대화' : k === 'classic' ? '변신' : k === 'horse' ? '점프' : '부스트');
 function pHud(d) {
+  for (const id of ['reset', 'bReset']) { const b = $(id), on = !!d.st; if (b.classList.contains('rescue') !== on) { b.classList.toggle('rescue', on); b.textContent = on ? '복귀하기' : '복귀'; if (on && navigator.vibrate) navigator.vibrate([40, 60, 40]); } } // (v0.158 걸려서 못 움직이면 복귀 단추가 빛남)
   const jumps = d.k === 'horse', rc = d.k === 'runner', need = rc ? 50 : d.k === 'sled' ? 15 : d.k === 'classic' || d.k === 'rc' ? 100 : jumps ? 33 : 10; // 이만큼 차야 쓸 수 있음
   for (const h of HUDS) {
     const c = h.el.classList;
@@ -246,8 +250,11 @@ function applyUi() {
   if (ui.menu && ui.menu.steer && performance.now() - btnPick > 1500) { const b = ui.menu.steer === 'btn'; if (b !== S.btn) { btnMode(b); return; } } // (v0.066 게임 쪽 설정을 따름)
   if (!S.zeroed) return; // 가운데 맞추기 전엔 그 화면 그대로
   const sc = ui.screen;
-  const padOn = sc !== 'menu' && sc !== 'finish' && sc !== 'watch' && sc !== 'score';
-  if (!['grid', 'race', 'free'].includes(sc)) pHud({});
+  const pz = !!ui.pause && ['grid', 'race', 'free'].includes(sc); // (v0.158 일시정지)
+  const padOn = sc !== 'menu' && sc !== 'finish' && sc !== 'watch' && sc !== 'score' && !pz;
+  $('pauseScreen').hidden = !pz;
+  if (pz) { $('pzNoteP').textContent = ui.pause.note || ''; $('pzRestartP').hidden = !ui.pause.restart; $('pzMenuP').textContent = ui.pause.menu || '메뉴로'; }
+  if (!['grid', 'race', 'free'].includes(sc) || pz) pHud({});
   const pick = sc === 'menu' && Array.isArray(ui.pick); // (v0.067 맵 고르기)
   const cars = sc === 'menu' && !!ui.veh; // (v0.098 탈것 고르기)
   if (cars) pCars(ui.veh); else pCar.demo = 0;
@@ -323,8 +330,11 @@ $('wPrevP').onclick = () => sendEvent({ kind: 'watch', d: -1 });
 $('wNextP').onclick = () => sendEvent({ kind: 'watch', d: 1 });
 $('wResP').onclick = () => sendEvent({ kind: 'results' });
 $('wMenuP').onclick = () => sendEvent({ kind: 'menu' });
-$('padMenu').onclick = () => sendEvent({ kind: 'menu' });
+$('padMenu').onclick = () => sendEvent({ kind: 'menu' }); // (v0.158 달리는 중이면 게임이 일시정지 판을 엶)
 $('bMenu').onclick = () => sendEvent({ kind: 'menu' });
+$('pzGoP').onclick = () => sendEvent({ kind: 'resume' });
+$('pzRestartP').onclick = () => sendEvent({ kind: 'restart' });
+$('pzMenuP').onclick = () => sendEvent({ kind: 'quit' });
 $('bReset').onclick = () => sendEvent({ kind: 'reset' });
 $('rezero').onclick = () => setZero();
 $('reset').onclick = () => sendEvent({ kind: 'reset' }); // 도로 가운데로 다시 놓기

@@ -57,12 +57,37 @@ console.log('steer ok');
   const { scaleSteer, STEER_SENS } = await import('../js/steer.js');
   assert.equal(STEER_SENS.normal, 1);
   assert.equal(scaleSteer(37.5, STEER_SENS.normal), 37.5);
-  near(scaleSteer(50, STEER_SENS.sharp), 90);
-  near(scaleSteer(-50, STEER_SENS.sharp), -90);
+  near(scaleSteer(56.25, STEER_SENS.sharp), 90);
+  near(scaleSteer(-56.25, STEER_SENS.sharp), -90);
   near(scaleSteer(120, STEER_SENS.soft), 90);
   assert.equal(scaleSteer(170, STEER_SENS.sharp), 180);
   assert.equal(scaleSteer(-170, STEER_SENS.sharp), -180);
   assert.equal(scaleSteer(40, NaN), 40);
   assert.equal(scaleSteer(40, 0), 40);
   console.log('steer sens ok');
+}
+
+// (v0.158 조작감) 핸들 폰 기본 60°에 끝까지 · 센서 필터(튐 막기 + 손떨림)
+{
+  const { PHONE_BASE, PHONE_FULL_DEG, makeSteerFilter, scaleSteer, STEER_SENS, sensOf } = await import('../js/steer.js');
+  near(scaleSteer(PHONE_FULL_DEG, PHONE_BASE * STEER_SENS.normal), 90, 1e-9); // 60° → 게임의 끝(90°)
+  near(scaleSteer(80, PHONE_BASE * STEER_SENS.soft), 90, 1e-9);
+  assert.equal(sensOf('nope'), 1);
+  const f = makeSteerFilter();
+  assert.equal(f(10, 0, 1), 10); // 처음 값은 그대로
+  // 센서가 한 번 크게 튐 (16ms에 60°) → 초당 700° 넘게는 안 움직임
+  const v = f(70, 16, 1);
+  assert.ok(v - 10 <= 700 * 0.016 + 1e-9, `튐이 걸러지지 않음 ${v}`);
+  // 가만히 쥔 손떨림 (±1°, 60Hz) → 다듬은 값은 덜 흔들림
+  const g = makeSteerFilter();
+  let mn = Infinity, mx = -Infinity;
+  for (let i = 0; i < 240; i++) { const y = g(20 + (i % 2 ? 1 : -1), i * 16.7, 1); if (i > 60) { mn = Math.min(mn, y); mx = Math.max(mx, y); } }
+  assert.ok(mx - mn < 1, `떨림 폭 ${mx - mn}`);
+  // 빠르게 돌리면 거의 바로 따라감 (0 → 45°를 0.2초에, 끝나고 0.1초 뒤 3° 안)
+  const h = makeSteerFilter();
+  let y = 0;
+  for (let i = 0; i <= 18; i++) { const t = i * 16.7, a = Math.min(45, (t / 200) * 45); y = h(a, t, 1); }
+  assert.ok(Math.abs(y - 45) < 3, `빠른 조향이 늦음 ${y}`);
+  f.reset(); assert.equal(f(-30, 100, 1), -30);
+  console.log('steer filter ok');
 }
