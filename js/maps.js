@@ -24,3 +24,10 @@ export function mapChoice() {
   if (again) try { const v = localStorage.getItem(MAP_KEY); if (v && MAPS[v]) return v; } catch (e) { /* 저장 안 되는 브라우저 */ }
   return 'desert'; // (v0.121 사용자 요청 "사막 기본맵으로")
 }
+
+// (v0.156 사용자 요청 "결과 화면에 다음 맵") 맵 목록 순서로 다음 맵 (끝이면 처음으로)
+export function nextMapId(id) {
+  const ids = Object.keys(MAPS);
+  const i = ids.indexOf(id);
+  return ids[(i + 1) % ids.length];
+}
