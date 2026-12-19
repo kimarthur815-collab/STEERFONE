@@ -602,7 +602,7 @@ function startTick() {
   }
   if (ST.tip && race.time > 3) { // 출발하고 나서 부스트 알림 (v0.048)
     ST.tip = false;
-    showTip(player.kind === 'runner' ? `${kbMode && !SOLO.on ? 'F를' : '가속을 두 번'} 누르면 자리 뺏기 (앞 ${STEAL.ahead}m · 뒤 ${STEAL.behind}m 안 탈것의 레이서를 끌어내리고 ${STEAL.dur}초 동안 몰아요, 게이지 절반, 또 누르면 바로 내려요) · 안 부딪히고 달리면 점점 빨라져요`
+    showTip(player.kind === 'runner' ? `${kbMode && !SOLO.on ? 'F를' : '가속을 두 번'} 누르면 자리 뺏기 (앞 ${STEAL.ahead}m · 뒤 ${STEAL.behind}m 안 탈것의 레이서를 끌어내리고 ${STEAL.dur}초 동안 몰아요, 게이지 절반, 타는 동안엔 그 탈것 능력을 써요) · 안 부딪히고 달리면 점점 빨라져요`
       : player.kind === 'sled' ? `${kbMode && !SOLO.on ? 'F를' : '가속을 두 번'} 꾹 누르고 있는 동안 하늘을 날아요 (차·가드레일·나무 위로, 누르는 동안 게이지가 닳고 떼면 내려와요)`
       : player.kind === 'horse' ? `${kbMode && !SOLO.on ? 'F를' : '가속을 두 번'} 누르면 점프 (차·가드레일을 넘어요, 게이지 3분의 1) · 풀밭·모래에서도 안 느려져요`
       : player.kind === 'classic' ? `변신 게이지가 가득 차면 ${kbMode && !SOLO.on ? 'F' : '가속 두 번'} → ${ROBOT.dur}초 로봇 (무적 · 다른 차를 밟아 납작하게) · 게이지는 드리프트·슬립스트림·점프로 차요`
@@ -1164,9 +1164,9 @@ function swapTick() {
   for (const e of SWAP.ev.splice(0)) if (race && race.online && onlineNet.inRoom) onlineNet.sendSwap({ a: e.a.meta.id, b: e.b.meta.id, on: e.on });
   const me = player.swap ? (player.swap.thief ? 1 : 2) : 0;
   if (me !== SWAP.me) {
-    const was = SWAP.me; SWAP.me = me; boostLabel();
+    const was = SWAP.me; SWAP.me = me; boostLabel(); sendUi(); // (v0.155 폰 능력 단추 이름도 그 탈것으로)
     if (!me && was === 2 && screen === 'race') showTip('탈것을 돌려받았어요', 1.6); // (v0.154 그 자리에서 돌려받음)
-    if (me === 1) showTip(`${who(player.swap.mate).name}의 탈것을 뺏었어요 · ${STEAL.dur}초 · ${kbMode && !SOLO.on ? 'F' : '가속 두 번'} = 바로 내리기`, 2.5);
+    if (me === 1) showTip(`${who(player.swap.mate).name}의 탈것을 뺏었어요 · ${STEAL.dur}초 · ${kbMode && !SOLO.on ? 'F' : '가속 두 번'} = ${boostName(player.kind)}`, 2.5); // (v0.155 내리기 대신 그 탈것 능력)
     else if (me === 2) { showTip(`${who(player.swap.mate).name}에게 자리를 뺏겼어요 · ${STEAL.dur}초 동안 뛰어서 따라가요`, 2.5); buzz([80, 40, 80]); }
   }
 }
@@ -2513,7 +2513,7 @@ function drawHorse(meter, gear, hoofs, c) {
   return true;
 }
 // (v0.081) 폰 한 대 버튼 판의 '부스트' 단추: 클래식이면 '변신'
-function boostLabel() { const t = player.swap ? (player.swap.thief ? '내리기' : '뺏김') : boostName(player.kind); for (const b of document.querySelectorAll('#soloBtnPad [data-b="boost"]')) b.textContent = t; } // (v0.150 자리 뺏기 중)
+function boostLabel() { const t = player.swap && !player.swap.thief ? '뺏김' : boostName(player.kind); for (const b of document.querySelectorAll('#soloBtnPad [data-b="boost"]')) b.textContent = t; } // (v0.150 자리 뺏기 중 · v0.155 뺏은 동안엔 그 탈것 능력 이름)
 function boostName(k) { return k === 'sled' ? '날기' : k === 'runner' ? '뺏기' : k === 'rc' ? '거대화' : k === 'classic' ? '변신' : k === 'horse' ? '점프' : '부스트'; } // (v0.095 말은 점프)
 // (v0.133) 얻어 탈 차가 없으면 알림 · (v0.150) 뺏을 탈것이 없으면
 const JM = { ride: [0, 0] };

@@ -143,7 +143,7 @@ export const RUNNER = { highT: 35, minV: 14, bump: 2, drag: 0.2, pow: 0.1, cost:
 //   끌려난 레이서는 그동안 마라토너 몸으로 옆 side m에 넘어졌다가(쓰러짐 RUNNER.down초) 일어나 달림 (빠르기는 keep배로 시작).
 //   타는 동안 둘 다 능력·부스트를 못 씀. 또 누르면 바로 내림. 끝나면 마라토너는 운전석 옆으로 뛰어내리고(up m/s), 레이서가 그 자리에서 탈것을 돌려받음 (v0.154).
 //   pass: 바꾼 뒤 안 부딪히는 초 · 탈것이 부서지면(완전히) 바로 내림 → 원래 레이서는 부서진 탈것을 돌려받아 다시 나옴
-export const STEAL = { cost: 0.5, dur: 6, ahead: 30, behind: 12, side: 2.4, keep: 0.6, pass: 1.2, up: 4.6, door: 1.1, kick: 2.5 }; // (v0.154 door·kick: 끝날 때 마라토너가 운전석 옆으로 뛰어내리는 자리 m·옆 빠르기 m/s)
+export const STEAL = { cost: 0.5, dur: 6, ahead: 30, behind: 12, side: 2.4, keep: 0.6, pass: 1.2, up: 4.6, door: 1.1, kick: 2.5, wait: 3 }; // (v0.155 wait: 시간이 다 돼도 공중·나는 중이면 더 기다리는 최대 초) // (v0.154 door·kick: 끝날 때 마라토너가 운전석 옆으로 뛰어내리는 자리 m·옆 빠르기 m/s)
 // (v0.152 사용자 "날기 눌러서 부스터처럼 쓰게 … 꾹 눌러서 게이지 형태로 … 게이지 좀 적게") 누르면 떠오르고(start만큼 씀), 꾹 누르는 동안 높이 떠서 1초에 drain씩 닳음 → 떼거나 다 쓰면 cruise초 뒤 내려옴
 //   dur = 살짝 눌렀을 때 가장 짧게 나는 시간 (up 떠오름 + cruise + down 내려옴). 가득 찬 게이지로 약 4.5초 (예전엔 4초 × 2번)
 export const SLED = { start: 0.15, drain: 0.3, cruise: 0.2, dur: 1.7, ai: 1.6, h: 3.6, up: 0.7, down: 0.8, drag: 0.12, look: 1.5, over: 1.2, climb: 26, sink: 13, hold: 4 };
@@ -231,6 +231,7 @@ export class Car {
   //    가속을 떼고 다시 두 번 누를 때까지 안 켬 — 예전엔 누른 채로 게이지가 조금 차면 저절로 다시 켜졌음)
   _boost(dt, req, ok, sp) {
     const B = this.boost;
+    if (this.swapHold) { if (!req) this.swapHold = false; req = false; } // (v0.155 뺏으려고 누른 걸 떼기 전엔 그 탈것 능력이 안 켜짐)
     if (this.penT > 0) this.penT = Math.max(0, this.penT - dt);
     if (this.launchT > 0) { // (v0.051) 빠른 출발 부스트: 정해진 시간 동안 (가속을 누르고 있을 때), 게이지는 그대로
       this.launchT = Math.max(0, this.launchT - dt);
@@ -259,7 +260,7 @@ export class Car {
 
   // 부스트 대신 쓰는 탈것별 능력 (능력이 따로 없는 스포츠카·종류 없는 차면 false)
   _skill(dt, req, ok, sp) {
-    if (this.swap) { this._swapped(req); return true; } // (v0.150 자리 뺏기 중)
+    if (this.swap && !this.swap.thief) { this._swapped(req); return true; } // (v0.150 자리 뺏기: 뺏긴 쪽은 능력 없음 · v0.155 뺏은 쪽은 그 탈것 능력을 씀 — 아래 kind대로)
     if (this.kind === 'classic') this._robot(dt, req, ok, sp); // (v0.081 클래식은 부스트 대신 변신)
     else if (this.kind === 'horse') this._jump(dt, req, ok, sp); // (v0.095 말은 부스트 대신 점프)
     else if (this.kind === 'rc') this._giant(dt, req, sp); // (v0.135 RC카는 부스트 대신 거대화)
@@ -312,10 +313,9 @@ export class Car {
     if (req && !B.reqWas && B.g >= STEAL.cost - 1e-6 && !this.dmg.dead && !(this.downT > 0)) this.swapReq = true;
     B.reqWas = req; this._fill(dt, sp);
   }
-  // (v0.150) 자리 뺏기 중: 능력·부스트는 안 쓰고 게이지도 안 참. 뺏은 쪽은 또 누르면 바로 내림
+  // (v0.150) 자리 뺏긴 동안: 능력·부스트는 안 쓰고 게이지도 안 참 (v0.155 사용자 요청 "탈것 뺏으면 내리기 버튼 말고 그 탈것 능력 나오게": 뺏은 쪽은 내리기 대신 그 탈것 능력)
   _swapped(req) {
     const B = this.boost; B.on = B.was = false;
-    if (this.swap.thief && req && !B.reqWas && this.swap.t < STEAL.dur - 0.4) this.swapOff = true;
     B.reqWas = req;
   }
   // (v0.142) 썰매 하늘 날기 (v0.144 맵 밖에 바로 서 있을 때도) · (v0.152) 부스터처럼 꾹 눌러서: 누르는 동안 떠 있고 게이지가 닳음, 떼면 내려옴
@@ -1160,10 +1160,11 @@ export function swapStart(c, o) {
   const b = {}; for (const k of BODY) b[k] = o[k];
   const ck = c.kind, vk = o.kind, hi = c.high || 0;
   const d = c.dmg; c.dmg = o.dmg; o.dmg = d; // (종류를 바꾸기 전에 — kind가 dmg.simple·tough를 맞춤)
+  const B = c.boost; c.boost = o.boost; o.boost = B; B.on = B.was = false; // (v0.155 게이지도 탈것을 따라감 — 뺏은 쪽이 그 탈것 능력을 씀)
   c.swap = { mate: o, thief: true, t: STEAL.dur, kind: ck, high: hi };
   o.swap = { mate: c, thief: false, t: STEAL.dur, kind: vk };
   c.kind = vk; o.kind = 'runner';
-  c.swapReq = o.swapReq = c.swapOff = o.swapOff = false;
+  c.swapReq = o.swapReq = c.swapOff = o.swapOff = false; c.swapHold = true;
   c.steals = (c.steals || 0) + 1; o.robbed = (o.robbed || 0) + 1;
   if (!c.remote) { c.ride = null; c.downT = 0; c.slam = 0; c.flung = null; for (const k of BODY) c[k] = b[k]; c.passT = STEAL.pass; }
   if (!o.remote) { // 옆(도로 가운데 쪽)으로 끌려 나와 넘어짐
@@ -1178,6 +1179,10 @@ export function swapEnd(c, track = null, crash = false) {
   const S = c.swap; if (!S) return;
   const t = S.thief ? c : S.mate, v = S.thief ? S.mate : c, T = t.swap, V = v.swap;
   const d = t.dmg; t.dmg = v.dmg; v.dmg = d;
+  const B = t.boost; t.boost = v.boost; v.boost = B; // (v0.155 게이지·로봇 남은 초는 탈것과 함께 돌아감)
+  if (B.robotT > 0) { B.robotT = 0; B.on = B.was = false; } t.robotOn = false; // (로봇은 내릴 때 차로 돌아옴)
+  if (t.bigT > 0 || t.bigK > 0) { v.bigK = Math.max(v.bigK || 0, t.bigK || 0); t.bigT = 0; t.bigK = 0; } // (거대한 RC카는 원래 레이서 밑에서 줄어듦)
+  t.skyT = 0; t.skyHold = false; t.hopReq = false;
   t.swap = v.swap = null; t.kind = T.kind; v.kind = V.kind; t.high = T.high; t.swapOff = v.swapOff = false;
   // (v0.154 사용자 요청 "좀 더 자연스럽게좀") 탈것은 순간 이동하지 않고 그 자리에서 원래 레이서에게 돌아감: 레이서가 탈것 자리로 옮겨 타고(teleported·swJump),
   //   마라토너는 운전석 옆(도로 가운데 쪽 STEAL.door m)으로 뛰어내림
@@ -1214,8 +1219,10 @@ export function swapAll(cars, track, dt = 1 / 240, ok = null, ev = null) {
     const o = S.mate; S.t -= dt; if (o.swap) o.swap.t = S.t;
     if (!c.remote) {
       const crash = !!(c.dmg && c.dmg.dead);
-      if (S.t <= 0 || c.swapOff || crash || c.gone || o.gone || (ok && !ok(c))) { swapEnd(c, track, crash); if (ev) ev.push({ on: false, a: c, b: o }); }
-    } else if (S.t <= -1.5 || c.gone || o.gone) swapEnd(c, track); // (온라인: 그 기기의 끝 소식이 안 오면 조금 기다렸다 끝냄)
+      const busy = !crash && S.t > -STEAL.wait && (c.out || c.air || c.skyT > 0); // (v0.155 공중·나는 중엔 내려앉을 때까지 기다림, 다 됐으면 날기는 멈춤)
+      if (S.t <= 0 && c.skyHold) c.skyHold = false;
+      if ((S.t <= 0 && !busy) || crash || c.gone || o.gone || (ok && !ok(c))) { swapEnd(c, track, crash); if (ev) ev.push({ on: false, a: c, b: o }); }
+    } else if (S.t <= -STEAL.wait - 1.5 || c.gone || o.gone) swapEnd(c, track); // (온라인: 그 기기의 끝 소식이 안 오면 조금 기다렸다 끝냄)
   }
 }
 

@@ -207,7 +207,7 @@ export class Driver {
       boost = this.flyT > 0 && (c.skyT > 0 || this.flyT >= SLED.ai - 0.05);
       if (c.sky > 0.3) { follow = Infinity; this.side *= 0.99; }
     }
-    if (c.swap) boost = false; // (v0.150 뺏은 탈것·끌려난 동안: 능력 없음 — 누르면 바로 내려 버림)
+    if (c.swap && !c.swap.thief) boost = false; // (v0.150 뺏은 탈것·끌려난 동안: 능력 없음 — 누르면 바로 내려 버림)
     const hop = boost && (c.kind === 'horse' || c.kind === 'rc' || c.kind === 'runner' || c.kind === 'sled');
     if (hop) boost = false;
     // 쓰는 동안: 계획 최고 + 초속 7m까지 / 끈 뒤 3초: 계획을 넘지 않는 만큼은 빨라진 속도 그대로 (부스트로 번 걸 바로 브레이크로 버리지 않게)
