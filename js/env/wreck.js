@@ -1,6 +1,7 @@
 // 부서짐 그림 (v0.034): 차마다 덜렁·떨어진 부품(뼈)·찌그러짐·유리 금, 떨어져 나간 조각(굴러가다 섬, 지나가는 차에 차임),
 // 연기(내구도가 낮을수록 짙게, 완전히 부서지면 검게)·불꽃(긁히거나 박을 때)·잔해 부스러기
 import { bikeFx } from '../bike/fx.js';
+import { LightTrail } from '../bike/trail.js';
 import * as THREE from 'three';
 import { PART, PARTS } from '../carmodel/partlist.js';
 import { DENT_N, CRACK_N } from '../carmodel/materials.js';
@@ -686,6 +687,7 @@ export class Wreck {
     this.debris = new Debris();
     this.trails = new Trails(main); // (v0.048) 후미등 빛 꼬리
     this.winds = new Trails(main, { max: 96, h: 0.011, col: [1.7, 1.85, 2.1] }); // (v0.161) 오토바이 바람 줄 (js/bike/fx.js)
+    this.roadGlow = 1; this.bikeTrail = new LightTrail(main); // (v0.162) 오토바이 뒷불 빛 꼬리 (js/bike/trail.js)
     this.jets = new Jets(main); // (v0.050) 부스트 불길
     this.shells = []; this.fuses = []; // (v0.055) 날아가는 폭죽 · 쏠 차례 (남은 초)
     this.finishLine = null; // 결승 문 { g: 그룹, span: [왼쪽, 오른쪽] } (scene.js가 넣음)
@@ -1349,7 +1351,7 @@ export class Wreck {
     if (!this._warm) for (const set of Object.values(this.fx)) for (const p of Object.values(set)) p.update(dt);
     this.sand.update(dt);
     if (this._warm) { const z = _warmV, c = [0, 0, 0]; this.trails.add(z, z, z, 0, 1); this.winds.add(z, z, z, 0, 1); this.jets.add(z, z, 0, 0, 0, 0, c, c); } // (v0.161 빛 꼬리·불길 셰이더도 미리 — 안 보이는 크기 0)
-    this.trails.flush(); this.winds.flush();
+    this.trails.flush(); this.winds.flush(); this.bikeTrail.flush(!!this._warm);
     this.jets.flush(this.t);
     this.cars.length = 0;
   }

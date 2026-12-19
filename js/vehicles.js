@@ -60,7 +60,7 @@ export const VEHICLES = {
     id: 'bike', name: '오토바이', line: '수명은 짧게, 배기음은 길게', // (사용자가 정한 글)
     real: { speed: 259, brake: 87, sand: 68, tough: 60 }, feel: { style: 9, hard: 7 },
     base: { name: '발차기', text: '3초쯤 옆에 있는 탈것은 저절로 발로 차서 밀어내요' },
-    skill: { name: '윌리', text: '꾹 누르는 동안 앞바퀴를 들고 급가속하고, 앞차는 밟고 넘어가요', gauge: 1 },
+    skill: { name: '윌리', text: '꾹 누르면 앞바퀴를 들고 급가속해요. 앞차를 밟고 넘고, 공중에선 뒤로 한 바퀴 돌아요', gauge: 1 },
     note: { style: '무릎이 땅에 닿을 듯 눕는 빨간 레이싱 바이크', hard: '어려워요. 빠르고 잘 꺾이지만 세게 부딪히면 튕겨 나가요' },
   },
 };

@@ -353,7 +353,7 @@ button:focus-visible { outline:.18rem solid var(--acc); outline-offset:.15rem; }
 .rc-who span { font:800 1.3rem/1 var(--f-ui); color:#fff; }
 .rc-who small { font:800 1.05rem/1 var(--f-num); font-style:italic; color:var(--mute); }
 .rc-val { position:relative; display:flex; align-items:baseline; gap:.45rem; margin-top:.15rem; padding:.2rem 1.3rem .35rem 2.2rem; background:rgba(10,11,14,.86); clip-path:var(--clipL); overflow:hidden; }
-.rc-pre { font:700 1.05rem/1 var(--f-ui); font-style:normal; color:#cfd3da; }
+.rc-pre { position:relative; z-index:1; margin-right:.35rem; font:700 1.05rem/1 var(--f-ui); font-style:normal; color:#cfd3da; }
 .rc-pre:empty, .rc-unit:empty, .rc-chip:empty, .rc-extra:empty { display:none; }
 .rc-num { font:900 4.6rem/.95 var(--f-num); font-style:italic; font-variant-numeric:tabular-nums; color:#fff; letter-spacing:.01em; }
 .rc-unit { font:800 1.7rem/1 var(--f-num); font-style:italic; color:#fff; }
@@ -370,12 +370,14 @@ button:focus-visible { outline:.18rem solid var(--acc); outline-offset:.15rem; }
 .rp-call.in .rc-val { animation:rcSlide .45s .26s cubic-bezier(.2, .9, .3, 1) both; }
 .rp-call.in .rc-desc { animation:rcSlide .45s .36s cubic-bezier(.2, .9, .3, 1) both; }
 .rc-num { transform-origin:100% 60%; } /* (쾅 할 때 왼쪽으로만 커지게 — 단위 글자와 안 겹침) */
+.rc-pre:not(:empty) ~ .rc-num { transform-origin:50% 60%; } .rp-call.hit .rc-pre:not(:empty) ~ .rc-num { animation-name:rcStampS; } /* (v0.162 고침: 앞 글자가 있으면 덜 커지게 — '반응'이 숫자에 가렸음) */
 .rp-call.hit .rc-num { animation:rcStamp .45s cubic-bezier(.2, 1.6, .4, 1); text-shadow:0 0 1.1rem rgba(255,255,255,.55); }
 .rp-call.hit .rc-val::after { animation:rcSweep .7s .05s ease-out both; }
 .rp-call.hit .rc-val { box-shadow:inset 0 -.28rem 0 var(--c); }
 .rp-call.out { animation:rcOut .4s ease-in both; }
 @keyframes rcWipe { from { clip-path:polygon(100% 0, 100% 0, 100% 100%, 100% 100%); } to { clip-path:var(--clipL); } }
 @keyframes rcSlide { from { opacity:0; transform:translateX(2.5rem); } to { opacity:1; transform:none; } }
+@keyframes rcStampS { 0% { transform:scale(1.08); filter:brightness(2); } 100% { transform:none; filter:none; } }
 @keyframes rcStamp { 0% { transform:scale(1.32); filter:brightness(2); } 100% { transform:none; filter:none; } }
 @keyframes rcSweep { 0% { left:-40%; opacity:1; } 100% { left:120%; opacity:1; } }
 @keyframes rcOut { to { opacity:0; transform:translateX(3rem); } }
@@ -401,6 +403,7 @@ button:focus-visible { outline:.18rem solid var(--acc); outline-offset:.15rem; }
 body::before, body::after { content:''; position:fixed; left:0; right:0; height:9vh; background:#000; z-index:4; pointer-events:none; transform:scaleY(0); transition:transform .18s ease-out; }
 body::before { top:0; transform-origin:50% 0; } body::after { bottom:0; transform-origin:50% 100%; }
 body.cine::before, body.cine::after { transform:scaleY(1); }
+#hud { transition:top .18s ease-out, bottom .18s ease-out; } body.cine #hud { top:9vh; bottom:9vh; } /* (v0.162 고침: 점프·사고 때 검은 띠가 순위표와 속도판을 자르던 것 → 띠만큼 안으로) */
 body.rpcine::before, body.rpcine::after { transform:scaleY(1); transition-duration:.5s; } /* (v0.064 리플레이 먼저: 영화처럼 위아래 검은 띠) */
 @media (prefers-reduced-motion: reduce) { body::before, body::after { transition:none; } }
 /* 맨 처음 차가 들어온 뒤 남은 시간 (화면 위 가운데) */
@@ -446,7 +449,10 @@ body.split #wrong { left:25%; }
 .p2con span { display:block; font:600 .8rem/1.4 var(--f-ui); color:var(--mute); }
 
 /* 부품 알림 (v0.040): 속도판 위 오른쪽, 새 것이 아래 — 떨어짐 빨강 띠, 덜렁·내구도 노랑 띠 */
-#notes, #notes2 { position:absolute; right:1.2rem; bottom:calc(1.6rem + 14rem * var(--hudK)); display:flex; flex-direction:column; align-items:flex-end; gap:.35rem; pointer-events:none; }
+#notes, #notes2 { position:absolute; right:1.2rem; bottom:calc(1.6rem + 14rem * var(--hudK)); display:flex; flex-direction:column; align-items:flex-end; gap:.35rem; pointer-events:none; transition:bottom .15s ease-out; }
+/* (v0.162 고침: 드리프트 판이 손상 알림을 덮던 것 → 떠 있는 동안 그 위로) */
+body:not(.touch) #hud:has(#rb #hbLamp:not([hidden])) #notes, #hud:has(#rb2 #hbLamp:not([hidden])) #notes2 { bottom:calc(1.6rem + 18rem * var(--hudK)); }
+body:not(.touch) #hud:has(#rb #drift:not([hidden])) #notes, #hud:has(#rb2 #drift:not([hidden])) #notes2 { bottom:calc(1.6rem + 20rem * var(--hudK)); }
 .note { position:relative; max-width:21rem; padding:.42rem .95rem .46rem 1.45rem; background:var(--pn); clip-path:var(--clip); color:var(--ink);
   animation:noteIn .28s cubic-bezier(.2,.9,.3,1) both; }
 .note::before { content:''; position:absolute; left:.55rem; top:.38rem; bottom:.38rem; width:.24rem; background:var(--acc); transform:skewX(var(--slant)); }
@@ -519,7 +525,7 @@ body.touch.mmOn:not(.split) #notes { right:calc(1.4rem + var(--mmW)); }
 #brk b { background:var(--brk); }
 #speedBox { text-align:right; }
 #speed { font:900 4rem/.86 var(--f-num); font-variant-numeric:tabular-nums; transform:skewX(var(--slant)); letter-spacing:-.01em; }
-.unit { margin-top:.15rem; font:700 .78rem var(--f-num); color:var(--mute); letter-spacing:.04em; }
+.unit { margin-top:.12rem; font:700 1.02rem/1.1 var(--f-num); color:#c3c8d0; letter-spacing:.03em; } /* (v0.162 작은 글자를 읽히게: .78 → 1.02rem) */
 #gear { display:flex; align-items:center; justify-content:center; width:2.9rem; height:3.7rem; background:var(--acc); color:var(--acc-ink);
   clip-path:var(--clip); font:900 2.7rem/1 var(--f-num); }
 #rpm { position:relative; grid-column:1 / 4; height:.55rem; margin-top:.6rem; width:13.8rem; background:var(--line); overflow:hidden; }
@@ -530,7 +536,7 @@ body.touch.mmOn:not(.split) #notes { right:calc(1.4rem + var(--mmW)); }
    (v0.061 사용자 요청 "부스트 UI 너무 밍밍함 → 지금 느낌 더 화려하게"): 비스듬한 10칸 + 남은 % — 칸이 찰 때마다 그 칸이 번쩍,
    가득이면 숨 쉬듯 빛남, 켜는 순간 번쩍 커짐, 쓰는 동안 하얗게 달아오르며 빛이 흐르고 살짝 떨림 + 속도판이 파랗게 */
 #bst { grid-column:1 / 4; display:flex; align-items:center; gap:.55rem; margin-top:.5rem; }
-#bst span { font:800 .7rem/1 var(--f-ui); letter-spacing:.04em; color:var(--mute); white-space:nowrap; }
+#bst span { font:800 .98rem/1 var(--f-ui); letter-spacing:0; color:#c3c8d0; white-space:nowrap; } /* (v0.162 .7 → .98rem) */
 #bst i { position:relative; flex:1; height:.8rem; transform:skewX(-20deg); background:rgba(255,255,255,.09); overflow:hidden; }
 #bst i::after { content:''; position:absolute; inset:0; pointer-events:none; background:repeating-linear-gradient(90deg, transparent 0 calc(10% - .17rem), var(--gap) calc(10% - .17rem) 10%); }
 #bst b { position:absolute; left:0; top:0; bottom:0; width:0; background:linear-gradient(180deg, #a6e0ff 0, #3fb4ff 55%, #1a72c4 100%); }
@@ -574,16 +580,10 @@ body.touch.mmOn:not(.split) #notes { right:calc(1.4rem + var(--mmW)); }
 #dmgBox { display:flex; align-items:center; gap:.7rem; height:5.1rem; padding:.35rem 1.3rem .35rem 1.6rem; background:var(--pn); clip-path:var(--clip);
   border-top:.25rem solid var(--acc); color:var(--ink); }
 #dmgCar { height:4.3rem; width:auto; overflow:visible; }
-/* (v0.095) 말: 위에서 본 말 그림 한 덩어리 (남은 내구도 색) */
-#dmgCar .d-horse, #dmgCar .d-man, #dmgCar .d-bike { display:none; fill:#dfe2e7; }
-.horse > #dmgCar > * { display:none; }
-.horse > #dmgCar > .d-horse { display:block; }
-.horse.runner > #dmgCar > .d-horse { display:none; } .horse.runner > #dmgCar > .d-man { display:block; }
-#dmgCar .d-engine.z1 ~ .d-man { fill:#ffcf1a; } #dmgCar .d-engine.z2 ~ .d-man { fill:#ff8a1a; } #dmgCar .d-engine.z3 ~ .d-man { fill:var(--brk); }
-#dmgBox.bike > #dmgCar > * { display:none; } #dmgBox.bike > #dmgCar > .d-bike { display:block; } #dmgCar .d-engine.z1 ~ .d-bike { fill:#ffcf1a; } #dmgCar .d-engine.z2 ~ .d-bike { fill:#ff8a1a; } #dmgCar .d-engine.z3 ~ .d-bike { fill:var(--brk); } /* (오토바이) */
-#dmgCar .d-engine.z1 ~ .d-horse { fill:#ffcf1a; }
-#dmgCar .d-engine.z2 ~ .d-horse { fill:#ff8a1a; }
-#dmgCar .d-engine.z3 ~ .d-horse { fill:var(--brk); }
+/* (v0.162) 자동차가 아닌 탈것: 옆모습(마라토너는 앞모습) 한 덩어리, 색은 남은 내구도 */
+#dmgSide { display:none; height:3.8rem; width:auto; overflow:visible; fill:#dfe2e7; fill-rule:evenodd; transition:fill .25s; }
+#dmgBox.side > #dmgCar { display:none; } #dmgBox.side > #dmgSide { display:block; } #dmgBox.side { gap:.9rem; padding-left:1.5rem; }
+#dmgBox[data-z="1"] > #dmgSide { fill:#ffcf1a; } #dmgBox[data-z="2"] > #dmgSide { fill:#ff8a1a; } #dmgBox[data-z="3"] > #dmgSide { fill:var(--brk); } #dmgBox.side.dead > #dmgSide { animation:dmgBlink .6s steps(2) infinite; }
 #dmgCar .d-z { fill:none; stroke-width:3.4; stroke-linecap:round; }
 #dmgCar .d-cabin { fill:rgba(255,255,255,.09); }
 #dmgCar .d-glass { fill:rgba(160,185,210,.28); }
@@ -600,7 +600,7 @@ body.touch.mmOn:not(.split) #notes { right:calc(1.4rem + var(--mmW)); }
 #dmgCar .d-engine.dead { animation:dmgBlink .6s steps(2) infinite; }
 @keyframes dmgBlink { 50% { opacity:.25; } }
 .dmg-num { display:flex; flex-direction:column; align-items:flex-end; min-width:4.6rem; }
-.dmg-num small { font:700 .74rem var(--f-ui); color:var(--mute); }
+.dmg-num small { font:700 1rem/1.1 var(--f-ui); color:#c3c8d0; } /* (v0.162 .74 → 1rem) */
 .dmg-num span { display:flex; align-items:baseline; transform:skewX(var(--slant)); }
 .dmg-num b { font:900 2.7rem/.95 var(--f-num); font-variant-numeric:tabular-nums; }
 .dmg-num i { margin-left:.12rem; font:800 1.1rem var(--f-num); font-style:normal; color:var(--mute); }
@@ -643,6 +643,7 @@ body.split #react { left:25%; } body.split #react2 { left:75%; }
 .drate.great { --c:#22dd5e; --g:rgba(34,221,94,.55); }
 .drate.perfect { --c:#b64cff; --g:rgba(182,76,255,.65); --k:1.14; }
 .drate.bad { --c:#ff3131; --g:rgba(255,49,49,.45); }
+.drate.flip { --c:#ff7a2c; --g:rgba(255,122,44,.55); } .drate.flip i { font-family:var(--f-ui); font-style:normal; font-size:.95rem; } /* (v0.162 오토바이 공중 회전) */
 .drate b { position:relative; padding:0 .3em; font:900 calc(3.9rem * var(--k)) / .9 var(--f-num); font-style:italic; letter-spacing:.035em; color:var(--c);
   filter:drop-shadow(0 .13rem 0 rgba(0,0,0,.7)) drop-shadow(0 0 .8rem var(--g)); }
 .drate.great b, .drate.perfect b { color:transparent; background:linear-gradient(105deg, var(--c) 0 38%, #fff 46% 54%, var(--c) 62% 100%) 100% 0 / 260% 100% no-repeat;
@@ -675,7 +676,7 @@ body.split #react { left:25%; } body.split #react2 { left:75%; }
 body.split #dRate { left:25%; } body.split #dRate2 { left:75%; } body.split .drate { --k:.72; } body.split .drate.perfect { --k:.82; }
 @media (prefers-reduced-motion: reduce) { .drate.pop, .drate.pop b, .drate.pop span, .drate.pop::before, .drate.pop::after { animation:none !important; } .drate.pop::before, .drate.pop::after { opacity:0; } }
 @media (prefers-reduced-motion: reduce) { .react.pop { animation:none; } }
-@media (prefers-reduced-motion: reduce) { #dmgBox.hit, #dmgCar .d-engine.dead { animation:none; } }
+@media (prefers-reduced-motion: reduce) { #dmgBox.hit, #dmgCar .d-engine.dead, #dmgBox.side.dead > #dmgSide { animation:none; } }
 
 /* 관전 (v0.036): 아래 가운데 띠 — ◀ 보는 차 ▶ · 결과 보기 */
 #watchBar { position:absolute; left:50%; bottom:1rem; transform:translateX(-50%) scale(.8); transform-origin:50% 100%; display:flex; align-items:stretch; gap:.3rem; pointer-events:auto; } /* (v0.160 #hud가 클릭을 흘려보내서 ◀ ▶·결과 단추가 안 눌렸음) */
@@ -847,6 +848,10 @@ body.solobtn #tip { bottom:calc(8.6rem + env(safe-area-inset-bottom)); } /* 도�
   #mMain .m-foot { margin-top:.6rem; }
   #menu .card { padding:.85rem 1.2rem .9rem; }
   #mMain .m-head { margin-bottom:.45rem; }
+  /* (v0.162 고침: 설정 판이 길어 '완료' 단추가 화면 밑으로 잘리던 것) */
+  #mSet:not([hidden]) { display:grid; grid-template-columns:1fr 1fr; column-gap:1.4rem; align-content:start; }
+  #mSet > .cd-head, #mSet > #setDone, #mSet > .mrow:has([data-k="gfx"]) { grid-column:1 / -1; } #mSet > .cd-head { margin-bottom:.35rem; }
+  #mSet .mrow { grid-template-columns:5.4rem 1fr; gap:.6rem; } #mSet > #setDone { margin-top:.6rem; }
   #onMsg { margin:.35rem 0 0; }
   #onMsg:empty { display:none; }
 }

@@ -18,7 +18,7 @@ import { Track } from './track.js';
 import { Rails } from './rails.js';
 import { sfx, MIX, PASS_PEAK, SHELL, pageShown } from './audio.js';
 import { towView, towHit } from './sled/tow.js'; // (v0.149)
-import { Car, phoneToSteer, steerFeel, STEER_MAP, STEER_FEEL, collideCars, draftAll, rideAll, swapAll, swapStart, swapEnd, kickAll, kickHit, STEAL, BOOST, ROBOT, HORSE, RUNNER, SLED, RC as RADIO, boostTap, tapState } from './car.js';
+import { Car, BIKE, phoneToSteer, steerFeel, STEER_MAP, STEER_FEEL, collideCars, draftAll, rideAll, swapAll, swapStart, swapEnd, kickAll, kickHit, STEAL, BOOST, ROBOT, HORSE, RUNNER, SLED, RC as RADIO, boostTap, tapState } from './car.js';
 import { bindBtnPad, btnRamp } from './btnpad.js';
 import { OWNER, ownerAll, ownerHit, ownerSlots, ownerSpot } from './rc/owner.js'; // (v0.160)
 import { START, lightsOutAt, launchFor, aiReact, reactWord } from './start.js';
@@ -1676,7 +1676,7 @@ function viewOf(c, a) {
   v.own = c.kind === 'rc' && c.ownT > 0; v.ownV = c.ownV; v.ownS = c.ownS; v.ownCam = v.own && (c === player || c.p2) && !!ownCam(c); // (v0.160 조종하는 사람: 치임·날아가는 쪽·서는 자리)
   v.sw = c.swap ? (c.swap.thief ? 1 + allCars.indexOf(c.swap.mate) : -1) : 0; // (v0.150 자리 뺏기: 뺏은 탈것 모습(그 차 자리 + 1) · −1 = 끌려난 레이서(마라토너 몸))
   v.ride = c.riding; v.high = c.kind === 'runner' ? c.high || 0 : 0; // (v0.133 마라토너)
-  if (c.kind === 'bike') { v.whl = c.wheelie; v.kicks = c.kicks || 0; v.kkS = c.kkS || 1; } else v.whl = undefined; // (오토바이 윌리·발차기)
+  if (c.kind === 'bike') { v.whl = c.wheelie; v.kicks = c.kicks || 0; v.kkS = c.kkS || 1; v.flip = c.flip || 0; } else { v.whl = undefined; v.flip = 0; } // (오토바이 윌리·발차기 · v0.162 공중 회전)
   v.down = !!c.down; v.air = !!c.air; // (v0.095 말: 쓰러짐 · 공중)
   // (v0.039) 사이드브레이크·길 밖·드리프트 (타이어 연기·바퀴 자국·카메라) — 온라인 다른 사람은 페달로
   v.hb = c.remote ? (c.inGas || 0) > 0.5 && (c.inBrk || 0) > 0.5 : !!c.hb; v.off = c.surface === 1; v.drift = (c.driftT || 0) > 0;
@@ -1824,7 +1824,8 @@ $('pzMenu').onclick = () => pauseQuit();
 // 맵 밖 (v0.040): 처음 나가면 한 번, 뒤집히거나 물에 떠서 못 움직이면, 너무 멀리 가면 — 'R(복귀)' 알려 줌
 const OFFMAP = { was: false, tipT: 0 };
 function offTick(dt) {
-  const o = player.out && player.out.hop && Math.abs(player.trackD) < track.wallHalf && !(player.out.stuckT > 1.5) ? null : player.out, key = SOLO.on || !kbMode ? '복귀 버튼' : 'R';
+  const J = player.out, hop = J && ((J.hop && Math.abs(player.trackD) < track.wallHalf) || (J.jump && (J.fell || Math.abs(player.trackD) < track.wallHalf))); // (v0.162 고침: 점프대에서 그냥 뛰어도 '맵 밖' 안내가 떴음)
+  const o = hop && !(J.stuckT > 1.5) ? null : J, key = SOLO.on || !kbMode ? '복귀 버튼' : 'R';
   OFFMAP.tipT -= dt;
   if (o && !OFFMAP.was && ['race', 'free'].includes(screen) && !track.edge) showTip(`맵 밖 · 부딪히지만 않으면 괜찮아요 · 돌아가려면 ${key}`, 3); // (서킷은 탈출로가 코스 일부라 알림 없음)
   OFFMAP.was = !!o;
@@ -2018,7 +2019,8 @@ function sounds(now, dt, offroad, hit) {
         if (dn && !e.down) { S.push({ k: 'part-metal', x: c.x, y: c.y, gain: 1, rate: 0.8 }); S.push({ k: 'horse-fall', x: c.x, y: c.y, gain: 0.7, rate: 1.4 }); }
         if ((c.kicks || 0) > (e.kk ?? (c.kicks || 0))) { S.push({ k: 'jump-air', x: c.x, y: c.y, gain: 0.8, rate: 1.4 }); S.push({ k: 'stomp', x: c.x, y: c.y, gain: 0.6, rate: 1.5 }); }
         if (c.air && !e.air && c.wheelie) S.push({ k: 'stomp', x: c.x, y: c.y, gain: 0.5, rate: 1.3 });
-        e.down = dn; e.kk = c.kicks || 0; e.air = !!c.air;
+        if (c.flip > 0 && !(e.flip > 0)) S.push({ k: 'jump-air', x: c.x, y: c.y, gain: 1, rate: 0.95 }); // (v0.162 공중 회전)
+        e.down = dn; e.kk = c.kicks || 0; e.air = !!c.air; e.flip = c.flip || 0;
       }
       { const up = c.sky > 0.02; if (up !== !!e.sky && c.kind === 'sled') { S.push({ k: 'bells-up', x: c.x, y: c.y, gain: up ? 1 : 0.35, rate: up ? 1 : 0.8 }); if (up) S.push({ k: 'jump-air', x: c.x, y: c.y, gain: 0.8, rate: 0.9 }); } e.sky = up; } // (v0.142)
       if (c.big !== !!e.big) { S.push({ k: 'transform', x: c.x, y: c.y, gain: 1, rate: c.big ? 0.8 : 1.35 }); if (c.big) S.push({ k: 'rc-zap', x: c.x, y: c.y, gain: 0.8, rate: 0.6 }); e.big = c.big; } // (v0.135)
@@ -2583,8 +2585,15 @@ const DR = { at: 0, 1: { st: null, n: 0, t: 0, a: 0, r: null }, 2: { st: null, n
 function rateTick(k, c, dt) {
   const el = $(k === 1 ? 'dRate' : 'dRate2'), s = DR[k];
   if (!el) return;
+  // (v0.162 오토바이 공중 회전) 다 돌고 내려앉으면 '백플립' + 찬 게이지 (레이스 점수엔 안 들어감)
+  const fl = c && c.kind === 'bike' && !c.remote ? c.flips || 0 : 0;
+  if (s.fc !== c) { s.fc = c; s.fl = fl; } else if (fl > s.fl) {
+    s.fl = fl; s.r = null; s.a = 0; s.t = DR_T.show; el.className = 'drate great flip'; el.style.setProperty('--life', `${s.t}s`);
+    el.querySelector('b').textContent = 'BACKFLIP'; el.querySelector('em').textContent = `+${Math.round(BIKE.flip.g * 100)}`; el.querySelector('i').textContent = '게이지';
+    el.hidden = false; void el.offsetWidth; el.classList.add('pop'); sfx.play('drift-rate', MIX.rate, 1.12, isSplit() ? (k === 1 ? -0.55 : 0.55) : 0);
+  }
   const st = c && c.stats, r = st ? st.rated : null;
-  if (st !== s.st) { s.st = st; s.n = r ? r.n : 0; s.t = 0; el.hidden = true; return; } // 새 레이스·다른 차 보기: 지난 건 안 띄움
+  if (st !== s.st) { s.st = st; s.n = r ? r.n : 0; if (s.r || s.t <= 0) { s.t = 0; el.hidden = true; } return; } // 새 레이스·다른 차 보기: 지난 건 안 띄움
   if (r && r.n !== s.n) {
     s.n = r.n; s.r = r; s.a = 0;
     s.t = r.rate === 'PERFECT' ? DR_T.perfect : r.rate === 'BAD' ? DR_T.bad : DR_T.show;
@@ -2597,6 +2606,7 @@ function rateTick(k, c, dt) {
   }
   if (s.t <= 0) return;
   s.t -= dt; s.a += dt;
+  if (!s.r) { if (s.t <= 0) el.hidden = true; return; } // (공중 회전 글)
   const pts = Math.min(SCORE.drift.max, Math.round(s.r.pts)), x = Math.min(1, s.a / DR_T.count);
   el.querySelector('em').textContent = s.r.rate === 'BAD' ? '0점' : `+${Math.round(pts * (1 - (1 - x) ** 3))}`;
   if (s.t <= 0) el.hidden = true;
@@ -2685,7 +2695,7 @@ function hud2() {
   $('retire2').hidden = !(d.dead && screen === 'race');
   if (d.dead) drawDown($('retire2'), c);
   drawOwn($('own2'), c);
-  q('#dmgBox').classList.toggle('bike', d.kind === 'bike'); q('#dmgBox').classList.toggle('horse', !!d.simple); q('#dmgBox').classList.toggle('runner', c.kind === 'runner');
+  dmgShape(q('#dmgBox'), q('#dmgSide'), d, c.kind);
   if (d !== dz.dmg) { dz.dmg = d; dz.ver = -1; dz.hp = d.hp; }
   if (d.ver !== dz.ver) {
     dz.ver = d.ver;
@@ -2778,6 +2788,17 @@ function drawBoost(el, c) {
 }
 
 // 차 손상 판 (v0.034): 부위 8곳 색 (멀쩡 → 노랑 → 주황 → 빨강), 떨어진 바퀴·미러·윙은 점선, 엔진(가운데)은 남은 내구도 색 + %
+// (v0.162) 자동차(스포츠카·클래식)는 위에서 본 부위별 그림, 나머지는 옆모습(마라토너는 앞모습) 한 덩어리 — 색은 남은 내구도
+const SIDE_ART = new Set(['bike', 'horse', 'sled', 'rc', 'runner']);
+function dmgShape(box, art, d, kind) {
+  const k = SIDE_ART.has(kind) ? kind : '', z = String(d.hp > 75 ? 0 : d.hp > 50 ? 1 : d.hp > 25 ? 2 : 3);
+  if (box.dataset.k !== k) {
+    box.dataset.k = k; box.classList.toggle('side', !!k); box.classList.toggle('horse', !!d.simple); box.classList.toggle('runner', k === 'runner'); // (horse·runner는 판 색)
+    art.setAttribute('viewBox', k === 'runner' ? '28 0 44 70' : '0 0 100 70'); for (const p of art.children) p.style.display = p.dataset.k === k ? '' : 'none';
+  }
+  if (box.dataset.z !== z) box.dataset.z = z;
+  if (box.classList.contains('dead') !== !!d.dead) box.classList.toggle('dead', !!d.dead);
+}
 const DZ = { ver: -1, hp: 100, zones: [...document.querySelectorAll('#dmgCar .d-z')], parts: [...document.querySelectorAll('#dmgCar [data-p]')] };
 function drawDamage() {
   const d = focusCar().dmg; // 관전 중이면 보는 차
@@ -2787,7 +2808,7 @@ function drawDamage() {
   $('retire').hidden = !(dead && performance.now() - DZ.deadAt > 1200);
   if (dead) drawDown($('retire'), focusCar());
   drawOwn($('own'), player);
-  $('dmgBox').classList.toggle('bike', d.kind === 'bike'); $('dmgBox').classList.toggle('horse', !!d.simple); $('dmgBox').classList.toggle('runner', focusCar().kind === 'runner'); // (v0.095 말 그림)
+  dmgShape($('dmgBox'), $('dmgSide'), d, focusCar().kind);
   if (d !== DZ.dmg) { DZ.dmg = d; DZ.ver = -1; DZ.hp = d.hp; } // 다른 차로 바뀜: 처음부터 다시 그림
   if (d.ver === DZ.ver) return;
   DZ.ver = d.ver;

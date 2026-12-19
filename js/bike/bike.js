@@ -23,6 +23,8 @@ export const BIKE_LOOK = {
   lie: 1.32, getUp: 0.7, // 쓰러져 누운 각 · 다시 타는 초 (car.js BIKE.upT와 같게)
   hip: [0, 0.99, 0.34], grip: [0.34, 0.965, -0.36], peg: [0.2, 0.5, 0.33], // 레이서: 엉덩이 · 손 · 발목
   kick: 0.5, // 발차기 초
+  flip: { c: [0, 0.74, 0.02], up: 0.5, in: 0.14, rest: 13 }, // (v0.162 공중 회전) 도는 가운데 · 거꾸로일 때 더 뜨는 m (머리가 땅·앞차에 안 닿게) · 뒷바퀴 축 ↔ 가운데 축으로 넘어가는 몫 · 덜 돌고 내려앉으면 마저 도는 빠르기 rad/s
+  shade: { w: 0.78, l: 2.5, k: 0.72 }, // (v0.162) 바퀴 밑 그늘: 너비·길이 m · 진하기
 };
 const V = THREE.Vector3, Q = THREE.Quaternion, AX = new V(1, 0, 0), AY = new V(0, 1, 0), AZ = new V(0, 0, 1), SPHERE = new THREE.Sphere(new V(0, 0.7, 0), 2.2);
 const _v = new V(), _w = new V(), _q = new Q(), _q2 = new Q(), _e = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -125,6 +127,19 @@ function cutGeo(src, [v0, v1, i0, i1]) {
   return g;
 }
 
+// 바퀴 밑 그늘 (v0.162): 가운데가 진하고 앞뒤 바퀴 자리가 더 진한 부드러운 얼룩 — 해가 낮아 그림자가 길게 빠져도 땅에 붙어 보이게
+const SHADE_GEO = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+let shadeTex = null;
+function shadeMat() {
+  if (!shadeTex) {
+    const c = document.createElement('canvas'); c.width = 64; c.height = 128; const g = c.getContext('2d');
+    const blob = (x, y, rx, ry, a) => { g.save(); g.translate(x, y); g.scale(rx, ry); const q = g.createRadialGradient(0, 0, 0, 0, 0, 1); q.addColorStop(0, `rgba(255,255,255,${a})`); q.addColorStop(0.5, `rgba(255,255,255,${a * 0.62})`); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.beginPath(); g.arc(0, 0, 1, 0, Math.PI * 2); g.fill(); g.restore(); };
+    g.fillStyle = '#000'; g.fillRect(0, 0, 64, 128); blob(32, 64, 30, 62, 0.5); for (const y of [27, 101]) blob(32, y, 15, 19, 0.85); // (alphaMap은 초록 값을 씀)
+    shadeTex = new THREE.CanvasTexture(c); shadeTex.colorSpace = THREE.NoColorSpace;
+  }
+  return new THREE.MeshBasicMaterial({ color: 0x000000, alphaMap: shadeTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+}
+
 // ---------- 오토바이 한 대 ----------
 export class BikeCar extends THREE.LOD {
   constructor(kit) {
@@ -141,6 +156,8 @@ export class BikeCar extends THREE.LOD {
     this.models = [this]; this.userData.look = new BikeLook(this);
     this._spin = 0; this._steer = 0; this.lean = 0; this.wh = 0; this.fall = 0; this.side = 1; this.yaw = 0; this._yv = 0; this.up = 1; this.down = false; this.kickT = 9; this.kickS = 1; this.tuck = 0; this.hang = 0;
     this._hist = []; this.dp = new DriftPose(); this.rider = null;
+    this.flA = 0; this.flK = 0; // (v0.162 공중 회전) 돈 각 (0 ~ 2π) · 도는 중 세기 0~1 (거꾸로일 때 1)
+    this.shade = new THREE.Mesh(SHADE_GEO, shadeMat()); this.shade.name = 'ao'; this.shade.renderOrder = 1; this._sh = 1; this.add(this.shade); // (v0.162 사용자 결정: 바퀴 밑 그늘 — 예전엔 떠 보였음)
     this.drive(null, 0);
   }
   plain() { return this._plain || (this._plain = plainMaterial(this.kit.src.map, this.mat.userData.tint)); }
@@ -151,14 +168,14 @@ export class BikeCar extends THREE.LOD {
   setWheels(spin, steer = 0) { this._spin += spin - (this._sp0 ?? spin); this._sp0 = spin; this._steer = steer; }
   setLamps() {}
 
-  // o: 보이는 상태 { u, v, accLat, boost·whl(윌리), kicks·kkS(발차기), air, down, dmg … }
+  // o: 보이는 상태 { u, v, accLat, boost·whl(윌리), kicks·kkS(발차기), air, flip(공중 회전 각), down, dmg … }
   drive(o, dt) {
     const S = BIKE_LOOK, K = (r) => 1 - Math.exp(-dt * r), u = o ? o.wu ?? o.u ?? 0 : 0, vl = o ? o.v || 0 : 0, down = !!(o && (o.down || (o.dmg && o.dmg.dead))), air = !!(o && o.air);
     const px = this._px || (this._px = this.position.clone()), hop = px.distanceToSquared(this.position) > 64; px.copy(this.position);
     const z = this.position.y, vz = dt > 0 && this._z !== undefined && Math.abs(z - this._z) < 2 ? (z - this._z) / dt : 0; this._z = z; this._vz = (this._vz || 0) + (vz - (this._vz || 0)) * K(14);
     // 부딪히기 전 빠르기 (레이서가 그대로 튕겨 나감)
     const now = new V(-vl, 0, -u).applyQuaternion(_q.setFromAxisAngle(AY, this.rotation.y)); this._hist.push(now); if (this._hist.length > 9) this._hist.shift();
-    if (hop) { this._hist.length = 0; this._hist.push(now); this.up = 1; this.fall = 0; this.yaw = this._yv = 0; this.down = false; }
+    if (hop) { this._hist.length = 0; this._hist.push(now); this.up = 1; this.fall = 0; this.yaw = this._yv = 0; this.down = false; this.flA = 0; }
     if (down && !this.down) { // 쓰러짐: 누워 있던 쪽 (아니면 아무 쪽)으로
       this.side = Math.abs(this.lean) > 0.08 ? Math.sign(this.lean) : Math.random() < 0.5 ? 1 : -1; this._yv = (hop ? 0 : 1) * -this.side * clamp(Math.hypot(u, vl) * 0.16 + 1, 1, 5); this.up = 0;
       this.rag = { side: this.side }; this._rag = true; // (RiderRag: 넘어지는 반대쪽으로 튕김)
@@ -175,10 +192,19 @@ export class BikeCar extends THREE.LOD {
     this.wh += ((whl ? 1 : 0) - this.wh) * K(whl ? 8 : 6); const bob = this.wh * 0.03 * Math.sin((this._t = (this._t || 0) + dt) * 5.1);
     if (o && o.kicks !== undefined) { if (this._kn !== undefined && o.kicks > this._kn) { this.kickT = 0; this.kickS = o.kkS || 1; } this._kn = o.kicks; } this.kickT += dt;
     const pit = this.wh * (S.wheelie + bob) + (air ? clamp(this._vz * 0.07, -0.25, S.climb) : 0) + (o && o.rear ? o.rear : 0);
+    // (v0.162 공중 윌리: 뒤로 한 바퀴) o.flip = 돈 각 (js/car.js). 끝나면(0) 가까운 쪽으로 마저 — 덜 돌고 내려앉아도 저절로 바로 섬. 처음과 끝은 천천히, 거꾸로일 때 빠르게
+    const F = S.flip, fw = o && !down ? o.flip || 0 : 0;
+    if (fw > 0) this.flA = fw; else if (this.flA > 0) { this.flA = down ? 0 : this.flA > Math.PI ? this.flA + dt * F.rest : this.flA - dt * F.rest; if (this.flA >= 2 * Math.PI || this.flA <= 0) this.flA = 0; }
+    const fp = this.flA / (2 * Math.PI), fa = 2 * Math.PI * (0.45 * fp + 0.55 * ease(0, 1, fp)), fm = ease(0, F.in, fp) * (1 - ease(1 - F.in, 1, fp)); this.flK = Math.sin(Math.PI * fp) ** 2;
     // 윌리: 뒷바퀴 가운데를 축으로 → 눕기 → 가장 낮은 점이 땅에 닿게
-    const T = this.tilt; T.quaternion.setFromEuler(_e.set(pit, 0, this.lean * (1 - this.fall) + this.side * S.lie * this.fall)); if (this.yaw) T.quaternion.premultiply(_q.setFromAxisAngle(AY, this.yaw));
+    const T = this.tilt; T.quaternion.setFromEuler(_e.set(pit + fa, 0, this.lean * (1 - this.fall) + this.side * S.lie * this.fall)); if (this.yaw) T.quaternion.premultiply(_q.setFromAxisAngle(AY, this.yaw));
     const r = _w.set(...S.rear); T.position.copy(r).sub(_v.copy(r).applyQuaternion(T.quaternion)); T.position.x *= this.wh; T.position.z *= 1 - this.fall;
     let lo = 9; for (const p of HULL) lo = Math.min(lo, _v.copy(p).applyQuaternion(T.quaternion).y); T.position.y = -lo + 0.012;
+    if (fm > 0) { _w.set(...F.c); _v.copy(_w).applyQuaternion(T.quaternion); _w.y += F.up * this.flK; T.position.lerp(_w.sub(_v), fm); } // (도는 동안은 몸 가운데를 축으로)
+    { // 바퀴 밑 그늘: 뜨면 옅어지고, 누우면 그쪽으로 넓어짐
+      const H = S.shade, hi = air ? 0 : 1; this._sh += (hi - this._sh) * (dt > 0 ? K(hi ? 16 : 9) : 1); const l = this.lean * (1 - this.fall) + this.side * 1.2 * this.fall, s = Math.sin(l);
+      this.shade.visible = this._sh > 0.02 && !this.noShade; this.shade.material.opacity = H.k * this._sh; this.shade.position.set(-s * 0.36, 0.012, 0.0); this.shade.scale.set(H.w * (1 + Math.abs(s) * 0.9) * (2 - this._sh), 1, H.l * (1 - 0.18 * this.wh) * (2 - this._sh)); this.shade.position.z = 0.22 * this.wh; this.shade.rotation.y = this.yaw;
+    }
     this._parts(); if (this._gw > 0 && dt > 0) this._gw--; const L = this.userData.look; this.guts.visible = this._gw > 0 || ['door_l', 'door_r', 'hood'].some((n) => L.state[PART[n]] !== 0);
     if (this.rider) this._rider(o, dt, now, u);
     if (o && !down && this.dp.puff(dt)) { this.updateMatrixWorld(true); (L.slide || (L.slide = [])).push(new V(0, -0.3, 0).add(_w.set(...S.rear)).applyMatrix4(T.matrixWorld)); }

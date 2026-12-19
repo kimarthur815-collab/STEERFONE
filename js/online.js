@@ -11,6 +11,7 @@ import { towStep } from './sled/tow.js';
 export const KINDS = ['sport', 'classic', 'horse', 'runner', 'rc', 'sled', 'bike']; // 탈것 (v0.095 말)
 const COLORS = 6; // 색 수 (scene.js LIVERIES)
 const RATE = 1 / 30; // 상태 보내는 간격 (초)
+const FLIP_T = 0.85; // 남의 오토바이가 한 바퀴 도는 초 (보내는 쪽은 0.6~1초)
 
 class Emitter {
   constructor() { this._h = {}; }
@@ -23,7 +24,7 @@ const r2 = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 
 export function packCar(c, race) {
   const rc = race && race.racer(c);
   return [r2(c.x), r2(c.y), r2(c.z), r3(c.heading), r3(c.pitch), r3(c.roll || 0), r2(c.u), r2(c.v), r3(c.r), r3(c.delta), c.gear, Math.round(c.rpm),
-    (c.out ? 1 : 0) | (c.safeT > 0 ? 2 : 0) | (c.out && c.out.upright ? 4 : 0) | (c.boost && c.boost.on ? 8 : 0) | (c.penT > 0 ? 16 : 0) | (c.robotOn ? 32 : 0) | (c.down ? 64 : 0) | (c.air ? 128 : 0) | (c.big ? 256 : 0) | (c.ride ? 1024 : 0) | (c.high > 0.95 ? 2048 : 0) | (c.sky > 0.02 ? 4096 : 0), rc ? rc.cross : 0, rc && rc.finish !== null ? r3(rc.finish) : -1, // (v0.040 4 = 맵 밖을 바로 서서 달림 · v0.048 8 = 부스트 · v0.051 16 = 부정 출발 엔진 고장)
+    (c.out ? 1 : 0) | (c.safeT > 0 ? 2 : 0) | (c.out && c.out.upright ? 4 : 0) | (c.boost && c.boost.on ? 8 : 0) | (c.penT > 0 ? 16 : 0) | (c.robotOn ? 32 : 0) | (c.down ? 64 : 0) | (c.air ? 128 : 0) | (c.big ? 256 : 0) | (c.ride ? 1024 : 0) | (c.high > 0.95 ? 2048 : 0) | (c.sky > 0.02 ? 4096 : 0) | (c.flip > 0 ? 8192 : 0), rc ? rc.cross : 0, rc && rc.finish !== null ? r3(rc.finish) : -1, // (v0.040 4 = 맵 밖을 바로 서서 달림 · v0.048 8 = 부스트 · v0.051 16 = 부정 출발 엔진 고장)
     c.dmg ? Math.round(c.dmg.hp * 10) / 10 : 100, c.dmg && c.dmg.dead ? 1 : 0, // v0.034 내구도·부서짐
     Math.round((c.inGas || 0) * 10) / 10, Math.round((c.inBrk || 0) * 10) / 10]; // v0.036 페달 (관전 화면·엔진 소리)
 }
@@ -39,7 +40,7 @@ export function applyCar(c, a, lag = 0.05) {
   c.penOn = !!(a[12] & 16); // (v0.051 남의 차 부정 출발 연기)
   c.robotOn = !!(a[12] & 32); // (v0.081 남의 클래식 로봇 — 그림, 밟기)
   c.downOn = !!(a[12] & 64); c.airOn = !!(a[12] & 128); // (v0.095 남의 말: 쓰러짐·공중)
-  c.bigOn = !!(a[12] & 256); c.rideOn = !!(a[12] & 1024); c.high = a[12] & 2048 ? 1 : 0; c.skyOn = !!(a[12] & 4096); // (v0.135 남의 RC카가 거대해짐 · v0.133 얻어 탐·러너스 하이)
+  c.bigOn = !!(a[12] & 256); c.rideOn = !!(a[12] & 1024); c.high = a[12] & 2048 ? 1 : 0; c.skyOn = !!(a[12] & 4096); c.flipOn = !!(a[12] & 8192); // (v0.162 flipOn 남의 오토바이가 공중 회전 중) (v0.135 남의 RC카가 거대해짐 · v0.133 얻어 탐·러너스 하이)
   c.out = a[12] & 1 ? (c.out || { t: 0 }) : null;
   if (c.out) c.out.upright = !!(a[12] & 4);
   t.cross = a[13]; t.finish = a[14] >= 0 ? a[14] : null;
@@ -58,6 +59,7 @@ export function proxyStep(c, dt, track) {
   const th = Math.cos(t.heading), ts = Math.sin(t.heading);
   t.x += (c.u * th - c.v * ts) * dt; t.y += (c.u * ts + c.v * th) * dt; t.heading += c.r * dt;
   const k = 1 - Math.exp(-dt * 8);
+  if (c.kind === 'bike') c.flip = c.flipOn ? Math.min(2 * Math.PI, (c.flip || 0) + (dt / FLIP_T) * 2 * Math.PI) : 0; // (v0.162 공중 회전: 도는 중이라는 표시만 받아 이 기기에서 돌림 — 남은 만큼은 js/bike/bike.js가 마저)
   if (c.kind === 'sled') c.skyK = (c.skyK || 0) + ((c.skyOn ? 1 : 0) - (c.skyK || 0)) * k; // (v0.142)
   c.x += (t.x - c.x) * k; c.y += (t.y - c.y) * k; c.z += (t.z - c.z) * k;
   let dh = t.heading - c.heading; dh = Math.atan2(Math.sin(dh), Math.cos(dh));

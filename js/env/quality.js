@@ -79,14 +79,14 @@ export function probeGL() {
   return probed;
 }
 
-// 그래픽 칩 이름으로 본 PC 등급 상한: 인텔 내장(HD·UHD) = 중간, 크롬북 등 ARM 그래픽 = 중간, 소프트웨어로 그림 = 낮음.
+// 그래픽 칩 이름으로 본 PC 등급 상한: 인텔 내장 = HD는 낮음 (v0.162 사용자 결정 — 실제 PC HD 4600에서 재 보니 중간은 처음 25초가 33fps, 낮음은 처음부터 48fps) · UHD(2017년부터)는 중간, 크롬북 등 ARM 그래픽 = 중간, 소프트웨어로 그림 = 낮음.
 // 모르는 이름·외장 그래픽·애플·인텔 Iris·Arc는 null (= 지금처럼 높음)
 export function gpuCap(name) {
   const s = String(name || '').toLowerCase();
   if (!s) return null;
   if (/swiftshader|llvmpipe|softpipe|microsoft basic render|software/.test(s)) return 'low';
   if (/videocore/.test(s)) return 'low';
-  if (/intel/.test(s) && /\bu?hd\b/.test(s) && !/iris|\barc\b/.test(s)) return 'mid';
+  if (/intel/.test(s) && /\bu?hd\b/.test(s) && !/iris|\barc\b/.test(s)) return /\buhd\b/.test(s) ? 'mid' : 'low';
   if (/\bmali\b|mali-|powervr/.test(s)) return 'mid';
   return null;
 }

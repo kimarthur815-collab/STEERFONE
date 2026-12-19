@@ -44,7 +44,9 @@ const mix3 = (a, b, k) => a + (b - a) * k, ss3 = (a, b, x) => { const t = Math.m
 import { loadSledKit, SledCar } from './sled/sled.js';
 // (v0.161 사용자 "오토바이 기울때 화면도 좀 기울게" · "사람 날아갈 때 사람 쪽으로 시점 가게") tilt: 오토바이가 누운 각의 이만큼 화면도 기욺 ·
 //   튕겨 나간 레이서 뒤 back m·위 up m에서 따라 봄, in초에 걸쳐 갔다가 다시 탈 때 out초에 걸쳐 돌아옴
-const BIKE_CAM = { tilt: 0.3, back: 3.2, up: 1.4, in: 0.4, out: 0.6 };
+// (v0.162 사용자 "오토바이 좀 기운대로 화면 딱 각도 맞게 돌아가게" — tilt 0.3 → 1: 카메라가 오토바이에 붙은 것처럼 똑같은 각도로, 오토바이를 축으로 같이 누움 ·
+//   "빠르면 좀 더 카메라 가까워지는 거" — 사용자 결정 '가까이 + 시야 넓게': 빠를수록(CHASE_FEEL.kmh) near m 가까이·low m 낮게, 시야 fov° 더 넓게. air: 공중에서 도는 동안 뒤로 물러나는 m · jump: 점프 장면 카메라 거리 배)
+const BIKE_CAM = { tilt: 1, back: 3.2, up: 1.4, in: 0.4, out: 0.6, near: 1.5, low: 0.35, fov: 6, air: 1.3, jump: 0.62 };
 const OWN_CAM = { near: 5.2, side: 1.2, h: 1.4, follow: 1.8 }; // (v0.160 치인 조종자를 보는 카메라) 앞쪽 m · 길 쪽 m · 높이 m · 따라가는 빠르기
 const SPOT = { dark: 0.45, t: 0.7 }; // (v0.160 튜토리얼 신호등) 둘레를 어둡게 하는 정도 · 어두워지는 초
 import { loadBikeKit, BikeCar } from './bike/bike.js'; // (오토바이)
@@ -86,13 +88,15 @@ const BOOST_FEEL = { fov: 7, vMax: 4, blur: 0.55 };
 //   해가 도로 방향과 가까우면 옆(도로와 직각)에서 maxAng rad까지만 돌림. 차 가운데보다 look m 위를 봄 (해가 높으면 차와 해 사이 쪽으로 lookMax m까지 더),
 //   시야 가로 fov° (속도감 흐림·넓힘 없이) (전부 임시값)
 export const JUMP_CAM = { r: 18, h: 5.5, maxAng: 0.6, look: 0.5, lookMax: 2.5, fov: 65 }; // (v0.081 점프대가 커져서 18m 떨어져서, v0.086 사용자 "카메라 좀 더 위로 해서 노을 역광 받게" → 건너편 도로보다 5.5m 위 (솟은 끝 높이쯤))
+const JUMP_BIKE = { ...JUMP_CAM, r: JUMP_CAM.r * BIKE_CAM.jump, h: 3.6, look: 0.9, lookMax: 1.6 }; // (v0.162 오토바이: 작아서 더 가까이·낮게)
 // (v0.081 점프대를 다리 건너 곧은 길로 옮김) 점프대 고가·틈 둘레엔 나무를 안 심음 — 틈 앞 before m ~ 틈 뒤 after m, 중심선에서 side m 안
 //   (고가 밑 나무가 상판을 뚫고 나오거나 옆 카메라가 나무에 가리지 않게)
 const JUMP_CLEAR = { before: 50, after: 90, side: 22 };
 const CRASH_FEEL = { flash: [9, 0.04, 0.5], ca: [6, 18], flashFade: 9, caFade: 4.5, cam: { r: 7.2, h: 2.0, from: 1.9, turn: 0.75 } }; // (cam 각: 0 = 차 뒤, π = 차 앞)
 const CHASE_FEEL = { kmh: [40, 230], back: 0.6, up: -0.65, fov: 18, vMax: 78, blur: 1.8, blurIn: 0.27, long: 0.09, longMax: [-0.7, 1.1], lat: 0.055, latMax: 0.75, w: 5, z: 0.55 };
 // (v0.042 한 화면 2인용) 사람마다 따로인 것: 카메라·미니맵·카메라 흔들림 상태
-const RIG_KEYS = ['car', 'cam', 'camera', '_camYaw', '_hbCam', '_camX', '_camY', '_camLift', '_spd3', '_cs', '_bst', '_flash', '_ca', '_fovKick', '_hbWas', '_hNow', '_vMax',
+const AXIS_Z = new THREE.Vector3(0, 0, 1);
+const RIG_KEYS = ['car', 'cam', 'camera', '_camYaw', '_hbCam', '_camX', '_camY', '_camLift', '_spd3', '_bkK', '_flK', '_cs', '_bst', '_flash', '_ca', '_fovKick', '_hbWas', '_hNow', '_vMax',
   'navCanvas', '_navI', '_navR', '_navLast', '_navBg', '_navHalo', '_rdK', '_rdT', '_rdD', '_rdL'];
 // 미니맵 (v0.037 그림, v0.070부터 화면 미니맵): 캔버스 크기, 보이는 앞쪽 거리 (멈춤 near → 시속 farKmh 이상 far m), 커브로 칠 반지름·합칠 거리, 급커브 반지름, 판 여백·작은 지도 크기, 글꼴
 const NAV = { w: 512, h: 288, near: 170, far: 320, farKmh: 220, curveR: 110, merge: 40, hairpinR: 50, pad: 12, mini: 116,
@@ -1602,7 +1606,7 @@ export class World {
       cs.zv += (-w * w * (cs.z - tz) - 2 * z * w * cs.zv) * h; cs.z += cs.zv * h;
       cs.xv += (-w * w * (cs.x - tx) - 2 * z * w * cs.xv) * h; cs.x += cs.xv * h;
     }
-    const back = C.back + CF.back * s, up = C.up + CF.up * s;
+    const B = BIKE_CAM, bk = this._bkK || 0, back = C.back + CF.back * s + bk * (B.air * (this._flK || 0) - (CF.back + B.near) * s), up = C.up + CF.up * s + bk * (0.35 * (this._flK || 0) - B.low * s); // (v0.162 오토바이: 빠를수록 가까이)
     const aim = Math.atan2(C.up - 0.6, C.back) + C.pitch; // 차 가운데(높이 0.6m)가 화면 가운데에서 이만큼 아래 (처음 자리 그대로)
     return { back: back + cs.z, up, x: cs.x, pitch: aim - Math.atan2(up - 0.6, back) };
   }
@@ -1620,7 +1624,7 @@ export class World {
     // (v0.048) 부스트: 켜면 시야가 확 넓어지고 가장자리가 더 흐름 (켜질 때 빨리, 꺼지면 천천히)
     const bTo = dash && dash.boost && on && kmh > 5 ? 1 : 0; // (v0.093 멈춰 선 로봇은 화면이 안 흐르게)
     this._bst = (this._bst || 0) + (bTo - (this._bst || 0)) * (1 - Math.exp(-dt * (bTo ? 6 : 2.2)));
-    const h = calm ? JUMP_CAM.fov : this.hFov + CF.fov * this._spd3 + 6 * this._fovKick + BOOST_FEEL.fov * this._bst, vMax = CF.vMax + BOOST_FEEL.vMax * this._bst;
+    const h = calm ? JUMP_CAM.fov : this.hFov + (CF.fov + BIKE_CAM.fov * (this._bkK || 0)) * this._spd3 + 6 * this._fovKick + BOOST_FEEL.fov * this._bst, vMax = CF.vMax + BOOST_FEEL.vMax * this._bst;
     if (!this.pick && (Math.abs(h - (this._hNow || 0)) > 0.04 || vMax !== this._vMax)) { this._hNow = h; this._vMax = vMax; this._applyFov(h, vMax); }
     const hz = this.post.haze.uniforms;
     hz.uBlur.value = on ? CF.blur * Math.pow(this._spd3, 1.2) + BOOST_FEEL.blur * this._bst : 0;
@@ -1686,6 +1690,7 @@ export class World {
       g.rotation.set(o.pitch, o.heading - PI / 2, o.roll || 0);
       spin(g, o.u);
       g.setWheels(g.userData.spin, o.delta || 0);
+      if (g.bike) g.noShade = !!this.pick;
       if (g.classic || g.horse || g.rc || g.runner || g.sled || g.bike) { g.drive(o, g.userData.driveF === fno ? 0 : dt, this.time); g.userData.driveF = fno; } // (v0.080 부스트 = 로봇 변신, 한 프레임에 한 번)
       this._flat(g);
     });
@@ -1697,6 +1702,7 @@ export class World {
         mo.rotation.set(meV.pitch, meV.heading - PI / 2, meV.roll || 0);
         spin(mo, meV.wu ?? meV.u); // (wu: v0.098 선택창 무대에서 제자리로 도는 바퀴)
         mo.setWheels(mo.userData.spin, meV.delta || 0);
+        if (mo.bike) mo.noShade = !!this.pick;
         if (mo.classic || mo.horse || mo.rc || mo.runner || mo.sled || mo.bike) { mo.drive(meV, mo.userData.driveF === fno ? 0 : dt, this.time); mo.userData.driveF = fno; }
         this._flat(mo);
       }
@@ -1716,13 +1722,21 @@ export class World {
       this.wreck.update(dt);
     } else if (split && mo && opt.me) { this._bind(mo.userData.look, opt.me.dmg); mo.userData.look.sync(opt.me.dmg); } // (두 번째 화면: 조각·연기는 첫 화면에서 이미)
     if (shared) this._rails(dt);
+    { // (v0.162) 오토바이를 따라가는 화면인가 0~1 · 공중에서 도는 중인가 0~1
+      const b = fm && fm.bike && !fm.down ? 1 : 0, e = 1 - Math.exp(-dt * 6); this._bkK = (this._bkK || 0) + (b - (this._bkK || 0)) * e; this._flK = (this._flK || 0) + ((b && fm.flK ? Math.min(1, fm.flK * 1.6) : 0) - (this._flK || 0)) * e;
+    }
     this._speedFeel(dt, dash, !!(opt.jump || opt.pick || opt.own));
     // 3인칭 (v0.036): 차 뒤 위
     const k3 = this._chaseFeel(dt, car, dash);
     this.cam.position.set(k3.x, k3.up + 2.4 * (this._tall || 0), k3.back + 3.2 * (this._tall || 0)); // (v0.080 클래식 로봇: 위·뒤로)
     if (fm && fm.sled) { this.cam.position.z += SLED_CAM.back; this.cam.position.y += SLED_CAM.up; k3.pitch += SLED_CAM.pitch; }
     if (this._small > 0.01) { const C = RC_CAM, k = this._small, back = this.cam.position.z; this.cam.position.set(k3.x * (1 - 0.4 * k), k3.up + (C.up + (k3.up - CHASE.up) * 0.4 - k3.up) * k, back + (C.back + (back - CHASE.back) * 0.5 - back) * k); k3.pitch += C.pitch * k; } // (v0.131 RC카: 낮고 가까이)
-    this.cam.rotation.set(k3.pitch, 0, this.viewRoll + (fm && fm.bike ? fm.lean * (1 - fm.fall) * BIKE_CAM.tilt : 0)); // (폰 한 대 모드: 폰을 돌려도 세상은 수평)
+    this.cam.rotation.set(k3.pitch, 0, this.viewRoll); // (폰 한 대 모드: 폰을 돌려도 세상은 수평)
+    const ln = fm && fm.bike ? fm.lean * (1 - fm.fall) * BIKE_CAM.tilt : 0;
+    if (ln) { // (v0.162) 오토바이가 누운 각 그대로: 바퀴가 땅에 닿은 앞뒤 축을 중심으로 카메라 자리와 방향을 같이 돌림 → 화면 속 오토바이는 똑바로, 세상이 기욺
+      const c = Math.cos(ln), s = Math.sin(ln), p = this.cam.position, x = p.x, y = p.y; p.x = x * c - y * s; p.y = x * s + y * c;
+      this.cam.quaternion.premultiply((this._lnQ || (this._lnQ = new THREE.Quaternion())).setFromAxisAngle(AXIS_Z, ln));
+    }
     if (opt.orbit) { // (v0.055) 우승 차 둘레를 천천히 돎
       const O = { ...WIN_ORBIT, ...(opt.orbit.cam || {}) }, th = O.from + (O.turn ?? O.speed) * opt.orbit.t; // (v0.057 리플레이는 항목마다 카메라를 바꿈)
       this.cam.position.set(O.r * Math.sin(th), O.h, O.r * Math.cos(th));
@@ -1738,7 +1752,7 @@ export class World {
       this.cam.rotation.set(rc ? 0 : S.pitch, face, 0);
     }
     if (opt.jump) { // (v0.074 점프대 첫 점프) 세상에 멈춰 선 옆 카메라 (차에 붙은 카메라 자리로 바꿔 넣음)
-      const J = JUMP_CAM, a = opt.jump, sd = this.sky.uniforms.uSunDir.value;
+      const J = fm && fm.bike ? JUMP_BIKE : JUMP_CAM, a = opt.jump, sd = this.sky.uniforms.uSunDir.value;
       let sx = sd.x, sy = -sd.z; // 해 수평 방향 (코스 좌표: x 동쪽, y 북쪽)
       const sl = Math.hypot(sx, sy) || 1; sx /= sl; sy /= sl;
       const nx = -a.ty, ny = a.tx, ux = -sx, uy = -sy; // 도로 왼쪽, 해 반대쪽

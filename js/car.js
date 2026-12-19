@@ -150,12 +150,15 @@ export const STEAL = { cost: 0.5, dur: 6, ahead: 30, behind: 12, side: 2.4, keep
 //   dur = 살짝 눌렀을 때 가장 짧게 나는 시간 (up 떠오름 + cruise + down 내려옴). 가득 찬 게이지로 약 4.5초 (예전엔 4초 × 2번)
 export const SLED = { start: 0.15, drain: 0.3, cruise: 0.2, dur: 1.7, ai: 1.6, h: 3.6, up: 0.7, down: 0.8, drag: 0.12, look: 1.5, over: 1.2, climb: 26, sink: 13, hold: 4 };
 // (오토바이, 사용자 결정) 빠르고 잘 서고 잘 꺾지만 약함. 윌리 = 가속 두 번 꾹: 게이지가 남은 동안 앞바퀴를 들고 급가속(force), 앞차에 닿으면 밟고 넘어감 / 기본 효과 발차기 = 3초 옆에 있던 탈것을 저절로 참
-//   윌리: dur 가득 찬 게이지로 쓰는 초 · rise 앞바퀴가 다 들리는 초 · push 밟고 넘을 때 그 차보다 빨라지는 m/s · over 그 차 지붕 위 여유 m · pass 넘는 동안 안 부딪히는 초 · top 탈것마다 지붕 높이 m
+//   윌리: dur 가득 찬 게이지로 쓰는 초 · rise 앞바퀴가 다 들리는 초 · push 밟고 넘을 때 그 차보다 빨라지는 m/s · over 그 차 지붕 위 여유 m · hop 가장 낮게 떠도 이만큼 m (v0.162 낮은 RC카를 넘을 때도 한 바퀴 돌 틈이 있게) · pass 넘는 동안 안 부딪히는 초 · top 탈것마다 지붕 높이 m
 //     turn: 윌리 중 핸들이 덜 꺾이는 정도 (사용자 결정 '조금 덜 꺾임') · trod: 밟힌 차가 느려지는 초 (사용자 결정 '잠깐 느려짐', 손상은 없음)
 //   발차기: kickT 옆에 있는 초 · side 몸통 사이 틈 m · loose 잠깐 벗어나도 봐주는 초 · shove 밀리는 빠르기 m/s · wob 휘청거리는 초 [핸들이 먹는 정도, 저절로 흔들리는 정도]
+//   공중 회전 (v0.162 사용자 "오토바이 공중에서 윌리하면 회전하게 멋지게" — 사용자 결정: 뒤로 한 바퀴 · 앞차를 밟고 넘을 때도 · 다 돌고 내리면 게이지 보상 · 덜 돌아도 안 넘어짐):
+//     need 내려앉기까지 이만큼 초는 남아야 돎 · lead 내려앉기 이만큼 초 전에 다 돎 · t 한 바퀴 도는 초 [가장 빨리, 가장 천천히] · g 보상으로 차는 게이지. 한 번 뜬 동안 한 바퀴
 //   사고: 초속 fall m 넘게 부딪히면 레이서가 튕겨 나가고(ej = 나가는 빠르기) down초 뒤 다시 탐 (그중 마지막 upT초는 올라타는 동작), 그 뒤 grace초는 또 안 넘어짐
-export const BIKE = { dur: 3, force: 1.7, rise: 0.25, push: 7.5, over: 0.45, pass: 1.3, turn: 0.3, trod: 0.6, top: { sport: 1.15, classic: 1.45, horse: 1.5, runner: 1.6, rc: 0.35, sled: 1.3, bike: 1.2 },
-  kickT: 3, side: 1.7, loose: 0.35, minV: 8, shove: 7, wob: 1.3, wobK: [0.4, 0.4], fall: 7.5, down: 2.8, upT: 0.7, grace: 1.5, slide: 0.35 };
+export const BIKE = { dur: 3, force: 1.7, rise: 0.25, push: 7.5, over: 0.45, hop: 1.25, pass: 1.3, turn: 0.3, trod: 0.6, top: { sport: 1.15, classic: 1.45, horse: 1.5, runner: 1.6, rc: 0.35, sled: 1.3, bike: 1.2 },
+  kickT: 3, side: 1.7, loose: 0.35, minV: 8, shove: 7, wob: 1.3, wobK: [0.4, 0.4], fall: 7.5, down: 2.8, upT: 0.7, grace: 1.5, slide: 0.35,
+  flip: { need: 0.55, lead: 0.42, t: [0.55, 1.0], g: 0.4 } };
 const LIGHT = { rc: 30, runner: 14, bike: 4 }; // 부딪힐 때 가벼운 탈것
 const KIND_P = {
   runner: { drag: 0.91, mu: 1.58, brakeForce: 17500, brakeManual: 26000, halfLength: 0.35, halfWidth: 0.3, offGrip: 1, offDrag: 0, offRoll: 2.2 },
@@ -432,8 +435,34 @@ export class Car {
     if (this.out || !track || !track.ground) return;
     this.u = Math.max(this.u, Math.max(0, o.u) + BIKE.push);
     this.goOut(this.trackS, track, false);
-    this.tumble.v[2] = Math.max(0, this.tumble.v[2]) + Math.sqrt(2 * G * ((BIKE.top[o.kind] || 1.2) + BIKE.over));
+    this.tumble.v[2] = Math.max(0, this.tumble.v[2]) + Math.sqrt(2 * G * Math.max(BIKE.hop, (BIKE.top[o.kind] || 1.2) + BIKE.over));
     this.out.hop = true;
+    this.flipReq = true; // (v0.162 사용자 결정 '앞차 넘을 때도 회전' — AI는 넘자마자 윌리를 놓아서 여기서 정해 둠)
+  }
+  // (v0.162 오토바이 공중 회전) 공중에서 윌리를 누르고 있으면 뒤로 한 바퀴. flip = 돈 각 (rad, 0 = 안 돎) — 그림만 돌고 물리 몸통은 그대로 서 있어서 덜 돌고 내려앉아도 안 넘어짐
+  //   flipN 돌기 시작한 수 (소리) · flips 다 돌고 바로 내려앉은 수 (게이지 보상·글)
+  _flip(dt) {
+    const F = BIKE.flip, sick = this.downT > 0 || this.dmg.dead || !!(this.out && this.out.fell), air = this.air && !sick;
+    if (this.flipD > 0) {
+      if (!air) { this.flipD = this.flip = 0; return; } // 덜 돌고 내려앉음: 보상 없이 바로 섬 (남은 만큼은 js/bike/bike.js가 마저 돌림)
+      this.flipT += dt / this.flipD; this.flip = Math.min(1, this.flipT) * 2 * Math.PI;
+      if (this.flipT >= 1) { this.flipD = this.flip = 0; this.flipOk = true; }
+      return;
+    }
+    if (!air) {
+      if (this.flipOk && !sick) { this.boost.g = Math.min(1, this.boost.g + F.g); this.flips = (this.flips || 0) + 1; }
+      this.flipOk = this.flipUsed = false; if (!this.out || sick) this.flipReq = false;
+      return;
+    }
+    if (this.flipUsed || !(this.wheelie || this.flipReq)) return;
+    const left = this._airLeft(); if (left < F.need) return;
+    this.flipUsed = true; this.flipReq = false; this.flipT = 0; this.flipD = clamp(left - F.lead, F.t[0], F.t[1]); this.flipN = (this.flipN || 0) + 1;
+  }
+  // 내려앉기까지 남은 시간 어림 (s): 지금 높이·위아래 빠르기로 (점프대는 무거운 중력, 틈 위에선 도로 높이)
+  _airLeft() {
+    const tb = this.tumble, q = tb._q, h = tb.hop, g = G * (h ? h.g : 1), wc = tb.wc, vz = h ? Math.min(tb.v[2], h.vz - g * h.t) : tb.v[2];
+    const gz = this.out.jump && q ? q.z : wc && wc.length ? (wc[0].h + wc[wc.length - 1].h) / 2 : q ? q.z : this.z, up = Math.max(0, this.z - gz);
+    return (vz + Math.sqrt(Math.max(0, vz * vz + 2 * g * up))) / g;
   }
 
   reset(x, y, heading, z = 0) {
@@ -462,6 +491,7 @@ export class Car {
     this.downT = 0; this.downCd = 0; this.slam = 0; this.hopReq = false; // (v0.095 말)
     this.flung = null; this.bashT = 0; // (v0.131 RC카)
     this.climb = null; this.trod = 0; this.wobT = 0; this.ej = null; this.whK = 0; this.kkT = 0; this.kkO = null; // (오토바이)
+    this.flip = 0; this.flipD = 0; this.flipT = 0; this.flipOk = this.flipUsed = this.flipReq = false; // (v0.162 공중 회전)
     this.ride = null; this.rideReq = false; this.faceReq = false; this.passT = 0; // (v0.133 마라토너)
     this.swapReq = false; this.swapOff = false; // (v0.150 자리 뺏기 — swap 자체는 swapEnd만 풂: 뺏긴 사람이 다시 나와도 이어짐)
   }
@@ -534,7 +564,7 @@ export class Car {
     this.dmg.god = !!this.robotOn || this.big || this.safeT > 0; // (v0.081 클래식 로봇은 무적 · v0.135 거대한 RC카도)
     if (this.kind === 'rc') { this._grow(dt); if (this.ownT > 0 && !inp.hold) inp = LOST_PAD; } // (v0.160 조종하는 사람이 치임: 스스로 섬)
     if (this.dmg.flatT > 0) this.dmg.flatT = Math.max(0, this.dmg.flatT - dt); // (밟혀 납작한 동안은 또 안 밟힘)
-    if (this._kind === 'bike') { const on = this.wheelie ? 1 : 0; this.whK = clamp((this.whK || 0) + (on ? dt : -dt) / BIKE.rise, 0, 1); }
+    if (this._kind === 'bike') { const on = this.wheelie ? 1 : 0; this.whK = clamp((this.whK || 0) + (on ? dt : -dt) / BIKE.rise, 0, 1); this._flip(dt); }
     if ((this.legs && this._kind !== 'sled') || this._kind === 'bike') inp = this._fall(dt, inp); // (v0.095 쓰러져 있으면 조종이 안 됨)
     if (this.bashT > 0) { this.bashT = Math.max(0, this.bashT - dt); if (!inp.hold) inp = this._bashed(inp); } // (v0.135)
     if (this.trod > 0) this.trod = Math.max(0, this.trod - dt);

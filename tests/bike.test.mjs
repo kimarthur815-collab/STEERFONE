@@ -6,6 +6,7 @@ import { buildTerrain, makeGround } from '../js/terrain.js';
 import { Car, BIKE, collideCars, kickAll, kickHit, besideBike } from '../js/car.js';
 import { racingLine, speedPlan, Driver } from '../js/ai.js';
 import { packCar, applyCar } from '../js/online.js';
+import { desertDef } from '../js/desert.js';
 
 const tr = new Track(); tr.rails = new Rails(tr);
 const T = buildTerrain(tr); tr.groundAt = T.heightAt; tr.ground = makeGround(tr, T);
@@ -74,5 +75,32 @@ for (const k of ['sport', 'horse', 'rc', 'runner']) for (const sd of [1, -1]) {
   console.log(`AI 75초 ${dist.toFixed(0)}m · 넘어짐 ${a.falls || 0} · 내구도 ${a.dmg.hp.toFixed(0)}`); assert.ok(dist > 2500 && !a.falls);
   const b = mk('bike'), o = mk('sport'); put(b, S0, 110, line[S0]); put(o, at(28), 60, line[at(28)]); b.boost.g = 1; const e = new Driver(b, tr, line, plan); for (let t = 0; t < 4; t += dt) { b.step(dt, e.control(0, [b, o]), tr); o.step(dt, { steer: hold(o, line[o.hint]), gas: 0.15, brake: 0 }, tr); collideCars(b, o); }
   assert.ok(b.climbs === 1 && !b.falls, `AI 넘기 ${b.climbs}`);
+}
+// 7) (v0.162) 공중 윌리 = 뒤로 한 바퀴: 점프대에서 누르고 있으면 · 앞차를 밟고 넘으면 저절로. 다 돌고 내리면 게이지 보상, 안 넘어짐, 한 번 뜬 동안 한 바퀴. 안 누르면 안 돎
+const track2 = (def) => { const t = new Track(def); t.rails = new Rails(t); const g = buildTerrain(t, t.terrainOpts); t.groundAt = g.heightAt; t.ground = makeGround(t, g); return t; };
+for (const [name, T2] of [['해안', tr], ['사막', track2(desertDef())]]) for (const [kmh, press] of [[150, 0.05], [190, 0.05], [230, 0.05], [190, 1.1], [190, null]]) {
+  const a = mk('bike'), i = Math.round((T2.gap[0] - 55) / T2.seg); T2.rails.reset(); a.reset(T2.x[i], T2.y[i], Math.atan2(T2.ty[i], T2.tx[i]), T2.z[i]); a.hint = i; a.trackS = T2.s[i]; a.u = kmh / 3.6; a.gear = 5; a.boostReset(0.6);
+  const ln = (c) => { const q = T2.closest(c.x, c.y, c.hint, c.z), h = Math.atan2(q.ty, q.tx); let e = h - c.heading; e = Math.atan2(Math.sin(e), Math.cos(e)); return Math.max(-1, Math.min(1, -(e * 3 - q.d * 0.08))); };
+  let air = 0, turn = 0, top = 0, g0 = 0, first = 0, last = 0, done = 0; const n0 = a.flipN || 0;
+  for (let t = 0; t < 4.5; t += dt) {
+    const on = press !== null && a.air && air > press; if (a.air) { air += dt; last = t; first = first || t; }
+    const f0 = a.flips || 0, g = a.boost.g; a.step(dt, { steer: a.out ? 0 : ln(a), gas: a.kmh < kmh ? 1 : 0, brake: 0, boost: on }, T2);
+    if (a.flip > 0) { turn += dt; top = Math.max(top, a.flip); done = t; } if ((a.flips || 0) > f0) g0 = a.boost.g - g;
+  }
+  console.log(`${name} ${kmh}km/h ${press === null ? '안 누름' : `${press}초 뒤 누름`}: 공중 ${air.toFixed(2)}초 · 도는 시간 ${turn.toFixed(2)}초 (${(top * 57.3).toFixed(0)}°) · 다 돌고 ${(last - done).toFixed(2)}초 뒤 내려앉음 · 보상 +${g0.toFixed(2)}`);
+  assert.ok(!a.falls && a.dmg.hp > 95 && a.flip === 0, '안 넘어짐');
+  if (press === null || press > 1) assert.ok((a.flipN || 0) === n0 && !a.flips, '안 누르거나 너무 늦으면 안 돎');
+  else assert.ok(a.flipN === n0 + 1 && a.flips === 1 && top > 6.2 && g0 > 0.3 && last - done > 0.05, `${name} ${kmh}`);
+}
+for (const k of ['sport', 'rc', 'horse', 'sled']) {
+  const a = mk('bike'), o = mk(k); tr.rails.reset(); put(a, S0, 110); put(o, at(9), 80); a.boost.g = 1; let turn = 0, air = 0, low = 9, hit = 0;
+  for (let t = 0; t < 2.6; t += dt) { a.step(dt, { ...GO, steer: a.out ? 0 : hold(a, 0), boost: true }, tr); o.step(dt, { steer: hold(o, 0), gas: 0.4, brake: 0 }, tr); hit = Math.max(hit, collideCars(a, o)); if (a.air) air += dt; if (a.flip > 0) turn += dt; }
+  console.log(`${k} 넘으며 회전: 공중 ${air.toFixed(2)}초 · 도는 시간 ${turn.toFixed(2)}초 · 다 돎 ${a.flips || 0}`); assert.ok(a.climbs === 1 && a.flipN === 1 && a.flips === 1 && !a.falls && hit === 0 && a.dmg.hp > 99, k);
+}
+{ // 덜 돌고 내려앉음: 보상 없이 바로 섬 · 온라인으로 도는 중인 것도 전해짐
+  const a = mk('bike'); put(a, S0, 100); a.boostReset(0.5); a.goOut(a.trackS, tr, false); a.tumble.v[2] = 5.4; a.out.hop = true; a.flipReq = true; let seen = 0; const r = mk('bike'); r.remote = true;
+  for (let t = 0; t < 2.5; t += dt) { a.step(dt, GO, tr); if (a.flip > 1 && !seen) { seen = 1; applyCar(r, JSON.parse(JSON.stringify(packCar(a, null)))); assert.ok(r.flipOn, '도는 중'); a.tumble.v[2] = -9; } }
+  console.log(`덜 돌고 내려앉음: 다 돎 ${a.flips || 0} · 넘어짐 ${a.falls || 0} · ${a.kmh.toFixed(0)}km/h`); assert.ok(seen && !a.flips && !a.falls && a.flip === 0 && a.dmg.hp > 95);
+  applyCar(r, packCar(a, null)); assert.ok(!r.flipOn);
 }
 console.log('오토바이 테스트 통과');

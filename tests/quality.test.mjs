@@ -4,9 +4,10 @@ import { gpuCap, phoneGood, lowerTier, tierBelow, autoTier, pickQuality, probeGL
 
 // 그래픽 칩 이름 → 등급 상한
 const cases = [
-  ['ANGLE (Intel, Intel(R) HD Graphics 4600 Direct3D11 vs_5_0 ps_5_0, D3D11)', 'mid'],
+  ['ANGLE (Intel, Intel(R) HD Graphics 4600 Direct3D11 vs_5_0 ps_5_0, D3D11)', 'low'], // (v0.162 오래된 HD는 낮음)
+  ['ANGLE (Intel, Intel(R) HD Graphics 4600 (0x00000412) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'low'],
   ['ANGLE (Intel, Intel(R) UHD Graphics 620 (0x00005917) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'mid'],
-  ['Intel(R) HD Graphics 400', 'mid'], // 파이어폭스식 짧은 이름
+  ['Intel(R) HD Graphics 400', 'low'], // 파이어폭스식 짧은 이름
   ['ANGLE (Intel Inc., Intel(R) UHD Graphics 630, OpenGL 4.1)', 'mid'],
   ['ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x00009A49) Direct3D11 vs_5_0 ps_5_0, D3D11)', null],
   ['ANGLE (Intel, Intel(R) Arc(TM) A770 Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)', null],
