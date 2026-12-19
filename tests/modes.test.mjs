@@ -1,6 +1,6 @@
 // 레이스 방식 (v0.141): 서바이벌 탈락 순서 · 그랑프리 점수
 import assert from 'node:assert/strict';
-import { gpMaps, survivalOut, gpScores, survScores } from '../js/modes.js';
+import { gpMaps, survivalOut, gpScores, survScores, GP_PTS, GP_LAPS } from '../js/modes.js';
 import { Race } from '../js/race.js';
 import { Track } from '../js/track.js';
 import { revealPlan } from '../js/score.js';
@@ -17,8 +17,15 @@ assert.deepEqual(gpMaps(['coast', 'circuit', 'desert', 'winter'], 'desert', 3), 
 }
 const base = { cats: [], n: 3, rows: [['a', 2], ['b', 1], ['c', 3]].map(([id, order]) => ({ id, order, pts: { pos: 700 }, val: {}, total: 1000, title: { name: 'x' }, fin: '완주' })) };
 { // 등수 점수가 쌓이고, 같으면 이번 등수가 앞선 쪽
-  const s = gpScores(base, { a: 10, b: 7, c: 5 }); assert.deepEqual(s.rows.map((r) => [r.id, r.pts.pos, r.total, r.rank]), [['a', 7, 17, 2], ['b', 10, 17, 1], ['c', 5, 10, 3]]); assert.equal(s.winner, 'b');
-  const p = revealPlan(s); assert.equal(p.length, 1); assert.deepEqual(p[0].after, { a: 17, b: 17, c: 10 }); assert.equal(s.rows[0].title.name, 'x');
+  const s = gpScores(base, { a: 10, b: 8, c: 5 }); assert.deepEqual(s.rows.map((r) => [r.id, r.pts.pos, r.total, r.rank]), [['a', 8, 18, 2], ['b', 10, 18, 1], ['c', 6, 11, 3]]); assert.equal(s.winner, 'b');
+  const p = revealPlan(s); assert.equal(p.length, 1); assert.deepEqual(p[0].after, { a: 18, b: 18, c: 11 }); assert.equal(s.rows[0].title.name, 'x');
+}
+{ // (v0.157) 맵마다 한 바퀴 · 1등 10 · 2등 8 · 3등 6 · 4등 4 · 마지막 맵에서 같은 합계면 마지막 맵 등수가 높은 쪽
+  assert.equal(GP_LAPS, 1); assert.deepEqual(GP_PTS.slice(0, 4), [10, 8, 6, 4]);
+  const s = gpScores(base, { a: 10, b: 8, c: 12 }); // a 2위 +8 = 18, b 1위 +10 = 18, c 3위 +6 = 18 → 셋 다 18, 이번 등수대로
+  assert.deepEqual(s.rows.map((r) => [r.id, r.pts.pos, r.total, r.rank]), [['a', 8, 18, 2], ['b', 10, 18, 1], ['c', 6, 18, 3]]); assert.equal(s.winner, 'b');
+  assert.match(s.cats[0].desc, /^1등 10점 · 2등 8점 · 3등 6점$/);
+  const t = gpScores(base, { a: 0, b: 0, c: 20 }); assert.equal(t.winner, 'c'); assert.deepEqual(t.rows.map((r) => r.total), [8, 10, 26]); // 합계가 높으면 마지막 맵 등수와 상관없이 우승
 }
 { const s = survScores(base, { a: 120, b: 120, c: 60 }, { a: 1, b: 2, c: 0 }); assert.equal(s.winner, 'b'); assert.deepEqual(s.rows.map((r) => r.rank), [2, 1, 3]); assert.match(s.rows[2].val.pos, /1바퀴째 탈락/); }
 console.log('modes ok');

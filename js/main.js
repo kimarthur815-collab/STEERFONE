@@ -1,7 +1,7 @@
 // 게임 화면 (PC·노트북·TV·폰·태블릿, 가로만)
 // QR로 폰 연결(또는 키보드) → 메뉴(레이스/자유 주행, 바퀴 수, AI 실력) → 출발 신호 → 레이스 → 결과
 import { displayNet, netKept } from './net.js';
-import { RULES, GP_N, gpMaps, survivalOut, gpScores, survScores, survLaps, gpKeep, allBack } from './modes.js';
+import { RULES, GP_N, GP_LAPS, gpMaps, survivalOut, gpScores, survScores, survLaps, gpKeep, allBack } from './modes.js';
 import { musicFor } from './music.js';
 import { tutPic, tutPicLight } from './tutpic.js';
 import { makeGround } from './terrain.js';
@@ -509,6 +509,7 @@ function beginRace(msg, myId) {
   if (rule === 'gp' && msg.online) { if (msg.gp) Object.assign(GP, msg.gp, { on: true }); GP.going = false; } // (차·색은 방장이 이미 맞춰 보냄)
   else if (rule === 'gp') GP.cars = gpKeep(msg.cars, GP.cars);
   if (rule === 'surv') msg.laps = survLaps(msg.cars.length); // (한 바퀴에 한 대씩)
+  else if (rule === 'gp') msg.laps = GP_LAPS; // (v0.157 그랑프리는 맵마다 한 바퀴)
   wrongT = 0;
   if (TUT.on) tutStop(); // (v0.075 온라인 방장이 출발하면 튜토리얼은 끝)
   ghostStop();
@@ -754,8 +755,8 @@ function drawMenu() {
   if (autoBtn) autoBtn.innerHTML = `자동 <small>${GFX_NAME[autoTier()]}</small>`;
   $('lapsN').textContent = menu.laps;
   for (const b of document.querySelectorAll('#menu .mrow button')) b.classList.toggle('on', String(menu[b.dataset.k]) === b.dataset.v);
-  for (const r of document.querySelectorAll('#menu .race-only')) r.hidden = menu.mode === 'free' || (r.classList.contains('laps-row') && ruleNow() === 'surv') || (r.classList.contains('gp-row') && ruleNow() !== 'gp');
-  $('ruleHelp').hidden = ruleNow() === 'race'; $('ruleHelp').textContent = ruleNow() === 'gp' ? `${MAP.name}부터 맵 ${menu.gpn}개를 이어서 달리고, 등수 점수를 더해 우승을 정해요` : '한 바퀴마다 꼴찌가 터져요. 마지막까지 남으면 우승이에요';
+  for (const r of document.querySelectorAll('#menu .race-only')) r.hidden = menu.mode === 'free' || (r.classList.contains('laps-row') && ruleNow() !== 'race') || (r.classList.contains('gp-row') && ruleNow() !== 'gp');
+  $('ruleHelp').hidden = ruleNow() === 'race'; $('ruleHelp').textContent = ruleNow() === 'gp' ? `${MAP.name}부터 맵 ${menu.gpn}개를 한 바퀴씩 이어서 달려요. 맵마다 1등 10점 · 2등 8점 · 3등 6점 · 4등 4점, 합계가 가장 높으면 우승 (같으면 마지막 맵 등수)` : '한 바퀴마다 꼴찌가 터져요. 마지막까지 남으면 우승이에요';
   for (const r of document.querySelectorAll('#menu .split-only')) r.hidden = menu.mode !== 'split';
   $('onCar').innerHTML = `<b>${VEHICLES[menu.car].name}</b>바꾸기`; // (v0.098 온라인: 친구는 '시작'이 없어서 여기서 고름)
   $('mMain').classList.toggle('no-tut', menu.mode === 'online'); // (v0.075 온라인 방에선 튜토리얼 단추 숨김)
@@ -1145,7 +1146,7 @@ function onlineStart() {
   const grid = [...cars.keys()].sort(() => Math.random() - 0.5);
   cars.forEach((e, i) => { e.grid = grid[i]; });
   if (rule === 'gp') GP.cars = gpKeep(cars, GP.cars); // (맵이 바뀌어도 같은 차·색 — 친구들에게 보내기 전에)
-  const msg = { t: 'start', online: true, rule, laps: rule === 'surv' ? survLaps(cars.length) : menu.laps, level: menu.level, cars, out: lightsOutAt() }; // (v0.051 불이 꺼지는 때도 방장이 정해 다 같이)
+  const msg = { t: 'start', online: true, rule, laps: rule === 'surv' ? survLaps(cars.length) : rule === 'gp' ? GP_LAPS : menu.laps, level: menu.level, cars, out: lightsOutAt() }; // (v0.051 불이 꺼지는 때도 방장이 정해 다 같이)
   if (rule === 'gp') msg.gp = { i: GP.i, maps: GP.maps, tot: GP.tot };
   onlineNet.start(msg);
   beginRace(msg, 'p0');
@@ -3207,8 +3208,8 @@ function scoreFinal() {
   if (race.rule !== 'race' && !mid && isSplit()) { race.split = false; splitMode(false); world.setPlayerKind(player.kind); $('score').classList.add('rp'); } // (2인용도 마지막엔 한 화면으로 시상대)
   $('scTitle').textContent = !win ? '점수 합산' : mid ? `지금 1위 · ${scName(win)}` : `${race.rule === 'gp' ? '그랑프리 우승' : '우승'} · ${scName(win)}`;
   $('scHead').classList.add('flag');
-  $('scCat').textContent = '합계';
-  $('scDesc').textContent = !win ? '' : race.rule === 'gp' ? (mid ? `${win.total}점 — 다음 맵은 ${MAPS[GP.maps[GP.i + 1]].name}` : `맵 ${GP.maps.length}개 합계 ${win.total}점`) : race.rule === 'surv' ? '끝까지 살아남았어요' : `${fmtPts(win.total)}점 — 점수 합산 1등이 이겨요`;
+  $('scCat').textContent = race.rule === 'gp' ? (mid ? '지금까지 합계' : '종합 순위') : '합계';
+  $('scDesc').textContent = !win ? '' : race.rule === 'gp' ? (mid ? `${win.total}점 — 다음 맵은 ${MAPS[GP.maps[GP.i + 1]].name}` : `맵 ${GP.maps.length}개 합계 ${win.total}점${tieLast(SC.res) ? ' — 같은 점수라 마지막 맵 등수로 정했어요' : ''}`) : race.rule === 'surv' ? '끝까지 살아남았어요' : `${fmtPts(win.total)}점 — 점수 합산 1등이 이겨요`;
   $('scStep').textContent = '';
   $('score').querySelector('.sc-cat').classList.remove('big', 'minus');
   $('scNext').hidden = $('scSkip').hidden = true;
@@ -3224,6 +3225,8 @@ function scoreFinal() {
   $('scAgain').textContent = guest ? '방장 기다리는 중' : mid ? `다음 맵: ${MAPS[GP.maps[GP.i + 1]].name}` : '다시 하기';
   sendUi();
 }
+// (v0.157) 그랑프리 합계 1위가 동점이어서 마지막 맵 등수로 갈렸나
+const tieLast = (res) => res.rows.filter((r) => r.rank <= 2).length === 2 && new Set(res.rows.filter((r) => r.rank <= 2).map((r) => r.total)).size === 1;
 function scoreSkip() { if (SC.res && !SC.done) scoreFinal(); }
 // (v0.112 사용자 요청 "다음으로 넘어가는 기능 추가, 하나하나 더 빨리 넘어가는") 이번 항목은 바로 다 더하고 다음 항목으로 (마지막 항목이면 결과로)
 function scoreNext() {

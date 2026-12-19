@@ -2,7 +2,8 @@
 //   이름 '서바이벌'은 사용자가 정함. (v0.148) 온라인도: 방장이 방식을 고르고, 서바이벌 탈락·그랑프리 다음 맵은 방장이 정해 알림
 export const RULES = { race: '기본', gp: '그랑프리', surv: '서바이벌' };
 export const GP_N = [2, 3, 4]; // (v0.143 사용자 결정 "몇개나 달릴 지 고르기") 그랑프리 맵 수
-export const GP_PTS = [10, 7, 5, 3]; // 등수 점수 (사용자 결정)
+export const GP_PTS = [10, 8, 6, 4, 2, 1]; // 등수 점수 (v0.157 사용자 결정 "1등 10점, 2등 8점, 3등 6점" — 4등부터는 2점씩 줄여 내가 정함)
+export const GP_LAPS = 1; // (v0.157 사용자 결정 "맵 여러개 한바퀴씩만") 그랑프리는 맵마다 한 바퀴
 
 // 그랑프리에서 도는 차례: 지금 맵부터 (첫 판은 다시 안 불러와도 되게)
 export function gpMaps(ids, now, n = ids.length) { const i = Math.max(0, ids.indexOf(now)); return ids.map((_, k) => ids[(i + k) % ids.length]).slice(0, n); }
@@ -18,11 +19,11 @@ export function survivalOut(racers, round) {
 
 const row = (r, o) => ({ ...r, pts: { pos: o.pts }, val: { pos: o.val }, total: o.total, rank: o.rank, fin: o.fin });
 // 점수 발표를 방식에 맞게: base = scoreRace() 결과 (별명·리플레이 장면은 그대로 씀)
-// 그랑프리: tot = 지난 맵까지 { id: 점수 } → 이번 등수 점수를 더함. 같으면 이번 등수가 앞선 쪽
+// 그랑프리: tot = 지난 맵까지 { id: 점수 } → 이번 등수 점수를 더함. 같으면 이번 등수가 앞선 쪽 (마지막 맵에선 = 마지막 맵 등수가 높은 쪽이 우승, v0.157 사용자 결정)
 export function gpScores(base, tot) {
   const rows = base.rows.map((r) => ({ r, p: GP_PTS[r.order - 1] ?? 0 })).map(({ r, p }) => ({ r, p, t: (tot[r.id] || 0) + p }));
   const by = rows.slice().sort((a, b) => b.t - a.t || a.r.order - b.r.order);
-  return { ...base, base: { ...tot }, cats: [{ key: 'pos', name: '이번 맵 등수', desc: `1등 ${GP_PTS[0]}점 · 2등 ${GP_PTS[1]}점 · 3등 ${GP_PTS[2]}점 · 4등 ${GP_PTS[3]}점`, minus: false, big: true }],
+  return { ...base, base: { ...tot }, cats: [{ key: 'pos', name: '이번 맵 등수', desc: GP_PTS.slice(0, Math.max(1, base.rows.length)).map((p, k) => `${k + 1}등 ${p}점`).join(' · '), minus: false, big: true }],
     rows: rows.map((x) => row(x.r, { pts: x.p, val: `${x.r.order}위`, total: x.t, rank: by.indexOf(x) + 1, fin: x.r.fin })), winner: by[0].r.id };
 }
 // 서바이벌: 버틴 시간(초)이 점수, 순서는 오래 버틴 차례. alive = { id: 버틴 초 }, laps = { id: 끝낸 바퀴 }
