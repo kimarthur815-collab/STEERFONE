@@ -1,5 +1,6 @@
 // 부서짐 그림 (v0.034): 차마다 덜렁·떨어진 부품(뼈)·찌그러짐·유리 금, 떨어져 나간 조각(굴러가다 섬, 지나가는 차에 차임),
 // 연기(내구도가 낮을수록 짙게, 완전히 부서지면 검게)·불꽃(긁히거나 박을 때)·잔해 부스러기
+import { bikeFx } from '../bike/fx.js';
 import * as THREE from 'three';
 import { PART, PARTS } from '../carmodel/partlist.js';
 import { DENT_N, CRACK_N } from '../carmodel/materials.js';
@@ -521,10 +522,10 @@ const TV = /* glsl */ `
 attribute vec3 iA; // 등 가운데 (머리)
 attribute vec3 iB; // 꼬리 끝 가운데
 attribute vec3 iL; // 등 가운데 → 바깥 끝
-attribute vec2 iK; // 밝기, 꼬리 끝 너비 (머리의 몇 배)
+attribute vec4 iK; // 머리 밝기, 꼬리 끝 너비 (머리의 몇 배), 꼬리 밝기, 줄어드는 모양 (v0.161 오토바이: 여러 마디를 이어 휘는 꼬리)
 uniform float uH;
 varying vec2 vUv;
-varying float vK;
+varying vec4 vK;
 void main() {
   vec4 a = modelViewMatrix * vec4(iA, 1.0), b = modelViewMatrix * vec4(iB, 1.0);
   // 꼬리가 카메라 뒤로 넘어가면 (3인칭 내 차) 카메라 바로 앞에서 자름
@@ -541,19 +542,20 @@ void main() {
   mv.xy += w * mix(1.0, iK.y, t) * position.y;
   gl_Position = projectionMatrix * mv;
   vUv = position.xy;
-  vK = iK.x;
+  vK = iK;
 }`;
 const TF = /* glsl */ `
 uniform vec3 uCol;
 varying vec2 vUv;
-varying float vK;
+varying vec4 vK;
 void main() {
-  float along = 1.0 - vUv.x, across = 1.0 - smoothstep(0.45, 1.0, abs(vUv.y)); // 가로로 고르게 이어지고 가장자리만 부드럽게
-  float a = along * along * across * vK;
+  float along = clamp(1.0 - vUv.x, 0.0, 1.0), across = 1.0 - smoothstep(0.45, 1.0, abs(vUv.y)); // 가로로 고르게 이어지고 가장자리만 부드럽게
+  float a = mix(vK.z, vK.x, pow(along, vK.w)) * across;
   gl_FragColor = vec4(uCol * a, 1.0);
 }`;
+const _warmV = new THREE.Vector3();
 class Trails {
-  constructor(scene, max = 48) {
+  constructor(scene, { max = 96, h = RUN.trail.h, col = RUN.trail.col } = {}) {
     this.max = max; this.n = 0;
     const geo = new THREE.InstancedBufferGeometry();
     // 길이로 8칸 (사다리꼴을 두 삼각형으로만 그리면 가로 밝기가 대각선으로 꺾여 보임)
@@ -565,12 +567,12 @@ class Trails {
     this.iA = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3).setUsage(THREE.DynamicDrawUsage);
     this.iB = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3).setUsage(THREE.DynamicDrawUsage);
     this.iL = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3).setUsage(THREE.DynamicDrawUsage);
-    this.iK = new THREE.InstancedBufferAttribute(new Float32Array(max * 2), 2).setUsage(THREE.DynamicDrawUsage);
+    this.iK = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('iA', this.iA); geo.setAttribute('iB', this.iB); geo.setAttribute('iL', this.iL); geo.setAttribute('iK', this.iK);
     geo.instanceCount = 0;
     const mat = new THREE.ShaderMaterial({
       vertexShader: TV, fragmentShader: TF, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-      uniforms: { uH: { value: RUN.trail.h }, uCol: { value: new THREE.Vector3(...RUN.trail.col) } },
+      uniforms: { uH: { value: h }, uCol: { value: new THREE.Vector3(...col) } },
     });
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.frustumCulled = false;
@@ -578,11 +580,11 @@ class Trails {
     this.mesh.visible = false;
     scene.add(this.mesh);
   }
-  add(a, b, l, k, end) {
+  add(a, b, l, k, end, k1 = 0, p = 2) {
     if (this.n >= this.max) return;
     const i = this.n++;
     this.iA.array.set([a.x, a.y, a.z], i * 3); this.iB.array.set([b.x, b.y, b.z], i * 3); this.iL.array.set([l.x, l.y, l.z], i * 3);
-    this.iK.array[i * 2] = k; this.iK.array[i * 2 + 1] = end;
+    this.iK.array.set([k, end, k1, p], i * 4);
   }
   flush() {
     const n = this.n;
@@ -683,6 +685,7 @@ export class Wreck {
     this.sand = new SandSpray({ scene: main, uni: this.uni, k: sand.k, wind: sand.wind }); this.film = sand.film || null;
     this.debris = new Debris();
     this.trails = new Trails(main); // (v0.048) 후미등 빛 꼬리
+    this.winds = new Trails(main, { max: 96, h: 0.011, col: [1.7, 1.85, 2.1] }); // (v0.161) 오토바이 바람 줄 (js/bike/fx.js)
     this.jets = new Jets(main); // (v0.050) 부스트 불길
     this.shells = []; this.fuses = []; // (v0.055) 날아가는 폭죽 · 쏠 차례 (남은 초)
     this.finishLine = null; // 결승 문 { g: 그룹, span: [왼쪽, 오른쪽] } (scene.js가 넣음)
@@ -1230,6 +1233,7 @@ export class Wreck {
     }
     this._brakeGlow(look, v, dt); // 브레이크 디스크 달아오름
     if (!look.noFx && !look.small) this._trail(v, pos, vel, focus, look.trailLamp); // 후미등 빛 꼬리
+    if (look.bike) bikeFx(this, look, v, pos, vel, dt, focus); // (v0.161 오토바이: 배기 불꽃·무릎 불똥·빛 꼬리·바람 줄)
     // 새로 생긴 일: 떨어진 부품 → 조각, 부딪힘 → 부스러기
     if (dmg.fx.length) {
       for (const e of dmg.fx) {
@@ -1344,7 +1348,8 @@ export class Wreck {
     this._partyTick(dt);
     if (!this._warm) for (const set of Object.values(this.fx)) for (const p of Object.values(set)) p.update(dt);
     this.sand.update(dt);
-    this.trails.flush();
+    if (this._warm) { const z = _warmV, c = [0, 0, 0]; this.trails.add(z, z, z, 0, 1); this.winds.add(z, z, z, 0, 1); this.jets.add(z, z, 0, 0, 0, 0, c, c); } // (v0.161 빛 꼬리·불길 셰이더도 미리 — 안 보이는 크기 0)
+    this.trails.flush(); this.winds.flush();
     this.jets.flush(this.t);
     this.cars.length = 0;
   }

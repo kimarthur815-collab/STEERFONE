@@ -85,7 +85,7 @@ export class Online extends Emitter {
     this.slot = 0; // 내 자리 (방장 0)
     this.players = []; // [{ slot, car, color }] — car: 그 사람이 고른 차 (v0.080), color: 색 번호 (v0.103, 방장이 안 겹치게 정함)
     this.car = 'sport'; this.color = 0; // 내가 고른 차·바라는 색 (main.js가 넣음)
-    this.set = { laps: 3, ai: true, level: 'normal', rule: 'race', gpn: 3 }; // 방장이 정함 (v0.148 rule·gpn: 방식·그랑프리 맵 수)
+    this.set = { laps: 2, ai: true, level: 'normal', rule: 'race', gpn: 3 }; // 방장이 정함 (v0.148 rule·gpn: 방식·그랑프리 맵 수)
     this.seats = {}; // (v0.148) 방장: 친구 peer → 자리 (그랑프리로 맵이 바뀌어 다시 들어와도 같은 자리)
     this.links = new Map(); // 방장: slot → { ctl, st, rtt, last }
     this.host = null; // 친구: { ctl, st, rtt }

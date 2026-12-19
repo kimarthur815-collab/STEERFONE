@@ -80,7 +80,7 @@ def main():
         disp.screenshot(path=f'{OUT}/4-display-menu.png')
 
         # 메뉴: 폰에서 1바퀴, 게임 화면에서 AI 쉬움 → 양쪽 다 반영
-        ph.click('#menuScreen button[data-k="laps"][data-v="1"]')
+        ph.click('#menuScreen button[data-k="laps"][data-v="-1"]')
         disp.wait_for_function("window.__sf.menu.laps === 1", timeout=20000)
         disp.click('#menu button[data-k="level"][data-v="easy"]')
         ph.wait_for_function("document.querySelector('#menuScreen button[data-k=level][data-v=easy]').classList.contains('on')", timeout=20000)

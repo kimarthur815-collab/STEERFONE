@@ -72,7 +72,7 @@ def main():
         ph.wait_for_function("!document.getElementById('menuScreen').hidden", timeout=30000)
         ph.click('#menuScreen button[data-k="mode"][data-v="free"]')
         disp.wait_for_function("window.__sf.menu.mode === 'free'", timeout=20000)
-        ph.click('#mStart'); ph.click('#pMapCards .mapcard.on', timeout=120000)
+        ph.click('#mStart'); ph.click('#pcGo', timeout=120000); ph.click('#pMapCards .mapcard.on', timeout=120000)
         disp.wait_for_function("window.__sf.mode === 'free'", timeout=60000)
         ph.wait_for_function("!document.getElementById('bwrap').hidden && document.getElementById('pad').hidden", timeout=20000)
         ph.screenshot(path=f'{OUT}/b2-phone.png')

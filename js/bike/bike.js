@@ -88,7 +88,9 @@ async function buildKit() {
   let src = null; a.scene.traverse((o) => { if (o.isMesh && o.material.map) src = o.material; }); src.map.anisotropy = 8;
   const rest = NAMES.map((n) => near.boxes[n].getCenter(new V())), at = (n, p) => rest[NAMES.indexOf(n)].set(...p);
   at('wheel_f', BIKE_LOOK.front); at('wheel_r', BIKE_LOOK.rear); at('steer', BIKE_LOOK.head); at('body', [0, 0, 0]);
-  return { names: NAMES, near, far, src, rest, tires: NAMES.indexOf('wheel_f'), guts: buildGuts(), debris: {}, idOf: NAMES.map((n) => (FALLS.has(n) ? PART[n] : -1)) };
+  // (v0.161) 배기통 뒤 끝 가운데 (불꽃이 나오는 자리)
+  const P = near.geo.attributes.position, cut = near.cut.skirt_r, ex = new V(); let mz = -9, en = 0; for (let i = cut[0]; i < cut[1]; i++) mz = Math.max(mz, P.getZ(i)); for (let i = cut[0]; i < cut[1]; i++) if (P.getZ(i) > mz - 0.03) { ex.x += P.getX(i); ex.y += P.getY(i); en++; }
+  return { exTip: [ex.x / en, ex.y / en, mz], names: NAMES, near, far, src, rest, tires: NAMES.indexOf('wheel_f'), guts: buildGuts(), debris: {}, idOf: NAMES.map((n) => (FALLS.has(n) ? PART[n] : -1)) };
 }
 // 속: 엔진·라디에이터·프레임 (옆 덮개·앞유리가 떨어지면 보임 — 부서졌을 때만 그림)
 function buildGuts() {
@@ -104,7 +106,7 @@ function buildGuts() {
 
 // ---------- 부서진 모습 (scene.js·wreck.js가 DamageLook처럼 씀) ----------
 class BikeLook {
-  constructor(car) { this.car = car; this.small = true; this.state = new Uint8Array(PARTS.length); this.color = [1, 0, 0]; this.phase = Math.random() * 10; this.reset(); }
+  constructor(car) { this.car = car; this.small = this.bike = true; this.state = new Uint8Array(PARTS.length); this.color = [1, 0, 0]; this.phase = Math.random() * 10; this.reset(); }
   reset() { this.state.fill(0); this.ver = -1; this.fire = 0; this.boomT = -1e9; this.flatT = 0; }
   sync(d) { if (d.ver === this.ver) return; this.ver = d.ver; for (const id of LOOK_IDS) this.state[id] = d.parts[id]; }
   animate(dt, kmh, t) { this.kmh = kmh; this.t = t; }

@@ -69,6 +69,37 @@ export function tutPic(step, { dev = 'kb', kind = 'sport', color = 0, boost = '�
   }
   return `<svg viewBox="0 0 320 160" aria-hidden="true"><defs><clipPath id="tpC"><rect width="160" height="160"/></clipPath></defs><g clip-path="url(#tpC)"><rect width="160" height="160" fill="${step === 'light' ? '#22252c' : '#2c4a33'}"/>${step === 'boost' ? '<rect width="160" height="160" fill="#22252c"/>' : ''}${L}</g>${R}</svg>`;
 }
+// (v0.161 사용자 결정 '시작 누르면 그림 카드 한 번') 그랑프리·서바이벌 설명 그림. kind·color: 내 탈것, maps: 맵 id들 (그랑프리에서 도는 차례), n: 맵 수
+const CUP = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})"><path d="M-9 -11H9V-4A9 9 0 0 1 2 4V8H6V11H-6V8H-2V4A9 9 0 0 1 -9 -4Z" fill="#ffcf1a"/><path d="M-9 -8H-13A5 5 0 0 0 -8 0M9 -8H13A5 5 0 0 1 8 0" fill="none" stroke="#ffcf1a" stroke-width="2"/></g>`;
+const veh = (kind, color, w, h) => `<image href="img/vehicles/${kind}-${color}.webp" x="${-w / 2}" y="${-h}" width="${w}" height="${h}" preserveAspectRatio="xMidYMax meet"/>`;
+export function rulePic(rule, { kind = 'sport', color = 0, maps = [], n = 3 } = {}) {
+  const dur = 6.4; let s = '';
+  if (rule === 'gp') { // 맵마다 등수 점수를 받아 합계에 쌓임
+    const w = n === 2 ? 112 : 92, gap = n === 2 ? 20 : 10, x0 = (320 - (w * n + gap * (n - 1))) / 2, h = 54, pts = n === 2 ? [10, 8] : [10, 6, 8], pos = { 10: 1, 8: 2, 6: 3 }, W = 0.78 / n; let sum = 0; const cx = (i) => x0 + i * (w + gap) + w / 2;
+    for (let i = 0; i < n; i++) {
+      const a = 0.02 + i * W, b = a + W, m = maps[i % Math.max(1, maps.length)]; sum += pts[i];
+      s += `<g transform="translate(${cx(i) - w / 2} 10)"><clipPath id="rlC${i}"><rect width="${w}" height="${h}" rx="4"/></clipPath><g clip-path="url(#rlC${i})"><image href="img/maps/${m}.jpg" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice"/><rect width="${w}" height="${h}" fill="#0b0c0f" opacity=".62"><animate attributeName="opacity" dur="${dur}s" repeatCount="indefinite" calcMode="discrete" values=".62;.08;.62" keyTimes="0;${a};${b > 0.97 ? 0.97 : b}"/></rect></g>`
+        + `<rect width="${w}" height="${h}" rx="4" fill="none" stroke="${RED}" stroke-width="3" opacity="0">${blink([[a, b]], dur)}</rect><text x="6" y="12" class="tp-k" style="text-anchor:start">맵 ${i + 1}</text></g>`
+        + word(cx(i), 78, `${pos[pts[i]]}등 +${pts[i]}점`, [[a + W * 0.55, 0.98]], dur, ON, 14)
+        + word(150, 128, `합계 ${sum}점`, [[a + W * 0.55, i < n - 1 ? b + W * 0.55 : 0.98]], dur, INK, 22);
+    }
+    const k = [0], p = [`${cx(0) - w} 62`]; for (let i = 0; i < n; i++) { const a = 0.02 + i * W; k.push(a, a + W * 0.4, a + W * 0.98); p.push(`${cx(i) - w * 0.9} 62`, `${cx(i)} 62`, `${cx(i)} 62`); } k.push(1); p.push(`${cx(n - 1)} 62`);
+    s += `<g>${anim('translate', dur, p, k.map((x) => +x.toFixed(3)))}${veh(kind, color, 58, 40)}</g><path d="M18 98H302" stroke="#3a3d45" stroke-width="2"/>`
+      + `<g opacity="0">${CUP(76, 128, 1.3)}${blink([[0.84, 0.98]], dur)}</g>` + word(252, 129, '가장 높으면 우승', [[0.84, 0.98]], dur, '#ffcf1a', 13);
+  } else { // 서바이벌: 한 바퀴마다 맨 뒤가 펑
+    const K = [['classic', 3], ['horse', 2], ['bike', 1]].filter(([q]) => q !== kind), list = [[kind, color], ...K, ['rc', 5]].slice(0, 4), at = [262, 188, 116, 46], T = [0.72, 0.48, 0.24];
+    s = `<rect x="-160" y="44" width="640" height="72" fill="#3a3d45"/><path d="M-160 46H480M-160 114H480" stroke="#f2f3f5" stroke-width="2"/><path d="M-200 80H520" stroke="#f2f3f5" stroke-width="2.5" stroke-dasharray="22 18" opacity=".7"><animate attributeName="stroke-dashoffset" dur=".4s" repeatCount="indefinite" values="0;40"/></path>`;
+    for (let i = 3; i >= 0; i--) {
+      const [q, c] = list[i], t = i ? T[i - 1] : 1, tall = q === 'horse' || q === 'bike' || q === 'runner';
+      s += `<g transform="translate(${at[i]} 104)"><g>${anim('translate', 0.5 + i * 0.07, ['0 0', '0 -2', '0 0'], [0, 0.5, 1])}<g>${veh(q, c, tall ? 50 : 68, tall ? 52 : 44)}${i ? `<animate attributeName="opacity" calcMode="discrete" dur="${dur}s" repeatCount="indefinite" values="1;0" keyTimes="0;${t}"/>` : ''}</g></g></g>`;
+      if (i) s += `<g transform="translate(${at[i]} 84)"><g opacity="0"><path d="M0 -34L8 -13L28 -22L17 -3L36 8L13 10L12 32L-2 14L-20 27L-14 7L-36 4L-17 -6L-26 -25L-8 -14Z" fill="#ff8a1e"/><path d="M0 -20L5 -8L17 -13L10 -2L21 5L8 6L7 19L-1 8L-12 16L-8 4L-21 2L-10 -4L-15 -15L-5 -8Z" fill="#ffe08a"/>${blink([[t - 0.005, t + 0.07]], dur)}</g></g>`
+        + word(160, 22, `${4 - i}바퀴 끝 · 꼴찌 탈락!`, [[t - 0.02, t + 0.14]], dur, '#ff8a1e', 16);
+      else s += `<g transform="translate(${at[0]} 34)"><g opacity="0">${CUP(0, 0, 1)}${blink([[0.88, 0.99]], dur)}</g></g>` + word(130, 22, '끝까지 남으면 우승!', [[0.88, 0.99]], dur, '#ffcf1a', 17);
+    }
+    s += [1, 2, 3].map((i) => word(160, 136, `${i}바퀴째`, [[[0, 0.24, 0.48][i - 1] + 0.001, [0.24, 0.48, 0.72][i - 1]]], dur, '#a3a8b0', 13)).join('');
+  }
+  return `<svg viewBox="0 0 320 150" aria-hidden="true"><rect x="-160" width="640" height="150" fill="#16171b"/>${s}</svg>`;
+}
 // 진짜 신호 비추기: n 켜진 불 수, go 꺼졌나, wait 아직 아님
 export function tutPicLight(root, n, go) {
   const s = `${n}|${go}`; if (root._tp === s) return; root._tp = s;

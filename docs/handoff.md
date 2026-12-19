@@ -1,4 +1,4 @@
-# STEERFONE 인수인계 (v0.160, 2026-12-20)
+# STEERFONE 인수인계 (v0.161, 2026-12-20)
 
 새 대화에서 작업을 이어 갈 때 먼저 읽는 문서. 판마다의 자세한 기록과 사용자 결정은 `README.md` (맨 위 '지금은' 줄, '기록').
 
@@ -27,11 +27,13 @@
 
 ## 지금 있는 것
 - 고르는 맵 3 (이 차례): 사막 협곡 `desert`(처음 맵) · 해안 고가 `coast` · 겨울 산장 `winter` — `js/maps.js` `PLAY_MAPS`. 연습 서킷 `circuit`은 튜토리얼 전용 (`tut: true`, v0.160에 1.4km로 새로 그림, 시험은 `?map=circuit`)
-- 탈것 7: 오토바이 `bike`(윌리 · 발차기, `docs/handoff-bike.md`) · 스포츠카 `sport` · 클래식 `classic`(로봇 변신) · 말 `horse`(점프) · 마라토너 `runner`(얻어타기) · 루돌프 썰매 `sled`(하늘 날기) · RC카 `rc`(거대화)
+- 탈것 7: 오토바이 `bike`(윌리 · 발차기, `docs/handoff-bike.md`) · 스포츠카 `sport` · 클래식 `classic`(로봇 변신) · 말 `horse`(점프) · 마라토너 `runner`(자리 뺏기) · 루돌프 썰매 `sled`(하늘 날기) · RC카 `rc`(거대화)
 - 방식: 기본 · 그랑프리(맵 2·3개) · 서바이벌 (혼자·2인용·온라인 — 온라인은 `docs/handoff-online-modes.md`), 자유 주행
 - 튜토리얼 (v0.160): 시작하면 연습 서킷을 불러와(`startGame(true)` → `saveResume`의 `tut`·`back`) 달리기 · 드리프트 · 부스트 · 복귀 · 출발 신호 5단계, 단계마다 배울 자리(`js/circuit.js` `TUT_AT`)에 놓음, 끝나면 하던 맵의 메뉴로 다시 불러옴
 - 배경 음악: 맵마다 한 곡 (`js/music.js`, `audio/bgm/`)
-- 그래픽 자동·아주 낮음·낮음·중간·높음, 폰 핸들(QR)·폰 한 대·버튼·키보드
+- 그래픽 자동·아주 낮음·낮음·중간·높음 (자동: PC 높음 · 태블릿과 좋은 폰 중간 · 그 밖의 폰 낮음 — 좋은 폰인지는 `js/env/quality.js` `phoneGood()`가 그래픽 칩 이름으로), 폰 핸들(QR)·폰 한 대·버튼·키보드
+- 처음 하는 사람 (v0.161): AI 실력 쉬움 · 2바퀴 · 조종 방법은 '버튼으로' 추천 · 그랑프리·서바이벌은 처음 시작할 때 그림 카드 한 번. 기억하는 이름: `steerfone.level` `steerfone.steer` `steerfone.ruleSeen` (핸들 폰은 `steerfone.padTilt`)
+- 껍데기 `play.html`이 들고 있는 것 (맵을 바꿔 안쪽 페이지를 새로 불러와도 이어짐): 폰·온라인 연결 `__net` · 전체화면 · 효과음 판 `__snd` · 배경 음악 `__bgm` (`js/audio.js` `SHELL`)
 
 ## 코드 길잡이
 | 무엇 | 어디 |
@@ -41,16 +43,18 @@
 | 코스·땅·맵 | `js/track.js` `js/terrain.js` `js/maps.js` `js/desert.js` `js/winter.js` `js/circuit.js` |
 | 그리기 | `js/scene.js`, `js/env/*` (효과 `wreck.js`, 하늘 `sky.js`, 겨울 `winter*.js`) |
 | RC카 조종하는 사람 | 자리·치임 셈 `js/rc/owner.js`, 모습·튕겨 나갔다 일어나기 `js/rc/operator.js` `FALL`, 5초 카메라 `js/scene.js` `_ownCam` |
-| 탈것 모습 | `js/classic` `js/horse` `js/runner` `js/sled` `js/rc` `js/bike`, 드리프트 자세 `js/driftpose.js` |
+| 탈것 모습 | `js/classic`(앞등 테두리 바로잡기 `lampfix.js`) `js/horse` `js/runner` `js/sled` `js/rc` `js/bike`(이펙트 `fx.js`), 드리프트 자세 `js/driftpose.js` |
+| 탈것 고르기 무대·능력 시범 | `js/pick/stage.js` (`DEMO`, 마라토너는 `_steal`) |
+| 방식 설명 카드 | `js/main.js` `RULEC`·`ruleCard`, 그림 `js/tutpic.js` `rulePic` |
 | AI·레이스·점수·방식 | `js/ai.js` `js/race.js` `js/score.js` `js/modes.js` |
 | 폰·온라인 | `js/phone.js` `js/net.js` `js/online.js`, 껍데기 `play.html` |
 
-## 최근 한 일 (v0.141~0.147)
-그랑프리·서바이벌 → 루돌프 썰매 → 겨울 산장 맵(밤, 얼음길)·그랑프리 맵 수 → 썰매가 가드레일·나무 위로 날기 → 드리프트 자세 → 튜토리얼 큰 그림 → 점프대 낮고 묵직하게 (시속 280km에 높이 3.5m·93m)
+## 최근 한 일 (v0.141~0.161)
+그랑프리·서바이벌 → 루돌프 썰매 → 겨울 산장 맵(밤, 얼음길)·그랑프리 맵 수 → 썰매가 가드레일·나무 위로 날기 → 드리프트 자세 → 튜토리얼 큰 그림 → 점프대 낮고 묵직하게 (시속 280km에 높이 3.5m·93m) → 자리 뺏기 → 맵 바꿔도 바로 출발 → 일시정지·조향 감도 → 오토바이 → RC카 조종하는 사람 치기·연습 서킷 튜토리얼 → 오토바이 이펙트·RC카 강화·처음 하는 사람 쉽게·소리와 로딩 고침
 
 ## 남은 것 (시키기 전엔 하지 않음)
-- 아직 확인 안 한 것: v0.141~0.160을 실제 PC·폰에서 · 온라인에서 RC카 조종하는 사람 치기를 진짜 두 기기로 (전하는 코드는 `tests/owner.test.mjs`) · `tools/map-e2e.py`·`tools/circuit-shot.py`·`tools/tut-e2e.py`는 예전 서킷 기준이라 안 맞을 수 있음
-- 알고 있는 것: 썰매가 연습 서킷 관중석은 뚫고 지나감 · 빽빽한 숲에선 나무 사이에 내릴 수 있음 · RC카는 시속 280km로 점프하면 구를 때가 있음
+- 아직 확인 안 한 것: v0.141~0.161을 실제 PC·폰에서 · 온라인에서 RC카 조종하는 사람 치기를 진짜 두 기기로 (전하는 코드는 `tests/owner.test.mjs`) · `tools/map-e2e.py`·`tools/circuit-shot.py`·`tools/tut-e2e.py`는 예전 서킷 기준이라 안 맞을 수 있음 · 폰·온라인 시험은 클라우드에서도 됨: 새 폴더에 `npm i peer` → `PeerServer({ port: 9000, host: '127.0.0.1', path: '/' })`를 띄우고 주소에 `?peer=127.0.0.1:9000`
+- 알고 있는 것: 썰매가 연습 서킷 관중석은 뚫고 지나감 · 빽빽한 숲에선 나무 사이에 내릴 수 있음
 - 사용자가 "나중에"라고 한 것: 아이템 상자 · 돌발 상황 · 부스트 발판
 - itch.io 자동 올리기: 됨(약 35MB). 사용자가 itch.io 가입·게임 페이지를 만들고 API 키를 GitHub Secrets에 직접 넣어야 함 (채팅에 키를 쓰지 않게)
 

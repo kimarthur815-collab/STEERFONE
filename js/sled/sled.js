@@ -32,6 +32,7 @@ const BONE = Object.fromEntries(Object.keys(RIG).map((n, i) => [n, i])); // 뼈 
 const RN = 16, RS = 6; // 줄 하나의 마디·둘레 칸
 const ROPE = { reins: 0.25, trace: 0.7 /* 그림의 늘어짐: 고삐는 손까지 거리 + reins, 끄는 줄은 + trace까지만 (물리 줄은 1.6m 늘어지지만 그대로 그리면 땅에 끌림) */, sub: 1 / 90, iter: 12, damp: 0.97, g: 9.81 }; // (v0.149) 고삐는 끄는 줄보다 이만큼 더 김 · 셈 한 번의 최대 초 · 길이 맞추기 횟수 · 흔들림이 남는 몫 · 중력
 const HAND = (n) => [(n === 'handl' ? -1 : 1) * 0.12, 1.2, 1.43]; // 손 자리 (레이서가 없을 때·줄 길이)
+const TURN = { steer: 1.5, lat: 0.03, max: 0.6, rate: 7, body: 0.8, lean: 0.42 }; // (v0.161) 꺾을 때: 핸들 각(rad)마다 · 옆힘(m/s²)마다 트는 각 · 가장 많이(rad) · 빠르기 · 몸통 몫 · 안쪽으로 기우는 몫
 const DEER_Z = 1.9; // (v0.149) 모델에서 루돌프 몸 가운데 (뒤로 −1.9m) → 차 가운데로
 const SPHERE = new THREE.Sphere(new V(0, 1, 2.4), 7.5), AX = new V(1, 0, 0), AY = new V(0, 1, 0), AZ = new V(0, 0, 1), _q = new Q(), _v = new V(), _a = new V(), _b = new V();
 const ease = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -124,7 +125,8 @@ export class SledCar extends THREE.LOD {
     const dr = (this.dp || (this.dp = new DriftPose())).update(o, dt, dead || sky > 0.15 || !!(o && o.cheer)), dk = Math.abs(dr); this._dr = dr; // (v0.145 드리프트)
     const go = ease(0.4, 9, u) * (1 - 0.35 * dk), hz = u < 0.3 ? 0 : mix(1.0, 2.55, ease(1, 30, u)) * (1 - 0.3 * dk), was = this.ph; this.ph += hz * dt;
     const steer = this._steer || 0, ac = o ? clamp(o.accLat || 0, -14, 14) : 0, al = o ? clamp(o.accLong || 0, -14, 14) : 0;
-    this._yaw += (clamp(steer * 0.55, -0.3, 0.3) - this._yaw) * K(6); this._roll += (-ac * 0.006 - this._roll) * K(5); this._pit += (al * 0.004 + clamp(this._vz * 0.05, -0.2, 0.25) * Math.min(1, sky * 3) - this._pit) * K(5);
+    // (v0.161 사용자 "루돌프 방향전환할 때 좀 회전하게 너무 안회전해") 꺾는 쪽으로 몸을 틂: 느릴 땐 핸들 각, 빠를 땐 옆으로 쏠리는 힘만큼 (빠르면 핸들이 몇 도만 꺾여서 예전엔 거의 안 돌았음)
+    this._yaw += (clamp(clamp(steer * TURN.steer, -0.4, 0.4) + clamp(ac * TURN.lat, -0.4, 0.4), -TURN.max, TURN.max) * (1 - 0.4 * dk) - this._yaw) * K(TURN.rate); this._roll += (-ac * 0.006 - this._roll) * K(5); this._pit += (al * 0.004 + clamp(this._vz * 0.05, -0.2, 0.25) * Math.min(1, sky * 3) - this._pit) * K(5);
     const p = this.ph * 2 * Math.PI, breathe = Math.sin(this._t * 1.7) * (1 - go);
     const rot = (n, x, y = 0, zz = 0) => { const q = B[n].quaternion.setFromAxisAngle(AX, x); if (y) q.premultiply(_q.setFromAxisAngle(AY, y)); if (zz) q.premultiply(_q.setFromAxisAngle(AZ, zz)); };
     // 다리: 앞으로 뻗음(1) ↔ 뒤로 밂(0), 되돌아올 땐 접음
@@ -135,9 +137,10 @@ export class SledCar extends THREE.LOD {
       if (go > 0.2 && sky < 0.05 && !dead && dt > 0 && hz && Math.floor(this.ph - PHASE[L]) !== Math.floor(was - PHASE[L])) (this._st || (this._st = [])).push(L);
     }
     const D = this._dead, wave = Math.sin(p) * go;
-    rot('hips', -0.05 * wave * (1 - D) + 0.02 * breathe - 0.05 * go, 0); rot('chest', 0.09 * wave); rot('neck', -0.1 * wave + 0.1 * go + 0.02 * breathe + 0.55 * D, 0.09 + this._yaw * 0.35); rot('head', -0.03 * wave - 0.06 * go + 0.35 * D, 0.12 + this._yaw * 0.6 + 0.1 * Math.sin(this._t * 0.6) * (1 - go));
+    rot('hips', -0.05 * wave * (1 - D) + 0.02 * breathe - 0.05 * go, -this._yaw * 0.12); rot('chest', 0.09 * wave, this._yaw * 0.3); rot('neck', -0.1 * wave + 0.1 * go + 0.02 * breathe + 0.55 * D, 0.09 + this._yaw * 0.28); rot('head', -0.03 * wave - 0.06 * go + 0.35 * D, 0.12 + this._yaw * 0.4 + 0.1 * Math.sin(this._t * 0.6) * (1 - go));
     rot('tail', 0.3 * go + 0.12 * Math.sin(p * 2) * go, 0.5 * Math.sin(this._t * 7) * (1 - go) * ease(0.6, 1, Math.sin(this._t * 0.9)));
-    B.deer.rotation.set(0, this._yaw - dr * 0.3, dr * 0.24); // (드리프트: 루돌프는 미끄러지는 쪽으로 머리를 틀고 안쪽으로 기욺)
+    { const y = this._yaw * TURN.body - dr * 0.3, c = DEER_Z + HITCH[2]; B.deer.rotation.set(0, y, dr * 0.24 + this._yaw * TURN.lean); // (드리프트: 루돌프는 미끄러지는 쪽으로 머리를 틀고 안쪽으로 기욺)
+      B.deer.position.set(HITCH[0] + Math.sin(y) * c * 0.8, HITCH[1], HITCH[2] - (1 - Math.cos(y)) * c * 0.8); } // (줄 고리가 아니라 제 몸 가운데쯤을 축으로 돎 — 몸이 옆으로 밀려나지 않게)
     // 몸 높이: 가장 낮은 발이 땅에 (하늘에선 가운데)
     B.hips.position.copy(this.off.hips); this.updateMatrixWorld(true);
     let lo = 9; for (const k in TOE) { _v.copy(this.toe[k]).applyMatrix4(B[k + 2].matrixWorld); this.worldToLocal(_v); lo = Math.min(lo, _v.y); }

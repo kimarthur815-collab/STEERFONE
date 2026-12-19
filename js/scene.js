@@ -42,6 +42,9 @@ import { loadRunnerKit, RunnerCar } from './runner/runner.js';
 const SWA = { leap: 0.55, crouch: 0.18, out: 0.4, hop: 0.3, arc: 0.7, seat: 0.45, near: 9 }; // (v0.153·v0.154 자리 뺏기 움직임: 뛰어드는 초(처음 crouch 몫은 웅크림)·끌려 나오는 초, 높이 m, 운전석 높이, 돌아올 때 뛰어오르는 거리 m)
 const mix3 = (a, b, k) => a + (b - a) * k, ss3 = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 import { loadSledKit, SledCar } from './sled/sled.js';
+// (v0.161 사용자 "오토바이 기울때 화면도 좀 기울게" · "사람 날아갈 때 사람 쪽으로 시점 가게") tilt: 오토바이가 누운 각의 이만큼 화면도 기욺 ·
+//   튕겨 나간 레이서 뒤 back m·위 up m에서 따라 봄, in초에 걸쳐 갔다가 다시 탈 때 out초에 걸쳐 돌아옴
+const BIKE_CAM = { tilt: 0.3, back: 3.2, up: 1.4, in: 0.4, out: 0.6 };
 const OWN_CAM = { near: 5.2, side: 1.2, h: 1.4, follow: 1.8 }; // (v0.160 치인 조종자를 보는 카메라) 앞쪽 m · 길 쪽 m · 높이 m · 따라가는 빠르기
 const SPOT = { dark: 0.45, t: 0.7 }; // (v0.160 튜토리얼 신호등) 둘레를 어둡게 하는 정도 · 어두워지는 초
 import { loadBikeKit, BikeCar } from './bike/bike.js'; // (오토바이)
@@ -90,7 +93,7 @@ const CRASH_FEEL = { flash: [9, 0.04, 0.5], ca: [6, 18], flashFade: 9, caFade: 4
 const CHASE_FEEL = { kmh: [40, 230], back: 0.6, up: -0.65, fov: 18, vMax: 78, blur: 1.8, blurIn: 0.27, long: 0.09, longMax: [-0.7, 1.1], lat: 0.055, latMax: 0.75, w: 5, z: 0.55 };
 // (v0.042 한 화면 2인용) 사람마다 따로인 것: 카메라·미니맵·카메라 흔들림 상태
 const RIG_KEYS = ['car', 'cam', 'camera', '_camYaw', '_hbCam', '_camX', '_camY', '_camLift', '_spd3', '_cs', '_bst', '_flash', '_ca', '_fovKick', '_hbWas', '_hNow', '_vMax',
-  'navCanvas', '_navI', '_navR', '_navLast', '_navBg', '_navHalo'];
+  'navCanvas', '_navI', '_navR', '_navLast', '_navBg', '_navHalo', '_rdK', '_rdT', '_rdD', '_rdL'];
 // 미니맵 (v0.037 그림, v0.070부터 화면 미니맵): 캔버스 크기, 보이는 앞쪽 거리 (멈춤 near → 시속 farKmh 이상 far m), 커브로 칠 반지름·합칠 거리, 급커브 반지름, 판 여백·작은 지도 크기, 글꼴
 const NAV = { w: 512, h: 288, near: 170, far: 320, farKmh: 220, curveR: 110, merge: 40, hairpinR: 50, pad: 12, mini: 116,
   num: "'Saira Condensed', 'Arial Narrow', sans-serif", ui: "'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', sans-serif" };
@@ -607,7 +610,7 @@ export class World {
     // 부서짐 (v0.034): 조각·연기·불꽃 (조각 그물은 지금 등급의 차에서 잘라 옴)
     const film = this.desert ? sandOnRoad(this.track) : null;
     this.wreck = new Wreck({ main: this.scene, kit: this.kit, track: this.track, sand: { k: Q.sand, wind: this.treeKit.uniforms.uWindDir.value, film: film && ((i) => film[i] || 0) } }); // (v0.118 모래 튐)
-    setTimeout(() => this.wreck.warm((this._meSport || (this._meSport = this._carOutside(this._myLv))).models[0].paint), 1500); // 첫 화면이 뜬 뒤
+    setTimeout(() => this._warm(), 1500); // 첫 화면이 뜬 뒤
     setTimeout(() => this._loadHorse(), 1600); // (v0.095) 말도
     setTimeout(() => this._loadRc(), 2200); // (v0.131) RC카도
     setTimeout(() => this._loadSled(), 3400); // (v0.142) 썰매도
@@ -709,6 +712,16 @@ export class World {
     this.scene.add(g);
     return g;
   }
+  _warm() { if (this._warmed) return; this._warmed = true; this.wreck.warm((this._meSport || (this._meSport = this._carOutside(this._myLv))).models[0].paint); }
+  // (v0.161 사용자 "맵 바꾸고 시작할 때 … 좀 늦게 불러와지는 버그") 맵을 바꿔 바로 출발할 때: 이번 판에 나올 탈것(kinds)·사람·맵 소품을 바로 받고, 다 오면 끝나는 약속
+  //   (예전엔 첫 화면 뒤 1~4초에 하나씩 받아서, 출발하고도 오토바이·썰매가 늦게 나타났음)
+  readyFor(kinds) {
+    const L = { classic: '_loadClassic', horse: '_loadHorse', rc: '_loadRc', sled: '_loadSled', bike: '_loadBike', runner: '_loadRunner' };
+    this._warm();
+    return Promise.all([this._loadRider(), ...[...new Set(kinds)].map((k) => L[k] && this[L[k]]()), this.propsReady()]);
+  }
+  propsReady() { return Promise.all([this.desertTex && this.desertTex.ready, this.desertProps && this.desertProps.userData.ready, this.winterView && this.winterView.ready]); } // 맵 소품 (주유소·선인장 / 집·교회)
+  _loadRider() { return this._rdrP || this._loadHorse() && this._rdrP; }
   _loadHorse() {
     if (!this._rdrP) this._rdrP = loadRiderKit().then((kit) => { this.riderKit = kit; for (const g of [...(this._oppPool || []), ...(this._hrsPool || []), ...(this._rcPool || []), ...(this._slPool || []), ...(this._bkPool || []), this._meSport, this._meHrs, this._meRc, this._meSl, this._meBk]) if (g) g.setRider(kit, g.userData.lv); }).catch((e) => console.warn('사람 모양을 못 불러옴', e));
     return this._hrsP || (this._hrsP = loadHorseKit().then((kit) => { this.horseKit = kit; this._classicReady(); return kit; }).catch((e) => console.warn('말 모양을 못 불러옴', e)));
@@ -1428,15 +1441,18 @@ export class World {
   }
 
   _buildTrees() {
-    const Q = this.Q, QT = Q.trees, T = this.terrain;
-    const kit = (this.treeKit = new TreeKit(this.renderer, { leafTex: QT.leafTex, impCell: QT.impCell, a2c: Q.samples > 0, impBlend: QT.impBlend !== false, leafDensity: QT.leafDensity || 1, midDensity: QT.midDensity }));
-    for (const m of [...Object.values(kit.bark), ...Object.values(kit.leaf), ...Object.values(kit.bark1), ...Object.values(kit.leaf1)]) addLampPools(m, this.lampU, 'lamp-tree');
+    // (v0.161 사용자 "좀 늦게 불러와지는 버그") 사막·겨울 맵엔 숲 나무가 한 그루도 없는데 나무 모양·먼 나무 그림을 매번 다 만들고 있었음 → 안 만듦 (불러오기 약 40% 짧아짐)
+    const Q = this.Q, QT = Q.trees, T = this.terrain, bare = !!(this.desert || this.winter);
+    const kit = (this.treeKit = new TreeKit(this.renderer, { bare, leafTex: QT.leafTex, impCell: QT.impCell, a2c: Q.samples > 0, impBlend: QT.impBlend !== false, leafDensity: QT.leafDensity || 1, midDensity: QT.midDensity }));
+    if (!bare) for (const m of [...Object.values(kit.bark), ...Object.values(kit.leaf), ...Object.values(kit.bark1), ...Object.values(kit.leaf1)]) addLampPools(m, this.lampU, 'lamp-tree');
     const [fine, mid, coarse] = Q.far;
     const fh = farHeight(T, { fine, mid, coarse });
     const X1 = T.x0 + (T.nx - 1) * T.cell, Y1 = T.y0 + (T.ny - 1) * T.cell;
     const inside = (x, y) => x >= T.x0 && x <= X1 && y >= T.y0 && y <= Y1;
     const heightAt = (x, y) => (inside(x, y) ? T.heightAt(x, y) : fh(x, y));
     const roadDist = (x, y) => (inside(x, y) ? T.roadDist(x, y) : Infinity);
+    this.forest = null;
+    if (!bare) {
     const [bx0, bx1, by0, by1] = this.bbox, R = QT.far;
     const data = plant({ x0: bx0 - R, x1: bx1 + R, y0: by0 - R, y1: by1 + R }, heightAt, roadDist, this.track.wallHalf, this.coastDist, this._jumpClear());
     this.forest = new Forest(kit, data, QT);
@@ -1452,6 +1468,7 @@ export class World {
     // 중간 모양·그림 나무는 그림자 상자(최대 75m)보다 멀어서 그림자를 안 그림
     for (const m of this.forest.midMeshes) { m.bark.receiveShadow = m.leaf.receiveShadow = true; }
     this.scene.add(this.forest.group);
+    }
     this._frustum = new THREE.Frustum();
     this._pv = new THREE.Matrix4();
     this._pv2 = new THREE.Matrix4();
@@ -1673,7 +1690,7 @@ export class World {
       this._flat(g);
     });
     if (mo) {
-      mo.visible = !!meV && !(meV.blink && blinkOff);
+      mo.visible = !!meV && !meV.hide && !(meV.blink && blinkOff); // (hide: v0.161 선택창 자리 뺏기 시범 — 남의 차 안에 앉은 동안)
       if (meV) {
         mo.position.set(meV.x, meV.z + (mo.rc || mo.bike ? 0.006 : 0.03), -meV.y);
         if (D) this._swPos(mo, 0);
@@ -1688,7 +1705,7 @@ export class World {
     if (shared) this._ghost(opt.ghost || null, dt, car); // (v0.103)
     if (shared) { const L = [[mo, meV], ...others.map((o, k) => [opp[k], o && !o.hide ? o : null])]; this._operators(L, dt, !!opt.show); if (!this.pick) this._skillFx(L, dt); else if (this.rcWave) this.rcWave.update(dt); for (const [g] of L) if (g && g.rc) g.showOp = !!(this.pick || opt.show); } // (v0.131)
     // (v0.080) 3인칭 카메라가 따라가는 차가 클래식 로봇이면 카메라를 위·뒤로 (키 4.6m)
-    const fm = split || watchOut ? opp[watch] : mo;
+    const fm = split || watchOut ? opp[watch] : mo; if (fm && fm.bike) fm.userData.look.eyeT = this.wreck.t; // (eyeT: 이 오토바이를 바로 뒤에서 보는 화면이 있음 — 2P·관전에서도 뒷불 빛 꼬리를 짧게, js/bike/fx.js)
     this._tall = fm && fm.classic ? this.classicKit.tf.robotK(fm.k) : fm && fm.horse ? 0.16 : fm && fm.sled ? 0 : fm && fm.rc ? 0.1 * (fm.big - 1) : 0; this._small = (this._small || 0) + ((fm && fm.rc ? 1 - Math.min(1, (fm.big - 1) / 5) : fm && fm.runner ? 0.3 : fm && fm.bike ? 0.15 : 0) - (this._small || 0)) * (1 - Math.exp(-dt * 8)); // (v0.095 말: 차보다 커서 카메라를 조금 위로)
     // 부서짐 (v0.034): 카메라가 따라가는 내 차 먼저, 그다음 남의 차
     if (shared) {
@@ -1705,7 +1722,7 @@ export class World {
     this.cam.position.set(k3.x, k3.up + 2.4 * (this._tall || 0), k3.back + 3.2 * (this._tall || 0)); // (v0.080 클래식 로봇: 위·뒤로)
     if (fm && fm.sled) { this.cam.position.z += SLED_CAM.back; this.cam.position.y += SLED_CAM.up; k3.pitch += SLED_CAM.pitch; }
     if (this._small > 0.01) { const C = RC_CAM, k = this._small, back = this.cam.position.z; this.cam.position.set(k3.x * (1 - 0.4 * k), k3.up + (C.up + (k3.up - CHASE.up) * 0.4 - k3.up) * k, back + (C.back + (back - CHASE.back) * 0.5 - back) * k); k3.pitch += C.pitch * k; } // (v0.131 RC카: 낮고 가까이)
-    this.cam.rotation.set(k3.pitch, 0, this.viewRoll); // (폰 한 대 모드: 폰을 돌려도 세상은 수평)
+    this.cam.rotation.set(k3.pitch, 0, this.viewRoll + (fm && fm.bike ? fm.lean * (1 - fm.fall) * BIKE_CAM.tilt : 0)); // (폰 한 대 모드: 폰을 돌려도 세상은 수평)
     if (opt.orbit) { // (v0.055) 우승 차 둘레를 천천히 돎
       const O = { ...WIN_ORBIT, ...(opt.orbit.cam || {}) }, th = O.from + (O.turn ?? O.speed) * opt.orbit.t; // (v0.057 리플레이는 항목마다 카메라를 바꿈)
       this.cam.position.set(O.r * Math.sin(th), O.h, O.r * Math.cos(th));
@@ -1739,12 +1756,13 @@ export class World {
       this.cam.quaternion.copy(qc.multiply(qw));
       this.cam.position.copy(this.car.worldToLocal(wp));
       this._camLift = 0;
-    } else if (opt.crash) { // (v0.049 큰 사고 슬로모션) 차 옆 앞에서 차를 보며 천천히 돎 — 왼쪽·오른쪽은 사고마다
+    } else if (opt.crash && !(fm && fm.bike && fm.down)) { // (v0.049 큰 사고 슬로모션) 차 옆 앞에서 차를 보며 천천히 돎 — 왼쪽·오른쪽은 사고마다
       const CC = CRASH_FEEL.cam, th = opt.crash.side * (CC.from + CC.turn * opt.crash.k);
       this.cam.position.set(CC.r * Math.sin(th), CC.h, CC.r * Math.cos(th)); // (차 기준: 각 0 = 바로 뒤)
       this.cam.rotation.set(-Math.atan2(CC.h - 0.6, CC.r), th, 0); // 차 가운데를 봄
     }
     const own = !opt.pick && opt.own && this._ownCam(opt.own.slot, dt); // (v0.160)
+    if (!own && !opt.pick && !opt.jump && !opt.orbit && !opt.show) this._riderCam(fm && fm.bike ? fm : null, dt); else this._rdK = 0; // (v0.161)
     if (opt.pick) this._pickCam(opt.pick); // (v0.098 탈것 고르기 무대)
     if (own) { const cp = this.cam.getWorldPosition(this._chaseP || (this._chaseP = new THREE.Vector3())); for (const g of opp) if (g && g.visible && g.position.distanceToSquared(cp) < 6) g.visible = false; } // (카메라를 뚫고 지나가는 차)
     if (!opt.jump && !opt.pick && !own) {
@@ -1771,6 +1789,24 @@ export class World {
         if (g.runner || g.bike ? Math.abs(lp.x) < 0.6 && lp.y < 2 && lp.y > -0.4 && Math.abs(lp.z) < 0.7 : g.rc ? Math.abs(lp.x) < 0.7 && lp.y < 0.8 && lp.y > -0.4 && Math.abs(lp.z) < 0.9 : Math.abs(lp.x) < 1.0 + 0.8 && lp.y < 1.25 + 0.8 && lp.y > -0.8 && Math.abs(lp.z) < 2.35 + 0.8) g.visible = false;
       }
     }
+  }
+
+  // (v0.161 사용자 "오토바이 사람 날아갈 때 사람 쪽으로 시점 가게") 넘어진 오토바이 대신 튕겨 나가 구르는 레이서를 뒤에서 따라 봄 → 다시 올라타면 오토바이 뒤로
+  _riderCam(g, dt) {
+    const C = BIKE_CAM, rag = g && g.down && g.rider ? g.rider.rag : null, was = this._rdK || 0, k = (this._rdK = g ? Math.max(0, Math.min(1, was + (rag ? dt / C.in : -dt / C.out))) : 0);
+    if (k <= 0) return;
+    const T = this._rdT || (this._rdT = new THREE.Vector3()), D = this._rdD || (this._rdD = new THREE.Vector3()), w = this._rdW || (this._rdW = new THREE.Vector3()), p = this._rdP || (this._rdP = new THREE.Vector3());
+    if (rag) { w.set(0, 0, 0); for (let i = 0; i < 4; i++) w.addScaledVector(rag.x[i], 0.25); } else w.copy(g.position).y += 1.0; // 몸 가운데 (어깨·엉덩이)
+    const W0 = this._rdL || (this._rdL = new THREE.Vector3()); // (지난 프레임 자리: 사람이 움직인 만큼은 바로 따라가고 남은 차이만 부드럽게 — 빠를 때 멀어지지 않게)
+    if (was <= 0) { T.copy(w); D.set(0, 0, 0); } else { if (W0.distanceToSquared(w) < 9) T.add(w).sub(W0); T.lerp(w, 1 - Math.exp(-dt * (rag ? 12 : 6))); } W0.copy(w);
+    if (rag) { p.set(0, 0, 0); for (let i = 0; i < 4; i++) p.add(rag.x[i]).sub(rag.o[i]); p.y = 0; const L = p.length(); if (L > 0.06) D.lerp(p.divideScalar(L), D.lengthSq() ? 1 - Math.exp(-dt * 3) : 1); } // 날아가는 쪽 (거의 멈추면 그대로)
+    this.car.updateMatrixWorld(true);
+    if (D.lengthSq() < 0.01) D.set(0, 0, -1).transformDirection(this.car.matrixWorld); D.y = 0; D.normalize();
+    const cp = this.cam.getWorldPosition(this._rdC || (this._rdC = new THREE.Vector3())), cq = this.cam.getWorldQuaternion(this._rdQ || (this._rdQ = new THREE.Quaternion())), e = k * k * (3 - 2 * k);
+    p.copy(T).addScaledVector(D, -C.back); p.y = Math.max(T.y + C.up, this.terrain.heightAt(p.x, -p.z) + 1.0); cp.lerp(p, e);
+    const qw = (this._jcQ || (this._jcQ = new THREE.Quaternion())).setFromRotationMatrix((this._jcM || (this._jcM = new THREE.Matrix4())).lookAt(cp, w.copy(T).setY(T.y + 0.15), UP_Y));
+    cq.slerp(qw, e);
+    this.cam.quaternion.copy(this.car.getWorldQuaternion(this._jcQ2 || (this._jcQ2 = new THREE.Quaternion())).invert().multiply(cq)); this.cam.position.copy(this.car.worldToLocal(cp));
   }
 
   // (v0.098) 탈것 고르기 무대 (js/pick/stage.js): 세상 좌표로 정한 카메라·조명을 차에 붙은 자리로 바꿔 넣음
@@ -1869,8 +1905,7 @@ export class World {
       back = this._backF.setFromProjectionMatrix(this._pv2.multiplyMatrices(this.backCam.projectionMatrix, this.backCam.matrixWorldInverse));
       F = this._anyF || (this._anyF = { intersectsSphere: (sp) => this._frustum.intersectsSphere(sp) || this._backF.intersectsSphere(sp) });
     }
-    this.forest.select(camPos, this._frustum, back);
-    this.forest.layout('main');
+    if (this.forest) { this.forest.select(camPos, this._frustum, back); this.forest.layout('main'); }
     if (this.props) this.props.update(camPos, F);
     if (this.life) { this.desertProps.userData.update(camPos, F); if (!second) this.life.update(dt, this.camera, cars, light, this.sky.illuminance(light.el)); }
     if (this.winterView) this.winterView.update(dt, camPos, F, second);

@@ -41,7 +41,7 @@ for (const [vb, off, yaw] of [[120, 0, 0], [160, 0.7, 0], [95, -0.5, 0], [200, 0
   const [h1, z1] = turn('rc'), [h2] = turn('sport'); console.log(`모래에서 2초 돌기: RC ${(h1 * 57.3).toFixed(0)}° · 스포츠카 ${(h2 * 57.3).toFixed(0)}° · RC 기울기 ${(z1 * 57.3).toFixed(0)}°`);
   assert.ok(Math.abs(h1 - h2) < 0.5 * Math.abs(h2), '비슷하게 돎'); assert.ok(z1 < 0.5);
 }
-// 4) (v0.135) 거대화: 가득 차야 씀 · 1m → 6m · 6초 · 무적 · 부딪힌 차는 옆으로 튕겨 느려지지만 계속 달림 · 다시 작아짐 · 온라인
+// 4) (v0.135) 거대화: 가득 차야 씀 · 1m → 6m · 8초 · 무적 · 부딪힌 차는 옆으로 튕겨 느려지지만 계속 달림 · 다시 작아짐 · 온라인
 {
   const no = mk('rc'); put(no, S0, 80); no.boost.g = 0.95; no.step(dt, { ...GO, boost: true }, tr); assert.equal(no.bigT, 0, '가득 차야');
   for (const [kind, off, yaw] of [['sport', 0, 0], ['sport', 1.2, 0], ['classic', -1, 0], ['horse', 0.3, 0], ['runner', 0, 0], ['rc', 0, 0], ['sport', 0.5, Math.PI]]) {
@@ -50,10 +50,26 @@ for (const [vb, off, yaw] of [[120, 0, 0], [160, 0.7, 0], [95, -0.5, 0], [200, 0
     let t = 0, big = 0, side = 0, low = 1e9, hit = 0, rail = 0; const hp = f.dmg.hp;
     for (; t < 9; t += dt) { g.step(dt, { gas: 0.7, brake: 0, steer: 0 }, tr); f.step(dt, GO, tr); const h = collideCars(g, f); if (h && !hit) hit = t; if (g.big) big += dt; side = Math.max(side, Math.abs(f.trackD - off)); if (hit && t < hit + 2) low = Math.min(low, f.kmh); if (t > 1 && t < 5) assert.ok(Math.abs(g.p.halfLength - 3) < 1e-6, '6m'); if (f.out && !f.flings) rail = 1; }
     console.log(`거대화 → ${kind}${yaw ? ' (정면)' : ''}: 부딪힘 ${hit.toFixed(1)}초 · 옆으로 ${side.toFixed(1)}m · 상대 최저 ${low.toFixed(0)}km/h · 내구도 ${hp.toFixed(0)}→${f.dmg.hp.toFixed(0)} · RC ${g.dmg.hp.toFixed(0)} · 거대 ${big.toFixed(2)}초 · 튕김 ${g.bashes}${rail ? ' · 맵 밖' : ''}`);
-    assert.ok(hit > 0 && g.bashes >= 1, '부딪힘'); assert.ok(Math.abs(big - RC.dur) < 0.05 && g.p.halfLength === 0.5 && g.bigK === 0, '6초 뒤 1m'); assert.ok(!g.dmg.dead && !f.dmg.dead, kind);
+    assert.ok(hit > 0 && g.bashes >= 1, '부딪힘'); assert.ok(Math.abs(big - RC.dur) < 0.05 && g.p.halfLength === 0.5 && g.bigK === 0, `${RC.dur}초 뒤 1m`); assert.ok(!g.dmg.dead && !f.dmg.dead, kind);
     if (kind === 'sport' || kind === 'classic') assert.ok(side > 0.8, '옆으로');
   }
   const g = mk('rc'); put(g, S0, 80); g.bigT = 3; const r2 = mk('rc'); r2.remote = true; applyCar(r2, JSON.parse(JSON.stringify(packCar(g, null)))); assert.ok(r2.big); put(r2, S0, 80); collideCars(r2, mk('sport')); assert.equal(r2.p.halfLength, 3);
+}
+// (v0.161 사용자 요청 "RC카 좀 좋게 만들자") 스포츠카보다 빨리 치고 나가고, 게이지가 fill배 빨리 참
+{
+  const go = (k) => { const c = new Car(); c.kind = k; c.reset(0, 0, 0, 0); c.boost.g = 0; let z = 0; for (let t = 0; t < 20; t += dt) { c.step(dt, { steer: 0, gas: 1, brake: 0 }); if (!z && c.kmh >= 100) z = t; } return [z, c.boost.g]; };
+  const [a, ga] = go('rc'), [b, gb] = go('sport'); console.log(`0→100km/h: RC ${a.toFixed(2)}초 · 스포츠카 ${b.toFixed(2)}초 · 20초 게이지 ${(ga * 100).toFixed(0)}% · ${(gb * 100).toFixed(0)}%`);
+  assert.ok(a < b - 0.4); assert.ok(Math.abs(ga / gb - RC.fill) < 0.05);
+}
+// (v0.161 고침) 해안 점프대: 빠르게 날아도 내려앉으며 구르지 않고 곧 도로로 돌아옴 (예전엔 시속 250km에서 늘 굴렀음)
+{
+  let g = 1; while (!(tr.inGap(tr.s[g]) && !tr.inGap(tr.s[g - 1]))) g++;
+  for (const v of [160, 220, 250, 265]) for (const off of [-2, 0, 2]) {
+    const c = mk('rc'); c.abs = true; put(c, (g - Math.round(60 / tr.seg) + tr.count) % tr.count, v, off); const d = new Driver(c, tr, line, plan, { seed: 1 }); let roll = 0, back = 0, flew = false;
+    for (let t = 0; t < 6; t += dt) { const k = d.control(0, []); if (t < 1.2) { k.gas = 1; k.brake = 0; } c.step(dt, k, tr); roll = Math.max(roll, Math.abs(c.roll)); if (c.out) flew = true; else if (flew && !back) back = t; }
+    assert.ok(flew && roll < 0.5 && back > 0 && back < 4 && c.dmg.hp > 70, `점프 ${v}km/h ${off}m: 기울기 ${(roll * 57.3).toFixed(0)}° · 도로로 ${back.toFixed(1)}초 · 내구도 ${c.dmg.hp.toFixed(0)}`);
+  }
+  console.log('점프대: 안 구름');
 }
 // 5) AI: RC카 하나와 다른 차 셋이 2분 동안 달림 — 거대화를 쓰고, 한 바퀴 넘게 감
 {

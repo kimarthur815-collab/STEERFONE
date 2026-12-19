@@ -38,7 +38,7 @@ def main():
         host.wait_for_function("window.__sf.online.players.length === 2", timeout=30000)
         guest.wait_for_function("window.__sf.online.role === 'guest' && window.__sf.online.slot === 1", timeout=30000)
         # 방장이 바퀴 1, AI 채움 → 친구 메뉴에 반영, 친구는 못 바꿈
-        host.click('#menu button[data-k="laps"][data-v="1"]')
+        host.click('#menu button[data-k="laps"][data-v="-1"]')
         guest.wait_for_function("window.__sf.menu.laps === 1", timeout=10000)
         assert guest.evaluate("document.getElementById('startBtn').disabled")
         host.screenshot(path=f'{OUT}/on-1-host-room.png')
@@ -122,7 +122,7 @@ def main():
         guest.close()
         host.wait_for_function("window.__sf.others.find((c) => c.meta.id === 'p1').gone", timeout=20000)
         print('guest left → host marks gone')
-        host.keyboard.press('Escape')
+        host.keyboard.press('Escape'); host.click('#pzMenu')  # (v0.158 일시정지 판 → 메뉴로)
         host.wait_for_function("window.__sf.mode === 'menu'", timeout=10000)
         host.wait_for_function("window.__sf.online.players.length === 1", timeout=15000)
         print('host back to room, players 1')

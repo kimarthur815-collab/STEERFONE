@@ -778,7 +778,24 @@ body.sbtn:not(.split) #rb #dmgBox { height:auto; margin-right:-.85rem; zoom:.88;
 body.sbtn:not(.split) #rb #meter { zoom:.78; }
 body.sbtn:not(.split) #rb #fxRow { position:absolute; right:calc(100% + .5rem); top:0; } /* (밑은 단추 자리라 드리프트 판은 왼쪽으로) */
 /* 버튼 운전 (v0.066 사용자 요청 "폰에서 버튼만으로", 폰 조향 '버튼'): 왼쪽 아래 ◀ ▶, 오른쪽 아래 끝 사이드·부스트 / 브레이크·가속 */
-#soloBtnMode { display:block; width:100%; margin-top:.6rem; }
+/* (v0.161) 조종 방법 고르기: 추천(빨강)이 위, 다른 쪽은 어두운 판. .tilt = 기울이기로 하던 사람 */
+.ctl { display:flex; flex-direction:column; gap:.6rem; }
+.ctl button { border:0; border-radius:var(--rad); padding:.85rem 1rem; background:var(--well2); color:var(--ink); text-align:center; }
+.ctl button:active { transform:translateY(1px); }
+.ctl b { display:block; font:800 1.15rem/1.25 var(--f-ui); } .ctl small { display:block; margin-top:.25rem; font:600 .82rem/1.35 var(--f-ui); opacity:.82; }
+.ctl em { display:inline-block; margin-left:.5rem; padding:.12rem .45rem; border-radius:3px; background:#fff; color:var(--acc); font:800 .74rem/1.3 var(--f-ui); vertical-align:.12em; }
+#soloZero:not(.tilt) #soloBtnMode, #soloZero.tilt #soloZeroBtn { background:var(--acc); color:var(--acc-ink); padding:1.05rem 1rem; }
+#soloZero.tilt #soloBtnMode { order:2; } #soloZero.tilt em { display:none; }
+/* (v0.161) 그랑프리·서바이벌 설명 카드 */
+#ruleCard { z-index:6; } #ruleCard .tu-pic { margin:0; } #ruleCard .tu-pic svg { max-height:calc(var(--vh) * 40); }
+#rlLines { list-style:none; counter-reset:n; margin:1rem 0 0; padding:0; display:grid; gap:.5rem; }
+#rlLines li { counter-increment:n; display:flex; align-items:baseline; gap:.65rem; font:700 1.02rem/1.35 var(--f-ui); }
+#rlLines li::before { content:counter(n); flex:none; min-width:1.35rem; text-align:center; background:var(--well2); border-radius:3px; font:800 .9rem/1.35rem var(--f-num); }
+#rlOk small { margin-left:.5rem; font:600 .75rem var(--f-ui); opacity:.75; }
+@media (max-height: 480px) and (min-width: 600px) { /* 폰 가로: 그림 왼쪽, 글과 단추는 오른쪽 */
+  #ruleCard .card { width:min(calc(var(--vw) * 94), 48rem); display:grid; grid-template-columns:1.15fr 1fr; column-gap:1.3rem; align-items:center; }
+  #ruleCard .cd-head { grid-column:1 / -1; } #rlPic { grid-row:2 / span 2; } #ruleCard .tu-pic svg { max-height:calc(var(--vh) * 56); } #rlLines { margin:0; gap:.7rem; } #rlOk { align-self:end; }
+}
 .bpad { position:fixed; inset:0; z-index:2; touch-action:none; }
 .bpad button { position:relative; border:0; padding:0; background:rgba(13,14,17,.45); clip-path:var(--clip); color:var(--ink); font:800 1.05rem/1 var(--f-ui); touch-action:none; }
 .bpad button::after { content:''; position:absolute; left:0; right:0; bottom:0; height:.3rem; background:var(--bc, var(--ink)); opacity:.85; }

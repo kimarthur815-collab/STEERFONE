@@ -29,6 +29,16 @@ section { position:absolute; inset:0; padding:1.2rem 1.8rem; }
 .lead { font-size:1.15rem; font-weight:600; line-height:1.5; margin:0; }
 .big { font-weight:800; font-size:1.2rem; padding:.9rem 2.4rem; min-width:min(70%, 20rem); background:var(--acc); color:var(--acc-ink); border-radius:var(--rad); }
 .big:active { transform:translateY(1px); }
+/* (v0.161) 조종 방법 고르기: 추천(빨강)이 위 (게임 화면 .ctl과 같게) */
+.ctl { display:flex; flex-direction:column; gap:.7rem; width:min(86%, 26rem); }
+.ctl button { padding:.85rem 1rem; border-radius:var(--rad); background:var(--well2); color:var(--ink); } .ctl button:active { transform:translateY(1px); }
+.ctl b { display:block; font:800 1.15rem/1.25 var(--f-ui); } .ctl small { display:block; margin-top:.25rem; font:600 .85rem/1.35 var(--f-ui); opacity:.82; }
+.ctl em { display:inline-block; margin-left:.5rem; padding:.12rem .45rem; border-radius:3px; background:#fff; color:var(--acc); font:800 .78rem/1.3 var(--f-ui); vertical-align:.12em; }
+#zeroScreen { gap:.9rem; } #zeroScreen:not(.tilt) #zeroBtn, #zeroScreen.tilt #zero { background:var(--acc); color:var(--acc-ink); padding:1.1rem 1rem; }
+#zeroScreen.tilt #zeroBtn { order:2; } #zeroScreen.tilt em { display:none; }
+/* (v0.161) 그랑프리·서바이벌 설명 */
+#cdLinesP { list-style:none; counter-reset:n; margin:0; padding:0; display:grid; gap:.6rem; text-align:left; }
+#cdLinesP li { counter-increment:n; display:flex; align-items:baseline; gap:.7rem; font-weight:700; font-size:1.1rem; } #cdLinesP li::before { content:counter(n); flex:none; min-width:1.5rem; text-align:center; background:var(--well2); border-radius:3px; }
 .big:disabled { opacity:.45; }
 .hint { color:var(--mute); font-size:.85rem; margin:0; max-width:36rem; }
 .hint.ok { color:var(--gas); }

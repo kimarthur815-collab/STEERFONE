@@ -109,7 +109,7 @@ $('go').onclick = async () => {
   if (!hostId) return;
   const ok = await askPermission(); // (v0.066 권한이 없어도 '버튼으로 하기'는 됨)
   if (ok) window.addEventListener('deviceorientation', onOrient);
-  else $('zeroHint').textContent = '모션 센서 권한이 없어요. 아래 "버튼으로 하기"로 할 수 있어요';
+  else $('zeroHint').textContent = '모션 센서 권한이 없어요. "버튼으로 하기"를 눌러 주세요';
   goFullscreen('landscape').then(() => setTimeout(layout, 300));
   keepAwake();
   $('start').hidden = true;
@@ -129,7 +129,7 @@ $('go').onclick = async () => {
   });
   net.start();
   setTimeout(() => {
-    if (!liveUp && !S.btn) $('zeroHint').textContent = '모션 센서 값이 안 들어와요. 아래 "버튼으로 하기"로 할 수 있어요';
+    if (!liveUp && !S.btn) $('zeroHint').textContent = '모션 센서 값이 안 들어와요. "버튼으로 하기"를 눌러 주세요';
   }, 2500);
 };
 
@@ -155,9 +155,17 @@ function setZero() {
   send();
   return true;
 }
+const TILT_KEY = 'steerfone.padTilt'; // (v0.161) 이 폰으로 기울이기를 해 봤나 → 다음부턴 '가운데 맞추기'가 먼저
+function zeroLook(tilt) {
+  $('zeroScreen').classList.toggle('tilt', tilt); $('zeroLead').textContent = tilt ? '가운데 맞추기' : '어떻게 조종할까요?';
+  $('zero').querySelector('b').textContent = tilt ? '가운데 맞추기' : '가운데 맞추고 기울여서 하기'; $('zeroBtn').querySelector('small').hidden = tilt;
+}
+let tilted = false; try { tilted = localStorage.getItem(TILT_KEY) === '1'; } catch (e) { /* */ }
+zeroLook(tilted);
 $('zero').onclick = async () => {
   if (!liveUp) { const ok = await askPermission(); if (ok) window.addEventListener('deviceorientation', onOrient); } // (버튼으로 하다가 기울이기로 바꿀 때)
   if (!setZero()) return;
+  try { localStorage.setItem(TILT_KEY, '1'); } catch (e) { /* */ } zeroLook(true);
   $('zeroScreen').hidden = true;
   applyUi();
 };
@@ -166,7 +174,7 @@ function btnMode(on) {
   if (on === S.btn && (!on || S.zeroed)) return;
   S.btn = on;
   if (on) { S.zeroed = true; S.angle = 0; S.flat = false; $('zeroScreen').hidden = true; }
-  else { btnPad.release(); if (zeroDeg === null) { S.zeroed = false; $('zeroScreen').hidden = false; } }
+  else { btnPad.release(); if (zeroDeg === null) { S.zeroed = false; zeroLook(true); $('zeroScreen').hidden = false; } } // (설정에서 '기울이기'를 고름)
   send();
   applyUi();
 }
@@ -258,7 +266,9 @@ function applyUi() {
   const pick = sc === 'menu' && Array.isArray(ui.pick); // (v0.067 맵 고르기)
   const cars = sc === 'menu' && !!ui.veh; // (v0.098 탈것 고르기)
   if (cars) pCars(ui.veh); else pCar.demo = 0;
-  $('menuScreen').hidden = sc !== 'menu' || pick || cars;
+  const card = sc === 'menu' && ui.card; // (v0.161 방식 설명)
+  $('cardScreen').hidden = !card; if (card && $('cdTitleP').textContent !== card.title) { $('cdTitleP').textContent = card.title; $('cdLinesP').innerHTML = card.lines.map((t) => `<li>${t}</li>`).join(''); }
+  $('menuScreen').hidden = sc !== 'menu' || pick || cars || !!card;
   $('carScreen').hidden = !cars;
   $('mapScreen').hidden = !pick;
   if (pick) pMapCards(ui.pick, ui.menu && ui.menu.map);
@@ -333,6 +343,7 @@ $('wMenuP').onclick = () => sendEvent({ kind: 'menu' });
 $('padMenu').onclick = () => sendEvent({ kind: 'menu' }); // (v0.158 달리는 중이면 게임이 일시정지 판을 엶)
 $('bMenu').onclick = () => sendEvent({ kind: 'menu' });
 $('pzGoP').onclick = () => sendEvent({ kind: 'resume' });
+$('cdOkP').onclick = () => sendEvent({ kind: 'card' }); // (v0.161 방식 설명 카드)
 $('pzRestartP').onclick = () => sendEvent({ kind: 'restart' });
 $('pzMenuP').onclick = () => sendEvent({ kind: 'quit' });
 $('bReset').onclick = () => sendEvent({ kind: 'reset' });

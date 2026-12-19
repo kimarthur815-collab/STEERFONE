@@ -51,9 +51,9 @@ export const VEHICLES = {
   },
   rc: {
     id: 'rc', name: 'RC카', line: '길이 1m, 주인은 출발점에서 조종기를 잡고 있어요',
-    real: { speed: 255, brake: 100, sand: 102, tough: 40 }, feel: { style: 8, hard: 9 },
+    real: { speed: 259, brake: 100, sand: 102, tough: 40 }, feel: { style: 8, hard: 9 },
     base: { name: '미니 사이즈', text: '길이 1m라 차 사이로 쏙 빠져나가요' },
-    skill: { name: '거대화', text: '6초 동안 6m로 커져서 부딪히는 차를 다 튕겨 내요', gauge: 1 },
+    skill: { name: '거대화', text: '8초 동안 6m로 커져서 부딪히는 차를 다 튕겨 내요', gauge: 1 },
     note: { style: '작아서 더 눈에 띄는 빨간 버기', hard: '가장 어려워요. 작고 약해서 치이면 바로 날아가요' },
   },
   bike: {

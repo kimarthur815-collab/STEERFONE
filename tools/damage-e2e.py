@@ -49,10 +49,10 @@ def main():
         print('free: broken → new car ok')
 
         # 레이스: 출발 뒤 완전히 부서짐 → 길가에 서고 → 5초 뒤 새 차
-        pg.keyboard.press('Escape')
+        pg.keyboard.press('Escape'); pg.evaluate("(() => { const b = document.getElementById('pzMenu'); if (b && b.offsetParent) b.click(); })()")  # (v0.158 일시정지 판 → 메뉴로)
         pg.wait_for_function("window.__sf.mode === 'menu'", timeout=20000)
         pg.click('#menu button[data-k="mode"][data-v="race"]')
-        pg.click('#menu button[data-k="laps"][data-v="1"]')
+        pg.click('#menu button[data-k="laps"][data-v="-1"]')
         pg.click('#startBtn'); pg.click('#pkNext'); pg.click('#mapCards .mapcard.on', timeout=120000)
         pg.wait_for_function("window.__sf.mode === 'race'", timeout=90000)
         pg.keyboard.down('w')

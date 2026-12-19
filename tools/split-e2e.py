@@ -29,7 +29,7 @@ def main():
         disp.wait_for_function("window.__sf.mode === 'menu'", timeout=60000)
         disp.click('#menu button[data-k="mode"][data-v="split"]')
         disp.click('#menu button[data-k="ai2"][data-v="off"]')
-        disp.click('#menu button[data-k="laps"][data-v="1"]')
+        disp.click('#menu button[data-k="laps"][data-v="-1"]')
         assert disp.evaluate("!!document.querySelector('#qrP2 img')")
         # 2P 폰 (자리 1)
         url = disp.evaluate('window.__sf.net.phoneUrl(1)')
@@ -124,7 +124,7 @@ def main():
         disp.wait_for_function("(() => { const q = window.__sf.others.find((c) => c.p2); return q.kmh < 1 && Math.abs(q.trackD) < 0.05; })()", timeout=20000)
         print('2P / reset ok, 1P still', round(disp.evaluate("window.__sf.car.kmh")), 'km/h')
         disp.keyboard.up('w')
-        disp.keyboard.press('Escape')
+        disp.keyboard.press('Escape'); disp.click('#pzMenu')  # (v0.158 일시정지 판 → 메뉴로)
         disp.wait_for_function("window.__sf.mode === 'menu'", timeout=20000)
         b.close()
     bad = [e for e in errors if 'requestFullscreen' not in e[1] and 'AudioContext' not in e[1] and 'accounts.google' not in e[1]]

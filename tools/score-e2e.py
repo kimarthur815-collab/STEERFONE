@@ -27,7 +27,7 @@ def main():
         pg.click('.kb >> nth=0', timeout=180000)
         pg.wait_for_function("window.__sf.mode === 'menu'", timeout=60000)
         pg.click('#menu button[data-k="mode"][data-v="race"]')
-        pg.click('#menu button[data-k="laps"][data-v="1"]')
+        pg.click('#menu button[data-k="laps"][data-v="-1"]')
         pg.click('#startBtn'); pg.click('#pkNext'); pg.click('#mapCards .mapcard.on', timeout=120000)
         pg.wait_for_function("window.__sf.mode === 'race'", timeout=60000)
         t0 = time.time()
@@ -83,7 +83,7 @@ def main():
         print('skip ok', pg.inner_text('#scTitle'), pg.evaluate("[...document.querySelectorAll('.sc-ttl')].map((e) => e.innerText)"))
         assert pg.evaluate("[...document.querySelectorAll('.sc-ttl b')].every((e) => e.textContent)"), '모두 별명이 있음'
         pg.screenshot(path=f'{OUT}/s5-skip.png')
-        pg.keyboard.press('Escape')
+        pg.keyboard.press('Escape'); pg.evaluate("(() => { const b = document.getElementById('pzMenu'); if (b && b.offsetParent) b.click(); })()")  # (v0.158 일시정지 판 → 메뉴로)
         pg.wait_for_function("window.__sf.mode === 'menu'", timeout=30000)
         print('console errors:', errors or 'none')
         b.close()

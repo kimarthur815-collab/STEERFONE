@@ -1,6 +1,6 @@
 // 그래픽 등급 테스트 (성능 피드백): node tests/quality.test.mjs
 import assert from 'node:assert/strict';
-import { gpuCap, lowerTier, tierBelow, autoTier, pickQuality, probeGL, DynRes } from '../js/env/quality.js';
+import { gpuCap, phoneGood, lowerTier, tierBelow, autoTier, pickQuality, probeGL, DynRes } from '../js/env/quality.js';
 
 // 그래픽 칩 이름 → 등급 상한
 const cases = [
@@ -27,6 +27,18 @@ const cases = [
   [undefined, null],
 ];
 for (const [name, want] of cases) assert.equal(gpuCap(name), want, `${name} → ${want}`);
+
+// (v0.161) 좋은 폰인가: 칩 이름 → 자동 '중간'
+const IOS = (v) => `Mozilla/5.0 (iPhone; CPU iPhone OS ${v}_1 like Mac OS X) AppleWebKit/605.1.15`;
+for (const [name, want, ua] of [
+  ['Apple GPU', true, IOS(18)], ['Apple GPU', true, IOS(17)], ['Apple GPU', false, IOS(16)], ['Apple GPU', false, ''],
+  ['ANGLE (Qualcomm, Adreno (TM) 740, OpenGL ES 3.2)', true], ['Adreno (TM) 830', true], ['Adreno (TM) 650', true], ['Adreno (TM) 660, or similar', true], ['Adreno (TM) 725', true],
+  ['ANGLE (Qualcomm, Adreno (TM) 619, OpenGL ES 3.2)', false], ['Adreno (TM) 610', false], ['Adreno (TM) 710', false], ['Adreno (TM) 810', false], ['Adreno (TM) 540', false],
+  ['ANGLE (ARM, Mali-G78 MP14, OpenGL ES 3.2)', true], ['Mali-G77 MC9', true], ['Mali-G715', true], ['Mali-G710', true], ['Immortalis-G720 MC12', true], ['Mali-G615 MC6', true], ['Mali-G925-Immortalis MC12', true],
+  ['ANGLE (ARM, Mali-G57 MC2, OpenGL ES 3.2)', false], ['Mali-G68 MC4', false], ['Mali-G72', false], ['Mali-G52 MC2', false], ['Mali-G610 MC4', false], ['Mali-G615 MC2', false], ['Mali-G510', false], ['Mali-T880', false],
+  ['ANGLE (Samsung Electronics Co., Ltd., ANGLE (Samsung Xclipse 940) on Vulkan 1.3.279, OpenGL ES 3.2)', true], ['ANGLE (Samsung Electronics Co., Ltd., ANGLE (Samsung Xclipse 530) on Vulkan 1.3.279)', false],
+  ['PowerVR Rogue GE8320', false], ['PowerVR D-Series DXT-48-1536 MC1', true], ['', false], [undefined, false], ['WebKit WebGL', false],
+]) assert.equal(phoneGood(name, ua || ''), want, `좋은 폰? ${name} ${ua || ''} → ${want}`);
 
 // 등급 비교
 assert.equal(lowerTier('high', 'mid'), 'mid');
@@ -88,5 +100,12 @@ const q = pickQuality();
   d.frozen = true; // ?fixres (시험용 고정)
   run(50, 60, d);
   assert.equal(n, 0);
+}
+// (v0.161) 자동으로 '중간'이 된 폰: 해상도를 3단계 넘게 낮춘 채 10초면 한 번 알림 (다음엔 '낮음'부터) · 잘 돌면 안 알림
+{
+  let n = 0; const Q = { ...q, slowMs: 21, fastMs: 17.6, capAt: 3, minScale: 0.5 }, d = new DynRes(Q, () => {}); d.onFloor = () => n++;
+  run((s) => 9 + 24 * s * s, 60, d); assert.ok(d.scale < 0.8, `해상도 ${d.scale}`); assert.equal(n, d.i >= 3 ? 1 : 0); const slow = d.i;
+  n = 0; const e = new DynRes(Q, () => {}); e.onFloor = () => n++; run((s) => 12 + 30 * s * s, 60, e); assert.ok(e.i >= 3 && e.i >= slow); assert.equal(n, 1, '많이 낮춘 채로 10초 → 한 번');
+  n = 0; const f = new DynRes(Q, () => {}); f.onFloor = () => n++; run(16.7, 60, f); assert.equal(f.scale, 1); assert.equal(n, 0);
 }
 console.log('quality ok');

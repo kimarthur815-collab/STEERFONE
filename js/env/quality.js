@@ -91,6 +91,19 @@ export function gpuCap(name) {
   return null;
 }
 
+// (v0.161 사용자 "해상도 폰 나 좋은 폰인데 낮음으로 되는 이유" — 예전엔 폰이면 성능을 안 보고 늘 '낮음'. 사용자 결정 "좋은 폰은 자동으로 '중간'")
+//   그래픽 칩 이름으로 좋은 폰인지: 아이폰은 칩 이름을 안 알려 줘서 iOS 17 이상(= XS·XR부터), 아드레노 640번대·720번 이상·820번 이상, 말리 G76 이상(G610·G615는 코어 6개부터), 이모탈리스, 엑스클립스 900번대, PowerVR D-시리즈
+export function phoneGood(name, ua = '') {
+  const s = String(name || '').toLowerCase(); let m;
+  if (/apple gpu/.test(s) || (!s && /iphone/i.test(ua))) return (m = /iphone os (\d+)/i.exec(ua)) ? +m[1] >= 17 : false;
+  if ((m = /adreno[^0-9]*(\d{3})/.exec(s))) { const n = +m[1]; return (n >= 640 && n < 700) || (n >= 720 && n < 800) || n >= 820; }
+  if (/immortalis/.test(s)) return true;
+  if ((m = /xclipse[^0-9]*(\d{3})/.exec(s))) return +m[1] >= 900;
+  if ((m = /mali-g(\d+)/.exec(s))) { const n = +m[1], c = /m[cp](\d+)/.exec(s), core = c ? +c[1] : 0; return n === 610 || n === 615 ? core >= 6 : n >= 76 && n < 100 ? core === 0 || core >= 7 : n >= 710; }
+  return /powervr d-?series/.test(s);
+}
+const isPhone = () => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches && typeof screen !== 'undefined' && Math.min(screen.width, screen.height) < 600;
+
 // (성능 피드백) 해상도를 끝까지 낮춰도 계속 느렸던 기기: 다음에 켤 때 이 등급부터 (메뉴 '그래픽'에서 자동을 다시 고르면 지움)
 export const QUALITY_CAP_KEY = 'steerfone.quality.cap';
 const ORDER = ['low', 'mid', 'high'];
@@ -104,12 +117,11 @@ export function saveCap(t) {
   try { if (t === 'low' || t === 'mid') localStorage.setItem(QUALITY_CAP_KEY, t); else localStorage.removeItem(QUALITY_CAP_KEY); } catch (e) { /* */ }
 }
 
-// 기기를 보고 고르는 등급: 폰 = 낮음, 태블릿 = 중간, PC·노트북 = 높음
+// 기기를 보고 고르는 등급: 폰 = 낮음 (v0.161 좋은 폰 = 중간), 태블릿 = 중간, PC·노트북 = 높음
 // (성능 피드백) PC라도 그래픽 칩이 약하면(gpuCap) 낮춰 시작, 지난번에 끝까지 느렸으면(savedCap) 그 등급부터
 export function autoTier() {
   const coarse = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
-  const small = typeof screen !== 'undefined' && Math.min(screen.width, screen.height) < 600;
-  let t = coarse ? (small ? 'low' : 'mid') : 'high';
+  let t = coarse ? (isPhone() ? (phoneGood((probeGL() || {}).gpu, navigator.userAgent) ? 'mid' : 'low') : 'mid') : 'high';
   if (!coarse) { const g = probeGL(); if (g) t = lowerTier(t, gpuCap(g.gpu)); }
   return lowerTier(t, savedCap());
 }
@@ -123,8 +135,9 @@ export function qualitySource() {
 export function pickQuality() {
   const q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('q') : null;
   if (q && TIERS[q]) return TIERS[q];
-  const c = qualityChoice();
-  return TIERS[c !== 'auto' ? c : autoTier()];
+  const c = qualityChoice(), t = c !== 'auto' ? c : autoTier();
+  // (v0.161) 자동으로 '중간'이 된 폰: 예전 '낮음'보다 덜 매끄러워지지 않게 초당 48장 밑이면 해상도를 낮추고, 한참 낮춘 채면(3단계) 다음에 켤 때 '낮음'으로
+  return c === 'auto' && t === 'mid' && isPhone() ? { ...TIERS.mid, slowMs: 21, fastMs: 17.6, capAt: 3 } : TIERS[t];
 }
 
 // 프레임이 느리면 그리는 해상도를 단계적으로 낮추고, 여유 있으면 다시 올림 (화면 크기는 그대로, 브라우저가 늘려 보여 줌)
@@ -193,8 +206,8 @@ export class DynRes {
     const lim = this.hz > 19.3 && this.hz < 21.5 ? this.hz : 0; // 60fps를 못 보여 주는 모니터(48·50Hz)면 그 모니터의 최고 속도가 목표
     const slow = Math.max(this.slowMs, lim * 1.1), fast = Math.max(this.fastMs, lim * 1.04);
     if (this.onFloor) {
-      const floor = this.i === this.steps.length - 1;
-      if (floor && this.age > 20 && avg > slow * 1.5) {
+      const floor = this.i === this.steps.length - 1, cap = this.q.capAt; // (cap: 자동으로 '중간'이 된 폰은 이만큼 낮춘 채로 10초)
+      if (cap ? this.i >= cap && this.age > 20 : floor && this.age > 20 && avg > slow * 1.5) {
         if (++this.floorFor >= 5) { const f = this.onFloor; this.onFloor = null; f(this.fps); }
       } else this.floorFor = 0;
     }

@@ -126,7 +126,8 @@ export const HORSE = { cost: 1 / 3, v: 7.4, push: 3.4, fall: 8, down: 2.6, up: 0
 //   거대한 동안 무적이고, 부딪힌 차는 옆으로 shove m/s 튕겨 나가며 돌고(yaw) slow초 동안 끌리듯 느려짐(브레이크 drag). grow: 커지고 작아지는 데 걸리는 초, mass: 몇 배 무거운 셈
 //   light: 다른 차와 부딪힐 때 몇 배 가벼운 셈 · fly: 이보다 세게(m/s) 부딪히면 날아감, up: 위로 [처음, 세기마다, 최대] m/s, spin: 구르는 빠르기 (rad/s)
 //   hurt: 부딪힌 상대 차가 받는 손상·흔들림 배율 · roll: 날아가 구르며 닳는 양 배율 · wheelR: 바퀴 반지름
-export const RC = { dur: 6, big: 6, grow: 0.35, mass: 10, shove: 9, yaw: 1.1, slow: 1.5, drag: 0.8, light: 30, fly: 4.5, up: [1.6, 0.22, 6.5], spin: [6, 0.35, 13], hurt: 0.25, roll: 0.12, wheelR: 0.11 };
+//   (v0.161 사용자 요청 "RC카 좀 좋게 만들자" — 사용자 결정 '더 빠르게' · '거대화 더 자주·오래') dur 6 → 8초 · fill: 게이지가 차는 빠르기 1.5배 · 힘·접지는 아래 KIND_P.rc (0→100km/h 4.1 → 3.5초, 0→200 13.0 → 11.1초, 최고 255 → 259km/h)
+export const RC = { dur: 8, fill: 1.5, big: 6, grow: 0.35, mass: 10, shove: 9, yaw: 1.1, slow: 1.5, drag: 0.8, light: 30, fly: 4.5, up: [1.6, 0.22, 6.5], spin: [6, 0.35, 13], hurt: 0.25, roll: 0.12, wheelR: 0.11 };
 const LOST_PAD = { steer: 0, gas: 0, brake: 0.45, boost: false, hold: true }; // (v0.160) 조종기를 놓친 RC카: 신호가 끊기면 서는 진짜 RC카처럼 살살 브레이크 (js/rc/owner.js)
 // (v0.133 사용자 결정) 마라토너: 1.8m 사람 — 패시브 '러너스 하이' + 누르는 능력 '얻어 타기', 부딪히면 나뒹굴다 일어남, 최고 속도는 낮고 코너·제동이 좋음
 //   러너스 하이: 안 부딪히고 달릴수록(초속 minV m 넘게) highT초에 걸쳐 0 → 1, 다 차면 공기 저항 −drag·힘 +pow (최고 시속 약 229 → 253km). 초속 bump m 넘게 부딪히면 0부터
@@ -158,7 +159,7 @@ export const BIKE = { dur: 3, force: 1.7, rise: 0.25, push: 7.5, over: 0.45, pas
 const LIGHT = { rc: 30, runner: 14, bike: 4 }; // 부딪힐 때 가벼운 탈것
 const KIND_P = {
   runner: { drag: 0.91, mu: 1.58, brakeForce: 17500, brakeManual: 26000, halfLength: 0.35, halfWidth: 0.3, offGrip: 1, offDrag: 0, offRoll: 2.2 },
-  rc: { drag: 0.643, brakeForce: 14900, brakeManual: 20500, halfLength: 0.5, halfWidth: 0.335, offRoll: 0.35 },
+  rc: { drag: 0.708, peakTorque: 600, tractionShare: 1.1, brakeForce: 14900, brakeManual: 20500, halfLength: 0.5, halfWidth: 0.335, offRoll: 0.35 },
   classic: { drag: 0.6916, brakeForce: 14600, brakeManual: 19000, offRoll: 1.3 },
   sled: { drag: 0.686, mu: 1.36, brakeForce: 13900, brakeManual: 17900, halfLength: 1.15, halfWidth: 0.45, offRoll: 1.15 }, // (v0.149 몸은 루돌프만 — 썰매는 줄로 따로, js/sled/tow.js)
   bike: { drag: 0.606, mu: 1.5, brakeForce: 17000, brakeManual: 25500, halfLength: 1.05, halfWidth: 0.38 },
@@ -316,7 +317,7 @@ export class Car {
     const B = this.boost; B.on = B.was = false;
     if (this.bigT > 0) { this.bigT = Math.max(0, this.bigT - dt); B.g = this.bigT / RC.dur; B.reqWas = req; return; }
     if (req && !B.reqWas && B.g >= 0.999 && !this.dmg.dead) { this.bigT = RC.dur; this.bigs++; B.n++; B.reqWas = req; return; }
-    B.reqWas = req; this._fill(dt, sp);
+    B.reqWas = req; this._fill(dt, sp, RC.fill);
   }
   // (v0.133) 마라토너 얻어타기: 두 번 누른 순간 한 번 → 얻어 탈 차는 rideAll이 고름 (게이지도 거기서 씀)
   // (v0.150 사용자 요청 "자리 뺏기") 두 번 누른 순간 한 번 → 뺏을 차는 swapAll이 고름 (게이지도 거기서 씀)
@@ -380,12 +381,12 @@ export class Car {
     this.goOut(q.s, track, false); this.tumble.v[2] = Math.min(0, this._skyV); return true;
   }
   // 게이지: 시간·슬립스트림·드리프트로 참
-  _fill(dt, sp) {
+  _fill(dt, sp, k = 1) {
     const B = this.boost;
     let add = BOOST.time + BOOST.draft * (this.draft || 0);
     const beta = sp > 3 ? Math.abs(Math.atan2(this.v, Math.abs(this.u))) * (180 / Math.PI) : 0;
     if (beta > 10 && sp > 8.3) add += (beta - 8) * sp * 0.1 * BOOST.drift;
-    B.g = Math.min(1, B.g + add * dt);
+    B.g = Math.min(1, B.g + add * k * dt);
   }
   // 거대한 RC카에 튕긴 뒤: 옆으로 비켜난 뒤 끌리듯 느려짐 (핸들은 그대로)
   _bashed(inp) { const o = this._bi || (this._bi = {}); o.steer = inp.steer; const t = RC.slow - this.bashT; o.gas = 0; o.brake = Math.max(+inp.brake || 0, t > 0.25 ? RC.drag : 0); o.hold = inp.hold; o.boost = false; return o; }
@@ -816,6 +817,7 @@ export class Car {
     this.out.jump = true;
     const J = JUMP, h0 = this.tumble.v[2] ** 2 / (2 * G), h = h0 <= J.hs ? h0 : J.hs + (J.hc - J.hs) * (1 - Math.exp(-(h0 - J.hs) / (J.hc - J.hs))), gk = 1 + (J.g - 1) * clamp((Math.abs(this.vAlong || 0) - J.v0) / (J.v1 - J.v0), 0, 1);
     this.tumble.hop = { vz: Math.sqrt(2 * G * gk * h), g: gk, t: 0, air: 0 }; // (v0.147)
+    this.tumble.ramp = 1.2; // (v0.161 RC카: 내려앉고 1.2초까지 안 구르게 — tumble.js)
     this.jumps = (this.jumps || 0) + 1;
   }
 

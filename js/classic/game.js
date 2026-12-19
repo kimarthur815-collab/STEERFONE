@@ -10,6 +10,7 @@ import { RULES, LOOSE, OFF } from '../damage.js';
 import { VERSION } from '../version.js';
 import { Dance } from './dance.js';
 import { DriftPose } from '../driftpose.js';
+import { fixLamps } from './lampfix.js';
 import { buildGuts } from './guts.js';
 
 export const GAME = {
@@ -127,6 +128,7 @@ async function buildKit() {
   const [cn, cf, rn, rf, rr] = await Promise.all(GAME.urls.map((u) => loadGLB(`${u}?v=${VERSION}`)));
   const car = partsOf(cn, { length: CLASSIC.carLength }), robot = partsOf(rn, { height: CLASSIC.robotHeight });
   const carF = partsOf(cf, null, car.base), robotF = partsOf(rf, null, robot.base);
+  fixLamps(car); fixLamps(carF); // (v0.161 앞등에 묻은 차 색)
   tagParts(car, robot);
   const carRest = car.parts.map((p) => p.c.clone()), robotRest = robot.parts.map((p) => p.c.clone()); // (변신 셈이 로봇 자리를 옮기기 전)
   const tf = makeTransform(car, robot);

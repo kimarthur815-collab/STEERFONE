@@ -297,12 +297,14 @@ void main() {
 }
 
 // ---------- 나무 세트 ----------
+const windUniforms = () => ({ uTime: { value: 0 }, uWindDir: { value: new THREE.Vector2(...TREE.windDir) }, uFade: { value: new THREE.Vector4(-2, -1, 74, 90) }, uViewPos: { value: new THREE.Vector3() } });
 export class TreeKit {
   // opts: { leafTex: 잎 텍스처 크기, impCell: 먼 나무 그림 한 칸 크기(px), a2c: 알파→커버리지(MSAA 있을 때) }
   // impBlend: 먼 나무 그림 두 방향을 섞기 (폰은 한 방향만 → 텍스처 읽기 절반)
-  constructor(renderer, { leafTex = 1024, impCell = 256, a2c = false, impBlend = true, leafDensity = 1, midDensity = 0.22 } = {}) {
+  constructor(renderer, { leafTex = 1024, impCell = 256, a2c = false, impBlend = true, leafDensity = 1, midDensity = 0.22, bare = false } = {}) {
     this.renderer = renderer;
     this.impBlend = impBlend;
+    if (bare) { this.uniforms = windUniforms(); return; } // (v0.161 숲 나무가 없는 맵 — 사막·겨울: 바람 값만)
     const cv = drawLeafTextures(leafTex);
     const mk = (c, repeatV) => {
       const t = new THREE.CanvasTexture(c);
@@ -314,12 +316,7 @@ export class TreeKit {
     };
     this.tex = { cards: mk(cv.cards, false), palm: mk(cv.palm, true), clumps: mk(cv.clumps, false) };
     // 가까운 나무 재질들이 같이 쓰는 값
-    this.uniforms = {
-      uTime: { value: 0 },
-      uWindDir: { value: new THREE.Vector2(...TREE.windDir) },
-      uFade: { value: new THREE.Vector4(-2, -1, 74, 90) },
-      uViewPos: { value: new THREE.Vector3() },
-    };
+    this.uniforms = windUniforms();
     // 중간 거리 모양은 나타나고 사라지는 거리만 다름
     this.uniforms1 = { ...this.uniforms, uFade: { value: new THREE.Vector4(74, 90, 400, 450) } };
     this.bark = Object.fromEntries(SPECIES.map((s) => [s, makeBarkMaterial(s, this.uniforms)]));

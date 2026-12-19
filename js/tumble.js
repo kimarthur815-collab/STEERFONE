@@ -288,6 +288,13 @@ export class Tumble {
       b[0] = lim(-up[1] * k); b[1] = lim(up[0] * k);
       this.w = toWorld(A, b);
     }
+    // (v0.161 고침) RC카: 점프대에서 날았다 내려앉을 때(ramp: 닿은 뒤 남은 초)는 안 구름 — 좁고 가벼워서 시속 220km가 넘으면 해안 점프대에서 거의 늘 굴렀음. 다른 차에 부딪혀 날아간 건 그대로 구름
+    if (rc && this.ramp > 0) {
+      if (!this.air) this.ramp -= dt;
+      const b = toLocal(A, this.w), up = toLocal(A, this.wheelsOn ? n : [0, 0, 1]), k = this.wheelsOn ? 12 : 5, lim = (v) => Math.max(-6, Math.min(6, v));
+      b[0] = lim(-up[1] * k); if (this.wheelsOn) b[1] = lim(up[0] * k); // (공중에서 앞뒤는 위 hop이)
+      this.w = toWorld(A, b);
+    }
     if (rc) { // (v0.131 RC카) 뒤집혀 있거나 1초 넘게 구르면 저절로 바로 섬 (땅이면 톡 튀어 오르며) · 너무 빨리 안 돎
       const stand = this.wheelsOn >= 3 && upDot > 0.8;
       this.tipT = stand ? 0 : (this.tipT || 0) + dt;

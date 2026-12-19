@@ -27,6 +27,7 @@ const KEYS = ['x', 'y', 'z', 'heading', 'pitch', 'roll', 'u', 'v', 'delta', 'acc
 const SW = KEYS.indexOf('sw');
 const F = KEYS.length + 1; // + 표시 (부스트·엔진 고장·사이드·길 밖·드리프트·구름·맵 밖·사라짐)
 const FLAGS = ['boost', 'pen', 'hb', 'off', 'drift', 'out', 'offmap', 'gone', 'robot', 'down', 'air', 'big', 'ride', 'whl', 'own']; // (v0.081 robot: 클래식 로봇 · v0.095 down·air: 말이 쓰러짐·공중)
+const GONE = 1 << FLAGS.indexOf('gone'); // (v0.161 고침: 256으로 적혀 있어서 나간 친구의 차가 리플레이에서 안 숨고 로봇 표시가 됐음)
 const ANG = new Set([3, 5]); // 각도 (섞을 때 한 바퀴 넘김)
 
 export class Recorder {
@@ -48,7 +49,7 @@ export class Recorder {
     const o = this.n * this.cars * F;
     for (let k = 0; k < this.cars; k++) {
       const v = views[k], p = o + k * F;
-      if (!v) { this.buf[p + F - 1] = 256; continue; } // (없어진 차)
+      if (!v) { this.buf[p + F - 1] = GONE; continue; } // (없어진 차)
       for (let j = 0; j < KEYS.length; j++) this.buf[p + j] = KEYS[j] === 'hp' ? (v.dmg ? v.dmg.hp : 100) : +v[KEYS[j]] || 0;
       let fl = 0;
       for (let j = 0; j < FLAGS.length; j++) if (v[FLAGS[j]]) fl |= 1 << j;
