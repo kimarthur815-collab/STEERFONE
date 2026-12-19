@@ -202,7 +202,9 @@ export class Driver {
     }
     if (c.kind === 'sled') { // (v0.142) AI 썰매: 앞을 막은 느린 차 위로 날아감 (한 번 날면 8초 쉼)
       this.hopT = Math.max(0, (this.hopT || 0) - 1 / 240);
-      boost = !this.hopT && !!blk && blkA > 5 && blkA < 24 && v > 16 && v > blk.u - 0.5 && !c.out && !(c.skyT > 0) && B.g >= SLED.cost; if (boost) this.hopT = 8;
+      this.flyT = Math.max(0, (this.flyT || 0) - 1 / 240);
+      if (!this.hopT && !!blk && blkA > 5 && blkA < 24 && v > 16 && v > blk.u - 0.5 && !c.out && !(c.skyT > 0) && B.g >= SLED.start + SLED.drain * SLED.ai) { this.hopT = 8; this.flyT = SLED.ai; } // (v0.152 꾹 눌러 날기: AI는 ai초 동안 누름)
+      boost = this.flyT > 0 && (c.skyT > 0 || this.flyT >= SLED.ai - 0.05);
       if (c.sky > 0.3) { follow = Infinity; this.side *= 0.99; }
     }
     if (c.swap) boost = false; // (v0.150 뺏은 탈것·끌려난 동안: 능력 없음 — 누르면 바로 내려 버림)

@@ -603,7 +603,7 @@ function startTick() {
   if (ST.tip && race.time > 3) { // 출발하고 나서 부스트 알림 (v0.048)
     ST.tip = false;
     showTip(player.kind === 'runner' ? `${kbMode && !SOLO.on ? 'F를' : '가속을 두 번'} 누르면 자리 뺏기 (앞 ${STEAL.ahead}m · 뒤 ${STEAL.behind}m 안 탈것의 레이서를 끌어내리고 ${STEAL.dur}초 동안 몰아요, 게이지 절반, 또 누르면 바로 내려요) · 안 부딪히고 달리면 점점 빨라져요`
-      : player.kind === 'sled' ? `${kbMode && !SOLO.on ? 'F를' : '가속을 두 번'} 누르면 ${SLED.dur}초 동안 하늘을 날아요 (차·가드레일·나무 위로, 게이지 절반)`
+      : player.kind === 'sled' ? `${kbMode && !SOLO.on ? 'F를' : '가속을 두 번'} 꾹 누르고 있는 동안 하늘을 날아요 (차·가드레일·나무 위로, 누르는 동안 게이지가 닳고 떼면 내려와요)`
       : player.kind === 'horse' ? `${kbMode && !SOLO.on ? 'F를' : '가속을 두 번'} 누르면 점프 (차·가드레일을 넘어요, 게이지 3분의 1) · 풀밭·모래에서도 안 느려져요`
       : player.kind === 'classic' ? `변신 게이지가 가득 차면 ${kbMode && !SOLO.on ? 'F' : '가속 두 번'} → ${ROBOT.dur}초 로봇 (무적 · 다른 차를 밟아 납작하게) · 게이지는 드리프트·슬립스트림·점프로 차요`
       : player.kind === 'rc' ? `${kbMode && !SOLO.on ? 'F를' : '가속을 두 번'} 누르면 거대화 (게이지가 가득 차면 ${RADIO.dur}초 동안 6m, 부딪힌 차는 튕겨 나가요) · 작을 땐 큰 차에 치이면 날아가요`
@@ -2528,7 +2528,7 @@ function drawBoost(el, c) {
   if (S.car !== c) { S.car = c; S.g = g; S.on = on; S.full = g >= 0.995; } // 다른 차를 보게 됨: 번쩍 없이
   S.fill.style.width = `${(g * 100).toFixed(1)}%`;
   const pct = Math.round(g * 100);
-  const cells = c.kind === 'horse' ? Math.round(1 / HORSE.cost) : c.kind === 'runner' ? Math.round(1 / STEAL.cost) : c.kind === 'sled' ? Math.round(1 / SLED.cost) : 10, num = cells < 10 ? Math.floor(g * cells + 1e-6) : pct; // (v0.096 말: 세 칸, 숫자 = 남은 점프)
+  const cells = c.kind === 'horse' ? Math.round(1 / HORSE.cost) : c.kind === 'runner' ? Math.round(1 / STEAL.cost) : 10, num = cells < 10 ? Math.floor(g * cells + 1e-6) : pct; // (v0.096 말: 세 칸, 숫자 = 남은 점프)
   if (num !== S.n) { S.n = num; S.num.textContent = num; }
   const k = Math.floor(g * cells + 1e-6);
   if (!on && k > Math.floor(S.g * cells + 1e-6) && k >= 1) { S.seg.style.left = `${((k - 1) * 100) / cells}%`; S.seg.style.width = cells < 10 ? `${100 / cells}%` : ''; S.seg.classList.remove('bs-go'); void S.seg.offsetWidth; S.seg.classList.add('bs-go'); } // ('go'는 단추 이름이라 안 씀)
@@ -2545,7 +2545,7 @@ function drawBoost(el, c) {
   S.g = g; S.on = on;
   el.classList.toggle('on', on);
   el.classList.toggle('full', !on && g >= 0.995);
-  el.classList.toggle('low', !on && (cls ? g < 0.995 : c.kind === 'horse' ? g < HORSE.cost : c.kind === 'runner' ? g < STEAL.cost : c.kind === 'sled' ? g < SLED.cost : g <= BOOST.min));
+  el.classList.toggle('low', !on && (cls ? g < 0.995 : c.kind === 'horse' ? g < HORSE.cost : c.kind === 'runner' ? g < STEAL.cost : c.kind === 'sled' ? g < SLED.start : g <= BOOST.min));
   S.m.classList.toggle('boost', on);
 }
 

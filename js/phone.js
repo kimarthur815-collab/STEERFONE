@@ -226,12 +226,12 @@ $('pcL').onclick = () => veh('l'); $('pcR').onclick = () => veh('r'); $('pcGo').
 const HUDS = [...document.querySelectorAll('.phud')].map((el) => ({ el, r: el.querySelector('.ph-r'), v: el.querySelector('.ph-v b'), g: el.querySelector('.ph-g i b'), nm: el.querySelector('.ph-g small'), num: el.querySelector('.ph-g em') }));
 const skillName = (k) => (k === 'sled' ? '날기' : k === 'runner' ? '뺏기' : k === 'rc' ? '거대화' : k === 'classic' ? '변신' : k === 'horse' ? '점프' : '부스트');
 function pHud(d) {
-  const jumps = d.k === 'horse', rc = d.k === 'runner', need = rc || d.k === 'sled' ? 50 : d.k === 'classic' || d.k === 'rc' ? 100 : jumps ? 33 : 10; // 이만큼 차야 쓸 수 있음
+  const jumps = d.k === 'horse', rc = d.k === 'runner', need = rc ? 50 : d.k === 'sled' ? 15 : d.k === 'classic' || d.k === 'rc' ? 100 : jumps ? 33 : 10; // 이만큼 차야 쓸 수 있음
   for (const h of HUDS) {
     const c = h.el.classList;
     h.el.hidden = !d.k;
     if (!d.k) continue;
-    c.toggle('robot', d.k === 'classic'); c.toggle('jump', jumps); c.toggle('radio', rc || d.k === 'sled'); c.toggle('sky', d.k === 'sled'); c.toggle('ride', d.k === 'runner'); c.toggle('big', d.k === 'rc'); c.toggle('on', !!d.b); c.toggle('full', !d.b && d.g >= 99); c.toggle('low', !d.b && d.g < need);
+    c.toggle('robot', d.k === 'classic'); c.toggle('jump', jumps); c.toggle('radio', rc); c.toggle('sky', d.k === 'sled'); c.toggle('ride', d.k === 'runner'); c.toggle('big', d.k === 'rc'); c.toggle('on', !!d.b); c.toggle('full', !d.b && d.g >= 99); c.toggle('low', !d.b && d.g < need);
     h.v.textContent = d.v;
     h.r.hidden = !d.n; h.r.innerHTML = `<b>${d.r}</b><small>/${d.n}</small>`;
     h.g.style.width = `${d.g}%`; h.nm.textContent = skillName(d.k); h.num.textContent = jumps ? Math.floor(d.g / 33) : rc ? Math.floor(d.g / 50) : d.g;

@@ -29,8 +29,8 @@ const ROPES = [
   ['hips', [-0.25, 1.045, -0.86], 'handl', [0, -0.02, -0.03], 0.0105, 0.1], ['hips', [0.45, 1.02, -0.86], 'handr', [0, -0.02, -0.03], 0.0105, 0.1],
 ];
 const BONE = Object.fromEntries(Object.keys(RIG).map((n, i) => [n, i])); // 뼈 이름 → 그림의 뼈 번호 (RIG 차례)
-const RN = 12, RS = 6; // 줄 하나의 마디·둘레 칸
-const ROPE = { reins: 0.25, sub: 1 / 90, iter: 12, damp: 0.985, g: 9.81 }; // (v0.149) 고삐는 끄는 줄보다 이만큼 더 김 · 셈 한 번의 최대 초 · 길이 맞추기 횟수 · 흔들림이 남는 몫 · 중력
+const RN = 16, RS = 6; // 줄 하나의 마디·둘레 칸
+const ROPE = { reins: 0.25, trace: 0.7 /* 그림의 늘어짐: 고삐는 손까지 거리 + reins, 끄는 줄은 + trace까지만 (물리 줄은 1.6m 늘어지지만 그대로 그리면 땅에 끌림) */, sub: 1 / 90, iter: 12, damp: 0.97, g: 9.81 }; // (v0.149) 고삐는 끄는 줄보다 이만큼 더 김 · 셈 한 번의 최대 초 · 길이 맞추기 횟수 · 흔들림이 남는 몫 · 중력
 const HAND = (n) => [(n === 'handl' ? -1 : 1) * 0.12, 1.2, 1.43]; // 손 자리 (레이서가 없을 때·줄 길이)
 const DEER_Z = 1.9; // (v0.149) 모델에서 루돌프 몸 가운데 (뒤로 −1.9m) → 차 가운데로
 const SPHERE = new THREE.Sphere(new V(0, 1, 2.4), 7.5), AX = new V(1, 0, 0), AY = new V(0, 1, 0), AZ = new V(0, 0, 1), _q = new Q(), _v = new V(), _a = new V(), _b = new V();
@@ -166,27 +166,33 @@ export class SledCar extends THREE.LOD {
     this.rope = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x5a0d10, roughness: 0.55, side: THREE.DoubleSide })); this.rope.castShadow = true; this.add(this.rope);
     // (v0.149) 줄마다 길이 = 모델의 두 고리 사이 + 늘어진 몫 (TOW.slack), 마디 자리(세상 좌표)·한 번 전 자리
     this.ropeL = ROPES.map(([, o0, n1, o1]) => { const e = RIG[n1] ? o1 : HAND(n1); return Math.hypot(e[0] - o0[0], e[1] - o0[1], e[2] - o0[2]) + TOW.slack + (RIG[n1] ? 0 : ROPE.reins); });
-    this.ropeP = ROPES.map(() => new Float32Array((RN + 1) * 3)); this.ropeQ = ROPES.map(() => new Float32Array((RN + 1) * 3)); this.ropeOk = false;
+    this.ropeL0 = this.ropeL.slice(); this.ropeP = ROPES.map(() => new Float32Array((RN + 1) * 3)); this.ropeQ = ROPES.map(() => new Float32Array((RN + 1) * 3)); this.ropeOk = false;
   }
   // (v0.149) 줄 물리: 양 끝(고리·손)은 뼈를 따라가고, 사이 마디는 관성·중력으로 움직이다 마디 길이를 지키게 여러 번 맞춤 → 늘어지면 처지고, 루돌프가 꺾으면 출렁이고, 팽팽하면 곧게
   _rope(go, dt = 0) {
     this.updateMatrixWorld(true);
     const P = this.rope.geometry.attributes.position, N = this.rope.geometry.attributes.normal, a = _a, b = _b, inv = this._inv || (this._inv = new THREE.Matrix4());
     const at = (n, o, out) => { if (RIG[n]) out.set(o[0] - RIG[n][0], o[1] - RIG[n][1], o[2] - RIG[n][2]).applyMatrix4(this.b[n].matrixWorld); else if (this.rider) out.set(...o).applyMatrix4(this.rider.b[n].matrixWorld); else { const h = HAND(n); out.set(h[0] - RIG.sled[0], h[1] - RIG.sled[1], h[2] - RIG.sled[2]).applyMatrix4(this.b.sled.matrixWorld); } return out; };
-    const sky = this._sky || 0, floor0 = sky > 0.05 ? -1e9 : this.getWorldPosition(_v).y + 0.03, floor1 = sky > 0.05 ? -1e9 : _v.setFromMatrixPosition(this.b.sled.matrixWorld).y + 0.05;
+    const sky = this._sky || 0, floor0 = sky > 0.05 ? -1e9 : this.getWorldPosition(_v).y + 0.04, floor1 = sky > 0.05 ? -1e9 : _v.setFromMatrixPosition(this.b.sled.matrixWorld).y + 0.12; // (썰매 뼈는 바닥보다 8cm 아래)
     const steps = dt > 0 ? Math.min(4, Math.ceil(dt / ROPE.sub)) : 0, h = steps ? dt / steps : 0, g = ROPE.g * h * h;
     inv.copy(this.matrixWorld).invert();
+    // (v0.152) 탈것과 같이 달리는 속도는 그대로 두고, 그에 대한 흔들림만 줄임 (예전엔 달리는 속도까지 깎아 줄이 바람에 날리듯 뒤·옆으로 휘었음)
+    const wp = _v.setFromMatrixPosition(this.matrixWorld), mv = this._mv || (this._mv = new V()), ok = this._mp && dt > 0 && this._mp.distanceTo(wp) < 6;
+    if (ok) mv.subVectors(wp, this._mp).multiplyScalar(1 / steps); else mv.set(0, 0, 0); (this._mp || (this._mp = new V())).copy(wp);
     let v = 0;
     ROPES.forEach(([n0, o0, n1, o1, r], j) => {
       at(n0, o0, a); at(n1, o1, b);
-      const X = this.ropeP[j], Y = this.ropeQ[j], L = this.ropeL[j], seg = L / RN;
+      const X = this.ropeP[j], Y = this.ropeQ[j], d0 = a.distanceTo(b), rein = !RIG[n1];
+      // (v0.152 사용자 "썰매 줄이 살짝 이상한 거 다듬어둬") 고삐: 레이서가 늘어진 만큼 당겨 쥠 (예전엔 끄는 줄만큼 길어 땅에 끌림) · 줄이 셈한 길이보다 더 벌어지면(팽팽할 때 늘어남) 그만큼 늘여서 마디가 지그재그로 꺾이지 않게
+      { const w = Math.min(this.ropeL0[j], d0 + (rein ? ROPE.reins : Math.min(ROPE.trace, d0 * 0.5))); /* 끄는 줄: 가까울수록 덜 늘어뜨려 좁은 V로 접히지 않게 */ this.ropeL[j] = this.ropeOk && dt > 0 ? this.ropeL[j] + (w - this.ropeL[j]) * Math.min(1, dt * 4) : w; }
+      const L = Math.max(this.ropeL[j], d0 * 1.002), seg = L / RN;
       if (!this.ropeOk || Math.hypot(X[0] - a.x, X[1] - a.y, X[2] - a.z) > 4 || Math.hypot(X[RN * 3] - b.x, X[RN * 3 + 1] - b.y, X[RN * 3 + 2] - b.z) > 4) { // 처음·순간 이동: 처진 줄로 놓음
         const d = a.distanceTo(b), sag = d < L ? Math.sqrt((3 * d * (L - d)) / 8) : 0;
         for (let i = 0; i <= RN; i++) { const t = i / RN, k = i * 3; X[k] = Y[k] = a.x + (b.x - a.x) * t; X[k + 1] = Y[k + 1] = a.y + (b.y - a.y) * t - sag * 4 * t * (1 - t); X[k + 2] = Y[k + 2] = a.z + (b.z - a.z) * t; }
       }
       for (let st = 0; st < steps; st++) {
         const f = (st + 1) / steps; // 끝은 이번 프레임 동안 고르게 옮김
-        for (let i = 1; i < RN; i++) { const k = i * 3; for (let c = 0; c < 3; c++) { const x = X[k + c], vx = (x - Y[k + c]) * ROPE.damp; Y[k + c] = x; X[k + c] = x + vx; } X[k + 1] -= g; }
+        for (let i = 1; i < RN; i++) { const k = i * 3; for (let c = 0; c < 3; c++) { const x = X[k + c], m = c === 0 ? mv.x : c === 1 ? mv.y : mv.z, vx = m + (x - Y[k + c] - m) * ROPE.damp; Y[k + c] = x; X[k + c] = x + vx; } X[k + 1] -= g; }
         const e0x = X[0] + (a.x - X[0]) * f, e0y = X[1] + (a.y - X[1]) * f, e0z = X[2] + (a.z - X[2]) * f, e1x = X[RN * 3] + (b.x - X[RN * 3]) * f, e1y = X[RN * 3 + 1] + (b.y - X[RN * 3 + 1]) * f, e1z = X[RN * 3 + 2] + (b.z - X[RN * 3 + 2]) * f;
         for (let it = 0; it < ROPE.iter; it++) {
           X[0] = e0x; X[1] = e0y; X[2] = e0z; X[RN * 3] = e1x; X[RN * 3 + 1] = e1y; X[RN * 3 + 2] = e1z;

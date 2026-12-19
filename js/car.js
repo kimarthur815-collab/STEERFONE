@@ -144,7 +144,9 @@ export const RUNNER = { highT: 35, minV: 14, bump: 2, drag: 0.2, pow: 0.1, cost:
 //   타는 동안 둘 다 능력·부스트를 못 씀. 또 누르면 바로 내림. 끝나면 마라토너는 앞으로 뛰어내리고(up m/s), 탈것은 제 레이서 밑으로 돌아감.
 //   pass: 바꾼 뒤 안 부딪히는 초 · 탈것이 부서지면(완전히) 바로 내림 → 원래 레이서는 부서진 탈것을 돌려받아 다시 나옴
 export const STEAL = { cost: 0.5, dur: 6, ahead: 30, behind: 12, side: 2.4, keep: 0.6, pass: 1.2, up: 4.6 };
-export const SLED = { cost: 0.5, dur: 4, h: 3.6, up: 0.7, down: 0.8, drag: 0.12, look: 1.5, over: 1.2, climb: 26, sink: 13, hold: 4 };
+// (v0.152 사용자 "날기 눌러서 부스터처럼 쓰게 … 꾹 눌러서 게이지 형태로 … 게이지 좀 적게") 누르면 떠오르고(start만큼 씀), 꾹 누르는 동안 높이 떠서 1초에 drain씩 닳음 → 떼거나 다 쓰면 cruise초 뒤 내려옴
+//   dur = 살짝 눌렀을 때 가장 짧게 나는 시간 (up 떠오름 + cruise + down 내려옴). 가득 찬 게이지로 약 4.5초 (예전엔 4초 × 2번)
+export const SLED = { start: 0.15, drain: 0.3, cruise: 0.2, dur: 1.7, ai: 1.6, h: 3.6, up: 0.7, down: 0.8, drag: 0.12, look: 1.5, over: 1.2, climb: 26, sink: 13, hold: 4 };
 const LIGHT = { rc: 30, runner: 14 }; // 부딪힐 때 가벼운 탈것
 const KIND_P = {
   runner: { drag: 0.91, mu: 1.58, brakeForce: 17500, brakeManual: 26000, halfLength: 0.35, halfWidth: 0.3, offGrip: 1, offDrag: 0, offRoll: 2.2 },
@@ -316,11 +318,17 @@ export class Car {
     if (this.swap.thief && req && !B.reqWas && this.swap.t < STEAL.dur - 0.4) this.swapOff = true;
     B.reqWas = req;
   }
-  // (v0.142) 썰매 하늘 날기: 두 번 누른 순간 한 번 → dur초 (v0.144 맵 밖에 바로 서 있을 때도)
+  // (v0.142) 썰매 하늘 날기 (v0.144 맵 밖에 바로 서 있을 때도) · (v0.152) 부스터처럼 꾹 눌러서: 누르는 동안 떠 있고 게이지가 닳음, 떼면 내려옴
   _soar(dt, req, sp) {
     const B = this.boost; B.on = B.was = false;
-    if (this.skyT > 0) { B.reqWas = req; return; }
-    if (req && !B.reqWas && B.g >= SLED.cost - 1e-6 && !this.dmg.dead && (!this.out || (this.out.upright && !this.out.fell && !this.autoReturn))) { B.g = Math.max(0, B.g - SLED.cost); B.n++; this.skyT = SLED.dur; this.skyB = null; this.soars = (this.soars || 0) + 1; }
+    if (this.skyT > 0) {
+      const S = SLED, top = S.down + S.cruise; // 이 아래로 skyT가 줄면 내려오기 시작
+      if (this.skyHold && (!req || B.g <= 0 || this.dmg.dead)) this.skyHold = false; // 한 번 떼면 끝 (다시 눌러도 안 늘어남)
+      if (this.skyHold && this.skyT <= top + 1e-9) { B.g = Math.max(0, B.g - S.drain * dt); this.skyT = top; } // 다 떠오른 뒤 꾹 누르는 동안: 높이 그대로 · 게이지 닳음 (떠오르는 값은 start로 이미 냄)
+      B.reqWas = req; return;
+    }
+    this.skyHold = false;
+    if (req && !B.reqWas && B.g >= SLED.start - 1e-6 && !this.dmg.dead && (!this.out || (this.out.upright && !this.out.fell && !this.autoReturn))) { B.g = Math.max(0, B.g - SLED.start); B.n++; this.skyT = SLED.dur; this.skyHold = true; this.skyB = null; this.soars = (this.soars || 0) + 1; }
     B.reqWas = req; this._fill(dt, sp);
   }
   // (v0.144) 나는 높이: 바닥(skyB) + h·sky. 바닥은 도로·땅을 따라가다 앞길의 나무·집·언덕보다 높게 미리 솟음. 다 날고 코스 밖이면 맵 밖 물리로 → true

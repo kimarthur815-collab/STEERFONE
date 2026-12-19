@@ -211,7 +211,7 @@ export class PickStage {
       if (hit(D.jump)) this.sounds.push({ k: 'jump-air', gain: 0.8, rate: 1.15 }); if (hit(D.jump + 0.5)) { this.sounds.push({ k: 'part-light', gain: 0.8, rate: 0.8 }); this.shake = 0.6; } this.shake = damp(this.shake, 0, 7, dt);
     } else if (d.k === 'sled') { // (v0.142) 달리다 둥실 떠올라 살짝 흔들리며 날다 사뿐히 내려앉음
       const k = ease(D.up, D.up + 0.9, t) * (1 - ease(D.down, D.down + 0.9, t)); v.wu = 11 * ease(0.1, 0.8, t) * (1 - ease(D.down + 0.8, D.dur, t)); v.sky = k; v.z = this.z + D.h * k + 0.12 * k * Math.sin(t * 3.2); v.pitch = 0.16 * (ease(D.up, D.up + 0.4, t) * (1 - ease(D.up + 0.4, D.up + 1, t))) - 0.1 * (ease(D.down, D.down + 0.4, t) * (1 - ease(D.down + 0.4, D.down + 1, t)));
-      if (hit(D.up)) this.sounds.push({ k: 'bells-up', gain: 1, rate: 1 }); this.gauge = 1 - 0.5 * ease(D.up, D.up + 0.3, t);
+      if (hit(D.up)) this.sounds.push({ k: 'bells-up', gain: 1, rate: 1 }); this.gauge = 1 - 0.15 * ease(D.up, D.up + 0.3, t) - 0.65 * ease(D.up + 0.9, D.down, t); // (v0.152 누르는 동안 닳음)
     } else if (d.k === 'rc') { // 레이서가 조종기를 내밀면 RC카가 쑥 커짐 (6m), 바퀴가 돌며 좌우로 꺾이다 도로 작아짐
       const k = ease(D.run[0], D.run[0] + 0.5, t) * (1 - ease(D.run[1] - 0.5, D.run[1], t)); v.big = t >= D.on[0] && t < D.on[1];
       v.wu = 9 * k; v.inGas = k; v.delta = 0.36 * k * Math.sin(t * 4.2); v.press = t > D.on[0] - 0.2 && t < D.on[1] ? 1 : 0;
