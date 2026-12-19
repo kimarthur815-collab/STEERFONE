@@ -73,6 +73,9 @@ const RB = [
   [0.1, 0.29, 0.05], [-0.1, 0.29, 0.05], [0.23, 0.36, 0.48], [-0.23, 0.36, 0.48], // 지붕·날개
 ].map(rb);
 const RC_SHAPE = { WB: RW, ALL: RW.concat(RB), BOX: [0.5, 0.33, 0.05 - RCG, 0.12 - RCG], cg: RCG, I: [45, 95, 130], yawI: 2400, arm: [1.2, -1.4], spin: 14, lowU: -0.06, roofU: 0.14, wheelsX: [0.35, -0.3] };
+// 오토바이: 바퀴 자리는 말처럼 (조종감이 같게) + 낮고 좁은 몸통
+const KB = [[0.36, 0.95, -0.55], [-0.36, 0.95, -0.55], [0.2, 0.3, -1.0], [-0.2, 0.3, -1.0], [0.2, 0.4, 1.0], [-0.2, 0.4, 1.0], [0, 1.5, 0.3]].map(toBody);
+const BIKE_SHAPE = { WB: HW, ALL: HW.concat(KB), BOX: [1.05, 0.36, 0.15 - 0.4, 0.5 - 0.4] };
 const CAR_SHAPE = { WB, ALL, BOX }, HORSE_SHAPE = { WB: HW, ALL: HW.concat(HB), BOX: [1.45, 0.45, 0.2 - 0.4, 0.6 - 0.4] };
 
 // ---------- 작은 벡터·사원수 ----------
@@ -118,10 +121,10 @@ export class Tumble {
     this.p = add([car.x, car.y, car.z], u, this.cg); // 무게중심
     this.v = vel.slice();
     this.w = add([0, 0, car.r || 0], toWorld(axes(this.q), spin)); // 세상 각속도 (+ 몸 축 회전 spin)
-    this.horse = car.kind === 'horse' || car.kind === 'runner' || car.kind === 'sled'; this.sled = car.kind === 'sled'; // (v0.095) 험지에서도 도로 접지, 늘 바로 섬
+    this.horse = car.kind === 'horse' || car.kind === 'runner' || car.kind === 'sled' || car.kind === 'bike'; this.bike = car.kind === 'bike'; this.sled = car.kind === 'sled'; // (v0.095) 험지에서도 도로 접지, 늘 바로 섬
     this.offRoll = (car.p && car.p.offRoll) || 1; // (v0.098) 탈것마다 맵 밖 굴림 저항
     this.rc = car.kind === 'rc';
-    this.shape = car.kind === 'runner' ? RUN_SHAPE : this.horse ? HORSE_SHAPE : this.rc ? RC_SHAPE : CAR_SHAPE;
+    this.shape = car.kind === 'runner' ? RUN_SHAPE : this.bike ? BIKE_SHAPE : this.horse ? HORSE_SHAPE : this.rc ? RC_SHAPE : CAR_SHAPE;
     this.hits = []; // 이번 스텝 세게 부딪힌 곳 [앞, 왼쪽, 세기, 손상 배율, 땅이면 1] (손상용)
     this.hint = car.hint ?? -1; // 가까운 도로 찾기 (코스 표본 번호)
     this.ctl = null; this.onRail = null; this.wheelsOn = 0; this.wheelsRoad = 0; this.sub = 0; this.upDot = 1;
@@ -208,7 +211,7 @@ export class Tumble {
       if (ctl && i < 2 && ctl.delta) { const c = Math.cos(ctl.delta), s2 = Math.sin(ctl.delta); fw = add(scl(A[0], c), A[1], s2); }
       const d = norm(add(fw, n, -dot(fw, n))), lat = cross(n, d);
       const arm = rc ? add(Pi.r, A[0], rc.arm[i < 2 ? 0 : 1] - ALL[i][0]) : null, vq = rc ? add(this.v, cross(this.w, arm)) : vp; // (RC카: 큰 차 바퀴 자리의 빠르기)
-      const vt = add(vq, n, rc ? -dot(vq, n) : -vn), vl = dot(vt, d), vy = dot(vt, lat), kind = horse && (!this.sled || Pi.kind > 4) && Pi.kind !== 3 && (this.sled || Pi.kind !== 5) ? 0 : Pi.kind; // (v0.095 말: 풀·모래·자갈도 도로처럼)
+      const vt = add(vq, n, rc ? -dot(vq, n) : -vn), vl = dot(vt, d), vy = dot(vt, lat), kind = horse && !this.bike && (!this.sled || Pi.kind > 4) && Pi.kind !== 3 && (this.sled || Pi.kind !== 5) ? 0 : Pi.kind; // (v0.095 말: 풀·모래·자갈도 도로처럼)
       const cap = (T.mu[kind] + (kind && kind !== 5 ? Math.min(T.plowMax, T.plow * Math.max(0, Math.abs(vy) - T.plowFrom)) * (this.landK || 1) : 0)) * Fn * (ctl && ctl.grip ? ctl.grip : 1);
       let Fx = -Math.sign(vl) * Math.min(T.rollRes[kind] * (Pi.kind ? this.offRoll : 1) * Fn, 4000 * Math.abs(vl)), capY = cap;
       if (kind === 4) Fx -= Math.sign(vl) * Math.min(T.gravelDrag * Math.abs(vl), cap);
@@ -242,7 +245,7 @@ export class Tumble {
       const fw = norm(add(A[0], n, -dot(A[0], n))), lt = cross(n, fw), vf = dot(this.v, fw), vlat = dot(this.v, lt), sp2 = Math.hypot(vf, vlat);
       const beta = sp2 > 2 ? Math.atan2(vlat, Math.abs(vf)) : 0, rN = dot(this.w, n);
       if (Math.abs(beta) > (T.assistSlip * Math.PI) / 180 && sp2 > 2) {
-        const mu = T.mu[horse && !this.sled && this.kind !== 3 ? 0 : this.kind ?? 1], rMax = (mu * 9.81) / Math.max(sp2, 1), rDes = Math.max(-rMax, Math.min(rMax, (vf * Math.tan(ctl.delta || 0)) / 2.6)), over = rN - rDes;
+        const mu = T.mu[horse && !this.bike && !this.sled && this.kind !== 3 ? 0 : this.kind ?? 1], rMax = (mu * 9.81) / Math.max(sp2, 1), rDes = Math.max(-rMax, Math.min(rMax, (vf * Math.tan(ctl.delta || 0)) / 2.6)), over = rN - rDes;
         if (Math.sign(over) === Math.sign(rN)) tau = add(tau, n, -T.assist * over * I[2]);
       }
     }

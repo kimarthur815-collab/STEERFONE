@@ -27,7 +27,7 @@
 
 ## 지금 있는 것
 - 맵 4: 해안 고가 `coast` · 서킷 `circuit` · 사막 협곡 `desert`(처음 맵) · 겨울 산장 `winter`
-- 탈것 6: 스포츠카 `sport` · 클래식 `classic`(로봇 변신) · 말 `horse`(점프) · 마라토너 `runner`(얻어타기) · 루돌프 썰매 `sled`(하늘 날기) · RC카 `rc`(거대화)
+- 탈것 7: 오토바이 `bike`(윌리 · 발차기, `docs/handoff-bike.md`) · 스포츠카 `sport` · 클래식 `classic`(로봇 변신) · 말 `horse`(점프) · 마라토너 `runner`(얻어타기) · 루돌프 썰매 `sled`(하늘 날기) · RC카 `rc`(거대화)
 - 방식: 기본 · 그랑프리(맵 2·3·4개) · 서바이벌 (혼자·2인용·온라인 — 온라인은 `docs/handoff-online-modes.md`), 자유 주행, 튜토리얼
 - 배경 음악: 맵마다 한 곡 (`js/music.js`, `audio/bgm/`)
 - 그래픽 자동·아주 낮음·낮음·중간·높음, 폰 핸들(QR)·폰 한 대·버튼·키보드
@@ -39,7 +39,7 @@
 | 차 물리·탈것 능력 값 | `js/car.js` (맵 밖·공중은 `js/tumble.js`) |
 | 코스·땅·맵 | `js/track.js` `js/terrain.js` `js/maps.js` `js/desert.js` `js/winter.js` `js/circuit.js` |
 | 그리기 | `js/scene.js`, `js/env/*` (효과 `wreck.js`, 하늘 `sky.js`, 겨울 `winter*.js`) |
-| 탈것 모습 | `js/classic` `js/horse` `js/runner` `js/sled` `js/rc`, 드리프트 자세 `js/driftpose.js` |
+| 탈것 모습 | `js/classic` `js/horse` `js/runner` `js/sled` `js/rc` `js/bike`, 드리프트 자세 `js/driftpose.js` |
 | AI·레이스·점수·방식 | `js/ai.js` `js/race.js` `js/score.js` `js/modes.js` |
 | 폰·온라인 | `js/phone.js` `js/net.js` `js/online.js`, 껍데기 `play.html` |
 

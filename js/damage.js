@@ -81,6 +81,8 @@ export const PART_INFO = {
   wheel_rl: { name: '뒤왼쪽 바퀴', wheel: true, what: [null, '엔진 힘 −40% · 접지 −30%'] },
   wheel_rr: { name: '뒤오른쪽 바퀴', wheel: true, what: [null, '엔진 힘 −40% · 접지 −30%'] },
 };
+// (오토바이) 같은 자리의 오토바이 부품 이름 (없는 부품은 안 알림). 바퀴는 안 떨어지고 찌그러짐
+export const BIKE_PART = { splitter: '앞 흙받이', hood: '앞유리', door_l: '왼쪽 옆 덮개', door_r: '오른쪽 옆 덮개', mirror_l: '왼쪽 거울', mirror_r: '오른쪽 거울', skirt_r: '배기통', bumperR: '번호판', wheel_fl: '앞바퀴', wheel_rl: '뒷바퀴' };
 export const WHEEL_OFF = { power: 0.6, grip: 0.7 }; // 바퀴가 빠지면 (하나라도)
 export const HP_NOTES = [75, 50, 25]; // 내구도가 이 밑으로 내려가면 한 번씩 알림 (엔진 힘·공기 저항)
 

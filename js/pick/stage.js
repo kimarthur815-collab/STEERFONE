@@ -16,7 +16,7 @@ export const STAGE = {
   spin: 0.14, idle: 1.4, // 저절로 도는 빠르기 (rad/s), 손을 떼고 다시 돌기 시작할 때까지 (초)
   key: 150, keyAng: 0.46, env: 1.7, // 조명 세기·폭 (rad), 하늘빛이 탈것에 비치는 세기
   // 탈것마다: top 꼭대기 높이 (받침대 앞 끝부터 여기까지 빈자리에 들어오게, m), eye 카메라 높이 (받침대 위 m)
-  view: { sport: { top: 1.3, eye: 1.35 }, classic: { top: 1.5, eye: 1.4 }, horse: { top: 2.8, eye: 1.4 }, robot: { top: 5.5, eye: 1.5 }, jump: { top: 5.05, eye: 1.6 }, rc: { top: 1.95, eye: 1.15 }, runner: { top: 2.1, eye: 1.2 }, ride: { top: 3.1, eye: 1.45 }, giant: { top: 3.9, eye: 1.5 }, sled: { top: 2.9, eye: 1.5 }, soar: { top: 5.4, eye: 1.6 } },
+  view: { sport: { top: 1.3, eye: 1.35 }, classic: { top: 1.5, eye: 1.4 }, horse: { top: 2.8, eye: 1.4 }, robot: { top: 5.5, eye: 1.5 }, jump: { top: 5.05, eye: 1.6 }, rc: { top: 1.95, eye: 1.15 }, runner: { top: 2.1, eye: 1.2 }, ride: { top: 3.1, eye: 1.45 }, giant: { top: 3.9, eye: 1.5 }, sled: { top: 2.9, eye: 1.5 }, soar: { top: 5.4, eye: 1.6 }, bike: { top: 1.85, eye: 1.2 }, wheelie: { top: 2.55, eye: 1.3 } },
   wide: 1.04, // 받침대가 빈자리 폭보다 이만큼 넓어도 됨 (양 끝이 살짝 넘침)
   ring: 0.9, // 받침대 둘레 불빛 세기
   swap: { off: 0.13, on: 0.5 }, // 바꿀 때 조명이 꺼지고 켜지는 시간 (초)
@@ -28,6 +28,7 @@ const DEMO = {
   runner: { dur: 4.4, dip: [0.3, 4.0], jump: 1.3, off: 3.75, yaw: 0.62 },
   rc: { dur: 4.6, on: [0.7, 3.6], run: [0.2, 3.9], yaw: 0.5 },
   sled: { dur: 5.2, up: 0.9, down: 3.6, h: 2.3, yaw: PI / 2 - 0.42 },
+  bike: { dur: 5.0, on: [0.6, 2.9], kick: 3.5, yaw: PI / 2 - 0.45 }, // (윌리 → 발차기)
   horse: { dur: 3.5, trot: [0.1, 2.9], air: 0.95, v: 7.4, g: 10.9, yaw: PI / 2 - 0.3 },
 };
 const ease = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -50,7 +51,7 @@ export class PickStage {
     if (!S) { const i = Math.round((tr.length - 40) / tr.seg) % tr.count; this.tod = 0.6; this.dim = 0.42; this.face = Math.atan2(tr.ty[i], tr.tx[i]) + 0.02; } // 서킷: 해 진 뒤 푸른 저녁, 출발 신호 문과 관중석 쪽 (해 쪽은 벽이라)
     this.frame = { x: 0.02, y: 0.2, w: 0.58, h: 0.58 };
     this.v = { x: this.x, y: this.y, z: this.z, heading: 0, pitch: 0, roll: 0, u: 0, v: 0, wu: 0, delta: 0, accLat: 0, accLong: 0, dmg: new Damage(), gone: false, out: false, offmap: false, wc: null,
-      inGas: 0, inBrk: 0, hint: -1, d: 0, gear: 1, rpm: 0, boost: false, pen: false, robot: false, down: false, air: false, hb: false, off: false, drift: false, brk: 0 };
+      inGas: 0, inBrk: 0, hint: -1, d: 0, gear: 1, rpm: 0, boost: false, kicks: 0, kkS: 1, pen: false, robot: false, down: false, air: false, hb: false, off: false, drift: false, brk: 0 };
     this.yaw = STAGE.yaw; this.vy = 0; this.yawT = null; this.idle = 0; this.drag = null;
     this.light = 0; this.next = null; this.swT = 0; this.kind = 'sport';
     this.demo = null; this.gauge = 1; // 받침대 둘레 불빛 = 능력 게이지 (0~1)
@@ -139,7 +140,7 @@ export class PickStage {
     this.demo = { t: 0, k: this.kind, air: false }; this.yawT = null; this.drag = null;
     return true;
   }
-  _end() { this.demo = null; Object.assign(this.v, { boost: false, robot: false, air: false, inGas: 0, rpm: 0, wu: 0, pitch: 0, x: this.x, y: this.y, z: this.z, delta: 0, press: 0, ride: false, big: false, sky: 0 }); if (this.prop) this.prop.visible = false; }
+  _end() { this.demo = null; Object.assign(this.v, { boost: false, robot: false, air: false, inGas: 0, rpm: 0, wu: 0, pitch: 0, x: this.x, y: this.y, z: this.z, delta: 0, press: 0, ride: false, big: false, sky: 0, whl: undefined }); if (this.prop) this.prop.visible = false; }
   propLv(W) { return W.oppLv(this.lv); }
   get demoDur() { return DEMO[this.kind].dur; }
 
@@ -212,6 +213,10 @@ export class PickStage {
     } else if (d.k === 'sled') { // (v0.142) 달리다 둥실 떠올라 살짝 흔들리며 날다 사뿐히 내려앉음
       const k = ease(D.up, D.up + 0.9, t) * (1 - ease(D.down, D.down + 0.9, t)); v.wu = 11 * ease(0.1, 0.8, t) * (1 - ease(D.down + 0.8, D.dur, t)); v.sky = k; v.z = this.z + D.h * k + 0.12 * k * Math.sin(t * 3.2); v.pitch = 0.16 * (ease(D.up, D.up + 0.4, t) * (1 - ease(D.up + 0.4, D.up + 1, t))) - 0.1 * (ease(D.down, D.down + 0.4, t) * (1 - ease(D.down + 0.4, D.down + 1, t)));
       if (hit(D.up)) this.sounds.push({ k: 'bells-up', gain: 1, rate: 1 }); this.gauge = 1 - 0.15 * ease(D.up, D.up + 0.3, t) - 0.65 * ease(D.up + 0.9, D.down, t); // (v0.152 누르는 동안 닳음)
+    } else if (d.k === 'bike') { // 앞바퀴를 번쩍 들고 달리다 내려놓고, 옆으로 발차기
+      const on = t >= D.on[0] && t < D.on[1], k = ease(D.on[0], D.on[0] + 0.25, t) * (1 - ease(D.on[1], D.on[1] + 0.35, t)); v.whl = on; v.wu = 34 * ease(0.1, 0.8, t) * (1 - ease(D.on[1], D.dur - 0.3, t)); v.inGas = t < D.on[1] ? 1 : 0; v.rpm = 1500 + 6500 * k;
+      if (hit(D.on[0])) this.sounds.push({ k: 'boost-start', gain: 0.9, rate: 1.25 }); if (hit(D.kick)) { v.kicks = (v.kicks || 0) + 1; v.kkS = -1; this.sounds.push({ k: 'jump-air', gain: 0.8, rate: 1.4 }, { k: 'stomp', gain: 0.5, rate: 1.5 }); }
+      this.shake = 0.5 * k; this.blur = 1.1 * k; this.gauge = 1 - ease(D.on[0], D.on[1], t);
     } else if (d.k === 'rc') { // 레이서가 조종기를 내밀면 RC카가 쑥 커짐 (6m), 바퀴가 돌며 좌우로 꺾이다 도로 작아짐
       const k = ease(D.run[0], D.run[0] + 0.5, t) * (1 - ease(D.run[1] - 0.5, D.run[1], t)); v.big = t >= D.on[0] && t < D.on[1];
       v.wu = 9 * k; v.inGas = k; v.delta = 0.36 * k * Math.sin(t * 4.2); v.press = t > D.on[0] - 0.2 && t < D.on[1] ? 1 : 0;
@@ -256,6 +261,7 @@ export class PickStage {
     if (d && d.k === 'runner') to = mixV(to, S.view.ride, ease(0.3, 1.0, d.t) * (1 - ease(3.9, 4.3, d.t)));
     if (d && d.k === 'sled') to = mixV(to, S.view.soar, ease(0.6, 1.5, d.t) * (1 - ease(3.8, 4.7, d.t)));
     if (d && d.k === 'rc') to = mixV(to, S.view.giant, ease(0.4, 1.0, d.t) * (1 - ease(3.6, 4.2, d.t)));
+    if (d && d.k === 'bike') to = mixV(to, S.view.wheelie, ease(0.4, 0.9, d.t) * (1 - ease(2.9, 3.4, d.t)));
     if (d && d.k === 'horse') to = mixV(to, S.view.jump, ease(0.25, 0.95, d.t) * (1 - ease(2.3, 3.2, d.t)));
     for (const k in to) c[k] = damp(c[k], to[k], 9, dt);
     const nx = 2 * (F.x + F.w / 2) - 1, ny = 1 - 2 * (F.y + F.h / 2);
@@ -281,7 +287,7 @@ export class PickStage {
     const on = Math.round(this.ringN * this.gauge), per = this.ring.geometry.userData.per;
     this.ring.geometry.setDrawRange(0, on * per); this.ringBack.geometry.setDrawRange(on * per, (this.ringN - on) * per);
     this.turn.rotation.y = this.v.heading - PI / 2;
-    const up = this.v.z - this.z, k = 1 / (1 + up * 0.5), rk = d && d.k === 'classic' ? this.robotK || 0 : 0, car = this.kind !== 'horse', prop = !!(this.prop && this.prop.visible), rc = this.kind === 'rc' ? 0.3 * (W.meOut && W.meOut.rc ? Math.min(3.9, W.meOut.big) : 1) : this.kind === 'runner' && !prop ? 0.26 : 1;
+    const up = this.v.z - this.z, k = 1 / (1 + up * 0.5), rk = d && d.k === 'classic' ? this.robotK || 0 : 0, car = this.kind !== 'horse' && this.kind !== 'bike', prop = !!(this.prop && this.prop.visible), rc = this.kind === 'rc' ? 0.3 * (W.meOut && W.meOut.rc ? Math.min(3.9, W.meOut.big) : 1) : this.kind === 'runner' && !prop ? 0.26 : 1;
     const tx = car ? this.shCar : this.shHorse; if (this.shade.material.map !== tx) { this.shade.material.map = tx; this.shade.material.needsUpdate = true; }
     this.shade.scale.set((car ? 2.9 : 1.7) * (2 - k) * rc, (car ? 5.6 - 2.4 * rk : 3.7) * (2 - k) * rc * 0.95, 1); this.shade.material.opacity = 0.92 * k * k;
     const hz = W.post.haze.uniforms; // 부스트: 탈것 둘레로 배경이 흐름

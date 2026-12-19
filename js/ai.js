@@ -207,6 +207,16 @@ export class Driver {
       boost = this.flyT > 0 && (c.skyT > 0 || this.flyT >= SLED.ai - 0.05);
       if (c.sky > 0.3) { follow = Infinity; this.side *= 0.99; }
     }
+    if (c.kind === 'bike') { // AI 오토바이: 앞을 막은 느린 차가 가까우면 비키지 않고 윌리로 밟고 넘음 (한 번 넘고 5초 쉼)
+      this.hopT = Math.max(0, (this.hopT || 0) - 1 / 240);
+      if (blk && !this.hopT && !c.out && !(c.downT > 0) && !blk.robotOn && !blk.big && v > 14 && blkA < 30 && (blkA - 3) / Math.max(0.5, v - Math.max(0, blk.u)) < 2.2 && B.g > 0.3 && Math.abs(blk.trackD - c.trackD) < 1.6) this.wh = 2.5; // (이만큼 초 동안 누름)
+      if (this.wh > 0) {
+        this.wh -= 1 / 240; boost = true; follow = Infinity;
+        if ((c.climbs || 0) !== (this.whN || 0)) { this.wh = 0; this.hopT = 5; }
+        else if (blk && !c.out) { this.side += clamp(clamp(blk.trackD, -hw, hw) - this.line[i] - this.side, -0.06, 0.06); }
+      }
+      this.whN = c.climbs || 0;
+    }
     if (c.swap && !c.swap.thief) boost = false; // (v0.150 뺏은 탈것·끌려난 동안: 능력 없음 — 누르면 바로 내려 버림)
     const hop = boost && (c.kind === 'horse' || c.kind === 'rc' || c.kind === 'runner' || c.kind === 'sled');
     if (hop) boost = false;

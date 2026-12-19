@@ -15,7 +15,7 @@ export const AXES = [ // 육각형 꼭짓점: 위에서부터 시계 방향 (맨
 // line = 소개 한 줄 (클래식은 사용자가 정한 말투 "평범한 자동차 입니다 로봇으로 변하는 것만 빼면요", 스포츠카·말은 사용자가 이쪽이 낫다고 함)
 export const VEHICLES = {
   sport: {
-    id: 'sport', name: '스포츠카', line: '여섯 중 가장 빨라요',
+    id: 'sport', name: '스포츠카', line: '일곱 중 가장 빨라요',
     real: { speed: 259, brake: 97, sand: 69, tough: 100 }, feel: { style: 9, hard: 4 },
     base: { name: '간지난다', text: '' },
     skill: { name: '부스트', text: '가속을 두 번 누르고 있으면 불을 뿜으며 더 빨라져요', gauge: 1 },
@@ -55,6 +55,13 @@ export const VEHICLES = {
     base: { name: '미니 사이즈', text: '길이 1m라 차 사이로 쏙 빠져나가요' },
     skill: { name: '거대화', text: '6초 동안 6m로 커져서 부딪히는 차를 다 튕겨 내요', gauge: 1 },
     note: { style: '작아서 더 눈에 띄는 빨간 버기', hard: '가장 어려워요. 작고 약해서 치이면 바로 날아가요' },
+  },
+  bike: {
+    id: 'bike', name: '오토바이', line: '수명은 짧게, 배기음은 길게', // (사용자가 정한 글)
+    real: { speed: 259, brake: 87, sand: 68, tough: 60 }, feel: { style: 9, hard: 7 },
+    base: { name: '발차기', text: '3초쯤 옆에 있는 탈것은 저절로 발로 차서 밀어내요' },
+    skill: { name: '윌리', text: '꾹 누르는 동안 앞바퀴를 들고 급가속하고, 앞차는 밟고 넘어가요', gauge: 1 },
+    note: { style: '무릎이 땅에 닿을 듯 눕는 빨간 레이싱 바이크', hard: '어려워요. 빠르고 잘 꺾이지만 세게 부딪히면 튕겨 나가요' },
   },
 };
 

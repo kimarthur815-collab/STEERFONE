@@ -8,7 +8,7 @@ import { seatFor } from './modes.js';
 
 export const MAX_PLAYERS = 4;
 import { towStep } from './sled/tow.js';
-export const KINDS = ['sport', 'classic', 'horse', 'runner', 'rc', 'sled']; // 탈것 (v0.095 말)
+export const KINDS = ['sport', 'classic', 'horse', 'runner', 'rc', 'sled', 'bike']; // 탈것 (v0.095 말)
 const COLORS = 6; // 색 수 (scene.js LIVERIES)
 const RATE = 1 / 30; // 상태 보내는 간격 (초)
 
@@ -158,6 +158,11 @@ export class Online extends Emitter {
       else if (d.t === 'car') { const p = this.players.find((x) => x.slot === L.slot); if (p) { p.car = KINDS.includes(d.car) ? d.car : 'sport'; p.color = this._colorFor(d.color, p.slot, p.color); this._roomChanged(); } } // (v0.080 친구가 차를 바꿈 · v0.103 색)
       else if (d.t === 'swap' && d.a === `p${L.slot}` && typeof d.b === 'string') { // (v0.150 친구 마라토너의 자리 뺏기: 받고, 다른 친구들에게 전함)
         const m = { t: 'swap', a: d.a, b: d.b, on: d.on ? 1 : 0 };
+        this.emit('ctl', m);
+        for (const L2 of this.links.values()) if (L2 !== L) this._send(L2.ctl, m);
+      }
+      else if (d.t === 'kick' && d.a === `p${L.slot}` && typeof d.b === 'string') { // (오토바이 발차기: 받고, 다른 친구들에게 전함)
+        const m = { t: 'kick', a: d.a, b: d.b, s: d.s < 0 ? -1 : 1 };
         this.emit('ctl', m);
         for (const L2 of this.links.values()) if (L2 !== L) this._send(L2.ctl, m);
       }
@@ -316,6 +321,8 @@ export class Online extends Emitter {
     const x = { t: 'swap', a: m.a, b: m.b, on: m.on ? 1 : 0 };
     if (this.role === 'guest') this.toHost(x); else this.broadcast(x);
   }
+  // (오토바이 발차기) 내 기기가 모는 오토바이 a가 b를 왼쪽(1)·오른쪽(−1)으로 참
+  sendKick(m) { const x = { t: 'kick', a: m.a, b: m.b, s: m.s }; if (this.role === 'guest') this.toHost(x); else this.broadcast(x); }
   // (v0.047 점수 합산) 방장 → 다들: 남은 시간·레이스 끝(최종 순위)·점수 / 친구 → 방장: 내 차 기록
   broadcast(msg) { if (this.role === 'host') for (const L of this.links.values()) this._send(L.ctl, msg); }
   toHost(msg) { if (this.role === 'guest' && this.host) this._send(this.host.ctl, msg); }

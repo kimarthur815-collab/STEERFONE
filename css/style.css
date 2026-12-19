@@ -575,11 +575,12 @@ body.touch.mmOn:not(.split) #notes { right:calc(1.4rem + var(--mmW)); }
   border-top:.25rem solid var(--acc); color:var(--ink); }
 #dmgCar { height:4.3rem; width:auto; overflow:visible; }
 /* (v0.095) 말: 위에서 본 말 그림 한 덩어리 (남은 내구도 색) */
-#dmgCar .d-horse, #dmgCar .d-man { display:none; fill:#dfe2e7; }
+#dmgCar .d-horse, #dmgCar .d-man, #dmgCar .d-bike { display:none; fill:#dfe2e7; }
 .horse > #dmgCar > * { display:none; }
 .horse > #dmgCar > .d-horse { display:block; }
 .horse.runner > #dmgCar > .d-horse { display:none; } .horse.runner > #dmgCar > .d-man { display:block; }
 #dmgCar .d-engine.z1 ~ .d-man { fill:#ffcf1a; } #dmgCar .d-engine.z2 ~ .d-man { fill:#ff8a1a; } #dmgCar .d-engine.z3 ~ .d-man { fill:var(--brk); }
+#dmgBox.bike > #dmgCar > * { display:none; } #dmgBox.bike > #dmgCar > .d-bike { display:block; } #dmgCar .d-engine.z1 ~ .d-bike { fill:#ffcf1a; } #dmgCar .d-engine.z2 ~ .d-bike { fill:#ff8a1a; } #dmgCar .d-engine.z3 ~ .d-bike { fill:var(--brk); } /* (오토바이) */
 #dmgCar .d-engine.z1 ~ .d-horse { fill:#ffcf1a; }
 #dmgCar .d-engine.z2 ~ .d-horse { fill:#ff8a1a; }
 #dmgCar .d-engine.z3 ~ .d-horse { fill:var(--brk); }
