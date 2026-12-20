@@ -17,9 +17,10 @@ with sync_playwright() as p:
     g=b.new_context(locale='ko-KR', viewport={'width':844,'height':390},device_scale_factor=2,has_touch=True,is_mobile=True).new_page()
     g.route(lambda u:not(u.startswith('http://127.0.0.1') or u.startswith('data:') or u.startswith('blob:')),lambda r:r.abort())
     g.goto('http://127.0.0.1:8126/phone.html'); g.wait_for_timeout(1500)
-    g.add_style_tag(content="#center .phud *{transition:none!important;animation:none!important} #wheel{transition:none!important} .pedal{transition:none!important} #ver{display:none!important}")
-    g.evaluate("""()=>{for(const s of document.querySelectorAll('#stage>section'))s.hidden=s.id!=='pad';const $=(i)=>document.getElementById(i);$('status2').textContent='연결됨';const h=document.querySelector('#center .phud');h.hidden=false;document.getElementById('gas').classList.add('on');
-      window.st=(a,v,q,r)=>{h.querySelector('.ph-r').innerHTML='<b>'+r+'</b><small>/4</small>';h.querySelector('.ph-v b').textContent=Math.round(v);h.querySelector('.ph-g i b').style.width=q+'%';h.querySelector('.ph-g em').textContent=Math.round(q);$('wheel').style.transform=`rotate(${a.toFixed(1)}deg)`;const n=Math.round(a);$('deg').textContent=`${n>0?'오른쪽 ':n<0?'왼쪽 ':''}${Math.abs(n)}°`}}""")
+    g.add_style_tag(content="#center .phud *, #wheel, .pedal{transition:none!important;animation:none!important} #ver{display:none!important}")
+    # (v0.175 새 화면) 기울이기 판: 왼쪽 브레이크 · 가운데 속도와 핸들 · 오른쪽 가속(누른 채 = 노랑)
+    g.evaluate("""()=>{for(const s of document.querySelectorAll('#stage>section'))s.hidden=s.id!=='pad';const $=(i)=>document.getElementById(i);$('status2').textContent='';const h=document.querySelector('#center .phud');h.hidden=false;$('gas').classList.add('on');
+      window.st=(a,v,q,r)=>{h.querySelector('.ph-r').innerHTML='<b>'+r+'</b><small>/4</small>';h.querySelector('.ph-v b').textContent=Math.round(v);h.querySelector('.ph-g i b').style.width=q+'%';h.querySelector('.ph-g small').textContent='부스트';$('wheel').style.transform=`rotate(${a.toFixed(1)}deg)`}}""")
     for mp,sh,r in (('coast','p1',2),('winter','p2',1)):
         s=state(mp,sh); print(sh,len(s),s.get(0),s.get(30))
         for k,(a,v,q) in s.items(): g.evaluate(f"st({a},{v},{max(8,min(100,q))},{r})"); g.screenshot(path=f'{O}{sh}_{k}.png')

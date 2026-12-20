@@ -46,7 +46,7 @@ const steerDeg = (F) => { const x = F.S.KB.steer, k = 1 - 0.3 * F.clamp((F.S.car
 const pInfo = (F) => { if (F.rec) (F.info = F.info || {})[F.k] = [+(F._dg || 0).toFixed(1), Math.round(F.S.car.kmh), Math.round(F.S.car.boost.g * 100)]; };
 const phScr = (id) => async (k, F) => { await F.phone.show(`/ph/${id}_${k}.png`); };
 S_('p1', { before: phScr('p1'), pre: 1.2, shadow: 45, tod: CD, phone: 1, feel: 0.5, setup: (F) => { F._dg = 0; F.info = {}; F.cast([{ kind: 'sport', lv: 0 }, { kind: 'classic', lv: 3 }, { kind: 'horse', lv: 2 }]); F.put(0, 22, 126, -1.9); F.put(1, 55, 88, -1.9); F.put(2, 105, 96, 2.2); F.ctl = [F.follow(0, (t) => t < -0.05 ? -1.9 : t < 1.1 ? 2.1 : -1.6, 134, { look: 0.62 }), F.follow(1, -1.9, 88), F.follow(2, 2.4, 100)]; }, yawK: 4,
-  tick: (t, F) => { phoneAt(F, steerDeg(F) * 1.2, 1.9); pInfo(F); }, cam: (t, F) => ({ pos: F.rel(0, 0, 2.15, -7.0), look: F.rel(0, 0, 0.03, 0), fov: 52 }) });
+  tick: (t, F) => { phoneAt(F, steerDeg(F) * 1.2, 1.3); pInfo(F); }, cam: (t, F) => ({ pos: F.rel(0, 0, 2.15, -7.0), look: F.rel(0, 0, 0.03, 0), fov: 52 }) });
 S_('e1', { pre: 1.9, shadow: 50, tod: CD, hud: 1, play: 1, setup: (F) => { F.cast([{ kind: 'bit', lv: 0 }, { kind: 'sport', lv: 1 }, { kind: 'classic', lv: 2 }, { kind: 'bike', lv: 3 }]); F.put(0, 16, 165, 1.2); F.put(1, 56, 122, 1.2); F.put(2, 94, 125, -1.8); F.put(3, 150, 140, 0); F.ctl = [(c, t) => ({ ...F.follow(0, 1.2, 190)(c), boost: t > 0.22 && t < 0.32 }), F.follow(1, 1.2, 122), F.follow(2, -1.8, 125), F.follow(3, 0, 140)]; } });
 // 8비트: 앞차를 들이받아 산산이 → 다시 쌓여 달림
 const E2 = (ft) => ft < 0.49 ? 1 : ft < 1.0 ? 0.26 : ft < 1.16 ? 0.26 + (ft - 1.0) * 9 : 1.75;
@@ -62,7 +62,7 @@ S_('d5', { pre: 1.3, shadow: 36, tod: CD, setup: (F) => { F.cast([{ kind: 'rc', 
   cam: (t, F) => { const h = F.shake(t, 0.03 + 0.1 * Math.max(0, t - 0.5)); return { pos: F.add(F.tp(1181, -0.2, 0.4), h), look: F.add(F.rel(0, 0, 1.2, 2), h), fov: F.lerp(26, 48, F.in(t / 0.96)) }; } });
 // ---------- 겨울 밤 ----------
 S_('p2', { before: phScr('p2'), pre: 1.0, shadow: 45, phone: 1, feel: 0.4, setup: (F) => { F._dg = 0; F.info = {}; F.cast([{ kind: 'sport', lv: 0 }, { kind: 'classic', lv: 1 }]); F.put(0, 188, 82, -1.5); F.put(1, 1200, 0, 3); F.ctl = [F.follow(0, (t, c) => F.kf(c.trackS, [[190, -2], [222, -1.5], [250, 1.6], [275, 1.2]]), 80), () => F.hold]; }, yawK: 3.5,
-  tick: (t, F) => { phoneAt(F, steerDeg(F) * 1.2, 0.6); pInfo(F); }, cam: (t, F) => ({ pos: F.rel(0, 0.4, 2.15, -7.0), look: F.rel(0, -0.5, 0.02, 0), fov: 54 }) });
+  tick: (t, F) => { phoneAt(F, steerDeg(F) * 1.2, 0.43); pInfo(F); }, cam: (t, F) => ({ pos: F.rel(0, 0.4, 2.15, -7.0), look: F.rel(0, -0.5, 0.02, 0), fov: 54 }) });
 S_('w1', { pre: 2.0, shadow: 45, setup: (F) => { F.CAR.SLED.h = 9; F.cast([{ kind: 'sled', lv: 0 }]); F.S.car.autoReturn = true; F.put(0, 10, 120, -1); F.ctl = [(c, t) => ({ ...F.follow(0, -1, 118)(c), boost: true })]; }, yawK: 2,
   cam: (t, F) => { const d = F.sun(0), k = t / D_('w1'), D = F.lerp(19, 16, k), g = F.rel(0, 0, 1.05, F.lerp(0.5, -0.5, k)); return { pos: g.map((v, i) => v - d[i] * D), look: [g[0], g[1] - 0.1, g[2]], fov: 25 }; } });
 S_('d3', { pre: 1.5, shadow: 30, setup: (F) => { F.cast([{ kind: 'sport', lv: 0 }, { kind: 'bike', lv: 1 }]); F.put(0, 1430, 112, -0.5); F.put(1, 1200, 0, 1.5); F.ctl = [(c, t) => ({ ...F.follow(0, 0.5, 112)(c), drift: t > -0.85 && t < 0.0 }), () => F.hold]; }, yawK: 3,
@@ -80,5 +80,6 @@ S_('d8', { pre: 2.0, shadow: 45, tod: 0.4, rate: (ft) => F_lerp(0.6, 0.2, ft / 1
     const V = [118, 124, 118, 112, 126, 136, 122, 132]; F.ctl = FIN.map((o, i) => (c, t) => { const u = F.follow(i, P[i][1], V[i])(c); if (o.kind === 'horse') u.boost = t > 0.1 && t < 0.2; if (o.kind === 'classic') u.boost = t > -1.9; if (o.kind === 'bike') u.boost = t > -1.2; if (o.kind === 'sled') u.boost = t > -1.6; if (o.kind === 'rc') u.boost = t > -1.2; if (o.kind === 'sport') u.boost = t > -0.8; return u; }); }, yawK: 3,
   cam: (t, F) => { const h = F.shake(t, 0.03); return { pos: F.add(F.tp(27, -0.2, 0.5), h), look: F.tp(0, 0, 2.4), fov: 34 }; } });
 // 끝: 게임 첫 화면처럼 해 지는 출발선에 선 차 + 로고
-S_('z1', { pre: 1.0, shadow: 22, tod: 0.462, setup: (F) => { F.cast([{ kind: 'sport', lv: 0 }]); F.put(0, 2778.8 - 36, 0, 1.6); F.ctl = [() => F.hold]; }, tick: (t, F) => { F.S.TEST.lights = 0; },
-  cam: (t, F) => { const k = t / D_('z1'), r = F.lerp(3.1, 2.86, k), f = F.lerp(-4.05, -3.78, k); return { pos: F.rel(0, r, F.lerp(1.12, 1.04, k), f), look: F.rel(0, r - 3.09, 1.3, f + 9.5), fov: 56 }; } });
+// 마지막: 게임 처음 화면과 같은 구도(뒤에서 8~9m, 차는 왼쪽 · 노을과 출발 문은 가운데)로 천천히 다가감 (2026-12-21 사용자 "약간 카메라가 차에 너무 가까워")
+S_('z1', { pre: 1.0, shadow: 30, tod: 0.452, feel: 0, setup: (F) => { F.cast([{ kind: 'sport', lv: 0 }]); F.put(0, F.T.length - 40, 0, 1.75); F.ctl = [() => F.hold]; }, tick: (t, F) => { F.S.TEST.lights = 0; },
+  cam: (t, F) => { const k = t / D_('z1'), L = F.lerp, R = L(9.3, 8.1, k), a = L(153.6, 152.4, k) * Math.PI / 180; return { pos: F.rel(0, Math.sin(a) * R, L(1.27, 1.14, k), Math.cos(a) * R), look: F.rel(0, L(2.1, 1.75, k), 1.1, 6), fov: 44 }; } });

@@ -93,7 +93,7 @@ window.filmInit = async () => {
   F.begin = (id) => {
     const sh = window.SHOTS[id]; F.shot = null; F.play = !!sh.play; F.rec = false; F.ctl = []; F.seed(sh.seed || 7); F.t = -(sh.pre || 0); F.ft = 0; F.k = 0; F.log = []; F.loops = []; F._fov = 0;
     F.near(sh.near || 0.3); F.shadow(sh.shadow || 40);
-    document.body.classList.toggle('filmhud', !!sh.hud); if (F.phone) { F.phone.g.visible = !!sh.phone; if (sh.phone) F.phone.show('/p1.png'); } X.tod = 0;
+    document.body.classList.toggle('filmhud', !!sh.hud); if (F.phone) { F.phone.g.visible = !!sh.phone; if (sh.phone) F.phone.show('/ph/p1_0.png'); } X.tod = 0;
     const wl = W.wreck.winds; if (wl) { wl.mesh.material.visible = !!sh.winds; }
     sh.setup(F); F.shot = sh; W._camYaw = undefined;
     const n = Math.round((sh.pre || 0) * 30); F.pre = []; for (let k = 0; k < n; k++) { F.tick(false, 1); if (window.simEx && k % 3 === 0) F.pre.push([+F.t.toFixed(2), window.simEx(F)]); }
