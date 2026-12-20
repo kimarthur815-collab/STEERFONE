@@ -11,7 +11,7 @@ import { VEHICLES } from './vehicles.js';
 import { Hexagon, SkillCard } from './pick/hexagon.js';
 
 const $ = (id) => document.getElementById(id);
-$('ver').textContent = `v${VERSION}`;
+$('ver').textContent = `v${VERSION}`; try { sessionStorage.removeItem('steerfone.again'); } catch (e) { /* */ }
 const BROWSER = ((u) => (/SamsungBrowser/.test(u) ? ko('삼성 인터넷') : /Whale/.test(u) ? ko('웨일') : /EdgA/.test(u) ? ko('엣지') : /Chrome|CriOS/.test(u) ? ko('크롬') : ko('지금 쓰는 브라우저')))(navigator.userAgent);
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
