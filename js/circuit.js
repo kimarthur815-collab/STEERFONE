@@ -1,3 +1,4 @@
+import { LL } from './i18n.js';
 // F1 느낌 서킷 (v0.044 사용자 결정: 오리지널 서킷 · 지금 차 그대로 · 도로 밖은 실제 서킷처럼 (연석·탈출로·자갈밭·타이어 벽) · 낮 고정)
 // 코스 = 직선·원호 조각을 이어 그림 (코너 반지름·각을 정확히) → 두 직선 길이를 풀어 닫힌 고리로 만듦
 // 도로 밖 (양쪽 따로, 표본마다): 연석 → 탈출로 (아스팔트 · 자갈) 또는 풀 → 벽 (코너 바깥은 타이어 벽, 그 밖은 콘크리트 벽 + 철망)
@@ -73,7 +74,7 @@ export function circuitDef() {
   const corners = [];
   w.items.forEach((it, k) => { if (it.e[0] === 'A') corners.push({ item: k, s0: it.s0, s1: it.s1, R: it.e[1], deg: it.e[2], pre: straightBefore(w.items, k) }); });
   const tut = Object.fromEntries(Object.entries(TUT_AT).map(([k, [i, m, d, v, yaw]]) => [k, { s: w.items[i].s0 + m, d, v, yaw }]));
-  return { name: '연습 서킷', roadHalf: 8, wallHalf: 10, open: true, tut, points, corners, specLength: w.length, grid: { back: 14, gap: 8, side: 2.9 }, groundReach: 140 };
+  return { name: LL('연습 서킷', 'Practice Circuit'), roadHalf: 8, wallHalf: 10, open: true, tut, points, corners, specLength: w.length, grid: { back: 14, gap: 8, side: 2.9 }, groundReach: 140 };
 }
 // 그 코너 앞 직선 길이 (앞 코너까지) — 길면 세게 서니 탈출로를 넓게
 function straightBefore(items, k) {

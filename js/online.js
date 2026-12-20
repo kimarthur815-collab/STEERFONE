@@ -5,6 +5,7 @@
 /* global peerjs */
 import { PREFIX, peerOptions } from './net.js';
 import { seatFor } from './modes.js';
+import { LL } from './i18n.js';
 
 export const MAX_PLAYERS = 4;
 import { towStep } from './sled/tow.js';
@@ -118,7 +119,7 @@ export class Online extends Emitter {
   // 방장 쪽: 친구 연결 (ctl = 순서 지키는 채널, st = 빠른 채널)
   _incoming(conn) {
     const m = conn.metadata || {};
-    if (this.role !== 'host') { conn.on('open', () => { conn.send({ t: 'deny', why: '방이 아니에요 (방장이 방을 닫았어요)' }); setTimeout(() => conn.close(), 300); }); return; }
+    if (this.role !== 'host') { conn.on('open', () => { conn.send({ t: 'deny', why: LL('방이 아니에요 (방장이 방을 닫았어요)', 'Not a room (the host closed it)') }); setTimeout(() => conn.close(), 300); }); return; }
     if (m.ch === 'st') {
       const attach = () => { const L = [...this.links.values()].find((l) => l.peer === conn.peer); if (L) L.st = conn; return L; };
       conn.on('open', attach);
@@ -132,11 +133,11 @@ export class Online extends Emitter {
       return;
     }
     conn.on('open', () => {
-      if (m.ver !== this.ver) { conn.send({ t: 'deny', why: `게임 버전이 달라요 (방장 v${this.ver}, 내 v${m.ver}). 둘 다 새로고침해 주세요` }); setTimeout(() => conn.close(), 300); return; }
-      if ((m.map || 'coast') !== this.map) { conn.send({ t: 'deny', why: '맵이 달라요', map: this.map }); setTimeout(() => conn.close(), 300); return; }
-      if (this.racing) { conn.send({ t: 'deny', why: '레이스 중이에요. 끝나면 다시 들어와 주세요' }); setTimeout(() => conn.close(), 300); return; }
+      if (m.ver !== this.ver) { conn.send({ t: 'deny', why: LL(`게임 버전이 달라요 (방장 v${this.ver}, 내 v${m.ver}). 둘 다 새로고침해 주세요`, `Game versions differ (host v${this.ver}, you v${m.ver}). Both of you please refresh`) }); setTimeout(() => conn.close(), 300); return; }
+      if ((m.map || 'coast') !== this.map) { conn.send({ t: 'deny', why: LL('맵이 달라요', 'Different map'), map: this.map }); setTimeout(() => conn.close(), 300); return; }
+      if (this.racing) { conn.send({ t: 'deny', why: LL('레이스 중이에요. 끝나면 다시 들어와 주세요', 'A race is on. Join again when it ends') }); setTimeout(() => conn.close(), 300); return; }
       const slot = seatFor(this.seats, conn.peer, new Set(this.players.map((p) => p.slot)), MAX_PLAYERS);
-      if (slot >= MAX_PLAYERS) { conn.send({ t: 'deny', why: '방이 꽉 찼어요 (4명)' }); setTimeout(() => conn.close(), 300); return; }
+      if (slot >= MAX_PLAYERS) { conn.send({ t: 'deny', why: LL('방이 꽉 찼어요 (4명)', 'The room is full (4 players)') }); setTimeout(() => conn.close(), 300); return; }
       const L = { slot, peer: conn.peer, ctl: conn, st: null, rtt: 80, last: performance.now(), seq: -1 };
       this.links.set(slot, L);
       this.seats[conn.peer] = slot;
@@ -196,11 +197,11 @@ export class Online extends Emitter {
   // 친구 쪽: 코드로 들어가기
   join(code) {
     code = String(code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (code.length < 4) return Promise.reject(new Error('방 코드를 확인해 주세요'));
-    if (code === this.net.code) return Promise.reject(new Error('내 방 코드예요. 친구의 코드를 넣어 주세요'));
+    if (code.length < 4) return Promise.reject(new Error(LL('방 코드를 확인해 주세요', 'Please check the room code')));
+    if (code === this.net.code) return Promise.reject(new Error(LL('내 방 코드예요. 친구의 코드를 넣어 주세요', "That's your own room code. Enter your friend's code")));
     this.leave(true);
     const peer = this.net.peer;
-    if (!peer) return Promise.reject(new Error('아직 연결 준비 중이에요'));
+    if (!peer) return Promise.reject(new Error(LL('아직 연결 준비 중이에요', 'Still getting the connection ready')));
     return new Promise((resolve, reject) => {
       const ctl = peer.connect(PREFIX + code, { reliable: true, serialization: 'json', metadata: { role: 'racer', ch: 'ctl', ver: this.ver, map: this.map, car: this.car, color: this.color } });
       let done = false;
@@ -208,8 +209,8 @@ export class Online extends Emitter {
       // 9초 기다려도 답이 없으면 못 찾음. (v0.089) 화면이 멈추지 않은 시간만 셈 (0.5초마다 하나씩 — 멈춘 동안 밀린 건 한 번만 옴):
       // 방장 맵으로 바꿔 다시 불러온 직후엔 맵을 만드느라 기기가 몇 초씩 멈춰서, 방장 답이 오기 전에 9초가 지나 '방을 찾을 수 없어요'가 뜨던 것
       let left = 9 / 0.5;
-      const timer = setInterval(() => { if (--left <= 0) fail('방을 찾을 수 없어요. 코드를 확인해 주세요'); }, 500);
-      const onErr = (e) => { if (e && e.type === 'peer-unavailable') fail('방을 찾을 수 없어요. 코드를 확인해 주세요'); };
+      const timer = setInterval(() => { if (--left <= 0) fail(LL('방을 찾을 수 없어요. 코드를 확인해 주세요', "Can't find that room. Please check the code")); }, 500);
+      const onErr = (e) => { if (e && e.type === 'peer-unavailable') fail(LL('방을 찾을 수 없어요. 코드를 확인해 주세요', "Can't find that room. Please check the code")); };
       peer.on('error', onErr);
       ctl.on('open', () => {
         const st = peer.connect(PREFIX + code, { reliable: false, serialization: 'json', metadata: { role: 'racer', ch: 'st' } });
@@ -233,10 +234,10 @@ export class Online extends Emitter {
       });
       const closed = () => {
         clearInterval(timer);
-        if (!done) { fail('방에 들어갈 수 없어요'); return; }
+        if (!done) { fail(LL('방에 들어갈 수 없어요', "Couldn't join the room")); return; }
         if (this.role !== 'guest' || this.host.ctl !== ctl) return;
         this._reset();
-        this.emit('closed', '방장과 연결이 끊겼어요');
+        this.emit('closed', LL('방장과 연결이 끊겼어요', 'Lost connection to the host'));
       };
       ctl.on('close', closed);
       ctl.on('error', closed);

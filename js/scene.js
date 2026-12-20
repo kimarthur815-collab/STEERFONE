@@ -39,6 +39,7 @@ import { loadRcKit, RcCar, RcWave } from './rc/rc.js';
 import { Operator } from './rc/operator.js';
 import { ownerSpot } from './rc/owner.js';
 import { loadRunnerKit, RunnerCar } from './runner/runner.js';
+import { LL } from './i18n.js';
 const SWA = { leap: 0.55, crouch: 0.18, out: 0.4, hop: 0.3, arc: 0.7, seat: 0.45, near: 9 }; // (v0.153·v0.154 자리 뺏기 움직임: 뛰어드는 초(처음 crouch 몫은 웅크림)·끌려 나오는 초, 높이 m, 운전석 높이, 돌아올 때 뛰어오르는 거리 m)
 const mix3 = (a, b, k) => a + (b - a) * k, ss3 = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 import { loadSledKit, SledCar } from './sled/sled.js';
@@ -1239,7 +1240,7 @@ export class World {
       g.font = `700 24px ${NAV.num}`; g.fillStyle = '#a3a8b0';
       g.fillText(far ? 'km' : 'm', px + 97 + nw, py + 48);
       g.font = `800 19px ${NAV.ui}`; g.fillStyle = col;
-      g.fillText(hp ? '급커브' : '커브', px + 94, py + 73);
+      g.fillText(hp ? LL('급커브', 'SHARP') : LL('커브', 'CURVE'), px + 94, py + 73);
     }
     // 오른쪽 위: 코스 전체 (북쪽이 위)
     const M = this.navMini;

@@ -1,5 +1,6 @@
 // 사막 길가 소품 (v0.117 사용자 결정 "길가 소품"): 나무 전봇대 줄과 늘어진 전선 · 낡은 표지판. 자리는 js/desert.js desertSide (전봇대는 부딪힘)
 import * as THREE from 'three';
+import { LL } from '../i18n.js';
 
 const SIGN = { jump: 0, rocks: 1, view: 2, gas: 3 };
 function signTexture() {
@@ -40,8 +41,8 @@ function drawSigns(g, S, H) {
     for (let k = 0; k < 3; k++) { const y = 52 + k * 51; g.fillStyle = col[k]; g.fillRect(8 + (k % 2) * 4, y, H - 18, 48); g.strokeStyle = dark; g.globalAlpha = 0.35; for (let i = 0; i < 9; i++) { g.lineWidth = 0.6 + r(); const yy = y + 4 + r() * 40; g.beginPath(); g.moveTo(12, yy); g.bezierCurveTo(80, yy + (r() - 0.5) * 8, 170, yy + (r() - 0.5) * 8, H - 14, yy + (r() - 0.5) * 5); g.stroke(); } g.globalAlpha = 1; }
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#e9dcc0'; txt(); worn(10, 8, 52, H - 18, 150);
   };
-  cell(SIGN.view, () => planks(['#6e4c30', '#7a5636', '#65452b'], () => { g.font = font(50); g.fillText('협곡 전망길', H / 2, 104); g.lineWidth = 9; g.strokeStyle = '#e9dcc0'; g.beginPath(); g.moveTo(76, 172); g.lineTo(172, 172); g.moveTo(150, 152); g.lineTo(174, 172); g.lineTo(150, 192); g.stroke(); }, '#2c1c10'));
-  cell(SIGN.gas, () => planks(['#8e9a92', '#94a097', '#87938b'], () => { g.fillStyle = '#a32a1c'; g.font = font(48); g.fillText('마지막 주유소', H / 2, 100); g.font = font(44); g.fillText('200 m', H / 2, 170); }, '#3c4440'));
+  cell(SIGN.view, () => planks(['#6e4c30', '#7a5636', '#65452b'], () => { g.font = font(50); g.fillText(LL('협곡 전망길', 'Canyon View'), H / 2, 104); g.lineWidth = 9; g.strokeStyle = '#e9dcc0'; g.beginPath(); g.moveTo(76, 172); g.lineTo(172, 172); g.moveTo(150, 152); g.lineTo(174, 172); g.lineTo(150, 192); g.stroke(); }, '#2c1c10'));
+  cell(SIGN.gas, () => planks(['#8e9a92', '#94a097', '#87938b'], () => { g.fillStyle = '#a32a1c'; g.font = font(48); g.fillText(LL('마지막 주유소', 'Last Gas'), H / 2, 100); g.font = font(44); g.fillText('200 m', H / 2, 170); }, '#3c4440'));
 }
 
 // side: desertSide 결과 { runs: [[{ x, y, z, a, lean, tip }...]...], signs: [{ x, y, z, a, kind }] }

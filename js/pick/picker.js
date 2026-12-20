@@ -3,6 +3,7 @@
 import { VEHICLES } from '../vehicles.js';
 import { PickStage } from './stage.js';
 import { Hexagon, SkillCard } from './hexagon.js';
+import { LL, nextLabel } from '../i18n.js';
 
 export const IDS = Object.keys(VEHICLES);
 const $ = (id) => document.getElementById(id);
@@ -11,7 +12,7 @@ const CALM = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: red
 const HEX = { '#a8121c': '#f0303b', '#1f4fa6': '#4b8cff', '#f0b20c': '#ffc52b', '#ecebe6': '#f3f4f6', '#16171a': '#9aa1ad', '#0f5b3e': '#2bbf83' };
 export const hexColor = (lv) => HEX[lv.base] || lv.base;
 // 색 여섯 가지 (v0.103 사용자 요청, 순서 = scene.js LIVERIES). 게임 화면과 폰이 같이 씀
-export const COLOR_NAME = ['빨강', '파랑', '노랑', '하양', '검정', '초록'];
+export const COLOR_NAME = [LL('빨강', 'Red'), LL('파랑', 'Blue'), LL('노랑', 'Yellow'), LL('하양', 'White'), LL('검정', 'Black'), LL('초록', 'Green')];
 
 export class Picker {
   // o: { world, map, sfx, mix, rot() 페이지를 돌려 세운 각, liveries, onPick(kind), onPaint(색 번호), onNext(), onBack() }
@@ -42,7 +43,7 @@ export class Picker {
     this.on = true; this.who = who; this.taken = taken;
     this.el.hidden = false; this._paint(paint);
     $('pkTag').textContent = tag; this.el.classList.toggle('duo', !!tag);
-    $('pkNext').innerHTML = `${next === '완료' ? '이걸로 하기' : '다음'}${next && next !== '완료' ? `<small>${next}</small>` : ''}`;
+    $('pkNext').innerHTML = `${next === '완료' ? LL('이걸로 하기', 'Choose this') : LL('다음', 'Next')}${next && next !== '완료' ? `<small>${nextLabel(next)}</small>` : ''}`;
     this.cards.forEach((b) => { const o = other && other.kind === b.dataset.car; b.lastChild.textContent = o ? '1P' : ''; b.lastChild.style.background = o ? hexColor(other.lv) : ''; });
     this.hex.compare(other && other.kind, other && hexColor(other.lv));
     if (!again) { this.stage.open(kind, lv); this._anim('in'); } else if (kind === this.kind) this._anim('turn');

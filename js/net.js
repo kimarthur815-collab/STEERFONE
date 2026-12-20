@@ -1,3 +1,4 @@
+import { LL } from './i18n.js';
 // 연결: PeerJS(WebRTC 직접 연결). 화면 기기가 방(Peer)을 열고, 폰은 QR 주소로 접속
 // 신호 중계(처음 연결할 때만)는 PeerJS 공개 서버(0.peerjs.com). 테스트용: ?peer=host:port
 // 폰 → 화면: 순서 상관없는 빠른 채널로 상태를 통째로 계속 보냄 (하나 빠져도 다음 것이 덮음)
@@ -108,7 +109,7 @@ export class DisplayNet extends Emitter {
         throw e;
       }
     }
-    throw new Error('방 코드를 만들 수 없어요');
+    throw new Error(LL('방 코드를 만들 수 없어요', "Couldn't create a room code"));
   }
 
   _openPeer(id) {
@@ -213,7 +214,7 @@ export class PhoneNet extends Emitter {
     this.peer.on('error', (e) => {
       // 한 번 붙었던 화면이 사라졌으면(그래픽을 바꿔 다시 불러오는 중 등) 40초 동안 계속 다시 붙어 봄
       const again = this.lastOpen && performance.now() - this.lastOpen < 600000; // (10분: 화면을 새로고침해도 같은 방으로 — v0.140)
-      this.emit('status', e.type === 'peer-unavailable' && !again ? '게임 화면을 찾을 수 없어요. QR을 다시 찍어 주세요' : e.type === 'peer-unavailable' ? '게임 화면 다시 찾는 중…' : `연결 오류 (${e.type || e})`);
+      this.emit('status', e.type === 'peer-unavailable' && !again ? LL('게임 화면을 찾을 수 없어요. QR을 다시 찍어 주세요', "Can't find the game screen. Please scan the QR again") : e.type === 'peer-unavailable' ? LL('게임 화면 다시 찾는 중…', 'Looking for the game screen again…') : LL(`연결 오류 (${e.type || e})`, `Connection error (${e.type || e})`));
       if (e.type !== 'peer-unavailable' || again) setTimeout(() => this._retry(), again ? 1200 : 2000);
     });
     this.peer.on('disconnected', () => { setTimeout(() => { if (!this.peer.destroyed && this.peer.disconnected) this.peer.reconnect(); }, 1000); });
@@ -235,7 +236,7 @@ export class PhoneNet extends Emitter {
   }
 
   _connect() {
-    this.emit('status', '연결 중…');
+    this.emit('status', LL('연결 중…', 'Connecting…'));
     const c = this.peer.connect(this.hostId, {
       reliable: false, serialization: 'json', metadata: { role: 'phone', slot: this.slot, id: this.id },
     });

@@ -7,6 +7,7 @@
 // 해안 계획의 8자(점프로 자기 길 위를 건넘)는 바꿈: 옆 협곡 위를 뛰어넘음 (틈에 떨어져도 밑에 다른 길이 없어 이득 볼 일이 없음)
 // 순수 JS: 화면·물리·테스트가 같이 씀
 import { Track } from './track.js';
+import { LL } from './i18n.js';
 
 const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -187,7 +188,7 @@ const GAP_AT = [DESERT.gorge.x0 - 4, 215];
 let _def = null;
 export function desertDef() {
   if (_def) return _def;
-  const base = { name: '사막 협곡', roadHalf: 4.5, wallHalf: 6, points: POINTS, desert: true };
+  const base = { name: LL('사막 협곡', 'Desert Canyon'), roadHalf: 4.5, wallHalf: 6, points: POINTS, desert: true };
   const t0 = new Track(base);
   const sAt = (x, y) => t0.closest(x, y).s;
   const jump = { ...JUMP, s: Math.round(sAt(...GAP_AT)) };

@@ -115,15 +115,19 @@ a, button { display:block; width:100%; border:0; border-radius:var(--rad); font-
 <script>
 (function () {
   var O = window.OPENED; if (!O) return;
-  var $ = function (id) { return document.getElementById(id); }, n = O.a.name, br = O.ios ? '사파리' : O.w.any || /^(kakao|line)$/.test(O.a.id) ? '브라우저' : '크롬'; // (카톡·라인은 폰의 기본 브라우저로 엶)
-  $('t1').textContent = O.ios ? n + ' 안에서는 화면이 작게 나와요' : n + ' 안에서는 전체화면이 안 돼요';
-  $('t2').textContent = br + (O.ios ? '에서 열면 더 크게 나와요.' : '에서 열면 화면에 꽉 차요.');
-  $('go').textContent = br + (br === '크롬' ? '으로 열기' : '로 열기'); $('go').href = O.w.url;
+  // (v0.166) 언어: js/i18n.js와 같은 규칙 (?lang= → 기억한 것 → 브라우저 첫 언어가 한국어면 한국어, 아니면 영어)
+  var en = (function () { try { var m = /[?&]lang=(ko|en)\b/.exec(location.search); if (m) return m[1] === 'en'; var s = localStorage.getItem('steerfone.lang'); if (s === 'ko' || s === 'en') return s === 'en'; } catch (e) {} var l = (navigator.languages && navigator.languages[0]) || navigator.language || ''; return !/^ko\b/i.test(l); })();
+  var EN_APP = { threads: 'Threads', instagram: 'Instagram', messenger: 'Messenger', facebook: 'Facebook', kakao: 'KakaoTalk', line: 'LINE', naver: 'the NAVER app', daum: 'the Daum app', tiktok: 'TikTok', x: 'X', snap: 'Snapchat', everytime: 'Everytime', band: 'BAND', other: 'this app' };
+  var $ = function (id) { return document.getElementById(id); }, n = en ? EN_APP[O.a.id] || 'this app' : O.a.name, br = O.ios ? (en ? 'Safari' : '사파리') : O.w.any || /^(kakao|line)$/.test(O.a.id) ? (en ? 'your browser' : '브라우저') : (en ? 'Chrome' : '크롬'); // (카톡·라인은 폰의 기본 브라우저로 엶)
+  if (en) { document.documentElement.lang = 'en'; $('tag').querySelector('span').innerHTML = 'If it doesn\u2019t open, tap <i>⋯</i> here and<br><b>Open in external browser</b>'; $('copy').textContent = 'Copy link'; $('stay').textContent = 'Just play here'; }
+  $('t1').textContent = en ? (O.ios ? 'The screen is small inside ' + n : 'Fullscreen doesn\u2019t work inside ' + n) : O.ios ? n + ' 안에서는 화면이 작게 나와요' : n + ' 안에서는 전체화면이 안 돼요';
+  $('t2').textContent = en ? 'Open it in ' + br + (O.ios ? ' for a bigger screen.' : ' to fill the screen.') : br + (O.ios ? '에서 열면 더 크게 나와요.' : '에서 열면 화면에 꽉 차요.');
+  $('go').textContent = en ? 'Open in ' + br : br + (br === '크롬' ? '으로 열기' : '로 열기'); $('go').href = O.w.url;
   if (O.a.top) { $('tag').hidden = false; $('in').className = 'top'; }
-  else { $('hint').hidden = false; $('hint').textContent = O.a.id === 'kakao' ? (O.ios ? '안 열리면 오른쪽 아래 공유 단추에서 Safari를 골라 주세요.' : '안 열리면 오른쪽 아래 메뉴에서 ‘다른 브라우저로 열기’를 눌러 주세요.') : '안 열리면 주소를 복사해서 ' + br + '에 붙여 넣어 주세요.'; }
+  else { $('hint').hidden = false; $('hint').textContent = O.a.id === 'kakao' ? (O.ios ? (en ? 'If it doesn\u2019t open, tap the share button at the bottom right and choose Safari.' : '안 열리면 오른쪽 아래 공유 단추에서 Safari를 골라 주세요.') : (en ? 'If it doesn\u2019t open, tap \u2018Open in another browser\u2019 in the menu at the bottom right.' : '안 열리면 오른쪽 아래 메뉴에서 ‘다른 브라우저로 열기’를 눌러 주세요.')) : en ? 'If it doesn\u2019t open, copy the link and paste it into ' + br + '.' : '안 열리면 주소를 복사해서 ' + br + '에 붙여 넣어 주세요.'; }
   $('copy').onclick = function () {
-    var b = this, ok = function () { b.textContent = '복사했어요'; setTimeout(function () { b.textContent = '주소 복사'; }, 2200); };
-    var old = function () { var t = document.createElement('textarea'); t.value = O.game; t.readOnly = true; t.style.cssText = 'position:fixed;top:0;opacity:0'; document.body.appendChild(t); t.select(); t.setSelectionRange(0, 9999); var y = false; try { y = document.execCommand('copy'); } catch (e) {} t.remove(); if (y) ok(); else prompt('이 주소를 복사해 주세요', O.game); };
+    var b = this, ok = function () { b.textContent = en ? 'Copied' : '복사했어요'; setTimeout(function () { b.textContent = en ? 'Copy link' : '주소 복사'; }, 2200); };
+    var old = function () { var t = document.createElement('textarea'); t.value = O.game; t.readOnly = true; t.style.cssText = 'position:fixed;top:0;opacity:0'; document.body.appendChild(t); t.select(); t.setSelectionRange(0, 9999); var y = false; try { y = document.execCommand('copy'); } catch (e) {} t.remove(); if (y) ok(); else prompt(en ? 'Please copy this link' : '이 주소를 복사해 주세요', O.game); };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(O.game).then(ok, old); else old();
   };
   $('stay').onclick = function () { try { sessionStorage.setItem('steerfone.stay', '1'); } catch (e) {} var u = new URL(O.game); u.searchParams.set('stay', '1'); location.replace(u.href); };
