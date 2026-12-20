@@ -55,4 +55,5 @@ for (const [k, e] of Object.entries(EN)) {
 }
 // 한국어는 그대로 (node에서는 늘 한국어)
 assert.equal(LANG, 'ko'); assert.equal(ko('시작'), '시작'); assert.equal(ko`${3}위`, '3위'); assert.equal(ko`맵 ${2}개를 ${'x'}`, '맵 2개를 x'); assert.equal(josa('해안 고가', '으로', '로'), '해안 고가로'); assert.equal(josa('크롬', '을', '를'), '크롬을');
+assert.ok(read('js/net.js').includes("u.searchParams.set('lang', lg)"), '폰 QR 주소에 게임 화면의 말을 붙임'); // (v0.173)
 console.log(`lang ok (말 ${used.size}개)`);

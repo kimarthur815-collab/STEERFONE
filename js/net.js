@@ -303,6 +303,8 @@ export class DisplayNet extends Emitter {
     if (q) u.searchParams.set('peer', q);
     const r = new URLSearchParams(location.search).get('relay');
     if (r) u.searchParams.set('relay', r);
+    const lg = typeof window !== 'undefined' && window.__lang; // (v0.173 사용자 "영어로 한 링크 들어가봤는데 한국어가 좀 많아") 폰 핸들도 게임 화면과 같은 말로 — 폰이 한국어여도 게임이 영어면 영어
+    if (lg === 'en' || lg === 'ko') u.searchParams.set('lang', lg);
     u.hash = `${PREFIX}${this.code}.${slot}.${this.key}`;
     return u.href;
   }
