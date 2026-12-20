@@ -3,6 +3,7 @@
 // R(복귀)을 누르면 조금 수리 · 찌그러짐·유리 금·연기·불꽃 · 화면엔 부위별 차 그림 + 남은 %
 // 순수 JS (테스트 가능): 물리가 hit()·scrape()·fall()을 부르고, 그림(scene)은 fx 줄, 온라인은 net 줄을 읽어 감
 import { PART, PARTS } from './carmodel/partlist.js';
+import { ko } from './ko.js';
 
 // 임시값 ("너가 알아서"라고 한 것 포함 — README '임의로 정한 것')
 export const DMG = {
@@ -59,30 +60,30 @@ export const OK = 0, LOOSE = 1, OFF = 2;
 // v0.040 사용자 요청 "부서지면 부위에 따라 어디 부서졌다 잠깐 말해주면서 패널티 알려주게": 부품마다 이름 + 물리 벌 (덜렁 / 떨어짐)
 // drag: 공기 저항 더함 (덜렁이면 절반), aeroR: 뒤 다운포스 배율, 바퀴: 힘·접지 (임시값 — README '임의로 정한 것')
 export const PART_INFO = {
-  splitter: { name: '스플리터', what: ['앞 다운포스 −15%', '앞 다운포스 −45%, 코너에서 앞이 덜 붙어요'] },
-  wing: { name: '리어 윙', what: ['뒤 다운포스 −25%', '뒤 다운포스 −65%, 코너에서 뒤가 잘 빠져요'] },
-  diffuser: { name: '디퓨저', aeroR: [0.95, 0.85], what: ['뒤 다운포스 −5%', '뒤 다운포스 −15%'] },
-  bumperF: { name: '앞 범퍼', drag: 0.04, what: ['공기 저항 +2%', '공기 저항 +4%'] },
-  bumperR: { name: '뒤 범퍼', drag: 0.03, what: ['공기 저항 +1.5%', '공기 저항 +3%'] },
-  hood: { name: '보닛', drag: 0.03, what: ['공기 저항 +1.5%', '공기 저항 +3%'] },
-  trunk: { name: '트렁크', drag: 0.02, what: ['공기 저항 +1%', '공기 저항 +2%'] },
-  door_l: { name: '왼쪽 문', drag: 0.04, what: ['공기 저항 +2%', '공기 저항 +4%'] },
-  door_r: { name: '오른쪽 문', drag: 0.04, what: ['공기 저항 +2%', '공기 저항 +4%'] },
-  skirt_l: { name: '왼쪽 사이드 스커트', drag: 0.02, what: ['공기 저항 +1%', '공기 저항 +2%'] },
-  skirt_r: { name: '오른쪽 사이드 스커트', drag: 0.02, what: ['공기 저항 +1%', '공기 저항 +2%'] },
-  mirror_l: { name: '왼쪽 미러', what: [null, '왼쪽 거울이 안 보여요'] },
-  mirror_r: { name: '오른쪽 미러', what: [null, '오른쪽 거울이 안 보여요'] },
-  head_l: { name: '왼쪽 전조등', what: [null, '전조등이 하나 꺼졌어요'] },
-  head_r: { name: '오른쪽 전조등', what: [null, '전조등이 하나 꺼졌어요'] },
-  tail_l: { name: '왼쪽 후미등', what: [null, '달리는 데는 지장 없어요'] },
-  tail_r: { name: '오른쪽 후미등', what: [null, '달리는 데는 지장 없어요'] },
-  wheel_fl: { name: '앞왼쪽 바퀴', wheel: true, what: [null, '엔진 힘 −40%, 접지 −30%'] },
-  wheel_fr: { name: '앞오른쪽 바퀴', wheel: true, what: [null, '엔진 힘 −40%, 접지 −30%'] },
-  wheel_rl: { name: '뒤왼쪽 바퀴', wheel: true, what: [null, '엔진 힘 −40%, 접지 −30%'] },
-  wheel_rr: { name: '뒤오른쪽 바퀴', wheel: true, what: [null, '엔진 힘 −40%, 접지 −30%'] },
+  splitter: { name: ko('스플리터'), what: [ko('앞 다운포스 −15%'), ko('앞 다운포스 −45%, 코너에서 앞이 덜 붙어요')] },
+  wing: { name: ko('리어 윙'), what: [ko('뒤 다운포스 −25%'), ko('뒤 다운포스 −65%, 코너에서 뒤가 잘 빠져요')] },
+  diffuser: { name: ko('디퓨저'), aeroR: [0.95, 0.85], what: [ko('뒤 다운포스 −5%'), ko('뒤 다운포스 −15%')] },
+  bumperF: { name: ko('앞 범퍼'), drag: 0.04, what: [ko('공기 저항 +2%'), ko('공기 저항 +4%')] },
+  bumperR: { name: ko('뒤 범퍼'), drag: 0.03, what: [ko('공기 저항 +1.5%'), ko('공기 저항 +3%')] },
+  hood: { name: ko('보닛'), drag: 0.03, what: [ko('공기 저항 +1.5%'), ko('공기 저항 +3%')] },
+  trunk: { name: ko('트렁크'), drag: 0.02, what: [ko('공기 저항 +1%'), ko('공기 저항 +2%')] },
+  door_l: { name: ko('왼쪽 문'), drag: 0.04, what: [ko('공기 저항 +2%'), ko('공기 저항 +4%')] },
+  door_r: { name: ko('오른쪽 문'), drag: 0.04, what: [ko('공기 저항 +2%'), ko('공기 저항 +4%')] },
+  skirt_l: { name: ko('왼쪽 사이드 스커트'), drag: 0.02, what: [ko('공기 저항 +1%'), ko('공기 저항 +2%')] },
+  skirt_r: { name: ko('오른쪽 사이드 스커트'), drag: 0.02, what: [ko('공기 저항 +1%'), ko('공기 저항 +2%')] },
+  mirror_l: { name: ko('왼쪽 미러'), what: [null, ko('왼쪽 거울이 안 보여요')] },
+  mirror_r: { name: ko('오른쪽 미러'), what: [null, ko('오른쪽 거울이 안 보여요')] },
+  head_l: { name: ko('왼쪽 전조등'), what: [null, ko('전조등이 하나 꺼졌어요')] },
+  head_r: { name: ko('오른쪽 전조등'), what: [null, ko('전조등이 하나 꺼졌어요')] },
+  tail_l: { name: ko('왼쪽 후미등'), what: [null, ko('달리는 데는 지장 없어요')] },
+  tail_r: { name: ko('오른쪽 후미등'), what: [null, ko('달리는 데는 지장 없어요')] },
+  wheel_fl: { name: ko('앞왼쪽 바퀴'), wheel: true, what: [null, ko('엔진 힘 −40%, 접지 −30%')] },
+  wheel_fr: { name: ko('앞오른쪽 바퀴'), wheel: true, what: [null, ko('엔진 힘 −40%, 접지 −30%')] },
+  wheel_rl: { name: ko('뒤왼쪽 바퀴'), wheel: true, what: [null, ko('엔진 힘 −40%, 접지 −30%')] },
+  wheel_rr: { name: ko('뒤오른쪽 바퀴'), wheel: true, what: [null, ko('엔진 힘 −40%, 접지 −30%')] },
 };
 // (오토바이) 같은 자리의 오토바이 부품 이름 (없는 부품은 안 알림). 바퀴는 안 떨어지고 찌그러짐
-export const BIKE_PART = { splitter: '앞 흙받이', hood: '앞유리', door_l: '왼쪽 옆 덮개', door_r: '오른쪽 옆 덮개', mirror_l: '왼쪽 거울', mirror_r: '오른쪽 거울', skirt_r: '배기통', bumperR: '번호판', wheel_fl: '앞바퀴', wheel_rl: '뒷바퀴' };
+export const BIKE_PART = { splitter: ko('앞 흙받이'), hood: ko('앞유리'), door_l: ko('왼쪽 옆 덮개'), door_r: ko('오른쪽 옆 덮개'), mirror_l: ko('왼쪽 거울'), mirror_r: ko('오른쪽 거울'), skirt_r: ko('배기통'), bumperR: ko('번호판'), wheel_fl: ko('앞바퀴'), wheel_rl: ko('뒷바퀴') };
 export const WHEEL_OFF = { power: 0.6, grip: 0.7 }; // 바퀴가 빠지면 (하나라도)
 export const HP_NOTES = [75, 50, 25]; // 내구도가 이 밑으로 내려가면 한 번씩 알림 (엔진 힘·공기 저항)
 

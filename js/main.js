@@ -4,7 +4,7 @@ import { displayNet, netKept } from './net.js';
 import { RULES, GP_N, GP_LAPS, gpMaps, survivalOut, gpScores, survScores, survLaps, gpKeep, allBack } from './modes.js';
 import { musicFor } from './music.js';
 import { tutPic, tutPicLight, rulePic } from './tutpic.js';
-import { josa } from './ko.js';
+import { ko, josa } from './ko.js';
 import { makeGround } from './terrain.js';
 import { circuitLayout, makeCircuitGround } from './circuit.js';
 import { gantrySpan } from './env/circuitview.js';
@@ -67,7 +67,7 @@ const bots = Array.from({ length: AI_COUNT }, () => new Car()); // 남의 차 �
 // remote = 다른 기기가 모는 차(받은 상태로 움직임), 아니면 이 기기가 AI로 몲
 const others = [...bots];
 const allCars = [player, ...bots]; // 물리 스텝마다 새로 만들지 않게 (v0.029) — 판마다 다시 채움
-player.meta = { id: 'p0', name: '나', lv: LIVERIES[0] };
+player.meta = { id: 'p0', name: ko('나'), lv: LIVERIES[0] };
 bots.forEach((c, k) => { c.meta = { id: `a${k}`, name: `AI ${k + 1}`, lv: LIVERIES[k + 1] }; });
 const SWAP = { ev: [], me: 0 }; // (v0.150 자리 뺏기: 보낼 소식 · 내 상태 0 없음 1 뺏음 2 뺏김)
 function setOthers(list) {
@@ -87,9 +87,9 @@ function glFail(msg) {
   if (t) { t.textContent = msg; t.style.color = '#fff'; t.style.bottom = '6rem'; t.style.fontSize = '1.1rem'; }
 }
 const GL_MSG = {
-  none: '이 브라우저에서는 3D를 켤 수 없어요. 크롬이나 사파리 최신 버전으로 열어 주세요.',
-  half: '이 기기의 그래픽이 밝은 빛 계산(HDR)을 지원하지 않아요. 다른 브라우저로 열어 주세요.',
-  lost: '그래픽이 멈췄어요 (메모리 부족 등). 새로고침해 주세요.',
+  none: ko('이 브라우저에서는 3D를 켤 수 없어요. 크롬이나 사파리 최신 버전으로 열어 주세요.'),
+  half: ko('이 기기의 그래픽이 밝은 빛 계산(HDR)을 지원하지 않아요. 다른 브라우저로 열어 주세요.'),
+  lost: ko('그래픽이 멈췄어요 (메모리 부족 등). 새로고침해 주세요.'),
 };
 const GLP = probeGL();
 if (GLP && (!GLP.webgl2 || !GLP.half)) { glFail(GLP.webgl2 ? GL_MSG.half : GL_MSG.none); await new Promise(() => {}); } // (여기서 멈춤 — 오류로 던지면 '불러오지 못했어요'로 덮임)
@@ -105,7 +105,7 @@ function glLostShow() {
   d.id = 'glLost';
   d.style.cssText = 'position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1rem;background:rgba(10,11,14,.88);color:#fff;font:600 1rem/1.5 system-ui,sans-serif;text-align:center;padding:2rem';
   const p = document.createElement('p'); p.style.margin = '0'; p.textContent = GL_MSG.lost;
-  const b = document.createElement('button'); b.textContent = '새로고침'; b.style.cssText = 'font:700 1rem system-ui,sans-serif;padding:.7rem 2rem;border:0;background:#ffc400;color:#0d0d0d;cursor:pointer';
+  const b = document.createElement('button'); b.textContent = ko('새로고침'); b.style.cssText = 'font:700 1rem system-ui,sans-serif;padding:.7rem 2rem;border:0;background:#ffc400;color:#0d0d0d;cursor:pointer';
   b.onclick = () => location.reload();
   d.append(p, b); document.body.append(d);
 }
@@ -120,7 +120,7 @@ if (qualitySource() === 'auto' && world.Q.name !== 'low') {
   world.dyn.onFloor = () => {
     const t = tierBelow(world.Q.name);
     saveCap(t);
-    showTip(`화면이 버거워 보여서 다음부터 그래픽을 '${GFX_NAME[t]}'으로 시작할게요\n설정에서 바꿀 수 있어요`, 9);
+    showTip(ko`화면이 버거워 보여서 다음부터 그래픽을 '${GFX_NAME[t]}'으로 시작할게요\n설정에서 바꿀 수 있어요`, 9);
   };
 }
 track.groundAt = (x, y) => world.terrain.heightAt(x, y); // 맵 밖으로 날아간 차가 떨어질 땅
@@ -203,7 +203,7 @@ menu.fs = fullscreenAuto() ? 'auto' : 'off'; // (v0.121) 전체화면: 자동 ·
 menu.aifit = (() => { try { return localStorage.getItem('steerfone.aiFit') === 'off' ? 'off' : 'on'; } catch (e) { return 'on'; } })();
 const RFIT = { on: false, level: 'normal', done: false }; // 이번 판이 맞춤을 쓰나 (완주하면 한 번 기록)
 menu.map = MAP.id; // (v0.044) 맵: 바꾸면 기억하고 다시 불러옴 (나무·땅·벽을 새로 만들어야 해서)
-const GFX_NAME = { min: '아주 낮음', low: '낮음', mid: '중간', high: '높음' };
+const GFX_NAME = { min: ko('아주 낮음'), low: ko('낮음'), mid: ko('중간'), high: ko('높음') };
 // 다시 불러오기 전 상태 (메뉴 값·조작 방식·방 코드·핸들 가운데) → 불러온 뒤 이어서
 let resume = null;
 try { resume = JSON.parse(sessionStorage.getItem('steerfone.resume') || 'null'); sessionStorage.removeItem('steerfone.resume'); } catch (e) { /* */ }
@@ -291,7 +291,7 @@ function show(name) {
   screen = name;
   if (RULEC.on && name !== 'menu') ruleDone(false); // (v0.161)
   if (PZ.on && !pauseable(name)) pauseClose(); // (v0.158 레이스가 끝나거나 화면이 바뀌면 일시정지 판도 닫힘)
-  { const p = pauseable(name); $('menuBtn').classList.toggle('txt', !p); $('menuBtn').querySelector('span').textContent = p ? '일시정지' : '메뉴'; $('menuBtn').setAttribute('aria-label', p ? '일시정지' : '메뉴'); }
+  { const p = pauseable(name); $('menuBtn').classList.toggle('txt', !p); $('menuBtn').querySelector('span').textContent = p ? ko('일시정지') : ko('메뉴'); $('menuBtn').setAttribute('aria-label', p ? ko('일시정지') : ko('메뉴')); }
   if (PD.on && name !== 'score') { PD.s.close(); fadeV = 0.9; } // (v0.115 시상대를 치움)
   if (PK.live) { PK.close(); fadeV = 0.9; } // (v0.098 탈것 고르기 무대를 치움 — 장면이 바뀌니 잠깐 어둠에서)
   if (name === 'lobby') setTimeout(() => bgLoad(menu.mode), 900); // (메뉴로 들어갈 때 뒤 그림이 바로 있게)
@@ -367,7 +367,7 @@ function enterMenu() {
     menu.mode = 'online'; onlineNet.create(resume.online.seats);
     for (const [k, v] of [['laps', menu.laps], ['level', menu.level], ['ai', menu.aifill === 'on'], ['rule', menu.rule], ['gpn', menu.gpn]]) onlineNet.set[k] = v;
     GPW.expect = Array.isArray(resume.online.expect) ? resume.online.expect : []; GPW.until = performance.now() + GPW_T * 1000;
-    onMsg('친구들이 다음 맵으로 들어오는 중이에요', 'ok'); drawMenu();
+    onMsg(ko('친구들이 다음 맵으로 들어오는 중이에요'), 'ok'); drawMenu();
   }
   if (resume && resume.start) { resume.start = false; resumeStart(GPW.until || performance.now() + 9000); } // (v0.067 맵 바꾼 뒤 바로 출발)
 }
@@ -376,8 +376,8 @@ function enterMenu() {
 function resumeStart(until) {
   const w = resume.phones || [], phones = (!w[0] || resume.input !== 'phone' || P1.zeroed) && (!w[1] || (P2.link && P2.zeroed)), friends = !GPW.until || onlineBack(), back = phones && friends && KITW.ok, left = until - performance.now();
   if (!back && left > 0) {
-    if (!friends) { const n = GPW.expect.filter((p) => onlineNet.guestPeers.includes(p)).length; showTip(`친구들이 다시 들어오는 중 (${n}/${GPW.expect.length})\n늦어도 ${Math.ceil(left / 1000)}초 뒤에 출발해요`, 1); } // (v0.148)
-    else if (!phones && (!$('tip').classList.contains('on') || left < 8200)) showTip('폰이 다시 연결되는 중이에요', 1);
+    if (!friends) { const n = GPW.expect.filter((p) => onlineNet.guestPeers.includes(p)).length; showTip(ko`친구들이 다시 들어오는 중 (${n}/${GPW.expect.length})\n늦어도 ${Math.ceil(left / 1000)}초 뒤에 출발해요`, 1); } // (v0.148)
+    else if (!phones && (!$('tip').classList.contains('on') || left < 8200)) showTip(ko('폰이 다시 연결되는 중이에요'), 1);
     setTimeout(() => { if (screen === 'menu') resumeStart(until); }, phones && friends ? 80 : 300); return;
   }
   GPW.until = 0;
@@ -404,7 +404,7 @@ function homePhone() { if (screen !== 'lobby' || !homeHold) return; homeHold = f
 
 // ---------- 레이스 방식 (v0.141, js/modes.js) ----------
 const ruleNow = () => (['race', 'split', 'online'].includes(menu.mode) ? menu.rule : 'race'); // (v0.148 온라인도: 방장이 고름)
-const pkGo = () => (ruleNow() === 'gp' ? '출발' : '맵 고르기');
+const pkGo = () => (ruleNow() === 'gp' ? ko('출발') : ko('맵 고르기'));
 // 그랑프리: i번째 맵, tot 지난 맵까지 점수, cars 나오는 차들 (맵이 바뀌어도 같은 AI·탈것·색), next 이번 맵까지 점수
 const GP = { on: false, i: 0, maps: [], tot: {}, next: {}, cars: null };
 if (resume && resume.gp) Object.assign(GP, resume.gp, { on: true });
@@ -427,7 +427,7 @@ function againPress() { // 점수 화면의 첫 단추: 그랑프리 중간이�
   // (v0.148 온라인 그랑프리) 방장: 다들 다음 맵으로 → 다시 불러온 뒤 친구들이 같은 방 코드로 다시 들어옴 (자리는 그대로), 다 오면(늦어도 GPW_T초) 출발
   onlineNet.broadcast({ t: 'gpnext', map, gp: { i: GP.i, maps: GP.maps, tot: GP.tot } });
   ONLINE_RESUME = { seats: onlineNet.seats, expect: onlineNet.guestPeers };
-  showTip(`다음은 ${josa(MAPS[map].name, '이에요', '예요')}. 다 같이 가요`, 3);
+  showTip(ko`다음은 ${josa(MAPS[map].name, '이에요', '예요')}. 다 같이 가요`, 3);
   setTimeout(() => changeMap(map), 400); // (친구들에게 소식이 먼저 가게)
 }
 // (v0.148 온라인 그랑프리) 다음 맵으로 다시 불러온 뒤: 방장은 친구들이 돌아오길 기다림, 친구는 방장 방에 다시 들어감 (방장이 아직 맵을 만드는 중이면 몇 번 더)
@@ -452,14 +452,14 @@ function survOut(r, at) {
   const c = r.car, left = race.racers.filter((x) => !x.done && !x.car.gone).length, w = who(c), me = c === player || c.p2;
   if (c.swap) swapStop(c); // (v0.150 자리 뺏기 중이면 먼저 돌려줌)
   if (!c.remote) { c.ride = null; c.robotOn = false; c.bigT = 0; c.skyT = 0; c.safeT = 0; c.dmg.god = false; c.dmg.blast(); } // (온라인: 펑은 그 차를 모는 기기가 → 손상 소식으로 다들에게)
-  showTip(me ? `${isSplit() ? `${w.name} ` : ''}탈락! 꼴찌로 ${race.round - 1}바퀴를 끝냈어요` : `${w.name} 탈락${left > 1 ? `, ${left}대 남았어요` : ''}`, 3);
+  showTip(me ? ko`${isSplit() ? `${w.name} ` : ''}탈락! 꼴찌로 ${race.round - 1}바퀴를 끝냈어요` : ko`${w.name} 탈락${left > 1 ? ko`, ${left}대 남았어요` : ''}`, 3);
   if (me) buzz([120, 60, 260]);
   if (race.online && onlineNet.role === 'host') onlineNet.broadcast({ t: 'surv', out: c.meta.id, at });
 }
 function survWin(r, at) {
   if (r.finish !== null) return;
   r.finish = at;
-  if (r.car === player || r.car.p2) showTip(`${isSplit() ? `${who(r.car).name} ` : ''}끝까지 살아남았어요!`, 3);
+  if (r.car === player || r.car.p2) showTip(ko`${isSplit() ? `${who(r.car).name} ` : ''}끝까지 살아남았어요!`, 3);
   if (race.online && onlineNet.role === 'host') onlineNet.broadcast({ t: 'surv', win: r.car.meta.id, at });
 }
 // 친구: 방장이 정한 탈락·우승
@@ -476,7 +476,7 @@ function drawElim(el, c) {
     const run = race.standings().filter((r) => !r.done), k = run.findIndex((r) => r.car === c);
     if (k === run.length - 1 && run.length > 1 && race.time > 4) {
       const left = Math.max(0, race.round * track.length - race.progress(run[k - 1]));
-      t = `꼴찌! 탈락까지 ${left >= 100 ? Math.round(left / 10) * 10 : Math.round(left)}m`;
+      t = ko`꼴찌! 탈락까지 ${left >= 100 ? Math.round(left / 10) * 10 : Math.round(left)}m`;
       el.classList.toggle('hurry', left < 300);
     }
   }
@@ -510,7 +510,7 @@ function startGame(tut = false) { // tut: (v0.075) 튜토리얼 — 자유 주�
     race = null;
     player.stats = null; // (v0.060) 자유 주행 드리프트 평가는 새로
     setOthers([]);
-    player.meta = { id: 'me', name: '나', lv: LIVERIES[menu.color] }; world.setPlayerLivery(player.meta.lv);
+    player.meta = { id: 'me', name: ko('나'), lv: LIVERIES[menu.color] }; world.setPlayerLivery(player.meta.lv);
     player.kind = menu.car; world.setPlayerKind(menu.car); boostLabel(); // (v0.080)
     world.setOpponents(0);
     world.setTime(FREE_TOD, true);
@@ -521,8 +521,8 @@ function startGame(tut = false) { // tut: (v0.075) 튜토리얼 — 자유 주�
     show('free');
     if (tut) { tutStart(); ghostStart(); return; }
     ghostStart(); // (v0.103 이 맵·탈것의 기록·유령)
-    showTip(soloBtn() ? `꺾으면서 드리프트를 누르면 미끄러져요\n${skillTip()[0]}` : SOLO.on ? '폰을 돌려서 꺾어요. 화면 오른쪽은 가속, 왼쪽은 브레이크\n양쪽을 같이 누르면 드리프트예요'
-      : kbMode ? `WASD로 달리고 스페이스로 드리프트해요\nF는 ${boostName(player.kind)}, R은 복귀${shifts() ? ', E와 Q는 변속' : ''}` : '오른쪽 엄지로 가속, 왼쪽 엄지로 브레이크\n둘 다 누르면 드리프트예요', 6);
+    showTip(soloBtn() ? ko`꺾으면서 드리프트를 누르면 미끄러져요\n${skillTip()[0]}` : SOLO.on ? ko('폰을 돌려서 꺾어요. 화면 오른쪽은 가속, 왼쪽은 브레이크\n양쪽을 같이 누르면 드리프트예요')
+      : kbMode ? ko`WASD로 달리고 스페이스로 드리프트해요\nF는 ${boostName(player.kind)}, R은 복귀${shifts() ? ko(', E와 Q는 변속') : ''}` : ko('오른쪽 엄지로 가속, 왼쪽 엄지로 브레이크\n둘 다 누르면 드리프트예요'), 6);
     return;
   }
   if (menu.mode === 'online') { onlineStart(); return; }
@@ -566,7 +566,7 @@ function beginRace(msg, myId) {
   for (const e of msg.cars) {
     if (e.id === myId) {
       put(player, e.grid);
-      player.meta = { id: e.id, name: split ? '1P' : '나', lv: LIVERIES[e.lv] };
+      player.meta = { id: e.id, name: split ? '1P' : ko('나'), lv: LIVERIES[e.lv] };
       player.kind = e.car || 'sport';
       continue;
     }
@@ -615,7 +615,7 @@ function beginRace(msg, myId) {
   world.setTime(0, true);
   lapReset();
   show('grid');
-  if (!isSplit()) { const w = kbMode && !SOLO.on ? 'W를' : '가속을'; showTip(rule === 'gp' ? `그랑프리 ${GP.i + 1}/${GP.maps.length}, ${MAP.name}\n빨간 불이 다 꺼지면 ${w} 누르세요` : rule === 'surv' ? `한 바퀴마다 꼴찌가 터져요\n빨간 불이 다 꺼지면 ${w} 누르세요` : `빨간 불이 다 꺼지면 ${w} 누르세요\n먼저 누르면 부정 출발이에요`, 6.5); }
+  if (!isSplit()) { const w = kbMode && !SOLO.on ? ko('W를') : ko('가속을'); showTip(rule === 'gp' ? ko`그랑프리 ${GP.i + 1}/${GP.maps.length}, ${MAP.name}\n빨간 불이 다 꺼지면 ${w} 누르세요` : rule === 'surv' ? ko`한 바퀴마다 꼴찌가 터져요\n빨간 불이 다 꺼지면 ${w} 누르세요` : ko`빨간 불이 다 꺼지면 ${w} 누르세요\n먼저 누르면 부정 출발이에요`, 6.5); }
 }
 
 // ---------- 출발 (v0.051): 부정 출발·반응 시간·출발 부스트 ----------
@@ -654,23 +654,23 @@ function startTick() {
 }
 // (v0.170 짧게 두 줄로) 능력 쓰는 법: 어느 단추인지(화면 단추 · F · 가속 두 번) + 알아 두면 좋은 것
 function skillTip(k = player.kind) {
-  const key = soloBtn() ? `${boostName(k)} 단추를` : kbMode && !SOLO.on ? 'F를' : '가속을 두 번';
-  return k === 'runner' ? [`${key} 누르면 옆 탈것을 빼앗아 ${STEAL.dur}초 동안 몰아요`, '안 부딪히면 점점 빨라져요']
-    : k === 'sled' ? [`${key} 누르고 있으면 하늘을 날아요`, '떼면 다시 내려와요']
-    : k === 'horse' ? [`${key} 누르면 차와 가드레일을 뛰어넘어요`, '풀밭과 모래에서도 안 느려져요']
-    : k === 'classic' ? [`게이지가 가득 찼을 때 ${key} 누르면 로봇이 돼요`, `${ROBOT.dur}초 동안 다른 차를 밟을 수 있어요`]
-    : k === 'rc' ? [`게이지가 가득 찼을 때 ${key} 누르면 ${RADIO.dur}초 동안 커져요`, '출발선에 선 주인이 차에 치이면 잠깐 조종을 못 해요']
-    : k === 'bike' ? [`${key} 누르고 있으면 앞바퀴를 들고 앞차를 넘어요`, '공중에서 또 누르면 한 바퀴 더 돌아요']
-    : k === 'bit' ? [`${key} 누르면 앞차를 지나 ${BIT.dist}m 앞으로 가요`, '부서져도 한 번은 바로 이어서 달려요']
-    : [`${key} 누르고 있으면 빨라져요`, '드리프트하거나 앞차 뒤에 붙으면 게이지가 차요'];
+  const key = soloBtn() ? ko`${boostName(k)} 단추를` : kbMode && !SOLO.on ? ko('F를') : ko('가속을 두 번');
+  return k === 'runner' ? [ko`${key} 누르면 옆 탈것을 빼앗아 ${STEAL.dur}초 동안 몰아요`, ko('안 부딪히면 점점 빨라져요')]
+    : k === 'sled' ? [ko`${key} 누르고 있으면 하늘을 날아요`, ko('떼면 다시 내려와요')]
+    : k === 'horse' ? [ko`${key} 누르면 차와 가드레일을 뛰어넘어요`, ko('풀밭과 모래에서도 안 느려져요')]
+    : k === 'classic' ? [ko`게이지가 가득 찼을 때 ${key} 누르면 로봇이 돼요`, ko`${ROBOT.dur}초 동안 다른 차를 밟을 수 있어요`]
+    : k === 'rc' ? [ko`게이지가 가득 찼을 때 ${key} 누르면 ${RADIO.dur}초 동안 커져요`, ko('출발선에 선 주인이 차에 치이면 잠깐 조종을 못 해요')]
+    : k === 'bike' ? [ko`${key} 누르고 있으면 앞바퀴를 들고 앞차를 넘어요`, ko('공중에서 또 누르면 한 바퀴 더 돌아요')]
+    : k === 'bit' ? [ko`${key} 누르면 앞차를 지나 ${BIT.dist}m 앞으로 가요`, ko('부서져도 한 번은 바로 이어서 달려요')]
+    : [ko`${key} 누르고 있으면 빨라져요`, ko('드리프트하거나 앞차 뒤에 붙으면 게이지가 차요')];
 }
 // (v0.170) 키보드로 할 때 출발 전에만: 화면 아래에 키 (예전엔 왼쪽 위에 늘 작은 글로 있었음)
 function keyHint() {
   const on = screen === 'grid' && !SOLO.on && !TUT.on, row = (a) => a.map(([k, t]) => `<span>${k.split(' ').map((x) => `<kbd>${x}</kbd>`).join('')}${t}</span>`).join('');
   const one = on && (isSplit() ? !p1Phone() : kbMode), two = on && isSplit() && !p2Phone(), b = boostName(player.kind);
   $('keys').hidden = !one; $('keys2').hidden = !two;
-  if (one) $('keys').innerHTML = row([['W', '가속'], ['S', '브레이크'], ['A D', '조향'], ['스페이스', '드리프트'], ['F', b], ['R', '복귀'], ...(shifts() ? [['Q E', '변속']] : [])]);
-  if (two) $('keys2').innerHTML = row([['↑', '가속'], ['↓', '브레이크'], ['← →', '조향'], ['↑ ↓', '같이 누르면 드리프트'], ['/', '복귀']]);
+  if (one) $('keys').innerHTML = row([['W', ko('가속')], ['S', ko('브레이크')], ['A D', ko('조향')], [ko('스페이스'), ko('드리프트')], ['F', b], ['R', ko('복귀')], ...(shifts() ? [['Q E', ko('변속')]] : [])]);
+  if (two) $('keys2').innerHTML = row([['↑', ko('가속')], ['↓', ko('브레이크')], ['← →', ko('조향')], ['↑ ↓', ko('같이 누르면 드리프트')], ['/', ko('복귀')]]);
 }
 // 반응 판: 가운데 위 (2인용은 그 사람 반쪽)
 const RX = { t: [0, 0, 0] };
@@ -679,9 +679,9 @@ function reactShow(k, r, jump, boost = 0) {
   const el = $(k === 1 ? 'react' : 'react2');
   if (!el) return;
   el.classList.toggle('jump', jump);
-  el.querySelector('small').textContent = jump ? '부정 출발' : `반응 ${reactWord(r)}`;
+  el.querySelector('small').textContent = jump ? ko('부정 출발') : ko`반응 ${reactWord(r)}`;
   el.querySelector('b').textContent = jump ? (r < 0 ? `−${Math.abs(r).toFixed(2)}` : '0.00') : r.toFixed(3);
-  el.querySelector('span').textContent = jump ? `${((k === 1 ? player : p2car) || player).kind === 'runner' ? '발이 꼬였어요' : ((k === 1 ? player : p2car) || player).kind === 'sled' ? '루돌프가 놀랐어요' : ((k === 1 ? player : p2car) || player).kind === 'horse' ? '말이 놀랐어요' : '엔진이 고장 났어요'}. 불이 꺼진 뒤 ${START.jump.t}초 동안 힘이 절반이에요` : boost > 0.05 ? `출발 부스트 ${boost.toFixed(1)}초` : '출발 부스트 없음';
+  el.querySelector('span').textContent = jump ? ko`${((k === 1 ? player : p2car) || player).kind === 'runner' ? ko('발이 꼬였어요') : ((k === 1 ? player : p2car) || player).kind === 'sled' ? ko('루돌프가 놀랐어요') : ((k === 1 ? player : p2car) || player).kind === 'horse' ? ko('말이 놀랐어요') : ko('엔진이 고장 났어요')}. 불이 꺼진 뒤 ${START.jump.t}초 동안 힘이 절반이에요` : boost > 0.05 ? ko`출발 부스트 ${boost.toFixed(1)}초` : ko('출발 부스트 없음');
   el.classList.add('tp'); // 내 차를 안 가리게 위로 (v0.080부터 늘 3인칭)
   el.hidden = false;
   el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
@@ -700,7 +700,7 @@ function reactTick(dt) {
 function setMenu(key, value) {
   const guest = menu.mode === 'online' && onlineNet.role === 'guest'; // 온라인 친구는 바퀴·AI를 방장이 정함
   if (key === 'mode' && ['race', 'free', 'online'].includes(value)) menu.mode = value;
-  else if (key === 'mode' && value === 'split') { if (SOLO.on) { showTip('2인용은 게임 화면이 따로 있을 때만 돼요', 3); return; } menu.mode = value; }
+  else if (key === 'mode' && value === 'split') { if (SOLO.on) { showTip(ko('2인용은 게임 화면이 따로 있을 때만 돼요'), 3); return; } menu.mode = value; }
   else if (key === 'ai2' && ['on', 'off'].includes(value)) menu.ai2 = value;
   else if (key === 'rule' && RULES[value]) { if (guest) return; menu.rule = value; onlineNet.setOption('rule', value); } // (v0.141 · v0.148 온라인은 방장이 정해 다들에게)
   else if (key === 'gpn' && GP_N.includes(+value)) { if (guest) return; menu.gpn = +value; onlineNet.setOption('gpn', +value); } // (v0.143)
@@ -722,7 +722,7 @@ function setMenu(key, value) {
     if (value !== menu.gfx) changeGfx(value);
     return;
   } else if (key === 'map' && PLAY_MAPS.includes(value)) {
-    if (guest) { showTip('맵은 방장이 골라요', 2); return; }
+    if (guest) { showTip(ko('맵은 방장이 골라요'), 2); return; }
     if (value !== menu.map) changeMap(value);
     return;
   } else if (key === 'music' && ['on', 'off'].includes(value)) {
@@ -773,7 +773,7 @@ function changeMap(v, join = null) {
   menu.map = v;
   drawMenu();
   sendUi();
-  showTip(join ? `방장이 고른 ${josa(MAPS[v].name, '으로', '로')} 가는 중이에요` : MAPS[v].tut ? '연습 서킷으로 가는 중이에요' : `${josa(MAPS[v].name, '으로', '로')} 가는 중이에요`, 5);
+  showTip(join ? ko`방장이 고른 ${josa(MAPS[v].name, '으로', '로')} 가는 중이에요` : MAPS[v].tut ? ko('연습 서킷으로 가는 중이에요') : ko`${josa(MAPS[v].name, '으로', '로')} 가는 중이에요`, 5);
   const u = new URL(location.href);
   u.searchParams.delete('map');
   try { // (v0.123) 껍데기 페이지 안이면 맨 위 주소에서도 ?map= 을 지움 (나중에 새로고침해도 고른 맵 그대로)
@@ -789,7 +789,7 @@ function changeGfx(v) {
   menu.gfx = v;
   drawMenu();
   sendUi();
-  showTip('그래픽을 바꾸는 중이에요', 5);
+  showTip(ko('그래픽을 바꾸는 중이에요'), 5);
   setTimeout(() => location.reload(), 150);
 }
 // 누르면 한 번, 누르고 있으면 계속 (바퀴 − +)
@@ -824,21 +824,21 @@ function optStep(k, d) {
 function setCur(k) { SETC.k = k; drawOpts(); } // 설정에서 지금 만지는 줄 (밝게 + 아래 설명)
 function drawOpts() {
   for (const b of OPTB) {
-    const k = b.dataset.k, t = k === 'fs' && !FULL_OK ? '하는 법' : k === 'laps' ? String(menu.laps) : optLabel(k, optVal(k)), v = b.querySelector('b');
+    const k = b.dataset.k, t = k === 'fs' && !FULL_OK ? ko('하는 법') : k === 'laps' ? String(menu.laps) : optLabel(k, optVal(k)), v = b.querySelector('b');
     if (v.textContent !== t) v.textContent = t;
     b.classList.toggle('cur', k === SETC.k);
   }
   const k = SETC.k, g = k === 'gfx' && GFXP.v && GFXP.v !== menu.gfx;
-  $('setHelp').textContent = !k ? '' : k === 'gfx' ? (g ? '설정을 나가면 화면을 다시 불러와서 바뀌어요' : menu.gfx === 'auto' ? `이 기기에는 '${GFX_NAME[autoTier()]}'이 맞아요` : '느리면 낮게, 넉넉하면 높게 해 보세요') : k === 'fs' && !FULL_OK ? '아이폰은 홈 화면에 추가하면 주소창이 없어져요' : optHelp(k, menu[k]);
+  $('setHelp').textContent = !k ? '' : k === 'gfx' ? (g ? ko('설정을 나가면 화면을 다시 불러와서 바뀌어요') : menu.gfx === 'auto' ? ko`이 기기에는 '${GFX_NAME[autoTier()]}'이 맞아요` : ko('느리면 낮게, 넉넉하면 높게 해 보세요')) : k === 'fs' && !FULL_OK ? ko('아이폰은 홈 화면에 추가하면 주소창이 없어져요') : optHelp(k, menu[k]);
 }
 function drawMenu() {
   paintMe();
   for (const b of $('mModes').children) { const on = b.dataset.v === menu.mode; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); }
   for (const r of document.querySelectorAll('#menu .race-only')) r.hidden = menu.mode === 'free' || (r.classList.contains('laps-row') && ruleNow() !== 'race') || (r.classList.contains('gp-row') && ruleNow() !== 'gp');
-  $('ruleHelp').hidden = ruleNow() === 'race'; $('ruleHelp').textContent = ruleNow() === 'gp' ? `${MAP.name}부터 맵 ${menu.gpn}개를 한 바퀴씩 달려요. 등수 점수를 더해서 우승을 가려요` : '한 바퀴마다 꼴찌가 터져요. 마지막까지 남으면 우승이에요';
+  $('ruleHelp').hidden = ruleNow() === 'race'; $('ruleHelp').textContent = ruleNow() === 'gp' ? ko`${MAP.name}부터 맵 ${menu.gpn}개를 한 바퀴씩 달려요. 등수 점수를 더해서 우승을 가려요` : ko('한 바퀴마다 꼴찌가 터져요. 마지막까지 남으면 우승이에요');
   for (const r of document.querySelectorAll('#menu .split-only')) r.hidden = menu.mode !== 'split';
   for (const r of document.querySelectorAll('#menu .solo-only')) r.hidden = !SOLO.on; // (v0.158 조향 감도: 핸들 폰은 폰 쪽 설정)
-  $('onCar').innerHTML = `<small>탈것</small><b>${VEHICLES[menu.car].name}</b><i class="r"></i>`; // (v0.098 온라인: 친구는 '시작'이 없어서 여기서 고름)
+  $('onCar').innerHTML = ko`<small>탈것</small><b>${VEHICLES[menu.car].name}</b><i class="r"></i>`; // (v0.098 온라인: 친구는 '시작'이 없어서 여기서 고름)
   $('tutBtn').hidden = menu.mode === 'online'; // (v0.075 온라인 방에선 튜토리얼 단추 숨김)
   drawOpts();
   menuBg();
@@ -880,7 +880,7 @@ function carPicker(who = 1, from = 'start') {
   $('menu').hidden = true;
   if (!PK.live) fadeV = 1; // (3D가 어둠에서 떠오름)
   if (who === 2 && menu.color2 === menu.color) menu.color2 = freeColors(menu.color)[0]; // (1P가 먼저 고른 색)
-  PK.open({ who, kind: who === 2 ? menu.car2 : menu.car, paint: who === 2 ? menu.color2 : myColor(), taken: who === 2 ? { [menu.color]: '1P' } : takenInRoom(), tag: duo ? `${who}P` : '', next: from !== 'start' ? '완료' : duo && who === 1 ? '2P 고르기' : pkGo(),
+  PK.open({ who, kind: who === 2 ? menu.car2 : menu.car, paint: who === 2 ? menu.color2 : myColor(), taken: who === 2 ? { [menu.color]: '1P' } : takenInRoom(), tag: duo ? `${who}P` : '', next: from !== 'start' ? ko('이걸로 하기') : duo && who === 1 ? ko('2P 고르기') : pkGo(),
     other: who === 2 ? { kind: menu.car, lv: LIVERIES[menu.color] } : null });
   sendUi();
 }
@@ -905,7 +905,7 @@ function startPress() {
 }
 // (v0.161 사용자 요청 "그랑프리나 서바이벌 처음하는 사람 간단하게 설명하게" — 사용자 결정 '시작 누르면 그림 카드 한 번'): 방식마다 한 번, '알겠어요'를 누르면 탈것 고르기로 (Esc = 메뉴로)
 const ruleSeen = (r) => { try { return (localStorage.getItem(RULE_KEY) || '').split(',').includes(r); } catch (e) { return RULEC.mem === r; } };
-const ruleLines = (r) => (r === 'gp' ? [`맵 ${menu.gpn}개를 한 바퀴씩 이어서 달려요`, '1등은 10점, 2등은 8점을 받아요', '점수를 다 더해서 가장 높으면 우승이에요'] : r === 'surv' ? ['한 바퀴 돌 때마다 꼴찌가 터져요', '꼴찌만 아니면 계속 달려요', '마지막까지 남으면 우승이에요'] : null);
+const ruleLines = (r) => (r === 'gp' ? [ko`맵 ${menu.gpn}개를 한 바퀴씩 이어서 달려요`, ko('1등은 10점, 2등은 8점을 받아요'), ko('점수를 다 더해서 가장 높으면 우승이에요')] : r === 'surv' ? [ko('한 바퀴 돌 때마다 꼴찌가 터져요'), ko('꼴찌만 아니면 계속 달려요'), ko('마지막까지 남으면 우승이에요')] : null);
 function ruleCard() {
   const r = RULEC.on = ruleNow();
   $('rlTitle').textContent = RULES[r]; $('rlPic').innerHTML = rulePic(r, { kind: menu.car, color: menu.color, n: menu.gpn, maps: gpMaps(PLAY_MAPS, menu.map) });
@@ -924,10 +924,10 @@ function ruleDone(go) {
 }
 $('rlOk').onclick = () => ruleDone(true);
 function pickMap(v) {
-  if (v === 'random') { const ids = PLAY_MAPS; v = ids[Math.floor(Math.random() * ids.length)]; showTip(`${MAPS[v].name}에서 달려요`, 2.5); } // (v0.068)
+  if (v === 'random') { const ids = PLAY_MAPS; v = ids[Math.floor(Math.random() * ids.length)]; showTip(ko`${MAPS[v].name}에서 달려요`, 2.5); } // (v0.068)
   if (!MP.open || !MAPS[v] || screen !== 'menu') return;
   if (v === menu.map) { mapPicker(false); startGame(); return; }
-  if (menu.mode === 'online' && onlineNet.role === 'guest') { showTip('맵은 방장이 골라요', 2); return; }
+  if (menu.mode === 'online' && onlineNet.role === 'guest') { showTip(ko('맵은 방장이 골라요'), 2); return; }
   RESUME_START = menu.mode !== 'online'; // 다시 불러온 뒤 바로 출발
   changeMap(v);
 }
@@ -1055,7 +1055,7 @@ function doReset() {
   if (TUT.on) TUT.resets++; // (v0.075 튜토리얼 '복귀')
   player.resetToTrack(track);
   const fix = player.dmg.repair(performance.now() / 1000);
-  showTip(fix > 0 ? `도로로 돌아왔어요. 수리 +${Math.round(fix)}%` : fix < 0 ? `도로로 돌아왔어요. 수리는 ${Math.ceil(-fix)}초 뒤에 다시 돼요` : '도로로 돌아왔어요', 2);
+  showTip(fix > 0 ? ko`도로로 돌아왔어요. 수리 +${Math.round(fix)}%` : fix < 0 ? ko`도로로 돌아왔어요. 수리는 ${Math.ceil(-fix)}초 뒤에 다시 돼요` : ko('도로로 돌아왔어요'), 2);
 }
 
 // 2P 복귀·변속 (v0.042): 두 번째 폰 '복귀'·▲▼, 키보드 / (또는 숫자판 0)·. ,
@@ -1063,7 +1063,7 @@ function doReset2() {
   if (!isSplit() || screen !== 'race' || paused || !p2car || p2car.dmg.dead || ownCam(p2car)) return;
   p2car.resetToTrack(track);
   const fix = p2car.dmg.repair(performance.now() / 1000);
-  showTip(fix > 0 ? `2P가 도로로 돌아왔어요. 수리 +${Math.round(fix)}%` : fix < 0 ? `2P가 도로로 돌아왔어요. 수리는 ${Math.ceil(-fix)}초 뒤에 다시 돼요` : '2P가 도로로 돌아왔어요', 2);
+  showTip(fix > 0 ? ko`2P가 도로로 돌아왔어요. 수리 +${Math.round(fix)}%` : fix < 0 ? ko`2P가 도로로 돌아왔어요. 수리는 ${Math.ceil(-fix)}초 뒤에 다시 돼요` : ko('2P가 도로로 돌아왔어요'), 2);
 }
 function doShift2(d) {
   if (!manual() || paused || !isSplit() || !p2car || !['grid', 'race'].includes(screen)) return;
@@ -1073,10 +1073,10 @@ function doShift2(d) {
 function drawP2() {
   const el = $('p2State');
   if (!el) return;
-  el.textContent = P2.link ? (P2.zeroed ? '2P 폰 핸들 연결됨' : "2P 폰 연결됨. 폰에서 '가운데 맞추기'를 누르세요") : `2P는 ${p1Phone() ? 'WASD나 방향키' : '방향키'}로 달려요`;
+  el.textContent = P2.link ? (P2.zeroed ? ko('2P 폰 핸들 연결됨') : ko("2P 폰 연결됨. 폰에서 '가운데 맞추기'를 누르세요")) : ko`2P는 ${p1Phone() ? ko('WASD나 방향키') : ko('방향키')}로 달려요`;
   el.classList.toggle('ok', !!P2.link);
-  $('p2Help').innerHTML = P2.link ? '폰을 돌려서 꺾고, 오른쪽 엄지로 가속, 왼쪽 엄지로 브레이크' + (p1Phone() ? '' : '<br>1P는 키보드 WASD, 복귀는 R')
-    : `${p1Phone() ? '↑ ↓를 같이 누르면 드리프트, 복귀는 R' : '↑ ↓를 같이 누르면 드리프트, 복귀는 /. 1P는 WASD와 R'}<br>2P도 폰을 핸들로 쓰려면 두 번째 폰으로 이 QR을 찍으세요`;
+  $('p2Help').innerHTML = P2.link ? ko('폰을 돌려서 꺾고, 오른쪽 엄지로 가속, 왼쪽 엄지로 브레이크') + (p1Phone() ? '' : ko('<br>1P는 키보드 WASD, 복귀는 R'))
+    : ko`${p1Phone() ? ko('↑ ↓를 같이 누르면 드리프트, 복귀는 R') : ko('↑ ↓를 같이 누르면 드리프트, 복귀는 /. 1P는 WASD와 R')}<br>2P도 폰을 핸들로 쓰려면 두 번째 폰으로 이 QR을 찍으세요`;
 }
 
 // ---------- 폰 연결 ----------
@@ -1112,31 +1112,31 @@ const roomWas = (() => { try { return JSON.parse(sessionStorage.getItem(ROOM_KEY
 const roomSave = () => { try { sessionStorage.setItem(ROOM_KEY, JSON.stringify({ code: net.code, key: net.key, used: !!(P1.link || P2.link || (roomWas && roomWas.used && roomWas.code === net.code)) })); } catch (e) { /* */ } };
 net.open((resume && resume.code) || (roomWas && roomWas.code), (resume && resume.input === 'phone') || (roomWas && roomWas.used) ? 10 : 3, (resume && resume.code ? resume.key : roomWas && roomWas.key) || null, !!((resume && resume.input === 'phone') || (roomWas && roomWas.used))).then(() => {
   roomSave();
-  const url = net.phoneUrl(0), q1 = `<img alt="1P 폰 연결 QR" src="${qrImg(url)}">`, q2 = `<img alt="2P 폰 연결 QR" src="${qrImg(net.phoneUrl(1))}">`;
+  const url = net.phoneUrl(0), q1 = ko`<img alt="1P 폰 연결 QR" src="${qrImg(url)}">`, q2 = ko`<img alt="2P 폰 연결 QR" src="${qrImg(net.phoneUrl(1))}">`;
   for (const id of ['qr', 'qr2']) $(id).innerHTML = `<figure data-p="0">${q1}<figcaption><b>1P</b><span></span></figcaption></figure><figure data-p="1">${q2}<figcaption><b>2P</b><span></span></figcaption></figure>`; // (v0.140 사용자 "하나만 떠서 1P만 뜨는 것도 불편" → 둘 다)
   $('qrP2').innerHTML = q2; // (v0.042 2인용 두 번째 폰)
   drawQr();
   $('url').textContent = url;
   $('urlCopy').hidden = !navigator.clipboard; // (v0.045 긴 주소 대신 '주소 복사' — 카메라로 못 찍을 때)
-  $('urlCopy').onclick = () => navigator.clipboard.writeText(url).then(() => { $('urlCopy').textContent = '복사했어요'; setTimeout(() => { $('urlCopy').textContent = '주소 복사'; }, 2000); }).catch(() => { $('url').hidden = false; $('urlCopy').hidden = true; });
-  if (resume && resume.input === 'phone' && !P1.link) { lobbyMsg('다시 불러왔어요. 핸들 폰이 연결되는 중이에요'); lobbyQr(true); }
-  else if (!P1.link && !P2.link) lobbyMsg('폰 카메라로 QR을 찍으세요. 둘이 하면 2P도 찍어요');
+  $('urlCopy').onclick = () => navigator.clipboard.writeText(url).then(() => { $('urlCopy').textContent = ko('복사했어요'); setTimeout(() => { $('urlCopy').textContent = ko('주소 복사'); }, 2000); }).catch(() => { $('url').hidden = false; $('urlCopy').hidden = true; });
+  if (resume && resume.input === 'phone' && !P1.link) { lobbyMsg(ko('다시 불러왔어요. 핸들 폰이 연결되는 중이에요')); lobbyQr(true); }
+  else if (!P1.link && !P2.link) lobbyMsg(ko('폰 카메라로 QR을 찍으세요. 둘이 하면 2P도 찍어요'));
   if (pendingJoin && screen === 'menu') { const c = pendingJoin; pendingJoin = null; menu.mode = 'online'; drawMenu(); doJoin(c); } // (v0.044 방장 맵으로 바꿔 다시 불러온 뒤: 메뉴가 연결보다 먼저 떴으면 여기서 들어감)
 }).catch((e) => {
-  lobbyMsg(`연결 서버에 접속할 수 없어요 (${e.type || e.message || e}). 새로고침해 주세요`, 'err');
+  lobbyMsg(ko`연결 서버에 접속할 수 없어요 (${e.type || e.message || e}). 새로고침해 주세요`, 'err');
 });
 
 net.on('phone', (slot, link) => {
   if (slot === 1) { // (v0.042 2P 폰)
     P2.link = link; P2.zeroed = false; drawP2(); drawQr(); roomSave();
-    if (menu.mode !== 'split' && menu.mode !== 'online' && (screen === 'lobby' || (screen === 'menu' && !PK.on && !MP.open && !(resume && resume.start)))) { setMenu('mode', 'split'); showTip('2P 폰이 연결돼서 2인용으로 바꿨어요', 2.5); } // (v0.140)
-    if (screen === 'lobby') { if (!P1.link) lobbyMsg('2P 폰이 연결됐어요. 1P도 찍어 주세요', 'ok'); lobbyQr(true); }
+    if (menu.mode !== 'split' && menu.mode !== 'online' && (screen === 'lobby' || (screen === 'menu' && !PK.on && !MP.open && !(resume && resume.start)))) { setMenu('mode', 'split'); showTip(ko('2P 폰이 연결돼서 2인용으로 바꿨어요'), 2.5); } // (v0.140)
+    if (screen === 'lobby') { if (!P1.link) lobbyMsg(ko('2P 폰이 연결됐어요. 1P도 찍어 주세요'), 'ok'); lobbyQr(true); }
     sendUi(); return;
   }
   if (slot !== 0) return;
   P1.link = link; drawQr(); roomSave();
   homeHold = false; $('lbPhone').hidden = true;
-  if (screen === 'lobby') { lobbyMsg(link.relay ? '폰이 연결됐어요. 지금은 늦게 반응해요. 바로 붙게 하는 법이 폰 화면에 나와 있어요' : '폰이 연결됐어요. 폰에서 조종 방법을 고르세요', 'ok'); lobbyQr(true); }
+  if (screen === 'lobby') { lobbyMsg(link.relay ? ko('폰이 연결됐어요. 지금은 늦게 반응해요. 바로 붙게 하는 법이 폰 화면에 나와 있어요') : ko('폰이 연결됐어요. 폰에서 조종 방법을 고르세요'), 'ok'); lobbyQr(true); }
   sendUi();
 });
 net.on('phone-lost', (slot) => {
@@ -1158,7 +1158,7 @@ const LOST = new Set();
 function lostShow(slot) { LOST.add(slot); netWait('lost', true); paused = true; $('pause').hidden = false; drawQr(); }
 function lostBack(slot) { if (!LOST.delete(slot)) return; if (LOST.size) { drawQr(); return; } netWait('lost', false); paused = false; $('pause').hidden = true; }
 function phoneLost() {
-  if (screen === 'lobby') lobbyMsg('폰이 다시 연결되는 중… 안 되면 QR을 다시 찍으세요', 'err');
+  if (screen === 'lobby') lobbyMsg(ko('폰이 다시 연결되는 중… 안 되면 QR을 다시 찍으세요'), 'err');
   else if (!kbMode && !SOLO.on && ['grid', 'race', 'free'].includes(screen)) lostShow(0);
 }
 // (v0.140) 2P 폰이 끊김: 예전엔 말없이 키보드로 넘어갔음 → 2인용으로 달리던 중이면 1P처럼 멈추고 기다림
@@ -1171,10 +1171,10 @@ function p2Lost() {
 function drawQr() {
   for (const id of ['qr', 'qr2']) for (const f of $(id).querySelectorAll('figure')) {
     const k = +f.dataset.p, on = !!(k ? P2.link : P1.link), ok = k ? P2.zeroed : P1.zeroed;
-    f.classList.toggle('ok', on); f.querySelector('span').textContent = on ? (ok ? '준비됨' : '연결됨') : '';
+    f.classList.toggle('ok', on); f.querySelector('span').textContent = on ? (ok ? ko('준비됨') : ko('연결됨')) : '';
     f.hidden = id === 'qr2' && !LOST.has(k);
   }
-  $('pauseWho').textContent = LOST.has(1) ? (LOST.has(0) ? '1P와 2P 폰' : '2P 폰') : isSplit() ? '1P 폰' : '폰';
+  $('pauseWho').textContent = LOST.has(1) ? (LOST.has(0) ? ko('1P와 2P 폰') : ko('2P 폰')) : isSplit() ? ko('1P 폰') : ko('폰');
 }
 net.on('input', (slot, s) => {
   if (slot === 1) { if (!P2.link) { P2.link = net.phones.get(1) || null; drawQr(); } const z = P2.zeroed; if (s.zeroed) lostBack(1); if (!!s.gas !== !!P2.gas) gasEdge(2, !!s.gas, performance.now()); P2.angle = s.angle; P2.gas = s.gas; P2.brake = s.brake; P2.zeroed = s.zeroed; btnFrom(BTN2, s); if (z !== s.zeroed) { drawP2(); drawQr(); lobbyGo(); } return; }
@@ -1189,7 +1189,7 @@ net.on('input', (slot, s) => {
 // 처음 화면 → 메뉴: 붙은 폰이 모두 가운데를 맞췄을 때 (2P 폰이 붙어 있으면 2P도 기다림 — v0.140)
 function lobbyGo() {
   if (screen !== 'lobby' || homeHold || !P1.link || !P1.zeroed) return;
-  if (P2.link && !P2.zeroed) { lobbyMsg("2P 폰에서 '가운데 맞추기'를 누르세요", 'ok'); return; }
+  if (P2.link && !P2.zeroed) { lobbyMsg(ko("2P 폰에서 '가운데 맞추기'를 누르세요"), 'ok'); return; }
   enterMenu();
 }
 net.on('event', (slot, ev) => {
@@ -1242,10 +1242,10 @@ onlineNet.set.laps = menu.laps; onlineNet.set.level = menu.level; onlineNet.car 
 let pendingJoin = new URLSearchParams(location.search).get('join') || (resume && resume.join) || null; // 친구가 보낸 링크로 열었으면(또는 방장 맵으로 바꿔 다시 불러왔으면) 메뉴에 들어가자마자 그 방으로
 const onMsg = (t, cls = '') => { $('onMsg').textContent = t; $('onMsg').className = `hint online-only ${cls}`; };
 function doJoin(code) {
-  onMsg('방 찾는 중…');
-  onlineNet.join(code).then(() => { JOINR.until = 0; onMsg(JOINR.was ? '다시 들어왔어요. 방장이 곧 출발해요' : '들어갔어요. 방장이 시작하길 기다려요', 'ok'); }).catch((e) => {
-    if (JOINR.until > performance.now() && !onlineNet.inRoom) { JOINR.was = true; onMsg('다음 맵으로 가는 중이에요. 방에 다시 들어가고 있어요'); setTimeout(() => { if (screen === 'menu' && !onlineNet.inRoom) doJoin(code); }, 1500); return; } // (v0.148 방장이 아직 맵을 만드는 중)
-    if (e.map && MAPS[e.map] && e.map !== MAP.id) { onMsg(`방장이 고른 ${josa(MAPS[e.map].name, '으로', '로')} 바꿔서 들어가요`); changeMap(e.map, code); return; } // (v0.044) 맵이 다르면 방장 맵으로
+  onMsg(ko('방 찾는 중…'));
+  onlineNet.join(code).then(() => { JOINR.until = 0; onMsg(JOINR.was ? ko('다시 들어왔어요. 방장이 곧 출발해요') : ko('들어갔어요. 방장이 시작하길 기다려요'), 'ok'); }).catch((e) => {
+    if (JOINR.until > performance.now() && !onlineNet.inRoom) { JOINR.was = true; onMsg(ko('다음 맵으로 가는 중이에요. 방에 다시 들어가고 있어요')); setTimeout(() => { if (screen === 'menu' && !onlineNet.inRoom) doJoin(code); }, 1500); return; } // (v0.148 방장이 아직 맵을 만드는 중)
+    if (e.map && MAPS[e.map] && e.map !== MAP.id) { onMsg(ko`방장이 고른 ${josa(MAPS[e.map].name, '으로', '로')} 바꿔서 들어가요`); changeMap(e.map, code); return; } // (v0.044) 맵이 다르면 방장 맵으로
     onMsg(e.message, 'err');
   });
 }
@@ -1258,7 +1258,7 @@ function onlineStart() {
     for (let a = 0; cars.length < MAX_PLAYERS; a++) cars.push({ id: `a${a}`, lv: free[a], car: aiCar() });
   }
   const rule = ruleNow(); // (v0.148)
-  if (rule === 'surv' && cars.length < 2) { showTip('서바이벌은 차가 2대 이상 있어야 해요\n친구를 부르거나 빈자리를 AI로 채워 주세요', 3.5); return; }
+  if (rule === 'surv' && cars.length < 2) { showTip(ko('서바이벌은 차가 2대 이상 있어야 해요\n친구를 부르거나 빈자리를 AI로 채워 주세요'), 3.5); return; }
   const grid = [...cars.keys()].sort(() => Math.random() - 0.5);
   cars.forEach((e, i) => { e.grid = grid[i]; });
   if (rule === 'gp') GP.cars = gpKeep(cars, GP.cars); // (맵이 바뀌어도 같은 차·색 — 친구들에게 보내기 전에)
@@ -1295,9 +1295,9 @@ function swapTick() {
   const me = player.swap ? (player.swap.thief ? 1 : 2) : 0;
   if (me !== SWAP.me) {
     const was = SWAP.me; SWAP.me = me; boostLabel(); sendUi(); // (v0.155 폰 능력 단추 이름도 그 탈것으로)
-    if (!me && was === 2 && screen === 'race') showTip('탈것을 돌려받았어요', 1.6); // (v0.154 그 자리에서 돌려받음)
-    if (me === 1) showTip(`${who(player.swap.mate).name}의 탈것을 빼앗았어요\n${STEAL.dur}초 동안 ${boostName(player.kind)}도 쓸 수 있어요`, 2.5); // (v0.155 내리기 대신 그 탈것 능력)
-    else if (me === 2) { showTip(`${who(player.swap.mate).name}에게 자리를 뺏겼어요\n${STEAL.dur}초 동안 뛰어서 따라가요`, 2.5); buzz([80, 40, 80]); }
+    if (!me && was === 2 && screen === 'race') showTip(ko('탈것을 돌려받았어요'), 1.6); // (v0.154 그 자리에서 돌려받음)
+    if (me === 1) showTip(ko`${who(player.swap.mate).name}의 탈것을 빼앗았어요\n${STEAL.dur}초 동안 ${boostName(player.kind)}도 쓸 수 있어요`, 2.5); // (v0.155 내리기 대신 그 탈것 능력)
+    else if (me === 2) { showTip(ko`${who(player.swap.mate).name}에게 자리를 뺏겼어요\n${STEAL.dur}초 동안 뛰어서 따라가요`, 2.5); buzz([80, 40, 80]); }
   }
 }
 function swapStop(c) { if (c.swap) swapEnd(c, track); } // (서바이벌 탈락: 기기마다 같은 때에 풂)
@@ -1320,8 +1320,8 @@ function ownTick() {
   }
 }
 function ownSay(a, b) {
-  if (a === player && a !== b) { showTip(`${b === player || !race ? '' : `${who(b).name}의 `}RC카를 조종하는 사람을 쳤어요!`, 2); buzz(90); }
-  b.ownBy = a === b ? '내 RC카가 조종하는 사람을 쳤어요!' : `조종하는 사람이 ${who(a).name}에게 치였어요!`;
+  if (a === player && a !== b) { showTip(ko`${b === player || !race ? '' : ko`${who(b).name}의 `}RC카를 조종하는 사람을 쳤어요!`, 2); buzz(90); }
+  b.ownBy = a === b ? ko('내 RC카가 조종하는 사람을 쳤어요!') : ko`조종하는 사람이 ${who(a).name}에게 치였어요!`;
   if (b === player) buzz([120, 60, 200]);
 }
 function ownMsg(d) {
@@ -1354,8 +1354,8 @@ onlineNet.on('ctl', (d) => {
   else if (d.t === 'endAt') { if (race && race.online && !race.over) race.endAt = race.time + d.left; } // (v0.047 방장이 정한 남은 시간)
   else if (d.t === 'over') { if (race && race.online) raceOver(d.order); } // 레이스 끝 → 내 기록을 방장에게
   else if (d.t === 'score') { if (race && race.online && screen === 'score' && !SC.res) startReveal(d.res); } // 방장이 낸 점수로 발표
-  else if (d.t === 'lobby') { if (race && race.online) { enterMenu(); onMsg('방장이 방으로 돌아왔어요'); } }
-  else if (d.t === 'bye') { onlineNet.leave(true); if (race && race.online) enterMenu(); drawMenu(); onMsg('방장이 방을 닫았어요', 'err'); showTip('방장이 방을 닫았어요', 3); }
+  else if (d.t === 'lobby') { if (race && race.online) { enterMenu(); onMsg(ko('방장이 방으로 돌아왔어요')); } }
+  else if (d.t === 'bye') { onlineNet.leave(true); if (race && race.online) enterMenu(); drawMenu(); onMsg(ko('방장이 방을 닫았어요'), 'err'); showTip(ko('방장이 방을 닫았어요'), 3); }
 });
 onlineNet.on('closed', (why) => { if (GP.going) return; if (race && race.online) enterMenu(); drawMenu(); onMsg(why, 'err'); showTip(why, 3); });
 onlineNet.on('room', () => {
@@ -1385,30 +1385,30 @@ function onlineTick(dt) {
 function drawOnline() {
   const on = menu.mode === 'online', R = onlineNet.role;
   for (const el of document.querySelectorAll('#menu .online-only')) el.hidden = !on;
-  if (!on) { $('startBtn').disabled = false; $('startBtn').textContent = '시작'; for (const b of OPTB) b.disabled = false; return; }
+  if (!on) { $('startBtn').disabled = false; $('startBtn').textContent = ko('시작'); for (const b of OPTB) b.disabled = false; return; }
   $('onJoinRow').hidden = !!R;
   $('onRoom').hidden = !R;
   $('onCodeShow').textContent = onlineNet.code || '-';
   const mine = onlineNet.slot;
   $('onPlayers').innerHTML = [0, 1, 2, 3].map((sl) => {
     const p = onlineNet.players.find((x) => x.slot === sl), lv = LIVERIES[p ? p.color ?? sl : sl];
-    return p ? `<i class="pl${sl === mine ? ' me' : ''}" style="--c:${uiColor(lv)}">${sl === mine ? '나' : `P${sl + 1}`}${sl === 0 ? '<small>방장</small>' : ''}</i>` : `<i class="pl empty">${menu.aifill === 'on' ? 'AI' : '빈자리'}</i>`;
+    return p ? `<i class="pl${sl === mine ? ' me' : ''}" style="--c:${uiColor(lv)}">${sl === mine ? ko('나') : `P${sl + 1}`}${sl === 0 ? ko('<small>방장</small>') : ''}</i>` : `<i class="pl empty">${menu.aifill === 'on' ? 'AI' : ko('빈자리')}</i>`;
   }).join('');
   for (const b of document.querySelectorAll('#menu .opt.race-only, #menu .opt.host-set')) b.disabled = R === 'guest';
   const st = $('startBtn');
   st.disabled = R !== 'host';
-  st.textContent = R === 'host' ? '시작' : R === 'guest' ? '방장이 시작하길 기다려요' : '방을 만들거나 들어가 주세요';
+  st.textContent = R === 'host' ? ko('시작') : R === 'guest' ? ko('방장이 시작하길 기다려요') : ko('방을 만들거나 들어가 주세요');
 }
-$('onCreate').onclick = () => { onlineNet.create(); onMsg('친구에게 방 코드나 링크를 알려 주세요', 'ok'); drawMenu(); };
+$('onCreate').onclick = () => { onlineNet.create(); onMsg(ko('친구에게 방 코드나 링크를 알려 주세요'), 'ok'); drawMenu(); };
 $('onJoin').onclick = () => doJoin($('onCode').value);
 $('onCode').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') doJoin($('onCode').value); });
 $('onCode').addEventListener('input', () => { $('onCode').value = $('onCode').value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6); });
 $('onCopy').onclick = () => {
   const url = onlineNet.link();
-  (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => onMsg('방 링크를 복사했어요. 친구에게 보내 주세요', 'ok')).catch(() => onMsg(url));
+  (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => onMsg(ko('방 링크를 복사했어요. 친구에게 보내 주세요'), 'ok')).catch(() => onMsg(url));
 };
 window.addEventListener('pagehide', () => { if (onlineNet.inRoom) onlineNet.leave(); }); // 창 닫을 때 방장·친구에게 바로 알림
-$('onLeave').onclick = () => { onlineNet.leave(); onMsg('방에서 나왔어요'); drawMenu(); };
+$('onLeave').onclick = () => { onlineNet.leave(); onMsg(ko('방에서 나왔어요')); drawMenu(); };
 
 // 폰에 지금 화면을 알려 줌 (바뀔 때 + 1초마다)
 function sendUi() {
@@ -1416,7 +1416,7 @@ function sendUi() {
   const msg = { t: 'ui', screen, menu, kind: player.kind }; // (v0.081 kind: 모는 차 — 클래식이면 폰 '부스트' 단추가 '변신')
   if (PZ.on) msg.pause = pzInfo(); // (v0.158 일시정지 판을 폰에도)
   if (RULEC.on) msg.card = { title: RULES[RULEC.on], lines: ruleLines(RULEC.on) }; // (v0.161 방식 설명 카드)
-  if (screen === 'menu' && PK.on) msg.veh = { kind: PK.kind, who: PK.who, tag: $('pkTag').textContent, next: pkFrom !== 'start' ? '완료' : PK.who === 1 && menu.mode === 'split' ? '2P 고르기' : pkGo(), paint: PK.paint, hc: hexColor(PK.lv), cols: LIVERIES.map((l) => l.base), taken: PK.taken, demo: PK.stage.demo ? PK.stage.demoDur : 0, mine: vehMine(0) }; // (v0.098)
+  if (screen === 'menu' && PK.on) msg.veh = { kind: PK.kind, who: PK.who, tag: $('pkTag').textContent, next: pkFrom !== 'start' ? ko('이걸로 하기') : PK.who === 1 && menu.mode === 'split' ? ko('2P 고르기') : pkGo(), paint: PK.paint, hc: hexColor(PK.lv), cols: LIVERIES.map((l) => l.base), taken: PK.taken, demo: PK.stage.demo ? PK.stage.demoDur : 0, mine: vehMine(0) }; // (v0.098)
   if (screen === 'menu' && MP.open) msg.pick = PLAY_MAPS.map((id) => MAPS[id]).map((m) => ({ id: m.id, name: m.name, tag: m.tag })); // (v0.067 맵 고르기)
   if (screen === 'finish' && race) {
     const r = race.racer(player);
@@ -1533,7 +1533,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 async function soloBegin(zero = null) {
   if (menu.steer === 'btn') { soloBtnStart(); return; } // (v0.066 버튼 운전: 센서·가운데 맞추기 없이 바로)
   const ok = await soloPermission();
-  if (!ok) { lobbyMsg('모션 센서 권한이 없어서 버튼으로 할게요. 설정에서 바꿀 수 있어요', 'err'); menu.steer = 'btn'; soloBtnStart(); return; }
+  if (!ok) { lobbyMsg(ko('모션 센서 권한이 없어서 버튼으로 할게요. 설정에서 바꿀 수 있어요'), 'err'); menu.steer = 'btn'; soloBtnStart(); return; }
   window.addEventListener('deviceorientation', soloOrient);
   goFullscreen('landscape');
   keepAwake();
@@ -1545,7 +1545,7 @@ async function soloBegin(zero = null) {
     return;
   }
   soloZeroShow(steerTilt());
-  setTimeout(() => { if (!SOLO.up && !$('soloZero').hidden) $('soloHint').textContent = '모션 센서 값이 안 들어와요. 이 기기는 센서가 없거나 권한이 꺼져 있어요'; }, 2500);
+  setTimeout(() => { if (!SOLO.up && !$('soloZero').hidden) $('soloHint').textContent = ko('모션 센서 값이 안 들어와요. 이 기기는 센서가 없거나 권한이 꺼져 있어요'); }, 2500);
 }
 $('solo').onclick = () => soloBegin();
 $('soloPortrait').onclick = () => soloBegin(); // (v0.038 세로로 고정된 폰: 쥔 방향을 센서로 알아내 페이지를 돌려 세움)
@@ -1575,8 +1575,8 @@ async function soloResume() {
   $('resumeSolo').hidden = false;
 }
 function soloSetZero() {
-  if (!SOLO.up) { $('soloHint').textContent = '모션 센서 값이 아직 안 들어왔어요'; return false; }
-  if (upright(SOLO.up) < 0.4) { $('soloHint').textContent = '폰을 핸들처럼 세워서 쥔 채로 눌러 주세요'; return false; }
+  if (!SOLO.up) { $('soloHint').textContent = ko('모션 센서 값이 아직 안 들어왔어요'); return false; }
+  if (upright(SOLO.up) < 0.4) { $('soloHint').textContent = ko('폰을 핸들처럼 세워서 쥔 채로 눌러 주세요'); return false; }
   SOLO.zero = rollAngle(SOLO.up);
   SOLO.hold = holdFromUp(SOLO.up); // 쥔 방향 (화면 세우기)
   SOLO.angle = 0;
@@ -1595,14 +1595,14 @@ $('soloZeroBtn').onclick = () => {
   paused = false;
   enterMenu();
 };
-$('soloRezero').onclick = () => { if (soloSetZero()) showTip('가운데 맞춤', 1.2); };
+$('soloRezero').onclick = () => { if (soloSetZero()) showTip(ko('가운데 맞춤'), 1.2); };
 // (v0.161) 조종 방법 판: 처음이면 '버튼으로'를 추천, 기울이기를 고른 적이 있으면(tilt) 가운데 맞추기가 먼저
 function steerTilt() { try { return localStorage.getItem('steerfone.steer') === 'tilt'; } catch (e) { return false; } }
 function soloZeroShow(tilt) {
   $('soloZero').classList.toggle('tilt', tilt); $('soloZero').hidden = false;
-  $('soloZT').textContent = tilt ? '가운데 맞추기' : '어떻게 조종할까요?';
-  $('soloZeroBtn').querySelector('b').textContent = tilt ? '가운데 맞추기' : '기울여서 하기';
-  $('soloHint').textContent = tilt ? '폰을 돌리면 꺾여요. 얼마나 예민할지는 설정에서 바꿀 수 있어요' : '나중에 설정에서 바꿀 수 있어요';
+  $('soloZT').textContent = tilt ? ko('가운데 맞추기') : ko('어떻게 조종할까요?');
+  $('soloZeroBtn').querySelector('b').textContent = tilt ? ko('가운데 맞추기') : ko('기울여서 하기');
+  $('soloHint').textContent = tilt ? ko('폰을 돌리면 꺾여요. 얼마나 예민할지는 설정에서 바꿀 수 있어요') : ko('나중에 설정에서 바꿀 수 있어요');
 }
 // (v0.066) 폰 한 대 버튼 운전
 function soloBtnStart() {
@@ -1618,7 +1618,7 @@ $('soloBtnMode').onclick = () => { menu.steer = 'btn'; try { localStorage.setIte
 // 기울이기로 바꿀 때 (아직 가운데를 안 맞췄으면): 센서 권한 → 가운데 맞추기
 async function soloTiltStart() {
   const ok = await soloPermission();
-  if (!ok) { menu.steer = 'btn'; soloSwitch(); drawMenu(); showTip('모션 센서 권한이 없어서 버튼으로 해요', 3); return; }
+  if (!ok) { menu.steer = 'btn'; soloSwitch(); drawMenu(); showTip(ko('모션 센서 권한이 없어서 버튼으로 해요'), 3); return; }
   window.addEventListener('deviceorientation', soloOrient);
   soloZeroShow(true);
 }
@@ -1796,7 +1796,7 @@ function ghostLap(t, was) {
     GH.best = { t, tape: GH.tape }; GH.tape = new LapTape();
     saveBest(MAP.id, player.kind, track.length, t, GH.best.tape);
     world.setGhost(player.kind);
-    showTip(was ? `새 기록 ${fmt2(t)}\n${(was - t).toFixed(2)}초 빨라졌어요` : `첫 기록 ${fmt2(t)}\n다음 바퀴부터 유령이 같이 달려요`, 5);
+    showTip(was ? ko`새 기록 ${fmt2(t)}\n${(was - t).toFixed(2)}초 빨라졌어요` : ko`첫 기록 ${fmt2(t)}\n다음 바퀴부터 유령이 같이 달려요`, 5);
   } else GH.tape.reset();
   GH.run = true;
 }
@@ -1837,8 +1837,8 @@ function stuckTick(k, c, inp, dt) {
   S.on = on;
   if (k === 0) $('soloReset').classList.toggle('rescue', on);
   if (tb) return; // (튜토리얼 판이 알려 줌)
-  if (on && !o && (k === 1 ? !p2Phone() : kbMode && !SOLO.on)) showTip(`${k ? '2P가 ' : ''}걸렸어요. ${k ? '/' : 'R'}를 누르면 돌아와요`, 2.5); // (폰은 단추가 빛나서 알림 없음, 맵 밖은 offTick 알림)
-  else if (on && !o && k === 0 && SOLO.on) showTip('걸렸어요. 깜빡이는 복귀를 누르세요', 2.5);
+  if (on && !o && (k === 1 ? !p2Phone() : kbMode && !SOLO.on)) showTip(ko`${k ? ko('2P가 ') : ''}걸렸어요. ${k ? '/' : 'R'}를 누르면 돌아와요`, 2.5); // (폰은 단추가 빛나서 알림 없음, 맵 밖은 offTick 알림)
+  else if (on && !o && k === 0 && SOLO.on) showTip(ko('걸렸어요. 깜빡이는 복귀를 누르세요'), 2.5);
 }
 const stuckOn = (k) => STUCK.s[k].on;
 
@@ -1849,8 +1849,8 @@ const pzRestart = () => !pzOnline() && !TUT.on && !GP.on;
 function pzInfo() {
   const online = pzOnline(), host = online && onlineNet.role === 'host';
   return {
-    note: online ? (host ? '온라인이라 레이스는 계속 흘러가요. 메뉴로 가면 다 같이 방으로 돌아가요' : '온라인이라 레이스는 계속 흘러가요') : TUT.on ? '튜토리얼이에요' : GP.on ? '메뉴로 가면 그랑프리가 끝나요' : '',
-    restart: pzRestart(), menu: TUT.on ? '튜토리얼 끝내기' : online && !host ? '방에서 나가기' : '메뉴로',
+    note: online ? (host ? ko('온라인이라 레이스는 계속 흘러가요. 메뉴로 가면 다 같이 방으로 돌아가요') : ko('온라인이라 레이스는 계속 흘러가요')) : TUT.on ? ko('튜토리얼이에요') : GP.on ? ko('메뉴로 가면 그랑프리가 끝나요') : '',
+    restart: pzRestart(), menu: TUT.on ? ko('튜토리얼 끝내기') : online && !host ? ko('방에서 나가기') : ko('메뉴로'),
   };
 }
 function pauseOpen() {
@@ -1884,13 +1884,13 @@ $('pzMenu').onclick = () => pauseQuit();
 const OFFMAP = { was: false, tipT: 0 };
 function offTick(dt) {
   const J = player.out, hop = J && ((J.hop && Math.abs(player.trackD) < track.wallHalf) || (J.jump && (J.fell || Math.abs(player.trackD) < track.wallHalf))); // (v0.162 고침: 점프대에서 그냥 뛰어도 '맵 밖' 안내가 떴음)
-  const o = hop && !(J.stuckT > 1.5) ? null : J, key = SOLO.on || !kbMode ? '복귀 버튼' : 'R';
+  const o = hop && !(J.stuckT > 1.5) ? null : J, key = SOLO.on || !kbMode ? ko('복귀 버튼') : 'R';
   OFFMAP.tipT -= dt;
-  if (o && !OFFMAP.was && ['race', 'free'].includes(screen) && !track.edge) showTip(`맵 밖이에요. 그대로 달려도 돼요\n돌아가려면 ${key}`, 3); // (서킷은 탈출로가 코스 일부라 알림 없음)
+  if (o && !OFFMAP.was && ['race', 'free'].includes(screen) && !track.edge) showTip(ko`맵 밖이에요. 그대로 달려도 돼요\n돌아가려면 ${key}`, 3); // (서킷은 탈출로가 코스 일부라 알림 없음)
   OFFMAP.was = !!o;
   if (!o || OFFMAP.tipT > 0 || !['race', 'free'].includes(screen)) return;
-  if (o.stuckT > 1.5) { showTip(o.floating ? `물에 떠서 못 가요. ${key}로 돌아가세요` : `뒤집혔어요. ${key}로 돌아가세요`, 3); OFFMAP.tipT = 5; }
-  else if (o.far) { showTip(`코스에서 너무 멀어요. ${key}로 돌아가세요`, 3); OFFMAP.tipT = 5; }
+  if (o.stuckT > 1.5) { showTip(o.floating ? ko`물에 떠서 못 가요. ${key}로 돌아가세요` : ko`뒤집혔어요. ${key}로 돌아가세요`, 3); OFFMAP.tipT = 5; }
+  else if (o.far) { showTip(ko`코스에서 너무 멀어요. ${key}로 돌아가세요`, 3); OFFMAP.tipT = 5; }
 }
 
 // 이번 화면 프레임 동안 벽에 부딪힌 가장 큰 세기 (m/s): 화면 흔들림·진동용
@@ -1908,7 +1908,7 @@ function respawnTick(c, dt) {
   c.deadT = 0;
   if (cont) {
     c.continueHere(track); const d2 = drivers[bots.indexOf(c)]; if (d2) { d2.stuckT = d2.backT = 0; d2.side = 0; }
-    if (c === player || c.p2) { sfx.play('bit-cont', MIX.bitCont, 1, isSplit() ? (c.p2 ? 0.55 : -0.55) : 0); showTip(`${c.p2 ? '2P ' : ''}컨티뉴! 그 자리에서 이어서 달려요 (한 판에 한 번)`, 2.5); }
+    if (c === player || c.p2) { sfx.play('bit-cont', MIX.bitCont, 1, isSplit() ? (c.p2 ? 0.55 : -0.55) : 0); showTip(ko`${c.p2 ? '2P ' : ''}컨티뉴! 그 자리에서 이어서 달려요 (한 판에 한 번)`, 2.5); }
     return;
   }
   c.resetToTrack(track); c.dmg.revive(); c.safeT = RESPAWN.safe;
@@ -1916,7 +1916,7 @@ function respawnTick(c, dt) {
   if (dv) { dv.stuckT = dv.backT = 0; dv.side = 0; }
   if (c !== player && !c.p2) return;
   startSound(c.kind);
-  showTip(`${c.p2 ? '2P ' : ''}${c.kind === 'sled' ? '루돌프가 다시 왔어요' : c.kind === 'runner' ? '마라토너가 일어났어요' : c.kind === 'horse' ? '말이 일어났어요' : '새 차가 나왔어요'}. 다시 달려요`, 2.5);
+  showTip(ko`${c.p2 ? '2P ' : ''}${c.kind === 'sled' ? ko('루돌프가 다시 왔어요') : c.kind === 'runner' ? ko('마라토너가 일어났어요') : c.kind === 'horse' ? ko('말이 일어났어요') : ko('새 차가 나왔어요')}. 다시 달려요`, 2.5);
 }
 function physics(dt) {
   if (screen === 'free') {
@@ -2258,17 +2258,17 @@ const K = (k) => `<kbd>${k}</kbd>`;
 //   브레이크·길게 드리프트·복귀 단계는 뺌 (복귀는 끝 인사에 한 줄). 기준도 낮춤, 한 단계에서 TUTV.giveT초가 지나면 저절로 다음으로
 // (v0.146 사용자 요청 "튜토리얼 좀 쉽게" — 드리프트·출발 신호가 어려움, 사용자 결정 '큰 그림으로 보여 주기') 글은 한 줄, 누르는 법은 움직이는 그림(js/tutpic.js)
 const TUT_STEPS = [
-  { key: 'drive', title: '달리기', text: { kb: '달리면서 왼쪽, 오른쪽으로 한 번씩 꺾어요', wheel: '달리면서 폰을 핸들처럼 왼쪽, 오른쪽으로 돌려요', btn: '달리면서 왼쪽, 오른쪽 한 번씩' } },
-  { key: 'drift', title: '드리프트', text: { kb: `꺾으면서 ${K('스페이스')}를 꾹`, wheel: '폰을 돌리면서 두 엄지를 같이 꾹', solo: '폰을 돌리면서 화면 양쪽을 같이 꾹', btn: `꺾으면서 ${K('드리프트')}를 꾹` } },
-  { key: 'boost', title: '부스트', text: { kb: `${K('F')}를 꾹`, wheel: '가속을 톡, 그리고 바로 꾹', solo: '화면 오른쪽을 톡, 그리고 바로 꾹', btn: `${K('부스트')}를 꾹` } },
+  { key: 'drive', title: ko('달리기'), text: { kb: ko('달리면서 왼쪽, 오른쪽으로 한 번씩 꺾어요'), wheel: ko('달리면서 폰을 핸들처럼 왼쪽, 오른쪽으로 돌려요'), btn: ko('달리면서 왼쪽, 오른쪽 한 번씩') } },
+  { key: 'drift', title: ko('드리프트'), text: { kb: ko`꺾으면서 ${K(ko('스페이스'))}를 꾹`, wheel: ko('폰을 돌리면서 두 엄지를 같이 꾹'), solo: ko('폰을 돌리면서 화면 양쪽을 같이 꾹'), btn: ko`꺾으면서 ${K(ko('드리프트'))}를 꾹` } },
+  { key: 'boost', title: ko('부스트'), text: { kb: ko`${K('F')}를 꾹`, wheel: ko('가속을 톡, 그리고 바로 꾹'), solo: ko('화면 오른쪽을 톡, 그리고 바로 꾹'), btn: ko`${K(ko('부스트'))}를 꾹` } },
   // (v0.160 사용자 요청: 배우는 것에 '복귀' 추가) 벽을 보고 멈춘 채 시작 → 깜빡이는 복귀를 누르면 도로로
-  { key: 'back', title: '복귀', text: { kb: `벽에 막히면 ${K('R')}로 도로에 돌아와요`, wheel: '벽에 막히면 폰에서 깜빡이는 복귀를 눌러요', solo: '벽에 막히면 깜빡이는 복귀를 눌러요', btn: '벽에 막히면 깜빡이는 복귀를 눌러요' } },
+  { key: 'back', title: ko('복귀'), text: { kb: ko`벽에 막히면 ${K('R')}로 도로에 돌아와요`, wheel: ko('벽에 막히면 폰에서 깜빡이는 복귀를 눌러요'), solo: ko('벽에 막히면 깜빡이는 복귀를 눌러요'), btn: ko('벽에 막히면 깜빡이는 복귀를 눌러요') } },
   // (v0.111 사용자 요청 "신호등도 튜토리얼에 추가" — 사용자 결정 '맨 마지막') 레이스처럼 출발해 보기
-  { key: 'light', title: '출발 신호', text: { kb: `빨간 불이 다 꺼지면 ${K('W')}`, wheel: '빨간 불이 다 꺼지면 가속', solo: '빨간 불이 다 꺼지면 화면 오른쪽', btn: `빨간 불이 다 꺼지면 ${K('가속')}` } },
+  { key: 'light', title: ko('출발 신호'), text: { kb: ko`빨간 불이 다 꺼지면 ${K('W')}`, wheel: ko('빨간 불이 다 꺼지면 가속'), solo: ko('빨간 불이 다 꺼지면 화면 오른쪽'), btn: ko`빨간 불이 다 꺼지면 ${K(ko('가속'))}` } },
 ];
 // 탈것 능력 (부스트 자리): 누르는 법 + 뭐가 되는지 한마디 (v0.081 변신 · v0.095 점프 · v0.133 얻어타기 → v0.150 자리 뺏기 · v0.135 거대화 · v0.142 하늘 날기 · v0.163 글리치)
-const TUT_SKILL = { classic: '로봇으로 변신해요', horse: '펄쩍 뛰어넘어요', runner: '레이스에선 옆 탈것을 잠깐 뺏어 타요 (지금은 눌러만 보세요)', rc: '6m로 커져요', sled: '하늘을 날아요', bit: '조각으로 흩어져 앞에 다시 나타나요' };
-const tutSkill = (kind) => ({ text: { kb: `${K('F')}를 누르면 ${TUT_SKILL[kind]}`, wheel: `가속을 톡톡 누르면 ${TUT_SKILL[kind]}`, solo: `화면 오른쪽을 톡톡 누르면 ${TUT_SKILL[kind]}`, btn: `${K(boostName(kind))}를 누르면 ${TUT_SKILL[kind]}` } });
+const TUT_SKILL = { classic: ko('로봇으로 변신해요'), horse: ko('펄쩍 뛰어넘어요'), runner: ko('레이스에선 옆 탈것을 잠깐 뺏어 타요 (지금은 눌러만 보세요)'), rc: ko('6m로 커져요'), sled: ko('하늘을 날아요'), bit: ko('조각으로 흩어져 앞에 다시 나타나요') };
+const tutSkill = (kind) => ({ text: { kb: ko`${K('F')}를 누르면 ${TUT_SKILL[kind]}`, wheel: ko`가속을 톡톡 누르면 ${TUT_SKILL[kind]}`, solo: ko`화면 오른쪽을 톡톡 누르면 ${TUT_SKILL[kind]}`, btn: ko`${K(boostName(kind))}를 누르면 ${TUT_SKILL[kind]}` } });
 // 조작 방법: kb 키보드 · wheel 핸들 폰(기울이기) · solo 이 폰(기울이기) · btn 버튼 운전 (복귀 문구는 핸들 폰/이 폰으로)
 const tutDev = () => (SOLO.on ? (soloBtn() ? 'sbtn' : 'solo') : P1.link ? (BTN1.btn ? 'wbtn' : 'wheel') : 'kb');
 function tutText(st, dev) {
@@ -2350,26 +2350,26 @@ function tutLight() {
 }
 function tutLightTick(rdt, now) { // 돌려줌: { v 오른쪽 글, done }
   const gas = gasOf(1) > 0.5;
-  if (TUT.demo > 0) { TUT.lt += rdt; if ((TUT.demo -= rdt) <= 0) { TUT.demo = 0; tutDraw(); } return { v: '먼저 보세요', done: false }; } // (v0.146)
+  if (TUT.demo > 0) { TUT.lt += rdt; if ((TUT.demo -= rdt) <= 0) { TUT.demo = 0; tutDraw(); } return { v: ko('먼저 보세요'), done: false }; } // (v0.146)
   tutPicLight($('tuPic'), TUT.outAt || TUT.badT >= 0 ? 0 : TUT.lamps, !!TUT.outAt);
-  if (TUT.badT >= 0) { if ((TUT.badT += rdt) > 1.8 && !gas) { reactHide(); tutLight(); } return { v: gas ? '가속을 떼세요' : '다시 해요', done: false }; }
-  const bad = (r) => { TUT.badT = 0; TUT.hold = true; TUT.lamps = 0; buzz([90, 50, 180]); reactShow(1, r, true); $('react').querySelector('span').textContent = '레이스에선 5초 동안 힘이 절반이 돼요'; RX.t[1] = 1.8; return { v: '부정 출발', done: false }; };
+  if (TUT.badT >= 0) { if ((TUT.badT += rdt) > 1.8 && !gas) { reactHide(); tutLight(); } return { v: gas ? ko('가속을 떼세요') : ko('다시 해요'), done: false }; }
+  const bad = (r) => { TUT.badT = 0; TUT.hold = true; TUT.lamps = 0; buzz([90, 50, 180]); reactShow(1, r, true); $('react').querySelector('span').textContent = ko('레이스에선 5초 동안 힘이 절반이 돼요'); RX.t[1] = 1.8; return { v: ko('부정 출발'), done: false }; };
   if (TUT.outAt) { // 꺼진 뒤 처음 누른 때 = 반응 시간
     TUT.lt += rdt;
-    if (!gas) return { v: '지금!', done: false };
+    if (!gas) return { v: ko('지금!'), done: false };
     const r = PRESS[1] >= TUT.outAt - 250 ? (PRESS[1] - TUT.outAt) / 1000 : TUT.lt - TUT.lo;
     if (r < 0) return bad(r);
     player.launchT = launchFor(r); reactShow(1, r, false, player.launchT);
-    return { v: `${r.toFixed(3)}초`, done: true };
+    return { v: ko`${r.toFixed(3)}초`, done: true };
   }
-  if (TUT.lt < 0 && gas) return { v: '가속을 떼세요', done: false };
+  if (TUT.lt < 0 && gas) return { v: ko('가속을 떼세요'), done: false };
   TUT.lt += rdt;
   if (TUT.lt < 0) return { v: '', done: false };
   if (gas) return bad(TUT.lt - TUT.lo);
-  if (TUT.lt >= TUT.lo) { TUT.outAt = now; TUT.lamps = 0; TUT.hold = false; sfx.play('start-go', MIX.go); return { v: '지금!', done: false }; }
+  if (TUT.lt >= TUT.lo) { TUT.outAt = now; TUT.lamps = 0; TUT.hold = false; sfx.play('start-go', MIX.go); return { v: ko('지금!'), done: false }; }
   const n = Math.min(5, Math.floor(TUT.lt) + 1);
   if (n > TUT.lamps) { TUT.lamps = n; sfx.play('start-beep', MIX.beep); }
-  return { v: '기다려요', done: false };
+  return { v: ko('기다려요'), done: false };
 }
 function tutBar(k, v) {
   const w = `${Math.round(Math.max(0, Math.min(1, k)) * 100)}%`, b = $('tuBar').firstChild;
@@ -2394,7 +2394,7 @@ function tutTick(rdt, now) {
     TUT.end = TUTV.endT;
     const el = $('tut'); el.classList.remove('ok', 'in'); void el.offsetWidth; el.classList.add('end', 'in');
     [...$('tuDots').children].forEach((d) => { d.className = 'done'; });
-    $('tuPic').hidden = true; $('tuTitle').textContent = '다 배웠어요!'; $('tuText').innerHTML = '이제 레이스에서 달려 보세요';
+    $('tuPic').hidden = true; $('tuTitle').textContent = ko('다 배웠어요!'); $('tuText').innerHTML = ko('이제 레이스에서 달려 보세요');
     tutBar(1, ''); sfx.play('finish', MIX.lap);
     return;
   }
@@ -2404,7 +2404,7 @@ function tutTick(rdt, now) {
   if (st.key === 'drive') {
     if (kmh > TUTV.steerKmh && input.steer < -TUTV.steer) TUT.l = true;
     if (kmh > TUTV.steerKmh && input.steer > TUTV.steer) TUT.r = true;
-    k = (TUT.l + TUT.r) / 2; v = TUT.l && !TUT.r ? '오른쪽도' : TUT.r && !TUT.l ? '왼쪽도' : ''; done = TUT.l && TUT.r;
+    k = (TUT.l + TUT.r) / 2; v = TUT.l && !TUT.r ? ko('오른쪽도') : TUT.r && !TUT.l ? ko('왼쪽도') : ''; done = TUT.l && TUT.r;
   } else if (st.key === 'drift') {
     const b = Math.abs(Math.atan2(c.v || 0, Math.abs(c.u || 0))) * 180 / Math.PI;
     if (!c.out && kmh > TUTV.driftKmh) { if (b > TUTV.driftDeg) TUT.acc += rdt; TUT.best = Math.max(TUT.best, b); }
@@ -2424,7 +2424,7 @@ function tutTick(rdt, now) {
     if (c.kind === 'horse' || c.kind === 'rc' || c.kind === 'runner' || c.kind === 'sled' || c.kind === 'bit') { done = (c.hops || 0) + (c.bigs || 0) + (c.soars || 0) + (c.rideMiss || 0) + (c.glitches || 0) > TUT.hops; k = done ? 1 : 0; }
   } else if (st.key === 'back') { done = TUT.resets > 0; k = done ? 1 : 0; }
   else if (st.key === 'light') { ({ v, done } = tutLightTick(rdt, now)); k = done ? 1 : TUT.outAt ? 1 : TUT.lamps / 5; }
-  if (!done && TUT.t > TUTV.giveT) { done = true; k = 1; v = '괜찮아요, 다음!'; TUT.hold = false; reactHide(); } // (v0.122 어려우면 그냥 넘어감)
+  if (!done && TUT.t > TUTV.giveT) { done = true; k = 1; v = ko('괜찮아요, 다음!'); TUT.hold = false; reactHide(); } // (v0.122 어려우면 그냥 넘어감)
   if (!done) tutAgain(st.key, rdt);
   tutBar(k, v);
   if (done) { TUT.ok = TUTV.okT; $('tut').classList.add('ok'); sfx.play('start-go', MIX.go); }
@@ -2590,15 +2590,15 @@ function noteTick(d = player.dmg, box = $('notes')) {
   if (!['race', 'free', 'grid'].includes(screen) || paused) return;
   const items = [];
   for (const n of batch) {
-    if (n.hp) { items.push({ rank: 7, title: `내구도 ${n.hp}% 밑`, what: `${d.simple ? '힘' : '엔진 힘'} −${Math.round((1 - d.power) * 100)}%, 공기 저항 +${Math.round((d.dragK - 1) * 100)}%`, warn: true }); continue; }
+    if (n.hp) { items.push({ rank: 7, title: ko`내구도 ${n.hp}% 밑`, what: ko`${d.simple ? ko('힘') : ko('엔진 힘')} −${Math.round((1 - d.power) * 100)}%, 공기 저항 +${Math.round((d.dragK - 1) * 100)}%`, warn: true }); continue; }
     const info = PART_INFO[n.part], what = info && info.what[n.st === DMG_OFF ? 1 : 0];
     if (!what || (d.kind === 'bike' && !BIKE_PART[n.part])) continue;
-    items.push({ rank: (NOTE_RANK[n.part] ?? 1) + (n.st === DMG_OFF ? 0.5 : 0), title: `${d.kind === 'bike' ? BIKE_PART[n.part] : info.name} ${n.st !== DMG_OFF ? '덜렁거림' : d.kind === 'bike' && info.wheel ? '찌그러짐' : '떨어짐'}`, what, warn: n.st !== DMG_OFF });
+    items.push({ rank: (NOTE_RANK[n.part] ?? 1) + (n.st === DMG_OFF ? 0.5 : 0), title: `${d.kind === 'bike' ? BIKE_PART[n.part] : info.name} ${n.st !== DMG_OFF ? ko('덜렁거림') : d.kind === 'bike' && info.wheel ? ko('찌그러짐') : ko('떨어짐')}`, what, warn: n.st !== DMG_OFF });
   }
   if (!items.length) return;
   items.sort((a, b) => b.rank - a.rank);
   const shown = items.slice(0, NOTE.max), rest = items.length - shown.length;
-  if (rest > 0) shown[shown.length - 1] = { ...shown[shown.length - 1], what: `${shown[shown.length - 1].what}, 그 밖에 ${rest}곳` };
+  if (rest > 0) shown[shown.length - 1] = { ...shown[shown.length - 1], what: ko`${shown[shown.length - 1].what}, 그 밖에 ${rest}곳` };
   for (const it of shown.reverse()) {
     const el = document.createElement('div');
     el.className = it.warn ? 'note warn' : 'note';
@@ -2658,7 +2658,7 @@ function rateTick(k, c, dt) {
   if (s.fc !== c) { s.fc = c; s.fl = fl; s.tp = tp; s.ms = ms; } else if (fl > s.fl || tp > s.tp || ms > s.ms) {
     const ok = fl > s.fl, miss = !ok && ms > s.ms, n = ok ? c.flipLast || 1 : c.flipG || 2; s.fl = fl; s.tp = tp; s.ms = ms;
     s.r = null; s.a = 0; s.t = ok ? DR_T.show : miss ? DR_T.bad : 0.7; el.className = miss ? 'drate bad' : `drate great flip${ok ? '' : ' more'}`; el.style.setProperty('--life', `${s.t}s`);
-    el.querySelector('b').textContent = ok ? ['BACKFLIP', 'DOUBLE FLIP', 'TRIPLE FLIP'][n - 1] : miss ? 'BAD' : `×${n}`; el.querySelector('em').textContent = ok ? `+${Math.round(BIKE.flip.g[n - 1] * 100)}` : ''; el.querySelector('i').textContent = ok ? '게이지' : miss ? '덜 돌았어요' : '한 바퀴 더';
+    el.querySelector('b').textContent = ok ? ['BACKFLIP', 'DOUBLE FLIP', 'TRIPLE FLIP'][n - 1] : miss ? 'BAD' : `×${n}`; el.querySelector('em').textContent = ok ? `+${Math.round(BIKE.flip.g[n - 1] * 100)}` : ''; el.querySelector('i').textContent = ok ? ko('게이지') : miss ? ko('덜 돌았어요') : ko('한 바퀴 더');
     el.hidden = false; void el.offsetWidth; el.classList.add('pop'); if (!miss) sfx.play('drift-rate', MIX.rate * (ok ? 1 : 0.6), ok ? 1.0 + 0.12 * n : 1.2 + 0.12 * n, isSplit() ? (k === 1 ? -0.55 : 0.55) : 0);
   }
   const st = c && c.stats, r = st ? st.rated : null;
@@ -2669,7 +2669,7 @@ function rateTick(k, c, dt) {
     el.className = `drate ${r.rate.toLowerCase()}`;
     el.style.setProperty('--life', `${s.t}s`);
     el.querySelector('b').textContent = r.rate;
-    el.querySelector('i').textContent = r.rate === 'BAD' ? (r.why === 'spin' ? '스핀' : '부딪힘') : r.rate === 'GOOD' ? '' : `×${SCORE.drift.rate.mult[r.rate]}`;
+    el.querySelector('i').textContent = r.rate === 'BAD' ? (r.why === 'spin' ? ko('스핀') : ko('부딪힘')) : r.rate === 'GOOD' ? '' : `×${SCORE.drift.rate.mult[r.rate]}`;
     el.hidden = false; void el.offsetWidth; el.classList.add('pop');
     if (r.rate !== 'BAD') sfx.play('drift-rate', MIX.rate * (r.rate === 'PERFECT' ? 1.15 : r.rate === 'GREAT' ? 1 : 0.85), r.rate === 'PERFECT' ? 1.18 : r.rate === 'GREAT' ? 1.06 : 0.94, isSplit() ? (k === 1 ? -0.55 : 0.55) : 0); // (v0.086 평가 뜰 때 — 높을수록 높고 밝게)
   }
@@ -2677,7 +2677,7 @@ function rateTick(k, c, dt) {
   s.t -= dt; s.a += dt;
   if (!s.r) { if (s.t <= 0) el.hidden = true; return; } // (공중 회전 글)
   const pts = Math.min(SCORE.drift.max, Math.round(s.r.pts)), x = Math.min(1, s.a / DR_T.count);
-  el.querySelector('em').textContent = s.r.rate === 'BAD' ? '0점' : `+${Math.round(pts * (1 - (1 - x) ** 3))}`;
+  el.querySelector('em').textContent = s.r.rate === 'BAD' ? ko('0점') : `+${Math.round(pts * (1 - (1 - x) ** 3))}`;
   if (s.t <= 0) el.hidden = true;
 }
 function rateHide() { for (const k of [1, 2]) { DR[k].t = 0; const el = $(k === 1 ? 'dRate' : 'dRate2'); if (el && !el.hidden) el.hidden = true; } }
@@ -2712,7 +2712,7 @@ function hud() {
     $('lapOf').textContent = `/${race.laps}`;
     { // 마지막 바퀴는 노랗게
       const el = $('lapBox'), last = race.laps > 1 && race.lapOf(player) >= race.laps && !race.racer(player).done;
-      if (last !== el.classList.contains('last')) { el.classList.toggle('last', last); $('lapT').textContent = last ? '마지막 바퀴' : '바퀴'; }
+      if (last !== el.classList.contains('last')) { el.classList.toggle('last', last); $('lapT').textContent = last ? ko('마지막 바퀴') : ko('바퀴'); }
     }
     drawTower();
     if (screen === 'watch') drawWatch();
@@ -2724,7 +2724,7 @@ function hud() {
   if (SOLO.on && tNow - SV.rt >= 1000) { SV.rate = Math.round((SV.n * 1000) / (tNow - SV.rt)); SV.n = 0; SV.rt = tNow; }
   { // (v0.170) 폰이 늦게 반응할 때만 한 줄 — 전엔 지연·fps·센서까지 늘 적혀 있었음
     const L = paused ? null : [P1.link, P2.link].find((q) => q && q.rtt > 160), el = $('conn'); if (!L) CN.at = 0; else if (!CN.at) CN.at = tNow;
-    const bad = !!L && tNow - CN.at > 1500, t = !bad ? '' : L.relay ? '폰이 멀리 돌아서 연결됐어요. 폰에서 늦게 반응하는 중을 눌러 보세요' : '폰이 늦게 반응하는 중이에요';
+    const bad = !!L && tNow - CN.at > 1500, t = !bad ? '' : L.relay ? ko('폰이 멀리 돌아서 연결됐어요. 폰에서 늦게 반응하는 중을 눌러 보세요') : ko('폰이 늦게 반응하는 중이에요');
     if (el.textContent !== t) { el.textContent = t; el.classList.toggle('bad', bad); }
   }
   if (screen === 'finish') drawResults();
@@ -2769,7 +2769,7 @@ function hud2() {
     for (const el of H2.parts) el.classList.toggle('gone', d.parts[PART[el.dataset.p]] === OFF);
     q('#dEngine').setAttribute('class', `d-engine z${d.hp > 75 ? 0 : d.hp > 50 ? 1 : d.hp > 25 ? 2 : 3}${d.dead ? ' dead' : ''}`);
     q('#dmgPct').textContent = d.dead ? 0 : Math.max(1, Math.ceil(d.hp));
-    q('#dmgLabel').textContent = d.dead ? (d.simple ? '쓰러짐' : '리타이어') : '내구도';
+    q('#dmgLabel').textContent = d.dead ? (d.simple ? ko('쓰러짐') : ko('리타이어')) : ko('내구도');
     const box = q('#dmgBox');
     box.classList.toggle('low', d.hp < 30);
     if (dz.hp - d.hp >= 3) { box.classList.remove('hit'); void box.offsetWidth; box.classList.add('hit'); }
@@ -2799,7 +2799,7 @@ function drawHorse(meter, gear, hoofs, c) {
   const rn = c.kind === 'runner';
   if (meter._rn !== rn) { meter._rn = rn; meter.classList.toggle('runner', rn); gear._car = null; gear._w = ''; gear.classList.remove('lim', 'up', 'dn', 'long'); }
   if (rn) {
-    const k = c.kmh, w = c.dmg.dead || c.down ? '쓰러짐' : c.swap ? '뺏김' : c.riding ? '얻어탐' : c.air ? '점프' : k < 1.5 ? '서기' : k < 9 ? '걷기' : (c.high || 0) > 0.995 ? '하이!' : k < 60 ? '뛰기' : '전력';
+    const k = c.kmh, w = c.dmg.dead || c.down ? ko('쓰러짐') : c.swap ? ko('뺏김') : c.riding ? ko('얻어탐') : c.air ? ko('점프') : k < 1.5 ? ko('서기') : k < 9 ? ko('걷기') : (c.high || 0) > 0.995 ? ko('하이!') : k < 60 ? ko('뛰기') : ko('전력');
     if (gear._w !== w) { const was = gear._w; gear._w = w; gear.firstElementChild.textContent = w; gear.classList.toggle('long', w.length > 2); gear.classList.remove('up'); if (was) { void gear.offsetWidth; gear.classList.add('up'); } }
     if (meter._hs) { meter._hs = false; meter.classList.remove('horse'); }
     return true;
@@ -2807,18 +2807,18 @@ function drawHorse(meter, gear, hoofs, c) {
   const on = c.kind === 'horse';
   if (meter._hs !== on) { meter._hs = on; meter.classList.toggle('horse', on); gear._car = null; gear._w = ''; gear.classList.remove('lim', 'up', 'dn'); }
   if (!on) return false;
-  const k = c.kmh, w = c.dmg.dead || c.down ? '쓰러짐' : c.air ? '점프' : k < 1.5 ? '서기' : k < 9 ? '걷기' : k < 36 ? '뛰기' : '질주';
+  const k = c.kmh, w = c.dmg.dead || c.down ? ko('쓰러짐') : c.air ? ko('점프') : k < 1.5 ? ko('서기') : k < 9 ? ko('걷기') : k < 36 ? ko('뛰기') : ko('질주');
   if (gear._w !== w) { const was = gear._w; gear._w = w; gear.firstElementChild.textContent = w; gear.classList.toggle('long', w.length > 2); gear.classList.remove('up'); if (was) { void gear.offsetWidth; gear.classList.add('up'); } }
   const g = c === player ? world.meOut : world.opponents[others.indexOf(c)], M = g && g.horse ? g.motion : null;
   HOOF_AT.forEach((n, i) => { const d = !!M && !c.down && !c.air && (M.on[n] || k < 1.5); const el = hoofs.children[i]; if (el._d !== d) { el._d = d; el.classList.toggle('dn', d); } });
   return true;
 }
 // (v0.081) 폰 한 대 버튼 판의 '부스트' 단추: 클래식이면 '변신'
-function boostLabel() { const t = player.swap && !player.swap.thief ? '뺏김' : boostName(player.kind); for (const b of document.querySelectorAll('#soloBtnPad [data-b="boost"]')) b.textContent = t; } // (v0.150 자리 뺏기 중 · v0.155 뺏은 동안엔 그 탈것 능력 이름)
-function boostName(k) { return k === 'sled' ? '날기' : k === 'runner' ? '뺏기' : k === 'rc' ? '거대화' : k === 'classic' ? '변신' : k === 'horse' ? '점프' : k === 'bike' ? '윌리' : k === 'bit' ? '글리치' : '부스트'; } // (v0.095 말은 점프)
+function boostLabel() { const t = player.swap && !player.swap.thief ? ko('뺏김') : boostName(player.kind); for (const b of document.querySelectorAll('#soloBtnPad [data-b="boost"]')) b.textContent = t; } // (v0.150 자리 뺏기 중 · v0.155 뺏은 동안엔 그 탈것 능력 이름)
+function boostName(k) { return k === 'sled' ? ko('날기') : k === 'runner' ? ko('뺏기') : k === 'rc' ? ko('거대화') : k === 'classic' ? ko('변신') : k === 'horse' ? ko('점프') : k === 'bike' ? ko('윌리') : k === 'bit' ? ko('글리치') : ko('부스트'); } // (v0.095 말은 점프)
 // (v0.133) 얻어 탈 차가 없으면 알림 · (v0.150) 뺏을 탈것이 없으면
 const JM = { ride: [0, 0] };
-function rideMiss(c, k) { if ((c.rideMiss || 0) !== JM.ride[k]) { JM.ride[k] = c.rideMiss || 0; if (c.kind === 'runner' && screen === 'race') showTip(`${k ? '2P ' : ''}가까이에 뺏을 탈것이 없어요. 더 붙어서 누르세요`, 1.8); } }
+function rideMiss(c, k) { if ((c.rideMiss || 0) !== JM.ride[k]) { JM.ride[k] = c.rideMiss || 0; if (c.kind === 'runner' && screen === 'race') showTip(ko`${k ? '2P ' : ''}가까이에 뺏을 탈것이 없어요. 더 붙어서 누르세요`, 1.8); } }
 function drawBoost(el, c) {
   const B = c.boost, show = !!B && !c.remote;
   if (el.hidden === show) el.hidden = !show;
@@ -2892,7 +2892,7 @@ function drawDamage() {
   const e = $('dEngine');
   e.setAttribute('class', `d-engine z${d.hp > 75 ? 0 : d.hp > 50 ? 1 : d.hp > 25 ? 2 : 3}${d.dead ? ' dead' : ''}`);
   $('dmgPct').textContent = d.dead ? 0 : Math.max(1, Math.ceil(d.hp));
-  $('dmgLabel').textContent = d.dead ? (d.simple ? '쓰러짐' : focusCar().canContinue ? '컨티뉴' : '리타이어') : '내구도';
+  $('dmgLabel').textContent = d.dead ? (d.simple ? ko('쓰러짐') : focusCar().canContinue ? ko('컨티뉴') : ko('리타이어')) : ko('내구도');
   const box = $('dmgBox');
   box.classList.toggle('low', d.hp < 30);
   if (DZ.hp - d.hp >= 3) { box.classList.remove('hit'); void box.offsetWidth; box.classList.add('hit'); } // 크게 닳으면 판이 번쩍
@@ -2908,9 +2908,9 @@ function drawOwn(el, c) {
 }
 // (v0.110) 부서짐 판 글: 제목 + 남은 초 (온라인 남의 차를 관전할 땐 남은 초를 모름)
 function drawDown(el, c) {
-  const n = Math.max(1, Math.ceil(RESPAWN.t - c.deadT)), hs = c.dmg.simple, out = !!race && race.racer(c).out !== null, t = out ? '탈락' : hs ? '쓰러짐' : '리타이어', s = c.remote || out ? '' : String(n);
+  const n = Math.max(1, Math.ceil(RESPAWN.t - c.deadT)), hs = c.dmg.simple, out = !!race && race.racer(c).out !== null, t = out ? ko('탈락') : hs ? ko('쓰러짐') : ko('리타이어'), s = c.remote || out ? '' : String(n);
   const b = el.querySelector('b'), i = el.querySelector('i'), p = el.querySelector('span');
-  if (b.textContent !== t) { b.textContent = t; p.textContent = hs ? '초 뒤 다시 일어나요' : '초 뒤 새 차로 나와요'; }
+  if (b.textContent !== t) { b.textContent = t; p.textContent = hs ? ko('초 뒤 다시 일어나요') : ko('초 뒤 새 차로 나와요'); }
   if (i.textContent !== s) { i.textContent = s; i.classList.remove('tick'); void i.offsetWidth; i.classList.add('tick'); }
   p.hidden = !s;
 }
@@ -3012,7 +3012,7 @@ function drawWatch() {
   const w = who(c), left = watchList().length;
   $('wName').textContent = w.name;
   $('wName').style.setProperty('--c', w.color);
-  $('wPos').textContent = `${race.rankOf(c)}위`;
+  $('wPos').textContent = ko`${race.rankOf(c)}위`;
   $('wPrev').disabled = $('wNext').disabled = left < 2;
 }
 // 결과·관전 화면에선 폰에 자주 알려 줌 (달리는 차 수·순위가 바뀌니) — 0.5초에 한 번
@@ -3044,7 +3044,7 @@ function drawTower() {
       TW.rows.set(r.car, R);
     }
     const li = R.li, w = who(r.car), gap = k === mi ? null : k < mi ? gapTo(meR, r) : gapTo(r, meR), ret = (r.car.dmg.dead && r.finish === null && !r.car.canContinue) || r.out !== null, fl = now - R.flT < TW_T.fl; // (v0.110 ret: 부서져서 새 차를 기다리는 중)
-    const right = w.gone ? '나감' : r.out !== null ? '탈락' : ret ? (r.car.legs ? '쓰러짐' : '리타이어') : fl ? fmt(R.flTime) : r.finish !== null ? '완주' : gap === null ? '' : gap < 60 ? gap.toFixed(1) : fmt(gap);
+    const right = w.gone ? ko('나감') : r.out !== null ? ko('탈락') : ret ? (r.car.legs ? ko('쓰러짐') : ko('리타이어')) : fl ? fmt(R.flTime) : r.finish !== null ? ko('완주') : gap === null ? '' : gap < 60 ? gap.toFixed(1) : fmt(gap);
     twSet(R, 'pos', R.pos, String(k + 1)); twSet(R, 'name', R.name, w.name); twSet(R, 'num', R.num, String(w.num)); twSet(R, 'gap', R.gap, right);
     if (R.txt.c !== w.color) { R.txt.c = w.color; R.col.style.setProperty('--c', w.color); }
     li.classList.toggle('me', r.car === fc); li.classList.toggle('txt', /[가-힣]/.test(right)); li.classList.toggle('far', k < top || k > top + 2);
@@ -3066,20 +3066,20 @@ function drawResults() {
   const st = race.standings();
   const rows = st.map((r, k) => {
     const w = who(r.car), me = r.car === player;
-    const time = w.gone && r.finish === null ? '나감' : r.out !== null ? `탈락 ${fmt(r.out)}` : r.finish === null ? '달리는 중' : k === 0 ? fmt(r.finish) : `+${(r.finish - st[0].finish).toFixed(1)}`;
+    const time = w.gone && r.finish === null ? ko('나감') : r.out !== null ? ko`탈락 ${fmt(r.out)}` : r.finish === null ? ko('달리는 중') : k === 0 ? fmt(r.finish) : `+${(r.finish - st[0].finish).toFixed(1)}`;
     return `<tr class="${me || (isSplit() && r.car === p2car) ? 'me' : ''}"><td class="rPos">${k + 1}</td><td class="rCol"><i style="--c:${w.color}"></i></td><td class="rName">${w.name}<small>${w.num}</small></td><td class="rTime">${time}</td></tr>`;
   });
   $('results').innerHTML = rows.join('');
   // (v0.113) 아직 끝이 아니라는 걸 알려 줌: 몇 초 뒤 발표 · 기다리기 싫으면 '바로 발표 보기'
   const left = race.endAt === null ? null : Math.max(0, Math.ceil(race.endAt - race.time));
-  $('finNote').textContent = left === null ? '다른 차를 기다리는 중이에요. 다 들어오면 점수를 발표해요' : `${left}초 뒤에 점수를 발표해요`;
+  $('finNote').textContent = left === null ? ko('다른 차를 기다리는 중이에요. 다 들어오면 점수를 발표해요') : ko`${left}초 뒤에 점수를 발표해요`;
   $('finGoBtn').hidden = !canEnd();
   if (isSplit()) { // (v0.042 2인용) 둘 다 보여 줌, 관전은 없음
-    $('finishTitle').textContent = `1P ${race.rankOf(player)}위, 2P ${race.rankOf(p2car)}위`;
+    $('finishTitle').textContent = ko`1P ${race.rankOf(player)}위, 2P ${race.rankOf(p2car)}위`;
     $('finWatchBtn').hidden = true;
     return;
   }
-  $('finishTitle').textContent = race.racer(player).out !== null ? `${race.rankOf(player)}위로 탈락` : `${race.rankOf(player)}위로 완주`;
+  $('finishTitle').textContent = race.racer(player).out !== null ? ko`${race.rankOf(player)}위로 탈락` : ko`${race.rankOf(player)}위로 완주`;
   $('finWatchBtn').hidden = watchList().length === 0; // 아직 달리는 차가 있으면 다시 관전
 }
 
@@ -3250,7 +3250,7 @@ function drawEndCd() {
   $('endCdN').textContent = left;
   const running = !race.racer(player).done;
   el.classList.toggle('hurry', running && left <= 5);
-  $('endCdL').textContent = running ? '들어올 시간' : '남은 시간';
+  $('endCdL').textContent = running ? ko('들어올 시간') : ko('남은 시간');
 }
 // 레이스 끝: 순위 굳히고 → (온라인이면 기록을 모아) 점수 → 발표. order: 온라인 친구가 방장에게 받은 최종 순위 (차 id)
 function raceOver(order = null) {
@@ -3260,10 +3260,10 @@ function raceOver(order = null) {
   race.final = order ? order.map((id) => race.racers.find((r) => r.car.meta.id === id)).filter(Boolean) : race.standings();
   for (const r of race.racers) if (!race.final.includes(r)) race.final.push(r); // (온라인: 방장 목록에 없는 차는 뒤에)
   for (const c of allCars) if (c.stats && !c.remote) c.stats.finish();
-  if (!me.done) showTip('시간 끝', 2);
+  if (!me.done) showTip(ko('시간 끝'), 2);
   WATCH.car = null;
   show('score');
-  $('scTitle').textContent = '점수 합산';
+  $('scTitle').textContent = ko('점수 합산');
   $('scHead').classList.remove('flag');
   $('scCat').textContent = ''; $('scDesc').textContent = ''; $('scStep').textContent = '';
   $('scNext').hidden = $('scSkip').hidden = true;
@@ -3318,7 +3318,7 @@ function startReveal(res) {
   $('score').classList.toggle('rp', rp); document.body.classList.toggle('rpcine', rp);
   SC.cur = Object.fromEntries(res.rows.map((r) => [r.id, (res.base && res.base[r.id]) || 0]));
   if (race.rule === 'gp') GP.next = Object.fromEntries(res.rows.map((r) => [r.id, r.total]));
-  $('scTitle').textContent = race.rule === 'gp' ? `그랑프리 ${GP.i + 1}/${GP.maps.length}, ${MAP.name}` : race.rule === 'surv' ? '서바이벌' : '점수 합산';
+  $('scTitle').textContent = race.rule === 'gp' ? ko`그랑프리 ${GP.i + 1}/${GP.maps.length}, ${MAP.name}` : race.rule === 'surv' ? ko('서바이벌') : ko('점수 합산');
   SC.max = Math.max(1, ...res.rows.map((r) => r.total));
   SC.order = res.rows.slice().sort((a, b) => a.order - b.order).map((r) => r.id); // 처음엔 들어온 차례로
   $('scWait').hidden = true;
@@ -3446,11 +3446,11 @@ function heroOf(cat, row) {
     if (m) { const d = num(m[2]); return { num: +m[1] * 60 + +m[2], fmt: (x) => `${Math.floor(x / 60)}:${(x % 60).toFixed(d).padStart(d ? d + 3 : 2, '0')}` }; }
   }
   if (cat.key === 'drift') {
-    const m = v.match(/([\d.]+)초 · (\d+)°/), rate = (v.match(/^(BAD|GOOD|GREAT|PERFECT)/) || [])[1];
-    if (m) return { num: +m[2], fmt: (x) => `${Math.round(x)}`, unit: '°', chip: rate || '', extra: `${m[1]}초 동안` };
+    const m = v.match(/([\d.]+) ?(?:초|s), (\d+)°/), rate = (v.match(/^(BAD|GOOD|GREAT|PERFECT)/) || [])[1];
+    if (m) return { num: +m[2], fmt: (x) => `${Math.round(x)}`, unit: '°', chip: rate || '', extra: ko`${m[1]}초 동안` };
   }
-  if (cat.key === 'start' && /^\d/.test(v)) { const r = parseFloat(v); return { num: r, fmt: (x) => x.toFixed(3), pre: '반응', unit: '초', extra: reactWord(r) }; }
-  if (cat.key === 'jumpst' && row.ev && row.ev.jumpAt != null) { const e = Math.abs(row.ev.jumpAt); return { num: e, fmt: (x) => x.toFixed(2), pre: '불이 꺼지기', unit: '초 전', extra: '엔진 고장' }; }
+  if (cat.key === 'start' && /^\d/.test(v)) { const r = parseFloat(v); return { num: r, fmt: (x) => x.toFixed(3), pre: ko('반응'), unit: ko('초'), extra: reactWord(r) }; }
+  if (cat.key === 'jumpst' && row.ev && row.ev.jumpAt != null) { const e = Math.abs(row.ev.jumpAt); return { num: e, fmt: (x) => x.toFixed(2), pre: ko('불이 꺼지기'), unit: ko('초 전'), extra: ko('엔진 고장') }; }
   const m = v.match(/^(\D*?)(\d+(?:\.\d+)?)(.*)$/);
   if (!m) return { text: v };
   const n = parseFloat(m[2]), d = num(m[2]);
@@ -3507,15 +3507,15 @@ function scoreFinal() {
   }
   const mid = gpMore(); // (v0.141 그랑프리 중간 맵: 아직 우승이 아님)
   if (race.rule !== 'race' && !mid && isSplit()) { race.split = false; splitMode(false); world.setPlayerKind(player.kind); $('score').classList.add('rp'); } // (2인용도 마지막엔 한 화면으로 시상대)
-  $('scTitle').textContent = !win ? '점수 합산' : mid ? `지금 1위는 ${scName(win)}` : `${scName(win)} ${race.rule === 'gp' ? '그랑프리 우승' : '우승'}`;
+  $('scTitle').textContent = !win ? ko('점수 합산') : mid ? ko`지금 1위는 ${scName(win)}` : race.rule === 'gp' ? ko`${scName(win)} 그랑프리 우승` : ko`${scName(win)} 우승`;
   $('scHead').classList.add('flag');
-  $('scCat').textContent = race.rule === 'gp' ? (mid ? '지금까지 합계' : '종합 순위') : '합계';
-  $('scDesc').textContent = !win ? '' : race.rule === 'gp' ? (mid ? `${win.total}점, 다음은 ${MAPS[GP.maps[GP.i + 1]].name}` : `맵 ${GP.maps.length}개 합계 ${win.total}점${tieLast(SC.res) ? '. 같은 점수라 마지막 맵 등수로 정했어요' : ''}`) : race.rule === 'surv' ? '끝까지 살아남았어요' : `${fmtPts(win.total)}점, 점수가 가장 높으면 이겨요`;
+  $('scCat').textContent = race.rule === 'gp' ? (mid ? ko('지금까지 합계') : ko('종합 순위')) : ko('합계');
+  $('scDesc').textContent = !win ? '' : race.rule === 'gp' ? (mid ? ko`${win.total}점, 다음은 ${MAPS[GP.maps[GP.i + 1]].name}` : ko`맵 ${GP.maps.length}개 합계 ${win.total}점${tieLast(SC.res) ? ko('. 같은 점수라 마지막 맵 등수로 정했어요') : ''}`) : race.rule === 'surv' ? ko('끝까지 살아남았어요') : ko`${fmtPts(win.total)}점, 점수가 가장 높으면 이겨요`;
   $('scStep').textContent = '';
   $('score').querySelector('.sc-cat').classList.remove('big', 'minus');
   $('scNext').hidden = $('scSkip').hidden = true;
   $('scBtns').hidden = false;
-  $('scNextMap').hidden = !canNextMap(); $('scNextMap').textContent = '다음 맵'; $('scNextMap').title = MAPS[nextMapId(MAP.id)].name; // (v0.156)
+  $('scNextMap').hidden = !canNextMap(); $('scNextMap').textContent = ko('다음 맵'); $('scNextMap').title = MAPS[nextMapId(MAP.id)].name; // (v0.156)
   CEL.t = 0; CEL.ringT = 0; // (v0.055) 우승 차 둘레 폭죽 → 카메라
   CEL.delay = $('score').classList.contains('rp') ? 0 : PARTY_T.orbit; // (v0.057 판이 이미 왼쪽이면 둘레 카메라를 곧바로)
   SC.shift = boardShift(); // (v0.112)
@@ -3523,7 +3523,7 @@ function scoreFinal() {
   replayStart(null); // (v0.057 리플레이 끝)
   const guest = race && race.online && onlineNet.role === 'guest';
   $('scAgain').disabled = guest;
-  $('scAgain').textContent = guest ? '방장 기다리는 중' : mid ? `다음 맵: ${MAPS[GP.maps[GP.i + 1]].name}` : '다시 하기';
+  $('scAgain').textContent = guest ? ko('방장 기다리는 중') : mid ? ko`다음 맵: ${MAPS[GP.maps[GP.i + 1]].name}` : ko('다시 하기');
   sendUi();
 }
 // (v0.157) 그랑프리 합계 1위가 동점이어서 마지막 맵 등수로 갈렸나
@@ -3543,7 +3543,7 @@ function scoreNext() {
 function scoreUi(c) {
   if (!SC.res || !c || !c.meta) return { done: false };
   const r = SC.res.rows.find((x) => x.id === c.meta.id);
-  return { done: SC.done, rank: r ? r.rank : 0, of: SC.res.rows.length, total: r ? r.total : 0, win: !!r && r.id === SC.res.winner && !gpMore(), again: gpMore() ? '다음 맵' : '', next: canNextMap() ? MAPS[nextMapId(MAP.id)].name : '', title: (r && r.title && r.title.name) || '' }; // (v0.112 별명 · v0.156 next = 다음 맵 이름)
+  return { done: SC.done, rank: r ? r.rank : 0, of: SC.res.rows.length, total: r ? r.total : 0, win: !!r && r.id === SC.res.winner && !gpMore(), again: gpMore() ? ko('다음 맵') : '', next: canNextMap() ? MAPS[nextMapId(MAP.id)].name : '', title: (r && r.title && r.title.name) || '' }; // (v0.112 별명 · v0.156 next = 다음 맵 이름)
 }
 for (const id of ['scSkip', 'rpSkip']) $(id).onclick = () => scoreSkip();
 for (const id of ['scNext', 'rpNext']) $(id).onclick = () => { $(id).blur(); scoreNext(); }; // (v0.112 · blur: 누른 뒤 스페이스가 단추까지 또 누르지 않게)
@@ -3558,7 +3558,7 @@ requestAnimationFrame(frame);
 // 그래픽을 바꿔 다시 불러왔으면 이어서: 키보드는 바로 메뉴, 폰 한 대는 한 번 눌러서(전체화면·센서), 핸들 폰은 같은 방으로 다시 붙기를 기다림
 if (resume && resume.input === 'kb') { kbMode = true; enterMenu(); }
 else if (resume && resume.input === 'solo') soloResume(); // (v0.156 예전엔 늘 '이어서 하기'를 눌러야 했음)
-else if (resume && resume.input === 'phone') { lobbyMsg('다시 불러왔어요. 핸들 폰이 연결되는 중이에요'); lobbyQr(true); }
+else if (resume && resume.input === 'phone') { lobbyMsg(ko('다시 불러왔어요. 핸들 폰이 연결되는 중이에요')); lobbyQr(true); }
 
 // 자동 테스트용 (게임에는 영향 없음): hold = 출발 신호를 멈춰 둠 (스크린샷)
 window.__sf = { TEST, frame, PK, PD, jc: JC, tut: TUT, gridSpot, WATCH, car: player, bots, track, FX, get drivers() { return drivers; }, get online() { return onlineNet; }, get others() { return others; }, P1, KB, SOLO, net, menu, world, sfx, get race() { return race; }, get mode() { return screen; }, get paused() { return paused; }, get score() { return SC; }, BT1, input, slomo: SM, DR, BTN1, BTN2 };

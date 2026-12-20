@@ -2,6 +2,11 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
+<script id="lang-pick">
+// (v0.171) 말: 이 기기가 쓰는 말에 한국어가 있으면 한국어, 없으면 영어 (나머지는 js/ko.js. 시험할 땐 ?lang=en)
+window.__lang = (function () { var q = /[?&]lang=(ko|en)\b/.exec(location.search), L = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'ko'], i; if (q) return q[1]; for (i = 0; i < L.length; i++) if (/^ko\b/i.test(L[i])) return 'ko'; return 'en'; })();
+document.documentElement.lang = window.__lang;
+</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0d0d0d">
 <meta name="robots" content="noindex">
@@ -93,20 +98,30 @@ a:focus-visible, button:focus-visible { outline:3px solid #fff; outline-offset:-
   <div class="mark">STEERFONE</div>
   <div class="txt"><h1 id="t1"></h1><p id="t2"></p><p id="hint" hidden></p></div>
   <div class="stk"><a id="go" href="#"></a><div class="two"><button id="copy" type="button">주소 복사</button><button id="stay" type="button">그냥 여기서 하기</button></div></div>
-  <div id="tag" hidden><span>안 열리면 여기 <i>⋯</i> 누르고<br><b>외부 브라우저에서 열기</b></span><svg viewBox="0 0 24 24" fill="none" stroke="#ffc400" stroke-width="2.8" aria-hidden="true"><path d="M4 20 19 5M8.5 4.5H19.5V15.5"/></svg></div>
+  <div id="tag" hidden><span id="tagT">안 열리면 여기 <i>⋯</i> 누르고<br><b>외부 브라우저에서 열기</b></span><svg viewBox="0 0 24 24" fill="none" stroke="#ffc400" stroke-width="2.8" aria-hidden="true"><path d="M4 20 19 5M8.5 4.5H19.5V15.5"/></svg></div>
 </main>
 <script>
 (function () {
   var O = window.OPENED; if (!O) return;
   var $ = function (id) { return document.getElementById(id); }, n = O.a.name, br = O.ios ? '사파리' : O.w.any || /^(kakao|line)$/.test(O.a.id) ? '브라우저' : '크롬'; // (카톡·라인은 폰의 기본 브라우저로 엶)
+  if (window.__lang === 'en') { // (v0.171)
+    n = { threads: 'Threads', instagram: 'Instagram', messenger: 'Messenger', facebook: 'Facebook', kakao: 'KakaoTalk', line: 'LINE', naver: 'NAVER', daum: 'Daum', tiktok: 'TikTok', x: 'X', snap: 'Snapchat', everytime: 'Everytime', band: 'BAND' }[O.a.id] || 'this app';
+    br = O.ios ? 'Safari' : br === '크롬' ? 'Chrome' : 'your browser';
+    $('t1').textContent = O.ios ? 'The screen is small inside ' + n : 'No full screen inside ' + n;
+    $('t2').textContent = 'Open the game in ' + br + (O.ios ? ' for a bigger screen.' : ' to fill the screen.');
+    $('go').textContent = 'Open in ' + (br === 'your browser' ? 'browser' : br); $('copy').textContent = 'Copy link'; $('stay').textContent = 'Play here anyway';
+    $('tagT').innerHTML = "Not opening? Tap <i>⋯</i> here, then<br><b>Open in external browser</b>";
+  } else {
   $('t1').textContent = O.ios ? n + ' 안에서는 화면이 작게 나와요' : n + ' 안에서는 전체화면이 안\u00a0돼요';
   $('t2').textContent = br + (O.ios ? '에서 열면 더 크게 나와요.' : '에서 열면 화면에 꽉 차요.');
-  $('go').textContent = br + (br === '크롬' ? '으로 열기' : '로 열기'); $('go').href = O.w.url;
+  $('go').textContent = br + (br === '크롬' ? '으로 열기' : '로 열기');
+  }
+  $('go').href = O.w.url; var en = window.__lang === 'en';
   if (O.a.top) { $('tag').hidden = false; $('in').className = 'top'; }
-  else { $('hint').hidden = false; $('hint').textContent = O.a.id === 'kakao' ? (O.ios ? '안 열리면 오른쪽 아래 공유 단추에서 Safari를 골라 주세요.' : '안 열리면 오른쪽 아래 메뉴에서 ‘다른 브라우저로 열기’를 눌러 주세요.') : '안 열리면 주소를 복사해서 ' + br + '에 붙여 넣어 주세요.'; }
+  else { $('hint').hidden = false; $('hint').textContent = en ? (O.a.id === 'kakao' ? (O.ios ? 'Not opening? Use the share button at the bottom right and pick Safari.' : 'Not opening? Use the menu at the bottom right and pick “Open in other browser”.') : 'Not opening? Copy the link and paste it into ' + br + '.') : O.a.id === 'kakao' ? (O.ios ? '안 열리면 오른쪽 아래 공유 단추에서 Safari를 골라 주세요.' : '안 열리면 오른쪽 아래 메뉴에서 ‘다른 브라우저로 열기’를 눌러 주세요.') : '안 열리면 주소를 복사해서 ' + br + '에 붙여 넣어 주세요.'; }
   $('copy').onclick = function () {
-    var b = this, ok = function () { b.textContent = '복사했어요'; setTimeout(function () { b.textContent = '주소 복사'; }, 2200); };
-    var old = function () { var t = document.createElement('textarea'); t.value = O.game; t.readOnly = true; t.style.cssText = 'position:fixed;top:0;opacity:0'; document.body.appendChild(t); t.select(); t.setSelectionRange(0, 9999); var y = false; try { y = document.execCommand('copy'); } catch (e) {} t.remove(); if (y) ok(); else prompt('이 주소를 복사해 주세요', O.game); };
+    var b = this, ok = function () { b.textContent = en ? 'Copied' : '복사했어요'; setTimeout(function () { b.textContent = en ? 'Copy link' : '주소 복사'; }, 2200); };
+    var old = function () { var t = document.createElement('textarea'); t.value = O.game; t.readOnly = true; t.style.cssText = 'position:fixed;top:0;opacity:0'; document.body.appendChild(t); t.select(); t.setSelectionRange(0, 9999); var y = false; try { y = document.execCommand('copy'); } catch (e) {} t.remove(); if (y) ok(); else prompt(en ? 'Copy this link' : '이 주소를 복사해 주세요', O.game); };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(O.game).then(ok, old); else old();
   };
   $('stay').onclick = function () { try { sessionStorage.setItem('steerfone.stay', '1'); } catch (e) {} var u = new URL(O.game); u.searchParams.set('stay', '1'); location.replace(u.href); };

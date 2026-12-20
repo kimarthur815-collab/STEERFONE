@@ -19,7 +19,7 @@ def main():
             '--disable-features=WebRtcHideLocalIpsWithMdns', '--autoplay-policy=no-user-gesture-required'])
         pages = []
         for name in ('host', 'guest'):
-            pg = b.new_context(storage_state=SEEN, viewport={'width': 960, 'height': 540}).new_page()
+            pg = b.new_context(locale='ko-KR', storage_state=SEEN, viewport={'width': 960, 'height': 540}).new_page()
             pg.on('console', lambda m, n=name: m.type == 'error' and errors.append((n, m.text)))
             pg.on('pageerror', lambda e, n=name: errors.append((n, str(e))))
             pg.goto(URL, wait_until='domcontentloaded', timeout=120000)

@@ -30,7 +30,7 @@ def main():
             '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
         for who in WHO:
             W, H, touch = DEV[who]
-            pg = b.new_context(storage_state=SEEN, viewport={'width': W, 'height': H}, is_mobile=touch, has_touch=touch, device_scale_factor=2 if touch else 1).new_page()
+            pg = b.new_context(locale='ko-KR', storage_state=SEEN, viewport={'width': W, 'height': H}, is_mobile=touch, has_touch=touch, device_scale_factor=2 if touch else 1).new_page()
             pg.on('pageerror', lambda e: errors.append((who, str(e)[:300])))
             pg.goto('http://127.0.0.1:8000/index.html?peer=127.0.0.1:9000&q=low', wait_until='domcontentloaded', timeout=180000)
             pg.wait_for_function("window.__sf && window.__sf.net", timeout=180000)

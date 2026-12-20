@@ -32,7 +32,7 @@ def main():
             '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
         st = json.loads(json.dumps(SEEN))
         for o in st['origins']: o['localStorage'].append({'name': 'steerfone.car', 'value': 'classic'})
-        pg = b.new_context(storage_state=st, viewport={'width': 1280, 'height': 720}).new_page()
+        pg = b.new_context(locale='ko-KR', storage_state=st, viewport={'width': 1280, 'height': 720}).new_page()
         pg.on('console', lambda m: m.type == 'error' and errors.append(m.text[:300]))
         pg.on('pageerror', lambda e: errors.append(str(e)[:300]))
         if GLB and GLB != '-':

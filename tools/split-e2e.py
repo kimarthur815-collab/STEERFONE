@@ -20,7 +20,7 @@ def main():
     errors = []
     with sync_playwright() as p:
         b = p.chromium.launch(executable_path='/usr/bin/google-chrome', headless=True, args=['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
-        disp = b.new_context(storage_state=SEEN, viewport={'width': 1280, 'height': 720}).new_page()
+        disp = b.new_context(locale='ko-KR', storage_state=SEEN, viewport={'width': 1280, 'height': 720}).new_page()
         disp.on('console', lambda m: m.type == 'error' and errors.append(('display', m.text[:200])))
         disp.on('pageerror', lambda e: errors.append(('display', str(e)[:200])))
         disp.goto(f'{BASE}/index.html?peer={PEER}&q=low')
@@ -33,7 +33,7 @@ def main():
         assert disp.evaluate("!!document.querySelector('#qrP2 img')")
         # 2P 폰 (자리 1)
         url = disp.evaluate('window.__sf.net.phoneUrl(1)')
-        ph = b.new_context(storage_state=SEEN, viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, device_scale_factor=2).new_page()
+        ph = b.new_context(locale='ko-KR', storage_state=SEEN, viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, device_scale_factor=2).new_page()
         ph.on('console', lambda m: m.type == 'error' and errors.append(('phone2', m.text[:200])))
         ph.on('pageerror', lambda e: errors.append(('phone2', str(e)[:200])))
         ph.goto(url)

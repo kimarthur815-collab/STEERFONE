@@ -9,7 +9,7 @@ t0=time.time()
 def log(*x): print(round(time.time()-t0,1),*x,flush=True)
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--disable-background-networking','--disable-component-update','--disable-sync','--no-first-run','--disable-default-apps'])
-    g=b.new_context(viewport={'width':a.w,'height':a.h},device_scale_factor=1).new_page(); g.set_default_timeout(600000)
+    g=b.new_context(locale='ko-KR', viewport={'width':a.w,'height':a.h},device_scale_factor=1).new_page(); g.set_default_timeout(600000)
     g.route(lambda u:not(u.startswith('http://127.0.0.1') or u.startswith('data:') or u.startswith('blob:')),lambda r:r.abort())
     g.add_init_script("""localStorage.setItem('steerfone.tut','1');localStorage.setItem('steerfone.ruleSeen','1');localStorage.setItem('steerfone.car','%s');window.__seed=1;Math.random=()=>{let s=window.__seed=(window.__seed+0x6D2B79F5)|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}"""%a.car)
     g.on('console',lambda m:m.type=='error' and 'Failed to load' not in m.text and 'eer' not in m.text and print('C',m.text[:400])); g.on('pageerror',lambda e:print('E',str(e)[:800]))

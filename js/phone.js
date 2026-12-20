@@ -5,14 +5,14 @@ import { goFullscreen } from './device.js';
 import { bindBtnPad } from './btnpad.js';
 import { mapCard } from './mapcard.js';
 import { OPT, optLabel, optNext } from './menuopt.js';
-import { josa } from './ko.js';
+import { ko, josa } from './ko.js';
 import { VERSION } from './version.js';
 import { VEHICLES } from './vehicles.js';
 import { Hexagon, SkillCard } from './pick/hexagon.js';
 
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `v${VERSION}`;
-const BROWSER = ((u) => (/SamsungBrowser/.test(u) ? '삼성 인터넷' : /Whale/.test(u) ? '웨일' : /EdgA/.test(u) ? '엣지' : /Chrome|CriOS/.test(u) ? '크롬' : '지금 쓰는 브라우저'))(navigator.userAgent);
+const BROWSER = ((u) => (/SamsungBrowser/.test(u) ? ko('삼성 인터넷') : /Whale/.test(u) ? ko('웨일') : /EdgA/.test(u) ? ko('엣지') : /Chrome|CriOS/.test(u) ? ko('크롬') : ko('지금 쓰는 브라우저')))(navigator.userAgent);
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 const [hostId, slotStr, netKey] = decodeURIComponent(location.hash.slice(1)).split('.'); // (v0.168 netKey: 직접 안 붙을 때 쓰는 중계 열쇠)
@@ -102,53 +102,55 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 if (!hostId) {
   $('go').disabled = true;
-  $('startHint').textContent = '게임 화면에 뜬 QR을 폰 카메라로 찍어서 들어와 주세요';
+  $('startHint').textContent = ko('게임 화면에 뜬 QR을 폰 카메라로 찍어서 들어와 주세요');
 } else if (IOS) {
-  $('startHint').textContent = '모션 센서 권한을 물어보면 허용해 주세요. 제어 센터에서 화면 세로 고정을 켜 두면 핸들을 크게 돌려도 화면이 안 돌아가요';
+  $('startHint').textContent = ko('모션 센서 권한을 물어보면 허용해 주세요. 제어 센터에서 화면 세로 고정을 켜 두면 핸들을 크게 돌려도 화면이 안 돌아가요');
 }
 
 $('go').onclick = async () => {
   if (!hostId) return;
   const ok = await askPermission(); // (v0.066 권한이 없어도 '버튼으로 하기'는 됨)
   if (ok) window.addEventListener('deviceorientation', onOrient);
-  else $('zeroHint').textContent = '모션 센서 권한이 없어요. 버튼으로 하기를 누르세요';
+  else $('zeroHint').textContent = ko('모션 센서 권한이 없어요. 버튼으로 하기를 누르세요');
   goFullscreen('landscape').then(() => setTimeout(layout, 300));
   keepAwake();
   $('start').hidden = true;
   $('zeroScreen').hidden = false;
   net = new PhoneNet(hostId, slot, phoneId, netKey);
   net.on('slot', (n) => { slot = n; linked(); try { history.replaceState(null, '', `#${hostId}.${slot}${netKey ? `.${netKey}` : ''}`); } catch (e) { /* */ } });
-  net.on('status', (t) => setStatus(t, '연결하는 중이에요'));
+  net.on('status', (t) => setStatus(ko(t), ko('연결하는 중이에요'))); // (net.js의 말은 한국어 그대로 옴 — 껍데기 play.html도 쓰는 파일이라 혼자 서 있게)
   net.on('open', () => { linked(); send(); });
-  net.on('close', () => setStatus('연결이 끊겼어요. 다시 연결하는 중이에요', '다시 연결하는 중이에요'));
+  net.on('close', () => setStatus(ko('연결이 끊겼어요. 다시 연결하는 중이에요'), ko('다시 연결하는 중이에요')));
   net.on('msg', (d) => {
-    if (d.t === 'ui') { ui = d; if (net.open) linked(); applyUi(); }
+    if (d.t === 'ui') { ui = kos(d); if (net.open) linked(); applyUi(); }
     else if (d.t === 'hud') pHud(d);
     else if (d.t === 'vib' && navigator.vibrate) navigator.vibrate(d.p); // 게임 화면이 보낸 진동 (벽·길 밖·미끄러짐·변속)
   });
   net.start();
   setTimeout(() => {
-    if (!liveUp && !S.btn) $('zeroHint').textContent = '이 기기는 기울이기가 안 돼요. 버튼으로 하기를 누르세요';
+    if (!liveUp && !S.btn) $('zeroHint').textContent = ko('이 기기는 기울이기가 안 돼요. 버튼으로 하기를 누르세요');
   }, 2500);
 };
 
+// (v0.171) 게임 화면은 한국어, 이 폰은 영어일 때: 게임 화면이 보낸 글 가운데 아는 것은 이 폰의 말로
+const kos = (d) => { const f = (o, ...K) => { if (o) for (const k of K) if (typeof o[k] === 'string') o[k] = ko(o[k]); }; f(d.pause, 'note', 'menu'); f(d.veh, 'next'); f(d.watch, 'name'); f(d.score, 'again', 'next', 'title'); if (d.pick) for (const m of d.pick) f(m, 'name', 'tag'); if (d.card) { f(d.card, 'title'); d.card.lines = d.card.lines.map((x) => ko(x)); } return d; };
 // 글 둘: 조종 방법 고르는 화면(길게) · 달리는 화면(짧게 — 잘 붙어 있으면 비우고, 2인용일 때만 몇 P인지)
 function setStatus(long, short, ok = false) {
   $('status').textContent = long; $('status').classList.toggle('ok', ok);
   const slow = ok && net.relayed; $('netWhy').hidden = !slow;
   for (const id of ['status2', 'status3']) { $(id).textContent = short; $(id).classList.toggle('slow', slow); }
 }
-const linked = () => setStatus(net.relayed ? '연결됐어요. 그런데 늦게 반응하는 중이에요' : `연결됐어요. 이 폰은 ${slot + 1}P예요`, net.relayed ? '늦게 반응하는 중' : slot || (ui.menu && ui.menu.mode === 'split') ? `${slot + 1}P` : '', true);
+const linked = () => setStatus(net.relayed ? ko('연결됐어요. 그런데 늦게 반응하는 중이에요') : ko`연결됐어요. 이 폰은 ${slot + 1}P예요`, net.relayed ? ko('늦게 반응하는 중') : slot || (ui.menu && ui.menu.mode === 'split') ? `${slot + 1}P` : '', true);
 // 직접 못 붙고 먼 길(중계)로 돌아 붙었을 때: 까닭에 맞는 고치는 법
 //   (v0.169 사용자 갤럭시에서 확인) 안드로이드 17부터는 브라우저에 '근처 기기' 권한이 없으면 같은 공유기여도 바로 못 붙음 — 허용하니 왕복 365ms → 6ms
 function netHelp(on) {
   $('netScreen').hidden = !on;
   if (!on) return;
   const same = net.sameNet, android = /Android/.test(navigator.userAgent);
-  $('nhWhy').textContent = same ? '폰과 컴퓨터가 같은 공유기에 있는데, 폰이 둘이 바로 통신하는 걸 막고 있어요.' : '폰과 컴퓨터가 서로 다른 인터넷에 있어서 먼 길로 돌아가고 있어요.';
-  const steps = same && android ? [[`홈 화면에서 ${BROWSER} 아이콘을 꾹 누르고 앱 정보를 눌러요`, ''], ['권한, 근처 기기, 허용 차례로 눌러요', '안드로이드 17부터 새로 생긴 권한이에요'], ['이 화면으로 돌아와 다시 연결을 눌러요', `그래도 늦으면 ${josa(BROWSER, '을', '를')} 껐다 켜고 QR을 다시 찍어요`]]
-    : same ? [['폰 설정에서 개인정보 보호 및 보안, 로컬 네트워크를 열어요', ''], ['지금 쓰는 브라우저를 켜요', '목록에 없으면 폰과 공유기를 껐다 켜 보세요'], ['이 화면으로 돌아와 다시 연결을 눌러요', '']]
-      : [['컴퓨터가 연결된 공유기의 와이파이에 폰을 연결해요', '컴퓨터는 랜선으로 연결돼 있어도 돼요'], ['이 화면으로 돌아와 다시 연결을 눌러요', '']];
+  $('nhWhy').textContent = same ? ko('폰과 컴퓨터가 같은 공유기에 있는데, 폰이 둘이 바로 통신하는 걸 막고 있어요.') : ko('폰과 컴퓨터가 서로 다른 인터넷에 있어서 먼 길로 돌아가고 있어요.');
+  const steps = same && android ? [[ko`홈 화면에서 ${BROWSER} 아이콘을 꾹 누르고 앱 정보를 눌러요`, ''], [ko('권한, 근처 기기, 허용 차례로 눌러요'), ko('안드로이드 17부터 새로 생긴 권한이에요')], [ko('이 화면으로 돌아와 다시 연결을 눌러요'), ko`그래도 늦으면 ${josa(BROWSER, '을', '를')} 껐다 켜고 QR을 다시 찍어요`]]
+    : same ? [[ko('폰 설정에서 개인정보 보호 및 보안, 로컬 네트워크를 열어요'), ''], [ko('지금 쓰는 브라우저를 켜요'), ko('목록에 없으면 폰과 공유기를 껐다 켜 보세요')], [ko('이 화면으로 돌아와 다시 연결을 눌러요'), '']]
+      : [[ko('컴퓨터가 연결된 공유기의 와이파이에 폰을 연결해요'), ko('컴퓨터는 랜선으로 연결돼 있어도 돼요')], [ko('이 화면으로 돌아와 다시 연결을 눌러요'), '']];
   $('nhSteps').innerHTML = steps.map(([a, b]) => `<li><span>${a}<small>${b}</small></span></li>`).join('');
 }
 for (const id of ['netWhy', 'status2', 'status3']) $(id).onclick = () => { if (net && net.relayed) netHelp(true); };
@@ -157,8 +159,8 @@ $('nhTry').onclick = () => { netHelp(false); net.retry(); };
 
 // ---------- 가운데 맞추기 ----------
 function setZero() {
-  if (!liveUp) { $('zeroHint').textContent = '모션 센서 값이 아직 안 들어왔어요'; return false; }
-  if (upright(liveUp) < 0.4) { $('zeroHint').textContent = '폰을 핸들처럼 세워서 쥔 채로 눌러 주세요'; return false; }
+  if (!liveUp) { $('zeroHint').textContent = ko('모션 센서 값이 아직 안 들어왔어요'); return false; }
+  if (upright(liveUp) < 0.4) { $('zeroHint').textContent = ko('폰을 핸들처럼 세워서 쥔 채로 눌러 주세요'); return false; }
   zeroDeg = rollAngle(liveUp);
   steerFilter.reset();
   const a = screenAngle();
@@ -172,8 +174,8 @@ function setZero() {
 }
 const TILT_KEY = 'steerfone.padTilt'; // (v0.161) 이 폰으로 기울이기를 해 봤나 → 다음부턴 '가운데 맞추기'가 먼저
 function zeroLook(tilt) {
-  $('zeroScreen').classList.toggle('tilt', tilt); $('zeroLead').textContent = tilt ? '똑바로 들고 맞추세요' : '어떻게 조종할까요?';
-  $('zero').querySelector('b').textContent = tilt ? '가운데 맞추기' : '기울여서 하기';
+  $('zeroScreen').classList.toggle('tilt', tilt); $('zeroLead').textContent = tilt ? ko('똑바로 들고 맞추세요') : ko('어떻게 조종할까요?');
+  $('zero').querySelector('b').textContent = tilt ? ko('가운데 맞추기') : ko('기울여서 하기');
 }
 let tilted = false; try { tilted = localStorage.getItem(TILT_KEY) === '1'; } catch (e) { /* */ }
 zeroLook(tilted);
@@ -213,8 +215,8 @@ $('pMapRand').onclick = () => sendEvent({ kind: 'map', value: 'random' });
 $('pMapBack').onclick = () => sendEvent({ kind: 'map', value: 'back' });
 
 // (v0.098 사용자 결정 '폰에도 넣기') 탈것 고르기: 그림 + 육각형 + 능력. 고르는 것은 게임 화면이 정하고 폰은 따라 그림
-const pHex = new Hexagon($('pcHex')), pSkill = new SkillCard($('pcSkill'), '화면에서 보기'), veh = (value) => sendEvent({ kind: 'veh', value });
-const COLOR_NAME = ['빨강', '파랑', '노랑', '하양', '검정', '초록']; // (pick/picker.js와 같게 — 폰은 3D 코드를 안 불러옴)
+const pHex = new Hexagon($('pcHex')), pSkill = new SkillCard($('pcSkill'), ko('화면에서 보기')), veh = (value) => sendEvent({ kind: 'veh', value });
+const COLOR_NAME = [ko('빨강'), ko('파랑'), ko('노랑'), ko('하양'), ko('검정'), ko('초록')]; // (pick/picker.js와 같게 — 폰은 3D 코드를 안 불러옴)
 $('pcCol').onclick = (e) => { const b = e.target.closest('[data-c]'); if (b) veh(`c${b.dataset.c}`); };
 function pCols(v) { // (v0.103 색)
   if (!Array.isArray(v.cols)) return;
@@ -230,8 +232,8 @@ function pCars(v) {
   pCols(v);
   const src = `img/vehicles/${v.kind}-${v.paint}.webp`, im = $('pcImg');
   if (!im.src.endsWith(src)) { im.src = src; if (dir) { im.style.setProperty('--d', dir); im.classList.remove('sw'); void im.offsetWidth; im.classList.add('sw'); } }
-  $('pcGo').textContent = v.next === '완료' ? '이걸로 하기' : v.next;
-  $('pcWait').hidden = v.mine; $('pcWait').textContent = v.mine ? '' : `${v.who}P가 고르는 중이에요`; $('carScreen').classList.toggle('wait', !v.mine);
+  $('pcGo').textContent = v.next;
+  $('pcWait').hidden = v.mine; $('pcWait').textContent = v.mine ? '' : ko`${v.who}P가 고르는 중이에요`; $('carScreen').classList.toggle('wait', !v.mine);
   if (v.demo && !pCar.demo) pSkill.play(v.demo);
   pCar = { kind: v.kind, demo: v.demo };
 }
@@ -245,7 +247,7 @@ $('pcL').onclick = () => veh('l'); $('pcR').onclick = () => veh('r'); $('pcGo').
 // ---------- (v0.103 사용자 요청) 달리는 동안 속도·순위·능력 게이지 ----------
 // d: { v 시속, g 게이지 0~100, b 쓰는 중, k 탈것, r 순위, n 몇 대 (자유 주행이면 0) } — 게임 화면이 바뀔 때만 1초에 10번까지 보냄
 const HUDS = [...document.querySelectorAll('.phud')].map((el) => ({ el, r: el.querySelector('.ph-r'), v: el.querySelector('.ph-v b'), g: el.querySelector('.ph-g i b'), nm: el.querySelector('.ph-g small') }));
-const skillName = (k) => (k === 'sled' ? '날기' : k === 'runner' ? '뺏기' : k === 'rc' ? '거대화' : k === 'classic' ? '변신' : k === 'horse' ? '점프' : k === 'bike' ? '윌리' : k === 'bit' ? '글리치' : '부스트');
+const skillName = (k) => (k === 'sled' ? ko('날기') : k === 'runner' ? ko('뺏기') : k === 'rc' ? ko('거대화') : k === 'classic' ? ko('변신') : k === 'horse' ? ko('점프') : k === 'bike' ? ko('윌리') : k === 'bit' ? ko('글리치') : ko('부스트'));
 function pHud(d) {
   for (const id of ['reset', 'bReset']) { const b = $(id), on = !!d.st; if (b.classList.contains('rescue') !== on) { b.classList.toggle('rescue', on); if (on && navigator.vibrate) navigator.vibrate([40, 60, 40]); } } // (v0.158 걸려서 못 움직이면 복귀 단추가 깜빡임)
   const jumps = d.k === 'horse', rc = d.k === 'runner', need = rc || d.k === 'bit' ? 50 : d.k === 'sled' ? 15 : d.k === 'classic' || d.k === 'rc' ? 100 : jumps ? 33 : 10; // 이만큼 차야 쓸 수 있음
@@ -271,7 +273,7 @@ function applyUi() {
   const pz = !!ui.pause && ['grid', 'race', 'free'].includes(sc); // (v0.158 일시정지)
   const padOn = sc !== 'menu' && sc !== 'finish' && sc !== 'watch' && sc !== 'score' && !pz;
   $('pauseScreen').hidden = !pz;
-  if (pz) { $('pzNoteP').textContent = ui.pause.note || ''; $('pzRestartP').hidden = !ui.pause.restart; $('pzMenuP').textContent = ui.pause.menu || '메뉴로'; }
+  if (pz) { $('pzNoteP').textContent = ui.pause.note || ''; $('pzRestartP').hidden = !ui.pause.restart; $('pzMenuP').textContent = ui.pause.menu || ko('메뉴로'); }
   if (!['grid', 'race', 'free'].includes(sc) || pz) pHud({});
   const pick = sc === 'menu' && Array.isArray(ui.pick); // (v0.067 맵 고르기)
   const cars = sc === 'menu' && !!ui.veh; // (v0.098 탈것 고르기)
@@ -304,29 +306,29 @@ function applyUi() {
   }
   if (sc === 'finish' && ui.result) {
     const { rank, of, time, canWatch, canEnd } = ui.result;
-    $('fRank').textContent = `${rank}위로 완주`;
-    $('fTime').textContent = time != null ? `${of}대 중 ${rank}위, ${Math.floor(time / 60)}:${(time % 60).toFixed(1).padStart(4, '0')}` : '';
+    $('fRank').textContent = ko`${rank}위로 완주`;
+    $('fTime').textContent = time != null ? ko`${of}대 중 ${rank}위, ${Math.floor(time / 60)}:${(time % 60).toFixed(1).padStart(4, '0')}` : '';
     $('fWatch').hidden = !canWatch;
   }
   const going = sc === 'score' && !!ui.score && !ui.score.done, early = sc === 'finish' && !!ui.result && !!ui.result.canEnd;
   $('fSkip').hidden = !going; $('fNext').hidden = !(going || early); // (v0.112 '다음': 한 항목씩 · v0.113 아직 발표 전이면 '바로 발표 보기')
-  $('fNext').textContent = early ? '바로 발표 보기' : '다음';
+  $('fNext').textContent = early ? ko('바로 발표 보기') : ko('다음');
   $('fAgain').hidden = going || sc === 'finish'; // (다시 하기는 발표가 끝난 뒤에)
-  $('fAgain').textContent = (ui.score && ui.score.again) || '다시 하기'; // (v0.141 그랑프리: 다음 맵)
-  { const nx = sc === 'score' && ui.score && ui.score.done ? ui.score.next : ''; $('fMap').hidden = !nx; $('fMap').textContent = nx ? `다음 맵 ${nx}` : ''; } // (v0.156)
+  $('fAgain').textContent = (ui.score && ui.score.again) || ko('다시 하기'); // (v0.141 그랑프리: 다음 맵)
+  { const nx = sc === 'score' && ui.score && ui.score.done ? ui.score.next : ''; $('fMap').hidden = !nx; $('fMap').textContent = nx ? ko`다음 맵 ${nx}` : ''; } // (v0.156)
   if (sc === 'score') { // (v0.047) 발표 중엔 '건너뛰기', 끝나면 합계 순위·점수
     const s = ui.score || { done: false };
     $('fWatch').hidden = true;
     $('fAgain').disabled = !s.done;
-    $('fRank').textContent = !s.done ? '점수 합산 중' : s.win ? '우승!' : `합계 ${s.rank}위`;
-    $('fTime').textContent = s.done ? `${s.of}대 중 ${s.rank}위, ${s.total.toLocaleString('ko-KR')}점${s.title ? `. ${s.title}` : ''}` : '게임 화면을 봐 주세요'; // (v0.112 별명)
+    $('fRank').textContent = !s.done ? ko('점수 합산 중') : s.win ? ko('우승!') : ko`합계 ${s.rank}위`;
+    $('fTime').textContent = s.done ? ko`${s.of}대 중 ${s.rank}위, ${s.total.toLocaleString('ko-KR')}점${s.title ? `. ${s.title}` : ''}` : ko('게임 화면을 봐 주세요'); // (v0.112 별명)
   }
-  if (sc === 'watch' && ui.watch) { $('wWho').textContent = ui.watch.name; $('wPosP').textContent = `지금 ${ui.watch.pos}위로 달리는 중이에요`; }
+  if (sc === 'watch' && ui.watch) { $('wWho').textContent = ui.watch.name; $('wPosP').textContent = ko`지금 ${ui.watch.pos}위로 달리는 중이에요`; }
 }
 // 고르는 단추 (.opt, js/menuopt.js): 게임 화면 메뉴와 같게 — 누르면 다음 값, ‹ 를 누르면 앞 값
 //   조향 감도는 이 폰 것. 그래픽은 바꾸면 게임을 다시 불러와야 해서 설정을 나갈 때 한 번만 보냄 (gfxP)
 const OPTB = [...document.querySelectorAll('#menuScreen .opt')]; let gfxP = null;
-for (const b of OPTB) { const n = b.dataset.k === 'car' ? '탈것' : OPT[b.dataset.k].n; b.innerHTML = b.closest('#pSet') ? `<span>${n}</span><i class="l"></i><b></b><i class="r"></i>` : `<small>${n}</small><i class="l"></i><b></b><i class="r"></i>`; }
+for (const b of OPTB) { const n = b.dataset.k === 'car' ? ko('탈것') : OPT[b.dataset.k].n; b.innerHTML = b.closest('#pSet') ? `<span>${n}</span><i class="l"></i><b></b><i class="r"></i>` : `<small>${n}</small><i class="l"></i><b></b><i class="r"></i>`; }
 const optVal = (k) => (k === 'sens' ? sensKey : k === 'gfx' && gfxP ? gfxP : ui.menu ? ui.menu[k] : '');
 function drawOpts() { for (const b of OPTB) { const k = b.dataset.k, v = optVal(k), t = k === 'laps' ? String(v) : k === 'car' ? (VEHICLES[v] || {}).name || '' : optLabel(k, v), el = b.querySelector('b'); if (el.textContent !== t) el.textContent = t; } }
 function optStep(k, d) {

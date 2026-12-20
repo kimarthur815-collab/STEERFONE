@@ -2,6 +2,11 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
+<script id="lang-pick">
+// (v0.171) 말: 이 기기가 쓰는 말에 한국어가 있으면 한국어, 없으면 영어 (나머지는 js/ko.js. 시험할 땐 ?lang=en)
+window.__lang = (function () { var q = /[?&]lang=(ko|en)\b/.exec(location.search), L = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'ko'], i; if (q) return q[1]; for (i = 0; i < L.length; i++) if (/^ko\b/i.test(L[i])) return 'ko'; return 'en'; })();
+document.documentElement.lang = window.__lang;
+</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#0d0d0d">
 <meta name="mobile-web-app-capable" content="yes">
@@ -20,11 +25,12 @@ html,body{margin:0;height:100%;background:#0d0d0d;overflow:hidden}
 </head>
 <body>
 <div id="shellMsg">불러오는 중</div>
-<script src="vendor/peerjs.min.js?v=2f8f3d56"></script>
+<script>if (window.__lang === 'en') document.getElementById('shellMsg').textContent = 'Loading';</script>
+<script src="vendor/peerjs.min.js?v=e9558ee8"></script>
 <script>window.__netWait = true;</script>
 <script type="module">
 // (v0.140) 폰 연결은 여기서 잡고 있음: 맵을 바꿔 안쪽 게임을 다시 불러와도 폰이 안 끊김 (js/net.js displayNet)
-import('./js/net.js?v=2f8f3d56').then((m) => { window.__net = new m.DisplayNet(); }).catch(() => { window.__netWait = false; });
+import('./js/net.js?v=e9558ee8').then((m) => { window.__net = new m.DisplayNet(); }).catch(() => { window.__netWait = false; });
 </script>
 <script>
 // (v0.128 흰 화면 고침) 전체화면 껍데기. 맵·그래픽을 바꾸면 게임(iframe)만 다시 불러오고, 전체화면은 이 페이지가 잡고 있어서 안 풀림.

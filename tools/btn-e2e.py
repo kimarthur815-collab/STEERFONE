@@ -22,7 +22,7 @@ def main():
         b = p.chromium.launch(executable_path='/usr/bin/google-chrome', headless=True, args=[
             '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-features=WebRtcHideLocalIpsWithMdns'])
         # ---- 폰 한 대 ----
-        so = b.new_context(storage_state=SEEN, viewport={'width': 844, 'height': 390}, is_mobile=True, has_touch=True, device_scale_factor=2).new_page()
+        so = b.new_context(locale='ko-KR', storage_state=SEEN, viewport={'width': 844, 'height': 390}, is_mobile=True, has_touch=True, device_scale_factor=2).new_page()
         so.on('console', lambda m: m.type == 'error' and 'peer' not in m.text.lower() and errors.append(('solo', m.text)))
         so.on('pageerror', lambda e: errors.append(('solo', str(e))))
         so.goto(f'{BASE}/index.html?peer={PEER}&q=low')
@@ -57,12 +57,12 @@ def main():
         so.context.close()
 
         # ---- 핸들 폰 ----
-        disp = b.new_context(storage_state=SEEN, viewport={'width': 960, 'height': 540}).new_page()
+        disp = b.new_context(locale='ko-KR', storage_state=SEEN, viewport={'width': 960, 'height': 540}).new_page()
         disp.on('pageerror', lambda e: errors.append(('display', str(e))))
         disp.goto(f'{BASE}/index.html?peer={PEER}&q=low')
         disp.wait_for_function("document.querySelector('#qr img')", timeout=90000)
         url = disp.evaluate('window.__sf.net.phoneUrl(0)')
-        ph = b.new_context(storage_state=SEEN, viewport={'width': 844, 'height': 390}, is_mobile=True, has_touch=True, device_scale_factor=2).new_page()
+        ph = b.new_context(locale='ko-KR', storage_state=SEEN, viewport={'width': 844, 'height': 390}, is_mobile=True, has_touch=True, device_scale_factor=2).new_page()
         ph.on('pageerror', lambda e: errors.append(('phone', str(e))))
         ph.goto(url)
         ph.click('#go')

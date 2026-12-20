@@ -1,5 +1,6 @@
 // 탈것 고르기의 육각형 능력표 + 능력 단추 (v0.098) — 게임 화면(js/pick/picker.js)과 핸들 폰(js/phone.js)이 같이 씀, 모양은 css/pick.css
 import { AXES, VEHICLES, scores, axisNote } from '../vehicles.js';
+import { ko } from '../ko.js';
 
 const R = 112, VB = [-200, -168, 400, 336]; // 그림 크기: 반지름, 보이는 칸 (꼭짓점 글자 자리까지)
 const at = (i, r) => { const a = ((i * 60 - 90) * Math.PI) / 180; return [Math.cos(a) * r, Math.sin(a) * r]; };
@@ -41,7 +42,7 @@ export class Hexagon {
     if (id === this.id) return;
     const s = scores(id); this.note(-1); this.id = id;
     this.from = this.cur.slice(); this.to = AXES.map((a) => s[a.key]); this.t0 = performance.now();
-    this.ax.forEach((b, i) => { b.classList.toggle('best', BEST[AXES[i].key].has(id)); b.setAttribute('aria-label', `${AXES[i].name} 10점 만점에 ${this.to[i]}점, ${axisNote(id, AXES[i].key)}`); });
+    this.ax.forEach((b, i) => { b.classList.toggle('best', BEST[AXES[i].key].has(id)); b.setAttribute('aria-label', ko`${AXES[i].name} 10점 만점에 ${this.to[i]}점, ${axisNote(id, AXES[i].key)}`); });
     cancelAnimationFrame(this.raf);
     if (!animate) { this.cur = this.to.slice(); this._draw(); return; }
     const step = () => {
@@ -78,7 +79,7 @@ export class SkillCard {
     this.ps.classList.toggle('none', !p); if (p) { this.ps.firstChild.textContent = p.name; this.ps.lastChild.textContent = p.short || p.text || ''; }
     clearTimeout(this.pt); clearTimeout(this.pt2); this.el.classList.remove('on'); this.g.style.transition = ''; this.g.style.width = '100%'; this.gv = 100; // (보여 주던 중에 넘기면 처음으로)
     this.nm.textContent = s.name; this.tx.textContent = s.short || s.text; this.el.dataset.kind = id;
-    this.el.setAttribute('aria-label', `능력 ${s.name}: ${s.text}. 누르면 보여 줘요`);
+    this.el.setAttribute('aria-label', ko`능력 ${s.name}: ${s.text}. 누르면 보여 줘요`);
   }
   gauge(v, on) { // v: 남은 게이지 0~1, on: 보여 주는 중
     const k = Math.round(v * 200) / 2; if (k !== this.gv) { this.gv = k; this.g.style.width = `${k}%`; }

@@ -21,7 +21,7 @@ def main():
     with sync_playwright() as p:
         b = p.chromium.launch(executable_path='/usr/bin/google-chrome', headless=True, args=[
             '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
-        pg = b.new_context(viewport={'width': W, 'height': H}).new_page()
+        pg = b.new_context(locale='ko-KR', viewport={'width': W, 'height': H}).new_page()
         pg.on('console', lambda m: m.type == 'error' and 'Failed to load resource' not in m.text and errors.append(m.text[:400]))
         pg.on('pageerror', lambda e: errors.append(str(e)[:400]))
         pg.on('response', lambda r: r.status >= 400 and not r.url.endswith('favicon.ico') and errors.append(f'{r.status} {r.url}'))

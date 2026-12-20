@@ -4,6 +4,7 @@
 // 사용자 결정: 순위는 합계의 절반쯤 · 항목마다 모두 같이 올라가다 낮은 사람부터 멈춤 · 1등이 들어오면 15초 안에 들어와야 함 ·
 //   더 넣은 항목: 가장 빠른 바퀴·가장 긴 점프·깨끗한 주행
 // 순수 JS (게임·테스트가 같이 씀). 점수 값은 임시값 — README '임의로 정한 것'
+import { ko } from './ko.js';
 
 export const SCORE = {
   endWait: 15, // 맨 처음 차가 결승선을 지난 뒤 이만큼(초) 안에 들어와야 함 (사용자 결정)
@@ -201,19 +202,19 @@ export function driftWobble(c) {
 
 // 항목 (발표 차례: 비슷하게 쌓이는 것부터 → 빼기 → 마지막에 가장 큰 순위)
 export const CATS = [
-  { key: 'start', name: '빠른 출발', desc: '불이 다 꺼진 뒤 가속을 누르기까지 걸린 시간 (빠른 차례대로)' }, // (v0.051)
-  { key: 'top', name: '최고 속도', desc: '레이스 중 가장 빨랐던 순간' },
-  { key: 'lap', name: '가장 빠른 바퀴', desc: '한 바퀴를 가장 빨리 돈 기록' },
-  { key: 'drift', name: '가장 멋진 드리프트', desc: '한 번에 가장 길고 크게 미끄러진 드리프트' },
-  { key: 'jump', name: '가장 긴 점프', desc: '공중에 떠서 날아간 거리' },
-  { key: 'cut', name: '지름길', desc: '도로 밖으로 질러가서 줄인 거리 (1m에 2점)' }, // (v0.073)
-  { key: 'clean', name: '깨끗한 주행', desc: '아무 데도 안 부딪히고 달린 가장 긴 거리' },
-  { key: 'dealt', name: '부순 정도', desc: '다른 차 내구도를 깎은 만큼' },
-  { key: 'kills', name: '완전히 부순 차', desc: '내가 부딪혀 완전히 부서진 차' },
-  { key: 'jumpst', name: '부정 출발', desc: '불이 꺼지기 전에 출발하면 빼요', minus: true }, // (v0.051)
-  { key: 'taken', name: '깎인 내구도', desc: '내 차가 닳은 만큼 빼요', minus: true },
-  { key: 'broken', name: '리타이어', desc: '리타이어할 때마다 빼요', minus: true }, // (v0.110)
-  { key: 'pos', name: '순위', desc: '결승선을 지난 차례 (못 들어온 차는 그때 달리던 차례)', big: true },
+  { key: 'start', name: ko('빠른 출발'), desc: ko('불이 다 꺼진 뒤 가속을 누르기까지 걸린 시간 (빠른 차례대로)') }, // (v0.051)
+  { key: 'top', name: ko('최고 속도'), desc: ko('레이스 중 가장 빨랐던 순간') },
+  { key: 'lap', name: ko('가장 빠른 바퀴'), desc: ko('한 바퀴를 가장 빨리 돈 기록') },
+  { key: 'drift', name: ko('가장 멋진 드리프트'), desc: ko('한 번에 가장 길고 크게 미끄러진 드리프트') },
+  { key: 'jump', name: ko('가장 긴 점프'), desc: ko('공중에 떠서 날아간 거리') },
+  { key: 'cut', name: ko('지름길'), desc: ko('도로 밖으로 질러가서 줄인 거리 (1m에 2점)') }, // (v0.073)
+  { key: 'clean', name: ko('깨끗한 주행'), desc: ko('아무 데도 안 부딪히고 달린 가장 긴 거리') },
+  { key: 'dealt', name: ko('부순 정도'), desc: ko('다른 차 내구도를 깎은 만큼') },
+  { key: 'kills', name: ko('완전히 부순 차'), desc: ko('내가 부딪혀 완전히 부서진 차') },
+  { key: 'jumpst', name: ko('부정 출발'), desc: ko('불이 꺼지기 전에 출발하면 빼요'), minus: true }, // (v0.051)
+  { key: 'taken', name: ko('깎인 내구도'), desc: ko('내 차가 닳은 만큼 빼요'), minus: true },
+  { key: 'broken', name: ko('리타이어'), desc: ko('리타이어할 때마다 빼요'), minus: true }, // (v0.110)
+  { key: 'pos', name: ko('순위'), desc: ko('결승선을 지난 차례 (못 들어온 차는 그때 달리던 차례)'), big: true },
 ];
 
 const fmtLap = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
@@ -222,19 +223,19 @@ const fmtLap = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '
 //   v = 클수록 좋은 값 (해당 없으면 null) — 모두 가운데 가장 큰 차만 그 별명을 받을 수 있음 · show = 같이 보일 기록 · 위에 있을수록 먼저 줌 (한 차가 여럿에서 가장 좋을 때)
 //   하나도 가장 좋은 게 없으면 둘째로 잘한 것('점프 2위'), 그것도 없으면 '끝까지 달림'
 const TITLES = [
-  { key: 'kills', name: '최고의 파괴력', two: '파괴력', v: (x) => x.kills || null, show: (x) => `${x.kills}대 완전히 부숨` },
-  { key: 'jump', name: '최고의 점프', two: '점프', v: (x) => (x.st.jump >= 8 ? x.st.jump : null), show: (x) => `${Math.round(x.st.jump)}m` },
-  { key: 'drift', name: '최고의 드리프트', two: '드리프트', v: (x) => (x.st.drift.pts >= SCORE.drift.rate.min ? x.st.drift.pts : null), show: (x) => `${x.st.drift.sec.toFixed(1)}초, ${Math.round(x.st.drift.deg)}°` },
-  { key: 'start', name: '최고의 출발', two: '출발', v: (x) => (x.st.react != null && !x.st.jumped ? -x.st.react : null), show: (x) => `${x.st.react.toFixed(3)}초` },
-  { key: 'cut', name: '최고의 지름길', two: '지름길', v: (x) => (x.st.cut >= SCORE.cut.min ? x.st.cut : null), show: (x) => `${Math.round(x.st.cut)}m 줄임` },
-  { key: 'top', name: '최고 속도', two: '속도', v: (x) => (x.st.top > SCORE.top.from ? x.st.top : null), show: (x) => `시속 ${Math.round(x.st.top)}km` },
-  { key: 'lap', name: '최고의 한 바퀴', two: '한 바퀴', v: (x) => (x.e.best != null ? -x.e.best : null), show: (x) => fmtLap(x.e.best) },
-  { key: 'back', name: '최고의 오뚝이', v: (x) => (x.st.deaths || []).length || null, show: (x) => `${x.st.deaths.length}번 부서져도 다시 달림` },
-  { key: 'dealt', name: '최고의 몸싸움', two: '몸싸움', v: (x) => (x.dealt >= 15 ? x.dealt : null), show: (x) => `내구도 ${Math.round(x.dealt)}% 깎음` },
-  { key: 'clean', name: '최고의 모범 운전', two: '모범 운전', v: (x) => (x.st.clean >= 200 ? x.st.clean : null), show: (x) => `안 부딪히고 ${x.st.clean >= 1000 ? `${(x.st.clean / 1000).toFixed(1)}km` : `${Math.round(x.st.clean)}m`}` },
-  { key: 'safe', name: '가장 멀쩡함', v: (x) => (x.st.taken != null && x.st.taken < 60 && !(x.st.deaths || []).length ? -x.st.taken : null), show: (x) => `내구도 ${Math.round(x.st.taken)}%만 깎임` },
-  { key: 'tough', name: '최고의 맷집', v: (x) => (x.st.taken >= 40 ? x.st.taken : null), show: (x) => `내구도 ${Math.round(x.st.taken)}% 맞고도 달림` },
-  { key: 'first', name: '가장 먼저 완주', v: (x) => (x.e.finished && x.e.order === 1 ? 1 : null), show: () => '' },
+  { key: 'kills', name: ko('최고의 파괴력'), two: ko('파괴력'), v: (x) => x.kills || null, show: (x) => ko`${x.kills}대 완전히 부숨` },
+  { key: 'jump', name: ko('최고의 점프'), two: ko('점프'), v: (x) => (x.st.jump >= 8 ? x.st.jump : null), show: (x) => `${Math.round(x.st.jump)}m` },
+  { key: 'drift', name: ko('최고의 드리프트'), two: ko('드리프트'), v: (x) => (x.st.drift.pts >= SCORE.drift.rate.min ? x.st.drift.pts : null), show: (x) => ko`${x.st.drift.sec.toFixed(1)}초, ${Math.round(x.st.drift.deg)}°` },
+  { key: 'start', name: ko('최고의 출발'), two: ko('출발'), v: (x) => (x.st.react != null && !x.st.jumped ? -x.st.react : null), show: (x) => ko`${x.st.react.toFixed(3)}초` },
+  { key: 'cut', name: ko('최고의 지름길'), two: ko('지름길'), v: (x) => (x.st.cut >= SCORE.cut.min ? x.st.cut : null), show: (x) => ko`${Math.round(x.st.cut)}m 줄임` },
+  { key: 'top', name: ko('최고 속도'), two: ko('속도'), v: (x) => (x.st.top > SCORE.top.from ? x.st.top : null), show: (x) => ko`시속 ${Math.round(x.st.top)}km` },
+  { key: 'lap', name: ko('최고의 한 바퀴'), two: ko('한 바퀴'), v: (x) => (x.e.best != null ? -x.e.best : null), show: (x) => fmtLap(x.e.best) },
+  { key: 'back', name: ko('최고의 오뚝이'), v: (x) => (x.st.deaths || []).length || null, show: (x) => ko`${x.st.deaths.length}번 부서져도 다시 달림` },
+  { key: 'dealt', name: ko('최고의 몸싸움'), two: ko('몸싸움'), v: (x) => (x.dealt >= 15 ? x.dealt : null), show: (x) => ko`내구도 ${Math.round(x.dealt)}% 깎음` },
+  { key: 'clean', name: ko('최고의 모범 운전'), two: ko('모범 운전'), v: (x) => (x.st.clean >= 200 ? x.st.clean : null), show: (x) => ko`안 부딪히고 ${x.st.clean >= 1000 ? `${(x.st.clean / 1000).toFixed(1)}km` : `${Math.round(x.st.clean)}m`}` },
+  { key: 'safe', name: ko('가장 멀쩡함'), v: (x) => (x.st.taken != null && x.st.taken < 60 && !(x.st.deaths || []).length ? -x.st.taken : null), show: (x) => ko`내구도 ${Math.round(x.st.taken)}%만 깎임` },
+  { key: 'tough', name: ko('최고의 맷집'), v: (x) => (x.st.taken >= 40 ? x.st.taken : null), show: (x) => ko`내구도 ${Math.round(x.st.taken)}% 맞고도 달림` },
+  { key: 'first', name: ko('가장 먼저 완주'), v: (x) => (x.e.finished && x.e.order === 1 ? 1 : null), show: () => '' },
 ];
 // list: [{ e: entries 하나, st: 그 기록, dealt, kills }] → 같은 차례로 [{ key, name, val }] (별명은 서로 다름)
 export function giveTitles(list) {
@@ -249,7 +250,7 @@ export function giveTitles(list) {
   for (let k = 0; k < n; k++) {
     if (out[k]) continue;
     const s = left.find(([, j]) => j === k);
-    out[k] = s ? { key: `${s[0].key}2`, name: `${s[0].two} 2위`, val: s[0].show(list[k]) } : { key: 'heart', name: list[k].e.finished ? '끝까지 완주' : '끝까지 달림', val: '' };
+    out[k] = s ? { key: `${s[0].key}2`, name: ko`${s[0].two} 2위`, val: s[0].show(list[k]) } : { key: 'heart', name: list[k].e.finished ? ko('끝까지 완주') : ko('끝까지 달림'), val: '' };
   }
   return out;
 }
@@ -274,20 +275,20 @@ export function scoreRace(entries, raceLen) {
     const pts = {}, val = {};
     const ri = reacts.indexOf(e); // (v0.051 빠른 출발·부정 출발)
     pts.start = ri >= 0 ? S.start[ri] ?? 0 : 0;
-    val.start = st.jumped ? '부정 출발' : st.react != null ? `${st.react.toFixed(3)}초` : '기록 없음';
+    val.start = st.jumped ? ko('부정 출발') : st.react != null ? ko`${st.react.toFixed(3)}초` : ko('기록 없음');
     pts.jumpst = st.jumped ? -S.jumpStart : 0;
-    val.jumpst = st.jumped ? '부정 출발' : '없음';
+    val.jumpst = st.jumped ? ko('부정 출발') : ko('없음');
     pts.top = Math.min(S.top.max, Math.max(0, Math.round((st.top - S.top.from) * S.top.k)));
-    val.top = `시속 ${Math.round(st.top)}km`;
+    val.top = ko`시속 ${Math.round(st.top)}km`;
     const li = laps.indexOf(e);
     pts.lap = li >= 0 ? S.lap[li] ?? 0 : 0;
-    val.lap = e.best != null ? fmtLap(e.best) : '기록 없음';
+    val.lap = e.best != null ? fmtLap(e.best) : ko('기록 없음');
     pts.drift = Math.min(S.drift.max, Math.round(st.drift.pts));
-    val.drift = st.drift.pts > 0 ? `${st.drift.rate ? `${st.drift.rate}, ` : ''}${st.drift.sec.toFixed(1)}초, ${Math.round(st.drift.deg)}°` : '없음';
+    val.drift = st.drift.pts > 0 ? ko`${st.drift.rate ? `${st.drift.rate}, ` : ''}${st.drift.sec.toFixed(1)}초, ${Math.round(st.drift.deg)}°` : ko('없음');
     pts.jump = Math.min(S.jump.max, Math.round(st.jump * S.jump.k));
-    val.jump = st.jump > 0 ? `${Math.round(st.jump)}m` : '없음';
+    val.jump = st.jump > 0 ? `${Math.round(st.jump)}m` : ko('없음');
     pts.cut = Math.min(S.cut.max, Math.round((st.cut || 0) * S.cut.k)); // (v0.073)
-    val.cut = st.cut > 0 ? `${Math.round(st.cut)}m 줄임` : '없음';
+    val.cut = st.cut > 0 ? ko`${Math.round(st.cut)}m 줄임` : ko('없음');
     pts.clean = Math.round(S.clean.k * Math.min(1, raceLen > 0 ? st.clean / raceLen : 0));
     val.clean = st.clean >= 1000 ? `${(st.clean / 1000).toFixed(1)}km` : `${Math.round(st.clean)}m`;
     const dl = dealt[e.id] || 0;
@@ -295,19 +296,19 @@ export function scoreRace(entries, raceLen) {
     val.dealt = `${Math.round(dl)}%`;
     const kl = kills[e.id] || 0;
     pts.kills = kl * S.kill;
-    val.kills = `${kl}대`;
+    val.kills = ko`${kl}대`;
     pts.taken = -Math.min(S.taken.max, Math.round(st.taken * S.taken.k)) || 0;
     val.taken = `${Math.round(st.taken)}%`;
     const bk = (st.deaths || []).length;
     pts.broken = -bk * S.broken || 0;
-    val.broken = `${bk}번`;
+    val.broken = ko`${bk}번`;
     pts.pos = S.pos[e.order - 1] ?? 0;
-    val.pos = `${e.order}위`;
+    val.pos = ko`${e.order}위`;
     let total = 0;
     for (const c of CATS) total += pts[c.key];
     // (v0.057 리플레이) 그 차의 순간들 + 들어온 때·가장 빠른 바퀴가 끝난 때·부서진 때들·남이 나를 크게 친 것
     const ev = { ...(st.ev || {}), hits: st.hits || [], deaths: st.deaths || [], fin: e.finT ?? null, bestAt: e.bestAt ?? null };
-    return { id: e.id, name: e.name, num: e.num, color: e.color, order: e.order, fin: e.finished ? '완주' : '못 들어옴', pts, val, total, ev, title: titles[k] };
+    return { id: e.id, name: e.name, num: e.num, color: e.color, order: e.order, fin: e.finished ? ko('완주') : ko('못 들어옴'), pts, val, total, ev, title: titles[k] };
   });
   // 합계 순 (같으면 순위가 앞선 차)
   const ranked = rows.slice().sort((a, b) => b.total - a.total || a.order - b.order);

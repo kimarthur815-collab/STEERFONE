@@ -24,7 +24,7 @@ def main():
     with sync_playwright() as p:
         b = p.chromium.launch(executable_path='/usr/bin/google-chrome', headless=True, args=[
             '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
-        pg = b.new_context(viewport={'width': W, 'height': H}).new_page()
+        pg = b.new_context(locale='ko-KR', viewport={'width': W, 'height': H}).new_page()
         pg.on('pageerror', lambda e: errors.append(str(e)[:400]))
         pg.goto(URL, wait_until='domcontentloaded', timeout=240000)
         pg.wait_for_function("window.__classic && document.getElementById('load').classList.contains('done')", timeout=240000)

@@ -23,7 +23,7 @@ def main():
     with sync_playwright() as p:
         b = p.chromium.launch(executable_path='/usr/bin/google-chrome', headless=True, args=ARGS)
         # ① 메뉴에서 맵 바꾸기
-        pg = b.new_context(storage_state=SEEN, viewport={'width': 960, 'height': 540}).new_page()
+        pg = b.new_context(locale='ko-KR', storage_state=SEEN, viewport={'width': 960, 'height': 540}).new_page()
         pg.on('console', lambda m: m.type == 'error' and errors.append(('solo', m.text[:200])))
         pg.on('pageerror', lambda e: errors.append(('solo', str(e)[:200])))
         pg.goto(BASE, wait_until='domcontentloaded', timeout=180000)
@@ -68,8 +68,8 @@ def main():
         pg.context.close()
 
         # ② 온라인: 맵이 다르면 친구가 방장 맵으로
-        host = b.new_context(storage_state=SEEN, viewport={'width': 960, 'height': 540}).new_page()
-        guest = b.new_context(storage_state=SEEN, viewport={'width': 960, 'height': 540}).new_page()
+        host = b.new_context(locale='ko-KR', storage_state=SEEN, viewport={'width': 960, 'height': 540}).new_page()
+        guest = b.new_context(locale='ko-KR', storage_state=SEEN, viewport={'width': 960, 'height': 540}).new_page()
         for n, q in (('host', host), ('guest', guest)):
             q.on('console', lambda m, n=n: m.type == 'error' and errors.append((n, m.text[:200])))
             q.on('pageerror', lambda e, n=n: errors.append((n, str(e)[:200])))

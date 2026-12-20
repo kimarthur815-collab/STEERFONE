@@ -2,13 +2,14 @@
 // real = 실제 물리로 잰 값 (tests/vehicles.test.mjs가 다시 재서 다르면 알려 줌) → 육각형의 속력·제동력·기동성·내구성은 이 값에서 나옴
 //   speed 부스트 없이 최고 시속 km · brake 시속 200km에서 멈추는 거리 m · sand 모래밭에서 8초 밟은 뒤 시속 km · tough 내구성
 // feel = 잴 수 없는 것 (10점 만점): style 간지 (사용자 결정 '클래식 조금 더 높게, 스포츠카도 좀 높게'), hard 난이도 (임시값, 높을수록 어려움)
+import { ko } from './ko.js';
 export const AXES = [ // 육각형 꼭짓점: 위에서부터 시계 방향 (맨 아래 = 난이도)
-  { key: 'speed', name: '속력' },
-  { key: 'brake', name: '제동력' }, // (사용자가 정한 이름)
-  { key: 'move', name: '기동성' }, // (사용자가 정한 이름 — 모래·풀밭에서 얼마나 잘 달리는지)
-  { key: 'hard', name: '난이도' }, // (v0.138 사용자 결정: 능력 대신 난이도 — 높을수록 어려움)
-  { key: 'style', name: '간지' },
-  { key: 'tough', name: '내구성' },
+  { key: 'speed', name: ko('속력') },
+  { key: 'brake', name: ko('제동력') }, // (사용자가 정한 이름)
+  { key: 'move', name: ko('기동성') }, // (사용자가 정한 이름 — 모래·풀밭에서 얼마나 잘 달리는지)
+  { key: 'hard', name: ko('난이도') }, // (v0.138 사용자 결정: 능력 대신 난이도 — 높을수록 어려움)
+  { key: 'style', name: ko('간지') },
+  { key: 'tough', name: ko('내구성') },
 ];
 
 // base = 기본 효과 (패시브, 늘 켜져 있음 — 사용자 결정: 스포츠카 '간지난다' · 클래식 없음 · 말 '천리마' · RC카 '미니 사이즈' / 스포츠카 것은 말뿐이고 성능은 그대로), skill = 발동 능력 (액티브)
@@ -16,61 +17,61 @@ export const AXES = [ // 육각형 꼭짓점: 위에서부터 시계 방향 (맨
 // line = 소개 한 줄 (클래식은 사용자가 정한 말투 "평범한 자동차 입니다 로봇으로 변하는 것만 빼면요", 스포츠카·말은 사용자가 이쪽이 낫다고 함)
 export const VEHICLES = {
   sport: {
-    id: 'sport', name: '스포츠카', line: '여덟 중 가장 빨라요',
+    id: 'sport', name: ko('스포츠카'), line: ko('여덟 중 가장 빨라요'),
     real: { speed: 259, brake: 97, sand: 69, tough: 100 }, feel: { style: 9, hard: 4 },
-    base: { name: '간지난다', text: '' },
-    skill: { name: '부스트', short: '가속을 두 번 누르고 있으면 빨라져요', text: '가속을 두 번 누르고 있으면 불을 뿜으며 더 빨라져요', gauge: 1 },
-    note: { style: '낮은 차체에 커다란 날개', hard: '쉬워요. 빨라서 커브 앞에서 미리 줄이기만 하면 돼요' },
+    base: { name: ko('간지난다'), text: '' },
+    skill: { name: ko('부스트'), short: ko('가속을 두 번 누르고 있으면 빨라져요'), text: ko('가속을 두 번 누르고 있으면 불을 뿜으며 더 빨라져요'), gauge: 1 },
+    note: { style: ko('낮은 차체에 커다란 날개'), hard: ko('쉬워요. 빨라서 커브 앞에서 미리 줄이기만 하면 돼요') },
   },
   classic: {
-    id: 'classic', name: '클래식', line: '평범한 자동차입니다. 로봇으로 변하는 것만 빼면요.',
+    id: 'classic', name: ko('클래식'), line: ko('평범한 자동차입니다. 로봇으로 변하는 것만 빼면요.'),
     real: { speed: 250, brake: 105, sand: 66, tough: 130 }, feel: { style: 10, hard: 3 },
     base: null, // (사용자 결정: 상시 효과 없음)
-    skill: { name: '변신', short: '10초 동안 로봇이 돼서 차를 밟아요', text: '게이지가 가득 차면 10초 동안 로봇이 돼서 차를 밟아요', gauge: 1 },
-    note: { style: '멀쩡한 세단이 로봇이 되니까', hard: '가장 쉬워요. 튼튼해서 부딪혀도 잘 버텨요' },
+    skill: { name: ko('변신'), short: ko('10초 동안 로봇이 돼서 차를 밟아요'), text: ko('게이지가 가득 차면 10초 동안 로봇이 돼서 차를 밟아요'), gauge: 1 },
+    note: { style: ko('멀쩡한 세단이 로봇이 되니까'), hard: ko('가장 쉬워요. 튼튼해서 부딪혀도 잘 버텨요') },
   },
   horse: {
-    id: 'horse', name: '말', line: '모래밭도 풀밭도 도로처럼 달려요',
+    id: 'horse', name: ko('말'), line: ko('모래밭도 풀밭도 도로처럼 달려요'),
     real: { speed: 245, brake: 112, sand: 150, tough: 100 }, feel: { style: 7, hard: 5 },
-    base: { name: '천리마', text: '모래와 풀밭에서도 안 느려져요' },
-    skill: { name: '점프', short: '차와 가드레일을 뛰어넘어요', text: '게이지 3분의 1로 차와 가드레일을 뛰어넘어요', gauge: 1 / 3 },
-    note: { style: '갈기 휘날리는 기수와 말', hard: '보통이에요. 브레이크가 늦게 들고 점프할 때를 골라야 해요' },
+    base: { name: ko('천리마'), text: ko('모래와 풀밭에서도 안 느려져요') },
+    skill: { name: ko('점프'), short: ko('차와 가드레일을 뛰어넘어요'), text: ko('게이지 3분의 1로 차와 가드레일을 뛰어넘어요'), gauge: 1 / 3 },
+    note: { style: ko('갈기 휘날리는 기수와 말'), hard: ko('보통이에요. 브레이크가 늦게 들고 점프할 때를 골라야 해요') },
   },
   runner: {
-    id: 'runner', name: '마라토너', line: '차 사이에서 두 발로 뛰는 사람이에요',
+    id: 'runner', name: ko('마라토너'), line: ko('차 사이에서 두 발로 뛰는 사람이에요'),
     real: { speed: 230, brake: 84, sand: 150, tough: 80 }, feel: { style: 8, hard: 7 },
-    base: { name: '러너스 하이', short: '안 부딪히면 점점 빨라져요', text: '안 부딪히고 달리면 점점 빨라져요' },
-    skill: { name: '자리 뺏기', short: '옆 탈것을 빼앗아 6초 동안 몰아요', text: '옆 탈것의 레이서를 끌어내리고 6초 동안 그 탈것을 몰며 능력도 써요', gauge: 1 / 2 }, // (v0.150 사용자 요청 "마라토너 발동능력 자리 뺏기로")
-    note: { style: '헬멧 쓰고 자동차랑 달리기 시합', hard: '어려워요. 느려서 자리 뺏기를 잘 써야 앞서요' },
+    base: { name: ko('러너스 하이'), short: ko('안 부딪히면 점점 빨라져요'), text: ko('안 부딪히고 달리면 점점 빨라져요') },
+    skill: { name: ko('자리 뺏기'), short: ko('옆 탈것을 빼앗아 6초 동안 몰아요'), text: ko('옆 탈것의 레이서를 끌어내리고 6초 동안 그 탈것을 몰며 능력도 써요'), gauge: 1 / 2 }, // (v0.150 사용자 요청 "마라토너 발동능력 자리 뺏기로")
+    note: { style: ko('헬멧 쓰고 자동차랑 달리기 시합'), hard: ko('어려워요. 느려서 자리 뺏기를 잘 써야 앞서요') },
   },
   sled: {
-    id: 'sled', name: '루돌프 썰매', short: '썰매', // (short: 작은 카드에 쓰는 이름 — 길면 그림을 가림)
-    line: '루돌프가 끄는 썰매예요. 급하면 하늘로 날아요',
+    id: 'sled', name: ko('루돌프 썰매'), short: ko('썰매'), // (short: 작은 카드에 쓰는 이름 — 길면 그림을 가림)
+    line: ko('루돌프가 끄는 썰매예요. 급하면 하늘로 날아요'),
     real: { speed: 237, brake: 123, sand: 46, tough: 110 }, feel: { style: 10, hard: 8 }, // (v0.149 줄에 끌려오는 썰매라 더 어려움: 6 → 8)
-    base: { name: '눈길 전문', short: '눈길에서 안 미끄러져요', text: '눈과 얼음에서 안 미끄러져요' },
-    skill: { name: '하늘 날기', short: '꾹 누르는 동안 하늘을 날아요', text: '꾹 누르는 동안 차와 가드레일, 나무 위를 날아요. 게이지가 가득 차면 4.5초쯤 날아요', gauge: 1 },
-    note: { style: '코가 빛나는 루돌프와 반짝이는 썰매', hard: '어려워요. 조종하는 건 루돌프고, 썰매는 헐렁한 줄에 끌려와 코너에서 바깥으로 쓸려요. 멈출 땐 일찍 줄여야 해요' },
+    base: { name: ko('눈길 전문'), short: ko('눈길에서 안 미끄러져요'), text: ko('눈과 얼음에서 안 미끄러져요') },
+    skill: { name: ko('하늘 날기'), short: ko('꾹 누르는 동안 하늘을 날아요'), text: ko('꾹 누르는 동안 차와 가드레일, 나무 위를 날아요. 게이지가 가득 차면 4.5초쯤 날아요'), gauge: 1 },
+    note: { style: ko('코가 빛나는 루돌프와 반짝이는 썰매'), hard: ko('어려워요. 조종하는 건 루돌프고, 썰매는 헐렁한 줄에 끌려와 코너에서 바깥으로 쓸려요. 멈출 땐 일찍 줄여야 해요') },
   },
   rc: {
-    id: 'rc', name: 'RC카', line: '길이 1m, 주인은 출발점에서 조종기를 잡고 있어요',
+    id: 'rc', name: ko('RC카'), line: ko('길이 1m, 주인은 출발점에서 조종기를 잡고 있어요'),
     real: { speed: 259, brake: 100, sand: 102, tough: 40 }, feel: { style: 8, hard: 9 },
-    base: { name: '미니 사이즈', short: '차 사이로 쏙 빠져나가요', text: '길이 1m라 차 사이로 쏙 빠져나가요' },
-    skill: { name: '거대화', short: '8초 동안 6m로 커져서 다 튕겨 내요', text: '8초 동안 6m로 커져서 부딪히는 차를 다 튕겨 내요', gauge: 1 },
-    note: { style: '작아서 더 눈에 띄는 빨간 버기', hard: '가장 어려워요. 작고 약해서 치이면 바로 날아가요' },
+    base: { name: ko('미니 사이즈'), short: ko('차 사이로 쏙 빠져나가요'), text: ko('길이 1m라 차 사이로 쏙 빠져나가요') },
+    skill: { name: ko('거대화'), short: ko('8초 동안 6m로 커져서 다 튕겨 내요'), text: ko('8초 동안 6m로 커져서 부딪히는 차를 다 튕겨 내요'), gauge: 1 },
+    note: { style: ko('작아서 더 눈에 띄는 빨간 버기'), hard: ko('가장 어려워요. 작고 약해서 치이면 바로 날아가요') },
   },
   bike: {
-    id: 'bike', name: '오토바이', line: '수명은 짧게, 배기음은 길게', // (사용자가 정한 글)
+    id: 'bike', name: ko('오토바이'), line: ko('수명은 짧게, 배기음은 길게'), // (사용자가 정한 글)
     real: { speed: 259, brake: 87, sand: 68, tough: 60 }, feel: { style: 9, hard: 7 },
-    base: { name: '발차기', short: '옆에 붙은 탈것을 발로 차요', text: '3초쯤 옆에 있는 탈것은 저절로 발로 차서 밀어내요' },
-    skill: { name: '윌리', short: '앞바퀴를 들고 앞차를 밟고 넘어요', text: '꾹 누르면 앞바퀴를 들고 급가속해요. 앞차를 밟고 넘고, 공중에선 뒤로 한 바퀴 돌아요. 그때 또 누르면 한 바퀴씩 더 돌아요', gauge: 1 },
-    note: { style: '무릎이 땅에 닿을 듯 눕는 빨간 레이싱 바이크', hard: '어려워요. 빠르고 잘 꺾이지만 세게 부딪히면 튕겨 나가요' },
+    base: { name: ko('발차기'), short: ko('옆에 붙은 탈것을 발로 차요'), text: ko('3초쯤 옆에 있는 탈것은 저절로 발로 차서 밀어내요') },
+    skill: { name: ko('윌리'), short: ko('앞바퀴를 들고 앞차를 밟고 넘어요'), text: ko('꾹 누르면 앞바퀴를 들고 급가속해요. 앞차를 밟고 넘고, 공중에선 뒤로 한 바퀴 돌아요. 그때 또 누르면 한 바퀴씩 더 돌아요'), gauge: 1 },
+    note: { style: ko('무릎이 땅에 닿을 듯 눕는 빨간 레이싱 바이크'), hard: ko('어려워요. 빠르고 잘 꺾이지만 세게 부딪히면 튕겨 나가요') },
   },
   bit: {
-    id: 'bit', name: '8비트', line: '해상도는 낮게, 속도는 높게', // (이름은 사용자가 고름)
+    id: 'bit', name: ko('8비트'), line: ko('해상도는 낮게, 속도는 높게'), // (이름은 사용자가 고름)
     real: { speed: 255, brake: 94, sand: 72, tough: 90 }, feel: { style: 10, hard: 5 },
-    base: { name: '컨티뉴', short: '한 번은 바로 다시 달려요', text: '부서져도 한 판에 한 번은 그 자리에서 바로 다시 달려요' },
-    skill: { name: '글리치', short: '흩어졌다가 앞차를 지나서 나타나요', text: '게이지 절반으로 조각조각 흩어졌다가 앞차를 지나 22m 앞에 다시 나타나요', gauge: 1 / 2 },
-    note: { style: '옛날 게임에서 그대로 튀어나온 도트 자동차', hard: '보통이에요. 부딪히면 네모가 우수수 떨어지지만 한 번은 다시 살아나요' },
+    base: { name: ko('컨티뉴'), short: ko('한 번은 바로 다시 달려요'), text: ko('부서져도 한 판에 한 번은 그 자리에서 바로 다시 달려요') },
+    skill: { name: ko('글리치'), short: ko('흩어졌다가 앞차를 지나서 나타나요'), text: ko('게이지 절반으로 조각조각 흩어졌다가 앞차를 지나 22m 앞에 다시 나타나요'), gauge: 1 / 2 },
+    note: { style: ko('옛날 게임에서 그대로 튀어나온 도트 자동차'), hard: ko('보통이에요. 부딪히면 네모가 우수수 떨어지지만 한 번은 다시 살아나요') },
   },
 };
 
@@ -86,9 +87,9 @@ export const scores = (id) => { const V = VEHICLES[id]; return Object.fromEntrie
 // 꼭짓점 하나의 설명 (누르거나 가리키면)
 export function axisNote(id, key) {
   const { real: r, note } = VEHICLES[id];
-  return key === 'speed' ? id === 'runner' ? `시속 ${r.speed}km, 러너스 하이가 다 차면 254km` : `부스트 없이 최고 시속 ${r.speed}km`
-    : key === 'brake' ? `시속 200km에서 ${r.brake}m 만에 멈춰요`
-      : key === 'move' ? (r.sand > 100 ? `모래밭에서도 시속 ${r.sand}km까지 나와요` : `모래밭에서는 시속 ${r.sand}km밖에 못 내요`)
-        : key === 'tough' ? (r.tough > 100 ? `다른 탈것보다 ${r.tough - 100}% 더 버텨요` : id === 'runner' ? '부딪히면 나뒹굴다 벌떡 일어나요' : r.tough < 100 ? '작아서 큰 차에 치이면 날아가고 금방 부서져요' : '세게 세 번 부딪히면 부서져요')
+  return key === 'speed' ? id === 'runner' ? ko`시속 ${r.speed}km, 러너스 하이가 다 차면 254km` : ko`부스트 없이 최고 시속 ${r.speed}km`
+    : key === 'brake' ? ko`시속 200km에서 ${r.brake}m 만에 멈춰요`
+      : key === 'move' ? (r.sand > 100 ? ko`모래밭에서도 시속 ${r.sand}km까지 나와요` : ko`모래밭에서는 시속 ${r.sand}km밖에 못 내요`)
+        : key === 'tough' ? (r.tough > 100 ? ko`다른 탈것보다 ${r.tough - 100}% 더 버텨요` : id === 'runner' ? ko('부딪히면 나뒹굴다 벌떡 일어나요') : r.tough < 100 ? ko('작아서 큰 차에 치이면 날아가고 금방 부서져요') : ko('세게 세 번 부딪히면 부서져요'))
           : note[key];
 }

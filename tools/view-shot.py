@@ -22,7 +22,7 @@ def main():
     with sync_playwright() as p:
         b = p.chromium.launch(executable_path='/usr/bin/google-chrome', headless=True, args=[
             '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
-        pg = b.new_context(storage_state=SEEN, viewport={'width': 1280, 'height': 720}).new_page()
+        pg = b.new_context(locale='ko-KR', storage_state=SEEN, viewport={'width': 1280, 'height': 720}).new_page()
         pg.on('console', lambda m: m.type == 'error' and errors.append(m.text[:300]))
         pg.on('pageerror', lambda e: errors.append(str(e)[:300]))
         pg.goto(URL, wait_until='domcontentloaded', timeout=180000)

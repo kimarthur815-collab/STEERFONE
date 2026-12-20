@@ -14,7 +14,7 @@ def state(mp,sh):
     return o
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-first-run'])
-    g=b.new_context(viewport={'width':844,'height':390},device_scale_factor=2,has_touch=True,is_mobile=True).new_page()
+    g=b.new_context(locale='ko-KR', viewport={'width':844,'height':390},device_scale_factor=2,has_touch=True,is_mobile=True).new_page()
     g.route(lambda u:not(u.startswith('http://127.0.0.1') or u.startswith('data:') or u.startswith('blob:')),lambda r:r.abort())
     g.goto('http://127.0.0.1:8126/phone.html'); g.wait_for_timeout(1500)
     g.add_style_tag(content="#center .phud *{transition:none!important;animation:none!important} #wheel{transition:none!important} .pedal{transition:none!important} #ver{display:none!important}")
