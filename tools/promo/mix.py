@@ -53,14 +53,16 @@ def loops(d,dur,pre,opt):
             for i in range(0,n,B):
                 b,a=butter(2,min(.95,max(200,lp[min(n-1,i+B//2)])/(SR/2))); w,z=lfilter(b,a,y[i:i+B],zi=z) if len(z)==2 else (y[i:i+B],z); y[i:i+B]=w
         out+=y[:,None]
+    if opt.get('gate'): G=opt['gate']; out*=np.interp(np.arange(n)/SR,[a for a,_ in G],[b for _,b in G]).astype(np.float32)[:,None]
     k=int(.012*SR); out[:k]*=np.linspace(0,1,k)[:,None]; out[-k:]*=np.linspace(1,0,k)[:,None]
     return out
 SH={e['id']:e for e in edl.E}; T=lambda s:SH[s]['f0']/30; DUR=lambda s:SH[s]['n']/30
 PRE=dict(p1=1.2,p2=1.0)
+FLIPS=[(73.4,.95),(146.5,.97),(202.6,1.25)]  # 거꾸로 선 순간 [(이 컷 안의 장, 소리 빠르기)] 셋 — flips.py가 셈
 # 장면마다: eng = 엔진 소리를 처음부터 제 크기로(시동 구간을 건너뜀), loops = 반복 소리 배, ev = 한 번 소리 배
 OPT={'a1':dict(loops=0,ev=0),'a2':dict(loops=0,ev=0),'a3':dict(loops=0,ev=0),'a4':dict(loops=0,ev=0),'a5':dict(loops=0,ev=0),
  'b1':dict(eng=.75,ev=1),'p1':dict(eng=.85),'p2':dict(eng=1.15,loops=1.2),'e1':dict(loops=1.3),'e2':dict(loops=1.0,ev=1.0),'h1':dict(loops=.7,ev=1.2),'w1':dict(loops=1.1),'m1':dict(eng=.4,ev=1.1),
- 'c0':dict(eng=.95,loops=1.1),'c1':dict(loops=0,ev=0),'c2':dict(loops=0,ev=0),'c3':dict(loops=0,ev=0),'d2':dict(eng=.8),'d3':dict(eng=1.1,loops=1.3),'k1':dict(eng=.2,ev=.7),'d5':dict(loops=1.3,ev=1),'d4':dict(eng=.75,ev=1),'d7':dict(eng=.8),'d8':dict(eng=.65,ev=.6,slow=.8),'z1':dict(loops=0,ev=0)}
+ 'c9':dict(eng=.95,loops=1.1,ev=0,gate=[(0,1),(edl.UP/30-.03,1),(edl.UP/30+.16,0),(edl.LAND/30-.02,0),(edl.LAND/30+.12,.8),(9,.5)]),'d2':dict(eng=.8),'d3':dict(eng=1.1,loops=1.3),'k1':dict(eng=.2,ev=.7),'d5':dict(loops=1.3,ev=1),'d4':dict(eng=.75,ev=1),'d7':dict(eng=.8),'d8':dict(eng=.65,ev=.6,slow=.8),'z1':dict(loops=0,ev=0)}
 def build():
     miss=[]
     for s,e in SH.items():
@@ -87,12 +89,12 @@ def build():
     k=T('e2')+.475; play(SFX,k,'slowmo',.5,1); play(SFX,k,'glass-break',.22,1.1,.1)
     play(SFX,T('h1')-.05,'horse-neigh',.5,1.02,.1); play(SFX,T('h1')+.12,'jump-air',.5,.85)
     play(SFX,T('w1')-.05,'bells-up',.5,.96,-.1)
-    # 오토바이 점프: 음악이 멎는 순간 떠오름 → 바람만 → 내려앉음
-    c=T('c1'); play(SFX,c-.01,'slowmo',.85,.9); play(SFX,c,'jump-air',.7,.62); play(SFX,c,'boost-start',.3,.55,0,lp=2400)
-    L=T('c3')+1.9-c; wt=np.tile(w[int(PAD*SR):int((PAD+1.9)*SR)],10); n=int(L*SR); g=np.interp(np.arange(n)/SR,[0,.6,3,L-.5,L],[0,.2,.3,.42,.1]); y=np.interp(np.arange(n)*.55,np.arange(len(wt)),wt).astype(np.float32)*g; play(SFX,c,y,1,1,0,lp=1500)
-    for u,p in ((.95,-.3),(1.85,.3)): play(SFX,T('c2')+u-.55,'jump-air',.34,.8,p)
-    play(SFX,T('c3')+.35,'jump-air',.3,.7,0)
-    l=T('c3')+1.914; play(SFX,l-.01,'jump-land',1.0,.9); play(SFX,l,'stomp',.6,.8); play(SFX,l+.02,'handbrake',.0); play(SFX,l+.26-1.15,'pass-by',.85,1.06,.2,fade=1.9); play(SFX,l+.1,'exhaust-pop',.5)
+    # 오토바이 점프 (자르지 않은 한 컷): 음악이 멎는 순간 떠오름 → 바람만, 한 바퀴마다 휙 → 내려앉기 직전 바람이 빨라짐 → 내려앉음
+    c=T('c9')+edl.UP/30; play(SFX,c-.01,'slowmo',.85,.9); play(SFX,c,'jump-air',.7,.62); play(SFX,c,'boost-start',.3,.55,0,lp=2400)
+    l=T('c9')+edl.LAND/30; L=l-c; wt=np.tile(w[int(PAD*SR):int((PAD+1.9)*SR)],14); n=int(L*SR); tt=np.arange(n)/SR
+    g=np.interp(tt,[0,.6,3,L-1.0,L-.12,L],[0,.2,.28,.32,.52,.1]); r=np.interp(tt,[0,L-1.1,L-.1,L],[.55,.55,1.05,1.05]); y=np.interp(np.cumsum(r),np.arange(len(wt)),wt).astype(np.float32)*g; play(SFX,c,y,1,1,0,lp=1700)
+    for (u,k),p in zip(FLIPS,(-.25,.1,.35)): play(SFX,T('c9')+u/30-.16/k,'jump-air',.36,.8*k,p)
+    play(SFX,l-.01,'jump-land',1.0,.9); play(SFX,l,'stomp',.6,.8); play(SFX,l+.26-1.15,'pass-by',.85,1.06,.2,fade=1.9); play(SFX,l+.1,'exhaust-pop',.5)
     play(SFX,T('d5')+.94-1.15,'pass-by',.6,.8,0,fade=1.7)
     play(SFX,T('d7')-.1,'pass-by',.4,1.1,-.3,off=.7,fade=1.3)
     play(SFX,T('d8')+.35,'horse-neigh',.4,1.05,-.4); play(SFX,T('d8')-.02,'bells-up',.3,1.05,-.3); play(SFX,T('d8')+.75-1.15,'pass-by',.45,.9,.2,off=.5,fade=2.2)
@@ -100,12 +102,12 @@ def build():
     z=T('z1'); n=int(4.4*SR); y=np.interp(np.arange(n)*.5,np.arange(len(el)),el).astype(np.float32)*np.interp(np.arange(n)/SR,[0,.25,3.2,4.4],[.2,1,.8,0]); play(SFX,z,y,.12,1,-.2,lp=1000)
     return miss
 def music():
-    m=load(A+'sunstruck-drive.mp3',2); out=np.zeros((N+SR*4,2),np.float32); F=int(.012*SR)
-    for k,(t,src,n) in enumerate(edl.MUS):
-        i,j,L=int((t-.006)*SR),int((src-.006)*SR),int((n+.012)*SR); i0=max(0,i); j+=i0-i; L-=i0-i; y=m[j:j+L].copy()
-        if k: y[:F]*=np.linspace(0,1,F)[:,None]
+    m=load(A+'sunstruck-drive.mp3',2); out=np.zeros((N+SR*4,2),np.float32); P=edl.MUS; H=[.012]+[.04 if abs(P[k][1]-P[k-1][1]-P[k-1][2]-edl.CUT/30)<.02 else .012 for k in range(1,len(P))]+[.012]  # 앞 이음매 겹침(초)
+    for k,(t,src,n) in enumerate(P):
+        a,b=H[k],H[k+1]; i,j,L=int((t-a/2)*SR),int((src-a/2)*SR),int((n+a/2+b/2)*SR); i0=max(0,i); j+=i0-i; L-=i0-i; y=m[j:j+L].copy(); Fa,Fb=int(a*SR),int(b*SR)
+        if k: y[:Fa]*=np.linspace(0,1,Fa)[:,None]
         else: f=int(.5*SR); y[:f]*=(np.linspace(0,1,f)**1.5)[:,None]
-        if k<len(edl.MUS)-1: y[-F:]*=np.linspace(1,0,F)[:,None]
+        if k<len(P)-1: y[-Fb:]*=np.linspace(1,0,Fb)[:,None]
         out[i0:i0+len(y)]+=y
     return out
 def duck(ev,n):
@@ -116,7 +118,7 @@ def duck(ev,n):
 def rms(x): return 20*np.log10(np.sqrt((x**2).mean())+1e-9)
 if __name__=='__main__':
     miss=build(); M=music()[:N]; S=SFX[:N]
-    M=M*duck([(T('c3')+1.914,3,.12,.25),(T('k1')+.35,3,.15,.3),(T('d4')+.3,3,.2,.3)],N)
+    M=M*duck([(T('c9')+edl.LAND/30,3,.12,.25),(T('k1')+.35,3,.15,.3),(T('d4')+.3,3,.2,.3)],N)
     print('없는 장면',miss)
     for e in edl.E:
         a,b=int(e['f0']/30*SR),int((e['f0']+e['n'])/30*SR); print(f"{e['id']:3s} 음악 {rms(M[a:b]):6.1f}  효과 {rms(S[a:b]):6.1f}  꼭대기 {np.abs(S[a:b]).max():.2f}")

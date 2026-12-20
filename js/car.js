@@ -160,7 +160,7 @@ export const SLED = { start: 0.15, drain: 0.3, cruise: 0.2, dur: 1.7, ai: 1.6, h
 //   사고: 초속 fall m 넘게 부딪히면 레이서가 튕겨 나가고(ej = 나가는 빠르기) down초 뒤 다시 탐 (그중 마지막 upT초는 올라타는 동작), 그 뒤 grace초는 또 안 넘어짐
 export const BIKE = { dur: 3, force: 1.7, rise: 0.25, push: 7.5, over: 0.45, hop: 1.25, pass: 1.3, turn: 0.3, trod: 0.6, top: { sport: 1.15, classic: 1.45, horse: 1.5, runner: 1.6, rc: 0.35, sled: 1.3, bike: 1.2, bit: 1.25 },
   kickT: 3, side: 1.7, loose: 0.35, minV: 8, shove: 7, wob: 1.3, wobK: [0.4, 0.4], fall: 7.5, down: 2.8, upT: 0.7, grace: 1.5, slide: 0.35,
-  flip: { need: 0.55, lead: 0.42, t: [0.55, 1.0], g: [0.4, 0.8, 1], more: { max: 3, lead: 0.1, t: 0.36, risk: 0.5, gap: 0.04, ok: 0.08 } } };
+  flip: { need: 0.55, lead: 0.42, t: [0.55, 1.0], g: [0.4, 0.8, 1], more: { max: 3, lead: 0.1, t: 0.36, risk: 0.5, gap: 0.04, ok: 0.08, soft: 0.05 } } };
 // (v0.163 사용자 "도트 자동차 하나 만들어줘" — 이름 '8비트'는 사용자가 고름, 능력·숫자는 내가 정한 기본값)
 //   글리치: 가속 두 번 → 게이지 cost를 쓰고 t초 동안 네모 조각으로 흩어져 코스를 따라 dist m 앞자리로 (차선은 그대로). 그동안과 뒤 pass초는 안 부딪히고 안 다침
 //     minV 이보다 느리면(m/s) 안 됨 · gap 점프대 앞 이만큼 m 안에선 안 됨 (끊긴 길 위에 나타나지 않게) · 길 밖에서도 안 됨
@@ -489,14 +489,17 @@ export class Car {
       if (t > M.t * M.risk) { this.flipG++; this.flipD = clamp(t, M.t, this.flipD > 0 ? this.flipD : F.t[0]); this.flipOk = false; this.flipTaps = (this.flipTaps || 0) + 1; }
     }
     if (this.flipD > 0) {
-      const n = this.flipG, x = this.flipX = Math.min(n, this.flipX + dt / this.flipD), E = (p) => 0.45 * p + 0.55 * p * p * (3 - 2 * p); // 처음 반 바퀴와 마지막 반 바퀴만 천천히 시작하고 끝남
-      this.flip = Math.max(this.flip, 2 * Math.PI * (x < 0.5 ? E(x) : x > n - 0.5 ? n - 1 + E(x - n + 1) : x));
+      const n = this.flipG, E = (p) => (p < 0.5 ? -0.55 * p : 0.55 * (1 - p)) * (1 - 2 * p) ** 2, v = 1 / this.flipD; // E: 처음 반 바퀴와 마지막 반 바퀴만 천천히 시작하고 끝남 (고르게 도는 각에서 앞서거나 뒤진 몫, 반 바퀴에서 매끈하게 이어짐)
+      // (v0.164) 한 바퀴 더 누르는 순간에도 멈칫하지 않게: 도는 빠르기(flipV)와 앞선 몫(flipE)을 갑자기 바꾸지 않고 이어 감
+      this.flipV = this.flipV > 0 ? this.flipV + (v - this.flipV) * (1 - Math.exp(-dt / M.soft)) : v;
+      const x = this.flipX = Math.min(n, this.flipX + dt * this.flipV), end = x > n - 0.5, e = x < 0.5 ? E(x) : end ? E(x - n + 1) : 0, d = dt * this.flipV * (x < 0.5 || end ? 0.56 : 0.25);
+      this.flipE = clamp(e, this.flipE - d, this.flipE + d); this.flip = 2 * Math.PI * (x + this.flipE);
       if (x >= n) { this.flipD = this.flip = 0; this.flipOk = true; }
       return;
     }
     if (this.flipUsed || !(this.wheelie || this.flipReq)) return;
     const left = this._airLeft(); if (left < F.need) return;
-    this.flipUsed = true; this.flipReq = false; this.flipX = 0; this.flipG = 1; this.flipD = clamp(left - F.lead, F.t[0], F.t[1]); this.flipN = (this.flipN || 0) + 1;
+    this.flipUsed = true; this.flipReq = false; this.flipX = this.flipV = this.flipE = 0; this.flipG = 1; this.flipD = clamp(left - F.lead, F.t[0], F.t[1]); this.flipN = (this.flipN || 0) + 1;
   }
   // 내려앉기까지 남은 시간 어림 (s): 지금 높이·위아래 빠르기로 (점프대는 무거운 중력, 틈 위에선 도로 높이)
   _airLeft() {
@@ -531,7 +534,7 @@ export class Car {
     this.downT = 0; this.downCd = 0; this.slam = 0; this.hopReq = false; // (v0.095 말)
     this.flung = null; this.bashT = 0; // (v0.131 RC카)
     this.climb = null; this.trod = 0; this.wobT = 0; this.ej = null; this.whK = 0; this.kkT = 0; this.kkO = null; // (오토바이)
-    this.flip = this.flipD = this.flipX = this.flipG = 0; this.flipOk = this.flipUsed = this.flipReq = false; // (v0.162 공중 회전)
+    this.flip = this.flipD = this.flipX = this.flipG = this.flipV = this.flipE = 0; this.flipOk = this.flipUsed = this.flipReq = false; // (v0.162 공중 회전)
     this.ride = null; this.rideReq = false; this.faceReq = false; this.passT = 0; // (v0.133 마라토너)
     this.glT = 0; this.glV = 0; this.glReq = false; // (v0.163 8비트 글리치)
     this.swapReq = false; this.swapOff = false; // (v0.150 자리 뺏기 — swap 자체는 swapEnd만 풂: 뺏긴 사람이 다시 나와도 이어짐)

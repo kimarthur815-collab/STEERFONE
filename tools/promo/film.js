@@ -12,6 +12,10 @@ window.filmInit = async () => {
     let i = 0; while (t > ks[i + 1][0]) i++; const a = ks[i], b = ks[i + 1], k = (b[2] || ease)((t - a[0]) / (b[0] - a[0]));
     return Array.isArray(a[1]) ? a[1].map((v, j) => lerp(v, b[1][j], k)) : lerp(a[1], b[1], k);
   };
+  // 매끈하게 잇기 (중간에 멈추지 않음): ks = [[t, v 또는 배열], ...]
+  F.spl = (t, ks) => { const n = ks.length; if (t <= ks[0][0]) return ks[0][1]; if (t >= ks[n - 1][0]) return ks[n - 1][1]; let i = 0; while (t > ks[i + 1][0]) i++; const A = ks[i], B = ks[i + 1], h = B[0] - A[0], x = (t - A[0]) / h;
+    const one = (j) => { const g = (k) => (j < 0 ? ks[k][1] : ks[k][1][j]), sl = (k) => (g(k + 1) - g(k)) / (ks[k + 1][0] - ks[k][0]), m = (k) => { if (k === 0) return sl(0); if (k === n - 1) return sl(n - 2); const a = sl(k - 1), b = sl(k), ha = ks[k][0] - ks[k - 1][0], hb = ks[k + 1][0] - ks[k][0]; return (a * hb + b * ha) / (ha + hb); }, p = g(i), q = g(i + 1), mp = m(i) * h, mq = m(i + 1) * h, x2 = x * x, x3 = x2 * x; return p * (2 * x3 - 3 * x2 + 1) + mp * (x3 - 2 * x2 + x) + q * (3 * x2 - 2 * x3) + mq * (x3 - x2); };
+    return Array.isArray(A[1]) ? A[1].map((_, j) => one(j)) : one(-1); };
   F.lin = (k) => k; F.out = (k) => 1 - (1 - k) ** 2; F.in = (k) => k * k;
   // 코스 위 자리 → 화면 좌표 [x, y(위), z]
   F.ts = (s) => { const L = T.length; s = ((s % L) + L) % L; const f = s / T.seg, i = Math.floor(f) % T.count, j = (i + 1) % T.count, k = f - Math.floor(f);
@@ -67,7 +71,7 @@ window.filmInit = async () => {
     const fov = c.fov || 50; if (F._fov !== fov) { F._fov = fov; W._lodFor((innerHeight * W.baseDpr) / (2 * Math.tan((fov * PI) / 360)) * (sh.lod || 1.6)); }
     F.cp = c.pos; return { pos: c.pos, look: c.look, fov, roll: c.roll || 0 };
   };
-  const sf0 = W._speedFeel.bind(W); W._speedFeel = (dt, dash, calm) => { const k = F.shot && !F.play ? F.shot.feel || 0 : 1; if (dash && !k) { dash = { ...dash, hit: dash.hit * 0.0 }; } sf0(dt, dash, calm || !k); W._flash = (W._flash || 0) * (F.shot && F.shot.flash || 0); if (k && k !== 1) W.post.haze.uniforms.uBlur.value *= k; if (F.shot && F.shot.blurC) W.post.haze.uniforms.uBlurC.value.set(...F.shot.blurC); else W.post.haze.uniforms.uBlurC.value.set(0.5, 0.58); };
+  const sf0 = W._speedFeel.bind(W); W._speedFeel = (dt, dash, calm) => { const k = F.shot && !F.play ? (typeof F.shot.feel === 'function' ? F.shot.feel(F.ft, F) : F.shot.feel || 0) : 1; if (dash && !k) { dash = { ...dash, hit: dash.hit * 0.0 }; } sf0(dt, dash, calm || !k); W._flash = (W._flash || 0) * (F.shot && F.shot.flash || 0); if (k && k !== 1) W.post.haze.uniforms.uBlur.value *= k; if (F.shot && F.shot.blurC) W.post.haze.uniforms.uBlurC.value.set(...F.shot.blurC); else W.post.haze.uniforms.uBlurC.value.set(0.5, 0.58); };
   const ps = W._placeShadow.bind(W); W._placeShadow = (cp, light) => { const sh = F.shot, f = sh && sh.sun && sh.sun(F.t, F); if (!f) return ps(cp, light); const v = new THREE.Vector3(...f), fw = W.camera.getWorldDirection(new THREE.Vector3()); fw.y = 0; fw.normalize(); return ps(v.addScaledVector(fw, -W.Q.shadow.range * 0.45), light); };
   F.shadow = (R) => { const s = W.sun.shadow; W.Q.shadow = { ...W.Q.shadow, range: R }; Object.assign(s.camera, { left: -R, right: R, top: R, bottom: -R }); s.camera.updateProjectionMatrix(); s.normalBias = 0.06 * Math.max(0.35, R / 75); };
   const st = W.setTime.bind(W); W.setTime = (t, f) => st(F.shot && F.shot.tod !== undefined ? (typeof F.shot.tod === 'function' ? F.shot.tod(F.t) : F.shot.tod) : t, f);

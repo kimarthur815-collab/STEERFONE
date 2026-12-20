@@ -19,24 +19,20 @@ S_('a5', { pre: 1.0, shadow: 30, tod: A_TOD, setup: (F) => gridAt(F, GRID), tick
 // 출발: 다 같이 카메라로 달려옴 (긴 렌즈)
 S_('b1', { pre: 1.5, shadow: 60, tod: 0.38, setup: (F) => { F.cast(GRID); const P = [[10, 1.8], [8.5, -1.8], [3.5, 2.4], [4.2, -0.2], [-2, -2.6], [-1.5, 0.9], [-6.5, 2.6], [-7, -0.8]]; P.forEach(([s, d], i) => F.put(i, s, 44, d)); F.ctl = GRID.map((_, i) => (c, t) => ({ ...F.follow(i, P[i][1], 66 + 24 * Math.max(0, t + 1.5))(c), boost: i === 5 && t > -1.2 })); }, tick: (t, F) => { F.S.TEST.lights = 0; },
   cam: (t, F) => { const k = t / D_('b1'), h = F.shake(t, 0.02 + 0.05 * F.in(k)); return { pos: F.add(F.tp(72, 0.35, 0.42), h), look: F.add(F.mix(F.tp(40, 0.2, 1.25), F.tp(60, 0.1, 1.1), k), h), fov: F.kf(t, [[0, 13.5], [0.9, 17, F.in], [1.9, 36, F.in]]) }; } });
-// ---------- 사막: 오토바이 점프 ----------
-const JT = 0.44;
-const TAPS = [[0, 0.16], [0.24, 0.34], [0.42, 0.52]];
-const bikeRun = (F, s, v) => { F.cast([{ kind: 'bike', lv: 0 }]); F.put(0, s, v, 0); F.bk = { at: -1 };
-  F.ctl = [(c) => { const o = F.follow(0, 0, 400)(c); o.gas = 1; o.brake = 0; o.steer *= 0.6; o.boost = true;
-    if (c.air) { if (F.bk.at < 0) F.bk.at = F.t; const a = F.t - F.bk.at; o.boost = TAPS.some(([p, q]) => a >= p && a < q); } return o; }]; };
-S_('c0', { pre: 0.8, shadow: 30, tod: JT, feel: 0.45, setup: (F) => bikeRun(F, 1771 - 178, 160), yawK: 9,
-  cam: (t, F) => { const h = F.shake(t, 0.025), k = t / D_('c0'); return { pos: F.add(F.rel(0, F.lerp(2.1, 1.5, k), F.lerp(0.35, 0.5, k), F.lerp(2.9, 3.5, k)), h), look: F.rel(0, 0.1, 1.0, 0.1), fov: 46 }; } });
-// 해를 등지고 떠오름 (느리게)
-S_('c1', { pre: 1.1, shadow: 40, tod: JT, rate: 0.222, setup: (F) => bikeRun(F, 1711, 205),
-  cam: (t, F) => { const g = F.vis(0).position, d = F.sun(JT), q = F.tp(1789, 0, 0), b = [q[0], 76.9, q[2]], D = 62, p = b.map((v, i) => v - d[i] * D); return { pos: p, look: F.mix([b[0], b[1] - 0.6, b[2]], [g.x, g.y + 0.7, g.z], 0.5), fov: 9.6 }; } });
-// 나란히 날며 한 바퀴 둘레를 돎
-S_('c2', { pre: 1.36, shadow: 16, tod: JT, rate: 0.2, setup: (F) => bikeRun(F, 1711, 205), yawK: 30,
-  cam: (t, F) => { const k = t / (D_('c2') * 0.2), a = F.lerp(0.35, 1.95, F.ease(k)), R = F.lerp(5.4, 4.2, k); return { pos: F.rel(0, Math.sin(a) * R, F.lerp(-0.5, 1.1, k), Math.cos(a) * R), look: F.rel(0, 0, 0.75, 0), fov: 44, roll: F.lerp(-0.06, 0.08, k) }; } });
-// 내려앉아 카메라 옆을 지나감
-const C3 = (ft) => ft < 1.4 ? 0.2 : Math.min(1, 0.2 + (ft - 1.4) * 2.2);
-S_('c3', { pre: 1.93, shadow: 30, tod: JT, rate: C3, setup: (F) => bikeRun(F, 1711, 205), yawK: 30,
-  cam: (t, F) => { const g = F.vis(0).position, ft = F.ft, h = F.shake(t, F.S.car.air ? 0.003 : 0.05 * Math.exp(-Math.max(0, ft - 1.9) * 2)); return { pos: F.add(F.tp(1870, -2.2, 0.45), h), look: [g.x, g.y + 0.75, g.z], fov: F.kf(ft, [[0, 9], [1.4, 13.5], [1.86, 25], [2.25, 42]]) }; } });
+// ---------- 사막: 오토바이 점프 (자르지 않은 한 컷) ----------
+// 왼쪽 옆에서 윌리 → 앞으로 돌아나오며 떠오름(해가 뒤) → 오른쪽(햇빛 받는 쪽)으로 돌며 세 바퀴 → 뒤에서 내려앉아 달려 나감
+const JT = 0.44, UP = 43 / 30, DN = 214.88 / 30; // 떠오름 · 내려앉음 (이 컷의 초)
+const TAPS = [[0, 0.03], [0.1, 0.15], [0.22, 0.28]]; // 공중에서 누르는 때 (한 바퀴 더 두 번)
+const R9M = 0.196; // 가장 느린 때의 빠르기 (떠오름~내려앉음 길이에 맞춰 정함)
+const R9K = [[0, 1], [1.25, 1], [1.6, 0.5], [1.95, R9M * 1.15], [2.6, R9M], [5.9, R9M], [6.4, R9M * 1.25], [6.75, 0.45], [7.05, 0.9], [7.25, 1], [8, 1]];
+const R9 = (t) => Math.max(0.1, Math.min(1, window.F.spl(t, R9K)));
+const C9K = [ // [초, [도는 각°(0 앞 · +오른쪽), 거리, 카메라 높이, 보는 높이, 화각, 기울기]]
+  [0, [-92, 4.3, 0.5, 0.95, 44, 0]], [0.75, [-65, 4.1, 0.75, 0.95, 45, 0]], [1.1, [-49, 4.1, 1.35, 0.95, 46, 0]], [1.43, [-32, 4.4, 1.25, 0.95, 46, -0.01]], [1.8, [-17, 5.0, 0.25, 1.02, 46, -0.03]], [2.35, [-1, 5.5, -0.62, 1.24, 45, -0.05]], [3.6, [38, 5.6, -0.6, 0.98, 43, -0.05]], [5.0, [83, 5.1, 0.15, 0.78, 42, 0]], [6.2, [119, 4.9, 0.75, 0.8, 43, 0.05]], [7.16, [146, 5.1, 0.8, 0.9, 46, 0.02]], [7.7, [160, 5.4, 0.8, 1.0, 48, 0]]];
+S_('c9', { pre: 0.8, shadow: 20, tod: JT, yawK: 30, rate: (ft) => R9(ft), feel: (ft, F) => 0.5 * F.kf(ft, [[0, 1], [1.2, 1], [1.8, 0], [6.9, 0], [7.2, 0.8]]),
+  setup: (F) => { F.cast([{ kind: 'bike', lv: 0 }]); F.put(0, 1771 - 112, 163, 0); F.bk = { at: -1, lag: 0, v: 0 };
+    F.ctl = [(c) => { const o = F.follow(0, 0, 400)(c); o.gas = 1; o.brake = 0; o.steer *= 0.6; o.boost = true; if (c.air) { if (F.bk.at < 0) F.bk.at = F.t; const a = F.t - F.bk.at; o.boost = TAPS.some(([p, q]) => a >= p && a < q) || a > 1.6; } return o; }]; },
+  cam: (t, F) => { const ft = F.ft, [az, R, h, lh, fov, roll] = F.spl(ft, C9K), a = (az * Math.PI) / 180, B = F.bk, v = F.S.car.u; if (ft > DN) B.lag += (v * Math.min(1, (ft - DN) / 0.75)) / 30; const sh = F.shake(ft, ft < UP ? 0.02 : ft > DN ? 0.085 * Math.exp(-(ft - DN) * 4) : 0);
+    return { pos: F.add(F.rel(0, Math.sin(a) * R, h, Math.cos(a) * R - B.lag), sh), look: F.rel(0, 0, lh, 0), fov, roll }; } });
 // ---------- 해안 ----------
 const CD = 0.03; // 한낮에 가까운 밝기
 // 폰 자세: 핸들처럼 돌린 각(오른쪽 +°) → 화면에선 시계 방향

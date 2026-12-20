@@ -17,6 +17,18 @@ for s,m,n in SHOTS:
 assert b==len(T)-1,(b,len(T)-1)
 E.append(dict(id='z1',map='desert',beat=b,t=T[b],f0=round(T[b]*FPS),n=round(END[1]*FPS)))
 TOTAL=E[-1]['f0']+E[-1]['n']
+# (2026-12-20 낮, 사용자 "윌리 장면이 … 자꾸 중간에 끊겨보여서") 오토바이 네 컷 → 자르지 않은 한 컷 c9. 멎은 구간에서 한 마디(57장)를 빼 늘어지지 않게
+CUT=57; _c=[e for e in E if e['id'] in ('c0','c1','c2','c3')]; C9=dict(id='c9',map='desert',beat=_c[0]['beat'],t=_c[0]['t'],f0=_c[0]['f0'],n=sum(e['n'] for e in _c)-CUT)
+UP=_c[1]['f0']-_c[0]['f0']; LAND=(T[_c[3]['beat']+4]-CUT/FPS)*FPS-_c[0]['f0']  # 떠오름 · 내려앉음 (이 컷 안의 장 수)
+_i=E.index(_c[0]); E=E[:_i]+[C9]+[dict(e,f0=e['f0']-CUT,t=e['t']-CUT/FPS) for e in E[_i+4:]]
+T=[t if i<=_c[1]['beat']+4 else t-CUT/FPS for i,t in enumerate(T)]
+def _split(m):
+    t,src,n=m
+    if t+n<=_c[1]['t']+.01: return [m]
+    if t>=_c[3]['t']: return [(t-CUT/FPS,src,n)]
+    k=float(B[304]-B[300]); j=float(B[308]-B[300]); return [(t,src,k),(t+j-CUT/FPS,src+j,n-j)]
+MUS=[y for m in MUS for y in _split(m)]
+TOTAL=E[-1]['f0']+E[-1]['n']
 if __name__=='__main__':
     for e in E: print(e['id'],e['map'],'beat',e['beat'],'t',round(e['t'],3),'frames',e['n'])
     print('total',TOTAL,TOTAL/FPS,'music',[(round(a,3),round(b,3),round(c,3)) for a,b,c in MUS])

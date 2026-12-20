@@ -1664,7 +1664,7 @@ function savePrev() {
     const c = i < 0 ? player : bots[i];
     let p = prevState.get(c);
     if (!p) prevState.set(c, (p = {}));
-    p.x = c.x; p.y = c.y; p.z = c.z; p.heading = c.heading; p.pitch = c.pitch; p.roll = c.roll; // LERP_KEYS (하나씩 써야 새 물건이 안 생김)
+    p.x = c.x; p.y = c.y; p.z = c.z; p.heading = c.heading; p.pitch = c.pitch; p.roll = c.roll; p.flip = c.flip || 0; // LERP_KEYS (하나씩 써야 새 물건이 안 생김)
   }
 }
 const botViews = [];
@@ -1699,6 +1699,7 @@ function viewOf(c, a) {
   v.x = p.x + (c.x - p.x) * a; v.y = p.y + (c.y - p.y) * a; v.z = p.z + (c.z - p.z) * a; v.pitch = p.pitch + (c.pitch - p.pitch) * a;
   v.roll = (p.roll || 0) + dr * a;
   v.heading = p.heading + dh * a;
+  if (v.flip > p.flip && p.flip > 0) v.flip = p.flip + (c.flip - p.flip) * a; // (v0.164 오토바이 공중 회전: 느린 화면에서 툭툭 끊겨 돌던 것)
   return v;
 }
 
