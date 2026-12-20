@@ -41,6 +41,17 @@ export function trackFingers(root, { at, change, adopt = () => false }) {
   on('touchmove', (e) => { for (const t of e.changedTouches) if (T.has(t.identifier) || adopt()) put(T, t.identifier, t, true); });
   for (const ev of ['touchend', 'touchcancel']) on(ev, (e) => { for (const t of e.changedTouches) T.delete(t.identifier); });
 
+  // (v0.179 사용자 "폰을 핸들로 할 때 드리프트하면 브레이크가 계속 눌러짐") 안전장치: 화면 어디서든 터치 이벤트가 오면, 브라우저가 아는 '지금 닿아 있는 손가락' 중
+  //   이 판에서 누르기 시작한 게 하나도 없으면 이 판의 터치 손가락은 다 뗀 것 (뗐다는 소식이 이 판에 안 왔어도 — 다른 엄지를 계속 대고 있어도 풀림)
+  if (typeof document !== 'undefined' && root.contains) {
+    const guard = (e) => {
+      if (!T.size && ![...P.values()].some((f) => f.touch)) return;
+      for (const t of e.touches) if (t.target && root.contains(t.target)) return;
+      T.clear(); for (const [id, f] of P) if (f.touch) P.delete(id);
+      tell();
+    };
+    for (const ev of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) document.addEventListener(ev, guard, { passive: true, capture: true });
+  }
   const release = () => { P.clear(); T.clear(); tell(); };
   if (typeof window !== 'undefined') { window.addEventListener('blur', release); document.addEventListener('visibilitychange', () => { if (document.hidden) release(); }); } // (알림 창 등으로 화면을 떠나면 떼어 줌)
   return { release, get size() { return P.size + T.size; } };

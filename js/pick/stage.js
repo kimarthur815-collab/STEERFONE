@@ -217,7 +217,7 @@ export class PickStage {
     }
     this._rOn = out;
     // 발밑 그늘 (차 그늘은 아래 _camera에서)
-    if (!this.shP) this.shP = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: shadowTex(false), color: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })); m.rotation.x = -PI / 2; m.position.y = 0.009; m.renderOrder = 1; this.turn.add(m); return m; });
+    if (!this.shP) this.shP = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: shadowTex(false), color: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })); m.rotation.x = -PI / 2; m.position.y = 0.009; m.renderOrder = 1; this.g.add(m); return m; }); // (v0.179 v0.170에서 받침대 this.turn이 this.g로 바뀌었는데 여기만 남아 마라토너 능력 보기가 멈췄음)
     const [A, B] = this.shP, sh = (m, g, l, vis, up) => { m.visible = vis; m.position.x = -l; m.position.z = -g; const a = 1 / (1 + up * 1.4); m.scale.set(0.75 * (2 - a), 1.1 * (2 - a), 1); m.material.opacity = 0.8 * a; };
     sh(A, D.me * (1 - e), D.side * (1 - e), on && !seat, Math.max(0, v.z - this.z)); sh(B, D.he, D.side * 0.8, out, Math.max(0, R.position.y - this.z - 0.03));
     this.gauge = 1 - ease(D.jump, D.jump + 0.3, t); this.blur = 1.3 * b;

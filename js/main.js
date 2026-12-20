@@ -811,7 +811,7 @@ function holdStep(btns, fn) {
   for (const b of btns) {
     let t = 0; const stop = () => { clearTimeout(t); t = 0; };
     let l = false; const go = (ms) => { t = setTimeout(() => { fn(b, l); go(90); }, ms); };
-    b.addEventListener('pointerdown', (e) => { if (e.button) return; l = !!e.target.closest('.l'); fn(b, l); go(420); });
+    b.addEventListener('pointerdown', (e) => { if (e.button) return; l = leftHit(b, e); fn(b, l); go(420); });
     for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, stop);
     b.addEventListener('click', (e) => { if (!e.detail) fn(b); }); // (키보드로 누름)
   }
@@ -830,6 +830,18 @@ const covered = () => !TEST.manual && loadFrames >= 4 && !PK.live && (screen ===
 const OPTB = [...document.querySelectorAll('#menu .opt[data-k]')], GFXP = { v: null }, SETC = { k: '' };
 for (const b of OPTB) b.innerHTML = b.closest('#mSet') ? `<span>${OPT[b.dataset.k].n}</span><i class="l"></i><b></b><i class="r"></i>` : `<small>${OPT[b.dataset.k].n}</small><i class="l"></i><b></b><i class="r"></i>`;
 const optVal = (k) => (k === 'gfx' && GFXP.v ? GFXP.v : menu[k]);
+// (v0.179 사용자 "그래픽이랑 바퀴 왼쪽 버튼이 안됨") 예전엔 ‹ 화살표 그림(8px)을 딱 맞게 눌러야만 앞 값이었고 그 둘레를 누르면 다음 값으로 감
+//   (값이 둘뿐인 줄은 앞이나 뒤나 같아서 티가 안 났음) → 화살표가 있는 칸 전체(화살표부터 값 글자 앞까지, 양옆 여백 포함)를 누르면 앞 값
+function leftHit(b, e) {
+  const l = b.querySelector('.l'), v = b.querySelector('b');
+  if (!l || !v || !l.getClientRects().length) return false; // (‹ 가 안 보이는 줄)
+  if (e.target.closest && e.target.closest('.l')) return true;
+  if (!(e.clientX || e.clientY)) return false; // (키보드로 누름)
+  const s = b.querySelector('small'); if (s && e.clientY < s.getBoundingClientRect().bottom) return false; // (메뉴 칸 위쪽 이름 줄)
+  const L = l.getBoundingClientRect(), V = v.getBoundingClientRect(), sp = b.querySelector('span'); // (설정 줄: 왼쪽에 이름 칸이 있음 → 그 칸은 다음 값)
+  const x0 = sp ? Math.max(sp.getBoundingClientRect().right, L.left - Math.max(8, V.left - L.right)) : -Infinity; // (메뉴 칸: 값 글자 왼쪽은 다)
+  return e.clientX >= x0 && e.clientX < V.left;
+}
 function optStep(k, d) {
   if (k === 'fs' && !FULL_OK) { if (HA) $('haBox').hidden = false; return; } // (아이폰: 켜고 끄기 대신 '주소창 없이 하기')
   if (k === 'laps') setMenu('laps', d > 0 ? '+1' : '-1');
@@ -862,7 +874,7 @@ function drawMenu() {
 }
 for (const b of $('mModes').children) b.onclick = () => setMenu('mode', b.dataset.v);
 for (const b of OPTB) {
-  const k = b.dataset.k, dir = (e) => (e.target.closest && e.target.closest('.l') ? -1 : 1);
+  const k = b.dataset.k, dir = (e) => (leftHit(b, e) ? -1 : 1);
   if (k === 'laps') continue;
   b.onclick = (e) => { if (b.closest('#mSet')) SETC.k = k; optStep(k, dir(e)); drawOpts(); };
 }
