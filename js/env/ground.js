@@ -132,11 +132,13 @@ float landBump(vec2 p, float fw) {
   float h = vWPos.y, slope = 1.0 - Nw.y, fwL = length(fwidth(xz)), dist = length(vWPos - cameraPosition);
   vec4 nA = texture2D(tN, xz / 900.0), nB = texture2D(tN, xz / 86.0 + 0.37); // 얼룩 크기: nA r 225·g 112·a 37m, nB r 21·g 11·a 3.6m
   float hw = h + (nA.r - 0.5) * 8.0 + (nB.r - 0.5) * 2.4;
-  vec3 rock = desertRock(vWPos, Nw, hw, gBend);
   float far = smoothstep(350.0, 1400.0, dist);
   float cut = mix(0.21, 0.06, far);
   float cliff = smoothstep(cut, cut + mix(0.13, 0.1, far), slope + (nB.g - 0.5) * 0.2);
   float talus = smoothstep(0.035, 0.11, slope) * (1.0 - cliff);
+  // (v0.177 빠르게, 모습 그대로) 바위 색은 절벽·비탈에서만 섞임 → 평평한 바닥(화면 대부분)에선 안 셈 (HD 4600에서 땅 15% 가벼움)
+  vec3 rock = vec3(0.0); gBend = vec3(0.0);
+  if (cliff + talus > 0.0) rock = desertRock(vWPos, Nw, hw, gBend);
   float low = 1.0 - smoothstep(uWashW.y + 3.0, uWashW.y + 9.0, h + (nB.r - 0.5) * 5.0); // 협곡 바닥 높이 근처 = 모래
   vec3 sand = mix(vec3(0.31, 0.118, 0.048), vec3(0.43, 0.2, 0.09), clamp((nA.a * 0.5 + nB.r * 0.5 - 0.3) * 2.4, 0.0, 1.0));
   vec3 top = mix(vec3(0.25, 0.085, 0.036), vec3(0.37, 0.155, 0.068), clamp((nB.r * 0.6 + nB.a * 0.4 - 0.3) * 2.4, 0.0, 1.0));

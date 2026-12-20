@@ -465,13 +465,16 @@ export class Post {
     this.camera = camera;
     this.sky = sky;
     const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+    // (v0.177 빠르게, 모습 그대로) 게임(fast)은 깊이 그림을 아무도 안 읽음 → 깊이 그림을 안 만들고, MSAA 깊이를 풀어 옮기지도 않음
+    //   (사용자 PC 인텔 HD 4600 1080p '높음'에서 잰 것: 깊이 풀기 하나가 한 장에 4.7ms — 42ms 중 11%)
+    const fast = flat && !overlay;
     const rt = new THREE.WebGLRenderTarget(size.x, size.y, {
-      type: THREE.HalfFloatType, samples, depthTexture: new THREE.DepthTexture(size.x, size.y),
+      type: THREE.HalfFloatType, samples, depthTexture: fast ? null : new THREE.DepthTexture(size.x, size.y), resolveDepthBuffer: !fast,
     });
     this.composer = new EffectComposer(renderer, rt);
     this.composer.addPass(new RenderPass(scene, camera));
     if (overlay) this.composer.addPass(new OverlayPass(overlay.scene, camera, overlay.near, overlay.far));
-    if (flat && !overlay) { this._fast(renderer, size, fxaa, meterMinY, bloomDiv); return; } // (v0.101 게임)
+    if (fast) { this._fast(renderer, size, fxaa, meterMinY, bloomDiv); return; } // (v0.101 게임)
     this.haze = new ShaderPass(HAZE);
     this.flat = flat;
     if (flat) this.haze.material.defines.FLAT = 1; // (v0.092 예전 게임은 운전석을 따로 그리며 깊이를 지워서 늘 이 모습이었음 — 그대로)

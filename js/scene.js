@@ -572,6 +572,10 @@ export class World {
       s.bias = -0.0003;
       s.normalBias = 0.06;
       s.radius = 2.5;
+      // (v0.177 빠르게, 모습 그대로) 그림자 지도엔 차를 그림자 한 칸(높음 7cm)보다 잔 데가 없는 단계(그물 5.5cm)로 그림. 화면에 보이는 차는 그대로 자세히
+      //   (사용자 PC 인텔 HD 4600 1080p: 내 차 그림자만 1.9ms였음 — 삼각형 18만 3천 → 6만 2천)
+      const sm = r.shadowMap, draw = sm.render.bind(sm);
+      sm.render = (lights, sc, cam) => { const sw = this._shadowCars(); try { draw(lights, sc, cam); } finally { for (let i = 0; i < sw.length; i += 2) { sw[i].visible = true; sw[i + 1].visible = false; } sw.length = 0; } };
     }
 
     // (v0.044) 서킷: 바다 없는 들판 + 벽 안쪽 평평 (js/circuit.js), 해는 낮에 고정 (사용자 결정 '낮 고정')
@@ -1049,6 +1053,27 @@ export class World {
     const kits = [this.kit];
     for (const lv of order.slice(from + 1)) kits.push(new CarKit(this.renderer, { level: lv, materials: this.kit.materials }));
     return kits;
+  }
+
+  // (v0.177) 그림자를 그리는 동안만 차 모양 단계를 바꿈: 그림자 한 칸보다 그물이 잔 단계 중 가장 거친 것 ('먼' 모양은 빼고).
+  //   반환 [원래 보이던 것, 대신 보이는 것, …] — 그림자를 그린 뒤 되돌림. 화면에 그릴 목록은 그 전에 이미 정해져서 그대로
+  _shadowCars() {
+    const out = this._swL || (this._swL = []), tex = (2 * this.Q.shadow.range) / this.Q.shadow.size;
+    for (const g of [this._meSport, ...(this._oppPool || [])]) {
+      if (!g || !g.visible || !g.levelNames) continue;
+      const L = g.levels, N = g.levelNames;
+      let cur = -1;
+      for (let i = 0; i < L.length; i++) if (L[i].object.visible) { cur = i; break; }
+      if (cur < 0) continue;
+      let k = cur;
+      for (let i = cur + 1; i < L.length; i++) if (N[i] !== 'far' && CAR_LEVELS[N[i]] && CAR_LEVELS[N[i]].h <= tex) k = i;
+      if (k === cur) continue;
+      const a = L[cur].object, b = L[k].object;
+      a.visible = false; b.visible = true;
+      if (b.skeleton) b.skeleton.update(); // (안 보이던 단계는 이번 장의 뼈 행렬을 아직 안 셈)
+      out.push(a, b);
+    }
+    return out;
   }
 
   // 등급마다 바뀌는 거리 (m): 그물 한 칸(LEVELS h)이 화면에서 1.5픽셀 밑이 되는 거리, '먼' 모양은 차 길이가 40픽셀 밑일 때
