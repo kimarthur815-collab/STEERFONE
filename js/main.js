@@ -1097,7 +1097,7 @@ net.on('phone', (slot, link) => {
   if (slot !== 0) return;
   P1.link = link; drawQr(); roomSave();
   homeHold = false; $('lbPhone').hidden = true;
-  if (screen === 'lobby') { lobbyMsg(link.relay ? '폰 연결됨. 지금은 조금 늦게 반응해요. 폰을 컴퓨터와 같은 와이파이에 연결하면 바로 반응해요' : "폰 연결됨 — 폰을 가로로 두 손에 쥐고 '가운데 맞추기'를 누르세요", 'ok'); lobbyQr(true); }
+  if (screen === 'lobby') { lobbyMsg(link.relay ? '폰 연결됨. 지금은 늦게 반응해요. 바로 붙게 하는 법이 폰 화면에 나와 있어요' : "폰 연결됨 — 폰을 가로로 두 손에 쥐고 '가운데 맞추기'를 누르세요", 'ok'); lobbyQr(true); }
   sendUi();
 });
 net.on('phone-lost', (slot) => {

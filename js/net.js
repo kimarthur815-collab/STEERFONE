@@ -382,6 +382,7 @@ export class PhoneNet extends Emitter {
     this.open = false;
     this.since = 0; // 이때부터 못 붙고 있음
     this.more = 0; // 중계로 붙어 있는 동안 직접을 몇 번 더 해 볼지
+    this.sameNet = null; // (v0.169) 폰과 화면이 같은 공유기에 있나 (모르면 null) — 같은데도 직접 안 붙으면 폰의 권한 문제
   }
 
   start() {
@@ -429,11 +430,19 @@ export class PhoneNet extends Emitter {
     c.on('data', (d) => { if (this.conn === c) this._data(d); });
     c.on('close', () => { if (this.dc === c) fail(); else this._closed(c); });
   }
-  _dcEnd() { const c = this.dc; this.dc = null; clearTimeout(this.dcT); if (c) try { c.close(); } catch (e) { /* */ } }
+  _dcEnd() { const c = this.dc; this._peek(c); this.dc = null; clearTimeout(this.dcT); if (c) try { c.close(); } catch (e) { /* */ } }
+  // (v0.169) 바깥에서 보이는 주소(srflx)가 같으면 같은 공유기
+  _peek(c) {
+    try {
+      const pc = c.peerConnection, ip = (d) => new Set([...String((d && d.sdp) || '').matchAll(/ (\d+\.\d+\.\d+\.\d+) \d+ typ srflx/g)].map((m) => m[1])), a = ip(pc.localDescription), b = ip(pc.remoteDescription);
+      if (a.size && b.size) this.sameNet = [...a].some((x) => b.has(x));
+    } catch (e) { /* 아직 모름 */ }
+  }
 
   // ---------- 중계 ----------
   _relay() {
     if (this.open || this.rl || !this.key) return;
+    this._peek(this.dc);
     if (!this.relayed) this.emit('status', '바로 안 붙어서 다른 길로 연결하는 중…');
     const rl = this.rl = new Relay(this.hostId.slice(PREFIX.length), this.key, this.id), n = randomCode(6), c = new RelayConn(rl, 'd', null);
     const call = (via) => { if (!c.open) rl.send('d', 'h', { slot: this.slot, was: !!this.lastOpen, n }, via); };
@@ -444,7 +453,7 @@ export class PhoneNet extends Emitter {
       if (kind === 'H' && body === n && !c.open) { // 가장 먼저 답한 서버로
         clearInterval(this.hT);
         if (this.open) { this._relayOff(); return; }
-        c.via = via; rl.only(new Set([via]));
+        c.via = via; rl.only(new Set([via])); this._peek(this.dc);
         c.start(); this.more = 2; this._use(c);
       } else if (kind === 'm' && c.open) c.got(body, via);
       else if (kind === 'x') c.close(false);

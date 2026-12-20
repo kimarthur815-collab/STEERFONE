@@ -6,15 +6,17 @@ export const BFX = {
   lamp: [0, 0.848, 1.03], // 뒷불
   jet: { dir: [0.06, 0.16, 1], outer: { len: 1.3, w: 0.1, c0: [7.5, 2.6, 0.45], c1: [4.4, 0.7, 0.12] }, core: { len: 0.55, w: 0.045, c0: [9, 6.4, 2.6], c1: [7, 2.8, 0.7] }, on: 0.06, off: 0.14, burst: 1.7, burstT: 0.35, flick: 0.2 },
   flame: { rate: 90, life: [0.08, 0.2], size: [0.08, 0.34], out: [3, 7], col: [5, 2.0, 0.5] },
-  ring: { rate: 260, life: [0.16, 0.34], size: [0.13, 0.3], out: [1.5, 4], keep: 0.97, col: [4.6, 1.5, 0.3] }, // (v0.162) 공중 회전 불 고리: 1초에 덩어리 수 · 수명 · 크기 · 뿜는 빠르기 · 오토바이 빠르기를 따라가는 몫
   pop: { rpm: 5600, kmh: 45, n: 6 }, // 올려 변속하거나 가속을 떼면 배기구에서 펑 (스포츠카와 같은 때)
   knee: { lean: [0.46, 0.76], v: [12, 24], rate: 230, life: [0.18, 0.5] }, // 눕는 각(rad)·빠르기(m/s)가 이 사이에서 많아짐 · 1초에 개수
   // (v0.162) 지나온 길을 따라 휘는 빛 줄: 시속 · 길이 m [느릴 때, 빠를 때] 내 것 len · 남의 것 lenO (v0.167 사용자 "오토바이 빠르게 달릴 때 불빛이 너무 길어" — 시속 210km에 25m였고 빠를수록 계속 길어졌음 → 내 것은 카메라에 닿기 전에 사라지게 3m, 남의 것은 6m까지) · 마디 수 [내 것, 남의 것, 멀 때] · 밝기 · 가닥 [옆 m, 위 m, 반 너비 m, 밝기, 하얀 심] · 길바닥에 깔리는 빛
   trail: { kmh: [70, 210], len: [1, 3], lenO: [1.5, 6], hist: 0.5, seg: [14, 10, 5], k: [0.25, 1], lines: [[0, 0, 0.125, 1, 1], [-0.085, 0.012, 0.05, 0.75, 0.5], [0.085, 0.012, 0.05, 0.75, 0.5], [-0.125, -0.03, 0.028, 0.45, 0.15], [0.125, -0.03, 0.028, 0.45, 0.15]], road: { w: 0.95, k: 0.2 } },
+  // (v0.169 사용자 "오토바이 한바퀴 돌 때 불빛이 원을 안그리고 오토바이를 통과해서 이상해") 공중에서 도는 동안의 뒷불 고리: 길에 남지 않고 오토바이와 같이 날아가며 몸 둘레에 원을 그림
+  //   arc 고리 길이(rad) · grow 뒤로 갈수록 바깥으로 (바퀴·머리보다 크게) · tilt 고리를 보는 쪽으로 조금 비틂 (바로 뒤·앞에서 봐도 선이 아니라 몸을 두른 원으로) · at 이만큼 돈 자리에서 다 커짐 · lag 한 바퀴에 뒤처지는 m · 켜지고 사라지는 초 · 마디 수 [내 것, 남의 것, 멀 때] · 밝기
+  halo: { c: [0, 0.74, 0.02], arc: 5.6, grow: 0.34, tilt: 0.45, at: 1.0, lag: 0.3, in: 0.1, out: 0.28, seg: [26, 16, 8], k: 1.15 },
   wind: { kmh: [115, 230], n: 22, r: [0.5, 1.5], z: [-2.6, 3.6], len: [1.5, 3.2], k: 1 }, // 몸 둘레를 스쳐 뒤로 흐르는 줄
 };
 const V = THREE.Vector3, rand = (a, b) => a + Math.random() * (b - a), ease = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-const _a = new V(), _b = new V(), _c = new V(), _d = new V(), _l = new V(), PTS = Array.from({ length: 6 }, () => new Float32Array(32 * 3)), GK = new Float32Array(32);
+const _a = new V(), _b = new V(), _c = new V(), _d = new V(), _e = new V(), _l = new V(), PTS = Array.from({ length: 6 }, () => new Float32Array(32 * 3)), GK = new Float32Array(32);
 
 export function bikeFx(W, look, v, pos, vel, dt, own) {
   own = own || W.t - (look.eyeT ?? -9) < 0.25; // (2P 화면·관전: 바로 뒤에서 보는 오토바이도 내 것처럼)
@@ -34,17 +36,11 @@ export function bikeFx(W, look, v, pos, vel, dt, own) {
   if (E.gas > 0.8 && gas < 0.2 && E.rpm > BFX.pop.rpm && kmh > BFX.pop.kmh) { E.pops = 2 + Math.floor(Math.random() * 2); E.popT = 0.04; }
   if (E.pops > 0 && (E.popT -= dt) <= 0) { pop(0.3 + Math.random() * 0.4); E.pops--; E.popT = 0.08 + Math.random() * 0.13; }
   E.wh = wh; E.gear = g; E.rpm = rpm; E.gas = gas;
-  E.jet = Math.max(0, Math.min(1, E.jet + (wh ? dt / J.on : -dt / J.off))); E.burst = Math.max(0, E.burst - dt / J.burstT);
+  E.jet = Math.max(0, Math.min(1, E.jet + (wh || car.flK > 0.03 ? dt / J.on : -dt / J.off))); // (v0.169 도는 동안엔 배기 불꽃도 켜짐)
+  E.burst = Math.max(0, E.burst - dt / J.burstT);
   if (wh) { E.acc += BFX.flame.rate * dt; const n = Math.floor(E.acc); E.acc -= n; puff(BFX.flame, n, 1); }
-  // (v0.162 공중 회전) 도는 동안 배기구에서 불꽃이 쏟아져 도는 길을 따라 불 고리가 그려짐 (오토바이와 같이 날아가며 조금 뒤처짐)
-  const fk = car.flK || 0;
-  if (fk > 0.03 && dt > 0) {
-    if (!E.fl) { E.fl = true; pop(1); }
-    const F = BFX.ring; at(tip, _a); const ox = E.fx0 ?? _a.x, oy = E.fy0 ?? _a.y, oz = E.fz0 ?? _a.z; E.ra = (E.ra || 0) + F.rate * Math.sqrt(fk) * dt; const n = Math.floor(E.ra); E.ra -= n;
-    for (let i = 0; i < n; i++) { const f = (i + Math.random()) / n, j = (1 - f) * dt, o = rand(F.out[0], F.out[1]); // (이번 프레임에 배기구가 지나온 길 위에 고르게)
-      fl.emit(ox + (_a.x - ox) * f, oy + (_a.y - oy) * f, oz + (_a.z - oz) * f, vel.x * F.keep + dir.x * o, vel.y * F.keep + dir.y * o + rand(-0.2, 0.4), vel.z * F.keep + dir.z * o, rand(F.life[0], F.life[1]) + j, F.size[0], F.size[1], F.col[0], F.col[1], F.col[2], 1, 0); }
-    E.fx0 = _a.x; E.fy0 = _a.y; E.fz0 = _a.z;
-  } else { E.fl = false; E.fx0 = E.fy0 = E.fz0 = undefined; }
+  // (v0.162 공중 회전) 한 바퀴가 시작될 때마다 배기구에서 펑. (v0.169 흩어지던 불꽃 덩어리는 뺌 — 원은 아래 뒷불 고리가 그리고, 불꽃은 배기구에 붙은 불길로)
+  if ((car.flK || 0) > 0.03 && dt > 0) { if (!E.fl) { E.fl = true; pop(1); } } else E.fl = false;
   if (E.jet > 0.01) {
     const k = E.jet * E.jet * (3 - 2 * E.jet), grow = (0.35 + 0.65 * k) * (1 + (J.burst - 1) * E.burst * E.burst);
     at(tip, _a).addScaledVector(dir, -0.03);
@@ -70,7 +66,25 @@ export function bikeFx(W, look, v, pos, vel, dt, own) {
     o.x = _a.x; o.y = _a.y; o.z = _a.z; o.lx = _l.x; o.ly = _l.y; o.lz = _l.z; o.ux = _c.x; o.uy = _c.y; o.uz = _c.z; o.gx = pos.x; o.gy = pos.y; o.gz = pos.z; o.g = v.air ? 0 : 1; o.t = W.t; H.unshift(o);
   }
   E.bk = (E.bk || 0) + ((v.inBrk > 0.3 ? 1 : 0) - (E.bk || 0)) * (1 - Math.exp(-dt * 14));
-  const s = ease(...R.kmh, kmh);
+  // 도는 동안: 지금 뒷불 자리를 도는 축으로 거꾸로 되돌려 가며 원을 그림 (지나온 자리를 적지 않으니 프레임이 낮아도 매끈한 원)
+  const O = BFX.halo, fa = car.flA || 0, spin = fa > 0 || (v.flip || 0) > 0;
+  if (dt > 0) {
+    if (spin) { if (!E.spin) { E.th = 0; E.fa = 0; E.tl = undefined; } const d = fa - E.fa; E.th += d < -Math.PI ? d + 2 * Math.PI : d > Math.PI ? d - 2 * Math.PI : d; E.fa = fa; }
+    E.spin = spin; E.hk = Math.min(1, Math.max(0, (E.hk || 0) + (spin ? dt / O.in : -dt / O.out)));
+  }
+  const hk = E.hk || 0, arc = Math.min(O.arc, E.th || 0) * (spin ? 1 : hk);
+  if (hk > 0.01 && arc > 0.05) {
+    const N = own ? O.seg[0] : W._far(pos, 60) ? O.seg[2] : O.seg[1], lines = N > O.seg[2] ? R.lines : R.lines.slice(0, 1), mid = at(O.c, _b), rel = _d.copy(_a).sub(mid), ax = _l.set(Math.cos(car.yaw || 0), 0, -Math.sin(car.yaw || 0)).transformDirection(car.matrixWorld), fw = _e.set(0, 0, -1).transformDirection(car.matrixWorld), lag = O.lag / (2 * Math.PI) / Math.max(1, vel.length());
+    { const ex = W.eye.x - mid.x, ey = W.eye.y - mid.y, ez = W.eye.z - mid.z, a = (ex * ax.x + ey * ax.y + ez * ax.z) / Math.hypot(ex, ey, ez), b = ex * fw.x + ey * fw.y + ez * fw.z, to = E.tl !== undefined && Math.abs(a) < 0.12 ? Math.sign(E.tl || 1) : a * b > 0 ? -1 : 1; // (보는 쪽에서 늘 벌어져 보이는 쪽으로)
+      E.tl = E.tl === undefined ? to * O.tilt : E.tl + (to * O.tilt - E.tl) * (1 - Math.exp(-dt * 9)); }
+    for (let i = 0; i <= N; i++) {
+      const f = (arc * i) / N, g = Math.min(1, f / O.at), p = _c.copy(rel).applyAxisAngle(ax, -f).multiplyScalar(1 + O.grow * g * g * (3 - 2 * g)), l = 1 / p.length(), j = i * 3;
+      const wide = E.tl * g * g * (3 - 2 * g) * p.dot(fw);
+      lines.forEach((L, n) => { const P = PTS[n], a = L[0] + wide, b = 1 + L[1] * l; P[j] = mid.x + p.x * b + ax.x * a - vel.x * lag * f; P[j + 1] = mid.y + p.y * b + ax.y * a - vel.y * lag * f; P[j + 2] = mid.z + p.z * b + ax.z * a - vel.z * lag * f; });
+    }
+    lines.forEach((L, n) => W.bikeTrail.line(PTS[n], N + 1, L[2], O.k * hk * L[3] * (1 + 0.7 * E.bk), L[4], 0, null, mid, ax));
+  }
+  const s = ease(...R.kmh, kmh) * (1 - hk);
   if (s > 0.01 && H.length > 2) {
     const N = own ? R.seg[0] : W._far(pos, 60) ? R.seg[2] : R.seg[1], LN = own ? R.len : R.lenO, span = Math.min((LN[0] + (LN[1] - LN[0]) * s) / Math.max(8, kmh / 3.6), W.t - H[H.length - 1].t), k = (R.k[0] + (R.k[1] - R.k[0]) * s) * (1 + 0.7 * E.bk);
     if (span > 0.02) {

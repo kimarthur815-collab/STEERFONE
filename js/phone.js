@@ -10,6 +10,7 @@ import { Hexagon, SkillCard } from './pick/hexagon.js';
 
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `v${VERSION}`;
+const BROWSER = ((u) => (/SamsungBrowser/.test(u) ? '삼성 인터넷' : /Whale/.test(u) ? '웨일' : /EdgA/.test(u) ? '엣지' : /Chrome|CriOS/.test(u) ? '크롬' : '지금 쓰는 브라우저'))(navigator.userAgent);
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 const [hostId, slotStr, netKey] = decodeURIComponent(location.hash.slice(1)).split('.'); // (v0.168 netKey: 직접 안 붙을 때 쓰는 중계 열쇠)
@@ -115,7 +116,9 @@ $('go').onclick = async () => {
   $('start').hidden = true;
   $('zeroScreen').hidden = false;
   net = new PhoneNet(hostId, slot, phoneId, netKey);
-  const linked = () => setStatus(net.relayed ? '연결됐어요. 조금 늦게 반응해요. 컴퓨터와 같은 와이파이를 쓰면 바로 반응해요' : `연결됨 · ${slot + 1}P`, true);
+  // (v0.169 사용자 갤럭시에서 확인) 안드로이드 17부터는 브라우저에 '근처 기기' 권한이 없으면 같은 공유기여도 바로 못 붙음
+  const slow = () => (net.sameNet && /Android/.test(navigator.userAgent) ? `늦게 반응하는 중이에요. 폰 설정에서 앱 › ${BROWSER} › 권한 › 근처 기기를 허용하고 이 화면으로 돌아오면 바로 붙어요` : '늦게 반응하는 중이에요. 폰을 컴퓨터가 연결된 공유기의 와이파이에 연결하면 바로 붙어요 (컴퓨터는 랜선이어도 돼요)');
+  const linked = () => setStatus(net.relayed ? slow() : `연결됨 · ${slot + 1}P`, true);
   net.on('slot', (s) => { slot = s; linked(); try { history.replaceState(null, '', `#${hostId}.${slot}${netKey ? `.${netKey}` : ''}`); } catch (e) { /* */ } });
   net.on('status', (s) => setStatus(s, false));
   net.on('open', () => { linked(); send(); });

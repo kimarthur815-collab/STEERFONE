@@ -688,7 +688,7 @@ export class Wreck {
     this.debris = new Debris();
     this.trails = new Trails(main); // (v0.048) 후미등 빛 꼬리
     this.winds = new Trails(main, { max: 96, h: 0.011, col: [1.7, 1.85, 2.1] }); // (v0.161) 오토바이 바람 줄 (js/bike/fx.js)
-    this.roadGlow = 1; this.bikeTrail = new LightTrail(main); // (v0.162) 오토바이 뒷불 빛 꼬리 (js/bike/trail.js)
+    this.eye = new THREE.Vector3(); this.roadGlow = 1; this.bikeTrail = new LightTrail(main); // (v0.162) 오토바이 뒷불 빛 꼬리 (js/bike/trail.js)
     this.jets = new Jets(main); // (v0.050) 부스트 불길
     this.shells = []; this.fuses = []; // (v0.055) 날아가는 폭죽 · 쏠 차례 (남은 초)
     this.finishLine = null; // 결승 문 { g: 그룹, span: [왼쪽, 오른쪽] } (scene.js가 넣음)
@@ -1360,6 +1360,7 @@ export class Wreck {
 
   // 빛 (매 프레임): 햇빛 (색 × 세기), 하늘빛, 해 방향 (화면 좌표) → 카메라 기준. E: 땅이 받는 조도 (v0.118 모래)
   setLight(sun, amb, dir, camera, E) {
+    this.eye.setFromMatrixPosition(camera.matrixWorld); // (v0.169 오토바이 회전 고리가 보는 쪽으로 벌어지게)
     this.uni.uSun.value.copy(sun);
     this.uni.uAmb.value.copy(amb);
     this.uni.uSunV.value.copy(dir).transformDirection(camera.matrixWorldInverse);

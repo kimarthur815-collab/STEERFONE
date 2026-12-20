@@ -1,7 +1,7 @@
 // 중계(직접 연결이 안 될 때)의 순수한 부분: MQTT 묶음 · 잠그기 · 상태 보내는 간격 — 실행: node tests/net.test.mjs
 import assert from 'node:assert/strict';
 globalThis.location ??= { search: '' };
-const { mqttPacket, mqttHello, mqttSub, mqttPub, mqttReader, roomSecret, lock, unlock, RelayConn, RELAY, packState, unpackState, peerOptions } = await import('../js/net.js');
+const { mqttPacket, mqttHello, mqttSub, mqttPub, mqttReader, roomSecret, lock, unlock, RelayConn, RELAY, packState, unpackState, peerOptions, PhoneNet } = await import('../js/net.js');
 const te = new TextEncoder(), td = new TextDecoder();
 // 길이 칸: 127까지 한 칸, 넘으면 두 칸·세 칸
 assert.deepEqual([...mqttPacket(0x30, new Uint8Array(127)).slice(0, 2)], [0x30, 127]);
@@ -33,6 +33,10 @@ assert.ok(n > 40 && sent.length >= 6 && sent.length <= 400 / RELAY.state + 2, `$
 const k = sent.length; conn.send(packState(++n, { angle: 5, gas: true })); assert.equal(sent.length, k + 1); assert.equal(unpackState(sent[k][1]).gas, true);
 conn.send({ t: 'ev', id: 1 }); conn.send({ t: 'ev', id: 1 }); assert.equal(sent.length, k + 3);
 let closed = 0; conn.on('close', () => closed++); conn.close(); conn.close(); assert.equal(closed, 1); assert.equal(sent.at(-1)[0], 'x');
+// 같은 공유기인지: 두 쪽의 바깥 주소 비교 (집 안 주소·후보가 아직 없을 때는 모름)
+const sdp = (ip) => ({ sdp: `a=candidate:1 1 udp 2113937151 172.30.1.54 42035 typ host\r\n${ip ? `a=candidate:2 1 udp 1677729535 ${ip} 42035 typ srflx raddr 0.0.0.0 rport 0\r\n` : ''}` }), P = new PhoneNet('steerfone-AB2CD', 0, 'x', 'KEY');
+const peek = (a, b) => { P.sameNet = null; P._peek({ peerConnection: { localDescription: sdp(a), remoteDescription: sdp(b) } }); return P.sameNet; };
+assert.equal(peek('175.211.16.112', '175.211.16.112'), true); assert.equal(peek('39.7.1.2', '175.211.16.112'), false); assert.equal(peek('39.7.1.2', null), null); P._peek(null); assert.equal(P.sameNet, null);
 // 직접 연결: 사라진 공짜 전달 서버를 안 씀
 assert.ok(!JSON.stringify(peerOptions()).includes('turn.peerjs.com'));
 console.log('net ok (중계 묶음 · 잠그기 · 보내는 간격)');
