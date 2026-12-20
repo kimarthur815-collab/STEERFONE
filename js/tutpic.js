@@ -112,3 +112,30 @@ export function tutPicLight(root, n, go) {
   for (let i = 0; i < 5; i++) { const e = root.querySelector(`#tpL${i}`); if (e) e.setAttribute('opacity', i < n ? 1 : 0); }
   const w = root.querySelector('#tpWord'), g = root.querySelector('#tpGo'); if (w) { w.textContent = go ? ko('지금 누르기!') : ko('기다려요…'); w.setAttribute('fill', go ? ON : '#ffcf1a'); } if (g) g.setAttribute('opacity', go ? 1 : 0);
 }
+
+// (v0.175 사용자 "조작법 처음 바꾸면 간단한 설명 나오게좀") 조작법 그림: k 'btn' 화면 단추 · 'tilt' 기울이기 · 'manual' 수동 변속 (kb 키보드로 하는 중).
+//   글 세 줄과 같은 차례로: 꺾기 → 가속·브레이크 → 드리프트 (수동은 올리기 → 내리기)
+export function ctrlPic(k, { kb = false, boost = ko('부스트') } = {}) {
+  const dur = 7.5, frame = (w, h) => `<rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx="15" fill="#0c0d10" stroke="#8a909c" stroke-width="3"/>`;
+  const turn = (v, t) => `<animateTransform attributeName="transform" type="rotate" dur="${dur}s" repeatCount="indefinite" calcMode="spline" values="${v.join(';')}" keyTimes="${t.join(';')}" keySplines="${v.slice(1).map(() => '.4 0 .6 1').join(';')}"/>`;
+  const drive = (v, t, x = 0, y = 0) => `<g transform="translate(${x} ${y})"><g>${turn(v, t)}${car}</g></g>`; // 위에서 본 차가 누른 쪽으로 꺾임
+  let s = '';
+  if (k === 'btn') {
+    const b = (x, y, r, l, p) => key(x - r, y - r, r * 2, r * 2, l, p, dur, '', r), L = [[0.03, 0.15]], R = [[0.19, 0.31]], G = [[0.36, 0.47]], B = [[0.5, 0.61]], D = [[0.68, 0.96]];
+    s = `<g transform="translate(160 78)">${frame(286, 132)}${drive([0, -24, 0, 24, 0, 0, 34, 34, 0], [0, 0.07, 0.16, 0.25, 0.33, 0.68, 0.76, 0.93, 1], -2, -24)}<g class="tp-n">`
+      + b(-104, 22, 21, '◀', L) + b(-58, 22, 21, '▶', [...R, ...D]) + b(110, 34, 25, ko('가속'), [...G, ...D]) + b(59, 38, 22, ko('브레이크'), B) + b(67, -9, 21, ko('드리프트'), D) + b(113, -17, 20, boost) + '</g></g>';
+  } else if (k === 'tilt') {
+    const half = (x, l, ts) => `<rect x="${x}" y="-54" width="112" height="108" fill="${KEY}"/><g opacity="0"><rect x="${x}" y="-54" width="112" height="108" fill="${ON}"/>${blink(ts, dur)}</g><text x="${x + 56}" y="38" class="tp-s">${l}</text><g opacity="0"><text x="${x + 56}" y="38" class="tp-s" style="fill:#0d0d0d">${l}</text>${blink(ts, dur)}</g>`;
+    const G = [[0.42, 0.53]], B = [[0.56, 0.66]], D = [[0.72, 0.96]];
+    s = `<g transform="translate(160 75) scale(.78)"><g>${turn([0, -16, 0, 16, 0, 0, 16, 16, 0], [0, 0.09, 0.19, 0.29, 0.38, 0.7, 0.78, 0.92, 1])}${frame(246, 124)}${half(-114, ko('브레이크'), [...B, ...D])}${half(2, ko('가속'), [...G, ...D])}</g>`
+      + `${drive([0, -24, 0, 24, 0, 0, 40, 40, 0], [0, 0.09, 0.19, 0.29, 0.38, 0.7, 0.78, 0.92, 1], 0, -14)}</g>`;
+  } else { // 수동: 막대가 다 차면 올리기, 느려지면 내리기
+    const U = [[0.2, 0.26], [0.46, 0.52]], Dn = [[0.8, 0.86]], g = (n, ts) => `<text x="92" y="66" class="tp-w" fill="${INK}" font-size="70" opacity="0" style="font-family:var(--fn)">${n}${blink(ts, dur)}</text>`;
+    const w = [0, 150, 70, 150, 60, 60, 24, 96, 96], t = [0, 0.2, 0.26, 0.46, 0.52, 0.66, 0.8, 0.86, 1];
+    s = g(1, [[0, 0.24]]) + g(2, [[0.24, 0.5], [0.84, 1]]) + g(3, [[0.5, 0.84]])
+      + `<rect x="18" y="116" width="150" height="8" fill="#fff" opacity=".28"/><rect x="18" y="116" height="8" width="0" fill="#fff"><animate attributeName="width" dur="${dur}s" repeatCount="indefinite" values="${w.join(';')}" keyTimes="${t.join(';')}"/></rect><g opacity="0"><rect x="18" y="116" width="150" height="8" fill="${ON}"/>${blink([[0.17, 0.22], [0.43, 0.48]], dur)}</g>`
+      + (kb ? key(236, 26, 42, 42, 'E', U, dur) + key(236, 84, 42, 42, 'Q', Dn, dur) : key(236, 22, 46, 46, '▲', U, dur, '', 23) + key(236, 82, 46, 46, '▼', Dn, dur, '', 23))
+      + word(212, 47, ko('올리기'), U, dur, ON, 15).replace('<text ', '<text style="text-anchor:end" ') + word(212, 106, ko('내리기'), Dn, dur, ON, 15).replace('<text ', '<text style="text-anchor:end" ');
+  }
+  return `<svg viewBox="0 0 320 150" aria-hidden="true"><rect x="-160" width="640" height="150" fill="#17181b"/>${s}</svg>`;
+}

@@ -20,9 +20,10 @@ export class Picker {
     Object.assign(this, o);
     this.on = false; this.kind = 'sport'; this.stage = null; this.paint = 0; this.el = $('pick');
     this.hex = new Hexagon($('pkHex')); this.card = new SkillCard($('pkSkill'));
-    $('pkCars').innerHTML = IDS.map((id) => `<button type="button" class="vc" role="radio" data-car="${id}"><b>${VEHICLES[id].name}</b><small>${VEHICLES[id].line}</small><em></em></button>`).join('');
+    $('pkCars').innerHTML = IDS.map((id) => `<button type="button" class="vc" role="radio" data-car="${id}"><img alt=""><b>${VEHICLES[id].name}</b><small>${VEHICLES[id].line}</small><em></em></button>`).join('');
     this.cards = [...$('pkCars').children];
-    $('pkCars').onclick = (e) => { const b = e.target.closest('[data-car]'); if (b) this.pick(b.dataset.car); };
+    $('pkCars').onclick = (e) => { const b = e.target.closest('[data-car]'); if (b && !this.slid) this.pick(b.dataset.car); };
+    this._slide();
     $('pkCol').innerHTML = this.liveries.map((l, i) => `<button type="button" role="radio" data-c="${i}" aria-label="${COLOR_NAME[i]}" title="${COLOR_NAME[i]}" style="--c:${l.base}"><i></i><em></em></button>`).join('');
     this.cols = [...$('pkCol').children];
     $('pkCol').onclick = (e) => { const b = e.target.closest('[data-c]'); if (b) this.color(+b.dataset.c); };
@@ -64,10 +65,12 @@ export class Picker {
     this.kind = kind;
     this.hex.set(kind, !CALM.matches); this.card.set(kind);
     this.cards.forEach((b) => { const on = b.dataset.car === kind; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; });
+    this._see(dir && !CALM.matches);
   }
   // 색 (v0.103): 남이 먼저 고른 색은 못 고름
   _paint(i) {
     this.paint = i; this.lv = this.liveries[i]; this.el.style.setProperty('--hc', hexColor(this.lv));
+    for (const b of this.cards) b.firstChild.src = `img/vehicles/s/${b.dataset.car}-${i}.webp`; // (v0.175 사용자 "전처럼 그림 안나와서 살짝 불편해") 목록 그림도 고른 색으로
     this.cols.forEach((b, k) => { const t = this.taken[k], on = k === i; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; b.disabled = t !== undefined && !on; b.lastChild.textContent = t !== undefined && !on ? t : ''; });
   }
   color(i, snd) {
@@ -113,6 +116,19 @@ export class Picker {
     if (this.stage) this.stage.frame = { x: v.offsetLeft / W, y: v.offsetTop / H, w: v.offsetWidth / W, h: v.offsetHeight / H };
   }
   // 끌어서 돌리기: 단추가 아닌 곳 아무 데나
+  // (v0.175 사용자 "좀 크게 해줘 드래그해서 위아래로 가능하게") 왼쪽 목록: 손가락은 브라우저 스크롤 그대로(css overflow), 마우스는 여기서 끌어 줌 (휠도 됨)
+  _slide() {
+    const L = $('pkCars'); let id = null, y = 0, top = 0;
+    L.addEventListener('pointerdown', (e) => { e.stopPropagation(); this.slid = false; if (e.pointerType !== 'mouse' || e.button) return; id = e.pointerId; y = e.clientY; top = L.scrollTop; });
+    addEventListener('pointermove', (e) => { if (e.pointerId !== id) return; const d = e.clientY - y; if (Math.abs(d) > 5) this.slid = true; if (this.slid) L.scrollTop = top - d; });
+    for (const n of ['pointerup', 'pointercancel']) addEventListener(n, (e) => { if (e.pointerId === id) id = null; });
+  }
+  // 고른 줄이 다 보이게 (이름이 커지면서 자리가 바뀌니 한 박자 뒤에)
+  _see(smooth) {
+    const L = $('pkCars'), b = this.cards.find((c) => c.classList.contains('on')); clearTimeout(this._seeT); if (!b) return;
+    const go = () => { const t = b.offsetTop, h = b.offsetHeight, m = L.clientHeight * 0.16, to = t - m < L.scrollTop ? t - m : t + h + m > L.scrollTop + L.clientHeight ? t + h + m - L.clientHeight : null; if (to !== null) L.scrollTo({ top: to, behavior: smooth ? 'smooth' : 'auto' }); };
+    if (smooth) this._seeT = setTimeout(go, 210); else go();
+  }
   _drag() {
     let id = null, x = 0, y = 0, t = 0;
     const el = this.el;

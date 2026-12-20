@@ -1,7 +1,7 @@
 <!doctype html>
-<html lang="ko" translate="no">
+<html lang="ko" translate="no" style="touch-action:none">
 <head>
-<meta charset="utf-8">
+<meta charset="utf-8"> <!-- (v0.175) <html>에 touch-action을 바로 적은 까닭: 모양(css)이 오기 전에 닿은 엄지를 브라우저가 '화면 밀기'로 가져가면, 그 엄지를 뗄 때까지 가속·브레이크가 안 먹음 (js/fingers.js) -->
 <meta name="google" content="notranslate"> <!-- (v0.174) 말은 게임이 직접 바꿈 (js/ko.js) — 브라우저 번역이 끼어들면 글이 섞임 -->
 <script id="lang-pick">
 // (v0.171) 말: 이 기기가 쓰는 말에 한국어가 있으면 한국어, 없으면 영어 (나머지는 js/ko.js. 시험할 땐 ?lang=en)
@@ -20,18 +20,18 @@ document.documentElement.lang = window.__lang;
 <title>STEERFONE</title>
 <style>
 html,body{margin:0;height:100%;background:#0d0d0d;overflow:hidden}
-#game{position:fixed;inset:0;width:100%;height:100%;border:0;display:block}
+#game{position:fixed;inset:0;width:100%;height:100%;border:0;display:block;touch-action:none}
 #shellMsg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.7);font:700 15px/1.5 'Steer Gothic',system-ui,sans-serif}
 </style>
 </head>
 <body>
 <div id="shellMsg">불러오는 중</div>
 <script>if (window.__lang === 'en') document.getElementById('shellMsg').textContent = 'Loading';</script>
-<script src="vendor/peerjs.min.js?v=766416c5"></script>
+<script src="vendor/peerjs.min.js?v=06e866a5"></script>
 <script>window.__netWait = true;</script>
 <script type="module">
 // (v0.140) 폰 연결은 여기서 잡고 있음: 맵을 바꿔 안쪽 게임을 다시 불러와도 폰이 안 끊김 (js/net.js displayNet)
-import('./js/net.js?v=766416c5').then((m) => { window.__net = new m.DisplayNet(); }).catch(() => { window.__netWait = false; });
+import('./js/net.js?v=06e866a5').then((m) => { window.__net = new m.DisplayNet(); }).catch(() => { window.__netWait = false; });
 </script>
 <script>
 // (v0.128 흰 화면 고침) 전체화면 껍데기. 맵·그래픽을 바꾸면 게임(iframe)만 다시 불러오고, 전체화면은 이 페이지가 잡고 있어서 안 풀림.

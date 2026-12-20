@@ -10,7 +10,7 @@ def boot(p,q='mid',mp='coast',w=1280,h=720,car='sport',extra='',touch=False,dpr=
     b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--disable-background-networking','--disable-component-update','--disable-sync','--no-first-run','--disable-default-apps'])
     g=b.new_context(locale='ko-KR', viewport={'width':w,'height':h},has_touch=touch,is_mobile=touch,device_scale_factor=dpr).new_page()
     g.route(lambda u:not(u.startswith('http://127.0.0.1') or u.startswith('data:') or u.startswith('blob:')),lambda r:r.abort())
-    g.add_init_script(f"localStorage.setItem('steerfone.tut','1');if(!localStorage.getItem('steerfone.car'))localStorage.setItem('steerfone.car','{car}')")
+    g.add_init_script(f"localStorage.setItem('steerfone.tut','1');localStorage.setItem('steerfone.ctrlSeen','btn,tilt,manual');if(!localStorage.getItem('steerfone.car'))localStorage.setItem('steerfone.car','{car}')")
     g.on('console',lambda m:m.type=='error' and 'Failed to load' not in m.text and 'PeerJS' not in m.text and 'peerjs' not in m.text and print('C',m.text[:400]));g.on('pageerror',lambda e:print('E',str(e)[:800]))
     g.goto(f'http://127.0.0.1:{PORT}/index.html?q={q}&map={mp}{extra}',wait_until='domcontentloaded');g.wait_for_function("window.__sf&&window.__sf.net",timeout=90000)
     g.wait_for_function("__sf.world.horseKit&&__sf.world.classicKit&&__sf.world.riderKit",timeout=90000)

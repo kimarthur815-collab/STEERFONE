@@ -73,7 +73,7 @@ var OPEN = (function () {
 [hidden] { display:none !important; }
 html, body { height:100%; background:var(--k); color:#fff; font:500 1rem/1.45 var(--f); -webkit-font-smoothing:antialiased; -webkit-text-size-adjust:100%; word-break:keep-all; overflow-wrap:anywhere; }
 .leave body { display:none; }
-#pic { position:fixed; inset:0; background:var(--k) url(img/ui/lobby.webp) 31% 50% / cover no-repeat; } #pic::after { content:''; position:absolute; inset:0; background:linear-gradient(0deg, rgba(13,13,13,.94) 22%, rgba(13,13,13,0) 66%); }
+#pic { position:fixed; inset:0; background:var(--k) url(img/ui/lobby-p.webp) 50% 36% / cover no-repeat; } /* (v0.175 사용자 "카메라가 차에 너무 가까워": 세로로 새로 찍은 사진 — 차가 다 보임) */ #pic::after { content:''; position:absolute; inset:0; background:linear-gradient(0deg, rgba(13,13,13,.94) 22%, rgba(13,13,13,0) 66%); }
 #in { position:relative; display:flex; flex-direction:column; min-height:100vh; min-height:100dvh; overflow:hidden; }
 .mark { margin:-1.07vw 0 auto 1.78vw; font:900 12.263vw/1 var(--fn); font-stretch:125%; letter-spacing:-.045em; color:var(--y); white-space:nowrap; }
 /* 앱 메뉴(⋯)가 오른쪽 위에 있는 앱: 거기를 가리킴. 저절로 넘어가면 볼 일이 없어서 조금 늦게 나옴 */
@@ -81,16 +81,16 @@ html, body { height:100%; background:var(--k); color:#fff; font:500 1rem/1.45 va
 #tag b { font-weight:800; } #tag i { font:800 1rem/1 var(--f); letter-spacing:.06em; } #tag svg { flex:none; width:1.5rem; height:1.5rem; } @keyframes tag { from { opacity:0; transform:translateY(-100%); } }
 .txt { padding:5rem var(--s) 1.2rem; } h1 { font:400 1.72rem/1.22 var(--fh); letter-spacing:-.035em; text-wrap:balance; } .txt p { margin-top:.5rem; color:rgba(255,255,255,.86); } #hint { font-size:.92rem; color:rgba(255,255,255,.7); }
 a, button { border:0; border-radius:0; background:none; color:#fff; text-align:left; text-decoration:none; cursor:pointer; }
-#go { position:relative; display:flex; align-items:center; min-height:6rem; padding:0 1rem 0 4.4rem; background:var(--y); color:var(--k); font:400 2.15rem/1.05 var(--fh); letter-spacing:-.035em; }
-#go::before { content:''; position:absolute; left:1.7rem; top:50%; width:1.4rem; height:1.85rem; margin-top:-.92rem; background:currentColor; clip-path:polygon(0 0, 100% 50%, 0 100%); } #go:active { background:#fff; }
-.two { display:flex; background:var(--k); padding-bottom:env(safe-area-inset-bottom); } .two button { flex:1 1 auto; min-height:4rem; padding:0 1rem 0 1.25rem; font:400 1.2rem/1.1 var(--fh); letter-spacing:-.03em; } .two button + button { box-shadow:inset 1px 0 0 rgba(255,255,255,.2); } .two button:active { background:#fff; color:var(--k); }
+#go { position:relative; display:flex; align-items:center; min-height:4.7rem; padding:0 1rem 0 3.6rem; background:var(--y); color:var(--k); font:400 1.7rem/1.05 var(--fh); letter-spacing:-.035em; }
+#go::before { content:''; position:absolute; left:1.55rem; top:50%; width:1.05rem; height:1.4rem; margin-top:-.7rem; background:currentColor; clip-path:polygon(0 0, 100% 50%, 0 100%); } #go:active { background:#fff; }
+.two { display:flex; background:var(--k); padding-bottom:env(safe-area-inset-bottom); } .two button { flex:1 1 auto; min-height:3.4rem; padding:0 1rem 0 1.25rem; font:400 1.08rem/1.1 var(--fh); letter-spacing:-.03em; } .two button + button { box-shadow:inset 1px 0 0 rgba(255,255,255,.2); } .two button:active { background:#fff; color:var(--k); }
 a:focus-visible, button:focus-visible { outline:3px solid #fff; outline-offset:-5px; }
 @media (orientation:landscape) and (max-height:560px) {
-  #pic { background-position:50% 62%; } #pic::after { background:linear-gradient(0deg, rgba(13,13,13,.75), rgba(13,13,13,.1) 70%); }
+  #pic { background:var(--k) url(img/ui/lobby.webp) 50% 62% / cover no-repeat; } #pic::after { background:linear-gradient(0deg, rgba(13,13,13,.75), rgba(13,13,13,.1) 70%); }
   #in.top .mark { margin-top:-.7vw; font-size:8.1vw; } .txt { position:absolute; left:0; bottom:0; width:46%; padding:0 1rem 1.5rem var(--s); text-shadow:0 1px 4px rgba(0,0,0,.6); } h1 { font-size:1.5rem; }
-  .stk { position:absolute; right:0; bottom:1.5rem; width:min(25rem, 52%); } #go { min-height:4.9rem; font-size:1.9rem; } .two { padding-bottom:0; } .two button { min-height:3.2rem; font-size:1.05rem; }
+  .stk { position:absolute; right:0; bottom:1.5rem; width:min(20rem, 46%); } #go { min-height:3.9rem; font-size:1.6rem; } .two { padding-bottom:0; } .two button { min-height:2.9rem; font-size:1rem; }
 }
-@media (orientation:portrait) and (max-height:500px) { .txt { padding-top:1.4rem; } h1 { font-size:1.45rem; } #go { min-height:4.7rem; font-size:1.8rem; } .two button { min-height:3.3rem; } }
+@media (orientation:portrait) and (max-height:500px) { .txt { padding-top:1.4rem; } h1 { font-size:1.45rem; } #go { min-height:4rem; font-size:1.55rem; } .two button { min-height:3rem; } }
 </style>
 </head>
 <body>

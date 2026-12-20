@@ -20,7 +20,7 @@ import { WINTER, winterProps, bakeGlow, lakeDist } from './winter.js';
 import { makeSnowGround, NIGHT, SOFT_GLSL } from './env/winterground.js';
 import { WinterView } from './env/winterview.js';
 import { winterRoad } from './env/winterroad.js';
-import { pickQuality, DynRes } from './env/quality.js';
+import { dprFor, pickQuality, DynRes } from './env/quality.js';
 import { makeLampUniforms, addLampPools, setCheapLight, setGlow, MAX_LAMPS } from './env/lamps.js';
 import { TreeKit } from './env/trees.js';
 import { Forest, plant, forestDensityTexture, FOREST } from './env/forest.js';
@@ -46,7 +46,9 @@ import { loadSledKit, SledCar } from './sled/sled.js';
 //   튕겨 나간 레이서 뒤 back m·위 up m에서 따라 봄, in초에 걸쳐 갔다가 다시 탈 때 out초에 걸쳐 돌아옴
 // (v0.162 사용자 "오토바이 좀 기운대로 화면 딱 각도 맞게 돌아가게" — tilt 0.3 → 1: 카메라가 오토바이에 붙은 것처럼 똑같은 각도로, 오토바이를 축으로 같이 누움 ·
 //   "빠르면 좀 더 카메라 가까워지는 거" — 사용자 결정 '가까이 + 시야 넓게': 빠를수록(CHASE_FEEL.kmh) near m 가까이·low m 낮게, 시야 fov° 더 넓게. air: 공중에서 도는 동안 뒤로 물러나는 m · jump: 점프 장면 카메라 거리 배)
-const BIKE_CAM = { tilt: 1, back: 3.2, up: 1.4, in: 0.4, out: 0.6, near: 1.5, low: 0.35, fov: 6, air: 1.3, jump: 0.62 };
+// (v0.175 사용자 "오토바이 너무 화면 전환이 확확 되는 것 같아 멀미나") 기우는 건 js/bike/tilt.js로(덜·천천히). 윌리할 때 넓어지는 시야도 절반·천천히(calm), 튕겨 나간 레이서를 보러 갔다 오는 것도 천천히(in·out)
+import { bikeTilt } from './bike/tilt.js';
+const BIKE_CAM = { calm: 0.5, back: 3.2, up: 1.4, in: 0.65, out: 1, near: 1.5, low: 0.35, fov: 6, air: 1.3, jump: 0.62 };
 const OWN_CAM = { near: 5.2, side: 1.2, h: 1.4, follow: 1.8 }; // (v0.160 치인 조종자를 보는 카메라) 앞쪽 m · 길 쪽 m · 높이 m · 따라가는 빠르기
 const SPOT = { dark: 0.45, t: 0.7 }; // (v0.160 튜토리얼 신호등) 둘레를 어둡게 하는 정도 · 어두워지는 초
 import { loadBikeKit, BikeCar } from './bike/bike.js'; // (오토바이)
@@ -98,7 +100,7 @@ const CHASE_FEEL = { kmh: [40, 230], back: 0.6, up: -0.65, fov: 18, vMax: 78, bl
 // (v0.042 한 화면 2인용) 사람마다 따로인 것: 카메라·미니맵·카메라 흔들림 상태
 const AXIS_Z = new THREE.Vector3(0, 0, 1);
 const RIG_KEYS = ['car', 'cam', 'camera', '_camYaw', '_hbCam', '_camX', '_camY', '_camLift', '_spd3', '_bkK', '_flK', '_cs', '_bst', '_flash', '_ca', '_fovKick', '_hbWas', '_glWas', '_hNow', '_vMax',
-  'navCanvas', '_navI', '_rdK', '_rdT', '_rdD', '_rdL'];
+  'navCanvas', '_navI', '_rdK', '_rdT', '_rdD', '_rdL', '_ln', '_lnV'];
 // 코스 지도 (v0.170 사용자가 고른 새 화면: 판 없이 코스 전체를 선으로): 캔버스 크기, 커브로 칠 반지름·합칠 거리, 급커브 반지름, 선 굵기
 const NAV = { w: 480, h: 360, curveR: 110, merge: 40, hairpinR: 50, pad: 20, line: 9 };
 
@@ -533,7 +535,7 @@ export class World {
     this.Q = pickQuality();
     setCheapLight(!!this.Q.cheap, !!this.Q.cheapNature); // (v0.102 아주 낮음: 길·땅·나무의 빛을 간단히 — 재질을 만들기 전에)
     const r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-    this.baseDpr = Math.min(window.devicePixelRatio || 1, this.Q.dpr);
+    this.baseDpr = dprFor(this.Q, window.devicePixelRatio || 1, window.innerWidth, window.innerHeight); // (v0.175 픽셀 수 한계)
     r.setPixelRatio(this.baseDpr);
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1456,7 +1458,7 @@ export class World {
     // (v0.038 폰 한 대 모드에서 페이지를 돌려 세우면 body 크기가 화면 크기)
     // (v0.166) 안 돌려 세웠으면 창 크기 그대로 (아이폰 사파리는 주소창이 보일 때 body 높이가 실제보다 클 수 있음)
     const sr = document.body.classList.contains('solo-rot'), w = (sr && document.body.clientWidth) || window.innerWidth, h = (sr && document.body.clientHeight) || window.innerHeight;
-    this.renderer.setPixelRatio(this.baseDpr * (this.dyn ? this.dyn.scale : 1));
+    this.baseDpr = dprFor(this.Q, window.devicePixelRatio || 1, w, h); this.renderer.setPixelRatio(this.baseDpr * (this.dyn ? this.dyn.scale : 1));
     this.renderer.setSize(w, h, false);
     const aspect = (this.split ? Math.floor(w / 2) : w) / h; // (v0.042 2인용: 반쪽 화면)
     const cur = this.rigIdx || 0;
@@ -1523,8 +1525,9 @@ export class World {
     this._fovKick = (this._fovKick || 0) * Math.exp(-dt * 3.5);
     // (v0.048) 부스트: 켜면 시야가 확 넓어지고 가장자리가 더 흐름 (켜질 때 빨리, 꺼지면 천천히)
     const bTo = dash && dash.boost && on && kmh > 5 ? 1 : 0; // (v0.093 멈춰 선 로봇은 화면이 안 흐르게)
-    this._bst = (this._bst || 0) + (bTo - (this._bst || 0)) * (1 - Math.exp(-dt * (bTo ? 6 : 2.2)));
-    const h = calm ? JUMP_CAM.fov : this.hFov + (CF.fov + BIKE_CAM.fov * (this._bkK || 0)) * this._spd3 + 6 * this._fovKick + BOOST_FEEL.fov * this._bst, vMax = CF.vMax + BOOST_FEEL.vMax * this._bst;
+    const bk = this._bkK || 0, gentle = 1 - (1 - BIKE_CAM.calm) * bk; // (v0.175 오토바이는 확 넓어지지 않게)
+    this._bst = (this._bst || 0) + (bTo - (this._bst || 0)) * (1 - Math.exp(-dt * (bTo ? 6 - 3 * bk : 2.2 - 0.8 * bk)));
+    const h = calm ? JUMP_CAM.fov : this.hFov + (CF.fov + BIKE_CAM.fov * bk) * this._spd3 + (6 * this._fovKick + BOOST_FEEL.fov * this._bst) * gentle, vMax = CF.vMax + BOOST_FEEL.vMax * this._bst;
     if (!this.pick && (Math.abs(h - (this._hNow || 0)) > 0.04 || vMax !== this._vMax)) { this._hNow = h; this._vMax = vMax; this._applyFov(h, vMax); }
     const hz = this.post.haze.uniforms;
     hz.uBlur.value = on ? CF.blur * Math.pow(this._spd3, 1.2) + BOOST_FEEL.blur * this._bst : 0;
@@ -1632,8 +1635,8 @@ export class World {
     if (fm && fm.sled) { this.cam.position.z += SLED_CAM.back; this.cam.position.y += SLED_CAM.up; k3.pitch += SLED_CAM.pitch; }
     if (this._small > 0.01) { const C = RC_CAM, k = this._small, back = this.cam.position.z; this.cam.position.set(k3.x * (1 - 0.4 * k), k3.up + (C.up + (k3.up - CHASE.up) * 0.4 - k3.up) * k, back + (C.back + (back - CHASE.back) * 0.5 - back) * k); k3.pitch += C.pitch * k; } // (v0.131 RC카: 낮고 가까이)
     this.cam.rotation.set(k3.pitch, 0, this.viewRoll); // (폰 한 대 모드: 폰을 돌려도 세상은 수평)
-    const ln = fm && fm.bike ? fm.lean * (1 - fm.fall) * BIKE_CAM.tilt : 0;
-    if (ln) { // (v0.162) 오토바이가 누운 각 그대로: 바퀴가 땅에 닿은 앞뒤 축을 중심으로 카메라 자리와 방향을 같이 돌림 → 화면 속 오토바이는 똑바로, 세상이 기욺
+    const ln = bikeTilt(this, fm && fm.bike ? fm.lean * (1 - fm.fall) : 0, dt, this.camK || 1);
+    if (ln) { // (v0.162) 바퀴가 땅에 닿은 앞뒤 축을 중심으로 카메라 자리와 방향을 같이 돌림
       const c = Math.cos(ln), s = Math.sin(ln), p = this.cam.position, x = p.x, y = p.y; p.x = x * c - y * s; p.y = x * s + y * c;
       this.cam.quaternion.premultiply((this._lnQ || (this._lnQ = new THREE.Quaternion())).setFromAxisAngle(AXIS_Z, ln));
     }

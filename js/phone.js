@@ -3,6 +3,7 @@ import { PhoneNet, packState, makeEventSender } from './net.js';
 import { upFromBetaGamma, rollAngle, steerAngle, holdFromUp, upright, uiRotation, STEER_SENS, STEER_SENS_KEY, scaleSteer, makeSteerFilter, PHONE_BASE } from './steer.js';
 import { goFullscreen } from './device.js';
 import { bindBtnPad } from './btnpad.js';
+import { trackFingers } from './fingers.js'; // (v0.175)
 import { mapCard } from './mapcard.js';
 import { OPT, optLabel, optNext } from './menuopt.js';
 import { ko, josa } from './ko.js';
@@ -197,10 +198,13 @@ function btnMode(on) {
 }
 $('zeroBtn').onclick = () => { btnPick = performance.now(); sendEvent({ kind: 'set', key: 'steer', value: 'btn' }); btnMode(true); };
 let btnPick = 0; // 폰에서 고른 직후엔 (오가는 중인) 예전 설정 알림으로 되돌리지 않음
+// (v0.175) 판이 뜨기 전부터 폰에 대고 있던 엄지: 달리기 시작하고 조금 뒤부터 받음 (출발 신호 동안 얹어 둔 것이 부정 출발이 되지 않게)
+let goAt = 0;
+function padAdopt() { return ['race', 'free'].includes(ui.screen) && performance.now() - goAt > 900; }
 const btnPad = bindBtnPad($('bpad'), (st) => {
   S.gas = st.gas; S.brake = st.brake; S.left = st.left; S.right = st.right; S.boost = st.boost; S.side = st.side;
   send();
-});
+}, padAdopt);
 
 // (v0.067) 맵 고르기: 게임 화면이 보낸 맵 목록 (바뀔 때만 다시 그림)
 let pMapKey = '';
@@ -269,7 +273,7 @@ function pPanel(on) { $('pMain').hidden = on; $('pSet').hidden = !on; }
 function applyUi() {
   if (ui.menu && ui.menu.steer && performance.now() - btnPick > 1500) { const b = ui.menu.steer === 'btn'; if (b !== S.btn) { btnMode(b); return; } } // (v0.066 게임 쪽 설정을 따름)
   if (!S.zeroed) return; // 가운데 맞추기 전엔 그 화면 그대로
-  const sc = ui.screen;
+  const sc = ui.screen; if (sc !== lastSc && ['race', 'free'].includes(sc)) goAt = performance.now();
   const pz = !!ui.pause && ['grid', 'race', 'free'].includes(sc); // (v0.158 일시정지)
   const padOn = sc !== 'menu' && sc !== 'finish' && sc !== 'watch' && sc !== 'score' && !pz;
   $('pauseScreen').hidden = !pz;
@@ -383,38 +387,9 @@ for (const [id, d] of [['shUp', 1], ['shDown', -1], ['bShUp', 1], ['bShDown', -1
 }
 
 // ---------- 페달: 누르면 100%, 떼면 0% ----------
-const pedalIds = {};
-function releasePedals() {
-  for (const key of ['gas', 'brake']) {
-    if (pedalIds[key]) pedalIds[key].clear();
-    S[key] = false;
-    $(key).classList.remove('on');
-  }
-  send();
-}
-function bindPedal(el, key) {
-  const ids = new Set();
-  pedalIds[key] = ids;
-  const update = () => {
-    const on = ids.size > 0;
-    if (on === S[key]) return;
-    S[key] = on;
-    el.classList.toggle('on', on);
-    send();
-  };
-  el.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    ids.add(e.pointerId);
-    try { el.setPointerCapture(e.pointerId); } catch (err) { /* */ }
-    update();
-  });
-  const up = (e) => { if (ids.delete(e.pointerId)) update(); };
-  el.addEventListener('pointerup', up);
-  el.addEventListener('pointercancel', up);
-  el.addEventListener('lostpointercapture', up);
-}
-bindPedal($('gas'), 'gas');
-bindPedal($('brake'), 'brake');
+// (v0.175 손가락은 js/fingers.js가 따라감: 브라우저가 한 손가락의 신호를 끊어도 다른 엄지는 그대로 먹게)
+const pedals = ['gas', 'brake'].map((key) => trackFingers($(key), { at: () => key, adopt: padAdopt, change: (on) => { S[key] = on.has(key); $(key).classList.toggle('on', S[key]); send(); } }));
+function releasePedals() { for (const p of pedals) p.release(); }
 
 // 두 손가락 확대·길게 누르기 메뉴 막기
 document.addEventListener('gesturestart', (e) => e.preventDefault());

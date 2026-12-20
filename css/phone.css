@@ -3,7 +3,7 @@
 html.por { --u:min(1.15px, calc(var(--vw) / 3.7)); }
 /* 폰을 어느 방향으로 쥐든 화면이 내 쪽으로 서 있게 통째로 돌림 (js가 크기·각도 정함) */
 #stage { position:fixed; left:50%; top:50%; width:100vw; height:100vh; overflow:hidden; transform:translate(-50%, -50%); transform-origin:50% 50%; background:var(--k); }
-#stage > .bgs img { object-position:50% 62%; } .por #stage > .bgs img { object-position:30% 50%; }
+#stage > .bgs img { object-position:50% 62%; } .por #stage > .bgs .wide, html:not(.por) #stage > .bgs .tall { display:none; } /* (v0.175 세로로 들면 세로로 찍은 사진) */
 #stage > .overlay { background:rgba(10,10,10,.8); } #stage > #start { background:none; } #stage > #menuScreen { background:linear-gradient(180deg, rgba(10,10,10,.5), rgba(10,10,10,.28) 24%, rgba(10,10,10,.28) 40%, rgba(10,10,10,.82) 78%); } #stage > #menuScreen:has(#pSet:not([hidden])) { background:rgba(10,10,10,.84); }
 #stage #ver { position:absolute; display:none; } #zeroScreen:not([hidden]) ~ #ver { display:block; } /* (버전은 조종 방법 고르는 화면에만) */
 .st.ok { color:var(--y) !important; }
@@ -11,12 +11,12 @@ html.por { --u:min(1.15px, calc(var(--vw) / 3.7)); }
 /* ---------- 시작 ---------- */
 #start::before { content:''; position:absolute; inset:0; background:linear-gradient(0deg, rgba(10,10,10,.6), rgba(10,10,10,0) 46%); }
 #startHint { padding:0 1.75rem .875rem; font:700 .875rem/1.45 var(--f); text-shadow:0 1px 4px rgba(0,0,0,.7); }
-.por .stk { left:0; right:0; bottom:0; width:auto; } .por .stk .go { padding-bottom:0; } .por .stk .go:not(.alt) { min-height:6rem; font-size:2.25rem; }
+.por .stk { left:0; right:0; bottom:0; width:auto; } .por .stk .go { padding-bottom:0; } .por .stk .go:not(.alt) { min-height:4.625rem; font-size:1.75rem; }
 .por #start::before { background:linear-gradient(0deg, rgba(10,10,10,.9), rgba(10,10,10,0) 44%); }
 
 /* ---------- 조종 방법 ---------- */
-#zeroScreen:not(.tilt) #zero, #zeroScreen.tilt #zeroBtn { order:2; min-height:4.875rem; background:var(--k); color:#fff; } #zeroScreen:not(.tilt) #zero::before, #zeroScreen.tilt #zeroBtn::before { display:none; } #zeroScreen:not(.tilt) #zero b, #zeroScreen.tilt #zeroBtn b { font-size:1.5625rem; } #zeroScreen:not(.tilt) #zero small, #zeroScreen.tilt #zeroBtn small { font-weight:500; color:rgba(255,255,255,.8); }
-.por .stk.ctl .go:not(.alt) { min-height:6.5rem; } .por #zeroScreen:not(.tilt) #zero, .por #zeroScreen.tilt #zeroBtn { min-height:6.5rem; } .por .ctl .go b { font-size:1.75rem; } .por .ctl .go small { max-width:16.875rem; }
+#zeroScreen:not(.tilt) #zero, #zeroScreen.tilt #zeroBtn { order:2; min-height:4.25rem; background:var(--k); color:#fff; } #zeroScreen:not(.tilt) #zero::before, #zeroScreen.tilt #zeroBtn::before { display:none; } #zeroScreen:not(.tilt) #zero b, #zeroScreen.tilt #zeroBtn b { font-size:1.3125rem; } #zeroScreen:not(.tilt) #zero small, #zeroScreen.tilt #zeroBtn small { font-weight:500; color:rgba(255,255,255,.8); }
+.por .stk.ctl .go:not(.alt) { min-height:5.75rem; } .por #zeroScreen:not(.tilt) #zero, .por #zeroScreen.tilt #zeroBtn { min-height:5.75rem; } .por .ctl .go b { font-size:1.625rem; } .por .ctl .go small { max-width:16.875rem; }
 #zeroScreen .link { margin:.375rem 0 0 -.5rem; } #zeroHint:empty { display:none; } #zeroHint { color:var(--w2); }
 
 /* ---------- 달리는 동안: 기울이기 (왼쪽 브레이크 · 가운데 · 오른쪽 가속) ---------- */
@@ -40,7 +40,7 @@ html.por { --u:min(1.15px, calc(var(--vw) / 3.7)); }
 /* ---------- 달리는 동안: 버튼 (누르는 자리는 게임 화면의 폰 단추와 같은 자리, 더 크게) ---------- */
 #bwrap { position:absolute; inset:0; background:var(--k); touch-action:none; --h:max(min(1.4px, calc(var(--vh) / 3.1), calc(var(--vw) / 6.5)), min(calc(var(--vh) / 4.2), calc(var(--vw) / 7.6))); }
 #bwrap .bpad { position:absolute; } #bwrap .bpad button::before { background:#1c1c1c; } #bwrap .bpad button.on::before { background:#fff; } #bwrap .bpad [data-b="gas"].on::before { background:var(--y); border-color:var(--y); }
-#bwrap .bpad .bp-l button { --d:calc(96 * var(--h)); height:calc(190 * var(--h)); } #bwrap .bpad [data-b="right"] { left:calc(97 * var(--h)); } #bwrap .bpad .bp-l i { bottom:calc(61 * var(--h)); }
+#bwrap .bpad { --ax:calc(6 * var(--h)); --ay:calc(24 * var(--h)); } .por #bwrap .bpad { --ax:0px; --ay:0px; } #bwrap .bpad .bp-l button { --d:calc(92 * var(--h)); height:calc((190 * var(--h)) + var(--ay)); } #bwrap .bpad .bp-l i { bottom:calc((61 * var(--h)) + var(--ay)); }
 #bwrap > .phud, #bwrap > .pbtns { position:absolute; left:calc(50% + calc(2 * var(--h))); width:calc(196 * var(--h)); transform:translateX(-50%); z-index:1; } #bwrap > .phud { top:calc(20 * var(--h)); } #bwrap > #status3 { position:absolute; z-index:1; left:calc(50% + calc(2 * var(--h))); top:calc(100 * var(--h)); transform:translateX(-50%); } #bwrap > .pbtns { top:calc(136 * var(--h)); } #bwrap .pbtns .shift { height:calc(58 * var(--h)); }
 
 /* ---------- 메뉴 · 설정 ---------- */
@@ -49,8 +49,8 @@ html.por { --u:min(1.15px, calc(var(--vw) / 3.7)); }
 #pSets { left:50%; right:auto; width:min(27.5rem, 70%); transform:translate(-50%, -46%); } #pSets .opt { height:2.75rem; grid-template-columns:1fr 2.75rem 7.5rem 2.75rem; } #pSets .opt::before { display:none; }
 
 /* ---------- 결과 · 관전 · 설명 · 고치는 법 ---------- */
-#finishScreen .stk, #watchScreen .stk { display:flex; flex-direction:column; } #finishScreen .go:not(.alt), #watchScreen .go:not(.alt) { min-height:5.25rem; font-size:2.125rem; } #finishScreen .go.alt, #watchScreen .go.alt { min-height:3.5rem; font-size:1.4375rem; } #finishScreen .go:disabled { min-height:3.5rem; }
-#netScreen { z-index:8; background:var(--k) !important; } #netScreen .sheet { width:min(26.875rem, calc(100% - 2 * var(--sl))); } #netScreen .sheet h2 { font-size:2rem; } #netScreen .numl { margin-top:1rem; gap:.6875rem; } html:not(.por) #netScreen .stk { width:min(21.25rem, 40%); } html:not(.por) #netScreen .stk .go:not(.alt) { min-height:4.875rem; font-size:1.875rem; }
+#finishScreen .stk, #watchScreen .stk { display:flex; flex-direction:column; } #finishScreen .go:disabled { min-height:2.875rem; }
+#netScreen { z-index:8; background:var(--k) !important; } #netScreen .sheet { width:min(26.875rem, calc(100% - 2 * var(--sl))); } #netScreen .sheet h2 { font-size:2rem; } #netScreen .numl { margin-top:1rem; gap:.6875rem; } html:not(.por) #netScreen .stk { width:min(19rem, 40%); }
 .sheet p:empty { display:none; }
 
 /* ---------- 폰을 세로로 든 채 (화면 세로 고정이거나 아직 안 돌렸을 때): 고르는 것은 위, 누르는 큰 단추는 맨 아래 ---------- */

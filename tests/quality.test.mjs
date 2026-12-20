@@ -1,6 +1,6 @@
 // 그래픽 등급 테스트 (성능 피드백): node tests/quality.test.mjs
 import assert from 'node:assert/strict';
-import { gpuCap, phoneGood, lowerTier, tierBelow, autoTier, pickQuality, probeGL, DynRes } from '../js/env/quality.js';
+import { gpuCap, phoneGood, lowerTier, tierBelow, autoTier, pickQuality, probeGL, DynRes, paceOf, dprFor, MAX_PIX } from '../js/env/quality.js';
 
 // 그래픽 칩 이름 → 등급 상한
 const cases = [
@@ -9,11 +9,11 @@ const cases = [
   ['ANGLE (Intel, Intel(R) UHD Graphics 620 (0x00005917) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'mid'],
   ['Intel(R) HD Graphics 400', 'low'], // 파이어폭스식 짧은 이름
   ['ANGLE (Intel Inc., Intel(R) UHD Graphics 630, OpenGL 4.1)', 'mid'],
-  ['ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x00009A49) Direct3D11 vs_5_0 ps_5_0, D3D11)', null],
+  ['ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x00009A49) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'mid'], // (v0.175 발열)
   ['ANGLE (Intel, Intel(R) Arc(TM) A770 Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)', null],
   ['ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002504) Direct3D11 vs_5_0 ps_5_0, D3D11)', null],
   ['ANGLE (AMD, AMD Radeon HD 7870 Direct3D11 vs_5_0 ps_5_0, D3D11)', null], // 'HD'라도 인텔이 아니면 그대로
-  ['ANGLE (AMD, AMD Radeon(TM) Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)', null],
+  ['ANGLE (AMD, AMD Radeon(TM) Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)', 'mid'], // (v0.175 내장)
   ['Apple GPU', null],
   ['ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)', null],
   ['Mali-G72', 'mid'],
@@ -109,4 +109,10 @@ const q = pickQuality();
   n = 0; const e = new DynRes(Q, () => {}); e.onFloor = () => n++; run((s) => 12 + 30 * s * s, 60, e); assert.ok(e.i >= 3 && e.i >= slow); assert.equal(n, 1, '많이 낮춘 채로 10초 → 한 번');
   n = 0; const f = new DynRes(Q, () => {}); f.onFloor = () => n++; run(16.7, 60, f); assert.equal(f.scale, 1); assert.equal(n, 0);
 }
+// (v0.175 사용자 "노트북으로 해봤는데 발열이 심했어") 빠른 화면은 60~82장으로 · 고해상도는 픽셀 수 한계 · 요즘 노트북 내장 그래픽은 자동이면 중간
+for (const [hz, n] of [[60, 1], [75, 1], [90, 1], [100, 1], [119.8, 2], [144, 2], [165, 2], [180, 3], [240, 4], [0, 1]]) { assert.equal(paceOf(hz, 'auto'), n, `${hz}Hz`); assert.equal(paceOf(hz, 'max'), 1); if (hz >= 119) assert.ok(hz / n >= 59 && hz / n < 84, `${hz}Hz → ${(hz / n).toFixed(0)}장`); }
+{ const Q = { name: 'high', dpr: 2 }; assert.equal(dprFor(Q, 1.25, 1536, 864), 1.25); /* 1080p 노트북은 그대로 */ const d = dprFor(Q, 2, 1512, 982); assert.ok(d < 1.45 && 1512 * 982 * d * d <= MAX_PIX.high * 1.001); assert.equal(dprFor({ name: 'mid', dpr: 1.5 }, 3, 844, 390), 1.5); /* 폰도 그대로 */ }
+for (const [n, t] of [['ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x00009A49) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'mid'], ['ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'mid'], ['ANGLE (Intel, Intel(R) Arc(TM) 140V GPU (16GB) (0x000064A0) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'mid'],
+  ['ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'mid'], ['ANGLE (AMD, AMD Radeon 780M Graphics (0x000015BF) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'mid'], ['ANGLE (AMD, AMD Radeon(TM) Vega 8 Graphics (0x000015D8) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'mid'],
+  ['ANGLE (Intel, Intel(R) Arc(TM) A770 Graphics (0x000056A0) Direct3D11 vs_5_0 ps_5_0, D3D11)', null], ['ANGLE (Intel, Intel(R) Arc(TM) B580 Graphics (0x0000E20B) Direct3D11 vs_5_0 ps_5_0, D3D11)', null], ['ANGLE (AMD, AMD Radeon RX 6600 (0x000073FF) Direct3D11 vs_5_0 ps_5_0, D3D11)', null], ['ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028E0) Direct3D11 vs_5_0 ps_5_0, D3D11)', null], ['ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)', null]]) assert.equal(gpuCap(n), t, n);
 console.log('quality ok');

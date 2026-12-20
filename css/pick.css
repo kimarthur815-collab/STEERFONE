@@ -41,13 +41,16 @@
   background:linear-gradient(90deg, rgba(10,10,10,.66) 0, rgba(10,10,10,.36) 22%, rgba(10,10,10,0) 42%, rgba(10,10,10,0) 62%, rgba(10,10,10,.5) 100%), linear-gradient(180deg, rgba(10,10,10,.34) 0, rgba(10,10,10,0) 24%, rgba(10,10,10,0) 68%, rgba(10,10,10,.5) 100%); }
 #pick.drag { cursor:grabbing; } #pick button { cursor:pointer; }
 #pick .back b { font:700 .9062rem/1 var(--f); letter-spacing:0; } #pkTag { margin-right:.5rem; font:800 .9375rem/1 var(--fn); font-style:normal; color:var(--y); } #pkTag:empty { display:none; }
-#pkView { position:absolute; left:25%; right:27.5%; top:12%; bottom:15%; pointer-events:none; }
-#pkCars { position:absolute; left:calc(var(--sl) - .5rem); top:3.5625rem; display:flex; flex-direction:column; align-items:flex-start; }
-.vc { position:relative; display:block; padding:.3625rem .75rem .3625rem .5rem; text-align:left; color:rgba(255,255,255,.68); text-shadow:0 1px 4px rgba(0,0,0,.45); }
-.vc b { display:block; font:400 1.125rem/1 var(--fh); letter-spacing:-.02em; white-space:nowrap; transition:font-size .2s cubic-bezier(.2,.9,.3,1), color .15s; }
+#pkView { position:absolute; left:28.5%; right:27%; top:12%; bottom:15%; pointer-events:none; }
+/* (v0.175 사용자 "1로 하는데 좀 크게 해줘 드래그해서 위아래로 가능하게 하고") 이름 앞에 그림, 위아래로 끌어서 넘김. 위아래 끝은 흐리게 — 더 있다는 표시 */
+#pkCars { position:absolute; left:0; top:3rem; bottom:0; width:calc(var(--sl) + 16.75rem); padding:.625rem 0 2.125rem calc(var(--sl) - .5rem); display:flex; flex-direction:column; align-items:flex-start; overflow:hidden auto; overscroll-behavior:contain; touch-action:pan-y; cursor:default; scrollbar-width:none; -webkit-mask:linear-gradient(180deg, transparent 0, #000 1rem, #000 calc(100% - 3.375rem), transparent 100%); mask:linear-gradient(180deg, transparent 0, #000 1rem, #000 calc(100% - 3.375rem), transparent 100%); } #pkCars::-webkit-scrollbar { display:none; }
+/* (v0.175 사용자 "고를 때 전처럼 그림 안나와서 살짝 불편해") 고른 것은 가운데에 진짜로 서 있으니 이름만 크게 */
+.vc { position:relative; flex:none; display:block; padding:.875rem .875rem .875rem 6.25rem; touch-action:pan-y; text-align:left; color:rgba(255,255,255,.82); text-shadow:0 1px 4px rgba(0,0,0,.5); }
+.vc b { display:block; font:400 1.4375rem/1 var(--fh); letter-spacing:-.02em; white-space:nowrap; transition:font-size .2s cubic-bezier(.2,.9,.3,1), color .15s; }
 .vc:hover { color:#fff; }
 .vc small { display:none; max-width:14.75rem; margin:.5625rem 0 .375rem; font:700 .8438rem/1.4 var(--f); letter-spacing:0; }
-.vc.on { color:#fff; } .vc.on b { font-size:2.625rem; letter-spacing:-.035em; } .vc.on small { display:block; animation:pkFade .3s; }
+.vc img { position:absolute; left:.25rem; top:50%; width:5.25rem; height:2.875rem; object-fit:contain; transform:translateY(-50%); filter:drop-shadow(0 1px 2px rgba(0,0,0,.5)); pointer-events:none; } .vc.on img { display:none; }
+.vc.on { padding:.5rem .75rem .375rem .5rem; color:#fff; } .vc.on b { font-size:2.625rem; letter-spacing:-.035em; } .vc.on small { display:block; animation:pkFade .3s; }
 .vc em { position:absolute; left:100%; top:50%; transform:translateY(-50%); font:800 .75rem/1 var(--fn); font-style:normal; } .vc em:empty { display:none; } .vc.on em { top:1.5rem; }
 .vc:focus-visible { outline:0; } .vc:not(.on):focus-visible { color:var(--y); }
 #pkCol { position:absolute; left:calc(37.5% - .375rem); bottom:1rem; cursor:default; }

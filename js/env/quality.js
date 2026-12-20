@@ -1,4 +1,9 @@
 // 그래픽 품질 등급: 폰은 가볍게(low), 태블릿은 중간(mid), PC·노트북은 높게(high). 아주 낮음(min)은 메뉴에서 고를 때만 (v0.102). (성능 피드백: 약한 내장 그래픽 PC는 낮춰 시작)
+// (v0.175 발열) 화면이 1초에 hz번 바뀔 때 몇 번에 한 번 그릴지: 60~82장이 되게 (mode 'max'면 늘 1)
+export const paceOf = (hz, mode) => (mode === 'max' || !(hz > 0) ? 1 : Math.max(1, Math.floor(hz / 58)));
+// (v0.175 발열) 고해상도 화면(맥북·2.5K·4K)에서 그리는 픽셀 수의 위쪽 한계 (글자·단추는 화면 그대로 또렷함)
+export const MAX_PIX = { high: 3.0e6, mid: 2.4e6, low: 2.4e6, min: 2.4e6 };
+export const dprFor = (Q, dpr, w, h) => Math.min(dpr, Q.dpr, Math.max(0.5, Math.sqrt(MAX_PIX[Q.name] / Math.max(1, w * h))));
 // 주소에 ?q=min|low|mid|high 로 바꿔 볼 수 있음. 해상도는 따로 프레임에 맞춰 자동 조절(DynRes)
 const TIERS = {
   high: {
@@ -88,6 +93,9 @@ export function gpuCap(name) {
   if (/videocore/.test(s)) return 'low';
   if (/intel/.test(s) && /\bu?hd\b/.test(s) && !/iris|\barc\b/.test(s)) return /\buhd\b/.test(s) ? 'mid' : 'low';
   if (/\bmali\b|mali-|powervr/.test(s)) return 'mid';
+  // (v0.175 사용자 "노트북 … 발열이 심했어") 요즘 노트북의 내장 그래픽(인텔 Iris·Arc 내장, 라데온 내장)은 빠르지만 CPU와 같이 뜨거워짐 → 자동이면 중간. 따로 달린 Arc A·B, 라데온 RX·Pro는 높음
+  if (/intel/.test(s) && (/iris/.test(s) || /\barc\b(\(tm\))?\s*(pro\s*)?(graphics|1[0-9]{2}[a-z]\b)/.test(s))) return 'mid';
+  if (/radeon/.test(s) && !/\brx\b|\bpro\b|firepro|radeon vii/.test(s) && /radeon(\(tm\))?\s*(vega\s*\d+\s*|\d{3}m\s*)?graphics/.test(s)) return 'mid';
   return null;
 }
 
