@@ -2,7 +2,7 @@
 // 연기(내구도가 낮을수록 짙게, 완전히 부서지면 검게)·불꽃(긁히거나 박을 때)·잔해 부스러기
 import { bikeFx } from '../bike/fx.js';
 import { LightTrail } from '../bike/trail.js';
-import { bitFx } from '../bit/fx.js';
+import { bitFx, bitScrap } from '../bit/fx.js';
 import * as THREE from 'three';
 import { PART, PARTS } from '../carmodel/partlist.js';
 import { DENT_N, CRACK_N } from '../carmodel/materials.js';
@@ -62,6 +62,7 @@ const RUN = {
 const BOOM = { fire: { n: 46, life: [0.45, 0.95], size: [0.7, 2.9], out: [3, 9], col: [3.4, 2.1, 1.0], a: 0.6 }, smoke: { n: 24, life: [2.5, 4.8], size: [1.4, 5.2] }, sparks: 46,
   flame: { at: [0, 0.75, -1.35], rate: 26, life: [0.45, 0.9], size: [0.4, 1.15], burn: 45, col: [3.0, 1.55, 0.6], a: 0.5 }, part: { up: [6, 10], side: 5 } };
 // (v0.081 클래식 로봇에게 밟힘 — 사용자 결정 '납작해지고 내구도 크게 깎임') 납작한 시간(= DMG.flat)·가장 납작할 때 높이 배율·옆으로 퍼짐, 부스러기 수
+const SCRAP = ['hood', 'trunk', 'door_l', 'door_r', 'fender_l', 'fender_r', 'wing', 'splitter', 'wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr']; // (v0.176 뺏어 간 탈것이 부서질 때 날아가는 큰 부품)
 export const STOMP = { dur: 3, low: 0.32, wide: 1.07, chips: 30 };
 // 납작한 정도 (모양 배율 [위아래, 옆]): 0.12초에 쿵 눌리고 → 그대로 → 끝 0.45초에 통 튀어 오르며 펴짐 (살짝 넘쳤다 돌아옴)
 export function flatScale(look, out) {
@@ -945,11 +946,11 @@ export class Wreck {
   }
 
   // 완전히 부서짐 = 폭발 (v0.049): 불덩이·검은 연기·불꽃 줄기가 사방으로, 날아가는 부품은 위·옆으로 세게 → 그 뒤 불길 (_burn)
-  _boom(look, v, pos, vel) {
+  _boom(look, v, pos, vel, mul = 1) {
     look.boomT = this.t; look.fire = 1;
     this.booms = (this.booms || 0) + 1;
     this.sounds.push({ k: 'explosion', x: v.x, y: v.y, gain: look.small ? 0.6 : 1, rate: 0.92 + Math.random() * 0.12 }); // (v0.086)
-    const B = BOOM, fx = this.fx.main, cx = pos.x, cy = pos.y + (look.small ? 0.2 : 0.7), cz = pos.z, sm = look.small ? 0.45 : 1; // (RC카: 작은 폭발)
+    const B = BOOM, fx = this.fx.main, cx = pos.x, cy = pos.y + (look.small ? 0.2 : 0.7), cz = pos.z, sm = (look.small ? 0.45 : 1) * mul; // (RC카: 작은 폭발)
     for (let i = 0; i < B.fire.n * sm; i++) {
       const a = Math.random() * Math.PI * 2, up = Math.random(), sp = rand(B.fire.out[0], B.fire.out[1]);
       fx.flame.emit(cx + rand(-0.8, 0.8), cy + rand(-0.2, 0.6), cz + rand(-0.8, 0.8),
@@ -966,6 +967,19 @@ export class Wreck {
       fx.spark.emit(cx, cy, cz, vel.x * 0.5 + Math.cos(a) * sp, rand(3, 11), vel.z * 0.5 + Math.sin(a) * sp,
         rand(0.5, 1.2), rand(0.05, 0.08), 0.015, 5 + 3 * hot, 1.6 + 1.6 * hot, 0.3 + 0.35 * hot, 1, 1, pos.y - 0.05);
     }
+  }
+  // (v0.176 자리 뺏기) 뺏어 간 탈것이 시간이 다 돼 산산이 부서짐: 폭발 + 큰 부품이 사방으로. 몸통은 사라지고 조각과 연기만 남음 (그림만 — 손상 셈은 안 건드림)
+  scrap(look, model, v) {
+    const ch = Math.cos(v.heading), sh = Math.sin(v.heading), vel = new THREE.Vector3((v.u || 0) * ch - (v.v || 0) * sh, 0, -((v.u || 0) * sh + (v.v || 0) * ch)), pos = this._w(v.x, v.y, v.z, new THREE.Vector3());
+    if (this._far(pos, 260) || this.t - (look.boomT ?? -1e9) < 1) return; // (방금 완전히 부서진 탈것이면 그 폭발로 충분)
+    if (look.bit) { bitScrap(this, look, v, pos, vel); return; }
+    this._boom(look, v, pos, vel.clone().multiplyScalar(1.5), look.small ? 1 : 0.5); // (불덩이는 작게, 달리던 쪽으로 같이 나아감 — 뒤따르는 화면이 불 속을 지나며 하얘지지 않게)
+    const n = this.sounds.length; let k = Math.random() < 0.5 ? 1 : -1;
+    for (const p of SCRAP) { // (왼쪽 부품은 왼쪽으로, 오른쪽 부품은 오른쪽으로, 나머지는 번갈아 옆으로 — 바로 뒤에서 따라오는 화면을 가리지 않게)
+      if (look.state[PART[p]] === OFF) continue; const sd = /_(l|fl|rl)$/.test(p) ? 1 : /_(r|fr|rr)$/.test(p) ? -1 : (k = -k), o = sd * rand(6, 11);
+      this._detach(look, model, PART[p], new THREE.Vector3(vel.x - sh * o, rand(2, 6), vel.z - ch * o), v);
+    }
+    this.sounds.length = Math.min(this.sounds.length, n + 2); look.fire = 0;
   }
   // 폭발에 날아가는 부품 빠르기: 차 빠르기 + 위로·옆으로
   _blast(vel) {

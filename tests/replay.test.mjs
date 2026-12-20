@@ -1,6 +1,7 @@
 // 리플레이 (v0.057): 기록·섞기·항목마다 장면 고르기
 import assert from 'node:assert/strict';
-import { Recorder, replayFor, REPLAY } from '../js/replay.js';
+import { Recorder, replayFor, showPlan, REPLAY, SHOW } from '../js/replay.js';
+import { CATS, revealPlan } from '../js/score.js';
 
 const r = new Recorder(); r.reset(2);
 for (let i = 0; i <= 300; i++) { const t = -2 + i / 30; r.sample(t, [{ x: t * 10, y: 0, z: 0, heading: 3.1 + t * 0.01, u: 10, boost: t > 1 }, { x: 5, y: t, heading: -3.1 }]); }
@@ -42,4 +43,22 @@ import { Damage } from '../js/damage.js';
   }
   assert.ok(rec.evs[0].length > 3 && snap[11].parts.some((p, i) => p !== snap[2].parts[i]), '부서짐이 시간에 따라 바뀜');
   console.log('replay damage ok', rec.evs[0].length, '일');
+}
+
+// (v0.176) 짧게: 볼만한 세 장면과 결승선만 제대로, 나머지 장면은 짧게, 볼 게 없는 항목은 점수만 한 번에 — 합계는 그대로
+{
+  const rec = new Recorder(); rec.reset(3); for (let i = 0; i <= 2400; i++) { const t = -2 + i / 30; rec.sample(t, [0, 1, 2].map((k) => ({ x: t * 20, y: k * 3, z: 0, heading: 0, u: 20 }))); }
+  const P = (o) => Object.fromEntries(CATS.map((c) => [c.key, o[c.key] || 0])), R = (id, order, pts, ev) => ({ id, name: id, order, pts: P(pts), val: {}, ev });
+  const rows = [R('a', 1, { start: 150, top: 300, lap: 200, drift: 380, jump: 40, cut: 60, clean: 120, dealt: 300, kills: 250, taken: -60, pos: 1000 }, { top: 30, bestAt: 40, d0: 20, d1: 24, jT: 50, jAir: 1, c0: 10, c1: 12, fin: 70, big: 35 }),
+    R('b', 2, { start: 100, top: 320, lap: 130, drift: 20, jump: 260, clean: 90, taken: -200, broken: -150, pos: 700 }, { top: 33, bestAt: 45, d0: 5, d1: 6, jT: 60, jAir: 2, fin: 72, big: 44.9, deaths: [{ t: 45, by: 'a' }], hits: [{ by: 'a', t: 44.9, d: 40 }] }),
+    R('c', 3, { start: 60, jumpst: -150, clean: 30, pos: 450 }, { jumpAt: -0.5, fin: 75 })];
+  const full = revealPlan({ cats: CATS, rows }), res = { cats: CATS, rows }, plan = showPlan(full, res, rec), by = (s) => plan.filter((c) => c.show === s).map((c) => c.key);
+  console.log('보여 줄 차례', plan.map((c) => `${c.key}:${c.show}`).join(' '), '| 나머지:', plan.find((c) => c.key === 'rest').desc);
+  assert.equal(plan[plan.length - 1].key, 'pos'); assert.equal(by('full').length, SHOW.best + 1); assert.ok(by('full').includes('kills') && by('full').includes('jump') && by('full').includes('drift'));
+  for (const k of SHOW.dull) assert.ok(!plan.some((c) => c.key === k), `${k}는 점수만`);
+  assert.ok(!plan.some((c) => c.key === 'broken') || !plan.some((c) => c.key === 'kills'), '같은 순간은 한 번만');
+  assert.deepEqual(plan[plan.length - 1].after, full[full.length - 1].after, '합계는 그대로');
+  const q = plan.find((c) => c.show === 'quick'), sc = replayFor(q, res, rec, true); assert.ok(Math.abs((sc.b - sc.a) / sc.speed - SHOW.quick) < 0.01, '짧은 장면');
+  const two = showPlan(full, res, null); assert.ok(two.every((c) => c.key === 'pos' || c.show !== 'full') && two[two.length - 1].key === 'pos', '2인용: 장면 없이 짧게');
+  const one = [full[full.length - 1]]; assert.deepEqual(showPlan(one, res, rec).map((c) => c.show), ['full'], '그랑프리·서바이벌: 순위 하나');
 }

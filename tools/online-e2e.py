@@ -95,7 +95,9 @@ def main():
         print('guest p0 proxy debug', dbg, 'host real', hpos, host.evaluate("window.__sf.car.kmh"))
         dbg2 = host.evaluate("(() => { const s = window.__sf, c = s.others.find((c) => c.meta.id === 'p1'); return { c: [c.x, c.y, c.u], t: c.net && [c.net.x, c.net.y], near: s.others.concat([s.car]).map((o) => o.meta.id + ':' + Math.hypot(o.x - c.x, o.y - c.y).toFixed(2)) }; })()")
         print('host p1 proxy debug', dbg2, 'guest real', gpos)
-        assert d(gpos, hview) < 0.5 and d(hpos, gview) < 0.5
+        # (v0.176) 비탈에선 선 차도 천천히 굴러감 → 구르는 빠르기만큼 늦게 보이는 거리(0.4초)를 봐줌
+        lag = [0.5 + 0.4 * abs(pg.evaluate("window.__sf.car.u")) for pg in (guest, host)]
+        assert d(gpos, hview) < lag[0] and d(hpos, gview) < lag[1], lag
         fps = [pg.evaluate("new Promise((r) => { let n = 0; const t0 = performance.now(); const f = () => { n++; if (performance.now() - t0 < 1000) requestAnimationFrame(f); else r(n); }; requestAnimationFrame(f); })") for pg in pages]
         print('test fps', fps)
         # 손상 (v0.034): 방장 차·친구 차가 부서지면 상대 화면에도 (부품·내구도)

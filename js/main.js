@@ -26,7 +26,7 @@ import { bindBtnPad, btnRamp } from './btnpad.js';
 import { trackFingers } from './fingers.js'; // (v0.175)
 import { OWNER, ownerAll, ownerHit, ownerSlots, ownerSpot } from './rc/owner.js'; // (v0.160)
 import { START, lightsOutAt, launchFor, aiReact, reactWord } from './start.js';
-import { Recorder, replayFor } from './replay.js';
+import { Recorder, replayFor, showPlan } from './replay.js';
 import { LapTape, loadBest, saveBest } from './ghost.js';
 import { World, LIVERIES, SHOW } from './scene.js';
 import { sunAngles } from './env/daytime.js';
@@ -70,7 +70,7 @@ const others = [...bots];
 const allCars = [player, ...bots]; // 물리 스텝마다 새로 만들지 않게 (v0.029) — 판마다 다시 채움
 player.meta = { id: 'p0', name: ko('나'), lv: LIVERIES[0] };
 bots.forEach((c, k) => { c.meta = { id: `a${k}`, name: `AI ${k + 1}`, lv: LIVERIES[k + 1] }; });
-const SWAP = { ev: [], me: 0 }; // (v0.150 자리 뺏기: 보낼 소식 · 내 상태 0 없음 1 뺏음 2 뺏김)
+const SWAP = { ev: [], me: 0 }; // (v0.150 자리 뺏기: 보낼 소식 · 내 상태 0 없음 1 뺏음 2 뺏김 3 새 탈것이 오는 중)
 function setOthers(list) {
   others.length = 0; others.push(...list);
   allCars.length = 0; allCars.push(player, ...others);
@@ -664,7 +664,7 @@ function startTick() {
 // (v0.170 짧게 두 줄로) 능력 쓰는 법: 어느 단추인지(화면 단추 · F · 가속 두 번) + 알아 두면 좋은 것
 function skillTip(k = player.kind) {
   const key = soloBtn() ? ko`${boostName(k)} 단추를` : kbMode && !SOLO.on ? ko('F를') : ko('가속을 두 번');
-  return k === 'runner' ? [ko`${key} 누르면 옆 탈것을 빼앗아 ${STEAL.dur}초 동안 몰아요`, ko('안 부딪히면 점점 빨라져요')]
+  return k === 'runner' ? [ko`게이지가 가득 찼을 때 ${key} 누르면 옆 탈것을 빼앗아 ${STEAL.dur}초 동안 몰아요`, ko('안 부딪히면 점점 빨라져요')]
     : k === 'sled' ? [ko`${key} 누르고 있으면 하늘을 날아요`, ko('떼면 다시 내려와요')]
     : k === 'horse' ? [ko`${key} 누르면 차와 가드레일을 뛰어넘어요`, ko('풀밭과 모래에서도 안 느려져요')]
     : k === 'classic' ? [ko`게이지가 가득 찼을 때 ${key} 누르면 로봇이 돼요`, ko`${ROBOT.dur}초 동안 다른 차를 밟을 수 있어요`]
@@ -1324,18 +1324,17 @@ onlineNet.on('dmg', applyDmg);
 // (v0.150 사용자 요청 "마라토너 발동능력 자리 뺏기로") 자리 뺏기: 시작·끝은 뺏은 차를 모는 기기가 정하고 온라인으론 소식을 보냄
 const swapOk = (c) => screen === 'race' && !!race && !c.gone && !(race.racer(c) && race.racer(c).done); // 레이스 중인 차만 (완주·탈락 빼고)
 function swapTick() {
-  for (const c of allCars) if (c.swJump != null) { if (race) race.jumped(c, c.swJump); c.swJump = null; } // (v0.154 탈것을 그 자리에서 돌려받음: 그사이 지난 출발선도 셈)
   for (const e of SWAP.ev.splice(0)) if (race && race.online && onlineNet.inRoom) onlineNet.sendSwap({ a: e.a.meta.id, b: e.b.meta.id, on: e.on });
-  const me = player.swap ? (player.swap.thief ? 1 : 2) : 0;
+  const me = player.swap ? (player.swap.thief ? 1 : player.swap.come ? 3 : 2) : 0;
   if (me !== SWAP.me) {
     const was = SWAP.me; SWAP.me = me; boostLabel(); sendUi(); // (v0.155 폰 능력 단추 이름도 그 탈것으로)
-    if (!me && was === 2 && screen === 'race') showTip(ko('탈것을 돌려받았어요'), 1.6); // (v0.154 그 자리에서 돌려받음)
+    if (me === 3 && screen === 'race') showTip(ko('새 탈것이 오고 있어요'), 1.6); // (v0.176 뛰던 자리에서 새 탈것에 탐)
     if (me === 1) showTip(ko`${who(player.swap.mate).name}의 탈것을 빼앗았어요\n${STEAL.dur}초 동안 ${boostName(player.kind)}도 쓸 수 있어요`, 2.5); // (v0.155 내리기 대신 그 탈것 능력)
-    else if (me === 2) { showTip(ko`${who(player.swap.mate).name}에게 자리를 뺏겼어요\n${STEAL.dur}초 동안 뛰어서 따라가요`, 2.5); buzz([80, 40, 80]); }
+    else if (me === 2) { showTip(ko`${who(player.swap.mate).name}에게 자리를 뺏겼어요\n${STEAL.dur}초 뒤에 새 탈것이 와요`, 2.5); buzz([80, 40, 80]); }
   }
 }
-function swapStop(c) { if (c.swap) swapEnd(c, track); } // (서바이벌 탈락: 기기마다 같은 때에 풂)
-function swapClear() { for (const c of [player, ...bots]) if (c.swap) swapEnd(c, null); SWAP.ev.length = 0; SWAP.me = 0; }
+function swapStop(c) { if (c.swap) swapEnd(c, track, false, !c.swap.thief); } // (서바이벌 탈락: 기기마다 같은 때에 풂 · 뺏긴 사람이 탈락하면 제 탈것을 바로)
+function swapClear() { for (const c of [player, ...bots]) if (c.swap) swapEnd(c, null, false, true); SWAP.ev.length = 0; SWAP.me = 0; }
 // 남의 기기가 보낸 자리 뺏기 (a = 뺏은 차, b = 뺏긴 차 · 나도 b일 수 있음)
 // (오토바이 발차기) 이 기기 오토바이가 찬 것을 알리고, 남의 오토바이가 찬 것은 이 기기가 모는 탈것이면 밀림
 const KICK = { ev: [] };
@@ -1752,7 +1751,7 @@ function viewOf(c, a) {
   v.big = c.big; // (v0.135 RC카 거대화)
   v.gl = c.glitch; // (v0.163 8비트 글리치)
   v.own = c.kind === 'rc' && c.ownT > 0; v.ownV = c.ownV; v.ownS = c.ownS; v.ownCam = v.own && (c === player || c.p2) && !!ownCam(c); // (v0.160 조종하는 사람: 치임·날아가는 쪽·서는 자리)
-  v.sw = c.swap ? (c.swap.thief ? 1 + allCars.indexOf(c.swap.mate) : -1) : 0; // (v0.150 자리 뺏기: 뺏은 탈것 모습(그 차 자리 + 1) · −1 = 끌려난 레이서(마라토너 몸))
+  v.sw = c.swap ? (c.swap.thief ? 1 + allCars.indexOf(c.swap.mate) : c.swap.come ? -2 : -1) : 0; // (v0.150 자리 뺏기: 뺏은 탈것 모습(그 차 자리 + 1) · −1 = 끌려난 레이서(마라토너 몸) · v0.176 −2 = 그 레이서에게 새 탈것이 오는 중)
   v.ride = c.riding; v.high = c.kind === 'runner' ? c.high || 0 : 0; // (v0.133 마라토너)
   if (c.kind === 'bike') { v.whl = c.wheelie; v.kicks = c.kicks || 0; v.kkS = c.kkS || 1; v.flip = c.flip || 0; } else { v.whl = undefined; v.flip = 0; } // (오토바이 윌리·발차기 · v0.162 공중 회전)
   v.down = !!c.down; v.air = !!c.air; // (v0.095 말: 쓰러짐 · 공중)
@@ -2111,12 +2110,12 @@ function sounds(now, dt, offroad, hit) {
       if (c.big !== !!e.big) { S.push({ k: 'transform', x: c.x, y: c.y, gain: 1, rate: c.big ? 0.8 : 1.35 }); if (c.big) S.push({ k: 'rc-zap', x: c.x, y: c.y, gain: 0.8, rate: 0.6 }); e.big = c.big; } // (v0.135)
       if ((c.ownN || 0) > (e.own ?? (c.ownN || 0)) && c.kind === 'rc') { const p = ownCam(c) ? fc : ownerSpot(track, c.ownS); S.push({ k: 'stomp', x: p.x, y: p.y, gain: 0.8, rate: 1.35 }); S.push({ k: 'horse-fall', x: p.x, y: p.y, gain: 0.8, rate: 1.45 }); S.push({ k: 'part-light', x: p.x, y: p.y, gain: 0.7, rate: 1.1 }); } e.own = c.ownN || 0; // (v0.160 사람이 치임: 퍽 + 쿵 + 조종기 떨어지는 소리)
       if ((c.bashT || 0) > (e.bash || 0) + 0.2) S.push({ k: 'stomp', x: c.x, y: c.y, gain: 0.7, rate: 1.15 }); e.bash = c.bashT || 0;
-      { const sw = c.swap ? (c.swap.thief ? 1 : 2) : 0; if (sw !== (e.sw || 0)) { S.push({ k: 'jump-air', x: c.x, y: c.y, gain: 1, rate: sw ? 1.1 : 1.3 }); if (sw === 1) S.push({ k: 'part-metal', x: c.x, y: c.y, gain: 0.6, rate: 1.4 }); } e.sw = sw; } // (v0.150 자리 뺏기: 휙 + 문 덜컹)
+      { const sw = c.swap ? (c.swap.thief ? 1 : c.swap.come ? 3 : 2) : 0; if (sw !== (e.sw || 0)) { S.push({ k: sw === 3 ? 'pass-by' : 'jump-air', x: c.x, y: c.y, gain: 1, rate: sw === 3 ? 1.05 : sw ? 1.1 : 1.3 }); if (sw === 1 || e.sw === 3) S.push({ k: 'part-metal', x: c.x, y: c.y, gain: 0.6, rate: 1.4 }); } e.sw = sw; } // (v0.150 자리 뺏기: 휙 + 문 덜컹 · v0.176 새 탈것이 오는 소리 + 문)
       if (!!c.robotOn !== e.robot) S.push({ k: 'transform', x: c.x, y: c.y, gain: 1, rate: c.robotOn ? 1 : 1.12 });
       if ((c.jumps || 0) > e.jumps) S.push({ k: 'jump-land', x: c.x, y: c.y, gain: 1, rate: 0.95 + Math.random() * 0.1 });
       e.robot = !!c.robotOn; e.jumps = c.jumps || 0; SND.ev.set(c, e);
     }
-    base.transform = MIX.transform; base['jump-land'] = MIX.jumpLand; base['jump-air'] = MIX.jumpAir;
+    base['pass-by'] = MIX.pass; base.transform = MIX.transform; base['jump-land'] = MIX.jumpLand; base['jump-air'] = MIX.jumpAir;
     if (S_men.length) S.push(...S_men.splice(0, 6)); base['snow-poof'] = MIX.poof;
     for (const e of S.splice(0, 12)) {
       const dx = e.x - fc.x, dy = e.y - fc.y, d = Math.hypot(dx, dy);
@@ -2853,7 +2852,7 @@ function drawBoost(el, c) {
   const B = c.boost, show = !!B && !c.remote;
   if (el.hidden === show) el.hidden = !show;
   if (!show) return;
-  const cls = c.kind === 'classic' || c.kind === 'rc', on = B.on || c.big || c.sky > 0.02 || c.glitch; // (v0.081 클래식: '변신' 게이지 — 가득 차야 씀)
+  const cls = c.kind === 'classic' || c.kind === 'rc' || c.kind === 'runner', on = B.on || c.big || c.sky > 0.02 || c.glitch; // (v0.081 클래식: '변신' 게이지 — 가득 차야 씀)
   if (el._cls !== c.kind) { el._cls = c.kind; el.querySelector('span').textContent = boostName(c.kind); el.classList.toggle('robot', c.kind === 'classic'); el.classList.toggle('jump', c.kind === 'horse'); el.classList.toggle('radio', c.kind === 'runner'); el.classList.toggle('big', c.kind === 'rc'); el.classList.toggle('sky', c.kind === 'sled'); el.classList.toggle('ride', c.kind === 'runner'); el.classList.toggle('bit', c.kind === 'bit'); }
   // (v0.061) 10칸: 칸이 찰 때마다 번쩍 · 켜는 순간 번쩍 · 가득이면 빛남 · 쓰는 동안 속도판도
   const S = el._s || (el._s = { car: null, g: 0, on: false, n: -1, kick: 0, fill: el.querySelector('b'), seg: el.querySelector('u'), num: el.querySelector('em'), m: el.parentElement });
@@ -2861,7 +2860,7 @@ function drawBoost(el, c) {
   if (S.car !== c) { S.car = c; S.g = g; S.on = on; S.full = g >= 0.995; } // 다른 차를 보게 됨: 번쩍 없이
   S.fill.style.width = `${(g * 100).toFixed(1)}%`;
   const pct = Math.round(g * 100);
-  const cells = c.kind === 'horse' ? Math.round(1 / HORSE.cost) : c.kind === 'runner' ? Math.round(1 / STEAL.cost) : 10, num = cells < 10 ? Math.floor(g * cells + 1e-6) : pct; // (v0.096 말: 세 칸, 숫자 = 남은 점프)
+  const cells = c.kind === 'horse' ? Math.round(1 / HORSE.cost) : 10, num = cells < 10 ? Math.floor(g * cells + 1e-6) : pct; // (v0.096 말: 세 칸, 숫자 = 남은 점프)
   if (num !== S.n) { S.n = num; S.num.textContent = num; }
   const k = Math.floor(g * cells + 1e-6);
   if (!on && k > Math.floor(S.g * cells + 1e-6) && k >= 1) { S.seg.style.left = `${((k - 1) * 100) / cells}%`; S.seg.style.width = cells < 10 ? `${100 / cells}%` : ''; S.seg.classList.remove('bs-go'); void S.seg.offsetWidth; S.seg.classList.add('bs-go'); } // ('go'는 단추 이름이라 안 씀)
@@ -2878,7 +2877,7 @@ function drawBoost(el, c) {
   S.g = g; S.on = on;
   el.classList.toggle('on', on);
   el.classList.toggle('full', !on && g >= 0.995);
-  el.classList.toggle('low', !on && (cls ? g < 0.995 : c.kind === 'horse' ? g < HORSE.cost : c.kind === 'runner' ? g < STEAL.cost : c.kind === 'sled' ? g < SLED.start : c.kind === 'bit' ? g < BIT.cost : g <= BOOST.min));
+  el.classList.toggle('low', !on && (cls ? g < 0.995 : c.kind === 'horse' ? g < HORSE.cost : c.kind === 'sled' ? g < SLED.start : c.kind === 'bit' ? g < BIT.cost : g <= BOOST.min));
   S.m.classList.toggle('boost', on);
   if (c === player && SOLO.on && !isSplit()) { const p = $('soloBtnPad'), low = el.classList.contains('low'), v = g.toFixed(3); if (p._g !== v) { p._g = v; p.style.setProperty('--bst', v); } p.classList.toggle('low', low); p.classList.toggle('full', !on && g >= 0.995); } // (v0.170 버튼 운전: 부스트 단추 둘레 고리가 게이지)
 }
@@ -3121,7 +3120,7 @@ function drawResults() {
 const REC = new Recorder();
 const RPL = { on: null, views: [], dm: [] };
 function replayStart(cat) {
-  const R = cat && !isSplit() ? replayFor(cat, SC.res, REC) : null, k = R ? REC.list.findIndex((c) => c.meta && c.meta.id === R.id) : -1;
+  const R = cat && !isSplit() ? replayFor(cat, SC.res, REC, cat.show === 'quick') : null, k = R ? REC.list.findIndex((c) => c.meta && c.meta.id === R.id) : -1;
   RPL.on = R && k >= 0 ? { ...R, k, t: R.a, ct: 0, cam: { look: 0.8, ...R.cam, shift: boardShift() } } : null;
   RPL.dm = []; // (v0.058 장면이 바뀌면 부서짐도 처음부터)
   const tag = $('rpTag');
@@ -3137,7 +3136,7 @@ function replayTick(rdt) {
   const R = RPL.on;
   if (!R || screen !== 'score' || SC.done) return null;
   R.t += rdt * R.speed; R.ct += rdt;
-  if (R.t > R.b) R.t = R.a;
+  if (R.t > Math.min(R.b + 2.6 * R.speed, REC.to)) R.t = R.a; // (v0.176 장면이 끝나도 다음으로 넘어갈 때까지 이어서 — 예전엔 처음으로 튀었음)
   for (let k = 0; k < REC.list.length; k++) {
     const c = REC.list[k], v = (RPL.views[k] = REC.pose(k, R.t, RPL.views[k] || {}));
     if (!v) return null;
@@ -3233,7 +3232,12 @@ const SC = { res: null, plan: null, i: -1, ph: '', t: 0, cur: {}, rate: 0, done:
 // (v0.056 사용자 요청 "점수 합산 때 좀 더 멋지게 점수 올라가고 좀 천천히": 예전 intro 0.4·count 1.3·countBig 2.2·settle 0.5·gap 0.35·final 0.9)
 // (v0.064 사용자 요청 "너무 빠르게 슥슥 지나가서 보는 맛이 없음" — 사용자 결정 '2배 느리게': 예전 intro 0.75·count 2.3·countBig 3.6·settle 0.85·gap 0.5·final 1.5·ease 0.45, 가장 느린 빠르기 90점/초)
 // (v0.069 사용자 요청 "마지막 점수 합산 템포 25%정도만 빠르게": 시간 ×0.8, 가장 느린 빠르기 ×1.25 — 예전 intro 1.2·count 4.6·countBig 7.2·settle 1.5·gap 0.8·final 2.6·ease 0.8·minRate 45·allDone 2.5)
-const SC_T = { intro: 0.96, count: 3.68, countBig: 5.76, settle: 1.2, gap: 0.64, final: 2.08, ease: 0.64, minRate: 56, allDone: 2, statsWait: 2.5 }; // 항목 이름 → 올라감(가장 큰 게 이 초, 처음 ease초는 점점 빨라짐) → 멈춘 뒤 → 다음까지 (순위는 countBig·final)
+const SC_T = { gap: 0.4, minRate: 56, allDone: 2, statsWait: 2.5,
+  // (v0.176 사용자 "시간을 줄이고 없앨건 없애고") 항목마다: intro 이름 나오고 점수가 올라가기까지 · sum 올라가는 초 · settle 멈춘 뒤 · gap 다음 항목까지 · num·count 자막 숫자가 나오고 올라가는 초 · max 적어도 이만큼(또는 장면 한 번)은 봄
+  full: { intro: 0.7, sum: 1.7, settle: 0.9, gap: 0.3, num: 0.3, count: 0.7, max: 4.2 }, quick: { intro: 0.4, sum: 0.5, settle: 0.3, gap: 0.1, num: 0.15, count: 0.3, max: 1.5 },
+  rest: { intro: 0.35, sum: 0.7, settle: 0.6, gap: 0.2, num: 0.15, count: 0.3, max: 0 }, big: { intro: 0.9, sum: 2.4, settle: 1.4, gap: 0.3, num: 0.3, count: 0.7, max: 4.6 } };
+const scT = (c) => (c && c.big ? SC_T.big : (c && SC_T[c.show]) || SC_T.full);
+// 예전 값(v0.175까지): intro .96 · count 3.68 · settle 1.2 · gap .64 — 항목 이름 → 올라감(가장 큰 게 이 초, 처음 ease초는 점점 빨라짐) → 멈춘 뒤 → 다음까지 (순위는 countBig·final)
 function scoreReset() {
   SC.res = SC.plan = SC.wait = null; SC.i = -1; SC.ph = ''; SC.done = false; SC.doneT = 0;
   $('score').classList.remove('rp', 'fin'); document.body.classList.remove('rpcine'); callHide(true); $('rpTag').hidden = true; // (v0.064)
@@ -3341,7 +3345,7 @@ function scName(row) {
   return c ? who(c).name : row.name;
 }
 function startReveal(res) {
-  SC.res = res; SC.plan = revealPlan(res); SC.i = -1; SC.ph = 'gap'; SC.t = SC_T.gap; SC.done = false; SC.pos = {};
+  SC.res = res; SC.plan = showPlan(revealPlan(res), res, isSplit() ? null : REC); SC.i = -1; SC.ph = 'gap'; SC.t = SC_T.gap; SC.done = false; SC.pos = {};
   CEL.t = -1; $('score').classList.remove('done', 'fin');
   // (v0.112 사용자 요청 "리플레이랑 순위 동시에 나오기" — 사용자 결정 '왼쪽에 작게') 리플레이는 화면 가득(위아래 검은 띠), 순위판은 왼쪽에 작게 같이 떠서 점수가 올라감
   const rp = REC.n > 1 && !isSplit();
@@ -3408,7 +3412,7 @@ function scoreTick(dt) {
     for (const r of SC.res.rows) {
       const to = cat.after[r.id], v = SC.cur[r.id];
       if (v === to) continue;
-      const k = Math.min(1, SC.ct / SC_T.ease), step = SC.rate * dt * k * k * (3 - 2 * k); // (v0.056 처음엔 점점 빨라짐 — 모두 같은 빠르기)
+      const k = Math.min(1, SC.ct / Math.min(0.64, scT(cat).sum * 0.4)), step = SC.rate * dt * k * k * (3 - 2 * k); // (v0.056 처음엔 점점 빨라짐 — 모두 같은 빠르기)
       const nv = v < to ? Math.min(to, v + step) : Math.max(to, v - step);
       SC.cur[r.id] = nv;
       if (nv === to) { const li = $('scRows').querySelector(`[data-id="${r.id}"]`); li.classList.remove('run'); li.classList.add('stop'); sfx.play('score-hit', MIX.scoreHit * (cat.big ? 1 : 0.7), 0.95 + Math.random() * 0.1); } // (v0.086 멈추면 쾅)
@@ -3417,24 +3421,24 @@ function scoreTick(dt) {
     SC.ct += dt;
     if (moving && (SC.tickT = (SC.tickT || 0) - dt) <= 0) { SC.tickT = 0.075; sfx.play('score-tick', MIX.tick, 0.9 + Math.min(0.5, SC.ct * 0.25)); } // (v0.086 올라가는 동안 틱틱 — 점점 높게)
     scoreDraw();
-    if (!moving) { SC.ph = 'settle'; SC.t = cat.big ? SC_T.final : SC_T.settle; }
+    if (!moving) { SC.ph = 'settle'; SC.t = scT(cat).settle; }
     return;
   }
   if (SC.t > 0) return;
   if (SC.ph === 'intro') { // 올라가기 시작: 이번 항목에서 가장 크게 바뀌는 차가 count초에 다 가게 (모두 같은 빠르기)
     const big = Math.max(1, ...SC.res.rows.map((r) => Math.abs(cat.after[r.id] - SC.cur[r.id])));
-    SC.rate = Math.max(SC_T.minRate, big / (cat.big ? SC_T.countBig : SC_T.count)); // (v0.056 작은 항목도 너무 휙 끝나지 않게: 160 → 90점/초 · v0.064 → 45)
+    SC.rate = Math.max(SC_T.minRate, big / scT(cat).sum); // (v0.056 작은 항목도 너무 휙 끝나지 않게: 160 → 90점/초 · v0.064 → 45)
     SC.ph = 'count'; SC.ct = 0;
     for (const li of $('scRows').children) { li.classList.remove('stop'); li.classList.toggle('run', cat.after[li.dataset.id] !== SC.cur[li.dataset.id]); }
     return;
   }
   if (SC.ph === 'settle') { // 합계 순으로 다시 줄 세움 (리플레이 장면을 한 번은 다 보고)
     const R = RPL.on;
-    if (R && R.ct < Math.min(RP_T.max, (R.b - R.a) / R.speed)) return;
+    if (R && cat.show !== 'rest' && R.ct < Math.min(scT(cat).max, (R.b - R.a) / R.speed)) return;
     scoreSort();
     if (SC.i === SC.plan.length - 1) { scoreFinal(); return; }
     callHide();
-    SC.ph = 'gap'; SC.t = SC_T.gap;
+    SC.ph = 'gap'; SC.t = scT(cat).gap;
     return;
   }
   if (SC.ph === 'gap') scoreStep();
@@ -3454,11 +3458,11 @@ function scoreStep() {
   sc.classList.toggle('big', c.big);
   sc.classList.toggle('minus', c.minus);
   for (const li of $('scRows').children) li.classList.remove('run', 'stop');
-  replayStart(c); // (v0.057)
-  SC.ph = 'intro'; SC.t = SC_T.intro;
+  if (c.show !== 'rest' || !RPL.on) replayStart(c.show === 'rest' ? null : c); // (v0.057 · v0.176 '나머지 점수'는 앞 장면을 그대로 두고 점수만)
+  SC.ph = 'intro'; SC.t = scT(c).intro;
   if ($('score').classList.contains('rp')) {
     callShow(c, RPL.on);
-    if (RC.h && RC.h.text == null && !RC.h.instant) SC.t = RP_T.num + RP_T.count + 0.12;
+    if (RC.h && RC.h.text == null && !RC.h.instant) SC.t = RC.T.num + RC.T.count + 0.1;
   } else catIn();
   scoreDraw();
 }
@@ -3466,9 +3470,8 @@ function scoreStep() {
 function catIn() { const sc = $('score').querySelector('.sc-cat'); sc.classList.remove('in'); void sc.offsetWidth; sc.classList.add('in'); }
 // (v0.064 사용자 요청 "빠른 시작이면 0.몇몇초에 했다고 나오면서 보는 맛 있게") 리플레이 동안 왼쪽 아래 중계 자막: 항목 · 그 차 · 기록
 //   기록 숫자는 스톱워치처럼 0부터 올라가다 멈추면 쾅 (번쩍·빛이 훑음), 한 자리 수(순위·대수·번)·글자는 바로 쾅
-// (v0.069 사용자 결정 '리플레이도 25% 짧게' — 느린 재생은 그대로: 예전 min 3.8·max 7·num 0.5·count 1.2, 장면 길이는 js/replay.js REPLAY.real)
-const RP_T = { max: 5.25, num: 0.38, count: 0.9 }; // 적어도 이만큼(또는 장면 한 번)은 보고 넘어감 (실제 초) · 숫자가 나오기 시작하는 초 · 올라가는 초
-const RC = { t: 0, h: null, hit: false, big: false, tickT: 0 };
+// (v0.069 사용자 결정 '리플레이도 25% 짧게' · v0.176 항목마다 다른 길이는 위의 SC_T, 장면 길이는 js/replay.js REPLAY.real · SHOW)
+const RC = { t: 0, h: null, hit: false, big: false, tickT: 0, T: SC_T.full };
 function heroOf(cat, row) {
   const v = String(row.val[cat.key] ?? ''), num = (s) => (s.split('.')[1] || '').length;
   if (cat.key === 'lap') {
@@ -3490,6 +3493,8 @@ function callShow(cat, R) {
   const el = $('rpCall'), rows = SC.res.rows, p = (r) => Math.abs(r.pts[cat.key]);
   const row = (R && (rows.find((r) => r.id === R.rid) || rows.find((r) => r.id === R.id))) || rows.slice().sort((a, b) => p(b) - p(a) || a.order - b.order)[0]; // (장면이 없는 항목은 점수가 가장 큰 차)
   if (!el || !row) { RC.h = null; return; }
+  RC.T = scT(cat); el.classList.toggle('rest', cat.show === 'rest');
+  if (cat.show === 'rest') { RC.h = null; el.classList.remove('minus', 'hit', 'out', 'run', 'in'); el.querySelector('.rc-cat b').textContent = cat.name; el.querySelector('.rc-desc').textContent = cat.desc; el.hidden = false; void el.offsetWidth; el.classList.add('in'); return; }
   const h = (RC.h = heroOf(cat, row)), q = (s) => el.querySelector(s);
   el.classList.toggle('minus', !!cat.minus);
   el.style.setProperty('--c', row.color);
@@ -3502,7 +3507,7 @@ function callShow(cat, R) {
   q('.rc-unit').classList.toggle('deg', h.unit === '°');
   q('.rc-chip').textContent = h.chip || ''; q('.rc-chip').dataset.rate = (h.chip || '').toLowerCase();
   q('.rc-extra').textContent = h.extra || '';
-  q('.rc-desc').textContent = cat.desc; // (v0.112 작은 순위판엔 설명 자리가 없어서 자막 밑에)
+  q('.rc-desc').textContent = cat.show === 'quick' ? '' : cat.desc; // (v0.112 작은 순위판엔 설명 자리가 없어서 자막 밑에)
   el.classList.remove('in', 'hit', 'out', 'run'); el.hidden = false; void el.offsetWidth; el.classList.add('in');
   RC.t = 0; RC.hit = false; RC.big = !!cat.big; RC.tickT = 0;
 }
@@ -3513,11 +3518,11 @@ function callTick(dt) {
   if (RC.hit) return;
   // (v0.090 사용자 결정 "걍 있는 거 써": 점수판과 같은 소리 — 올라가는 동안 째깍(점점 높게), 멈추면 쾅)
   const hit = () => sfx.play('score-hit', MIX.scoreHit * (RC.big ? 1 : 0.7), 0.95 + Math.random() * 0.1);
-  if (h.text != null || h.instant) { if (RC.t >= RP_T.num) { RC.hit = true; el.classList.add('hit'); hit(); } return; }
-  const x = Math.min(1, Math.max(0, (RC.t - RP_T.num) / RP_T.count));
+  if (h.text != null || h.instant) { if (RC.t >= RC.T.num) { RC.hit = true; el.classList.add('hit'); hit(); } return; }
+  const x = Math.min(1, Math.max(0, (RC.t - RC.T.num) / RC.T.count));
   el.querySelector('.rc-num').textContent = h.fmt(h.num * (1 - (1 - x) ** 3));
   el.classList.toggle('run', x > 0 && x < 1);
-  if (x > 0 && x < 1 && (RC.tickT -= dt) <= 0) { RC.tickT = 0.075; sfx.play('score-tick', MIX.tick, 0.9 + Math.min(0.5, (RC.t - RP_T.num) * 0.25)); }
+  if (x > 0 && x < 1 && (RC.tickT -= dt) <= 0) { RC.tickT = 0.075; sfx.play('score-tick', MIX.tick, 0.9 + Math.min(0.5, (RC.t - RC.T.num) * 0.25)); }
   if (x >= 1) { RC.hit = true; el.classList.remove('run'); el.classList.add('hit'); hit(); }
 }
 function callHide(now = false) { const el = $('rpCall'); if (!el) return; RC.h = null; if (now) el.hidden = true; else el.classList.add('out'); }

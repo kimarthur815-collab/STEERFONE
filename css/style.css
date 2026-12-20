@@ -254,6 +254,7 @@ body:has(#hud:not([hidden])) #ver, body:has(#pick:not([hidden])) #ver, body:has(
 .rc-num { font:900 4.375rem/.95 var(--fn); font-stretch:125%; letter-spacing:-.04em; font-variant-numeric:tabular-nums; transform-origin:100% 60%; } .rc-unit { font:800 1.5rem/1 var(--fn); } .rc-unit.deg { align-self:flex-start; font-size:2.375rem; }
 .rc-chip { font:800 1.0625rem/1 var(--fn); font-style:normal; color:var(--y); } .rc-chip[data-rate="bad"] { color:var(--bad); } .rc-extra { font:700 .9375rem/1.2 var(--f); color:var(--y); } .rc-desc { margin-top:.375rem; font:500 .8125rem/1.35 var(--f); color:rgba(255,255,255,.85); } .rc-desc:empty { display:none; }
 .rp-call.minus .rc-num, .rp-call.minus .rc-unit { color:var(--bad); }
+.rp-call.rest :is(.rc-who, .rc-val) { display:none; } .rp-call.rest .rc-cat b { font-size:1.5rem; color:#fff; } .rp-call.rest .rc-desc { max-width:24rem; } /* (v0.176 나머지 점수: 장면 없이 한 번에) */
 .rp-call.in > * { animation:rcSlide .42s cubic-bezier(.2,.9,.3,1) both; } .rp-call.in .rc-who { animation-delay:.08s; } .rp-call.in .rc-val { animation-delay:.16s; } .rp-call.in .rc-desc { animation-delay:.24s; }
 .rp-call.hit .rc-num { animation:rcStamp .4s cubic-bezier(.2,1.5,.4,1); } .rp-call.out { animation:rcOut .35s ease-in both; }
 @keyframes rcSlide { from { opacity:0; transform:translateX(2.125rem); } } @keyframes rcStamp { 0% { transform:scale(1.22); } } @keyframes rcOut { to { opacity:0; transform:translateX(1.875rem); } }

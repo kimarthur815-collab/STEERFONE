@@ -33,6 +33,14 @@ function loose(B, L, c, v, o) {
   const i = B.add(LOOSE, _a.x, _a.y, _a.z, v[0], v[1], v[2], S, col, o.life, { look: L, cell: c, q: _q, spin: o.spin, wait: o.wait, arc: o.arc, glow: 0 }); L.on[c] = 0; L.dirty = true; if (i >= 0) L.fly[c] = 1; else if (!L.lost[c]) L._fix = true; return i >= 0;
 }
 
+// (v0.176 자리 뺏기) 뺏어 간 8비트가 시간이 다 돼 통째로 네모로 터져 흩어짐 (이 차와 상관없는 조각이라 다시 안 돌아옴)
+export function bitScrap(W, L, v, pos, vel) {
+  const B = (L.pool = bitPool(W)), K = L.car.kit, E = BIT_FX.boom, P = K.pos, ch = Math.cos(v.heading), sh = Math.sin(v.heading), C = K.cells.filter((c) => L.on[c] && K.shell[c]), step = Math.max(1, C.length / 420);
+  for (let t = 0; t < C.length; t += step) { const c = C[Math.floor(t)]; if (!L.home(c, _a, _q)) continue; const lx = P[c * 3], lz = P[c * 3 + 2], l = Math.hypot(lx, lz) || 1, p = rnd(E.push) * (0.4 + l * 0.35), a = (lx / l) * p, b = (-lz / l) * p;
+    B.add(LOOSE, _a.x, _a.y, _a.z, vel.x * 0.45 + ch * b + sh * a, rnd(E.up) * (0.5 + P[c * 3 + 1] * 0.5), vel.z * 0.45 - sh * b + ch * a, S, L.car.pal[K.V[c]], 2.2 + R() * 1.6, { wait: -1, spin: 18, q: _q }); }
+  W.sounds.push({ k: 'bit-boom', x: v.x, y: v.y, gain: 1, rate: 1 }, { k: 'explosion', x: v.x, y: v.y, gain: 0.45, rate: 1.25 });
+  for (let i = 0; i < 60; i++) { const a = R() * 6.283, o = R() * 3; puff(B, pos.x + Math.cos(a) * o * 0.4, pos.y + 0.4 + R(), pos.z + Math.sin(a) * o * 0.4, vel.x * 0.3 + Math.cos(a) * o, 1 + R() * 3, vel.z * 0.3 + Math.sin(a) * o, S, S * (1.5 + ((R() * 3) | 0) * 0.5), 0.1 + 0.16 * R(), 0.7 + R() * 0.8); }
+}
 export function bitFx(W, L, v, pos, vel, dt, focus) {
   const B = (L.pool = bitPool(W)), F = BIT_FX, dmg = v.dmg, car = L.car, K = car.kit, far = W._far(pos, F.far) || v.gone || !car.visible && !v.blink, ch = Math.cos(v.heading), sh = Math.sin(v.heading), sp = Math.hypot(v.u || 0, v.v || 0), fl = sp * 3.6;
   let hits = null, dents = false, stomp = false, boom = false;

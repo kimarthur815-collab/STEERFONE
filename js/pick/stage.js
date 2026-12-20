@@ -220,7 +220,7 @@ export class PickStage {
     if (!this.shP) this.shP = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: shadowTex(false), color: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })); m.rotation.x = -PI / 2; m.position.y = 0.009; m.renderOrder = 1; this.turn.add(m); return m; });
     const [A, B] = this.shP, sh = (m, g, l, vis, up) => { m.visible = vis; m.position.x = -l; m.position.z = -g; const a = 1 / (1 + up * 1.4); m.scale.set(0.75 * (2 - a), 1.1 * (2 - a), 1); m.material.opacity = 0.8 * a; };
     sh(A, D.me * (1 - e), D.side * (1 - e), on && !seat, Math.max(0, v.z - this.z)); sh(B, D.he, D.side * 0.8, out, Math.max(0, R.position.y - this.z - 0.03));
-    this.gauge = 1 - 0.5 * ease(D.jump, D.jump + 0.3, t) - 0.5 * ease(D.boost[0], D.boost[1], t); this.blur = 1.3 * b;
+    this.gauge = 1 - ease(D.jump, D.jump + 0.3, t); this.blur = 1.3 * b;
     const dip = (a) => 1 - Math.max(0, 1 - Math.abs(t - a) / 0.22); this.light *= dip(D.dip[0]) * dip(D.dip[1]);
     if (hit(D.jump)) this.sounds.push({ k: 'jump-air', gain: 0.9, rate: 1.1 }); if (hit(D.jump + D.leap)) { this.sounds.push({ k: 'part-light', gain: 0.9, rate: 0.75 }, { k: 'stomp', gain: 0.6, rate: 1.5 }); this.shake = 0.7; }
     if (hit(D.boost[0])) this.sounds.push({ k: 'boost-start', gain: 0.9, rate: 1 });

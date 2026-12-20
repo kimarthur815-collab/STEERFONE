@@ -39,9 +39,11 @@ import { loadRcKit, RcCar, RcWave } from './rc/rc.js';
 import { Operator } from './rc/operator.js';
 import { ownerSpot } from './rc/owner.js';
 import { loadRunnerKit, RunnerCar } from './runner/runner.js';
-const SWA = { leap: 0.55, crouch: 0.18, out: 0.4, hop: 0.3, arc: 0.7, seat: 0.45, near: 9 }; // (v0.153·v0.154 자리 뺏기 움직임: 뛰어드는 초(처음 crouch 몫은 웅크림)·끌려 나오는 초, 높이 m, 운전석 높이, 돌아올 때 뛰어오르는 거리 m)
+const SWA = { leap: 0.55, crouch: 0.18, out: 0.4, hop: 0.3, arc: 0.7, seat: 0.45, near: 9, back: 24, beside: 2.1, slide: 0.8, warn: 1.7 }; // (v0.153·v0.154 자리 뺏기 움직임: 뛰어드는 초(처음 crouch 몫은 웅크림)·끌려 나오는 초, 높이 m, 운전석 높이, 뛰어오르는 거리 m · v0.176 새 탈것: 뒤 back m에서 달려와 도로 가운데 쪽 beside m 옆에 붙음, 탄 뒤 slide초에 걸쳐 제자리로 · 뺏은 탈것은 부서지기 warn초 전부터 연기)
 const mix3 = (a, b, k) => a + (b - a) * k, ss3 = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 import { loadSledKit, SledCar } from './sled/sled.js';
+import { TOW } from './sled/tow.js';
+import { STEAL } from './car.js';
 // (v0.161 사용자 "오토바이 기울때 화면도 좀 기울게" · "사람 날아갈 때 사람 쪽으로 시점 가게") tilt: 오토바이가 누운 각의 이만큼 화면도 기욺 ·
 //   튕겨 나간 레이서 뒤 back m·위 up m에서 따라 봄, in초에 걸쳐 갔다가 다시 탈 때 out초에 걸쳐 돌아옴
 // (v0.162 사용자 "오토바이 좀 기운대로 화면 딱 각도 맞게 돌아가게" — tilt 0.3 → 1: 카메라가 오토바이에 붙은 것처럼 똑같은 각도로, 오토바이를 축으로 같이 누움 ·
@@ -862,19 +864,22 @@ export class World {
   // (v0.153 사용자 요청 "애니매이션 같은 거도 넣고 당하는 사람 마라톤 복장 말고 레이서 복장으로") 바뀌는 순간 움직임:
   //   뺏을 때 — 마라토너가 제자리에서 탈것 운전석으로 뛰어듦(SWA.leap초) · 레이서는 운전석에서 옆으로 끌려 나와 나뒹굶 · 운전석 사람은 마라토너 색
   //   끝날 때 — 레이서가 제 탈것으로 뛰어오름 · 둘 다 고리와 먼지
+  // (v0.176 사용자 결정 '새 차가 와서 태움') 시간이 다 되면 뺏어 간 탈것은 그 자리에서 부서지고(말·루돌프는 먼지를 일으키며 달아남), sw −2 동안 새 탈것이 뒤에서 달려와 옆에 붙음 → 레이서가 뛰어오름
   _swapDraw(mo, meV, others, dt = 0, shared = true) {
     const base = [mo, ...this.opponents], V = [meV, ...others], n = V.length;
-    const P = this._swPrev || (this._swPrev = []), An = this._swA || (this._swA = []), A = this._swRn || (this._swRn = []);
-    let any = false;
+    const P = this._swPrev || (this._swPrev = []), An = this._swA || (this._swA = []), A = this._swRn || (this._swRn = []), Cm = this._swC || (this._swC = []), Sd = this._swS || (this._swS = []), Ht = this._swH || (this._swH = []);
+    let any = false, ch = null;
     for (let j = 0; j < n; j++) {
       const s = V[j] ? Math.round(V[j].sw || 0) : 0, was = P[j] || 0;
       if (s) any = true;
-      if (shared && s !== was) this._swChange(j, was, s, base, V);
-      if (shared) P[j] = s;
+      if (shared && s !== was) (ch || (ch = [])).push([j, was, s]);
+      if (shared) { P[j] = s; if (s > 0 && was === s) { Ht[j] = (Ht[j] || 0) + dt; if (Ht[j] > STEAL.dur - SWA.warn && base[s - 1]) this._swSmoke(base[s - 1], V[j], dt, (Ht[j] - STEAL.dur + SWA.warn) / SWA.warn); } else Ht[j] = 0; }
     }
+    if (ch) { ch.sort((a, b) => (b[1] > 0) - (a[1] > 0)); for (const [j, was, s] of ch) this._swChange(j, was, s, base, V); } // (뺏은 쪽 끝을 먼저: 탈것이 아직 그 자리에 있을 때 부서지게)
+    if (shared) { for (let j = 0; j < Sd.length; j++) if (Sd[j] && (Sd[j].t += dt) > SWA.slide) Sd[j] = null; for (let j = 0; j < Cm.length; j++) if (Cm[j]) { if (Math.round((V[j] && V[j].sw) || 0) !== -2) Cm[j] = null; else Cm[j].t += dt; } }
     if (shared) P.length = n; // (자리 수가 줄면 남은 기록은 버림 — 다음 판에 '끝남'으로 보이지 않게)
     if (shared) for (let j = 0; j < An.length; j++) { const a = An[j]; if (a) { a.t += dt; if (a.t > SWA.leap + 0.05) { An[j] = null; if (a.k !== 'out') this._swLand(a); } } }
-    const anim = An.some((a) => a);
+    const anim = An.some((a) => a) || Cm.some((a) => a) || Sd.some((a) => a);
     if (!any && !anim) { if (this._swOn) { this._swOn = false; for (const g of A) if (g) g.visible = false; } return null; }
     this._swOn = true;
     const D = base.slice();
@@ -884,6 +889,7 @@ export class World {
       else if (s < 0) D[j] = this._swRunner(j, base[j]);
     }
     for (const g of base) if (g && !D.includes(g)) g.visible = false;
+    this._swV = V; this._swB = base;
     for (const g of A) if (g && !D.includes(g)) g.visible = false;
     return D;
   }
@@ -905,11 +911,15 @@ export class World {
         g.fallSide = dx * Math.sin(h) + dz * Math.cos(h) > 0 ? -1 : 1;
         An[j] = { k: 'out', t: 0, g, off: c.position.clone().sub(g.position.set(v ? v.x : c.position.x, v ? v.z + 0.03 : c.position.y, v ? -v.y : c.position.z)) }; // (운전석 자리 − 레이서 자리: 같이 달리며 줄어듦)
       }
-    } else if (!s && was > 0) { // 뺏은 쪽 끝: 운전석 사람 색을 돌려놓음 (마라토너는 운전석 옆으로 뛰어내림 — 물리)
+    } else if (s < 0 && was < 0) { // (v0.176) 새 탈것이 오기 시작: 멀쩡한 모습 · 빈 자리로
+      const car = base[j];
+      if (s === -2 && car) { this._swC[j] = { t: 0, ox: 0, oz: 0, v: {} }; car.userData.look.reset(); car.userData.swHide = true; if (car.rider) { car.rider.setColor(car.userData.lv); car.rider.visible = false; } }
+    } else if (!s && was > 0) { // 뺏은 쪽 끝: 운전석 사람 색을 돌려놓고 탈것은 부서짐 (마라토너는 운전석 옆으로 뛰어내림 — 물리)
       const car = base[was - 1]; if (car && car.rider) car.rider.setColor(car.userData.lv);
-      if (v) this._swDust(v, 6);
-    } else if (!s && was < 0) { // 뺏긴 쪽 끝: 탈것을 그 자리에서 돌려받음 — 가까이 달려왔으면 운전석으로 뛰어오르고, 멀면 먼지 속에 사라짐
-      const g = (this._swRn || [])[j], car = base[j];
+      if (car && v) this._swScrap(car, v); else if (v) this._swDust(v, 6);
+    } else if (!s && was < 0) { // 뺏긴 쪽 끝: 옆에 붙은 새 탈것 운전석으로 뛰어오름 (안 보이는 데서 끝났으면 먼지)
+      const g = (this._swRn || [])[j], car = base[j], q = this._swC[j]; this._swC[j] = null;
+      if (car && q) this._swS[j] = { t: 0, g: car, x: q.ox, z: q.oz }; // (옆에 붙은 자리에서 slide초에 걸쳐 제자리로)
       if (g && g.visible && car && g.position.distanceTo(car.position) < SWA.near) { An[j] = { k: 'back', t: 0, g, from: g.position.clone(), vel: this._swVel(v), yaw: g.rotation.y, to: car }; car.userData.swHide = true; if (car.rider) car.rider.visible = false; }
       else if (g && g.visible) this._swDust({ x: g.position.x, y: -g.position.z, z: g.position.y, heading: 0, u: 0 }, 8);
       if (v) this._swDust(v, 6);
@@ -920,9 +930,15 @@ export class World {
     const sm = this.wreck.fx.main.smoke, c = Math.cos(v.heading) * (v.u || 0), s = Math.sin(v.heading) * (v.u || 0);
     for (let i = 0; i < n; i++) { const a = Math.random() * 2 * PI, o = 0.6 + Math.random() * 1.6, j = 0.7 + Math.random() * 0.2; sm.emit(v.x + Math.cos(a) * 0.8, v.z + 0.15, -(v.y + Math.sin(a) * 0.8), c * 0.8 + Math.cos(a) * o, 0.2 + Math.random() * 0.7, -(s * 0.8 + Math.sin(a) * o), 0.45 + Math.random() * 0.4, 0.35, 1.2 + Math.random() * 0.8, j, j, j, 0.14, -0.02); }
   }
+  // 이펙트(불꽃·자국·빛 꼬리)도 옆에 붙었다 제자리로 오는 동안엔 그린 자리에서
+  _fxCar(g, v, j, dt, focus = false) {
+    const q = this._swS && this._swS[j], L = g.userData.look; if (!q || q.g !== g) { this.wreck.car(L, g.models[0], v, dt, focus); return; }
+    const k = 1 - ss3(0, 1, q.t / SWA.slide), x = v.x, y = v.y; v.x += q.x * k; v.y -= q.z * k; this.wreck.car(L, g.models[0], v, dt, focus); v.x = x; v.y = y;
+  }
   // 그린 자리에 바뀌는 움직임을 덧댐 (차 그리기에서 자리를 넣은 뒤, drive 전에): 끌려 나오는 레이서는 운전석 높이에서 옆으로 (처음엔 빨리, 끝엔 천천히)
   _swPos(g, j) {
-    const a = this._swA && this._swA[j];
+    const a = this._swA && this._swA[j], q = this._swS && this._swS[j];
+    if (q && q.g === g) { const k = 1 - ss3(0, 1, q.t / SWA.slide); g.position.x += q.x * k; g.position.z += q.z * k; }
     if (!a || a.k !== 'out' || a.g !== g) return;
     const k = Math.min(1, a.t / SWA.out), w = (1 - k) * (1 - k) * (1 - k); // (처음엔 빨리 끌려 나오고 끝엔 천천히)
     g.position.set(g.position.x + a.off.x * w, g.position.y + (a.off.y + SWA.seat) * w + SWA.hop * Math.sin(PI * k) * (1 - k), g.position.z + a.off.z * w);
@@ -931,6 +947,7 @@ export class World {
   //   처음 SWA.crouch 몫은 제자리에서 웅크림(준비), 그다음 포물선으로 운전석 위까지, 내려앉으면 운전석 사람이 나타나고 탈것이 살짝 출렁임
   _swExtra(dt) {
     const An = this._swA; if (!An) return;
+    if (this._swC) this._swC.forEach((a, j) => { if (a) this._swCome(a, this._swB[j], this._swV[j], dt); });
     for (const a of An) {
       if (!a || a.k === 'out') continue;
       const g = a.g, to = a.to, k = Math.min(1, a.t / SWA.leap), pre = SWA.crouch;
@@ -944,6 +961,27 @@ export class World {
       if (to.rider) to.rider.visible = false;
       if (f > 0.85) to.position.y -= 0.05 * Math.sin(PI * (f - 0.85) / 0.15); // (내려앉는 무게로 탈것이 살짝 출렁)
     }
+  }
+  // (v0.176) 새 탈것이 코스를 따라 뒤에서 달려와 레이서 옆에 붙음 (빨리 왔다가 끝에서 빠르기를 맞춤)
+  _swCome(a, g, v, dt) {
+    if (!g || !v) return;
+    const T = this.track, N = T.count, k = Math.min(1, a.t / STEAL.come), h = ((v.hint | 0) % N + N) % N, sg = (v.d || 0) > 0 ? -1 : 1;
+    const along = (v.x - T.x[h]) * T.tx[h] + (v.y - T.y[h]) * T.ty[h], lat = -(v.x - T.x[h]) * T.ty[h] + (v.y - T.y[h]) * T.tx[h] + sg * SWA.beside, s = h + (along - SWA.back * (1 - k) * (1 - k)) / T.seg;
+    const at = (q, o) => { const f = Math.floor(q), i = ((f % N) + N) % N, j = (i + 1) % N, e = q - f, tx = mix3(T.tx[i], T.tx[j], e), ty = mix3(T.ty[i], T.ty[j], e); o[0] = mix3(T.x[i], T.x[j], e) - ty * lat; o[1] = mix3(T.y[i], T.y[j], e) + tx * lat; o[2] = mix3(T.z[i], T.z[j], e); o[3] = Math.atan2(ty, tx); return o; };
+    const p = at(s, this._cmP || (this._cmP = [0, 0, 0, 0])), q = at(s + 2 / T.seg, this._cmQ || (this._cmQ = [0, 0, 0, 0])), z0 = mix3(T.z[h], T.z[(h + 1) % N], Math.min(1, Math.max(0, along / T.seg)));
+    const u = Math.max(0, v.u || 0) + (2 * SWA.back * (1 - k)) / STEAL.come, pitch = Math.atan2(q[2] - p[2], 2);
+    a.ox = p[0] - v.x; a.oz = v.y - p[1]; g.visible = !v.hide; g.position.set(p[0], (v.z || 0) + p[2] - z0 + (g.rc || g.bike || g.bit ? 0.006 : 0.03), -p[1]); g.rotation.set(pitch, p[3] - PI / 2, 0);
+    g.userData.spin += (u / 0.33) * dt; g.setWheels(g.userData.spin, 0);
+    if (g.drive) g.drive(Object.assign(a.v, { u, v: 0, delta: 0, pitch, heading: p[3], gear: 4, rpm: 5200, inGas: 1, inBrk: 0, accLat: 0, accLong: 0, dmg: null, sky: 0, x: p[0], y: p[1], z: v.z, tdx: -(TOW.deer + TOW.rest + TOW.hook), tdy: 0, tdz: 0, tdh: 0 }), dt, this.time);
+    if (g.rider) g.rider.visible = false;
+  }
+  // 뺏어 간 탈것이 부서짐 (그림만): 작은 폭발과 흩어지는 부품 · 말과 루돌프는 부서지지 않고 먼지를 일으키며 달아남
+  _swScrap(g, v) { if (g.horse || g.sled) this._swDust(v, 16); else this.wreck.scrap(g.userData.look, g.models[0], v); }
+  // 부서지기 전 엔진에서 나는 연기 (k 0~1로 짙어짐)
+  _swSmoke(g, v, dt, k) {
+    if (!v || g.horse || g.sled) return;
+    this._swK = (this._swK || 0) + dt * (18 + 46 * k); const c = Math.cos(v.heading), s = Math.sin(v.heading), u = v.u || 0, f = g.rc || g.bike ? 0.1 : 1.3, z = g.rc || g.bike ? 0.6 : 1, j = 0.24 - 0.21 * k;
+    while (this._swK >= 1) { this._swK -= 1; const r = Math.random; this.wreck.fx.main.smoke.emit(v.x + c * f + (r() - 0.5) * 0.4, v.z + (g.rc ? 0.3 : 0.85), -(v.y + s * f + (r() - 0.5) * 0.4), c * u * 0.62, 0.9 + r() * 1, -s * u * 0.62, 0.9 + r() * 0.8, 0.35 * z, (1.6 + r() * 1.1) * z, j, j, j, 0.3 + 0.34 * k, 0); }
   }
   _swLand(a, hide = true) {
     if (a.done) return; a.done = true;
@@ -1618,10 +1656,10 @@ export class World {
     this._tall = fm && fm.classic ? this.classicKit.tf.robotK(fm.k) : fm && fm.horse ? 0.16 : fm && fm.sled ? 0 : fm && fm.rc ? 0.1 * (fm.big - 1) : 0; this._small = (this._small || 0) + ((fm && fm.rc ? 1 - Math.min(1, (fm.big - 1) / 5) : fm && fm.runner ? 0.3 : fm && fm.bike ? 0.15 : 0) - (this._small || 0)) * (1 - Math.exp(-dt * 8)); // (v0.095 말: 차보다 커서 카메라를 조금 위로)
     // 부서짐 (v0.034): 카메라가 따라가는 내 차 먼저, 그다음 남의 차
     if (shared) {
-      if (!watchOut) { this._bind(mo.userData.look, car.dmg); this.wreck.car(mo.userData.look, mo.models[0], car, dt, true); }
+      if (!watchOut) { this._bind(mo.userData.look, car.dmg); this._fxCar(mo, car, 0, dt, true); }
       if (watchOut) this.wreck.view.set(car.x, car.z, -car.y); // (v0.094 관전·리플레이: 보는 차 둘레의 연기·먼지·조각이 나오게 — 예전엔 내 차가 선 자리 기준이라 멀면 안 나왔음)
-      others.forEach((o, k) => { const g = opp[k]; if (g) this.wreck.car(g.userData.look, g.models[0], o, dt); });
-      if (watchOut && opt.me && mo) { this._bind(mo.userData.look, opt.me.dmg); this.wreck.car(mo.userData.look, mo.models[0], opt.me, dt); }
+      others.forEach((o, k) => { const g = opp[k]; if (g) this._fxCar(g, o, k + 1, dt); });
+      if (watchOut && opt.me && mo) { this._bind(mo.userData.look, opt.me.dmg); this._fxCar(mo, opt.me, 0, dt); }
       this.wreck.update(dt);
     } else if (split && mo && opt.me) { this._bind(mo.userData.look, opt.me.dmg); mo.userData.look.sync(opt.me.dmg); } // (두 번째 화면: 조각·연기는 첫 화면에서 이미)
     if (shared) this._rails(dt);

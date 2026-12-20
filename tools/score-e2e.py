@@ -49,7 +49,7 @@ def main():
         print('plan', res['plan'])
         for r in res['rows']: print(' ', r['id'], r['rank'], r['total'], json.dumps(r['pts'], ensure_ascii=False), json.dumps(r['val'], ensure_ascii=False))
         assert res['plan'][-1] == 'pos' and len(res['plan']) >= 3
-        for r in res['rows']: assert r['total'] == sum(r['pts'].values())
+        for r in res['rows']: assert r['total'] == sum(v for k, v in r['pts'].items() if k != 'rest')  # (v0.176 'rest' = 한꺼번에 보여 주는 나머지 항목의 합)
         # 발표 중간: 두 번째 항목이 올라가는 동안
         pg.wait_for_function("window.__sf.score.i >= 1 && window.__sf.score.ph === 'count'", timeout=60000, polling=50)
         time.sleep(0.35)

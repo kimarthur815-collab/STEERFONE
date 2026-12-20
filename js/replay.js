@@ -1,6 +1,9 @@
 // 리플레이 (v0.057 사용자 요청 "점수 종목에 따라 리플레이 — 드리프트 점수 나올 때 그 사람이 했던 드리프트, 빠른 출발 때 빠르게 출발한 것")
 // 레이스 동안 모든 차의 모습(자리·방향·바퀴·불빛…)을 1초에 hz번 적어 두었다가, 점수 발표 때 항목마다 그 항목 1등의 장면을 다시 보여 줌.
 // 순수 JS (게임·시험이 같이 씀). 값은 임시값 — README '임의로 정한 것'
+import { SCORE } from './score.js';
+import { ko } from './ko.js';
+
 export const REPLAY = {
   hz: 30, // 1초에 몇 번 적나
   real: 3.0, // 한 장면을 보여 주는 실제 시간 (초, 점수 한 항목 길이쯤) — v0.069 사용자 결정 '리플레이도 25% 짧게' (예전 4.0)
@@ -83,7 +86,8 @@ export class Recorder {
 
 // 점수 항목(cat)의 리플레이 장면: { id: 보여 줄 차, a: 시작 시각, b: 끝 시각, speed, cam, who: 그 항목 1등 이름 } 또는 없음
 // res = scoreRace 결과 (rows[].ev = 그 차가 적어 둔 순간들, js/score.js CarStats.ev)
-export function replayFor(cat, res, rec) {
+// (v0.176) quick: 짧게 보여 줄 장면 (SHOW.quick초, 긴 드리프트·점프도 가운데만)
+export function replayFor(cat, res, rec, quick = false) {
   if (!cat || !res || !rec || rec.n < 2) return null;
   const S = REPLAY.cats[cat.key];
   if (!S) return null;
@@ -111,12 +115,38 @@ export function replayFor(cat, res, rec) {
   else if (key === 'broken') { r = top((x) => -x.pts.broken); t = ((ev(r).deaths || [])[0] || {}).t ?? null; }
   else if (key === 'pos') { r = rows.find((x) => x.order === 1) || null; t = ev(r).fin ?? null; }
   if (!r) return null;
-  const len = REPLAY.real * S.speed;
+  const len = (quick ? SHOW.quick : REPLAY.real) * S.speed;
   let a, b;
-  if (span) { const mid = (span[0] + span[1]) / 2, w = Math.max(len, span[1] - span[0]); a = mid - w / 2; b = a + w; }
+  if (span) { const mid = (span[0] + span[1]) / 2, w = quick ? len : Math.max(len, span[1] - span[0]); a = mid - w / 2; b = a + w; }
   else if (t != null) { a = t - len * S.at; b = a + len; }
   else return null;
   a = Math.max(rec.from, a); b = Math.min(rec.to, b);
   if (b - a < 0.4) return null;
   return { id: (focus || r).id, rid: r.id, a, b, speed: S.speed, cam: S.cam, who: r.name }; // (v0.064 rid: 기록을 세운 차 — 완전히 부순 차는 보여 주는 차와 다름)
+}
+
+// ---------- 무엇을 얼마나 보여 줄까 (v0.176) ----------
+// 사용자 "리플레이 좀 줄일 부분 찾아줘" → '제일 멋진 3장면만'에 "다른 건 좀 없애는게 아니라 줄이는 방식으로" · "시간을 줄이고 없앨건 없애고"
+//   가장 볼만한 best장면과 순위(결승선)는 제대로(full) · 나머지 장면은 quick초씩 휙휙(quick) · 볼 게 없는 항목(dull)과 장면을 못 찾은 항목은 점수만 한 번에 더함(rest, '나머지 점수')
+export const SHOW = { best: 3, quick: 1.5, same: 1.5, dull: ['lap', 'clean', 'taken', 'jumpst'] };
+// 얼마나 볼만한가: x = 그 항목에서 가장 큰 점수 ÷ 최고 점수 (0~1)
+const FUN = { kills: () => 100, jump: (x) => 50 + 40 * x, drift: (x) => 50 + 35 * x, broken: () => 62, cut: (x) => 48 + 20 * x, dealt: (x) => 45 + 25 * x, start: () => 40, top: (x) => 30 + 15 * x };
+// plan = revealPlan 결과 → 보여 줄 차례 (항목마다 show: 'full' | 'quick' | 'rest'). rec 없으면(2인용) 장면 없이 점수만 짧게
+export function showPlan(plan, res, rec) {
+  const pos = plan.filter((c) => c.key === 'pos'), L = plan.filter((c) => c.key !== 'pos');
+  if (!L.length) return plan.map((c) => ({ ...c, show: 'full' }));
+  const M = SCORE, max = { jump: M.jump.max, drift: M.drift.max, cut: M.cut.max, dealt: M.dealt.max, top: M.top.max };
+  const S = L.map((c) => ({ c, sc: rec && !SHOW.dull.includes(c.key) ? replayFor(c, res, rec) : null, fun: FUN[c.key] ? FUN[c.key](Math.min(1, Math.max(...res.rows.map((r) => Math.abs(r.pts[c.key] || 0))) / (max[c.key] || 1))) : 0 }));
+  const byFun = S.filter((x) => x.sc).sort((a, b) => b.fun - a.fun), kept = [];
+  for (const x of byFun) { const mid = (x.sc.a + x.sc.b) / 2; if (kept.some((y) => y.sc.id === x.sc.id && Math.abs((y.sc.a + y.sc.b) / 2 - mid) < SHOW.same)) x.sc = null; else kept.push(x); } // (같은 차의 같은 순간은 한 번만)
+  const best = new Set(kept.slice(0, SHOW.best));
+  const run = Object.fromEntries(res.rows.map((r) => [r.id, (res.base && res.base[r.id]) || 0])), out = [], rest = [];
+  const push = (c, keys, show) => { for (const r of res.rows) for (const k of keys) run[r.id] += r.pts[k] || 0; out.push({ ...c, show, after: { ...run } }); };
+  for (const x of S) if (x.sc || (!rec && !SHOW.dull.includes(x.c.key))) push(x.c, [x.c.key], best.has(x) ? 'full' : 'quick'); else rest.push(x.c);
+  if (rest.length) {
+    for (const r of res.rows) { r.pts.rest = rest.reduce((a, c) => a + (r.pts[c.key] || 0), 0); r.val.rest = ''; }
+    push({ key: 'rest', name: ko('나머지 점수'), desc: rest.map((c) => c.name).join(', ') }, ['rest'], 'rest');
+  }
+  for (const c of pos) push(c, ['pos'], 'full');
+  return out;
 }

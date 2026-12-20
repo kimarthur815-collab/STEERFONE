@@ -63,17 +63,6 @@ export class Race {
       if (r.cross > this.laps && this.rule !== 'surv') r.finish = this.time; // (서바이벌은 마지막 한 대가 남을 때 — main.js survTick)
     }
   }
-  // (v0.154 자리 뺏기) 돌려받은 탈것 자리로 옮겨진 차 (c.teleported도 올려서 update는 그 스텝을 건너뜀): s0 → 지금 자리까지 앞으로 간 길을 돈 셈으로, 그사이 출발선을 지났으면 지난 셈
-  jumped(c, s0) {
-    const r = this.racer(c);
-    if (!r || r.done || c.remote) return;
-    const L = this.track.length, n = this.nBins, d = (((c.trackS - s0) % L) + L) % L;
-    r.lastS = c.trackS;
-    if (d > L / 2) return; // 뒤로 옮겨진 건 셈하지 않음
-    const mark = (a, b) => { for (let x = a; x < b; x += L / n) { const k = Math.min(n - 1, Math.floor((x / L) * n)); if (!r.bins[k]) { r.bins[k] = 1; r.cov++; } } };
-    if (s0 + d >= L) { mark(s0, L); this._cross(r); mark(0, s0 + d - L); } else mark(s0, s0 + d);
-  }
-
   // 진행 거리 (순위용): 출발선 넘기 전은 음수
   progress(r) {
     return (r.cross - 1) * this.track.length + r.car.trackS;
