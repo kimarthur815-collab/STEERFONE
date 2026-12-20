@@ -32,4 +32,8 @@ if (EN) {
   const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); while (w.nextNode()) { const n = w.currentNode, p = n.parentNode.nodeName; if (p !== 'SCRIPT' && p !== 'STYLE' && H.test(n.data)) n.data = tr(n.data); }
   for (const el of document.querySelectorAll('[aria-label], [placeholder], [alt], [title]')) for (const a of ['aria-label', 'placeholder', 'alt', 'title']) { const t = el.getAttribute(a); if (t && H.test(t)) el.setAttribute(a, tr(t)); }
   document.title = tr(document.title); document.documentElement.classList.add('tr');
+  // (v0.174 사용자 "영어가 아닌게 너무 많은데" — 폰에서 처음 화면 단추·메뉴 탭이 한국어로 남음) 한 번만 바꾸면, 그 뒤에 다시 그려지거나
+  //   나중에 들어온 한국어 글은 그대로 남음 → 영어일 땐 페이지를 계속 지켜보다가 한국어 글 조각이 생기면 바로 바꿈 (바꾼 글엔 한국어가 없어서 다시 안 돎)
+  const fix = (n) => { if (n.nodeType === 3) { const p = n.parentNode && n.parentNode.nodeName; if (p !== 'SCRIPT' && p !== 'STYLE' && H.test(n.data)) { const v = tr(n.data); if (v !== n.data) n.data = v; } } else if (n.nodeType === 1) { const w2 = document.createTreeWalker(n, NodeFilter.SHOW_TEXT); while (w2.nextNode()) fix(w2.currentNode); for (const a of ['aria-label', 'placeholder', 'alt', 'title']) { const t = n.getAttribute && n.getAttribute(a); if (t && H.test(t)) { const v = tr(t); if (v !== t) n.setAttribute(a, v); } } } };
+  if (typeof MutationObserver !== 'undefined') new MutationObserver((list) => { for (const m of list) { if (m.type === 'characterData') fix(m.target); else if (m.type === 'attributes') fix(m.target); else for (const n of m.addedNodes) fix(n); } }).observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['aria-label', 'placeholder', 'alt', 'title'] });
 }

@@ -1,7 +1,8 @@
 <!doctype html>
-<html lang="ko">
+<html lang="ko" translate="no">
 <head>
 <meta charset="utf-8">
+<meta name="google" content="notranslate"> <!-- (v0.174) 말은 게임이 직접 바꿈 (js/ko.js) — 브라우저 번역이 끼어들면 글이 섞임 -->
 <script id="lang-pick">
 // (v0.171) 말: 이 기기가 쓰는 말에 한국어가 있으면 한국어, 없으면 영어 (나머지는 js/ko.js. 시험할 땐 ?lang=en)
 window.__lang = (function () { var q = /[?&]lang=(ko|en)\b/.exec(location.search), L = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'ko'], i; if (q) return q[1]; for (i = 0; i < L.length; i++) if (/^ko\b/i.test(L[i])) return 'ko'; return 'en'; })();
