@@ -339,6 +339,7 @@ function enterMenu() {
   const first = screen === 'lobby' && !resume && !pendingJoin && !P2.link && !tutSeen(); // (v0.075 처음 한 번: 처음 화면에서 들어오면 바로 튜토리얼)
   if (TUT.on) { tutStop(); if (MAP.tut) { tutLeave(); return; } }
   if (LOST.size) { LOST.clear(); paused = false; $('pause').hidden = true; }
+  netWait('qr', false); netWait('lost', false);
   if (screen === 'lobby') placeAtStart(); // (v0.071 처음 화면에선 출발선 앞에 세워 뒀음)
   if (onlineNet && onlineNet.role === 'host' && race && race.online) onlineNet.toRoom(); // 방장이 메뉴로 → 다들 방으로
   if (isSplit()) splitMode(false);
@@ -740,7 +741,7 @@ function saveResume(join = null) {
     phones: [P1.link ? 1 : 0, P2.link ? 1 : 0], // (불러온 뒤 이 폰들이 다시 붙을 때까지 잠깐 기다림)
     start: RESUME_START, tut: TUTGO, back: TUTBACK, // (v0.160 tut: 연습 서킷으로 튜토리얼을 하러 감 · back: 끝나고 돌아갈 맵)
     menu: { mode: menu.mode, rule: menu.rule, gpn: menu.gpn, laps: menu.laps, level: menu.level, aifill: menu.aifill }, gp: GP.on ? { i: GP.i, maps: GP.maps, tot: GP.tot, cars: GP.cars } : null,
-    input: SOLO.on ? 'solo' : kbMode ? 'kb' : 'phone', code: net.code, zero: SOLO.zero, join,
+    input: SOLO.on ? 'solo' : kbMode ? 'kb' : 'phone', code: net.code, key: net.key, zero: SOLO.zero, join,
     online: ONLINE_RESUME, gpJoin: GPJOIN, // (v0.148 온라인 그랑프리 다음 맵: 방장 = 친구 자리·기다릴 친구, 친구 = 다시 들어가기)
   }));
 }
@@ -1060,16 +1061,17 @@ if (HA) {
   $('haOk').onclick = () => { $('haBox').hidden = true; };
   $('haBox').onclick = (e) => { if (e.target === $('haBox')) $('haBox').hidden = true; };
 }
-function lobbyQr(on) { $('lbMain').hidden = on; $('lbSet').hidden = !on; $('lobby').classList.toggle('qr', on); }
+function lobbyQr(on) { netWait('qr', on); $('lbMain').hidden = on; $('lbSet').hidden = !on; $('lobby').classList.toggle('qr', on); }
 $('lbSetBtn').onclick = () => lobbyQr(true);
 $('lbBack').onclick = () => lobbyQr(false);
 
 const net = displayNet();
+function netWait(why, on) { if (net.wait) net.wait(why, on); } // (v0.168 중계로도 폰을 기다림. 예전 껍데기가 잡고 있는 연결엔 없음)
 // (v0.140) 이 탭의 방 코드를 기억: 새로고침해도 같은 방이라 폰이 저절로 다시 붙음 (QR을 다시 안 찍음)
 const ROOM_KEY = 'steerfone.room';
 const roomWas = (() => { try { return JSON.parse(sessionStorage.getItem(ROOM_KEY) || 'null'); } catch (e) { return null; } })();
-const roomSave = () => { try { sessionStorage.setItem(ROOM_KEY, JSON.stringify({ code: net.code, used: !!(P1.link || P2.link || (roomWas && roomWas.used && roomWas.code === net.code)) })); } catch (e) { /* */ } };
-net.open((resume && resume.code) || (roomWas && roomWas.code), (resume && resume.input === 'phone') || (roomWas && roomWas.used) ? 10 : 3).then(() => {
+const roomSave = () => { try { sessionStorage.setItem(ROOM_KEY, JSON.stringify({ code: net.code, key: net.key, used: !!(P1.link || P2.link || (roomWas && roomWas.used && roomWas.code === net.code)) })); } catch (e) { /* */ } };
+net.open((resume && resume.code) || (roomWas && roomWas.code), (resume && resume.input === 'phone') || (roomWas && roomWas.used) ? 10 : 3, (resume && resume.code ? resume.key : roomWas && roomWas.key) || null, !!((resume && resume.input === 'phone') || (roomWas && roomWas.used))).then(() => {
   roomSave();
   const url = net.phoneUrl(0), q1 = `<img alt="1P 폰 연결 QR" src="${qrImg(url)}">`, q2 = `<img alt="2P 폰 연결 QR" src="${qrImg(net.phoneUrl(1))}">`;
   for (const id of ['qr', 'qr2']) $(id).innerHTML = `<figure data-p="0">${q1}<figcaption><b>1P</b><span></span></figcaption></figure><figure data-p="1">${q2}<figcaption><b>2P</b><span></span></figcaption></figure>`; // (v0.140 사용자 "하나만 떠서 1P만 뜨는 것도 불편" → 둘 다)
@@ -1095,7 +1097,7 @@ net.on('phone', (slot, link) => {
   if (slot !== 0) return;
   P1.link = link; drawQr(); roomSave();
   homeHold = false; $('lbPhone').hidden = true;
-  if (screen === 'lobby') { lobbyMsg("폰 연결됨 — 폰을 가로로 두 손에 쥐고 '가운데 맞추기'를 누르세요", 'ok'); lobbyQr(true); }
+  if (screen === 'lobby') { lobbyMsg(link.relay ? '폰 연결됨. 지금은 조금 늦게 반응해요. 폰을 컴퓨터와 같은 와이파이에 연결하면 바로 반응해요' : "폰 연결됨 — 폰을 가로로 두 손에 쥐고 '가운데 맞추기'를 누르세요", 'ok'); lobbyQr(true); }
   sendUi();
 });
 net.on('phone-lost', (slot) => {
@@ -1114,8 +1116,8 @@ function vehEvent(slot, v) {
 }
 // 끊긴 폰을 기다리는 판 (LOST: 0 = 1P, 1 = 2P). 다시 붙어서 값이 오면 이어서 달림
 const LOST = new Set();
-function lostShow(slot) { LOST.add(slot); paused = true; $('pause').hidden = false; drawQr(); }
-function lostBack(slot) { if (!LOST.delete(slot)) return; if (LOST.size) { drawQr(); return; } paused = false; $('pause').hidden = true; }
+function lostShow(slot) { LOST.add(slot); netWait('lost', true); paused = true; $('pause').hidden = false; drawQr(); }
+function lostBack(slot) { if (!LOST.delete(slot)) return; if (LOST.size) { drawQr(); return; } netWait('lost', false); paused = false; $('pause').hidden = true; }
 function phoneLost() {
   if (screen === 'lobby') lobbyMsg('폰이 다시 연결되는 중… 안 되면 QR을 다시 찍으세요', 'err');
   else if (!kbMode && !SOLO.on && ['grid', 'race', 'free'].includes(screen)) lostShow(0);

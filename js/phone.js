@@ -12,7 +12,7 @@ const $ = (id) => document.getElementById(id);
 $('ver').textContent = `v${VERSION}`;
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
-const [hostId, slotStr] = decodeURIComponent(location.hash.slice(1)).split('.');
+const [hostId, slotStr, netKey] = decodeURIComponent(location.hash.slice(1)).split('.'); // (v0.168 netKey: 직접 안 붙을 때 쓰는 중계 열쇠)
 let slot = slotStr === '1' ? 1 : 0; // (v0.140 1P QR을 두 번째로 찍으면 게임 화면이 2P로 바꿔 줌)
 const phoneId = (() => { try { let v = sessionStorage.getItem('steerfone.phone') || localStorage.getItem('steerfone.phone'); if (!v) v = Math.random().toString(36).slice(2, 10); localStorage.setItem('steerfone.phone', v); sessionStorage.setItem('steerfone.phone', v); return v; } catch (e) { return Math.random().toString(36).slice(2, 10); } })();
 
@@ -114,10 +114,11 @@ $('go').onclick = async () => {
   keepAwake();
   $('start').hidden = true;
   $('zeroScreen').hidden = false;
-  net = new PhoneNet(hostId, slot, phoneId);
-  net.on('slot', (s) => { slot = s; setStatus(`연결됨 · ${slot + 1}P`, true); try { history.replaceState(null, '', `#${hostId}.${slot}`); } catch (e) { /* */ } });
+  net = new PhoneNet(hostId, slot, phoneId, netKey);
+  const linked = () => setStatus(net.relayed ? '연결됐어요. 조금 늦게 반응해요. 컴퓨터와 같은 와이파이를 쓰면 바로 반응해요' : `연결됨 · ${slot + 1}P`, true);
+  net.on('slot', (s) => { slot = s; linked(); try { history.replaceState(null, '', `#${hostId}.${slot}${netKey ? `.${netKey}` : ''}`); } catch (e) { /* */ } });
   net.on('status', (s) => setStatus(s, false));
-  net.on('open', () => { setStatus(`연결됨 · ${slot + 1}P`, true); send(); });
+  net.on('open', () => { linked(); send(); });
   net.on('close', () => setStatus('연결이 끊겼어요. 다시 연결하는 중…', false));
   net.on('msg', (d) => {
     if (d.t === 'ui') { ui = d; applyUi(); }
