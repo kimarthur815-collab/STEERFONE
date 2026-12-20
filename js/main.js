@@ -39,6 +39,7 @@ import { PART } from './carmodel/partlist.js';
 import { PHONE_DISPLAY, autoFullscreen, goFullscreen, fullscreenAuto, setFullscreenAuto } from './device.js';
 import { upFromBetaGamma, rollAngle, steerAngle, upright, holdFromUp, uiRotation, makeSteerFilter, STEER_SENS, STEER_SENS_KEY, sensOf } from './steer.js';
 import { VERSION } from './version.js';
+import { homeAdd } from './homeadd.js';
 import { qualityChoice, autoTier, QUALITY_KEY, probeGL, qualitySource, saveCap, tierBelow } from './env/quality.js';
 import qrcode from '../vendor/qrcode.js';
 
@@ -1049,6 +1050,16 @@ function lobbyMsg(text, cls = '') {
   $('lobbyMsg').className = cls;
 }
 // (v0.071 사용자 결정 "기본이 키보드나 폰이고 설정으로 QR 뜨게") 처음 화면 '설정' → 폰 핸들 연결 QR 판, '돌아가기'로 닫음
+// (v0.166) 아이폰 브라우저에서만: '주소창 없이 꽉 차게 하기' → 홈 화면에 추가하는 법
+const FULL_OK = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+const HA = homeAdd(navigator.userAgent, { standalone: navigator.standalone === true || !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches), full: FULL_OK });
+if (!FULL_OK) { const [seg, ha] = $('fsRow').querySelectorAll('div'); seg.hidden = true; ha.hidden = !HA; $('fsRow').hidden = !HA; } // (전체화면이 안 되는 기기: 켜고 끄기 대신 하는 법, 홈 화면에서 연 것은 줄을 뺌)
+if (HA) {
+  $('haWhere').textContent = HA.where;
+  for (const b of document.querySelectorAll('.ha-open')) { b.hidden = false; b.onclick = () => { $('haBox').hidden = false; }; }
+  $('haOk').onclick = () => { $('haBox').hidden = true; };
+  $('haBox').onclick = (e) => { if (e.target === $('haBox')) $('haBox').hidden = true; };
+}
 function lobbyQr(on) { $('lbMain').hidden = on; $('lbSet').hidden = !on; $('lobby').classList.toggle('qr', on); }
 $('lbSetBtn').onclick = () => lobbyQr(true);
 $('lbBack').onclick = () => lobbyQr(false);

@@ -1565,7 +1565,8 @@ export class World {
   // 화면 크기·방향 + 해상도 자동 조절 단계
   resize() {
     // (v0.038 폰 한 대 모드에서 페이지를 돌려 세우면 body 크기가 화면 크기)
-    const w = document.body.clientWidth || window.innerWidth, h = document.body.clientHeight || window.innerHeight;
+    // (v0.166) 안 돌려 세웠으면 창 크기 그대로 (아이폰 사파리는 주소창이 보일 때 body 높이가 실제보다 클 수 있음)
+    const sr = document.body.classList.contains('solo-rot'), w = (sr && document.body.clientWidth) || window.innerWidth, h = (sr && document.body.clientHeight) || window.innerHeight;
     this.renderer.setPixelRatio(this.baseDpr * (this.dyn ? this.dyn.scale : 1));
     this.renderer.setSize(w, h, false);
     const aspect = (this.split ? Math.floor(w / 2) : w) / h; // (v0.042 2인용: 반쪽 화면)

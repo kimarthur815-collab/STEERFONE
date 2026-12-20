@@ -35,6 +35,9 @@ S_('c9', { pre: 0.8, shadow: 20, tod: JT, yawK: 30, rate: (ft) => R9(ft), feel: 
     return { pos: F.add(F.rel(0, Math.sin(a) * R, h, Math.cos(a) * R - B.lag), sh), look: F.rel(0, 0, lh, 0), fov, roll }; } });
 // 앱 안 브라우저로 열었을 때 나오는 화면(open.html)의 세로 그림: c9의 한 순간을 조금 멀리, 아래쪽엔 글자 자리를 비워서
 S_('o1', { ...SHOTS.c9, cam: (t, F) => { const c = SHOTS.c9.cam(t, F), k = 1.5, h = 1.35; return { pos: c.pos.map((v, i) => c.look[i] + (v - c.look[i]) * k - (i === 1 ? h : 0)), look: c.look.map((v, i) => v - (i === 1 ? h : 0)), fov: c.fov, roll: (c.roll || 0) * 0.5 }; } }); SHOTS.o1.dur = SHOTS.c9.dur;
+// 홈 화면 아이콘(img/icon-180.png · icon-512.png): 빨간 스포츠카 앞모습. 장마다 보는 각이 조금씩 다름
+S_('i1', { pre: 0.8, shadow: 14, tod: 0.38, feel: 0.3, setup: (F) => { F.cast([{ kind: 'sport', lv: 0 }]); F.put(0, F.T.length - 90, 120, 0); F.ctl = [F.follow(0, 0, 120)]; }, tick: (t, F) => { F.S.TEST.lights = 0; },
+  cam: (t, F) => { const V = [[0, 8.4, 0.85, 0.72, 18.5], [0, 8.4, 0.5, 0.78, 18.5], [7, 8.5, 0.8, 0.74, 19.5], [-9, 8.5, 0.8, 0.74, 20], [-32, 9.2, 1.0, 0.7, 24], [0, 8.4, 1.5, 0.66, 18.5]][Math.min(5, F.k)], a = V[0] * Math.PI / 180; return { pos: F.rel(0, Math.sin(a) * V[1], V[2], Math.cos(a) * V[1]), look: F.rel(0, 0, V[3], 0), fov: V[4], roll: 0 }; } }); SHOTS.i1.dur = 6 / 30;
 // ---------- 해안 ----------
 const CD = 0.03; // 한낮에 가까운 밝기
 // 폰 자세: 핸들처럼 돌린 각(오른쪽 +°) → 화면에선 시계 방향

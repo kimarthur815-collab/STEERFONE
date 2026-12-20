@@ -789,9 +789,14 @@ body.sbtn:not(.split) #rb #fxRow { position:absolute; right:calc(100% + .5rem); 
 #soloZero.tilt #soloBtnMode { order:2; } #soloZero.tilt em { display:none; }
 /* (v0.161) 그랑프리·서바이벌 설명 카드 */
 #ruleCard { z-index:6; } #ruleCard .tu-pic { margin:0; } #ruleCard .tu-pic svg { max-height:calc(var(--vh) * 40); }
-#rlLines { list-style:none; counter-reset:n; margin:1rem 0 0; padding:0; display:grid; gap:.5rem; }
-#rlLines li { counter-increment:n; display:flex; align-items:baseline; gap:.65rem; font:700 1.02rem/1.35 var(--f-ui); }
-#rlLines li::before { content:counter(n); flex:none; min-width:1.35rem; text-align:center; background:var(--well2); border-radius:3px; font:800 .9rem/1.35rem var(--f-num); }
+#rlLines, .numl { list-style:none; counter-reset:n; margin:1rem 0 0; padding:0; display:grid; gap:.5rem; }
+#rlLines li, .numl li { counter-increment:n; display:flex; align-items:baseline; gap:.65rem; font:700 1.02rem/1.35 var(--f-ui); }
+#rlLines li::before, .numl li::before { content:counter(n); flex:none; min-width:1.35rem; text-align:center; background:var(--well2); border-radius:3px; font:800 .9rem/1.35rem var(--f-num); }
+/* (v0.166) 아이폰: 주소창 없이 하기 (홈 화면에 추가) */
+.lb-act .ha-open { align-self:center; margin-top:.15rem; font-size:.92rem; color:#e3e5e9; text-shadow:0 .06em .3em rgba(0,0,0,.6); } #rotate .ha-open { display:block; margin:.9rem auto 0; font-size:.92rem; }
+#haBox { z-index:11; background:rgba(6,7,9,.72); } #haBox .card { width:min(calc(var(--vw) * 94), 25rem); background:#0d0e11; } .numl { margin:0; gap:.8rem; } .numl li { font-weight:600; } .numl b { font-weight:800; }
+.numl small { display:block; margin-top:.1rem; font:600 .84rem/1.35 var(--f-ui); color:var(--mute); } .numl small:empty { display:none; }
+.numl svg { width:1.25em; height:1.25em; margin-right:.28em; vertical-align:-.22em; fill:none; stroke:#fff; stroke-width:2; } .numl img { width:1.7em; height:1.7em; margin-right:.35em; border-radius:22%; vertical-align:-.5em; }
 #rlOk small { margin-left:.5rem; font:600 .75rem var(--f-ui); opacity:.75; }
 @media (max-height: 480px) and (min-width: 600px) { /* 폰 가로: 그림 왼쪽, 글과 단추는 오른쪽 */
   #ruleCard .card { width:min(calc(var(--vw) * 94), 48rem); display:grid; grid-template-columns:1.15fr 1fr; column-gap:1.3rem; align-items:center; }
