@@ -28,13 +28,13 @@ def main():
         pg.on('pageerror', lambda e: errors.append(('solo', str(e)[:200])))
         pg.goto(BASE, wait_until='domcontentloaded', timeout=180000)
         ready(pg)
-        pg.click('.kb >> nth=0')
+        pg.click('#lbMain .kb')
         pg.wait_for_function("window.__sf.mode === 'menu'", timeout=60000)
         a = pg.evaluate(MAPINFO)
         print('start', a)
         assert a['map'] == 'coast' and not a['open']
         # (v0.067) 시작 → 맵 고르기 → 다른 맵 카드 → 다시 불러온 뒤 바로 출발
-        pg.click('#menu button[data-k="mode"][data-v="free"]')
+        pg.click('#mModes [data-v="free"]')
         pg.click('#startBtn'); pg.click('#pkNext')  # (v0.098 탈것 고르기 → 맵 고르기)
         pg.wait_for_function("!document.getElementById('mMap').hidden && document.querySelectorAll('#mapCards .mapcard').length === 3", timeout=30000)
         pg.screenshot(path=f'{OUT}/map-pick.png')
@@ -77,9 +77,9 @@ def main():
         guest.goto(BASE, wait_until='domcontentloaded', timeout=180000)
         for q in (host, guest):
             ready(q)
-            q.click('.kb >> nth=0')
+            q.click('#lbMain .kb')
             q.wait_for_function("window.__sf.mode === 'menu'", timeout=60000)
-            q.click('#menu button[data-k="mode"][data-v="online"]')
+            q.click('#mModes [data-v="online"]')
         host.click('#onCreate')
         code = host.evaluate("window.__sf.online.code")
         print('room', code, 'host map', host.evaluate("window.__sf.menu.map"), 'guest map', guest.evaluate("window.__sf.menu.map"))

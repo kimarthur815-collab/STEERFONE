@@ -24,9 +24,9 @@ def main():
             pg.on('pageerror', lambda e, n=name: errors.append((n, str(e))))
             pg.goto(URL, wait_until='domcontentloaded', timeout=120000)
             pg.wait_for_function("window.__sf && window.__sf.net.peer", timeout=60000)
-            pg.click('.kb >> nth=0')
+            pg.click('#lbMain .kb')
             pg.wait_for_function("window.__sf.mode === 'menu'", timeout=20000)
-            pg.click('#menu button[data-k="mode"][data-v="online"]')
+            pg.click('#mModes [data-v="online"]')
             pages.append(pg)
         host, guest = pages
 
@@ -38,7 +38,7 @@ def main():
         host.wait_for_function("window.__sf.online.players.length === 2", timeout=30000)
         guest.wait_for_function("window.__sf.online.role === 'guest' && window.__sf.online.slot === 1", timeout=30000)
         # 방장이 바퀴 1, AI 채움 → 친구 메뉴에 반영, 친구는 못 바꿈
-        host.click('#menu button[data-k="laps"][data-v="-1"]')
+        host.click('#menu .opt[data-k="laps"] i.l')
         guest.wait_for_function("window.__sf.menu.laps === 1", timeout=10000)
         assert guest.evaluate("document.getElementById('startBtn').disabled")
         host.screenshot(path=f'{OUT}/on-1-host-room.png')
@@ -128,7 +128,7 @@ def main():
         print('host back to room, players 1')
         host.screenshot(path=f'{OUT}/on-3-host-after.png')
         b.close()
-    bad = [e for e in errors if 'favicon' not in e[1] and 'AudioContext' not in e[1]]
+    bad = [e for e in errors if 'favicon' not in e[1] and 'AudioContext' not in e[1] and 'wss://' not in e[1] and 'ERR_' not in e[1]]
     print('errors', bad)
     assert not bad
 

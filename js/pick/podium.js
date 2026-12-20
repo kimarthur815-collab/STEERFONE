@@ -3,7 +3,6 @@
 //   칸 앞면 = 등수 · 이름 · 별명. 카메라는 왼쪽 순위판을 뺀 빈자리(frame)에 세 칸이 꽉 차게 스스로 맞춤 (js/pick/stage.js와 같은 법)
 import * as THREE from 'three';
 import { Damage } from '../damage.js';
-import { STAGE } from './stage.js';
 import { lightAt } from '../env/daytime.js';
 import { BPM } from '../classic/dance.js';
 
@@ -24,10 +23,11 @@ export const PODIUM = {
 };
 const ease = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
+const BEACH = { x: -150, y: -121 }; // 해안: 모래가 거의 평평한 물가
 export class Podium {
   constructor(world, map) {
     this.world = world; this.on = false; this.podium = true; // (podium: scene.js _pickCam이 남의 기수도 자세히)
-    const tr = world.track, S = STAGE.spot[map];
+    const tr = world.track, S = map === 'coast' ? BEACH : null; this.noShade = true; // (noShade: 탈것 밑 그늘을 여기서 따로 그림)
     if (S) { this.x = S.x; this.y = S.y; this.tod = 0.47; this.dim = 1; this.em = 1; } else {
       const i = Math.round((tr.length - 40) / tr.seg) % tr.count;
       this.x = tr.x[i]; this.y = tr.y[i]; this.z0 = tr.z[i]; this.face = Math.atan2(tr.ty[i], tr.tx[i]); this.tod = 0.6; this.dim = 0.4; this.em = 0.26; // (em: 스스로 빛나는 것 — 어두운 저녁엔 화면 노출이 커서 그만큼 줄임)
@@ -232,7 +232,7 @@ export class Podium {
     const k = this.warm > 0 ? 1 : ease(0, 0.6, t), sd = az + 0.6;
     this.keyPos.set(this.x - Math.cos(sd) * 15, this.z + 8.5, -(this.y - Math.sin(sd) * 15)); this.keyTo.set(this.x, this.z + 2.2, -this.y);
     this.keyI = P.key * this.dim * k;
-    W.scene.environmentIntensity = 1 + (STAGE.env - 1) * 0.8 * k;
+    W.scene.environmentIntensity = 1 + 0.56 * k;
   }
 }
 
@@ -243,13 +243,13 @@ const blank = () => ({ x: 0, y: 0, z: 0, heading: 0, pitch: 0, roll: 0, u: 0, v:
 function panel(r, i, ratio) {
   const W = 1024, H = Math.round(W / ratio), c = document.createElement('canvas'); c.width = W; c.height = H;
   const x = c.getContext('2d'), fit = (s, font, max) => { let z = font.z; do { x.font = font.f(z); z *= 0.94; } while (x.measureText(s).width > max && z > 12); };
-  x.fillStyle = '#0f1013'; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#0d0d0d'; x.fillRect(0, 0, W, H);
   x.fillStyle = PODIUM.medal[i]; x.textBaseline = 'middle';
-  x.font = `italic 800 ${H * 0.98}px "Saira Condensed", sans-serif`; const nw = x.measureText(String(i + 1)).width;
+  x.font = `900 ${H * 0.86}px "Steer Wide", sans-serif`; const nw = x.measureText(String(i + 1)).width;
   x.fillText(String(i + 1), W * 0.06, H * 0.54);
   const x0 = W * 0.06 + nw + W * 0.07, max = W - x0 - W * 0.05, t = r.title || {}, two = !!t.name;
-  x.fillStyle = '#fff'; fit(r.name, { z: H * (two ? 0.4 : 0.5), f: (z) => `800 ${z}px "Pretendard Variable", Pretendard, sans-serif` }, max); x.fillText(r.name, x0, H * (two ? 0.34 : 0.52));
-  if (two) { x.fillStyle = '#ffcf1a'; fit(t.name, { z: H * 0.27, f: (z) => `700 ${z}px "Pretendard Variable", Pretendard, sans-serif` }, max); x.fillText(t.name, x0, H * 0.73); }
+  x.fillStyle = '#fff'; fit(r.name, { z: H * (two ? 0.4 : 0.5), f: (z) => `400 ${z}px "Steer Black", "Steer Gothic", sans-serif` }, max); x.fillText(r.name, x0, H * (two ? 0.34 : 0.52));
+  if (two) { x.fillStyle = '#ffc400'; fit(t.name, { z: H * 0.24, f: (z) => `700 ${z}px "Steer Gothic", sans-serif` }, max); x.fillText(t.name, x0, H * 0.73); }
   const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8;
   return tx;
 }

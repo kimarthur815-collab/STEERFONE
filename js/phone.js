@@ -3,7 +3,9 @@ import { PhoneNet, packState, makeEventSender } from './net.js';
 import { upFromBetaGamma, rollAngle, steerAngle, holdFromUp, upright, uiRotation, STEER_SENS, STEER_SENS_KEY, scaleSteer, makeSteerFilter, PHONE_BASE } from './steer.js';
 import { goFullscreen } from './device.js';
 import { bindBtnPad } from './btnpad.js';
-import { MAP_ART } from './mapart.js';
+import { mapCard } from './mapcard.js';
+import { OPT, optLabel, optNext } from './menuopt.js';
+import { josa } from './ko.js';
 import { VERSION } from './version.js';
 import { VEHICLES } from './vehicles.js';
 import { Hexagon, SkillCard } from './pick/hexagon.js';
@@ -43,9 +45,10 @@ function layout() {
   if (rot === lastRot && W === lastW && H === lastH) return;
   lastRot = rot; lastW = W; lastH = H;
   const swap = rot === 90 || rot === 270;
-  const st = $('stage').style;
-  st.width = `${swap ? H : W}px`;
-  st.height = `${swap ? W : H}px`;
+  const st = $('stage').style, cw = swap ? H : W, ch = swap ? W : H, root = document.documentElement;
+  st.width = `${cw}px`;
+  st.height = `${ch}px`;
+  root.style.setProperty('--vw', `${cw / 100}px`); root.style.setProperty('--vh', `${ch / 100}px`); root.classList.toggle('por', ch > cw); // (css/style.css의 크기 기준)
   st.transform = `translate(-50%, -50%) rotate(${rot}deg)`;
 }
 window.addEventListener('resize', layout);
@@ -69,7 +72,6 @@ function onOrient(e) {
 
 function drawWheel() {
   $('wheel').style.transform = `rotate(${S.angle.toFixed(1)}deg)`;
-  $('deg').textContent = `${S.angle > 0 ? '오른쪽 ' : S.angle < 0 ? '왼쪽 ' : ''}${Math.abs(Math.round(S.angle))}°`;
   $('flat').hidden = !S.flat;
 }
 
@@ -77,7 +79,6 @@ function drawWheel() {
 // (성능 피드백) 조향 감도: 이 폰에 기억, 보낼 때만 곱함 (폰 화면 속 핸들은 실제로 돌린 만큼)
 let sensKey = 'normal';
 try { const v = localStorage.getItem(STEER_SENS_KEY); if (STEER_SENS[v]) sensKey = v; } catch (e) { /* */ }
-function drawSens() { for (const b of document.querySelectorAll('#pSens button')) b.classList.toggle('on', b.dataset.s === sensKey); }
 function send() {
   if (!net || !net.open) return;
   const k = STEER_SENS[sensKey] * PHONE_BASE; // (v0.158 보통 = 60°에 끝까지 — 게임은 90°를 끝으로 봄)
@@ -110,39 +111,49 @@ $('go').onclick = async () => {
   if (!hostId) return;
   const ok = await askPermission(); // (v0.066 권한이 없어도 '버튼으로 하기'는 됨)
   if (ok) window.addEventListener('deviceorientation', onOrient);
-  else $('zeroHint').textContent = '모션 센서 권한이 없어요. "버튼으로 하기"를 눌러 주세요';
+  else $('zeroHint').textContent = '모션 센서 권한이 없어요. 버튼으로 하기를 누르세요';
   goFullscreen('landscape').then(() => setTimeout(layout, 300));
   keepAwake();
   $('start').hidden = true;
   $('zeroScreen').hidden = false;
   net = new PhoneNet(hostId, slot, phoneId, netKey);
-  // (v0.169 사용자 갤럭시에서 확인) 안드로이드 17부터는 브라우저에 '근처 기기' 권한이 없으면 같은 공유기여도 바로 못 붙음
-  const slow = () => (net.sameNet && /Android/.test(navigator.userAgent) ? `늦게 반응하는 중이에요. 폰 설정에서 앱 › ${BROWSER} › 권한 › 근처 기기를 허용하고 이 화면으로 돌아오면 바로 붙어요` : '늦게 반응하는 중이에요. 폰을 컴퓨터가 연결된 공유기의 와이파이에 연결하면 바로 붙어요 (컴퓨터는 랜선이어도 돼요)');
-  const linked = () => setStatus(net.relayed ? slow() : `연결됨 · ${slot + 1}P`, true);
-  net.on('slot', (s) => { slot = s; linked(); try { history.replaceState(null, '', `#${hostId}.${slot}${netKey ? `.${netKey}` : ''}`); } catch (e) { /* */ } });
-  net.on('status', (s) => setStatus(s, false));
+  net.on('slot', (n) => { slot = n; linked(); try { history.replaceState(null, '', `#${hostId}.${slot}${netKey ? `.${netKey}` : ''}`); } catch (e) { /* */ } });
+  net.on('status', (t) => setStatus(t, '연결하는 중이에요'));
   net.on('open', () => { linked(); send(); });
-  net.on('close', () => setStatus('연결이 끊겼어요. 다시 연결하는 중…', false));
+  net.on('close', () => setStatus('연결이 끊겼어요. 다시 연결하는 중이에요', '다시 연결하는 중이에요'));
   net.on('msg', (d) => {
-    if (d.t === 'ui') { ui = d; applyUi(); }
+    if (d.t === 'ui') { ui = d; if (net.open) linked(); applyUi(); }
     else if (d.t === 'hud') pHud(d);
     else if (d.t === 'vib' && navigator.vibrate) navigator.vibrate(d.p); // 게임 화면이 보낸 진동 (벽·길 밖·미끄러짐·변속)
   });
-  net.on('ping', (d) => {
-    if (d.rtt) $('status2').textContent = `연결됨 · ${slot + 1}P · 지연 약 ${Math.round(d.rtt / 2)}ms`;
-  });
   net.start();
   setTimeout(() => {
-    if (!liveUp && !S.btn) $('zeroHint').textContent = '모션 센서 값이 안 들어와요. "버튼으로 하기"를 눌러 주세요';
+    if (!liveUp && !S.btn) $('zeroHint').textContent = '이 기기는 기울이기가 안 돼요. 버튼으로 하기를 누르세요';
   }, 2500);
 };
 
-function setStatus(text, ok) {
-  for (const id of ['status', 'status2', 'status3']) {
-    $(id).textContent = text;
-    $(id).classList.toggle('ok', ok);
-  }
+// 글 둘: 조종 방법 고르는 화면(길게) · 달리는 화면(짧게 — 잘 붙어 있으면 비우고, 2인용일 때만 몇 P인지)
+function setStatus(long, short, ok = false) {
+  $('status').textContent = long; $('status').classList.toggle('ok', ok);
+  const slow = ok && net.relayed; $('netWhy').hidden = !slow;
+  for (const id of ['status2', 'status3']) { $(id).textContent = short; $(id).classList.toggle('slow', slow); }
 }
+const linked = () => setStatus(net.relayed ? '연결됐어요. 그런데 늦게 반응하는 중이에요' : `연결됐어요. 이 폰은 ${slot + 1}P예요`, net.relayed ? '늦게 반응하는 중' : slot || (ui.menu && ui.menu.mode === 'split') ? `${slot + 1}P` : '', true);
+// 직접 못 붙고 먼 길(중계)로 돌아 붙었을 때: 까닭에 맞는 고치는 법
+//   (v0.169 사용자 갤럭시에서 확인) 안드로이드 17부터는 브라우저에 '근처 기기' 권한이 없으면 같은 공유기여도 바로 못 붙음 — 허용하니 왕복 365ms → 6ms
+function netHelp(on) {
+  $('netScreen').hidden = !on;
+  if (!on) return;
+  const same = net.sameNet, android = /Android/.test(navigator.userAgent);
+  $('nhWhy').textContent = same ? '폰과 컴퓨터가 같은 공유기에 있는데, 폰이 둘이 바로 통신하는 걸 막고 있어요.' : '폰과 컴퓨터가 서로 다른 인터넷에 있어서 먼 길로 돌아가고 있어요.';
+  const steps = same && android ? [[`홈 화면에서 ${BROWSER} 아이콘을 꾹 누르고 앱 정보를 눌러요`, ''], ['권한, 근처 기기, 허용 차례로 눌러요', '안드로이드 17부터 새로 생긴 권한이에요'], ['이 화면으로 돌아와 다시 연결을 눌러요', `그래도 늦으면 ${josa(BROWSER, '을', '를')} 껐다 켜고 QR을 다시 찍어요`]]
+    : same ? [['폰 설정에서 개인정보 보호 및 보안, 로컬 네트워크를 열어요', ''], ['지금 쓰는 브라우저를 켜요', '목록에 없으면 폰과 공유기를 껐다 켜 보세요'], ['이 화면으로 돌아와 다시 연결을 눌러요', '']]
+      : [['컴퓨터가 연결된 공유기의 와이파이에 폰을 연결해요', '컴퓨터는 랜선으로 연결돼 있어도 돼요'], ['이 화면으로 돌아와 다시 연결을 눌러요', '']];
+  $('nhSteps').innerHTML = steps.map(([a, b]) => `<li><span>${a}<small>${b}</small></span></li>`).join('');
+}
+for (const id of ['netWhy', 'status2', 'status3']) $(id).onclick = () => { if (net && net.relayed) netHelp(true); };
+$('nhOk').onclick = () => netHelp(false);
+$('nhTry').onclick = () => { netHelp(false); net.retry(); };
 
 // ---------- 가운데 맞추기 ----------
 function setZero() {
@@ -161,8 +172,8 @@ function setZero() {
 }
 const TILT_KEY = 'steerfone.padTilt'; // (v0.161) 이 폰으로 기울이기를 해 봤나 → 다음부턴 '가운데 맞추기'가 먼저
 function zeroLook(tilt) {
-  $('zeroScreen').classList.toggle('tilt', tilt); $('zeroLead').textContent = tilt ? '가운데 맞추기' : '어떻게 조종할까요?';
-  $('zero').querySelector('b').textContent = tilt ? '가운데 맞추기' : '가운데 맞추고 기울여서 하기'; $('zeroBtn').querySelector('small').hidden = tilt;
+  $('zeroScreen').classList.toggle('tilt', tilt); $('zeroLead').textContent = tilt ? '똑바로 들고 맞추세요' : '어떻게 조종할까요?';
+  $('zero').querySelector('b').textContent = tilt ? '가운데 맞추기' : '기울여서 하기';
 }
 let tilted = false; try { tilted = localStorage.getItem(TILT_KEY) === '1'; } catch (e) { /* */ }
 zeroLook(tilted);
@@ -189,25 +200,20 @@ const btnPad = bindBtnPad($('bpad'), (st) => {
   send();
 });
 
-// (v0.067) 맵 고르기 카드: 게임 화면이 보낸 맵 목록 + 코스 모양 (바뀔 때만 다시 그림)
+// (v0.067) 맵 고르기: 게임 화면이 보낸 맵 목록 (바뀔 때만 다시 그림)
 let pMapKey = '';
 function pMapCards(list, cur) {
   const key = list.map((m) => m.id).join() + cur;
   if (key === pMapKey) return;
   pMapKey = key;
-  $('pMapCards').innerHTML = list.map((m) => { const a = MAP_ART[m.id];
-    return `<button class="mapcard${m.id === cur ? ' on' : ''}" data-map="${m.id}"><span class="mc-img" style="background-image:url(img/maps/${m.id}.jpg)">`
-      + (a ? `<svg viewBox="0 0 160 90" aria-hidden="true"><path class="mc-road" d="${a.d}"/><path class="mc-line" d="${a.d}"/><circle class="mc-dot" r="2.4"><animateMotion dur="${(a.km * 3.2).toFixed(1)}s" repeatCount="indefinite" path="${a.d}"/></circle></svg>` : '')
-      + `</span><span class="mc-text"><b>${m.name}</b><small>${m.desc}</small></span>${m.id === cur ? '<em>지금 맵</em>' : ''}</button>`; }).join('')
-    + `<button class="mapcard rand" data-map="random"><span class="mc-img mc-rand">${list.map((m, k) => `<i style="background-image:url(img/maps/${m.id}.jpg);--a:${(k * 100 / list.length).toFixed(1)}%;--b:${((k + 1) * 100 / list.length).toFixed(1)}%"></i>`).join('')}<b>?</b></span>`
-    + `<span class="mc-text"><b>랜덤</b><small>${list.map((m) => m.name).join(' · ')} 중 하나</small></span></button>`; // (v0.068 랜덤)
+  $('pMapCards').innerHTML = list.filter((m) => /^[a-z]+$/.test(m.id)).map((m) => mapCard(m, m.id === cur)).join('');
 }
 $('pMapCards').onclick = (e) => { const b = e.target.closest('[data-map]'); if (b) sendEvent({ kind: 'map', value: b.dataset.map }); };
+$('pMapRand').onclick = () => sendEvent({ kind: 'map', value: 'random' });
 $('pMapBack').onclick = () => sendEvent({ kind: 'map', value: 'back' });
 
 // (v0.098 사용자 결정 '폰에도 넣기') 탈것 고르기: 그림 + 육각형 + 능력. 고르는 것은 게임 화면이 정하고 폰은 따라 그림
 const pHex = new Hexagon($('pcHex')), pSkill = new SkillCard($('pcSkill'), '화면에서 보기'), veh = (value) => sendEvent({ kind: 'veh', value });
-document.querySelector('.pc-foot').before(pSkill.ps); // (기본 효과는 육각형 밑에 — 왼쪽은 그림 자리가 모자람)
 const COLOR_NAME = ['빨강', '파랑', '노랑', '하양', '검정', '초록']; // (pick/picker.js와 같게 — 폰은 3D 코드를 안 불러옴)
 $('pcCol').onclick = (e) => { const b = e.target.closest('[data-c]'); if (b) veh(`c${b.dataset.c}`); };
 function pCols(v) { // (v0.103 색)
@@ -224,7 +230,7 @@ function pCars(v) {
   pCols(v);
   const src = `img/vehicles/${v.kind}-${v.paint}.webp`, im = $('pcImg');
   if (!im.src.endsWith(src)) { im.src = src; if (dir) { im.style.setProperty('--d', dir); im.classList.remove('sw'); void im.offsetWidth; im.classList.add('sw'); } }
-  $('pcGo').innerHTML = v.next === '완료' ? '이걸로 하기' : `다음<small>${v.next}</small>`;
+  $('pcGo').textContent = v.next === '완료' ? '이걸로 하기' : v.next;
   $('pcWait').hidden = v.mine; $('pcWait').textContent = v.mine ? '' : `${v.who}P가 고르는 중이에요`; $('carScreen').classList.toggle('wait', !v.mine);
   if (v.demo && !pCar.demo) pSkill.play(v.demo);
   pCar = { kind: v.kind, demo: v.demo };
@@ -238,7 +244,7 @@ $('pcL').onclick = () => veh('l'); $('pcR').onclick = () => veh('r'); $('pcGo').
 
 // ---------- (v0.103 사용자 요청) 달리는 동안 속도·순위·능력 게이지 ----------
 // d: { v 시속, g 게이지 0~100, b 쓰는 중, k 탈것, r 순위, n 몇 대 (자유 주행이면 0) } — 게임 화면이 바뀔 때만 1초에 10번까지 보냄
-const HUDS = [...document.querySelectorAll('.phud')].map((el) => ({ el, r: el.querySelector('.ph-r'), v: el.querySelector('.ph-v b'), g: el.querySelector('.ph-g i b'), nm: el.querySelector('.ph-g small'), num: el.querySelector('.ph-g em') }));
+const HUDS = [...document.querySelectorAll('.phud')].map((el) => ({ el, r: el.querySelector('.ph-r'), v: el.querySelector('.ph-v b'), g: el.querySelector('.ph-g i b'), nm: el.querySelector('.ph-g small') }));
 const skillName = (k) => (k === 'sled' ? '날기' : k === 'runner' ? '뺏기' : k === 'rc' ? '거대화' : k === 'classic' ? '변신' : k === 'horse' ? '점프' : k === 'bike' ? '윌리' : k === 'bit' ? '글리치' : '부스트');
 function pHud(d) {
   for (const id of ['reset', 'bReset']) { const b = $(id), on = !!d.st; if (b.classList.contains('rescue') !== on) { b.classList.toggle('rescue', on); if (on && navigator.vibrate) navigator.vibrate([40, 60, 40]); } } // (v0.158 걸려서 못 움직이면 복귀 단추가 깜빡임)
@@ -250,7 +256,7 @@ function pHud(d) {
     c.toggle('robot', d.k === 'classic'); c.toggle('jump', jumps); c.toggle('radio', rc); c.toggle('sky', d.k === 'sled'); c.toggle('ride', d.k === 'runner'); c.toggle('big', d.k === 'rc'); c.toggle('bit', d.k === 'bit'); c.toggle('on', !!d.b); c.toggle('full', !d.b && d.g >= 99); c.toggle('low', !d.b && d.g < need);
     h.v.textContent = d.v;
     h.r.hidden = !d.n; h.r.innerHTML = `<b>${d.r}</b><small>/${d.n}</small>`;
-    h.g.style.width = `${d.g}%`; h.nm.textContent = skillName(d.k); h.num.textContent = jumps ? Math.floor(d.g / 33) : rc ? Math.floor(d.g / 50) : d.g;
+    h.g.style.width = `${d.g}%`; h.nm.textContent = skillName(d.k);
   }
 }
 
@@ -288,17 +294,18 @@ function applyUi() {
   if (sc === 'menu' && lastSc !== 'menu') pPanel(false); // (v0.045 메뉴로 올 때마다 처음 판부터 — 1초마다 오는 화면 알림엔 그대로)
   lastSc = sc;
   if (sc === 'menu' && ui.menu) {
-    $('pLapsN').textContent = ui.menu.laps;
-    for (const b of document.querySelectorAll('#menuScreen .mrow button')) b.classList.toggle('on', String(ui.menu[b.dataset.k]) === b.dataset.v);
-    drawSens();
-    for (const r of document.querySelectorAll('#menuScreen .race-only')) r.hidden = ui.menu.mode === 'free' || (ui.menu.rule !== 'race' && r.classList.contains('laps-row')) || (r.classList.contains('gp-row') && ui.menu.rule !== 'gp'); // (v0.148 온라인도 방식 고름 — 친구 폰에서 눌러도 방장 것만 바뀜)
-    for (const r of document.querySelectorAll('#menuScreen .online-note')) r.hidden = ui.menu.mode !== 'online'; // 온라인 방은 게임 화면에서
+    const m = ui.menu;
+    for (const b of $('pModes').children) { const on = b.dataset.v === m.mode; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); }
+    drawOpts();
+    for (const r of document.querySelectorAll('#pMain .race-only')) r.hidden = m.mode === 'free' || (m.rule !== 'race' && r.classList.contains('laps-row')) || (r.classList.contains('gp-row') && m.rule !== 'gp'); // (v0.148 온라인도 방식 고름 — 친구 폰에서 눌러도 방장 것만 바뀜)
+    for (const r of document.querySelectorAll('#pMain .online-note')) r.hidden = m.mode !== 'online'; // 온라인 방은 게임 화면에서
+    for (const r of document.querySelectorAll('#pMain .split-note')) r.hidden = m.mode !== 'split';
     $('pTut').hidden = ui.menu.mode === 'online'; // (v0.075 튜토리얼은 혼자)
   }
   if (sc === 'finish' && ui.result) {
     const { rank, of, time, canWatch, canEnd } = ui.result;
     $('fRank').textContent = `${rank}위로 완주`;
-    $('fTime').textContent = time != null ? `${of}대 중 ${rank}위 · ${Math.floor(time / 60)}:${(time % 60).toFixed(1).padStart(4, '0')}` : '';
+    $('fTime').textContent = time != null ? `${of}대 중 ${rank}위, ${Math.floor(time / 60)}:${(time % 60).toFixed(1).padStart(4, '0')}` : '';
     $('fWatch').hidden = !canWatch;
   }
   const going = sc === 'score' && !!ui.score && !ui.score.done, early = sc === 'finish' && !!ui.result && !!ui.result.canEnd;
@@ -306,34 +313,47 @@ function applyUi() {
   $('fNext').textContent = early ? '바로 발표 보기' : '다음';
   $('fAgain').hidden = going || sc === 'finish'; // (다시 하기는 발표가 끝난 뒤에)
   $('fAgain').textContent = (ui.score && ui.score.again) || '다시 하기'; // (v0.141 그랑프리: 다음 맵)
-  { const nx = sc === 'score' && ui.score && ui.score.done ? ui.score.next : ''; $('fMap').hidden = !nx; $('fMap').textContent = nx ? `다음 맵 · ${nx}` : ''; } // (v0.156)
+  { const nx = sc === 'score' && ui.score && ui.score.done ? ui.score.next : ''; $('fMap').hidden = !nx; $('fMap').textContent = nx ? `다음 맵 ${nx}` : ''; } // (v0.156)
   if (sc === 'score') { // (v0.047) 발표 중엔 '건너뛰기', 끝나면 합계 순위·점수
     const s = ui.score || { done: false };
     $('fWatch').hidden = true;
     $('fAgain').disabled = !s.done;
     $('fRank').textContent = !s.done ? '점수 합산 중' : s.win ? '우승!' : `합계 ${s.rank}위`;
-    $('fTime').textContent = s.done ? `${s.of}대 중 ${s.rank}위 · ${s.total.toLocaleString('ko-KR')}점${s.title ? ` · ${s.title}` : ''}` : '게임 화면을 봐 주세요'; // (v0.112 별명)
+    $('fTime').textContent = s.done ? `${s.of}대 중 ${s.rank}위, ${s.total.toLocaleString('ko-KR')}점${s.title ? `. ${s.title}` : ''}` : '게임 화면을 봐 주세요'; // (v0.112 별명)
   }
-  if (sc === 'watch' && ui.watch) $('wWho').textContent = `${ui.watch.name} · ${ui.watch.pos}위`;
+  if (sc === 'watch' && ui.watch) { $('wWho').textContent = ui.watch.name; $('wPosP').textContent = `지금 ${ui.watch.pos}위로 달리는 중이에요`; }
 }
-for (const b of document.querySelectorAll('#menuScreen .mrow button')) {
-  if (b.dataset.k === 'laps') { // (v0.140 바퀴 − +: 누르고 있으면 계속)
-    if (!b.dataset.v) continue;
-    let t = 0; const one = () => sendEvent({ kind: 'set', key: 'laps', value: b.dataset.v }), go = (ms) => { t = setTimeout(() => { one(); go(130); }, ms); };
-    b.addEventListener('pointerdown', () => { one(); go(450); });
+// 고르는 단추 (.opt, js/menuopt.js): 게임 화면 메뉴와 같게 — 누르면 다음 값, ‹ 를 누르면 앞 값
+//   조향 감도는 이 폰 것. 그래픽은 바꾸면 게임을 다시 불러와야 해서 설정을 나갈 때 한 번만 보냄 (gfxP)
+const OPTB = [...document.querySelectorAll('#menuScreen .opt')]; let gfxP = null;
+for (const b of OPTB) { const n = b.dataset.k === 'car' ? '탈것' : OPT[b.dataset.k].n; b.innerHTML = b.closest('#pSet') ? `<span>${n}</span><i class="l"></i><b></b><i class="r"></i>` : `<small>${n}</small><i class="l"></i><b></b><i class="r"></i>`; }
+const optVal = (k) => (k === 'sens' ? sensKey : k === 'gfx' && gfxP ? gfxP : ui.menu ? ui.menu[k] : '');
+function drawOpts() { for (const b of OPTB) { const k = b.dataset.k, v = optVal(k), t = k === 'laps' ? String(v) : k === 'car' ? (VEHICLES[v] || {}).name || '' : optLabel(k, v), el = b.querySelector('b'); if (el.textContent !== t) el.textContent = t; } }
+function optStep(k, d) {
+  if (k === 'laps') { sendEvent({ kind: 'set', key: 'laps', value: d > 0 ? '+1' : '-1' }); return; }
+  if (k === 'car') { const L = Object.keys(VEHICLES); sendEvent({ kind: 'set', key: 'car', value: L[(L.indexOf(ui.menu.car) + d + L.length) % L.length] }); return; }
+  const v = optNext(k, optVal(k), d);
+  if (k === 'sens') { sensKey = v; try { localStorage.setItem(STEER_SENS_KEY, v); } catch (e) { /* */ } send(); drawOpts(); return; }
+  if (k === 'gfx') { gfxP = v; drawOpts(); return; }
+  if (ui.menu) ui.menu[k] = v; // (게임 화면 답이 오기 전에 먼저 바꿔 보여 줌)
+  drawOpts(); sendEvent({ kind: 'set', key: k, value: v });
+}
+for (const b of OPTB) {
+  const dir = (e) => { const i = b.querySelector('i.l'), B = b.querySelector('b'); return b.closest('#pSet') || b.dataset.k === 'laps' ? (inLeft(e, b, i, B) ? -1 : 1) : 1; };
+  if (b.dataset.k === 'laps') { // (v0.140 누르고 있으면 계속)
+    let t = 0; const go = (d, ms) => { t = setTimeout(() => { optStep('laps', d); go(d, 130); }, ms); };
+    b.addEventListener('pointerdown', (e) => { const d = dir(e); optStep('laps', d); go(d, 450); });
     for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => clearTimeout(t));
-    continue;
-  }
-  b.onclick = () => sendEvent({ kind: 'set', key: b.dataset.k, value: b.dataset.v });
+  } else b.onclick = (e) => optStep(b.dataset.k, dir(e));
 }
-for (const b of document.querySelectorAll('#pSens button')) { // (조향 감도는 게임 화면 설정이 아니라 이 폰 것)
-  b.onclick = () => { sensKey = b.dataset.s; try { localStorage.setItem(STEER_SENS_KEY, sensKey); } catch (e) { /* */ } drawSens(); send(); };
-}
-drawSens();
+// 값 글자의 왼쪽 절반을 눌렀나 (화면을 돌려 세웠어도 내가 보는 왼쪽)
+function inLeft(e, b, i, B) { const r = B.getBoundingClientRect(), a = (lastRot * Math.PI) / 180; return (e.clientX - (r.left + r.width / 2)) * Math.cos(a) + (e.clientY - (r.top + r.height / 2)) * Math.sin(a) < 0; }
+for (const b of $('pModes').children) b.onclick = () => { if (ui.menu) ui.menu.mode = b.dataset.v; sendEvent({ kind: 'set', key: 'mode', value: b.dataset.v }); applyUi(); };
+drawOpts();
 $('mStart').onclick = () => sendEvent({ kind: 'start' });
 $('pTut').onclick = () => sendEvent({ kind: 'tutorial' }); // (v0.075)
 $('pSetBtn').onclick = () => pPanel(true);
-$('pSetDone').onclick = () => pPanel(false);
+$('pSetDone').onclick = () => { pPanel(false); if (gfxP && ui.menu && gfxP !== ui.menu.gfx) sendEvent({ kind: 'set', key: 'gfx', value: gfxP }); gfxP = null; };
 $('fAgain').onclick = () => sendEvent({ kind: 'again' });
 $('fMap').onclick = () => sendEvent({ kind: 'nextmap' }); // (v0.156 결과 화면: 다음 맵으로 바로)
 $('fMenu').onclick = () => sendEvent({ kind: 'menu' });

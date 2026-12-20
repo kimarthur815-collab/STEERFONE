@@ -16,7 +16,7 @@ with sync_playwright() as p:
     g.goto(f'http://127.0.0.1:{a.port}/index.html?q={a.q}&map={a.map}',wait_until='domcontentloaded'); g.wait_for_function("window.__sf&&window.__sf.net&&window.__fx",timeout=120000)
     g.wait_for_function("__sf.world.horseKit&&__sf.world.classicKit&&__sf.world.riderKit&&__sf.world.bikeKit&&__sf.world.bitKit&&__sf.world.runKit&&__sf.world.sledKit&&__sf.world.rcKit",timeout=120000)
     g.evaluate("""()=>{const S=__sf;S.TEST.rdt=1/30;S.world.dyn.frame=()=>{};S.world.dyn.i=0;S.world.resize();S.TEST.manual=true;window.T0=performance.now();window.R=S.world.render.bind(S.world);
-      for(let k=0;k<12;k++){S.world.render=()=>{S.world._frameNo=(S.world._frameNo||0)+1;S.world.time+=1/30};S.frame(window.T0+=1000/30)}S.world.render=window.R;document.querySelector('.lb-act .kb').click()}""")
+      for(let k=0;k<12;k++){S.world.render=()=>{S.world._frameNo=(S.world._frameNo||0)+1;S.world.time+=1/30};S.frame(window.T0+=1000/30)}S.world.render=window.R;document.querySelector('#lbMain .kb').click()}""")
     g.add_style_tag(content="body:not(.filmhud) :is(#hud,#lobby,#menu,#fade,#ver){visibility:hidden!important} body.filmhud :is(#tip,.note,#notes,.react,#menuBtn,#ver){display:none!important} body.filmhud #conn{visibility:hidden!important}")
     g.evaluate("()=>{window.DUR=%s}"%open(OUT+'dur.json').read())
     for f in ('film.js','shots.js'): g.add_script_tag(content=open(D+f).read())

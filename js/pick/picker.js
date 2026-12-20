@@ -19,7 +19,7 @@ export class Picker {
     Object.assign(this, o);
     this.on = false; this.kind = 'sport'; this.stage = null; this.paint = 0; this.el = $('pick');
     this.hex = new Hexagon($('pkHex')); this.card = new SkillCard($('pkSkill'));
-    $('pkCars').innerHTML = IDS.map((id) => `<button type="button" class="vc" role="radio" data-car="${id}"><img alt="" draggable="false"><span>${VEHICLES[id].short || VEHICLES[id].name}</span><em></em></button>`).join('');
+    $('pkCars').innerHTML = IDS.map((id) => `<button type="button" class="vc" role="radio" data-car="${id}"><b>${VEHICLES[id].name}</b><small>${VEHICLES[id].line}</small><em></em></button>`).join('');
     this.cards = [...$('pkCars').children];
     $('pkCars').onclick = (e) => { const b = e.target.closest('[data-car]'); if (b) this.pick(b.dataset.car); };
     $('pkCol').innerHTML = this.liveries.map((l, i) => `<button type="button" role="radio" data-c="${i}" aria-label="${COLOR_NAME[i]}" title="${COLOR_NAME[i]}" style="--c:${l.base}"><i></i><em></em></button>`).join('');
@@ -42,8 +42,8 @@ export class Picker {
     this.on = true; this.who = who; this.taken = taken;
     this.el.hidden = false; this._paint(paint);
     $('pkTag').textContent = tag; this.el.classList.toggle('duo', !!tag);
-    $('pkNext').innerHTML = `${next === '완료' ? '이걸로 하기' : '다음'}${next && next !== '완료' ? `<small>${next}</small>` : ''}`;
-    this.cards.forEach((b) => { const o = other && other.kind === b.dataset.car; b.lastChild.textContent = o ? '1P' : ''; b.lastChild.style.background = o ? hexColor(other.lv) : ''; });
+    $('pkNext').textContent = next === '완료' ? '이걸로 하기' : next || '다음';
+    this.cards.forEach((b) => { const o = other && other.kind === b.dataset.car; b.lastChild.textContent = o ? '1P' : ''; });
     this.hex.compare(other && other.kind, other && hexColor(other.lv));
     if (!again) { this.stage.open(kind, lv); this._anim('in'); } else if (kind === this.kind) this._anim('turn');
     this._show(kind, !again ? 0 : 1);
@@ -60,19 +60,14 @@ export class Picker {
 
   // 화면 글자·표를 이 탈것으로 (dir 0 = 처음)
   _show(kind, dir = 1) {
-    const V = VEHICLES[kind]; this.kind = kind;
-    $('pkName').textContent = V.name; $('pkLine').textContent = V.line;
-    if (dir) { const h = $('pkHead'); h.classList.remove('sw'); void h.offsetWidth; h.style.setProperty('--d', dir); h.classList.add('sw'); }
+    this.kind = kind;
     this.hex.set(kind, !CALM.matches); this.card.set(kind);
     this.cards.forEach((b) => { const on = b.dataset.car === kind; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; });
-    this._imgs();
   }
-  _imgs() { for (const b of this.cards) { const src = `img/vehicles/${b.dataset.car}-${this.paint ?? 0}.webp`; if (!b.firstChild.src.endsWith(src)) b.firstChild.src = src; } }
   // 색 (v0.103): 남이 먼저 고른 색은 못 고름
   _paint(i) {
     this.paint = i; this.lv = this.liveries[i]; this.el.style.setProperty('--hc', hexColor(this.lv));
     this.cols.forEach((b, k) => { const t = this.taken[k], on = k === i; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; b.disabled = t !== undefined && !on; b.lastChild.textContent = t !== undefined && !on ? t : ''; });
-    this._imgs();
   }
   color(i, snd) {
     if (!this.on || i === this.paint || !this.liveries[i] || this.taken[i] !== undefined) return;
@@ -95,13 +90,13 @@ export class Picker {
   next() { if (this.on) this.onNext(); }
   back() { if (this.on) this.onBack(); }
 
-  // 키보드: ← → (A·D) 고르기 · ↑ ↓ (W·S) 색 · 스페이스 능력 · Enter 다음 · Esc 뒤로. 처리했으면 true
+  // 키보드: ↑ ↓ (W·S) 탈것 · ← → (A·D) 색 · 스페이스 능력 · Enter 다음 · Esc 뒤로 (v0.170 이름이 세로라 바꿈). 처리했으면 true
   key(e) {
     const c = e.code, f = document.activeElement, btn = f && f.tagName === 'BUTTON' && this.el.contains(f) && !this.cards.includes(f);
-    if (c === 'ArrowLeft' || c === 'KeyA') this.step(-1, true);
-    else if (c === 'ArrowRight' || c === 'KeyD') this.step(1, true);
-    else if (c === 'ArrowUp' || c === 'KeyW') this.colorStep(-1, true);
-    else if (c === 'ArrowDown' || c === 'KeyS') this.colorStep(1, true);
+    if (c === 'ArrowUp' || c === 'KeyW') this.step(-1, true);
+    else if (c === 'ArrowDown' || c === 'KeyS') this.step(1, true);
+    else if (c === 'ArrowLeft' || c === 'KeyA') this.colorStep(-1, true);
+    else if (c === 'ArrowRight' || c === 'KeyD') this.colorStep(1, true);
     else if (e.repeat) return c === 'Space' || c === 'Enter';
     else if (c === 'Escape') this.back();
     else if (btn && (c === 'Space' || c === 'Enter')) return false; // (단추에 초점이 있으면 그 단추)
@@ -114,7 +109,6 @@ export class Picker {
   // 탈것이 들어갈 빈자리 → 화면에 대한 비율 (페이지를 돌려 세워도 맞게 offset으로)
   _frame() {
     const v = $('pkView'), W = this.el.offsetWidth || 1, H = this.el.offsetHeight || 1;
-    this.el.classList.toggle('low', H < 470); // 폰 가로
     if (this.stage) this.stage.frame = { x: v.offsetLeft / W, y: v.offsetTop / H, w: v.offsetWidth / W, h: v.offsetHeight / H };
   }
   // 끌어서 돌리기: 단추가 아닌 곳 아무 데나

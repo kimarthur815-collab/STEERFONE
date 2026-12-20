@@ -59,8 +59,8 @@ export const OK = 0, LOOSE = 1, OFF = 2;
 // v0.040 사용자 요청 "부서지면 부위에 따라 어디 부서졌다 잠깐 말해주면서 패널티 알려주게": 부품마다 이름 + 물리 벌 (덜렁 / 떨어짐)
 // drag: 공기 저항 더함 (덜렁이면 절반), aeroR: 뒤 다운포스 배율, 바퀴: 힘·접지 (임시값 — README '임의로 정한 것')
 export const PART_INFO = {
-  splitter: { name: '스플리터', what: ['앞 다운포스 −15%', '앞 다운포스 −45% · 코너에서 앞이 덜 붙어요'] },
-  wing: { name: '리어 윙', what: ['뒤 다운포스 −25%', '뒤 다운포스 −65% · 코너에서 뒤가 잘 빠져요'] },
+  splitter: { name: '스플리터', what: ['앞 다운포스 −15%', '앞 다운포스 −45%, 코너에서 앞이 덜 붙어요'] },
+  wing: { name: '리어 윙', what: ['뒤 다운포스 −25%', '뒤 다운포스 −65%, 코너에서 뒤가 잘 빠져요'] },
   diffuser: { name: '디퓨저', aeroR: [0.95, 0.85], what: ['뒤 다운포스 −5%', '뒤 다운포스 −15%'] },
   bumperF: { name: '앞 범퍼', drag: 0.04, what: ['공기 저항 +2%', '공기 저항 +4%'] },
   bumperR: { name: '뒤 범퍼', drag: 0.03, what: ['공기 저항 +1.5%', '공기 저항 +3%'] },
@@ -76,10 +76,10 @@ export const PART_INFO = {
   head_r: { name: '오른쪽 전조등', what: [null, '전조등이 하나 꺼졌어요'] },
   tail_l: { name: '왼쪽 후미등', what: [null, '달리는 데는 지장 없어요'] },
   tail_r: { name: '오른쪽 후미등', what: [null, '달리는 데는 지장 없어요'] },
-  wheel_fl: { name: '앞왼쪽 바퀴', wheel: true, what: [null, '엔진 힘 −40% · 접지 −30%'] },
-  wheel_fr: { name: '앞오른쪽 바퀴', wheel: true, what: [null, '엔진 힘 −40% · 접지 −30%'] },
-  wheel_rl: { name: '뒤왼쪽 바퀴', wheel: true, what: [null, '엔진 힘 −40% · 접지 −30%'] },
-  wheel_rr: { name: '뒤오른쪽 바퀴', wheel: true, what: [null, '엔진 힘 −40% · 접지 −30%'] },
+  wheel_fl: { name: '앞왼쪽 바퀴', wheel: true, what: [null, '엔진 힘 −40%, 접지 −30%'] },
+  wheel_fr: { name: '앞오른쪽 바퀴', wheel: true, what: [null, '엔진 힘 −40%, 접지 −30%'] },
+  wheel_rl: { name: '뒤왼쪽 바퀴', wheel: true, what: [null, '엔진 힘 −40%, 접지 −30%'] },
+  wheel_rr: { name: '뒤오른쪽 바퀴', wheel: true, what: [null, '엔진 힘 −40%, 접지 −30%'] },
 };
 // (오토바이) 같은 자리의 오토바이 부품 이름 (없는 부품은 안 알림). 바퀴는 안 떨어지고 찌그러짐
 export const BIKE_PART = { splitter: '앞 흙받이', hood: '앞유리', door_l: '왼쪽 옆 덮개', door_r: '오른쪽 옆 덮개', mirror_l: '왼쪽 거울', mirror_r: '오른쪽 거울', skirt_r: '배기통', bumperR: '번호판', wheel_fl: '앞바퀴', wheel_rl: '뒷바퀴' };

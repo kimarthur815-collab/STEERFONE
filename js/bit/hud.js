@@ -1,28 +1,23 @@
-// 8비트 화면 (v0.163 사용자 "그리고 UI도 좀 도트 스럽게 만들어주고"): 이 차를 타면(관전하면) 속도판·순위표·게이지·안내가 도트 글꼴과 네모 테두리로 (모양은 css/bit.css, body.bitui)
+// 8비트 화면 (v0.163 사용자 "그리고 UI도 좀 도트 스럽게 만들어주고"): 이 차를 타면(관전하면) 달리는 화면의 글자가 도트 글꼴, 막대가 칸칸이 (모양은 css/bit.css, body.bitui)
 //   도트 글꼴은 글꼴 한 칸이 화면 점 몇 개로 딱 떨어져야 또렷함 → 화면 크기·배율마다 가장 가까운 크기를 골라 넣음 (--t 글자, --p 글꼴 한 칸, --n1~4 굵은 숫자)
 //   내구도 그림은 실제로 남은 네모를 위에서 본 그림 — 떨어진 자리는 그림에서도 빔
 import { NI, NJ, NK, idx } from './shape.js';
 
 const FONTS = [['Galmuri11', 12], ['Galmuri9', 10], ['Galmuri14', 15]];
 const ui = { on: false, key: '' };
-function fit(el, s, T, N) { // s: 이 판에 걸린 확대율 · T 보통 글자 크기(rem) · N 굵은 숫자 크기들(rem)
-  const d = window.devicePixelRatio || 1, r = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16, want = T * r * s * d; let best = null;
-  for (const [f, e] of FONTS) { const n = Math.max(1, Math.round(want / e)), c = Math.abs(Math.log((n * e) / want)); if (!best || c < best.c) best = { c, f, px: (n * e) / (s * d), p: n / (s * d) }; }
-  el.style.setProperty('--tf', `'${best.f}'`); el.style.setProperty('--t', `${best.px.toFixed(3)}px`); el.style.setProperty('--p', `${best.p.toFixed(3)}px`);
-  N.forEach((v, i) => { const n = Math.max(1, Math.round((v * r * s * d) / 12 + (i ? 0 : 0.35))); el.style.setProperty(`--n${i + 1}`, `${((n * 12) / (s * d)).toFixed(3)}px`); });
+const hpx = () => { const a = document.getElementById('hud'), q = document.createElement('i'); q.style.cssText = 'position:absolute;width:calc(100 * var(--h));height:0;visibility:hidden'; a.append(q); const w = q.getBoundingClientRect(), v = Math.hypot(w.width, w.height) / 100; q.remove(); return v || 1; }; // 설계 1px (css --h, 2인용은 더 작음)
+function fit(T, N) { // T 보통 글자 크기 · N 굵은 숫자 크기들 (설계 px)
+  const d = window.devicePixelRatio || 1, r = hpx(), want = T * r * d, st = document.body.style; let best = null;
+  for (const [f, e] of FONTS) { const n = Math.max(1, Math.round(want / e)), c = Math.abs(Math.log((n * e) / want)); if (!best || c < best.c) best = { c, f, px: (n * e) / d, p: n / d }; }
+  st.setProperty('--tf', `'${best.f}'`); st.setProperty('--t', `${best.px.toFixed(3)}px`); st.setProperty('--p', `${best.p.toFixed(3)}px`);
+  N.forEach((v, i) => { const n = Math.max(1, Math.round((v * r * d) / 12)); st.setProperty(`--n${i + 1}`, `${((n * 12) / d).toFixed(3)}px`); });
 }
-const scaleOf = (el) => { const m = new DOMMatrixReadOnly(getComputedStyle(el).transform); return (Math.hypot(m.a, m.b) || 1) * (parseFloat(getComputedStyle(el).zoom) || 1); };
 // on: 도트 화면 켬. 프레임마다 불러도 됨 (바뀔 때만 일함)
 export function bitUi(on) {
   const key = on ? `${innerWidth}x${innerHeight}x${devicePixelRatio}${document.body.className.replace(/\bbit\w*/g, '')}` : '';
-  if (on) { // 알림은 속도판 바로 위에 (드리프트 판이 뜨면 그만큼 더 위로)
-    const b = document.getElementById('rb'), f = [...document.querySelectorAll('#rb #drift, #rb #hbLamp')].some((e) => !e.hidden) ? 1 : 0; if (b && (f !== ui.fx || key !== ui.key)) { ui.fx = f; requestAnimationFrame(() => { const q = b.getBoundingClientRect(); document.body.style.setProperty('--rbH', `${Math.round(q.height)}px`); document.body.style.setProperty('--rbW', `${Math.round(q.width)}px`); }); }
-  }
   if (on === ui.on && key === ui.key) return; ui.on = on; ui.key = key; document.body.classList.toggle('bitui', on);
-  for (const id of ['mmap', 'mmap2']) { const c = document.getElementById(id); if (c) { const w = on ? 224 : 512; if (c.width !== w) { c.width = w; c.height = (w * 9) / 16; } } }
-  if (!on) return; const N = [0.8, 1.5, 2.6, 4.6];
-  fit(document.documentElement, 1, 0.82, [0.82, 1.6, 2.6, 3.6]);
-  for (const sel of ['#rb', '#rb2', '#raceHud', '#freeHud', '#p2Tag']) { const el = document.querySelector(sel); if (el) fit(el, scaleOf(el), sel.startsWith('#rb') ? 1.0 : 1.02, N); }
+  for (const id of ['mmap', 'mmap2']) { const c = document.getElementById(id), w = on ? 112 : 320; if (c && c.width !== w) { c.width = w; c.height = w * 0.75; } }
+  if (on) fit(13.5, [17, 25, document.body.classList.contains('split') ? 34 : 48, document.body.classList.contains('touch') ? 60 : 74]);
 }
 
 // 남은 네모를 위에서 본 그림: 칸마다 맨 위 네모의 색 (빠진 자리는 속이 보이거나 빔)

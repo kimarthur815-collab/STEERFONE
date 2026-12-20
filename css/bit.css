@@ -1,66 +1,39 @@
-/* 8비트 화면 (v0.163): body.bitui일 때만 — 도트 글꼴(갈무리, OFL) · 네모 테두리 · 적은 색. 크기는 js/bit/hud.js가 화면 점에 맞춰 넣음 (--t 글자 · --tf 글꼴 · --p 글꼴 한 칸 · --n1~4 굵은 글자) */
+/* 8비트 화면 (v0.163, v0.170 새 화면에 맞춤): body.bitui일 때만 — 자리는 css/style.css 그대로, 글꼴만 도트(갈무리, OFL) + 글자 둘레 한 칸 검은 테 + 칸칸이 나뉜 막대
+   크기는 js/bit/hud.js가 화면 점에 맞춰 넣음 (--t 글자 · --tf 글꼴 · --p 글꼴 한 칸 · --n1~4 굵은 글자) */
 @font-face { font-family:'Galmuri11'; font-weight:400; font-display:swap; src:url(../fonts/galmuri/Galmuri11.woff2) format('woff2'); }
 @font-face { font-family:'Galmuri11B'; font-weight:400; font-display:swap; src:url(../fonts/galmuri/Galmuri11-Bold.woff2) format('woff2'); }
 @font-face { font-family:'Galmuri9'; font-weight:400; font-display:swap; src:url(../fonts/galmuri/Galmuri9.woff2) format('woff2'); }
 @font-face { font-family:'Galmuri14'; font-weight:400; font-display:swap; src:url(../fonts/galmuri/Galmuri14.woff2) format('woff2'); }
-.bitui { --bk:#0d0d18; --wh:#f3f1e4; --dm:#8d8ca6; --rd:#e8232f; --yl:#ffcf2e; --gn:#3fd85c; --cy:#37c6ff; --pk:#ff4fb4; --bold:'Galmuri11B', 'Galmuri11', sans-serif; --u:calc(var(--p) * 2); }
-/* 도트 상자: 네 귀퉁이가 한 칸 빈 테두리 */
-.bitui :is(#meter, #dmgBox, #tip, .note, .react, #drift, #hbLamp, #endCd, .elim, #retire, #own, #p2Tag, #tut, #reactBox, .w-who, #watchBar button, #menuBtn, #soloBtns .chip, .mmap, .tower) {
-  clip-path:none !important; border-radius:0 !important; border:0 !important; background:var(--bk); box-shadow:0 calc(var(--u) * -1) 0 0 var(--wh), 0 var(--u) 0 0 var(--wh), calc(var(--u) * -1) 0 0 0 var(--wh), var(--u) 0 0 0 var(--wh); text-shadow:none; }
-.bitui #hud, .bitui #hud button { font-family:var(--tf), sans-serif; -webkit-font-smoothing:none; font-smooth:never; }
-.bitui #conn { font:400 var(--t)/1.2 var(--tf); opacity:.85; }
-/* 속도판 */
-.bitui #rb { gap:calc(var(--u) * 5); }
-.bitui #rb, .bitui #rb2 { right:calc(1.2rem + var(--p)); }
-.bitui #meter { width:auto; grid-template-columns:auto 1fr auto; column-gap:calc(var(--p) * 8); padding:calc(var(--p) * 13) calc(var(--p) * 12) calc(var(--p) * 10); }
-.bitui #meter::before, .bitui #rpm i::before, .bitui #rpm::before { display:none; }
-.bitui .mt-pedals { height:calc(var(--n4) * .86); gap:var(--u); } .bitui .mt-pedals i { width:calc(var(--p) * 4); background:#2a2a40; } .bitui .mt-pedals b { transition:none; background:var(--gn); } .bitui #brk b { background:var(--rd); }
-.bitui #speed { font:400 var(--n4)/.8 var(--bold); padding-top:calc(var(--p) * 2); transform:none; letter-spacing:0; color:var(--wh); text-shadow:var(--u) var(--u) 0 #3a3a58; min-width:2.1ch; }
-.bitui .unit { font:400 var(--t)/1.1 var(--tf); margin-top:calc(var(--p) * 3); color:var(--dm); letter-spacing:0; }
-.bitui #gear { width:calc(var(--n3) * 1.25); height:calc(var(--n4) * .86); clip-path:none; font:400 var(--n3)/1 var(--bold); background:var(--rd); box-shadow:inset 0 calc(var(--u) * -1) 0 #8e1020, inset 0 var(--u) 0 #ff6a5e; } .bitui #gear.long { font-size:var(--n2); }
-.bitui #gear.up b, .bitui #gear.dn b { animation:none; }
-.bitui #rpm { container-type:inline-size; width:100%; height:calc(var(--p) * 8); margin-top:calc(var(--p) * 8); background:#2a2a40; }
-.bitui #rpm i { background:linear-gradient(90deg, var(--gn) 0 62.5%, var(--yl) 62.5% 81.25%, var(--rd) 81.25%) 0 0 / 14rem 100%; background-size:100cqw 100%; box-shadow:none; transition:none; }
-.bitui #rpm::after { background:repeating-linear-gradient(90deg, transparent 0 calc(100% / 16 - var(--u)), var(--bk) calc(100% / 16 - var(--u)) calc(100% / 16)); }
-.bitui #rpm.red i { background:var(--cy); }
-.bitui #bst { margin-top:calc(var(--p) * 6); gap:calc(var(--p) * 6); } .bitui #bst span { font:400 var(--t)/1 var(--tf); color:var(--wh); }
-.bitui #bst i { height:calc(var(--p) * 8); transform:none; background:#2a2a40; box-shadow:none; animation:none; } .bitui #bst i::after { background:repeating-linear-gradient(90deg, transparent 0 calc(10% - var(--u)), var(--bk) calc(10% - var(--u)) 10%); }
-.bitui #bst b { background:var(--pk) !important; animation:none; opacity:1; } .bitui #bst.low b { background:#6d5a86 !important; opacity:1; } .bitui #bst.on b { background:var(--wh) !important; animation:none; }
-.bitui #bst em { font:400 var(--n1)/1 var(--bold); color:var(--wh); text-shadow:none; } .bitui #bst.low em { color:var(--dm); } .bitui #bst.full span, .bitui #bst.full em { color:var(--pk); text-shadow:none; animation:bitBlink .5s steps(1) infinite; }
-.bitui #meter.boost #speed { text-shadow:var(--u) 0 0 var(--pk), calc(var(--u) * -1) 0 0 var(--cy); } .bitui #meter.filled::after { display:none; }
-.bitui #rb .filled, .bitui #bst.filled i, .bitui #bst.filled span, .bitui #bst.filled em, .bitui #bst.kick i { animation:none; }
+.bitui { --bold:'Galmuri11B', 'Galmuri11', sans-serif; --o:var(--p) 0 0 var(--k), calc(var(--p) * -1) 0 0 var(--k), 0 var(--p) 0 var(--k), 0 calc(var(--p) * -1) 0 var(--k), var(--p) var(--p) 0 var(--k); }
+.bitui #hud { text-shadow:var(--o); } .bitui #hud svg { filter:none; shape-rendering:crispEdges; }
+.bitui #hud :not(#tut, #tut *, svg, svg *), .bitui #tip, .bitui .bpad button { font:400 var(--t)/1.2 var(--tf), sans-serif !important; letter-spacing:0 !important; -webkit-font-smoothing:none; font-smooth:never; text-shadow:var(--o); }
+.bitui #hud .keys kbd, .bitui .bpad button.on, .bitui #soloBtns button:active { text-shadow:none !important; }
+/* 굵은 숫자 */
+.bitui #hud :is(#speed, .tw-rank b, .react b, .drate b, #retire b, #retire2 b, #wrong span, #bitCont b) { --q:calc(var(--n3) / 12); font:400 var(--n3)/1 var(--bold) !important; text-shadow:var(--q) 0 0 var(--k), calc(var(--q) * -1) 0 0 var(--k), 0 var(--q) 0 var(--k), 0 calc(var(--q) * -1) 0 var(--k), var(--q) var(--q) 0 var(--k); }
+.bitui #hud #speed { --q:calc(var(--n4) / 12); font:400 var(--n4)/.86 var(--bold) !important; }
+.bitui #hud :is(#drift b, #endCd b, #gear, #gear b, #lapBox b, .p2-lap b, .w-who b, .elim, #own b, #own2 b, #own i, #own2 i, #retire i, #retire2 i, #corner b) { font:400 var(--n2)/1 var(--bold) !important; }
+.bitui #hud :is(.tw-rank span, .p2-lap span, #drift small, #drift em, .drate em, .drate i, .dmg-num b, .dmg-num i, #lapBox span, #freeHud b) { font:400 var(--n1)/1 var(--bold) !important; } .bitui #hud :is(#meter.horse, #meter.runner) #gear { font-size:var(--n1) !important; }
+.bitui .tw-rank span { margin-top:calc(2 * var(--h)); } .bitui .mt-r { gap:calc(6 * var(--h)); } .bitui .unit { white-space:nowrap; }
+/* 막대: 칸칸이 */
+.bitui #bst { gap:calc(var(--p) * 5); } .bitui #bst i, .bitui #rpm, .bitui #drift i, .bitui .tu-bar { height:calc(var(--p) * 6); background:rgba(13,13,13,.6); box-shadow:0 0 0 var(--p) var(--k); } .bitui #bst i::after, .bitui #rpm::after { --c:10; content:''; position:absolute; inset:0; background:repeating-linear-gradient(90deg, transparent 0 calc(100% / var(--c) - var(--p)), var(--k) calc(100% / var(--c) - var(--p)) calc(100% / var(--c))) !important; }
+.bitui #hud #bst.full span { animation:bitBlink .5s steps(1) infinite; } .bitui #bst.kick i, .bitui #bst.filled i { animation:none; }
 /* 내구도: 실제로 남은 네모 그림 */
-#dmgBit { display:none; } #dmgBox.bit > #dmgCar, #dmgBox.bit > #dmgSide { display:none; } #dmgBox.bit > #dmgBit { display:block; image-rendering:pixelated; height:4.75rem; width:auto; }
-.bitui #dmgBox { height:auto; gap:calc(var(--p) * 10); padding:calc(var(--p) * 8) calc(var(--p) * 12); } .bitui #dmgBox.bit > #dmgBit { height:calc(var(--p) * 76); width:calc(var(--p) * 36); }
-.bitui .dmg-num { min-width:0; gap:calc(var(--p) * 4); } .bitui .dmg-num small { font:400 var(--t)/1 var(--tf); color:var(--dm); } .bitui .dmg-num span { transform:none; } .bitui .dmg-num b { font:400 var(--n3)/1 var(--bold); color:var(--wh); text-shadow:var(--u) var(--u) 0 #3a3a58; } .bitui .dmg-num i { font:400 var(--n1)/1 var(--bold); color:var(--dm); }
-.bitui #dmgBox.low .dmg-num b { color:var(--rd); animation:bitBlink .6s steps(1) infinite; } .bitui #dmgBox.hit { animation:bitHit .4s steps(4); }
-/* 순위표 */
-.bitui .tower { width:15rem; padding:0; background:var(--bk); margin-left:var(--p); } .bitui .tw-head, .bitui .tRow { background:transparent; clip-path:none; } .bitui .tw-head { border-bottom:var(--p) solid #3a3a58; }
-.bitui .tower ol { margin:0; gap:0; } .bitui .tw-tag { font:400 var(--n1)/1 var(--bold); letter-spacing:0; background:var(--rd); color:var(--wh); } .bitui .tw-lap { font:400 var(--n2)/1 var(--bold); transform:none; align-items:center; gap:.3rem; } .bitui .tw-lap span { font-size:var(--n1); } .bitui .tw-title { font:400 var(--t)/1 var(--tf); }
-.bitui .tRow, .bitui .tRow * { font-family:var(--tf) !important; font-size:var(--t) !important; font-weight:400 !important; font-style:normal !important; letter-spacing:0 !important; transform-origin:0 0; } .bitui .tRow.me { background:var(--rd); } .bitui .tRow .tPos { background:transparent; transform:none; clip-path:none; } .bitui .tRow.me .tPos { color:var(--yl); background:transparent; }
-.bitui #tRows .tRow { transition:transform .3s steps(4); } .bitui #tRows .tRow.gain .tPos::after, .bitui #tRows .tRow.lose .tPos::after { font:400 var(--t)/1 var(--tf) !important; transform:scale(.6); transform-origin:100% 0; }
-/* 안내 · 알림 · 드리프트 · 평가 */
-.bitui #tip { font:400 var(--t)/1.55 var(--tf); padding:calc(var(--p) * 8) calc(var(--p) * 12); letter-spacing:0; } .bitui #tip::before { display:none; }
-.bitui #notes { gap:calc(var(--p) * 8); } body.bitui.touch #hud #notes { right:calc(1.6rem + max(var(--mmW), var(--rbW, 0px))); } body.bitui:not(.touch) #hud #notes { bottom:calc(1.9rem + var(--rbH, 14rem)) !important; } .bitui .note { padding:calc(var(--p) * 7) calc(var(--p) * 10); animation:bitIn .2s steps(3) both; } .bitui .note.out { animation:bitOut .2s steps(3) both; } .bitui .note::before, .bitui .note::after { display:none; } .bitui .note b { font:400 var(--t)/1.4 var(--tf); color:var(--yl); letter-spacing:0; } .bitui .note:not(.warn) b { color:#ff6a5e; } .bitui .note span { font:400 var(--t)/1.4 var(--tf); color:var(--wh); }
-.bitui #drift, .bitui #hbLamp { font-family:var(--tf); transform:none; animation:none; } .bitui #drift * { font-style:normal !important; } .bitui #drift { border-left:calc(var(--p) * 4) solid var(--tc) !important; } .bitui #hbLamp { font:400 var(--t)/1 var(--tf); background:var(--rd); } .bitui #drift span, .bitui #drift small, .bitui #drift em { font:400 var(--t)/1 var(--tf); white-space:nowrap; } .bitui #drift b { font:400 var(--n2)/1 var(--bold); text-shadow:none; } .bitui #drift i { height:calc(var(--p) * 4); }
-.bitui :is(.react b, .drate b) { font:400 var(--n4)/1 var(--bold) !important; letter-spacing:0; background:none !important; color:var(--wh) !important; -webkit-text-fill-color:currentColor; text-shadow:var(--u) var(--u) 0 #23233a; animation:bitPop .24s steps(3) both !important; } .bitui .drate b { color:var(--c) !important; text-shadow:0 var(--u) 0 #0d0d18, 0 calc(var(--u) * -1) 0 #0d0d18, var(--u) 0 0 #0d0d18, calc(var(--u) * -1) 0 0 #0d0d18; }
-.bitui .drate span { background:var(--bk); clip-path:none; border:0; animation:none !important; opacity:1; } .bitui .drate::before, .bitui .drate::after { display:none; } .bitui .drate em, .bitui .drate i { font:400 var(--n1)/1.2 var(--bold) !important; }
-.bitui .react { padding:calc(var(--p) * 10) calc(var(--p) * 18); gap:calc(var(--p) * 4); } .bitui .react small, .bitui .react span { font:400 var(--t)/1.2 var(--tf); } .bitui .react.jump { background:var(--rd); }
-.bitui #retire b, .bitui #own b { font:400 var(--n3)/1.1 var(--bold); letter-spacing:0; margin:0; } .bitui #retire i, .bitui #own i { font:400 var(--n3)/1 var(--bold); } .bitui #retire span, .bitui #own span { font:400 var(--t)/1 var(--tf); }
-.bitui #endCd span { font:400 var(--t)/1 var(--tf); } .bitui #endCd b { font:400 var(--n3)/1 var(--bold); } .bitui .elim, .bitui #wrong span { font:400 var(--n2)/1.2 var(--bold); transform:none; } .bitui #wrong, .bitui #wrong span { clip-path:none; }
-.bitui #menuBtn, .bitui #soloBtns .chip, .bitui #watchBar button { font:400 var(--t)/1.1 var(--tf); } .bitui #menuBtn small { font:inherit; color:var(--dm); } .bitui .mmap { image-rendering:pixelated; }
-.bitui #watchBar small, .bitui #watchBar span { font:400 var(--t)/1.2 var(--tf); } .bitui #watchBar b { font:400 var(--n1)/1.3 var(--bold); }
-/* 폰 화면 단추 */
-.bitui .bpad button { clip-path:none; background:rgba(13,13,24,.5); box-shadow:0 calc(var(--u) * -1) 0 0 rgba(243,241,228,.8), 0 var(--u) 0 0 rgba(243,241,228,.8), calc(var(--u) * -1) 0 0 0 rgba(243,241,228,.8), var(--u) 0 0 0 rgba(243,241,228,.8); font:400 var(--n1)/1 var(--bold); } .bitui .bpad button::after { height:calc(var(--p) * 5); opacity:1; } .bitui .bpad button.on { background:var(--bc, var(--wh)); } .bitui .bpad [data-b="boost"] { --bc:var(--pk); }
-.bitui .bpad .bp-l i { border:0; width:2rem; height:2.2rem; margin:-1.1rem 0 0 -1rem; background:currentColor; clip-path:polygon(0 0, 25% 0, 25% 12.5%, 50% 12.5%, 50% 25%, 75% 25%, 75% 37.5%, 100% 37.5%, 100% 62.5%, 75% 62.5%, 75% 75%, 50% 75%, 50% 87.5%, 25% 87.5%, 25% 100%, 0 100%); }
+#dmgBit { display:none; } #dmgBox.bit > :is(#dmgCar, #dmgSide) { display:none !important; } #dmgBox.bit > #dmgBit { display:block; order:-1; width:calc(18 * var(--h)); height:calc(38 * var(--h)); margin:calc(-10 * var(--h)) calc(10 * var(--h)); transform:rotate(90deg); image-rendering:pixelated; }
+.bitui #dmgBox.bit > #dmgBit { width:calc(var(--p) * 27); height:calc(var(--p) * 57); margin:calc(var(--p) * -15) calc(var(--p) * 15); } .bitui #dmgBox.low .dmg-num b { animation:bitBlink .6s steps(1) infinite; } .bitui #dmgBox.hit { animation:bitHit .4s steps(4); }
+.bitui .mmap { image-rendering:pixelated; } .bitui .tRow { transition:transform .3s steps(4); }
+/* 알림 · 평가 */
+.bitui .note { animation:bitIn .2s steps(3) both; } .bitui .note.out { animation:bitOut .2s steps(3) both; } .bitui :is(.react.pop, .drate.pop b) { animation:bitPop .24s steps(3) both; }
+/* 폰 단추 · 동그란 단추: 귀퉁이가 한 칸 빈 네모 */
+.bitui .bpad button::before, .bitui :is(#soloBtns button, .w-arrow, #soloShift .shiftBtn) { --e:calc(var(--p) * 1.5); border:0 !important; border-radius:0; background:rgba(13,13,13,.42); box-shadow:0 calc(var(--e) * -1) 0 0 #fff, 0 var(--e) 0 0 #fff, calc(var(--e) * -1) 0 0 0 #fff, var(--e) 0 0 0 #fff; }
+.bitui .bpad button::before { width:calc(var(--d) - calc(10 * var(--h))); height:calc(var(--d) - calc(10 * var(--h))); } .bitui .bpad .bp-r button::before { width:calc(100% - calc(16 * var(--h))); height:calc(100% - calc(16 * var(--h))); } .bitui .bpad button.on::before { background:#fff; }
+.bitui .bpad [data-b="boost"]::after { inset:auto calc(13 * var(--h)) calc(13 * var(--h)); height:calc(var(--p) * 5); border-radius:0; background:repeating-linear-gradient(90deg, transparent 0 calc(20% - var(--p)), var(--k) calc(20% - var(--p)) 20%), linear-gradient(90deg, var(--bc, var(--y)) calc(var(--bst, 0) * 100%), rgba(255,255,255,.28) 0); -webkit-mask:none; mask:none; } .bitui .bpad.full [data-b="boost"]:not(.on) { animation:bitBlink .5s steps(1) infinite; }
+.bitui .bpad .bp-l i { width:calc(18 * var(--h)); height:calc(22 * var(--h)); border:0; background:currentColor; transform:translateX(-50%); bottom:calc(57 * var(--h)); clip-path:polygon(0 0, 25% 0, 25% 12.5%, 50% 12.5%, 50% 25%, 75% 25%, 75% 37.5%, 100% 37.5%, 100% 62.5%, 75% 62.5%, 75% 75%, 50% 75%, 50% 87.5%, 25% 87.5%, 25% 100%, 0 100%); } .bitui .bpad .bp-l [data-b="left"] i { transform:translateX(-50%) scaleX(-1); }
 /* 컨티뉴 (부서진 순간) · 글리치 (화면 판이 어긋남) */
-#bitCont { position:absolute; left:50%; top:34%; transform:translate(-50%, -50%); display:flex; flex-direction:column; align-items:center; gap:calc(var(--p, 1px) * 12); padding:calc(var(--p, 1px) * 16) calc(var(--p, 1px) * 26); background:var(--bk); box-shadow:0 calc(var(--u) * -1) 0 0 var(--wh), 0 var(--u) 0 0 var(--wh), calc(var(--u) * -1) 0 0 0 var(--wh), var(--u) 0 0 0 var(--wh); }
-#bitCont[hidden] { display:none; } #bitCont b { font:400 var(--n4)/1 var(--bold); color:var(--yl); text-shadow:var(--u) var(--u) 0 #7a3a10; } #bitCont i { display:flex; gap:calc(var(--p) * 4); } #bitCont i u { width:calc(var(--p) * 14); height:calc(var(--p) * 10); background:#2a2a40; } #bitCont i u.on { background:var(--gn); }
+#bitCont { position:absolute; left:50%; top:32%; transform:translate(-50%, -50%); display:flex; flex-direction:column; align-items:center; gap:calc(var(--p, 1px) * 10); } #bitCont[hidden] { display:none; } #bitCont b { color:var(--y); } #bitCont i { display:flex; gap:calc(var(--p, 1px) * 3); } #bitCont i u { width:calc(var(--p, 1px) * 13); height:calc(var(--p, 1px) * 8); background:rgba(13,13,13,.6); box-shadow:0 0 0 var(--p) var(--k); } #bitCont i u.on { background:var(--y); }
 .bitui.bitgl #meter { animation:bitGl .36s steps(1); } .bitui.bitgl .tower { animation:bitGl .36s .04s steps(1) reverse; }
-@keyframes bitBlink { 50% { opacity:.25; } }
-@keyframes bitHit { 0%, 50% { background:var(--rd); transform:translateX(calc(var(--u) * -2)); } 25%, 75% { transform:translateX(calc(var(--u) * 2)); } }
-@keyframes bitIn { from { transform:translateX(1.4rem); opacity:0; } } @keyframes bitOut { to { transform:translateX(1.4rem); opacity:0; } }
-@keyframes bitPop { from { transform:scale(1.6); opacity:0; } }
-@keyframes bitGl { 0% { transform:translate(-.9rem, 0) scale(var(--hudK)); filter:drop-shadow(.35rem 0 0 var(--pk)); } 20% { transform:translate(.7rem, .2rem) scale(var(--hudK)); filter:drop-shadow(-.4rem 0 0 var(--cy)); } 40% { transform:translate(-.3rem, -.15rem) scale(var(--hudK)); } 60% { transform:translate(.5rem, 0) scale(var(--hudK)); filter:drop-shadow(.3rem 0 0 var(--pk)); } 80%, 100% { transform:scale(var(--hudK)); } }
-.bitui.bitgl #meter { --hudK:1; }
-@media (prefers-reduced-motion: reduce) { .bitui.bitgl #meter, .bitui.bitgl .tower, .bitui #dmgBox.hit, .bitui #bst.full span, .bitui #bst.full em { animation:none !important; } }
+@keyframes bitBlink { 50% { opacity:.3; } }
+@keyframes bitHit { 0%, 50% { transform:translateX(calc(-6 * var(--h))); } 25%, 75% { transform:translateX(calc(6 * var(--h))); } }
+@keyframes bitIn { from { transform:translateX(calc(-14 * var(--h))); opacity:0; } } @keyframes bitOut { to { transform:translateX(calc(-14 * var(--h))); opacity:0; } }
+@keyframes bitPop { from { transform:scale(1.5); opacity:0; } }
+@keyframes bitGl { 0% { transform:translate(calc(-14 * var(--h)), 0); filter:drop-shadow(calc(6 * var(--h)) 0 0 #ff2a3c); } 20% { transform:translate(calc(11 * var(--h)), calc(3 * var(--h))); filter:drop-shadow(calc(-6 * var(--h)) 0 0 #2fd0ff); } 40% { transform:translate(calc(-5 * var(--h)), calc(-3 * var(--h))); } 60% { transform:translate(calc(8 * var(--h)), 0); filter:drop-shadow(calc(5 * var(--h)) 0 0 #ff2a3c); } 80%, 100% { transform:none; } }
+@media (prefers-reduced-motion: reduce) { .bitui.bitgl :is(#meter, .tower), .bitui #dmgBox.hit, .bitui #hud #bst.full span, .bitui .bpad.full [data-b="boost"] { animation:none !important; } }

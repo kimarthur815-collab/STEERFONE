@@ -27,7 +27,7 @@ def main():
         pg.on('pageerror', lambda e: errors.append(str(e)[:300]))
         pg.goto(URL, wait_until='domcontentloaded', timeout=180000)
         pg.wait_for_function("window.__sf && window.__sf.net", timeout=120000)
-        pg.click('.kb >> nth=0', timeout=180000)
+        pg.click('#lbMain .kb', timeout=180000)
         pg.wait_for_function("window.__sf.mode === 'menu'", timeout=60000)
         shot = lambda name: pg.screenshot(path=f'{OUT}/{name}.png', timeout=120000)
         place = lambda i, off, ang, kmh: pg.evaluate(f"({PLACE})({{i: {i}, off: {off}, ang: {ang}, kmh: {kmh}}})")
@@ -44,7 +44,7 @@ def main():
             return sparks
 
         for view in ['tp']:
-            pg.click(f'#menu button[data-k="mode"][data-v="free"]')
+            pg.click(f'#mModes [data-v="free"]')
             pg.click('#startBtn', timeout=120000); pg.click('#pkNext', timeout=120000); pg.click('#mapCards .mapcard.on', timeout=120000)
             pg.wait_for_function("window.__sf.mode === 'free'", timeout=120000)
             pg.evaluate("window.__sf.world.debugTod = 0.45")

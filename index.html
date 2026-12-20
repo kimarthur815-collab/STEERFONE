@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<meta name="theme-color" content="#0d0f12">
+<meta name="theme-color" content="#0d0d0d">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -22,7 +22,7 @@
   try { if (stay) sessionStorage.setItem('steerfone.stay', '1'); else stay = sessionStorage.getItem('steerfone.stay') === '1'; } catch (e) {}
   if (/[?&]stay\b/.test(q)) try { var u = new URL(location.href); u.searchParams.delete('stay'); history.replaceState(history.state, '', u.href); } catch (e) {}
   if (stay || !/Barcelona|Instagram|MessengerForiOS|Orca-Android|MessengerLite|FBAN|FBAV|FB_IAB|FBIOS|IABMV|KAKAOTALK|\bLine\/|NAVER\(inapp|DaumApps|musical_ly|TikTok|BytedanceWebview|\btrill_|Twitter for i|TwitterAndroid|Snapchat|everytimeapp|\bBAND\/|; wv\)/i.test(navigator.userAgent)) return;
-  window.__toShell = true; document.documentElement.style.background = '#0d0f12';
+  window.__toShell = true; document.documentElement.style.background = '#0d0d0d';
   location.replace(new URL('open.html' + q + location.hash, location.href).href);
 })();
 </script>
@@ -39,60 +39,43 @@
   if (!/[?&]shell\b/.test(q) && (navigator.webdriver || !(d.fullscreenEnabled || d.webkitFullscreenEnabled))) return;
   try {
     window.__toShell = true; // (main.js는 이걸 보면 게임을 만들지 않고 기다림 — 곧 이 페이지를 떠남)
-    d.documentElement.style.background = '#0d0f12';
+    d.documentElement.style.background = '#0d0d0d';
     location.replace(new URL('play.html' + q + location.hash, location.href).href);
   } catch (e) { window.__toShell = false; }
 })();
 </script>
+<link rel="stylesheet" href="fonts/steer/steer.css">
 <link rel="stylesheet" href="fonts/pretendard/pretendardvariable-dynamic-subset.css">
-<link rel="stylesheet" href="fonts/saira/saira-condensed.css">
-<link rel="stylesheet" href="css/style.css?v=543b45d1">
-<link rel="stylesheet" href="css/pick.css?v=543b45d1">
-<link rel="stylesheet" href="css/bit.css?v=543b45d1">
-<script src="vendor/peerjs.min.js?v=543b45d1"></script>
-<script type="importmap" id="vmap">{"imports": {"three": "./vendor/three.module.min.js?v=543b45d1", "./js/ai.js": "./js/ai.js?v=543b45d1", "./js/audio.js": "./js/audio.js?v=543b45d1", "./js/bike/bike.js": "./js/bike/bike.js?v=543b45d1", "./js/bike/fx.js": "./js/bike/fx.js?v=543b45d1", "./js/bike/trail.js": "./js/bike/trail.js?v=543b45d1", "./js/bit/bit.js": "./js/bit/bit.js?v=543b45d1", "./js/bit/cubes.js": "./js/bit/cubes.js?v=543b45d1", "./js/bit/fx.js": "./js/bit/fx.js?v=543b45d1", "./js/bit/hud.js": "./js/bit/hud.js?v=543b45d1", "./js/bit/mesh.js": "./js/bit/mesh.js?v=543b45d1", "./js/bit/shape.js": "./js/bit/shape.js?v=543b45d1", "./js/btnpad.js": "./js/btnpad.js?v=543b45d1", "./js/car.js": "./js/car.js?v=543b45d1", "./js/carmodel/body.js": "./js/carmodel/body.js?v=543b45d1", "./js/carmodel/cabin.js": "./js/carmodel/cabin.js?v=543b45d1", "./js/carmodel/car.js": "./js/carmodel/car.js?v=543b45d1", "./js/carmodel/details.js": "./js/carmodel/details.js?v=543b45d1", "./js/carmodel/driver.js": "./js/carmodel/driver.js?v=543b45d1", "./js/carmodel/features.js": "./js/carmodel/features.js?v=543b45d1", "./js/carmodel/fp.js": "./js/carmodel/fp.js?v=543b45d1", "./js/carmodel/geom.js": "./js/carmodel/geom.js?v=543b45d1", "./js/carmodel/internals.js": "./js/carmodel/internals.js?v=543b45d1", "./js/carmodel/kit.js": "./js/carmodel/kit.js?v=543b45d1", "./js/carmodel/labels.js": "./js/carmodel/labels.js?v=543b45d1", "./js/carmodel/layout.js": "./js/carmodel/layout.js?v=543b45d1", "./js/carmodel/livery.js": "./js/carmodel/livery.js?v=543b45d1", "./js/carmodel/materials.js": "./js/carmodel/materials.js?v=543b45d1", "./js/carmodel/math.js": "./js/carmodel/math.js?v=543b45d1", "./js/carmodel/mesh.js": "./js/carmodel/mesh.js?v=543b45d1", "./js/carmodel/partlist.js": "./js/carmodel/partlist.js?v=543b45d1", "./js/carmodel/shapes.js": "./js/carmodel/shapes.js?v=543b45d1", "./js/carmodel/surface.js": "./js/carmodel/surface.js?v=543b45d1", "./js/circuit.js": "./js/circuit.js?v=543b45d1", "./js/classic/classic.js": "./js/classic/classic.js?v=543b45d1", "./js/classic/dance.js": "./js/classic/dance.js?v=543b45d1", "./js/classic/game.js": "./js/classic/game.js?v=543b45d1", "./js/classic/guts.js": "./js/classic/guts.js?v=543b45d1", "./js/classic/lampfix.js": "./js/classic/lampfix.js?v=543b45d1", "./js/classic/tripo.js": "./js/classic/tripo.js?v=543b45d1", "./js/damage.js": "./js/damage.js?v=543b45d1", "./js/desert.js": "./js/desert.js?v=543b45d1", "./js/device.js": "./js/device.js?v=543b45d1", "./js/driftpose.js": "./js/driftpose.js?v=543b45d1", "./js/env/atmo.js": "./js/env/atmo.js?v=543b45d1", "./js/env/circuitview.js": "./js/env/circuitview.js?v=543b45d1", "./js/env/coast.js": "./js/env/coast.js?v=543b45d1", "./js/env/daytime.js": "./js/env/daytime.js?v=543b45d1", "./js/env/desertlife.js": "./js/env/desertlife.js?v=543b45d1", "./js/env/desertplants.js": "./js/env/desertplants.js?v=543b45d1", "./js/env/desertrock.js": "./js/env/desertrock.js?v=543b45d1", "./js/env/desertside.js": "./js/env/desertside.js?v=543b45d1", "./js/env/deserttex.js": "./js/env/deserttex.js?v=543b45d1", "./js/env/desertview.js": "./js/env/desertview.js?v=543b45d1", "./js/env/fast.js": "./js/env/fast.js?v=543b45d1", "./js/env/forest.js": "./js/env/forest.js?v=543b45d1", "./js/env/gantry.js": "./js/env/gantry.js?v=543b45d1", "./js/env/ghostview.js": "./js/env/ghostview.js?v=543b45d1", "./js/env/grass.js": "./js/env/grass.js?v=543b45d1", "./js/env/ground.js": "./js/env/ground.js?v=543b45d1", "./js/env/lamps.js": "./js/env/lamps.js?v=543b45d1", "./js/env/ocean.js": "./js/env/ocean.js?v=543b45d1", "./js/env/post.js": "./js/env/post.js?v=543b45d1", "./js/env/props.js": "./js/env/props.js?v=543b45d1", "./js/env/quality.js": "./js/env/quality.js?v=543b45d1", "./js/env/railview.js": "./js/env/railview.js?v=543b45d1", "./js/env/sand.js": "./js/env/sand.js?v=543b45d1", "./js/env/skids.js": "./js/env/skids.js?v=543b45d1", "./js/env/sky.js": "./js/env/sky.js?v=543b45d1", "./js/env/treegen.js": "./js/env/treegen.js?v=543b45d1", "./js/env/trees.js": "./js/env/trees.js?v=543b45d1", "./js/env/treetex.js": "./js/env/treetex.js?v=543b45d1", "./js/env/winterground.js": "./js/env/winterground.js?v=543b45d1", "./js/env/winterroad.js": "./js/env/winterroad.js?v=543b45d1", "./js/env/winterview.js": "./js/env/winterview.js?v=543b45d1", "./js/env/wreck.js": "./js/env/wreck.js?v=543b45d1", "./js/ghost.js": "./js/ghost.js?v=543b45d1", "./js/homeadd.js": "./js/homeadd.js?v=543b45d1", "./js/horse/hdance.js": "./js/horse/hdance.js?v=543b45d1", "./js/horse/horse.js": "./js/horse/horse.js?v=543b45d1", "./js/horse/motion.js": "./js/horse/motion.js?v=543b45d1", "./js/horse/rider.js": "./js/horse/rider.js?v=543b45d1", "./js/horse/verlet.js": "./js/horse/verlet.js?v=543b45d1", "./js/main.js": "./js/main.js?v=543b45d1", "./js/mapart.js": "./js/mapart.js?v=543b45d1", "./js/maps.js": "./js/maps.js?v=543b45d1", "./js/modes.js": "./js/modes.js?v=543b45d1", "./js/music.js": "./js/music.js?v=543b45d1", "./js/net.js": "./js/net.js?v=543b45d1", "./js/obstacles.js": "./js/obstacles.js?v=543b45d1", "./js/online.js": "./js/online.js?v=543b45d1", "./js/phone.js": "./js/phone.js?v=543b45d1", "./js/pick/hexagon.js": "./js/pick/hexagon.js?v=543b45d1", "./js/pick/icons.js": "./js/pick/icons.js?v=543b45d1", "./js/pick/picker.js": "./js/pick/picker.js?v=543b45d1", "./js/pick/podium.js": "./js/pick/podium.js?v=543b45d1", "./js/pick/stage.js": "./js/pick/stage.js?v=543b45d1", "./js/preview-bg.js": "./js/preview-bg.js?v=543b45d1", "./js/preview-car.js": "./js/preview-car.js?v=543b45d1", "./js/preview-classic.js": "./js/preview-classic.js?v=543b45d1", "./js/preview-sfx.js": "./js/preview-sfx.js?v=543b45d1", "./js/preview-trees.js": "./js/preview-trees.js?v=543b45d1", "./js/race.js": "./js/race.js?v=543b45d1", "./js/rails.js": "./js/rails.js?v=543b45d1", "./js/rc/operator.js": "./js/rc/operator.js?v=543b45d1", "./js/rc/owner.js": "./js/rc/owner.js?v=543b45d1", "./js/rc/rc.js": "./js/rc/rc.js?v=543b45d1", "./js/replay.js": "./js/replay.js?v=543b45d1", "./js/runner/runner.js": "./js/runner/runner.js?v=543b45d1", "./js/scene.js": "./js/scene.js?v=543b45d1", "./js/score.js": "./js/score.js?v=543b45d1", "./js/sled/sled.js": "./js/sled/sled.js?v=543b45d1", "./js/sled/tow.js": "./js/sled/tow.js?v=543b45d1", "./js/start.js": "./js/start.js?v=543b45d1", "./js/steer.js": "./js/steer.js?v=543b45d1", "./js/terrain.js": "./js/terrain.js?v=543b45d1", "./js/track.js": "./js/track.js?v=543b45d1", "./js/tumble.js": "./js/tumble.js?v=543b45d1", "./js/tutpic.js": "./js/tutpic.js?v=543b45d1", "./js/vehicles.js": "./js/vehicles.js?v=543b45d1", "./js/version.js": "./js/version.js?v=543b45d1", "./js/winter.js": "./js/winter.js?v=543b45d1", "./vendor/qrcode.js": "./vendor/qrcode.js?v=543b45d1", "./vendor/addons/extras/PMREMGenerator.js": "./vendor/addons/extras/PMREMGenerator.js?v=543b45d1", "./vendor/addons/libs/meshopt_decoder.module.js": "./vendor/addons/libs/meshopt_decoder.module.js?v=543b45d1", "./vendor/addons/loaders/GLTFLoader.js": "./vendor/addons/loaders/GLTFLoader.js?v=543b45d1", "./vendor/addons/postprocessing/EffectComposer.js": "./vendor/addons/postprocessing/EffectComposer.js?v=543b45d1", "./vendor/addons/postprocessing/FXAAPass.js": "./vendor/addons/postprocessing/FXAAPass.js?v=543b45d1", "./vendor/addons/postprocessing/MaskPass.js": "./vendor/addons/postprocessing/MaskPass.js?v=543b45d1", "./vendor/addons/postprocessing/OutputPass.js": "./vendor/addons/postprocessing/OutputPass.js?v=543b45d1", "./vendor/addons/postprocessing/Pass.js": "./vendor/addons/postprocessing/Pass.js?v=543b45d1", "./vendor/addons/postprocessing/RenderPass.js": "./vendor/addons/postprocessing/RenderPass.js?v=543b45d1", "./vendor/addons/postprocessing/ShaderPass.js": "./vendor/addons/postprocessing/ShaderPass.js?v=543b45d1", "./vendor/addons/postprocessing/UnrealBloomPass.js": "./vendor/addons/postprocessing/UnrealBloomPass.js?v=543b45d1", "./vendor/addons/shaders/CopyShader.js": "./vendor/addons/shaders/CopyShader.js?v=543b45d1", "./vendor/addons/shaders/FXAAShader.js": "./vendor/addons/shaders/FXAAShader.js?v=543b45d1", "./vendor/addons/shaders/LuminosityHighPassShader.js": "./vendor/addons/shaders/LuminosityHighPassShader.js?v=543b45d1", "./vendor/addons/shaders/OutputShader.js": "./vendor/addons/shaders/OutputShader.js?v=543b45d1", "./vendor/addons/utils/BufferGeometryUtils.js": "./vendor/addons/utils/BufferGeometryUtils.js?v=543b45d1", "./vendor/addons/utils/SkeletonUtils.js": "./vendor/addons/utils/SkeletonUtils.js?v=543b45d1"}}</script>
-<script type="module" src="js/main.js?v=543b45d1"></script>
+<link rel="stylesheet" href="css/style.css?v=2f8f3d56">
+<link rel="stylesheet" href="css/pick.css?v=2f8f3d56">
+<link rel="stylesheet" href="css/bit.css?v=2f8f3d56">
+<script src="vendor/peerjs.min.js?v=2f8f3d56"></script>
+<script type="importmap" id="vmap">{"imports": {"three": "./vendor/three.module.min.js?v=2f8f3d56", "./js/ai.js": "./js/ai.js?v=2f8f3d56", "./js/audio.js": "./js/audio.js?v=2f8f3d56", "./js/bike/bike.js": "./js/bike/bike.js?v=2f8f3d56", "./js/bike/fx.js": "./js/bike/fx.js?v=2f8f3d56", "./js/bike/trail.js": "./js/bike/trail.js?v=2f8f3d56", "./js/bit/bit.js": "./js/bit/bit.js?v=2f8f3d56", "./js/bit/cubes.js": "./js/bit/cubes.js?v=2f8f3d56", "./js/bit/fx.js": "./js/bit/fx.js?v=2f8f3d56", "./js/bit/hud.js": "./js/bit/hud.js?v=2f8f3d56", "./js/bit/mesh.js": "./js/bit/mesh.js?v=2f8f3d56", "./js/bit/shape.js": "./js/bit/shape.js?v=2f8f3d56", "./js/btnpad.js": "./js/btnpad.js?v=2f8f3d56", "./js/car.js": "./js/car.js?v=2f8f3d56", "./js/carmodel/body.js": "./js/carmodel/body.js?v=2f8f3d56", "./js/carmodel/cabin.js": "./js/carmodel/cabin.js?v=2f8f3d56", "./js/carmodel/car.js": "./js/carmodel/car.js?v=2f8f3d56", "./js/carmodel/details.js": "./js/carmodel/details.js?v=2f8f3d56", "./js/carmodel/driver.js": "./js/carmodel/driver.js?v=2f8f3d56", "./js/carmodel/features.js": "./js/carmodel/features.js?v=2f8f3d56", "./js/carmodel/fp.js": "./js/carmodel/fp.js?v=2f8f3d56", "./js/carmodel/geom.js": "./js/carmodel/geom.js?v=2f8f3d56", "./js/carmodel/internals.js": "./js/carmodel/internals.js?v=2f8f3d56", "./js/carmodel/kit.js": "./js/carmodel/kit.js?v=2f8f3d56", "./js/carmodel/labels.js": "./js/carmodel/labels.js?v=2f8f3d56", "./js/carmodel/layout.js": "./js/carmodel/layout.js?v=2f8f3d56", "./js/carmodel/livery.js": "./js/carmodel/livery.js?v=2f8f3d56", "./js/carmodel/materials.js": "./js/carmodel/materials.js?v=2f8f3d56", "./js/carmodel/math.js": "./js/carmodel/math.js?v=2f8f3d56", "./js/carmodel/mesh.js": "./js/carmodel/mesh.js?v=2f8f3d56", "./js/carmodel/partlist.js": "./js/carmodel/partlist.js?v=2f8f3d56", "./js/carmodel/shapes.js": "./js/carmodel/shapes.js?v=2f8f3d56", "./js/carmodel/surface.js": "./js/carmodel/surface.js?v=2f8f3d56", "./js/circuit.js": "./js/circuit.js?v=2f8f3d56", "./js/classic/classic.js": "./js/classic/classic.js?v=2f8f3d56", "./js/classic/dance.js": "./js/classic/dance.js?v=2f8f3d56", "./js/classic/game.js": "./js/classic/game.js?v=2f8f3d56", "./js/classic/guts.js": "./js/classic/guts.js?v=2f8f3d56", "./js/classic/lampfix.js": "./js/classic/lampfix.js?v=2f8f3d56", "./js/classic/tripo.js": "./js/classic/tripo.js?v=2f8f3d56", "./js/damage.js": "./js/damage.js?v=2f8f3d56", "./js/desert.js": "./js/desert.js?v=2f8f3d56", "./js/device.js": "./js/device.js?v=2f8f3d56", "./js/driftpose.js": "./js/driftpose.js?v=2f8f3d56", "./js/env/atmo.js": "./js/env/atmo.js?v=2f8f3d56", "./js/env/circuitview.js": "./js/env/circuitview.js?v=2f8f3d56", "./js/env/coast.js": "./js/env/coast.js?v=2f8f3d56", "./js/env/daytime.js": "./js/env/daytime.js?v=2f8f3d56", "./js/env/desertlife.js": "./js/env/desertlife.js?v=2f8f3d56", "./js/env/desertplants.js": "./js/env/desertplants.js?v=2f8f3d56", "./js/env/desertrock.js": "./js/env/desertrock.js?v=2f8f3d56", "./js/env/desertside.js": "./js/env/desertside.js?v=2f8f3d56", "./js/env/deserttex.js": "./js/env/deserttex.js?v=2f8f3d56", "./js/env/desertview.js": "./js/env/desertview.js?v=2f8f3d56", "./js/env/fast.js": "./js/env/fast.js?v=2f8f3d56", "./js/env/forest.js": "./js/env/forest.js?v=2f8f3d56", "./js/env/gantry.js": "./js/env/gantry.js?v=2f8f3d56", "./js/env/ghostview.js": "./js/env/ghostview.js?v=2f8f3d56", "./js/env/grass.js": "./js/env/grass.js?v=2f8f3d56", "./js/env/ground.js": "./js/env/ground.js?v=2f8f3d56", "./js/env/lamps.js": "./js/env/lamps.js?v=2f8f3d56", "./js/env/ocean.js": "./js/env/ocean.js?v=2f8f3d56", "./js/env/post.js": "./js/env/post.js?v=2f8f3d56", "./js/env/props.js": "./js/env/props.js?v=2f8f3d56", "./js/env/quality.js": "./js/env/quality.js?v=2f8f3d56", "./js/env/railview.js": "./js/env/railview.js?v=2f8f3d56", "./js/env/sand.js": "./js/env/sand.js?v=2f8f3d56", "./js/env/skids.js": "./js/env/skids.js?v=2f8f3d56", "./js/env/sky.js": "./js/env/sky.js?v=2f8f3d56", "./js/env/treegen.js": "./js/env/treegen.js?v=2f8f3d56", "./js/env/trees.js": "./js/env/trees.js?v=2f8f3d56", "./js/env/treetex.js": "./js/env/treetex.js?v=2f8f3d56", "./js/env/winterground.js": "./js/env/winterground.js?v=2f8f3d56", "./js/env/winterroad.js": "./js/env/winterroad.js?v=2f8f3d56", "./js/env/winterview.js": "./js/env/winterview.js?v=2f8f3d56", "./js/env/wreck.js": "./js/env/wreck.js?v=2f8f3d56", "./js/ghost.js": "./js/ghost.js?v=2f8f3d56", "./js/homeadd.js": "./js/homeadd.js?v=2f8f3d56", "./js/horse/hdance.js": "./js/horse/hdance.js?v=2f8f3d56", "./js/horse/horse.js": "./js/horse/horse.js?v=2f8f3d56", "./js/horse/motion.js": "./js/horse/motion.js?v=2f8f3d56", "./js/horse/rider.js": "./js/horse/rider.js?v=2f8f3d56", "./js/horse/verlet.js": "./js/horse/verlet.js?v=2f8f3d56", "./js/ko.js": "./js/ko.js?v=2f8f3d56", "./js/main.js": "./js/main.js?v=2f8f3d56", "./js/mapart.js": "./js/mapart.js?v=2f8f3d56", "./js/mapcard.js": "./js/mapcard.js?v=2f8f3d56", "./js/maps.js": "./js/maps.js?v=2f8f3d56", "./js/menuopt.js": "./js/menuopt.js?v=2f8f3d56", "./js/modes.js": "./js/modes.js?v=2f8f3d56", "./js/music.js": "./js/music.js?v=2f8f3d56", "./js/net.js": "./js/net.js?v=2f8f3d56", "./js/obstacles.js": "./js/obstacles.js?v=2f8f3d56", "./js/online.js": "./js/online.js?v=2f8f3d56", "./js/phone.js": "./js/phone.js?v=2f8f3d56", "./js/pick/hexagon.js": "./js/pick/hexagon.js?v=2f8f3d56", "./js/pick/picker.js": "./js/pick/picker.js?v=2f8f3d56", "./js/pick/podium.js": "./js/pick/podium.js?v=2f8f3d56", "./js/pick/stage.js": "./js/pick/stage.js?v=2f8f3d56", "./js/preview-bg.js": "./js/preview-bg.js?v=2f8f3d56", "./js/preview-car.js": "./js/preview-car.js?v=2f8f3d56", "./js/preview-classic.js": "./js/preview-classic.js?v=2f8f3d56", "./js/preview-sfx.js": "./js/preview-sfx.js?v=2f8f3d56", "./js/preview-trees.js": "./js/preview-trees.js?v=2f8f3d56", "./js/race.js": "./js/race.js?v=2f8f3d56", "./js/rails.js": "./js/rails.js?v=2f8f3d56", "./js/rc/operator.js": "./js/rc/operator.js?v=2f8f3d56", "./js/rc/owner.js": "./js/rc/owner.js?v=2f8f3d56", "./js/rc/rc.js": "./js/rc/rc.js?v=2f8f3d56", "./js/replay.js": "./js/replay.js?v=2f8f3d56", "./js/runner/runner.js": "./js/runner/runner.js?v=2f8f3d56", "./js/scene.js": "./js/scene.js?v=2f8f3d56", "./js/score.js": "./js/score.js?v=2f8f3d56", "./js/sled/sled.js": "./js/sled/sled.js?v=2f8f3d56", "./js/sled/tow.js": "./js/sled/tow.js?v=2f8f3d56", "./js/start.js": "./js/start.js?v=2f8f3d56", "./js/steer.js": "./js/steer.js?v=2f8f3d56", "./js/terrain.js": "./js/terrain.js?v=2f8f3d56", "./js/track.js": "./js/track.js?v=2f8f3d56", "./js/tumble.js": "./js/tumble.js?v=2f8f3d56", "./js/tutpic.js": "./js/tutpic.js?v=2f8f3d56", "./js/vehicles.js": "./js/vehicles.js?v=2f8f3d56", "./js/version.js": "./js/version.js?v=2f8f3d56", "./js/winter.js": "./js/winter.js?v=2f8f3d56", "./vendor/qrcode.js": "./vendor/qrcode.js?v=2f8f3d56", "./vendor/addons/extras/PMREMGenerator.js": "./vendor/addons/extras/PMREMGenerator.js?v=2f8f3d56", "./vendor/addons/libs/meshopt_decoder.module.js": "./vendor/addons/libs/meshopt_decoder.module.js?v=2f8f3d56", "./vendor/addons/loaders/GLTFLoader.js": "./vendor/addons/loaders/GLTFLoader.js?v=2f8f3d56", "./vendor/addons/postprocessing/EffectComposer.js": "./vendor/addons/postprocessing/EffectComposer.js?v=2f8f3d56", "./vendor/addons/postprocessing/FXAAPass.js": "./vendor/addons/postprocessing/FXAAPass.js?v=2f8f3d56", "./vendor/addons/postprocessing/MaskPass.js": "./vendor/addons/postprocessing/MaskPass.js?v=2f8f3d56", "./vendor/addons/postprocessing/OutputPass.js": "./vendor/addons/postprocessing/OutputPass.js?v=2f8f3d56", "./vendor/addons/postprocessing/Pass.js": "./vendor/addons/postprocessing/Pass.js?v=2f8f3d56", "./vendor/addons/postprocessing/RenderPass.js": "./vendor/addons/postprocessing/RenderPass.js?v=2f8f3d56", "./vendor/addons/postprocessing/ShaderPass.js": "./vendor/addons/postprocessing/ShaderPass.js?v=2f8f3d56", "./vendor/addons/postprocessing/UnrealBloomPass.js": "./vendor/addons/postprocessing/UnrealBloomPass.js?v=2f8f3d56", "./vendor/addons/shaders/CopyShader.js": "./vendor/addons/shaders/CopyShader.js?v=2f8f3d56", "./vendor/addons/shaders/FXAAShader.js": "./vendor/addons/shaders/FXAAShader.js?v=2f8f3d56", "./vendor/addons/shaders/LuminosityHighPassShader.js": "./vendor/addons/shaders/LuminosityHighPassShader.js?v=2f8f3d56", "./vendor/addons/shaders/OutputShader.js": "./vendor/addons/shaders/OutputShader.js?v=2f8f3d56", "./vendor/addons/utils/BufferGeometryUtils.js": "./vendor/addons/utils/BufferGeometryUtils.js?v=2f8f3d56", "./vendor/addons/utils/SkeletonUtils.js": "./vendor/addons/utils/SkeletonUtils.js?v=2f8f3d56"}}</script>
+<script type="module" src="js/main.js?v=2f8f3d56"></script>
 </head>
 <body>
-<!-- 로딩 화면 (v0.071 사용자 결정: 옆에서 본 차가 도로 모양 로딩바를 따라 달림) — 페이지가 열리자마자 보이고, 첫 화면을 그리면 걷힘 -->
+<!-- 로딩 화면 (v0.170 새 화면): 처음 화면과 같은 자리의 큰 글자가 받는 만큼 노랗게 참 + 진짜 차가 옆모습으로 길을 달림 (v0.071 사용자 결정 "옆에서 본 차가 로딩바를 따라 달림").
+     움직임은 모두 transform이라 게임이 세상을 만드느라 멈춰 있어도 이어짐 -->
 <div id="load">
-  <div class="ld-in">
-    <div class="mark">STEERFONE</div>
-    <div class="ld-road">
-      <div class="ld-lane"><i></i></div>
-      <div class="ld-trail" id="ldTrail"></div>
-      <div class="ld-slide" id="ldSlide">
-        <div class="ld-car">
-          <svg viewBox="0 0 120 34" aria-hidden="true">
-            <path class="ld-body" d="M3 26 L3 19 L9 16.5 L28 15.5 L41 9.5 Q55 5.5 69 7.5 L83 14 L101 16 Q113 17.5 117 22.5 L118 26.5 Q118 28 116 28 L103 28 A9.6 9.6 0 0 0 84 28 L37 28 A9.6 9.6 0 0 0 18 28 L5 28 Q3 28 3 26 Z"/>
-            <path class="ld-glass" d="M44 14 L47.5 10 Q56 7.4 66 9 L76.5 14 Z"/>
-            <path class="ld-line" d="M24 21.5 L106 21.5"/>
-            <path class="ld-wing" d="M2 10.5 L17 10.5 L17 12.6 L2 12.6 Z M9 12.6 L11 12.6 L12.5 17.4 L10.5 17.4 Z"/>
-            <circle class="ld-arch" cx="27.5" cy="27" r="8.6"/><circle class="ld-arch" cx="93.5" cy="27" r="8.6"/>
-            <path class="ld-lamp" d="M114 20.5 L117.3 22.5 L113 22.6 Z"/><path class="ld-tail" d="M3 19.6 L6 19.2 L6 21.4 L3 21.6 Z"/>
-          </svg>
-          <i class="ld-w" style="left:17%"></i><i class="ld-w" style="left:72%"></i>
-        </div>
-      </div>
-    </div>
-    <p class="ld-txt" id="ldTxt">불러오는 중</p>
-  </div>
+  <div class="ld-mark" aria-hidden="true">STEERFONE<i id="ldSlide"><u id="ldTrail">STEERFONE</u></i></div>
+  <div class="ld-road" aria-hidden="true"><div id="ldCar"><div class="ld-car"><img src="img/ui/side.webp" alt=""><i></i><i></i></div></div></div>
+  <p class="ld-txt" id="ldTxt">불러오는 중</p>
 </div>
 <script>
-// 로딩 막대: __load(목표 0~1, 그때까지 초) — 움직임은 transform 전환이라 게임이 세상을 만드느라 멈춰 있는 동안에도 이어짐
+// 로딩: __load(목표 0~1, 그때까지 초) — 글자 덮개와 속 글자를 서로 반대로 밀어서 글자는 제자리에 있고 노란 부분만 넓어짐
 (() => {
-  const L = document.getElementById('load'), sl = document.getElementById('ldSlide'), tr = document.getElementById('ldTrail');
+  const L = document.getElementById('load'), sl = document.getElementById('ldSlide'), tr = document.getElementById('ldTrail'), car = document.getElementById('ldCar');
   let at = 0, done = false;
   window.__load = (p, sec = 1) => {
     if (done || p < at) return;
     at = Math.min(1, p);
-    for (const el of [sl, tr]) el.style.transitionDuration = sec + 's';
-    sl.style.transform = 'translateX(' + (at * 100).toFixed(1) + '%)';
-    tr.style.transform = 'scaleX(' + at.toFixed(3) + ')';
+    for (const el of [sl, tr, car]) el.style.transitionDuration = sec + 's';
+    const off = ((1 - at) * 100).toFixed(2);
+    sl.style.transform = 'translateX(-' + off + '%)'; tr.style.transform = 'translateX(' + off + '%)'; car.style.transform = 'translateX(-' + off + '%)';
     if (at >= 1) { done = true; setTimeout(() => { L.classList.add('done'); setTimeout(() => L.remove(), 700); }, sec * 1000); }
   };
   requestAnimationFrame(() => window.__load(0.35, 6)); // 파일을 받는 동안
-  addEventListener('error', () => { if (!done) document.getElementById('ldTxt').textContent = '불러오지 못했어요 — 새로고침해 주세요'; });
+  addEventListener('error', () => { if (!done) document.getElementById('ldTxt').textContent = '불러오지 못했어요. 새로고침해 주세요'; });
 })();
 </script>
 <canvas id="gl"></canvas>
@@ -100,23 +83,40 @@
 
 <div id="hud" hidden>
   <div id="conn"></div>
-  <!-- 레이스: 중계 타이밍 탑 (바퀴 + 순위표, 앞차와 시간 차) -->
+  <!-- 왼쪽 위 (v0.170): 내 순위 크게 + 내 앞뒤 차 (js/main.js drawTower), 그 밑에 코스 지도 -->
   <div id="raceHud" class="tower" hidden>
-    <div class="tw-head"><span class="tw-tag">LAP</span><span class="tw-lap"><b id="lap">1</b><span id="lapOf">/3</span></span><span class="tw-rank"><b id="rank">1</b><span id="rankOf">/4</span></span></div>
+    <div class="tw-rank"><b id="rank">1</b><span id="rankOf">/4</span></div>
     <ol id="tRows"></ol>
   </div>
   <!-- 자유 주행: 랩 시간 -->
   <div id="freeHud" class="tower" hidden>
-    <div class="tw-head"><span class="tw-tag">LAP</span><span class="tw-title">자유 주행</span></div>
-    <ol><li class="tRow"><span class="tName">이번 바퀴</span><span class="tGap" id="lapNow">-</span></li><li class="tRow best"><span class="tName">가장 빠른 바퀴</span><span class="tGap" id="lapBest">-</span></li></ol>
+    <ol><li><span>이번 바퀴</span><b id="lapNow">-</b></li><li><span>가장 빠른 바퀴</span><b id="lapBest">-</b></li></ol>
   </div>
+  <canvas id="mmap" class="mmap" width="320" height="240" hidden></canvas>
+  <canvas id="mmap2" class="mmap" width="320" height="240" hidden></canvas>
+  <!-- 가운데 위: 다음 커브까지 -->
+  <div id="corner" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="co-l" d="M4 23V13Q4 7.5 9.5 7.5H17"/><path class="co-h" d="M15.500 .5 24 7.500 15.500 14.500Z"/></svg><b></b><small></small></div>
+  <!-- 오른쪽 위: 바퀴 · 일시정지 -->
+  <div id="lapBox"><b id="lap">1</b><span id="lapOf">/3</span><small id="lapT">바퀴</small></div>
+  <button id="menuBtn"><svg viewBox="0 0 14 18" aria-hidden="true"><path d="M2.500 0V18M11.500 0V18"/></svg><span>일시정지</span><kbd>Esc</kbd></button>
+  <div id="soloBtns" hidden><button id="soloReset">복귀</button><button id="soloRezero">가운데</button></div>
   <!-- 부품 알림 (v0.040): 어디가 부서졌는지 + 벌 (잠깐) -->
   <div id="notes" aria-live="polite"></div>
   <!-- 2인용 (v0.042): 2P 순위·바퀴 (오른쪽 반 위) -->
-  <div id="p2Tag" hidden><b>2P</b><span id="p2Rank">-</span><span id="p2Lap">-</span></div>
+  <div id="p2Tag" hidden><div class="tw-rank"><b id="p2Rank">1</b><span id="p2Of">/4</span></div><div class="p2-lap"><b id="p2Lap">1</b><span id="p2LapOf">/3</span><small>바퀴</small></div></div>
   <div id="rb">
     <!-- 드리프트 불(가속+브레이크를 같이 누르는 중)·드리프트 각 (v0.039) -->
     <div id="fxRow"><div id="drift" hidden><span>드리프트</span><b id="driftDeg">0°</b><small id="driftPts"></small><em id="driftTier"></em><i id="driftBar"><u></u></i></div><div id="hbLamp" hidden>드리프트</div></div>
+    <div id="meter">
+      <div class="mt-pedals"><i id="thr"><b></b></i><i id="brk"><b></b></i></div>
+      <div id="speed">0</div>
+      <div class="mt-r"><div id="gear"><b>1</b></div><div class="unit">km/h</div></div>
+      <div id="rpm"><i></i></div>
+      <!-- 말 (v0.096): 걸음과 땅을 딛는 발굽 넷 -->
+      <div id="hoofs" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6.2 21 C2.6 15.5 2 3 12 3 C22 3 21.4 15.5 17.8 21"/></svg><svg viewBox="0 0 24 24"><path d="M6.2 21 C2.6 15.5 2 3 12 3 C22 3 21.4 15.5 17.8 21"/></svg><svg viewBox="0 0 24 24"><path d="M6.2 21 C2.6 15.5 2 3 12 3 C22 3 21.4 15.5 17.8 21"/></svg><svg viewBox="0 0 24 24"><path d="M6.2 21 C2.6 15.5 2 3 12 3 C22 3 21.4 15.5 17.8 21"/></svg></div>
+      <!-- 부스트 게이지 (v0.048): 가속을 두 번 누르고 있는 동안 씀 · 드리프트·슬립스트림·점프·시간으로 참. 폰 버튼 운전은 부스트 단추 둘레 고리 (--bst) -->
+      <div id="bst"><span>부스트</span><i><b></b><u></u></i><em>0</em></div>
+    </div>
     <!-- 차 손상 (v0.034): 위에서 본 차 — 부위마다 멀쩡(흰)·노랑·주황·빨강, 떨어진 부품은 점선 + 남은 내구도 % -->
     <div id="dmgBox">
       <svg id="dmgCar" viewBox="0 0 44 86" aria-hidden="true">
@@ -144,20 +144,7 @@
       <canvas id="dmgBit" width="18" height="38" aria-hidden="true"></canvas> <!-- (v0.163 8비트: 실제로 남은 네모를 위에서 본 그림) -->
       <div class="dmg-num"><small id="dmgLabel">내구도</small><span><b id="dmgPct">100</b><i>%</i></span></div>
     </div>
-    <div id="meter">
-      <div class="mt-pedals"><i id="thr"><b></b></i><i id="brk"><b></b></i></div>
-      <div id="speedBox"><div id="speed">0</div><div class="unit">km/h</div></div>
-      <div id="gear"><b>1</b></div>
-      <div id="rpm"><i></i></div>
-      <!-- 말 (v0.096): 기어·회전수 자리에 걸음(걷기·뛰기·질주·점프)과 땅을 딛는 발굽 넷 -->
-      <div id="hoofs" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6.2 21 C2.6 15.5 2 3 12 3 C22 3 21.4 15.5 17.8 21"/></svg><svg viewBox="0 0 24 24"><path d="M6.2 21 C2.6 15.5 2 3 12 3 C22 3 21.4 15.5 17.8 21"/></svg><svg viewBox="0 0 24 24"><path d="M6.2 21 C2.6 15.5 2 3 12 3 C22 3 21.4 15.5 17.8 21"/></svg><svg viewBox="0 0 24 24"><path d="M6.2 21 C2.6 15.5 2 3 12 3 C22 3 21.4 15.5 17.8 21"/></svg></div>
-      <!-- 부스트 게이지 (v0.048): 가속을 두 번 누르고 있는 동안 씀 · 드리프트·슬립스트림·점프·시간으로 참 · (v0.061) 비스듬한 10칸 + 남은 % -->
-      <div id="bst"><span>부스트</span><i><b></b><u></u></i><em>0</em></div>
-    </div>
   </div>
-  <!-- 3인칭 미니맵 (v0.070): 운전석 내비와 같은 그림 — PC 왼쪽 아래, 터치 기기 오른쪽 위 (2인용은 반쪽마다) -->
-  <canvas id="mmap" class="mmap" width="512" height="288" hidden></canvas>
-  <canvas id="mmap2" class="mmap" width="512" height="288" hidden></canvas>
   <div id="own" hidden><b>조종하는 사람이 치였어요!</b><div><i>5</i><span>초 뒤 다시 조종해요</span></div></div> <!-- (v0.160) -->
   <div id="bitCont" hidden><b>CONTINUE</b><i><u></u><u></u><u></u><u></u><u></u></i></div> <!-- (v0.163 8비트: 부서진 자리에서 다시 쌓이는 동안) -->
   <div id="retire" hidden><b>리타이어</b><div><i>5</i><span>초 뒤 새 차로 나와요</span></div></div>
@@ -169,134 +156,128 @@
   <div id="dRate2" class="drate" hidden><b></b><span><em></em><i></i></span></div>
   <!-- 관전 (v0.036): 아래 가운데 — 이전 차 · 보는 차(이름·순위) · 다음 차 · 결과 -->
   <div id="watchBar" hidden>
-    <button id="wPrev" class="w-arrow" aria-label="이전 차">◀</button>
+    <button id="wPrev" class="w-arrow" aria-label="이전 차"></button>
     <div class="w-who"><small>관전 중</small><b id="wName">-</b><span id="wPos"></span></div>
-    <button id="wNext" class="w-arrow" aria-label="다음 차">▶</button>
+    <button id="wNext" class="w-arrow" aria-label="다음 차"></button>
     <button id="wResult" class="w-res">결과 보기</button>
   </div>
-  <div id="tip" class="off"></div>
-  <!-- 튜토리얼 (v0.075, 사용자 결정 '직접 달리며 배우기'): 아래 가운데 — 몇 번째 · 할 일 · 진행 막대 · 건너뛰기 -->
+  <!-- 튜토리얼 (v0.075, 사용자 결정 '직접 달리며 배우기'): 몇 번째 · 할 일 · 진행 막대 · 건너뛰기 -->
   <div id="tut" hidden>
-    <div class="tu-head"><span class="tu-tag">튜토리얼 <b id="tuNum">1/5</b></span><span id="tuDots" class="tu-dots"></span><button id="tuSkip" class="tu-skip">건너뛰기</button></div>
     <div id="tuPic" class="tu-pic"></div>
-    <div id="tuTitle" class="tu-title"></div>
-    <div id="tuText" class="tu-text"></div>
-    <div class="tu-foot"><i id="tuBar" class="tu-bar"><b></b></i><span id="tuVal" class="tu-val"></span></div>
+    <div class="tu-in">
+      <div class="tu-head"><span class="tu-tag">튜토리얼 <b id="tuNum">1/5</b></span><span id="tuDots" class="tu-dots"></span><button id="tuSkip" class="tu-skip">건너뛰기</button></div>
+      <div id="tuTitle" class="tu-title"></div>
+      <div id="tuText" class="tu-text"></div>
+      <div class="tu-foot"><i id="tuBar" class="tu-bar"><b></b></i><span id="tuVal" class="tu-val"></span></div>
+    </div>
   </div>
+  <div id="keys" class="keys" hidden></div><div id="keys2" class="keys" hidden></div>
   <div id="wrong" hidden><span>역주행</span></div>
   <!-- (v0.047) 맨 처음 차가 들어온 뒤 남은 시간 (15초 안에 들어와야 함) -->
   <div id="elim" class="elim" hidden></div><div id="elim2" class="elim" hidden></div> <!-- (v0.141 서바이벌: 꼴찌 경고) -->
   <div id="endCd" hidden><span id="endCdL">남은 시간</span><b id="endCdN">15</b></div>
-  <button id="menuBtn" class="chip">메뉴 <small>Esc</small></button>
-  <div id="soloBtns" hidden><button id="soloReset" class="chip">복귀</button><button id="soloRezero" class="chip">가운데</button></div>
 </div>
 
+<div id="tip" class="off" role="status"></div> <!-- 도움말: 달릴 땐 아래 가운데, 메뉴에선 위 가운데 -->
 <!-- 폰 한 대 모드: 화면 오른쪽 절반 = 가속, 왼쪽 절반 = 브레이크 -->
 <div id="soloPad" hidden><div class="pedal brake"><span>브레이크</span></div><div class="pedal gas"><span>가속</span></div></div>
-<!-- 수동 변속 (폰 한 대 모드): 엄지 위쪽, 왼쪽 = 내림 · 오른쪽 = 올림 -->
-<!-- 버튼 운전 (v0.066, 폰 조향 '버튼'): 왼쪽 엄지 ◀ ▶, 오른쪽 엄지 드리프트·부스트 / 브레이크·가속 (누른 채 옆 버튼으로 밀어도 됨) -->
+<!-- 버튼 운전 (v0.066, 폰 조향 '버튼'): 왼쪽 엄지 ◀ ▶, 오른쪽 엄지 드리프트·부스트 / 브레이크·가속 (누른 채 옆 버튼으로 밀어도 됨). 누르는 자리는 네모 칸, 보이는 건 그 안의 동그라미 -->
 <div id="soloBtnPad" class="bpad" hidden>
   <div class="bp-l"><button data-b="left" aria-label="왼쪽"><i></i></button><button data-b="right" aria-label="오른쪽"><i></i></button></div>
   <div class="bp-r"><button data-b="side">드리프트</button><button data-b="boost">부스트</button><button data-b="brake">브레이크</button><button data-b="gas">가속</button></div>
 </div>
+<!-- 수동 변속 (폰 한 대 모드): 엄지 위쪽, 왼쪽 = 내림 · 오른쪽 = 올림 -->
 <div id="soloShift" hidden><button id="soloDown" class="shiftBtn down" aria-label="기어 내림"></button><button id="soloUp" class="shiftBtn up" aria-label="기어 올림"></button></div>
 
-<!-- 처음 화면 (v0.071 사용자 결정): 3D 내 차는 왼쪽에 가만히 (노을이 뒤로), 오른쪽엔 기본으로 키보드·이 폰 — 폰 핸들 연결 QR은 '설정'에서 -->
+<!-- 처음 화면 (v0.170 사용자 결정 "노란 큰 글자 처음 화면만 맘에 드는데 일단 킵해"): 노을 사진 위 큰 글자 + 오른쪽 아래 하기 단추. 폰 핸들 연결 QR은 두 번째 단추를 눌러야 나옴 (v0.071 사용자 결정) -->
 <section id="lobby" class="overlay">
-  <div class="lb-side">
-    <h1 class="mark">STEERFONE</h1>
-    <div id="lbMain" class="lb-act">
-      <button id="lbPhone" class="go" hidden>연결된 폰으로 하기</button>
-      <button id="solo" class="solo">이 폰으로 하기</button>
-      <button class="kb">키보드로 하기 <small class="kbhint">Enter</small></button>
-      <button id="lbSetBtn" class="ghost lb-setbtn">설정 <small>폰을 핸들로 연결 (QR)</small></button>
-      <button class="link ha-open" hidden>주소창 없이 꽉 차게 하기</button>
-    </div>
-    <div id="lbSet" class="lb-qr" hidden>
-      <b class="lb-qrt">폰을 핸들로 연결</b>
-      <div id="qr"></div>
-      <p id="lobbyMsg">연결 준비 중…</p>
-      <button id="urlCopy" class="link" hidden>주소 복사</button>
-      <p id="url" class="url" hidden></p>
-      <button id="lbBack" class="ghost">돌아가기</button>
-    </div>
+  <div class="bgs"><img src="img/ui/lobby.webp" alt=""></div>
+  <h1 class="mark">STEERFONE</h1>
+  <div id="lbMain" class="stk">
+    <button id="lbPhone" class="go" hidden>연결된 폰으로 하기</button>
+    <button id="solo" class="go solo">이 폰으로 하기</button>
+    <button class="go kb">키보드로 하기</button>
+    <button id="lbSetBtn" class="go alt">폰을 핸들로 쓰기</button>
+  </div>
+  <button class="link ha-open" hidden>주소창 없이 꽉 차게 하기</button>
+  <div id="lbSet" class="lb-qr" hidden>
+    <button id="lbBack" class="back"><b>폰을 핸들로 쓰기</b></button>
+    <div id="qr"></div>
+    <p id="lobbyMsg">연결 준비 중…</p>
+    <button id="urlCopy" class="link" hidden>주소 복사</button>
+    <p id="url" class="url" hidden></p>
   </div>
 </section>
 
+<!-- 메뉴 (v0.170): 모드마다 다른 게임 장면 위에 모드 이름 한 줄 + 고르는 것 한 줄 + 시작. 고르는 단추(.opt)의 글은 js/main.js OPT -->
 <section id="menu" class="overlay" hidden>
-  <div class="card wide">
-    <!-- 메뉴 (v0.045 깔끔하게): 맵·모드·모드별 줄 + 설정 / 시작. 자주 안 바꾸는 것(변속·폰 조향·카메라·음악·그래픽)은 '설정' 판 -->
-    <div id="mMain">
-      <div class="m-head"><span class="mark small">STEERFONE</span><button id="homeBtn" class="chip">처음 화면 <small>Esc</small></button></div>
-      <!-- 맵 (v0.044) → (v0.067 사용자 요청 "맵 선택을 나중에, 그림이랑 같이") '시작'을 누르면 맵 고르기 판 (#mMap) -->
-      <div class="mrow"><span>모드</span><div class="seg"><button data-k="mode" data-v="race">레이스</button><button data-k="mode" data-v="free">자유 주행</button><button data-k="mode" data-v="online">온라인</button><button data-k="mode" data-v="split">2인용</button></div></div>
-      <!-- 탈것은 '시작'을 누르면 고름 (v0.098 #pick). 온라인은 친구에게 '시작'이 없어서 여기에도 단추 -->
-      <!-- 한 화면 2인용 (v0.042): 화면 좌우 반반, 2P는 두 번째 폰이나 키보드 (방향키) -->
-      <div class="mrow split-only"><span>AI 차</span><div class="seg"><button data-k="ai2" data-v="on">2대</button><button data-k="ai2" data-v="off">없음</button></div></div>
-      <div class="split-only p2con" id="p2Con"><div class="p2qr" id="qrP2"></div><div><b id="p2State">2P: 키보드 방향키</b><span id="p2Help">↑ 가속 · ↓ 브레이크 · ← → 조향 · ↑+↓ 드리프트 · / 복귀<br>2P를 폰 핸들로 하려면 이 QR을 두 번째 폰으로 찍으세요</span></div></div>
+  <div id="mBg" class="bgs"></div>
+  <div id="mMain">
+    <header class="top"><button id="homeBtn" class="back" aria-label="처음 화면으로"><b class="mark small">STEERFONE</b></button><nav><button id="tutBtn">튜토리얼</button><button id="setBtn">설정</button></nav></header>
+    <div class="m-low">
+      <div class="modes" id="mModes" role="radiogroup" aria-label="모드"><button role="radio" data-v="race">레이스</button><button role="radio" data-v="free">자유 주행</button><button role="radio" data-v="online">온라인</button><button role="radio" data-v="split">2인용</button></div>
       <!-- 온라인 (v0.033): 방 만들기 / 친구 코드로 들어가기 → 방 코드·사람 자리 -->
-      <div class="mrow online-only" id="onJoinRow"><span>방</span><div class="m-inline"><button id="onCreate">방 만들기</button><input id="onCode" inputmode="latin" autocomplete="off" spellcheck="false" placeholder="친구 방 코드"><button id="onJoin">들어가기</button></div></div>
-      <div class="online-only" id="onRoom" hidden>
-        <div class="mrow"><span>방 코드</span><div class="m-inline"><b id="onCodeShow" class="code">-</b><button id="onCopy">링크 복사</button><button id="onLeave">나가기</button></div></div>
-        <div class="mrow"><span>자리</span><div id="onPlayers" class="slots"></div></div>
+      <div class="on-row online-only" id="onJoinRow"><button id="onCreate">방 만들기</button><span class="on-code"><input id="onCode" inputmode="latin" autocomplete="off" spellcheck="false" placeholder="친구 방 코드"><button id="onJoin">들어가기</button></span></div>
+      <div class="on-row online-only" id="onRoom" hidden><span class="on-code"><b id="onCodeShow" class="code">-</b><button id="onCopy">링크 복사</button><button id="onLeave">나가기</button></span><div id="onPlayers" class="slots"></div></div>
+      <!-- 한 화면 2인용 (v0.042): 화면 좌우 반반, 2P는 두 번째 폰이나 키보드 (방향키) -->
+      <div class="split-only p2con" id="p2Con"><div class="p2qr" id="qrP2"></div><div><b id="p2State">2P는 방향키로 달려요</b><span id="p2Help"></span></div></div>
+      <div class="opts" id="mOpts">
+        <button id="onCar" class="opt online-only"></button>
+        <button class="opt split-only" data-k="ai2"></button>
+        <button class="opt online-only host-set" data-k="aifill"></button>
+        <button class="opt race-only" data-k="rule"></button>
+        <button class="opt race-only gp-row" data-k="gpn"></button>
+        <button class="opt race-only laps-row" data-k="laps"></button>
+        <button class="opt race-only" data-k="level"></button>
+        <button class="opt race-only" data-k="aifit"></button>
       </div>
-      <div class="mrow online-only"><span>탈것</span><div class="m-inline"><button id="onCar"></button></div></div>
-      <div class="mrow online-only host-set"><span>빈자리</span><div class="seg"><button data-k="aifill" data-v="on">AI로 채움</button><button data-k="aifill" data-v="off">비워 둠</button></div></div>
-      <div class="mrow race-only rule-row"><span>방식</span><div class="seg"><button data-k="rule" data-v="race">기본</button><button data-k="rule" data-v="gp">그랑프리</button><button data-k="rule" data-v="surv">서바이벌</button></div></div>
-      <div class="mrow race-only gp-row"><span>맵 수</span><div class="seg"><button data-k="gpn" data-v="2">2개</button><button data-k="gpn" data-v="3">3개</button></div></div>
-      <p id="ruleHelp" class="hint rule-help" hidden></p>
-      <div class="mrow race-only laps-row"><span>바퀴</span><div class="seg step"><button data-k="laps" data-v="-1" aria-label="바퀴 줄이기">−</button><button id="lapsN" class="num" data-k="laps" tabindex="0"></button><button data-k="laps" data-v="+1" aria-label="바퀴 늘리기">+</button></div></div>
-      <div class="mrow race-only"><span>AI 실력</span><div class="seg"><button data-k="level" data-v="easy">쉬움</button><button data-k="level" data-v="normal">보통</button><button data-k="level" data-v="hard">어려움</button></div></div>
-      <div class="mrow race-only"><span>AI 맞춤</span><div class="seg"><button data-k="aifit" data-v="on">켬</button><button data-k="aifit" data-v="off">끔</button></div></div>
+      <p id="ruleHelp" class="hint" hidden></p>
       <p id="onMsg" class="hint online-only"></p>
-      <div class="m-foot"><button id="tutBtn" class="ghost">튜토리얼</button><button id="setBtn" class="ghost">설정<small id="setSum"></small></button><button id="startBtn" class="go">시작</button></div>
-      <p class="hint"><span class="kbhint">방향키로 고르고 Enter로 시작 · </span>폰에서도 고를 수 있어요</p>
     </div>
-    <!-- 맵 고르기 (v0.067): 경치 사진 + 코스 모양 카드, 누르면 바로 출발 (다른 맵이면 다시 불러온 뒤 출발) -->
-    <div id="mMap" hidden>
-      <div class="cd-head"><span class="cd-title">맵 고르기</span></div>
-      <div class="mapcards" id="mapCards"></div>
-      <div class="m-foot"><button id="mapBack" class="ghost">뒤로</button></div>
-    </div>
-    <div id="mSet" hidden>
-      <div class="cd-head"><span class="cd-title">설정</span></div>
-      <div class="mrow"><span>변속</span><div class="seg"><button data-k="gearbox" data-v="auto">자동</button><button data-k="gearbox" data-v="manual">수동</button></div></div>
-      <!-- (v0.066) 폰 조향: 폰을 돌리기 · 버튼(◀ ▶) — 폰 한 대 모드와 핸들 폰 -->
-      <div class="mrow"><span>폰 조향</span><div class="seg"><button data-k="steer" data-v="tilt">기울이기</button><button data-k="steer" data-v="btn">버튼</button></div></div>
-      <!-- (v0.158) 이 폰 하나로 할 때 조향 감도 (핸들 폰은 폰 쪽 설정) -->
-      <div class="mrow solo-only" hidden><span>조향 감도</span><div class="seg"><button data-k="sens" data-v="soft">둔하게</button><button data-k="sens" data-v="normal">보통</button><button data-k="sens" data-v="quick">예민</button><button data-k="sens" data-v="sharp">아주 예민</button></div></div>
-      <div class="mrow"><span>3인칭 카메라</span><div class="seg"><button data-k="camk" data-v="low">느리게</button><button data-k="camk" data-v="mid">보통</button><button data-k="camk" data-v="high">빠르게</button></div></div>
-      <div class="mrow" id="fsRow"><span>전체화면</span><div class="seg"><button data-k="fs" data-v="auto">자동</button><button data-k="fs" data-v="off">끔</button></div><div class="m-inline" hidden><button class="ha-open">주소창 없이 하는 법</button></div></div>
-      <div class="mrow"><span>음악</span><div class="seg"><button data-k="music" data-v="on">켬</button><button data-k="music" data-v="off">끔</button></div></div>
-      <!-- (v0.121) 배경 음악 크기 (효과음은 그대로) -->
-      <div class="mrow"><span>배경 음량</span><div class="vol"><input id="musicVol" type="range" min="0" max="100" step="5" aria-label="배경 음량"><b id="musicVolV"></b></div></div>
-      <div class="mrow"><span>그래픽</span><div class="seg"><button data-k="gfx" data-v="auto">자동</button><button data-k="gfx" data-v="min">아주 낮음</button><button data-k="gfx" data-v="low">낮음</button><button data-k="gfx" data-v="mid">중간</button><button data-k="gfx" data-v="high">높음</button></div></div>
-      <button id="setDone" class="go">완료</button>
+    <button id="startBtn" class="go">시작</button>
+  </div>
+  <!-- 맵 고르기 (v0.067): 경치 사진 + 코스 모양, 누르면 바로 출발 (다른 맵이면 다시 불러온 뒤 출발) -->
+  <div id="mMap" hidden>
+    <div class="mapcards" id="mapCards"></div>
+    <header class="top"><button id="mapBack" class="back"><b>맵 고르기</b></button><nav><button id="mapRand">랜덤</button></nav></header>
+  </div>
+  <div id="mSet" hidden>
+    <header class="top"><button id="setDone" class="back"><b>설정</b></button></header>
+    <div class="sets" id="mSets">
+      <button class="opt" data-k="gearbox"></button>
+      <button class="opt" data-k="steer"></button> <!-- (v0.066) 폰 조향: 폰을 돌리기 · 버튼(◀ ▶) — 폰 한 대 모드와 핸들 폰 -->
+      <button class="opt solo-only" data-k="sens" hidden></button> <!-- (v0.158) 이 폰 하나로 할 때 조향 감도 (핸들 폰은 폰 쪽 설정) -->
+      <button class="opt" data-k="camk"></button>
+      <button class="opt gap" data-k="gfx"></button>
+      <button class="opt" data-k="fs" id="fsRow"></button>
+      <button class="opt gap" data-k="music"></button>
+      <label class="opt vol"><span>배경 음량</span><input id="musicVol" type="range" min="0" max="100" step="5" aria-label="배경 음량"><b id="musicVolV"></b></label> <!-- (v0.121) 효과음은 그대로 -->
+      <p id="setHelp" class="hint"></p>
     </div>
   </div>
 </section>
 
-<!-- 탈것 고르기 (v0.098): 왼쪽 3D 탈것(끌어서 돌리기), 오른쪽 육각형 + 능력(누르면 3D에서 보여 줌), 아래 탈것 카드. js/pick, css/pick.css -->
+<!-- 탈것 고르기 (v0.098 → v0.170 사용자 "육각형 다시, 가로로 줄세우는 식 말고"): 왼쪽 이름을 세로로 (고른 것만 크게), 가운데 3D 탈것(끌어서 돌리기), 오른쪽 육각형 + 능력(누르면 3D에서 보여 줌). js/pick, css/pick.css -->
 <section id="pick" aria-label="탈것 고르기" hidden>
-  <header id="pkHead"><h2><i id="pkTag"></i><span id="pkName"></span></h2><p id="pkLine"></p></header>
+  <header class="top"><button id="pkBack" class="back"><b><i id="pkTag"></i>탈것 고르기</b></button></header>
   <div id="pkView"></div>
-  <div id="pkCol" class="cl" role="radiogroup" aria-label="색"></div>
   <div id="pkCars" role="radiogroup" aria-label="탈것"></div>
+  <div id="pkCol" class="cl" role="radiogroup" aria-label="색"></div>
   <aside id="pkInfo">
     <div id="pkHex" class="hx"></div>
     <button id="pkSkill" type="button"></button>
-    <div class="pk-foot"><button id="pkBack" class="ghost">뒤로</button><button id="pkNext" class="go">다음</button></div>
   </aside>
-  <p class="pk-keys"><kbd>←</kbd><kbd>→</kbd> 고르기 <kbd>↑</kbd><kbd>↓</kbd> 색 <kbd>스페이스</kbd> 능력 <kbd>Enter</kbd> 다음</p>
+  <button id="pkNext" class="go">다음</button>
+  <p class="pk-keys"><kbd>↑</kbd><kbd>↓</kbd>탈것<kbd>←</kbd><kbd>→</kbd>색<kbd>스페이스</kbd>능력</p>
 </section>
 
-<section id="finish" class="overlay" hidden>
-  <div class="card wide">
-    <div class="cd-head flag" id="finishHead"><span class="cd-title" id="finishTitle">완주</span></div>
+<section id="finish" class="overlay dim" hidden>
+  <div class="sheet">
+    <h2 id="finishTitle">완주</h2>
     <table id="results"></table>
     <p id="finNote" class="hint"></p>
-    <div class="btns"><button id="finGoBtn" class="go" hidden>바로 발표 보기</button><button id="finWatchBtn" class="ghost big" hidden>관전</button><button id="finMenuBtn" class="ghost big">메뉴</button></div>
   </div>
+  <div class="stk"><button id="finGoBtn" class="go" hidden>바로 발표 보기</button><button id="finWatchBtn" class="go alt" hidden>관전</button><button id="finMenuBtn" class="go alt">메뉴</button></div>
 </section>
 
 <!-- 점수 합산 (v0.047): 항목마다 모두 같이 올라가다 낮은 사람부터 멈춤 → 합계 1등이 우승 -->
@@ -309,83 +290,71 @@
     <div class="rc-val"><em class="rc-pre"></em><b class="rc-num"></b><span class="rc-unit"></span><i class="rc-chip"></i><small class="rc-extra"></small></div>
     <div class="rc-desc"></div>
   </div>
-  <div class="rp-btns"><button id="rpNext" class="chip">다음<small>Enter</small></button><button id="rpSkip" class="chip">건너뛰기</button></div>
-  <div class="card wide sc-card">
-    <div class="cd-head" id="scHead"><span class="cd-title" id="scTitle">점수 합산</span><span class="sc-step" id="scStep"></span><button id="scNext" class="ghost sc-skip" hidden>다음</button><button id="scSkip" class="ghost sc-skip" hidden>건너뛰기</button></div>
+  <div class="rp-btns"><button id="rpNext">다음<small>Enter</small></button><button id="rpSkip">건너뛰기</button></div>
+  <div class="sc-card">
+    <div class="sc-head" id="scHead"><h2 id="scTitle">점수 합산</h2><span class="sc-step" id="scStep"></span><button id="scNext" class="sc-skip" hidden>다음</button><button id="scSkip" class="sc-skip" hidden>건너뛰기</button></div>
     <div class="sc-cat"><b id="scCat"></b><span id="scDesc"></span></div>
     <ol id="scRows"></ol>
     <p id="scWait" class="hint" hidden>점수를 모으는 중…</p>
-    <div class="btns" id="scBtns" hidden><button id="scAgain" class="go">다시 하기</button><button id="scNextMap" class="ghost big" hidden>다음 맵</button><button id="scMenu" class="ghost big">메뉴</button></div>
   </div>
+  <div class="stk" id="scBtns" hidden><button id="scAgain" class="go">다시 하기</button><button id="scNextMap" class="go alt" hidden>다음 맵</button><button id="scMenu" class="go alt">메뉴</button></div>
 </section>
 
 <!-- (v0.158 조작감 피드백) 일시정지: 달리는 중 메뉴·Esc·폰 '일시정지' → 바로 끝내지 않고 이 판 (js/main.js PZ) -->
-<section id="pzBox" class="overlay" hidden>
-  <div class="card">
-    <div class="cd-head"><span class="cd-title">일시정지</span></div>
-    <p id="pzNote"></p>
-    <button id="pzGo" class="go">계속하기</button>
-    <button id="pzRestart" class="ghost big">처음부터</button>
-    <button id="pzMenu" class="ghost big">메뉴로</button>
-    <p class="hint pz-key">Esc를 한 번 더 누르면 계속해요</p>
-  </div>
+<section id="pzBox" class="overlay dim" hidden>
+  <div class="sheet"><h2>일시정지</h2><p id="pzNote"></p></div>
+  <div class="stk"><button id="pzGo" class="go">계속하기</button><button id="pzRestart" class="go alt">처음부터</button><button id="pzMenu" class="go alt">메뉴로</button></div>
 </section>
 
 <!-- (v0.161 사용자 요청 "그랑프리나 서바이벌 처음하는 사람 간단하게 설명하게" — 사용자 결정 '시작 누르면 그림 카드 한 번') js/main.js RULEC · 그림 js/tutpic.js rulePic -->
-<section id="ruleCard" class="overlay" hidden>
-  <div class="card">
-    <div class="cd-head"><span class="cd-title" id="rlTitle"></span></div>
-    <div id="rlPic" class="tu-pic"></div>
-    <ol id="rlLines"></ol>
-    <button id="rlOk" class="go">알겠어요<small class="kbhint">Enter</small></button>
-  </div>
+<section id="ruleCard" class="overlay dim" hidden>
+  <div class="sheet"><h2 id="rlTitle"></h2><ol id="rlLines" class="numl"></ol></div>
+  <div id="rlPic" class="tu-pic"></div>
+  <div class="stk"><button id="rlOk" class="go">알겠어요</button></div>
 </section>
 
-<section id="pause" class="overlay" hidden>
-  <div class="card">
-    <div class="cd-head warn"><span class="cd-title"><span id="pauseWho">폰</span> 연결이 끊겼어요</span></div>
-    <p>폰에서 다시 연결하는 중이에요. 안 되면 아래 QR을 다시 찍으세요.</p>
-    <div id="qr2"></div>
-    <button class="kb">키보드로 하기</button>
-  </div>
+<section id="pause" class="overlay dim" hidden>
+  <div class="sheet"><h2><span id="pauseWho">폰</span> 연결이 끊겼어요</h2><p>폰에서 다시 연결하는 중이에요. 안 되면 아래 QR을 다시 찍으세요.</p><div id="qr2"></div></div>
+  <div class="stk"><button class="go alt kb">키보드로 하기</button></div>
 </section>
 
 <section id="soloZero" class="overlay" hidden>
-  <div class="card">
-    <!-- (v0.161 사용자 요청 "처음할 때 나오는 가운데 맞추기 그거 빨간색으로 크게 추천하지말고 버튼으로를 좀 추천하게해줘") 처음이면 '버튼으로'가 빨강·추천. 기울이기로 해 본 사람(.tilt)은 예전처럼 '가운데 맞추기'가 먼저 -->
-    <div class="cd-head"><span class="cd-title" id="soloZT">어떻게 조종할까요?</span></div>
-    <div class="ctl">
-      <button id="soloBtnMode"><b>버튼으로 하기<em>추천</em></b><small>화면의 ◀ ▶ 를 눌러서 꺾어요</small></button>
-      <button id="soloZeroBtn"><b>가운데 맞추고 기울여서 하기</b><small>폰을 가로로 두 손에 쥐고, 똑바로 한 자세에서 누르세요</small></button>
-    </div>
-    <p id="soloHint" class="hint">나중에 설정 → 폰 조향에서 바꿀 수 있어요</p>
+  <div class="bgs"><img src="img/ui/lobby.webp" alt="" loading="lazy"></div>
+  <!-- (v0.161 사용자 요청 "처음할 때 나오는 가운데 맞추기 그거 빨간색으로 크게 추천하지말고 버튼으로를 좀 추천하게해줘") 처음이면 '버튼으로'가 먼저. 기울이기로 해 본 사람(.tilt)은 예전처럼 '가운데 맞추기'가 먼저 -->
+  <div class="sheet"><h2 id="soloZT">어떻게 조종할까요?</h2><p id="soloHint">나중에 설정에서 바꿀 수 있어요</p></div>
+  <div class="stk ctl">
+    <button id="soloBtnMode" class="go"><b>버튼으로 하기</b><small>화면의 화살표를 눌러서 꺾어요</small></button>
+    <button id="soloZeroBtn" class="go"><b>기울여서 하기</b><small>폰을 가로로 두 손에 쥐고, 똑바로 든 채 누르세요</small></button>
   </div>
 </section>
 
 <!-- 그래픽을 바꿔 다시 불러온 뒤 (폰 한 대 모드): 한 번 눌러 이어서 하기 (전체화면·센서는 누름이 있어야 켜짐) -->
 <section id="resumeSolo" class="overlay" hidden>
-  <div class="card">
-    <div class="cd-head"><span class="cd-title">다시 불러왔어요</span></div>
-    <p>눌러서 이어서 하세요. 핸들 가운데는 그대로예요.</p>
-    <button id="resumeSoloBtn" class="go">이어서 하기</button>
-  </div>
+  <div class="bgs"><img src="img/ui/lobby.webp" alt="" loading="lazy"></div>
+  <div class="sheet"><h2>다시 불러왔어요</h2><p>눌러서 이어서 하세요. 핸들 가운데는 그대로예요.</p></div>
+  <div class="stk"><button id="resumeSoloBtn" class="go">이어서 하기</button></div>
 </section>
 
-<div id="rotate" class="overlay"><div class="card"><div class="cd-head"><span class="cd-title">가로로 돌려 주세요</span></div>
-  <p class="rot-solo">화면 세로 고정을 켜 두었다면: 폰을 가로로 쥐고 아래를 누르면 이 폰 하나로 해요 (화면은 쥔 방향대로 세워져요)</p>
-  <button id="soloPortrait" class="go rot-solo">이 폰으로 하기</button><button class="link ha-open" hidden>주소창 없이 꽉 차게 하기</button></div></div>
+<!-- 세로로 들고 있을 때 (v0.170): 처음 화면이 통째로 옆으로 누워 있어서 폰을 돌리면 바로 섬 -->
+<div id="rotate" class="overlay">
+  <div class="ro-bg"><img src="img/ui/lobby.webp" alt="" loading="lazy"></div>
+  <div class="ro-mark" aria-hidden="true">STEERFONE</div>
+  <div class="ro-in"><b>폰을 가로로 돌려 주세요</b>
+    <p class="rot-solo">화면이 안 돌아가면 폰을 가로로 쥔 채 아래를 누르세요. 화면을 대신 돌려 줘요.</p>
+    <button class="link ha-open" hidden>주소창 없이 꽉 차게 하기</button></div>
+  <button id="soloPortrait" class="go rot-solo">이 폰으로 하기</button>
+</div>
 
 <!-- (v0.166 사용자 "사파리에서 전체화면 되게 해놓음?") 아이폰 브라우저에서만: 홈 화면에 추가하는 법 (js/homeadd.js) -->
 <section id="haBox" class="overlay" hidden>
-  <div class="card">
-    <div class="cd-head"><span class="cd-title">주소창 없이 하기</span></div>
+  <div class="sheet"><h2>주소창 없이 하기</h2>
     <ol class="numl">
       <li><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 10H6.2v10.5h11.6V10h-2.3M12 14.5V3.6M8.4 7 12 3.4 15.6 7"/></svg><b>공유</b>를 눌러요<small id="haWhere"></small></span></li>
       <li><span><b>홈 화면에 추가</b>를 누르고 <b>추가</b><small>안 보이면 목록을 아래로 내려 보세요</small></span></li>
       <li><span><img src="img/icon-180.png" alt=""><b>STEERFONE</b>으로 열어요<small>홈 화면에 생긴 아이콘이에요</small></span></li>
     </ol>
-    <button id="haOk" class="go">알겠어요</button>
   </div>
+  <div class="stk"><button id="haOk" class="go">알겠어요</button></div>
 </section>
 <div id="ver"></div>
 </body>

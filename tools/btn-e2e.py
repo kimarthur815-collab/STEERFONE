@@ -32,7 +32,7 @@ def main():
         so.click('#soloBtnMode')
         so.wait_for_function("window.__sf.mode === 'menu'", timeout=20000)
         assert so.evaluate("localStorage.getItem('steerfone.steer')") == 'btn'
-        so.click('#menu button[data-k="mode"][data-v="free"]')
+        so.click('#mModes [data-v="free"]')
         so.click('#startBtn'); so.click('#pkNext'); so.click('#mapCards .mapcard.on', timeout=120000)
         so.wait_for_function("window.__sf.mode === 'free'", timeout=60000)
         assert so.is_visible('#soloBtnPad') and not so.is_visible('#soloPad') and not so.is_visible('#soloRezero')
@@ -70,7 +70,7 @@ def main():
         ph.click('#zeroBtn')
         disp.wait_for_function("window.__sf.mode === 'menu' && window.__sf.BTN1.btn", timeout=30000)
         ph.wait_for_function("!document.getElementById('menuScreen').hidden", timeout=30000)
-        ph.click('#menuScreen button[data-k="mode"][data-v="free"]')
+        ph.click('#pModes [data-v="free"]')
         disp.wait_for_function("window.__sf.menu.mode === 'free'", timeout=20000)
         ph.click('#mStart'); ph.click('#pcGo', timeout=120000); ph.click('#pMapCards .mapcard.on', timeout=120000)
         disp.wait_for_function("window.__sf.mode === 'free'", timeout=60000)

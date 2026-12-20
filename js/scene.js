@@ -98,27 +98,9 @@ const CHASE_FEEL = { kmh: [40, 230], back: 0.6, up: -0.65, fov: 18, vMax: 78, bl
 // (v0.042 한 화면 2인용) 사람마다 따로인 것: 카메라·미니맵·카메라 흔들림 상태
 const AXIS_Z = new THREE.Vector3(0, 0, 1);
 const RIG_KEYS = ['car', 'cam', 'camera', '_camYaw', '_hbCam', '_camX', '_camY', '_camLift', '_spd3', '_bkK', '_flK', '_cs', '_bst', '_flash', '_ca', '_fovKick', '_hbWas', '_glWas', '_hNow', '_vMax',
-  'navCanvas', '_navI', '_navR', '_navLast', '_navBg', '_navHalo', '_rdK', '_rdT', '_rdD', '_rdL'];
-// 미니맵 (v0.037 그림, v0.070부터 화면 미니맵): 캔버스 크기, 보이는 앞쪽 거리 (멈춤 near → 시속 farKmh 이상 far m), 커브로 칠 반지름·합칠 거리, 급커브 반지름, 판 여백·작은 지도 크기, 글꼴
-const NAV = { w: 512, h: 288, near: 170, far: 320, farKmh: 220, curveR: 110, merge: 40, hairpinR: 50, pad: 12, mini: 116,
-  num: "'Saira Condensed', 'Arial Narrow', sans-serif", ui: "'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', sans-serif" };
-// 내비 판: 게임 글자판처럼 왼쪽 위·오른쪽 아래가 비스듬히 잘린 판
-function navPanel(g, x, y, w, h, cut = 12) {
-  g.beginPath();
-  g.moveTo(x + cut, y); g.lineTo(x + w, y); g.lineTo(x + w - cut, y + h); g.lineTo(x, y + h); g.closePath();
-}
-// 커브 화살표 (dir +1 왼쪽, −1 오른쪽): 커브는 위로 가다 옆으로 꺾임, 급커브는 U자
-function navTurn(g, x, y, s, dir, hairpin, col) {
-  g.save(); g.translate(x, y); if (dir > 0) g.scale(-1, 1); // 오른쪽으로 그리고 왼쪽이면 뒤집음
-  g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = col; g.fillStyle = col; g.lineWidth = s * 0.15;
-  g.beginPath();
-  let hx, hy, ha; // 화살촉 자리·방향
-  if (hairpin) { g.moveTo(-s * 0.22, s * 0.42); g.lineTo(-s * 0.22, -s * 0.06); g.arc(0, -s * 0.06, s * 0.22, PI, 0); g.lineTo(s * 0.22, s * 0.1); hx = s * 0.22; hy = s * 0.3; ha = PI / 2; } else { g.moveTo(-s * 0.16, s * 0.42); g.lineTo(-s * 0.16, s * 0.02); g.quadraticCurveTo(-s * 0.16, -s * 0.26, s * 0.14, -s * 0.26); hx = s * 0.36; hy = -s * 0.26; ha = 0; }
-  g.stroke();
-  g.translate(hx, hy); g.rotate(ha);
-  g.beginPath(); g.moveTo(s * 0.04, 0); g.lineTo(-s * 0.2, -s * 0.2); g.lineTo(-s * 0.2, s * 0.2); g.closePath(); g.fill();
-  g.restore();
-}
+  'navCanvas', '_navI', '_rdK', '_rdT', '_rdD', '_rdL'];
+// 코스 지도 (v0.170 사용자가 고른 새 화면: 판 없이 코스 전체를 선으로): 캔버스 크기, 커브로 칠 반지름·합칠 거리, 급커브 반지름, 선 굵기
+const NAV = { w: 480, h: 360, curveR: 110, merge: 40, hairpinR: 50, pad: 20, line: 9 };
 
 function canvasTex(w, h, draw, repeat = true) {
   const c = document.createElement('canvas');
@@ -1054,7 +1036,7 @@ export class World {
     const cam = new THREE.Group(); cam.rotation.order = 'YXZ'; car.add(cam);
     const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.8, 160000); cam.add(camera);
     this.rigs.push({ car, cam, camera, _camYaw: undefined, _hbCam: 0, _camX: 0, _camY: 0, _camLift: 0, _fovKick: 0, _hbWas: false, _hNow: 0,
-      navCanvas: this._navCanvas(), _navI: -1, _navR: NAV.near, _navLast: 0, _navBg: null, _navHalo: null });
+      navCanvas: this._navCanvas(), _navI: -1 });
   }
   // 2인용 켜고 끔: 화면 좌우 반반 (1P 왼쪽 · 2P 오른쪽)
   setSplit(on) {
@@ -1111,16 +1093,16 @@ export class World {
       if (f.dir === l.dir && (f.a + NP - l.b) * tr.seg < NAV.merge) { l.b = f.b + NP; l.minR = Math.min(l.minR, f.minR); cs.shift(); }
     }
     this.navCorners = cs;
-    // 오른쪽 위 코스 전체 (북쪽이 위): 한 번만 만들어 둠
+    // 코스 전체 (북쪽이 위): 한 번만 만들어 둠. 납작한 코스는 위(폰) 또는 아래(PC)에 붙임 — navTop
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     for (let i = 0; i < NP; i++) { x0 = Math.min(x0, tr.x[i]); x1 = Math.max(x1, tr.x[i]); y0 = Math.min(y0, tr.y[i]); y1 = Math.max(y1, tr.y[i]); }
-    const S = NAV.mini, sc = (S - 22) / Math.max(x1 - x0, y1 - y0), bx = NAV.w - S - NAV.pad, by = NAV.pad;
-    this.navMini = { mx: (x) => bx + S / 2 + (x - (x0 + x1) / 2) * sc, my: (y) => by + S / 2 - (y - (y0 + y1) / 2) * sc, x: bx, y: by };
+    const P = NAV.pad, sc = Math.min((NAV.w - 2 * P) / (x1 - x0), (NAV.h - 2 * P) / (y1 - y0)), hh = (y1 - y0) * sc + 2 * P;
+    this.navMap = { mx: (x) => P + (x - x0) * sc, my: (y) => P + (y1 - y) * sc, h: hh };
     const mp = new Path2D();
-    for (let i = 0; i < NP; i += 6) i ? mp.lineTo(this.navMini.mx(tr.x[i]), this.navMini.my(tr.y[i])) : mp.moveTo(this.navMini.mx(tr.x[i]), this.navMini.my(tr.y[i]));
+    for (let i = 0; i < NP; i += 4) i ? mp.lineTo(this.navMap.mx(tr.x[i]), this.navMap.my(tr.y[i])) : mp.moveTo(this.navMap.mx(tr.x[i]), this.navMap.my(tr.y[i]));
     mp.closePath();
-    this.navMini.path = mp;
-    this._navI = -1; this._navR = NAV.near; this._navLast = 0; this.navOn = true;
+    this.navMap.path = mp;
+    this._navI = -1;
   }
 
   // 다음 커브 (지금 커브 안이면 그다음): { dist m, dir +1 왼쪽·−1 오른쪽, minR }
@@ -1135,119 +1117,26 @@ export class World {
     return best && { dist: bd, dir: best.dir, minR: best.minR };
   }
 
-  // 내비 다시 그리기 (v0.037): 진행 방향이 위, 내 차는 아래쪽 가운데, 빠를수록 멀리. others = [{x, y, color}]
-  //   검은 탄소 바탕 + 50m 격자 · 길 (다리는 위로 지나가게) · 앞으로 갈 길은 빨간 빛줄 · 결승선 체크무늬 · 다른 차 점 · 내 차 화살표
-  //   왼쪽 위: 다음 커브 (방향 화살표·남은 거리, 급커브 빨강·커브 노랑), 오른쪽 위: 코스 전체 작은 지도
-  drawNav(car, others = []) {
-    const c = this.navCanvas, g = c.getContext('2d'), W = c.width, H = c.height, tr = this.track, NP = tr.count;
-    const now = performance.now(), dt = Math.min(0.25, (now - (this._navLast || now)) / 1000);
-    this._navLast = now;
+  // 코스 지도 다시 그리기 (v0.170): 코스 전체는 옅은 선, 이번 바퀴에 지나온 만큼은 흰 선, 다른 차는 흰 점, 나는 노란 점. others = [{x, y}]. 다음 커브를 돌려줌
+  // gone: 이번 바퀴에 달려온 길을 밝게 (출발선을 넘기 전이면 false)
+  drawNav(car, others = [], gone = true) {
+    const c = this.navCanvas, g = c.getContext('2d'), tr = this.track, NP = tr.count, M = this.navMap;
     const i0 = (this._navI = tr.closest(car.x, car.y, this._navI, car.z).i);
-    const want = NAV.near + (NAV.far - NAV.near) * Math.min(1, (car.kmh || 0) / NAV.farKmh);
-    this._navR += (want - this._navR) * (1 - Math.exp(-dt * 1.2));
-    const R = this._navR, cx = W / 2, cy = H * 0.77, scale = (cy - 10) / R;
-    const ch = Math.cos(car.heading), sh = Math.sin(car.heading);
-    const X = (x, y) => cx - (-(x - car.x) * sh + (y - car.y) * ch) * scale; // 차 기준 왼쪽 → 화면 왼쪽
-    const Y = (x, y) => cy - ((x - car.x) * ch + (y - car.y) * sh) * scale; // 앞 → 화면 위
-    // 바탕 + 지도 격자 (지도와 같이 돌아서 움직이는 게 느껴지게)
-    if (!this._navBg) {
-      this._navBg = g.createLinearGradient(0, 0, 0, H);
-      this._navBg.addColorStop(0, '#0f1115'); this._navBg.addColorStop(1, '#191c22');
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height);
+    if (!this.navTop) g.translate(0, c.height - M.h);
+    g.lineJoin = g.lineCap = 'round';
+    g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = NAV.line + 6; g.stroke(M.path);
+    g.strokeStyle = 'rgba(255,255,255,.58)'; g.lineWidth = NAV.line; g.stroke(M.path);
+    g.strokeStyle = '#fff';
+    if (gone) { g.beginPath(); g.moveTo(M.mx(tr.x[0]), M.my(tr.y[0])); for (let i = 4; i < i0; i += 4) g.lineTo(M.mx(tr.x[i]), M.my(tr.y[i])); g.lineTo(M.mx(car.x), M.my(car.y)); g.stroke(); }
+    { // 출발선: 길을 가로지르는 짧은 금
+      const x = M.mx(tr.x[0]), y = M.my(tr.y[0]), nx = tr.ty[0], ny = tr.tx[0]; // (그림에선 위아래가 뒤집힘)
+      g.beginPath(); g.moveTo(x - nx * 14, y - ny * 14); g.lineTo(x + nx * 14, y + ny * 14); g.lineWidth = 5; g.lineCap = 'butt'; g.stroke();
     }
-    g.fillStyle = this._navBg;
-    g.fillRect(0, 0, W, H);
-    const GS = 50, span = R * 1.7;
-    g.beginPath();
-    for (let k = Math.floor((car.x - span) / GS); k <= Math.ceil((car.x + span) / GS); k++) {
-      const x = k * GS;
-      g.moveTo(X(x, car.y - span), Y(x, car.y - span)); g.lineTo(X(x, car.y + span), Y(x, car.y + span));
-    }
-    for (let k = Math.floor((car.y - span) / GS); k <= Math.ceil((car.y + span) / GS); k++) {
-      const y = k * GS;
-      g.moveTo(X(car.x - span, y), Y(car.x - span, y)); g.lineTo(X(car.x + span, y), Y(car.x + span, y));
-    }
-    g.strokeStyle = 'rgba(255,255,255,0.05)'; g.lineWidth = 1.5; g.stroke();
-    // 길: a..b번 점 (b는 한 바퀴 넘어도 됨), 2m마다
-    g.lineCap = g.lineJoin = 'round';
-    const path = (a, b) => {
-      g.beginPath();
-      for (let j = a; ; j = Math.min(b, j + 2)) {
-        const k = j % NP, x = X(tr.x[k], tr.y[k]), y = Y(tr.x[k], tr.y[k]);
-        if (j === a) g.moveTo(x, y); else g.lineTo(x, y);
-        if (j >= b) break;
-      }
-    };
-    const road = () => { g.strokeStyle = '#2b2f37'; g.lineWidth = 24; g.stroke(); g.strokeStyle = '#4a505b'; g.lineWidth = 15; g.stroke(); };
-    const route = (glow) => {
-      if (glow) { g.strokeStyle = 'rgba(255,40,52,0.26)'; g.lineWidth = 26; g.stroke(); }
-      g.strokeStyle = '#ff3341'; g.lineWidth = 8; g.stroke();
-      g.strokeStyle = 'rgba(255,226,228,0.9)'; g.lineWidth = 2; g.stroke();
-    };
-    path(0, NP); road();
-    const r0 = i0, r1 = i0 + Math.round((R * 1.8) / tr.seg);
-    path(r0, r1); route(true);
-    g.lineCap = 'butt'; // 다리: 끝을 곧게 잘라 틈을 두고 위에 다시 (지나갈 길이면 빨간 줄도)
-    for (const [a, b] of this.navBridges) {
-      path(a, b);
-      g.strokeStyle = '#121418'; g.lineWidth = 32; g.stroke();
-      road();
-      for (const o of [0, NP]) {
-        const s0 = Math.max(a + o, r0), s1 = Math.min(b + o, r1);
-        if (s1 > s0) { path(s0, s1); route(true); }
-      }
-    }
-    g.lineCap = 'round';
-    // 결승선: 길을 가로지르는 체크무늬
-    {
-      const x = X(tr.x[0], tr.y[0]), y = Y(tr.x[0], tr.y[0]);
-      const ax = X(tr.x[0] + tr.tx[0], tr.y[0] + tr.ty[0]) - x, ay = Y(tr.x[0] + tr.tx[0], tr.y[0] + tr.ty[0]) - y;
-      g.save(); g.translate(x, y); g.rotate(Math.atan2(ay, ax));
-      for (let r = 0; r < 6; r++) for (let q = 0; q < 2; q++) { g.fillStyle = (r + q) % 2 ? '#15171b' : '#f4f5f7'; g.fillRect(-3.5 + q * 3.5, -10.5 + r * 3.5, 3.5, 3.5); }
-      g.restore();
-    }
-    // 다른 차: 차 색 점 + 흰 테
-    for (const o of others) {
-      const x = X(o.x, o.y), y = Y(o.x, o.y);
-      if (x < -12 || x > W + 12 || y < -12 || y > H + 12) continue;
-      g.beginPath(); g.arc(x, y, 8, 0, PI * 2);
-      g.fillStyle = o.color; g.fill(); g.lineWidth = 2.5; g.strokeStyle = '#f4f6f9'; g.stroke();
-    }
-    // 내 차: 빨간 빛 + 흰 화살표 (검은 테)
-    if (!this._navHalo) {
-      this._navHalo = g.createRadialGradient(0, 0, 0, 0, 0, 30);
-      this._navHalo.addColorStop(0, 'rgba(255,51,65,0.5)'); this._navHalo.addColorStop(1, 'rgba(255,51,65,0)');
-    }
-    g.save(); g.translate(cx, cy);
-    g.fillStyle = this._navHalo; g.fillRect(-30, -30, 60, 60);
-    g.beginPath(); g.moveTo(0, -16); g.lineTo(11.5, 11); g.lineTo(0, 4.5); g.lineTo(-11.5, 11); g.closePath();
-    g.lineWidth = 4.5; g.strokeStyle = '#0f1115'; g.stroke();
-    g.fillStyle = '#ffffff'; g.fill();
-    g.restore();
-    // 왼쪽 위: 다음 커브
-    const nc = this._nextCorner(i0);
-    if (nc) {
-      const hp = nc.minR < NAV.hairpinR, col = hp ? '#ff4a3d' : '#ffcf1a';
-      const px = NAV.pad, py = NAV.pad, pw = 196, ph = 84;
-      navPanel(g, px, py, pw, ph, 14); g.fillStyle = 'rgba(10,11,14,0.88)'; g.fill();
-      g.fillStyle = col; g.fillRect(px + 12, py, 5, ph); // 왼쪽 색 띠 (기울어진 판 안쪽)
-      navTurn(g, px + 52, py + ph / 2 + 2, 56, nc.dir, hp, col);
-      const far = nc.dist >= 995, num = far ? (nc.dist / 1000).toFixed(1) : String(Math.max(10, Math.round(nc.dist / 10) * 10));
-      g.textAlign = 'left'; g.textBaseline = 'alphabetic';
-      g.font = `800 50px ${NAV.num}`; g.fillStyle = '#ffffff';
-      g.fillText(num, px + 94, py + 48);
-      const nw = g.measureText(num).width;
-      g.font = `700 24px ${NAV.num}`; g.fillStyle = '#a3a8b0';
-      g.fillText(far ? 'km' : 'm', px + 97 + nw, py + 48);
-      g.font = `800 19px ${NAV.ui}`; g.fillStyle = col;
-      g.fillText(hp ? '급커브' : '커브', px + 94, py + 73);
-    }
-    // 오른쪽 위: 코스 전체 (북쪽이 위)
-    const M = this.navMini;
-    navPanel(g, M.x, M.y, NAV.mini, NAV.mini); g.fillStyle = 'rgba(10,11,14,0.86)'; g.fill();
-    g.lineWidth = 4; g.strokeStyle = '#5c636f'; g.stroke(M.path);
-    for (const o of others) { g.beginPath(); g.arc(M.mx(o.x), M.my(o.y), 3.5, 0, PI * 2); g.fillStyle = o.color; g.fill(); }
-    g.beginPath(); g.arc(M.mx(car.x), M.my(car.y), 6, 0, PI * 2);
-    g.fillStyle = '#ff3341'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#ffffff'; g.stroke();
+    for (const o of others) { g.beginPath(); g.arc(M.mx(o.x), M.my(o.y), 9, 0, PI * 2); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.55)'; g.stroke(); }
+    g.beginPath(); g.arc(M.mx(car.x), M.my(car.y), 13, 0, PI * 2); g.fillStyle = '#ffc400'; g.fill(); g.lineWidth = 4.5; g.strokeStyle = '#0d0d0d'; g.stroke();
+    const nc = this._nextCorner(i0); if (nc) nc.hairpin = nc.minR < NAV.hairpinR;
+    return nc;
   }
 
   // 땅(모래사장·덤불·바위 재질) + 먼 땅·산 + 바다
@@ -1701,7 +1590,7 @@ export class World {
       g.rotation.set(o.pitch, o.heading - PI / 2, o.roll || 0);
       spin(g, o.u);
       g.setWheels(g.userData.spin, o.delta || 0);
-      if (g.bike || g.bit) g.noShade = !!this.pick;
+      if (g.bike || g.bit) g.noShade = !!(this.pick && this.pick.noShade);
       if (g.classic || g.horse || g.rc || g.runner || g.sled || g.bike || g.bit) { g.drive(o, g.userData.driveF === fno ? 0 : dt, this.time); g.userData.driveF = fno; } // (v0.080 부스트 = 로봇 변신, 한 프레임에 한 번)
       this._flat(g);
     });
@@ -1713,7 +1602,7 @@ export class World {
         mo.rotation.set(meV.pitch, meV.heading - PI / 2, meV.roll || 0);
         spin(mo, meV.wu ?? meV.u); // (wu: v0.098 선택창 무대에서 제자리로 도는 바퀴)
         mo.setWheels(mo.userData.spin, meV.delta || 0);
-        if (mo.bike || mo.bit) mo.noShade = !!this.pick;
+        if (mo.bike || mo.bit) mo.noShade = !!(this.pick && this.pick.noShade);
         if (mo.classic || mo.horse || mo.rc || mo.runner || mo.sled || mo.bike || mo.bit) { mo.drive(meV, mo.userData.driveF === fno ? 0 : dt, this.time); mo.userData.driveF = fno; }
         this._flat(mo);
       }

@@ -22,11 +22,11 @@ def main():
         pg.on('pageerror', lambda e: errors.append(str(e)[:300]))
         pg.goto(URL, wait_until='domcontentloaded', timeout=180000)
         pg.wait_for_function("window.__sf && window.__sf.net", timeout=120000)
-        pg.click('.kb >> nth=0', timeout=180000)
+        pg.click('#lbMain .kb', timeout=180000)
         pg.wait_for_function("window.__sf.mode === 'menu'", timeout=60000)
 
         # 자유 주행: 큰 사고 한 번 → 66% → R → 81%, 바로 또 R → 그대로 + 안내
-        pg.click('#menu button[data-k="mode"][data-v="free"]')
+        pg.click('#mModes [data-v="free"]')
         pg.click('#startBtn'); pg.click('#pkNext'); pg.click('#mapCards .mapcard.on', timeout=120000)
         pg.wait_for_function("window.__sf.mode === 'free'", timeout=60000)
         pg.evaluate(BIG)
@@ -51,8 +51,8 @@ def main():
         # 레이스: 출발 뒤 완전히 부서짐 → 길가에 서고 → 5초 뒤 새 차
         pg.keyboard.press('Escape'); pg.evaluate("(() => { const b = document.getElementById('pzMenu'); if (b && b.offsetParent) b.click(); })()")  # (v0.158 일시정지 판 → 메뉴로)
         pg.wait_for_function("window.__sf.mode === 'menu'", timeout=20000)
-        pg.click('#menu button[data-k="mode"][data-v="race"]')
-        pg.click('#menu button[data-k="laps"][data-v="-1"]')
+        pg.click('#mModes [data-v="race"]')
+        pg.click('#menu .opt[data-k="laps"] i.l')
         pg.click('#startBtn'); pg.click('#pkNext'); pg.click('#mapCards .mapcard.on', timeout=120000)
         pg.wait_for_function("window.__sf.mode === 'race'", timeout=90000)
         pg.keyboard.down('w')

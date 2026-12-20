@@ -38,7 +38,7 @@ def main():
         pg.goto(URL, wait_until='domcontentloaded', timeout=180000)
         pg.wait_for_function("window.__sf && window.__sf.net", timeout=180000)
         pg.evaluate("localStorage.removeItem('steerfone.tut')")
-        pg.eval_on_selector('.kb >> nth=0', 'b => b.click()')
+        pg.eval_on_selector('#lbMain .kb', 'b => b.click()')
         s = until(lambda s: s['mode'] == 'free' and s['on'] and s['panel'], 60, '처음 한 번 자동')
         print('1 자동 시작', s)
         pg.evaluate("window.__sf.TEST.rdt = 1 / 30")
@@ -97,7 +97,7 @@ def main():
         pg.evaluate("window.__sf.TEST.rdt = null")
         pg.reload(wait_until='domcontentloaded', timeout=180000)
         pg.wait_for_function("window.__sf && window.__sf.net", timeout=180000)
-        pg.eval_on_selector('.kb >> nth=0', 'b => b.click()')
+        pg.eval_on_selector('#lbMain .kb', 'b => b.click()')
         time.sleep(3); s = st(); print('다시 열기', s['mode'], s['on'])
         assert s['mode'] == 'menu' and not s['on']
         pg.eval_on_selector('#tutBtn', 'b => b.click()')

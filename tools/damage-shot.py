@@ -25,7 +25,7 @@ def main():
         pg.on('pageerror', lambda e: errors.append(str(e)[:400]))
         pg.goto(URL, wait_until='domcontentloaded', timeout=180000)
         pg.wait_for_function("window.__sf && window.__sf.net", timeout=120000)
-        pg.click('.kb >> nth=0', timeout=180000)
+        pg.click('#lbMain .kb', timeout=180000)
         pg.wait_for_function("window.__sf.mode === 'menu'", timeout=60000)
         pg.evaluate("window.__sf.TEST.hold = true")
         pg.click('#startBtn', timeout=120000); pg.click('#pkNext', timeout=120000); pg.click('#mapCards .mapcard.on', timeout=120000)

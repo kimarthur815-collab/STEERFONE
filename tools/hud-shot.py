@@ -40,7 +40,7 @@ def main():
                 if who == 'tilt':
                     pg.evaluate("window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta: 0, gamma: -60 }))"); ck('#soloZeroBtn')
                 else: ck('#soloBtnMode')
-            else: ck('.kb >> nth=0')
+            else: ck('#lbMain .kb')
             pg.wait_for_function("window.__sf.mode === 'menu'", timeout=60000)
 
             def shot(tag):
@@ -49,7 +49,7 @@ def main():
                 print(who, tag, '겹침:', r['hit'] or '없음')
 
             def start(mode):
-                ck(f'#menu button[data-k="mode"][data-v="{mode}"]'); ck('#startBtn'); ck('#pkNext')
+                ck(f'#mModes [data-v="{mode}"]'); ck('#startBtn'); ck('#pkNext')
                 if mode == 'split': ck('#pkNext')
                 pg.wait_for_selector('#mapCards .mapcard.on', timeout=60000); ck('#mapCards .mapcard.on')
             pg.evaluate("window.__sf.TEST.hold = true"); start('split' if who == 'split' else 'race')
@@ -61,7 +61,7 @@ def main():
                 pg.wait_for_function("window.__sf.mode === 'watch'", timeout=120000); shot('watch')
             pg.evaluate("document.getElementById('menuBtn').click()"); pg.wait_for_function("window.__sf.mode === 'menu'", timeout=60000)
             if who != 'split':
-                ck('#menu button[data-k="mode"][data-v="free"]'); ck('#tutBtn'); pg.wait_for_function("window.__sf.mode === 'free' && window.__sf.tut.on", timeout=90000); shot('tut')
+                ck('#mModes [data-v="free"]'); ck('#tutBtn'); pg.wait_for_function("window.__sf.mode === 'free' && window.__sf.tut.on", timeout=90000); shot('tut')
             pg.context.close()
         b.close()
     print('errors', [e for e in errors if 'requestFullscreen' not in e[1]][:6])

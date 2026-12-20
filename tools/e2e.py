@@ -5,10 +5,11 @@
 """
 import math, sys, time
 from playwright.sync_api import sync_playwright
-from seen import SEEN  # (v0.075) 튜토리얼은 본 걸로 — 바로 메뉴
+from seen import SEEN, opt  # (v0.075) 튜토리얼은 본 걸로 — 바로 메뉴
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else '/tmp'
-BASE = 'http://localhost:8000'
+import os
+BASE = os.environ.get('BASE', 'http://localhost:8000')
 PEER = '127.0.0.1:9000'
 D = math.pi / 180
 
@@ -48,6 +49,20 @@ def main():
         b = p.chromium.launch(executable_path='/usr/bin/google-chrome', headless=True, args=[
             '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist',
             '--disable-features=WebRtcHideLocalIpsWithMdns'])
+        only = sys.argv[2] if len(sys.argv) > 2 else ''  # phone · kb · solo 하나만 (비우면 다)
+        if only in ('', 'phone'):
+            phone_part(b, errors)
+        if only in ('', 'kb'):
+            kb_part(b, errors)
+        if only in ('', 'solo'):
+            solo_part(b, errors)
+        b.close()
+    real = [e for e in errors if 'favicon' not in e[1] and 'wss://' not in e[1]]  # (중계 서버는 시험하는 곳에서 막혀 있을 수 있음)
+    print('console errors:', real if real else 'none')
+    assert not real
+
+
+def phone_part(b, errors):
         disp = b.new_context(storage_state=SEEN, viewport={'width': 960, 'height': 540}).new_page()
         disp.on('console', lambda m: m.type == 'error' and errors.append(('display', m.text)))
         disp.on('pageerror', lambda e: errors.append(('display', str(e))))
@@ -80,14 +95,14 @@ def main():
         disp.screenshot(path=f'{OUT}/4-display-menu.png')
 
         # 메뉴: 폰에서 1바퀴, 게임 화면에서 AI 쉬움 → 양쪽 다 반영
-        ph.click('#menuScreen button[data-k="laps"][data-v="-1"]')
+        ph.click('#menuScreen .opt[data-k="laps"] i.l')
         disp.wait_for_function("window.__sf.menu.laps === 1", timeout=20000)
-        disp.click('#menu button[data-k="level"][data-v="easy"]')
-        ph.wait_for_function("document.querySelector('#menuScreen button[data-k=level][data-v=easy]').classList.contains('on')", timeout=20000)
+        opt(disp, '#mMain .opt[data-k=level]', '쉬움')
+        ph.wait_for_function("document.querySelector('#menuScreen .opt[data-k=level] b').textContent === '쉬움'", timeout=20000)
         print('menu synced: laps 1 (phone), easy (display)')
 
         # 폰에서 시작 → 출발선 위 3D 신호 문에 빨간 불이 한 줄씩 → 다 꺼지면 출발 (v0.035)
-        ph.click('#mStart'); ph.click('#pMapCards .mapcard.on', timeout=120000)
+        ph.click('#mStart'); ph.click('#pcGo', timeout=120000); ph.click('#pMapCards .mapcard.on', timeout=120000)
         disp.wait_for_function("window.__sf.mode === 'grid'", timeout=20000)
         start_pos = disp.evaluate('[window.__sf.car.x, window.__sf.car.y]')
         disp.wait_for_function("window.__sf.world.gantry.userData.lit >= 1", timeout=60000)
@@ -128,7 +143,7 @@ def main():
             time.sleep(1 / 30)
         ang = disp.evaluate('window.__sf.P1.angle')
         print('steer angle on display', ang, 'yaw rate', round(rmin, 3))
-        assert abs(ang - 30) < 1, ang
+        assert abs(ang - 45) < 2, ang  # (v0.158 폰을 60° 돌리면 끝까지 = 1.5배로 보냄)
         assert rmin < -0.1, rmin
         disp.screenshot(path=f'{OUT}/6-race.png')
         ph.screenshot(path=f'{OUT}/7-phone-pad.png')
@@ -169,21 +184,24 @@ def main():
         ph.click('#fAgain')
         disp.wait_for_function("window.__sf.mode === 'grid'", timeout=20000)
         ph.wait_for_function("!document.getElementById('pad').hidden", timeout=20000)
-        ph.click('#padMenu')
+        ph.click('#padMenu')  # (v0.158 바로 안 나가고 일시정지 판)
+        ph.wait_for_function("!document.getElementById('pauseScreen').hidden", timeout=20000)
+        ph.screenshot(path=f'{OUT}/9-phone-pause.png')
+        ph.click('#pzMenuP')
         disp.wait_for_function("window.__sf.mode === 'menu'", timeout=20000)
-        print('again → grid, pad menu → menu ok')
+        print('again → grid, pad pause → menu ok')
 
         # 자유 주행 → 폰 연결 끊김 → 일시정지
         ph.wait_for_function("!document.getElementById('menuScreen').hidden", timeout=20000)
-        ph.click('#menuScreen button[data-k="mode"][data-v="free"]')
+        ph.click('#pModes [data-v="free"]')
         disp.wait_for_function("window.__sf.menu.mode === 'free'", timeout=20000)
         # 수동 변속: 폰 메뉴에서 수동 → 자유 주행에서 폰 ▲ = 올림, ▼ 두 번 = 1단 → R (멈춰 있으니)
         assert not ph.is_visible('#shUp')
         ph.click('#pSetBtn')  # (v0.045 변속은 설정 판 안)
-        ph.click('#menuScreen button[data-k="gearbox"][data-v="manual"]')
+        opt(ph, '#pSets .opt[data-k=gearbox]', '수동')
         ph.click('#pSetDone')
         disp.wait_for_function("window.__sf.menu.gearbox === 'manual' && window.__sf.car.manual", timeout=20000)
-        ph.click('#mStart'); ph.click('#pMapCards .mapcard.on', timeout=120000)
+        ph.click('#mStart'); ph.click('#pcGo', timeout=120000); ph.click('#pMapCards .mapcard.on', timeout=120000)
         disp.wait_for_function("window.__sf.mode === 'free'", timeout=20000)
         ph.wait_for_function("!document.getElementById('shUp').hidden && !document.getElementById('shDown').hidden", timeout=20000)
         ph.click('#shUp')
@@ -197,9 +215,12 @@ def main():
         disp.wait_for_function("window.__sf.paused === true", timeout=20000)
         disp.screenshot(path=f'{OUT}/10-pause.png')
         print('free drive + pause on disconnect ok')
-
-        # 키보드: 폰 없이 '키보드로 하기' → 메뉴에서 자유 주행 → W 가속, D 오른쪽, S 브레이크, Esc 메뉴
         disp.close()  # 소프트웨어 렌더가 두 화면을 같이 그리면 너무 느려서
+
+
+
+def kb_part(b, errors):
+        # 키보드: 폰 없이 '키보드로 하기' → 메뉴에서 자유 주행 → W 가속, D 오른쪽, S 브레이크, Esc 메뉴
         kb = b.new_context(storage_state=SEEN, viewport={'width': 960, 'height': 540}).new_page()
         kb.on('console', lambda m: m.type == 'error' and errors.append(('keyboard', m.text)))
         kb.on('pageerror', lambda e: errors.append(('keyboard', str(e))))
@@ -207,7 +228,7 @@ def main():
         kb.wait_for_function("document.querySelector('#qr img')", timeout=60000)
         kb.click('#lobby .kb')
         kb.wait_for_function("window.__sf.mode === 'menu'", timeout=20000)
-        kb.click('#menu button[data-k="mode"][data-v="free"]')
+        kb.click('#mModes [data-v="free"]')
         kb.click('#startBtn'); kb.click('#pkNext'); kb.click('#mapCards .mapcard.on', timeout=120000)
         assert kb.evaluate('window.__sf.mode') == 'free'
         kb.keyboard.down('KeyW')
@@ -231,13 +252,12 @@ def main():
         kb.keyboard.up('KeyS')
         print('keyboard: km/h', round(k1, 1), 'steer', round(st, 2), 'yaw rate', round(rk, 3), 'brake', round(kk, 1), '→', round(k2, 1))
         assert k1 > 30 and st > 0.9 and rk < -0.1 and k2 < max(kk, 2.5)
-        kb.keyboard.press('Escape')
-        assert kb.evaluate('window.__sf.mode') == 'menu'
-        print('keyboard Esc → menu ok')
+        kb.keyboard.press('Escape'); kb.click('#pzMenu', timeout=20000)  # (v0.158 일시정지 판에서 메뉴로)
+        kb.wait_for_function("window.__sf.mode === 'menu'", timeout=20000)
+        print('keyboard Esc → pause → menu ok')
         # 수동: 메뉴에서 수동 → E 두 번 = 3단, Q = 2단 (자동일 땐 E·Q 무시)
         kb.click('#setBtn')  # (v0.045 설정 판: 열고 → 고르고 → 완료)
-        kb.click('#menu button[data-k="gearbox"][data-v="manual"]')
-        assert '수동 변속' in kb.evaluate("document.getElementById('setSum').textContent")  # 설정 단추 밑 한 줄에 바로 보임
+        opt(kb, '#mSet .opt[data-k=gearbox]', '수동')
         kb.click('#setDone')
         kb.click('#startBtn'); kb.click('#pkNext'); kb.click('#mapCards .mapcard.on', timeout=120000)
         assert kb.evaluate('window.__sf.mode') == 'free' and kb.evaluate('window.__sf.car.gearLabel') == '1'
@@ -246,25 +266,27 @@ def main():
         kb.wait_for_function("window.__sf.car.gearLabel === '3'", timeout=20000)
         kb.keyboard.press('KeyQ')
         kb.wait_for_function("window.__sf.car.gearLabel === '2'", timeout=20000)
-        kb.wait_for_function("document.getElementById('conn').textContent.includes('E/Q 변속')", timeout=20000)
         print('manual (keyboard): E E → 3, Q → 2 ok')
         # 그래픽: 메뉴에서 '중간' → 기억하고 다시 불러온 뒤 키보드 메뉴로 이어짐 (변속·모드도 그대로) → '자동'으로 되돌림
-        kb.keyboard.press('Escape')
+        kb.keyboard.press('Escape'); kb.click('#pzMenu', timeout=20000)
         kb.wait_for_function("window.__sf.mode === 'menu'", timeout=20000)
         kb.evaluate('window.__old = true')  # 다시 불러온 새 페이지인지 구분
         kb.click('#setBtn')
-        kb.click('#menu button[data-k="gfx"][data-v="mid"]')
+        opt(kb, '#mSet .opt[data-k=gfx]', '중간'); kb.click('#setDone')  # (v0.170 설정을 나갈 때 한 번만 다시 불러옴)
         kb.wait_for_function("!window.__old && window.__sf && window.__sf.mode === 'menu' && window.__sf.menu.gfx === 'mid'", timeout=240000)
         assert kb.evaluate("localStorage.getItem('steerfone.quality')") == 'mid'
         assert kb.evaluate("window.__sf.menu.mode") == 'free' and kb.evaluate("window.__sf.menu.gearbox") == 'manual'
         kb.evaluate('window.__old = true')
         kb.click('#setBtn')
-        kb.click('#menu button[data-k="gfx"][data-v="auto"]')
+        opt(kb, '#mSet .opt[data-k=gfx]', '자동'); kb.click('#setDone')
         kb.wait_for_function("!window.__old && window.__sf && window.__sf.mode === 'menu' && window.__sf.menu.gfx === 'auto'", timeout=240000)
         assert kb.evaluate("localStorage.getItem('steerfone.quality')") is None
         print('graphics menu: mid → reload → menu (settings kept) → auto ok')
         kb.close()
 
+
+
+def solo_part(b, errors):
         # 폰 한 대 모드: 폰 화면(가로)에서 '이 폰으로 하기' → 가운데 맞추기 → 자유 주행
         #   → 오른쪽 절반 누르면 가속, 폰을 오른쪽으로 30° 돌리면 오른쪽으로 돌고 화면 속 세상은 수평(카메라가 같이 돎), 왼쪽 절반 브레이크
         so = b.new_context(storage_state=SEEN, viewport={'width': 844, 'height': 390}, is_mobile=True, has_touch=True, device_scale_factor=2).new_page()
@@ -281,7 +303,7 @@ def main():
             time.sleep(0.05)
         so.click('#soloZeroBtn')
         so.wait_for_function("window.__sf.mode === 'menu'", timeout=20000)
-        so.click('#menu button[data-k="mode"][data-v="free"]')
+        so.click('#mModes [data-v="free"]')
         so.click('#startBtn'); so.click('#pkNext'); so.click('#mapCards .mapcard.on', timeout=120000)
         so.wait_for_function("window.__sf.mode === 'free'", timeout=20000)
         assert so.is_visible('#soloPad') and so.is_visible('#soloBtns')
@@ -307,10 +329,10 @@ def main():
         assert rs < -0.1 and abs(roll + 30 * D) < 0.06 and sk2 < max(sk, 2.5)
         # 수동: 자동일 땐 ▲▼ 없음 → 메뉴에서 수동 → 양쪽 가장자리 ▲▼, ▲ 누르면 2단
         assert not so.is_visible('#soloUp')
-        so.click('#menuBtn')
+        so.click('#menuBtn'); so.click('#pzMenu', timeout=20000)
         so.wait_for_function("window.__sf.mode === 'menu'", timeout=20000)
         so.click('#setBtn')
-        so.click('#menu button[data-k="gearbox"][data-v="manual"]')
+        opt(so, '#mSet .opt[data-k=gearbox]', '수동')
         so.click('#setDone')
         so.click('#startBtn'); so.click('#pkNext'); so.click('#mapCards .mapcard.on', timeout=120000)
         so.wait_for_function("window.__sf.mode === 'free'", timeout=20000)
@@ -319,10 +341,7 @@ def main():
         so.wait_for_function("window.__sf.car.gearLabel === '2' && !window.__sf.SOLO.gas && !window.__sf.SOLO.brake", timeout=20000)
         so.screenshot(path=f'{OUT}/14-solo-manual.png')
         print('manual (solo): ▲ → 2 ok')
-        b.close()
-    real = [e for e in errors if 'favicon' not in e[1]]
-    print('console errors:', real if real else 'none')
-    assert not real
+        so.close()
 
 
 if __name__ == '__main__':

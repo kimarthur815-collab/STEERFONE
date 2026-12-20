@@ -1,0 +1,6 @@
+/* 화면 글꼴 (v0.170). 만드는 법·원본: tools/fonts.py, 라이선스: OFL.txt */
+@font-face { font-family:'Steer Gothic'; font-weight:500; font-display:swap; src:url(steer-gothic-500.woff2) format('woff2'); }
+@font-face { font-family:'Steer Gothic'; font-weight:700; font-display:swap; src:url(steer-gothic-700.woff2) format('woff2'); }
+@font-face { font-family:'Steer Gothic'; font-weight:800; font-display:swap; src:url(steer-gothic-800.woff2) format('woff2'); }
+@font-face { font-family:'Steer Black'; font-display:swap; src:url(steer-black.woff2) format('woff2'); }
+@font-face { font-family:'Steer Wide'; font-weight:500 900; font-stretch:100% 125%; font-display:swap; src:url(steer-wide.woff2) format('woff2'); }

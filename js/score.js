@@ -207,7 +207,7 @@ export const CATS = [
   { key: 'drift', name: '가장 멋진 드리프트', desc: '한 번에 가장 길고 크게 미끄러진 드리프트' },
   { key: 'jump', name: '가장 긴 점프', desc: '공중에 떠서 날아간 거리' },
   { key: 'cut', name: '지름길', desc: '도로 밖으로 질러가서 줄인 거리 (1m에 2점)' }, // (v0.073)
-  { key: 'clean', name: '깨끗한 주행', desc: '벽·차에 안 부딪히고 달린 가장 긴 거리' },
+  { key: 'clean', name: '깨끗한 주행', desc: '아무 데도 안 부딪히고 달린 가장 긴 거리' },
   { key: 'dealt', name: '부순 정도', desc: '다른 차 내구도를 깎은 만큼' },
   { key: 'kills', name: '완전히 부순 차', desc: '내가 부딪혀 완전히 부서진 차' },
   { key: 'jumpst', name: '부정 출발', desc: '불이 꺼지기 전에 출발하면 빼요', minus: true }, // (v0.051)
@@ -224,7 +224,7 @@ const fmtLap = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '
 const TITLES = [
   { key: 'kills', name: '최고의 파괴력', two: '파괴력', v: (x) => x.kills || null, show: (x) => `${x.kills}대 완전히 부숨` },
   { key: 'jump', name: '최고의 점프', two: '점프', v: (x) => (x.st.jump >= 8 ? x.st.jump : null), show: (x) => `${Math.round(x.st.jump)}m` },
-  { key: 'drift', name: '최고의 드리프트', two: '드리프트', v: (x) => (x.st.drift.pts >= SCORE.drift.rate.min ? x.st.drift.pts : null), show: (x) => `${x.st.drift.sec.toFixed(1)}초 · ${Math.round(x.st.drift.deg)}°` },
+  { key: 'drift', name: '최고의 드리프트', two: '드리프트', v: (x) => (x.st.drift.pts >= SCORE.drift.rate.min ? x.st.drift.pts : null), show: (x) => `${x.st.drift.sec.toFixed(1)}초, ${Math.round(x.st.drift.deg)}°` },
   { key: 'start', name: '최고의 출발', two: '출발', v: (x) => (x.st.react != null && !x.st.jumped ? -x.st.react : null), show: (x) => `${x.st.react.toFixed(3)}초` },
   { key: 'cut', name: '최고의 지름길', two: '지름길', v: (x) => (x.st.cut >= SCORE.cut.min ? x.st.cut : null), show: (x) => `${Math.round(x.st.cut)}m 줄임` },
   { key: 'top', name: '최고 속도', two: '속도', v: (x) => (x.st.top > SCORE.top.from ? x.st.top : null), show: (x) => `시속 ${Math.round(x.st.top)}km` },
@@ -283,7 +283,7 @@ export function scoreRace(entries, raceLen) {
     pts.lap = li >= 0 ? S.lap[li] ?? 0 : 0;
     val.lap = e.best != null ? fmtLap(e.best) : '기록 없음';
     pts.drift = Math.min(S.drift.max, Math.round(st.drift.pts));
-    val.drift = st.drift.pts > 0 ? `${st.drift.rate ? `${st.drift.rate} · ` : ''}${st.drift.sec.toFixed(1)}초 · ${Math.round(st.drift.deg)}°` : '없음';
+    val.drift = st.drift.pts > 0 ? `${st.drift.rate ? `${st.drift.rate}, ` : ''}${st.drift.sec.toFixed(1)}초, ${Math.round(st.drift.deg)}°` : '없음';
     pts.jump = Math.min(S.jump.max, Math.round(st.jump * S.jump.k));
     val.jump = st.jump > 0 ? `${Math.round(st.jump)}m` : '없음';
     pts.cut = Math.min(S.cut.max, Math.round((st.cut || 0) * S.cut.k)); // (v0.073)

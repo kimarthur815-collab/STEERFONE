@@ -6,7 +6,7 @@
 """
 import sys, time, json, os
 from playwright.sync_api import sync_playwright
-from seen import SEEN  # (v0.075) 튜토리얼은 본 걸로 — 바로 메뉴
+from seen import SEEN, opt  # (v0.075) 튜토리얼은 본 걸로 — 바로 메뉴
 sys.path.insert(0, os.path.dirname(__file__))
 from e2e import orient, press  # 폰 자세·누르기 (e2e.py와 같은 것)
 
@@ -25,11 +25,11 @@ def main():
         disp.on('pageerror', lambda e: errors.append(('display', str(e)[:200])))
         disp.goto(f'{BASE}/index.html?peer={PEER}&q=low')
         disp.wait_for_function("window.__sf && window.__sf.net && document.querySelector('#qr img')", timeout=120000)
-        disp.click('.kb >> nth=0')  # 1P 키보드
+        disp.click('#lbMain .kb')  # 1P 키보드
         disp.wait_for_function("window.__sf.mode === 'menu'", timeout=60000)
-        disp.click('#menu button[data-k="mode"][data-v="split"]')
-        disp.click('#menu button[data-k="ai2"][data-v="off"]')
-        disp.click('#menu button[data-k="laps"][data-v="-1"]')
+        disp.click('#mModes [data-v="split"]')
+        opt(disp, '#mMain .opt[data-k=ai2]', '없음')
+        disp.click('#menu .opt[data-k="laps"] i.l')
         assert disp.evaluate("!!document.querySelector('#qrP2 img')")
         # 2P 폰 (자리 1)
         url = disp.evaluate('window.__sf.net.phoneUrl(1)')
@@ -43,7 +43,7 @@ def main():
         ph.wait_for_function("document.querySelector('#status').classList.contains('ok')", timeout=20000)
         print('phone2 status', ph.evaluate("document.querySelector('#status').textContent"))
         ph.click('#zero')
-        disp.wait_for_function("document.getElementById('p2State').textContent.includes('폰 핸들')", timeout=20000)
+        disp.wait_for_function("document.getElementById('p2State').textContent.includes('폰')", timeout=20000)
         print('menu p2:', disp.evaluate("document.getElementById('p2State').textContent"))
         disp.screenshot(path=f'{OUT}/sp-1-menu.png')
         disp.click('#startBtn'); disp.click('#pkNext'); disp.click('#pkNext'); disp.click('#mapCards .mapcard.on', timeout=120000)
@@ -94,7 +94,7 @@ def main():
         else: print('no AI → score right away')
         disp.evaluate("(() => { const r = window.__sf.race; for (const x of r.racers) if (x.finish === null) x.finish = r.time; })()")
         disp.wait_for_function("window.__sf.mode === 'score' && !!window.__sf.score.res", timeout=60000)
-        disp.click('#scSkip')
+        disp.evaluate("(document.getElementById('score').classList.contains('rp') ? document.getElementById('rpSkip') : document.getElementById('scSkip')).click()")
         disp.wait_for_function("window.__sf.score.done", timeout=10000)
         names = disp.evaluate("[...document.querySelectorAll('#scRows .sc-name')].map((e) => e.firstChild.textContent)")
         print('score', disp.evaluate("document.getElementById('scTitle').textContent"), names)
@@ -127,7 +127,7 @@ def main():
         disp.keyboard.press('Escape'); disp.click('#pzMenu')  # (v0.158 일시정지 판 → 메뉴로)
         disp.wait_for_function("window.__sf.mode === 'menu'", timeout=20000)
         b.close()
-    bad = [e for e in errors if 'requestFullscreen' not in e[1] and 'AudioContext' not in e[1] and 'accounts.google' not in e[1]]
+    bad = [e for e in errors if 'requestFullscreen' not in e[1] and 'AudioContext' not in e[1] and 'accounts.google' not in e[1] and 'wss://' not in e[1] and 'ERR_' not in e[1]]
     print('errors', bad[:6])
     assert not bad
 

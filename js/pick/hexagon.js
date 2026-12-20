@@ -1,8 +1,7 @@
 // 탈것 고르기의 육각형 능력표 + 능력 단추 (v0.098) — 게임 화면(js/pick/picker.js)과 핸들 폰(js/phone.js)이 같이 씀, 모양은 css/pick.css
 import { AXES, VEHICLES, scores, axisNote } from '../vehicles.js';
-import { BASE_ICON, SKILL_ICON } from './icons.js';
 
-const R = 112, VB = [-200, -152, 400, 304]; // 그림 크기: 반지름, 보이는 칸 (꼭짓점 글자 자리까지)
+const R = 112, VB = [-200, -168, 400, 336]; // 그림 크기: 반지름, 보이는 칸 (꼭짓점 글자 자리까지)
 const at = (i, r) => { const a = ((i * 60 - 90) * Math.PI) / 180; return [Math.cos(a) * r, Math.sin(a) * r]; };
 const ring = (k) => AXES.map((_, i) => at(i, R * k).map((v) => v.toFixed(1)).join()).join(' ');
 const BEST = {}; // 셋 중 가장 좋은 꼭짓점 (숫자를 또렷하게)
@@ -11,11 +10,11 @@ for (const { key } of AXES) { const all = Object.keys(VEHICLES).map((id) => [id,
 export class Hexagon {
   constructor(el) {
     this.el = el; this.id = null; this.cur = AXES.map(() => 0); this.from = this.cur.slice(); this.to = this.cur.slice(); this.ghost = null; this.raf = 0;
-    const pos = AXES.map((_, i) => at(i, R + (i % 3 ? 15 : 8)));
-    el.innerHTML = `<svg viewBox="${VB.join(' ')}" aria-hidden="true"><defs><radialGradient id="hxFill" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="${R}"><stop offset="0" stop-color="var(--hc)" stop-opacity=".28"/><stop offset="1" stop-color="var(--hc)" stop-opacity=".72"/></radialGradient></defs>`
+    const pos = AXES.map((_, i) => at(i, R + (i % 3 ? 14 : 9)));
+    el.innerHTML = `<svg viewBox="${VB.join(' ')}" aria-hidden="true">`
       + `<polygon class="hx-bg" points="${ring(1)}"/>${[0.25, 0.5, 0.75].map((k) => `<polygon class="hx-ring" points="${ring(k)}"/>`).join('')}`
       + AXES.map((_, i) => { const [x, y] = at(i, R); return `<line class="hx-spoke" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}"/>`; }).join('')
-      + `<polygon class="hx-ghost"/><polygon class="hx-val" fill="url(#hxFill)"/><g class="hx-dots">${AXES.map(() => '<circle r="3.4"/>').join('')}</g><polygon class="hx-edge" points="${ring(1)}"/></svg>`
+      + `<polygon class="hx-ghost"/><polygon class="hx-val"/><g class="hx-dots">${AXES.map(() => '<circle r="3.4"/>').join('')}</g><polygon class="hx-edge" points="${ring(1)}"/></svg>`
       + AXES.map((a, i) => `<button type="button" class="hx-ax hx-${['t', 'r', 'r', 'b', 'l', 'l'][i]}" data-ax="${i}" style="left:${(((pos[i][0] - VB[0]) / VB[2]) * 100).toFixed(2)}%;top:${(((pos[i][1] - VB[1]) / VB[3]) * 100).toFixed(2)}%"><span>${a.name}</span><b>0</b></button>`).join('')
       + '<p class="hx-tip" role="status" hidden></p>';
     this.poly = el.querySelector('.hx-val'); this.gh = el.querySelector('.hx-ghost'); this.dots = [...el.querySelectorAll('circle')]; this.ax = [...el.querySelectorAll('.hx-ax')]; this.tip = el.querySelector('.hx-tip');
@@ -63,23 +62,23 @@ export class Hexagon {
   }
 }
 
-// 기본 효과 줄(늘 켜져 있음) + 능력 단추: 그림 · 이름 · 설명 · 게이지 (누르면 게임 화면의 3D에서 보여 줌)
+// 능력 단추: 이름 · 짧은 설명 · 밑줄 게이지 (누르면 게임 화면의 3D에서 보여 줌) + 그 아래 늘 켜져 있는 효과 한 줄
 export class SkillCard {
-  constructor(el, go = '보기') {
+  constructor(el) {
     this.el = el; this.id = null;
     el.classList.add('ab');
-    el.innerHTML = `<span class="ab-ic"><svg viewBox="0 0 24 24" aria-hidden="true"></svg></span><span class="ab-tx"><b><i>발동 능력</i><span></span></b><small></small></span><span class="ab-go"><i></i><em>${go}</em></span><span class="ab-g"><i></i></span>`;
-    this.ps = document.createElement('div'); this.ps.className = 'ab pv'; el.before(this.ps);
-    this.ps.innerHTML = '<span class="ab-ic"><svg viewBox="0 0 24 24" aria-hidden="true"></svg></span><span class="ab-tx"><b><i>기본 효과</i><span></span></b><small></small></span>';
-    this.ic = el.querySelector('svg'); this.nm = el.querySelector('.ab-tx b span'); this.tx = el.querySelector('.ab-tx small'); this.g = el.querySelector('.ab-g i'); this.gv = -1;
+    el.innerHTML = '<b><i></i><span></span></b><small></small><span class="ab-g"><i></i></span>';
+    this.ps = document.createElement('p'); this.ps.className = 'pv'; el.after(this.ps);
+    this.ps.innerHTML = '<b></b><small></small>';
+    this.nm = el.querySelector('b span'); this.tx = el.querySelector('small'); this.g = el.querySelector('.ab-g i'); this.gv = -1;
   }
   set(id) {
     if (id === this.id) return;
-    const s = VEHICLES[id].skill, p = VEHICLES[id].base || { name: '없음', text: '' }; this.id = id;
-    this.ps.dataset.kind = id; this.ps.querySelector('svg').innerHTML = BASE_ICON[id] || ''; this.ps.classList.toggle('none', !VEHICLES[id].base); this.ps.querySelector('b span').textContent = p.name; this.ps.querySelector('small').textContent = p.text;
+    const s = VEHICLES[id].skill, p = VEHICLES[id].base; this.id = id;
+    this.ps.classList.toggle('none', !p); if (p) { this.ps.firstChild.textContent = p.name; this.ps.lastChild.textContent = p.short || p.text || ''; }
     clearTimeout(this.pt); clearTimeout(this.pt2); this.el.classList.remove('on'); this.g.style.transition = ''; this.g.style.width = '100%'; this.gv = 100; // (보여 주던 중에 넘기면 처음으로)
-    this.ic.innerHTML = SKILL_ICON[id]; this.nm.textContent = s.name; this.tx.textContent = s.text; this.el.dataset.kind = id;
-    this.el.setAttribute('aria-label', `발동 능력 ${s.name}: ${s.text}. 누르면 보여 줘요`);
+    this.nm.textContent = s.name; this.tx.textContent = s.short || s.text; this.el.dataset.kind = id;
+    this.el.setAttribute('aria-label', `능력 ${s.name}: ${s.text}. 누르면 보여 줘요`);
   }
   gauge(v, on) { // v: 남은 게이지 0~1, on: 보여 주는 중
     const k = Math.round(v * 200) / 2; if (k !== this.gv) { this.gv = k; this.g.style.width = `${k}%`; }

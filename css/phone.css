@@ -1,184 +1,68 @@
-/* v0.032 폰 핸들 화면 — 게임 화면과 같은 중계 그래픽 (사용자가 고른 시안 c 카본·레드)
-   v0.045 사용자 요청 "폰 핸들 쪽 화면도 깔끔하게": 달리기 전·후 화면(시작·가운데 맞추기·메뉴·설정·결과·관전)은 게임 화면 메뉴와 같은 깔끔한 모양
-   (빗금·비스듬한 판·››› 없이 한 색 바탕 + 고르는 칸). 달리는 중 핸들(페달·단추)은 그대로 */
-:root {
-  --bg: repeating-linear-gradient(135deg, #121316 0 2px, #191a1e 2px 4px); --pn:#1c1d22; --pn2:#2a2b31; --ink:#fff; --mute:#a3a8b0; --line:rgba(255,255,255,.14);
-  --solid:#0e0f12; --well:#1c1e23; --well2:#272930; --rad:4px;
-  --acc:#d0101a; --acc-ink:#fff; --me:#d0101a; --me-ink:#fff; --gas:#23d27a; --brk:#ff3a2e;
-  --cut:1.1rem; --slant:-12deg;
-  --clip: polygon(var(--cut) 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%);
-}
-
-:root { --f-ui:'Pretendard Variable', Pretendard, -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif;
-  --f-num:'Saira Condensed', 'Pretendard Variable', 'Arial Narrow', sans-serif; }
-* { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-html { font-size:clamp(12px, 3.4vmin, 18px); }
-html, body { margin:0; height:100%; overflow:hidden; background:var(--bg); color:var(--ink);
-  font:400 1rem/1.4 var(--f-ui); -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; overscroll-behavior:none; touch-action:none; -webkit-font-smoothing:antialiased; word-break:keep-all; overflow-wrap:anywhere; }
-[hidden] { display:none !important; }
-button { font:inherit; color:inherit; border:0; }
-button:focus-visible { outline:.18rem solid var(--acc); outline-offset:.15rem; }
-
+/* 핸들 폰 (v0.170 새 화면): 게임 화면과 같은 모양 — css/style.css(단추·제목·메뉴)와 pick.css(육각형) 위에, 이 폰에만 있는 것
+   달리는 동안엔 컴퓨터 화면을 보니까 누르는 자리를 크고 단순하게. 크기 기준(--vw·--vh)과 세로 여부(.por)는 js/phone.js layout이 정함 */
+html.por { --u:min(1.15px, calc(var(--vw) / 3.7)); }
 /* 폰을 어느 방향으로 쥐든 화면이 내 쪽으로 서 있게 통째로 돌림 (js가 크기·각도 정함) */
-#stage { position:fixed; left:50%; top:50%; width:100vw; height:100vh; transform:translate(-50%, -50%); transform-origin:50% 50%; }
-section { position:absolute; inset:0; padding:1.2rem 1.8rem; }
-.col { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1.1rem; text-align:center; background:var(--solid); }
-/* 글자 로고: 빨간 막대 하나 + 기울인 굵은 글씨 */
-.logo { font:900 2.6rem/.95 var(--f-num); letter-spacing:.01em; transform:skewX(var(--slant)); white-space:nowrap; }
-.logo::before { content:''; display:inline-block; width:.2em; height:.7em; margin-right:.28em; background:var(--acc); vertical-align:-.03em; }
-.lead { font-size:1.15rem; font-weight:600; line-height:1.5; margin:0; }
-.big { font-weight:800; font-size:1.2rem; padding:.9rem 2.4rem; min-width:min(70%, 20rem); background:var(--acc); color:var(--acc-ink); border-radius:var(--rad); }
-.big:active { transform:translateY(1px); }
-/* (v0.161) 조종 방법 고르기: 추천(빨강)이 위 (게임 화면 .ctl과 같게) */
-.ctl { display:flex; flex-direction:column; gap:.7rem; width:min(86%, 26rem); }
-.ctl button { padding:.85rem 1rem; border-radius:var(--rad); background:var(--well2); color:var(--ink); } .ctl button:active { transform:translateY(1px); }
-.ctl b { display:block; font:800 1.15rem/1.25 var(--f-ui); } .ctl small { display:block; margin-top:.25rem; font:600 .85rem/1.35 var(--f-ui); opacity:.82; }
-.ctl em { display:inline-block; margin-left:.5rem; padding:.12rem .45rem; border-radius:3px; background:#fff; color:var(--acc); font:800 .78rem/1.3 var(--f-ui); vertical-align:.12em; }
-#zeroScreen { gap:.9rem; } #zeroScreen:not(.tilt) #zeroBtn, #zeroScreen.tilt #zero { background:var(--acc); color:var(--acc-ink); padding:1.1rem 1rem; }
-#zeroScreen.tilt #zeroBtn { order:2; } #zeroScreen.tilt em { display:none; }
-/* (v0.161) 그랑프리·서바이벌 설명 */
-#cdLinesP { list-style:none; counter-reset:n; margin:0; padding:0; display:grid; gap:.6rem; text-align:left; }
-#cdLinesP li { counter-increment:n; display:flex; align-items:baseline; gap:.7rem; font-weight:700; font-size:1.1rem; } #cdLinesP li::before { content:counter(n); flex:none; min-width:1.5rem; text-align:center; background:var(--well2); border-radius:3px; }
-.big:disabled { opacity:.45; }
-.hint { color:var(--mute); font-size:.85rem; margin:0; max-width:36rem; }
-.hint.ok { color:var(--gas); }
-.warn { color:var(--brk); font-weight:800; font-size:.9rem; text-align:center; }
+#stage { position:fixed; left:50%; top:50%; width:100vw; height:100vh; overflow:hidden; transform:translate(-50%, -50%); transform-origin:50% 50%; background:var(--k); }
+#stage > .bgs img { object-position:50% 62%; } .por #stage > .bgs img { object-position:30% 50%; }
+#stage > .overlay { background:rgba(10,10,10,.8); } #stage > #start { background:none; } #stage > #menuScreen { background:linear-gradient(180deg, rgba(10,10,10,.5), rgba(10,10,10,.28) 24%, rgba(10,10,10,.28) 40%, rgba(10,10,10,.82) 78%); } #stage > #menuScreen:has(#pSet:not([hidden])) { background:rgba(10,10,10,.84); }
+#stage #ver { position:absolute; display:none; } #zeroScreen:not([hidden]) ~ #ver { display:block; } /* (버전은 조종 방법 고르는 화면에만) */
+.st.ok { color:var(--y) !important; }
 
-/* 컨트롤러: 왼쪽 브레이크 | 가운데 | 오른쪽 가속 */
-#pad { display:grid; grid-template-columns:1fr minmax(10rem, 27%) 1fr; gap:.7rem; padding:.7rem; }
-.side { display:flex; flex-direction:column; gap:.6rem; min-height:0; }
-.pedal { position:relative; flex:1; display:flex; align-items:flex-end; justify-content:center; padding-bottom:1.1rem; background:var(--pn); clip-path:var(--clip);
-  font:800 1.35rem var(--f-ui); color:var(--mute); touch-action:none; overflow:hidden; }
-/* 페달 바닥 줄무늬 (밟는 자리) + 색 띠 */
-.pedal::before { content:''; position:absolute; left:18%; right:18%; top:16%; bottom:34%; background:repeating-linear-gradient(0deg, var(--line) 0 .5rem, transparent .5rem 1.1rem); transform:skewX(var(--slant)); }
-.pedal::after { content:''; position:absolute; left:0; right:0; bottom:0; height:.35rem; background:var(--brk); }
-#gas::after { background:var(--gas); }
-#brake.on { background:var(--brk); color:#fff; }
-#gas.on { background:var(--gas); color:#06140b; }
-.pedal.on::before { background:repeating-linear-gradient(0deg, rgba(255,255,255,.28) 0 .5rem, transparent .5rem 1.1rem); }
-/* 수동 변속 버튼 (페달 위, 수동일 때만) */
-.shift { position:relative; flex:0 0 26%; background:var(--pn); clip-path:var(--clip); touch-action:none; font-size:0; }
-.shift::before { content:''; position:absolute; left:50%; top:50%; width:2.2rem; height:1.4rem; margin:-.7rem 0 0 -1.1rem; background:var(--ink);
-  clip-path:polygon(50% 0, 100% 62%, 82% 100%, 50% 42%, 18% 100%, 0 62%); }
-#shDown::before { transform:scaleY(-1); }
-.shift.on { background:var(--me); }
-.shift.on::before { background:var(--me-ink); }
-#center { display:flex; flex-direction:column; align-items:center; justify-content:space-between; gap:.4rem; min-height:0; padding:.2rem 0; }
-#status2 { font-size:.78rem; text-align:center; }
-#wheel { width:min(20vmin, 6rem); height:auto; min-height:0; flex:0 1 auto; color:var(--ink); }
-#wheel .wTop { stroke:var(--acc); }
-#deg { font:900 1.3rem/1 var(--f-num); color:var(--mute); font-variant-numeric:tabular-nums; transform:skewX(var(--slant)); }
-.row { display:flex; gap:.45rem; width:100%; }
-.small { flex:1; background:var(--pn2); clip-path:var(--clip); padding:.6rem .4rem; font-weight:800; font-size:.9rem; }
-.small:active { background:var(--me); color:var(--me-ink); }
+/* ---------- 시작 ---------- */
+#start::before { content:''; position:absolute; inset:0; background:linear-gradient(0deg, rgba(10,10,10,.6), rgba(10,10,10,0) 46%); }
+#startHint { padding:0 1.75rem .875rem; font:700 .875rem/1.45 var(--f); text-shadow:0 1px 4px rgba(0,0,0,.7); }
+.por .stk { left:0; right:0; bottom:0; width:auto; } .por .stk .go { padding-bottom:0; } .por .stk .go:not(.alt) { min-height:6rem; font-size:2.25rem; }
+.por #start::before { background:linear-gradient(0deg, rgba(10,10,10,.9), rgba(10,10,10,0) 44%); }
 
-/* (v0.103 사용자 요청) 달리는 동안 속도·순위·능력 게이지: 게임 화면 속도판과 같은 생김새. 색 = 능력 (부스트 파랑 · 변신 보라 · 점프 금빛) */
-.phud { --gc:63,180,255; --n:10; position:relative; display:grid; grid-template-columns:auto 1fr; grid-template-areas:'r v' 'g g'; align-items:end; gap:.1rem .5rem; width:100%;
-  padding:.45rem 1.3rem .55rem; background:var(--pn); clip-path:var(--clip); }
-.phud::before { content:''; position:absolute; left:0; right:0; top:0; height:.18rem; background:var(--acc); }
-.phud.robot { --gc:182,76,255; } .phud.jump { --gc:232,178,84; --n:3; } .phud.big { --gc:63,217,154; } .phud.radio { --n:2; } .phud.ride { --gc:255,138,76; } .phud.sky { --gc:255,214,110; } .phud.bit { --gc:255,79,180; }
-.phud b, .phud em { font-family:var(--f-num); font-weight:900; font-style:normal; font-variant-numeric:tabular-nums; }
-.phud small { font-size:.68rem; font-weight:700; color:var(--mute); }
-.ph-r { grid-area:r; display:flex; align-items:baseline; transform:skewX(var(--slant)); }
-.ph-r b { font-size:2.1rem; line-height:1; }
-.ph-r small { font:800 1rem/1 var(--f-num); }
-.ph-v { grid-area:v; display:flex; align-items:baseline; justify-content:flex-end; gap:.2rem; transform:skewX(var(--slant)); }
-.ph-v b { font-size:2.5rem; line-height:.95; }
-.ph-g { grid-area:g; display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:.4rem; }
-.ph-g i { position:relative; height:.6rem; overflow:hidden; background:rgba(var(--gc),.16); transform:skewX(var(--slant));
-  -webkit-mask:repeating-linear-gradient(90deg, #000 0 calc(100% / var(--n) - 2px), transparent calc(100% / var(--n) - 2px) calc(100% / var(--n)));
-  mask:repeating-linear-gradient(90deg, #000 0 calc(100% / var(--n) - 2px), transparent calc(100% / var(--n) - 2px) calc(100% / var(--n))); }
-.ph-g i b { position:absolute; inset:0 auto 0 0; width:0; background:rgb(var(--gc)); transition:width .1s linear; }
-.ph-g em { min-width:1.5em; text-align:right; font-size:.95rem; line-height:1; }
-.phud.low .ph-g i b { opacity:.45; }
-.phud.full .ph-g i b, .phud.on .ph-g i b { animation:phGlow .6s ease-in-out infinite alternate; }
-.phud.on { box-shadow:inset 0 0 1.6rem rgba(var(--gc),.45); }
-@keyframes phGlow { to { filter:brightness(1.5) saturate(.8); } }
-@media (prefers-reduced-motion: reduce) { .phud.full .ph-g i b, .phud.on .ph-g i b { animation:none; filter:brightness(1.3); } }
-/* 버튼 운전: 가운데가 좁아서 세로로 */
-.bp-c .phud { grid-template-columns:1fr; grid-template-areas:'v' 'r' 'g'; justify-items:center; gap:.15rem; padding:.5rem .3rem .5rem; clip-path:none; }
-.bp-c .ph-v b { font-size:2.2rem; }
-.bp-c .ph-r b { font-size:1.5rem; }
-.bp-c .ph-g { width:100%; grid-template-columns:1fr; justify-items:center; gap:.2rem; }
-.bp-c .ph-g i { width:88%; } .bp-c .ph-g em { display:none; }
+/* ---------- 조종 방법 ---------- */
+#zeroScreen:not(.tilt) #zero, #zeroScreen.tilt #zeroBtn { order:2; min-height:4.875rem; background:var(--k); color:#fff; } #zeroScreen:not(.tilt) #zero::before, #zeroScreen.tilt #zeroBtn::before { display:none; } #zeroScreen:not(.tilt) #zero b, #zeroScreen.tilt #zeroBtn b { font-size:1.5625rem; } #zeroScreen:not(.tilt) #zero small, #zeroScreen.tilt #zeroBtn small { font-weight:500; color:rgba(255,255,255,.8); }
+.por .stk.ctl .go:not(.alt) { min-height:6.5rem; } .por #zeroScreen:not(.tilt) #zero, .por #zeroScreen.tilt #zeroBtn { min-height:6.5rem; } .por .ctl .go b { font-size:1.75rem; } .por .ctl .go small { max-width:16.875rem; }
+#zeroScreen .link { margin:.375rem 0 0 -.5rem; } #zeroHint:empty { display:none; } #zeroHint { color:var(--w2); }
 
-/* 메뉴·설정·결과 (게임 화면과 같은 내용): 줄마다 이름 + 고르는 칸 (한 판 안에 칸들, 고른 칸만 빨강) */
-.mlist { display:flex; flex-direction:column; align-items:center; gap:.55rem; width:100%; }
-.mrow { display:grid; grid-template-columns:4.6rem 1fr; align-items:center; gap:.8rem; width:min(100%, 34rem); }
-.mrow > span { text-align:left; color:var(--mute); font-size:.9rem; font-weight:600; }
-.seg { display:flex; gap:2px; padding:2px; min-width:0; background:var(--well); border-radius:var(--rad); }
-.seg button { flex:1; min-width:0; border-radius:calc(var(--rad) - 1px); padding:.62rem .3rem; background:transparent; color:var(--mute); font-weight:700; font-size:1rem; white-space:nowrap; }
-.step button { font:800 1.3rem/1 var(--f-ui); } .step .num { flex:1.6; color:var(--ink); } .step button[data-v] { touch-action:none; }
-.seg button.on { background:var(--me); color:var(--me-ink); }
-.seg button:active { transform:translateY(1px); }
-.ptitle { align-self:center; font-weight:800; font-size:1.3rem; margin-bottom:.2rem; }
-#menuScreen .logo { font-size:1.9rem; margin-bottom:.4rem; }
-#menuScreen .row.wide { margin-top:.5rem; }
-#menuScreen .big { padding:.8rem 1rem; }
-/* 낮은 화면 (폰 가로): 줄 사이·단추를 줄여 로고부터 시작 단추까지 한 화면에 */
-@media (max-height: 460px) {
-  #menuScreen { padding-top:.6rem; padding-bottom:.6rem; }
-  .mlist { gap:.35rem; }
-  #menuScreen .logo { font-size:1.6rem; margin-bottom:0; }
-  #menuScreen .seg button { padding:.45rem .3rem; }
-  #menuScreen .big { padding:.62rem 1rem; }
-  #menuScreen .row.wide { margin-top:.2rem; }
-}
-.row.wide { width:min(100%, 34rem); }
-.row.wide .big { min-width:0; flex:2; }
-.row.wide .big.alt { flex:1; background:var(--well2); color:var(--ink); }
-#fRank { font-size:3rem; }
-#fRank::before { background:repeating-conic-gradient(#fff 0 25%, #121418 0 50%) 0 0 / .22em .22em; width:.66em; }
-#ver { position:absolute; right:.6rem; bottom:.4rem; font:600 .7rem var(--f-num); color:var(--mute); }
+/* ---------- 달리는 동안: 기울이기 (왼쪽 브레이크 · 가운데 · 오른쪽 가속) ---------- */
+#pad { position:absolute; inset:0; display:grid; grid-template-columns:1fr 14.125rem 1fr; background:var(--k); touch-action:none; }
+.side { display:flex; flex-direction:column; gap:.1875rem; min-height:0; }
+.pedal { position:relative; flex:1; display:flex; align-items:flex-end; padding:0 1.875rem 1.5rem; background:#1c1c1c; color:rgba(255,255,255,.8); font:400 1.875rem/1 var(--fh); letter-spacing:-.03em; touch-action:none; } #gas { justify-content:flex-end; }
+#brake.on { background:#fff; color:var(--k); } #gas.on { background:var(--y); color:var(--k); }
+.shift { position:relative; touch-action:none; } .shift::before { content:''; position:absolute; left:50%; top:50%; width:1.0625rem; height:1.0625rem; border:solid currentColor; border-width:.25rem 0 0 .25rem; transform:translate(-50%, -28%) rotate(45deg); } .shift.dn::before { transform:translate(-50%, -72%) rotate(225deg); }
+.side .shift { flex:0 0 29%; background:#1c1c1c; } .shift.on { background:#fff; color:var(--k); }
+#center { display:flex; flex-direction:column; align-items:center; justify-content:space-between; gap:.5rem; min-height:0; padding:1.125rem 1rem 1.125rem; }
+#wheel { flex:0 1 auto; width:5.75rem; min-height:0; } #wheel .wTop { stroke:var(--y); } #flat { font:700 .8438rem/1.3 var(--f); color:var(--y); text-align:center; }
+#status2, #status3 { font:700 .8125rem/1.3 var(--f); color:var(--w2); text-align:center; } #status2.slow, #status3.slow { color:var(--y); text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:.28em; }
+.pbtns { display:grid; grid-template-columns:1fr 1fr; gap:.5rem; width:100%; } .pbtns button { height:2.875rem; border:.0938rem solid rgba(255,255,255,.5); font:700 .9062rem/1 var(--f); text-align:center; } .pbtns button:active { background:#fff; color:var(--k); } #padMenu { grid-column:1 / -1; }
+.pbtns .rescue { animation:rescueBlink .8s ease-in-out infinite; }
+/* 속도 · 순위 · 게이지 */
+.phud { display:grid; grid-template-columns:auto 1fr; align-items:end; gap:.6875rem .625rem; width:100%; }
+.ph-r { display:flex; align-items:flex-start; } .ph-r b { font:900 2.375rem/.86 var(--fn); font-stretch:125%; letter-spacing:-.04em; } .ph-r small { margin:.0625rem 0 0 .1875rem; font:800 .875rem/1 var(--fn); opacity:.85; }
+.ph-v { grid-column:2; display:flex; align-items:baseline; justify-content:flex-end; gap:.25rem; } .ph-v b { font:900 2.375rem/.86 var(--fn); font-stretch:125%; letter-spacing:-.045em; font-variant-numeric:tabular-nums; } .ph-v small { font:700 .6875rem/1 var(--fn); opacity:.85; }
+.ph-g { grid-column:1 / -1; display:flex; align-items:center; gap:.625rem; } .ph-g small { font:700 .8125rem/1 var(--f); white-space:nowrap; } .ph-g i { position:relative; flex:1; height:.375rem; background:rgba(255,255,255,.25); } .ph-g i b { position:absolute; left:0; top:0; bottom:0; width:0; background:var(--y); } .phud.low .ph-g i b { background:rgba(255,255,255,.7); } .phud.on .ph-g i b { background:#fff; } .phud.full .ph-g small { color:var(--y); }
 
-/* 버튼 운전 (v0.066 사용자 요청 "폰에서 버튼만으로", 폰 조향 '버튼'): 왼쪽 아래 ◀ ▶ · 오른쪽 사이드·부스트 / 브레이크·가속 · 가운데 위 상태·변속·복귀·메뉴 */
-#bwrap { padding:0; }
-.bpad { position:absolute; inset:0; touch-action:none; }
-.bpad button { position:absolute; border:0; padding:0; background:var(--pn); clip-path:var(--clip); color:var(--ink); font:800 1.05rem/1 var(--f-ui); touch-action:none; }
-.bpad button::after { content:''; position:absolute; left:0; right:0; bottom:0; height:.35rem; background:var(--bc, var(--ink)); }
-.bpad button.on { background:var(--bc, var(--ink)); color:#0b0c0f; }
-.bpad .bp-l, .bpad .bp-r { position:absolute; bottom:1rem; top:1rem; width:40%; }
-.bpad .bp-l { left:1rem; } .bpad .bp-r { right:1rem; }
-.bpad .bp-l button { top:28%; bottom:0; width:48%; --bc:#e9ebef; }
-.bpad [data-b="left"] { left:0; } .bpad [data-b="right"] { right:0; }
-.bpad .bp-l i { position:absolute; left:50%; top:50%; width:0; height:0; margin:-1.3rem 0 0 -.9rem; border:1.3rem solid transparent; border-left:1.9rem solid currentColor; border-right:0; }
-.bpad [data-b="left"] i { transform:scaleX(-1); }
-.bpad .bp-r button { width:48%; }
-.bpad [data-b="side"], .bpad [data-b="boost"] { top:0; height:30%; }
-.bpad [data-b="brake"], .bpad [data-b="gas"] { top:34%; bottom:0; }
-.bpad [data-b="side"], .bpad [data-b="brake"] { left:0; } .bpad [data-b="boost"], .bpad [data-b="gas"] { right:0; }
-.bpad [data-b="gas"] { --bc:var(--gas); } .bpad [data-b="brake"] { --bc:var(--brk); }
-.bpad [data-b="boost"] { --bc:#3fb4ff; } .bpad [data-b="side"] { --bc:#ffcf1a; }
-.bp-c { position:absolute; left:calc(40% + 1.6rem); right:calc(40% + 1.6rem); top:1rem; display:flex; flex-direction:column; align-items:center; gap:.5rem; }
-.bp-c .shift { flex:1; height:3.4rem; }
-.bp-c .small { padding-inline:0; white-space:nowrap; } /* (v0.103 작은 폰에서 '복귀'·'메뉴'가 두 줄로 꺾이던 것) */
-#status3 { font-size:.78rem; text-align:center; }
+/* ---------- 달리는 동안: 버튼 (누르는 자리는 게임 화면의 폰 단추와 같은 자리, 더 크게) ---------- */
+#bwrap { position:absolute; inset:0; background:var(--k); touch-action:none; --h:max(min(1.4px, calc(var(--vh) / 3.1), calc(var(--vw) / 6.5)), min(calc(var(--vh) / 4.2), calc(var(--vw) / 7.6))); }
+#bwrap .bpad { position:absolute; } #bwrap .bpad button::before { background:#1c1c1c; } #bwrap .bpad button.on::before { background:#fff; } #bwrap .bpad [data-b="gas"].on::before { background:var(--y); border-color:var(--y); }
+#bwrap .bpad .bp-l button { --d:calc(96 * var(--h)); height:calc(190 * var(--h)); } #bwrap .bpad [data-b="right"] { left:calc(97 * var(--h)); } #bwrap .bpad .bp-l i { bottom:calc(61 * var(--h)); }
+#bwrap > .phud, #bwrap > .pbtns { position:absolute; left:calc(50% + calc(2 * var(--h))); width:calc(196 * var(--h)); transform:translateX(-50%); z-index:1; } #bwrap > .phud { top:calc(20 * var(--h)); } #bwrap > #status3 { position:absolute; z-index:1; left:calc(50% + calc(2 * var(--h))); top:calc(100 * var(--h)); transform:translateX(-50%); } #bwrap > .pbtns { top:calc(136 * var(--h)); } #bwrap .pbtns .shift { height:calc(58 * var(--h)); }
 
-/* 맵 고르기 (v0.067): 게임 화면과 같은 카드 */
-#mapScreen { justify-content:flex-start; overflow:auto; }
-.mapcards { display:grid; grid-template-columns:repeat(auto-fit, minmax(11rem, 1fr)); gap:.7rem; width:min(100%, 46rem); }
-.mapcard { position:relative; display:flex; flex-direction:column; padding:0; background:var(--well); text-align:left; overflow:hidden; clip-path:var(--clip); }
-.mapcard.on { box-shadow:inset 0 0 0 .2rem var(--acc); }
-.mapcard:active { transform:translateY(1px); }
-.mc-img { position:relative; display:block; aspect-ratio:16 / 9; background:#111 center / cover no-repeat; }
-.mc-img::after { content:''; position:absolute; inset:0; background:linear-gradient(200deg, rgba(8,9,12,.78) 0 30%, rgba(8,9,12,0) 62%); }
-.mc-img svg { position:absolute; z-index:1; right:3%; top:5%; width:56%; overflow:visible; }
-.mc-road { fill:none; stroke:rgba(0,0,0,.6); stroke-width:5; stroke-linejoin:round; }
-.mc-line { fill:none; stroke:#fff; stroke-width:2.2; stroke-linejoin:round; }
-.mc-dot { fill:var(--acc); stroke:#fff; stroke-width:.9; }
-.mc-text { display:flex; flex-direction:column; gap:.15rem; padding:.5rem .8rem .6rem; }
-.mc-text b { font-weight:800; font-size:1.1rem; }
-.mc-text small { font-size:.78rem; color:var(--mute); }
-.mapcard em { position:absolute; z-index:2; left:.6rem; top:.5rem; padding:.18rem .5rem; font-weight:800; font-size:.7rem; font-style:normal; color:#fff; background:var(--acc); }
+/* ---------- 메뉴 · 설정 ---------- */
+#menuScreen .m-low::before { display:none; } #pMain #mStart { position:absolute; z-index:2; right:0; bottom:1.875rem; width:16.875rem; }
+#menuScreen .top > .mark { margin:.8125rem 0; font:900 1.0625rem/1 var(--fn); font-stretch:125%; letter-spacing:-.035em; color:#fff; position:static; } #pMain .online-note.hint { margin:0 0 .625rem; color:#fff; font-weight:700; }
+#pSets { left:50%; right:auto; width:min(27.5rem, 70%); transform:translate(-50%, -46%); } #pSets .opt { height:2.75rem; grid-template-columns:1fr 2.75rem 7.5rem 2.75rem; } #pSets .opt::before { display:none; }
 
-/* 랜덤 카드 (v0.068): 맵 사진들을 비스듬히 나눠 붙이고 가운데 큰 '?' */
-.mc-rand i { position:absolute; inset:0; background:center / cover no-repeat; clip-path:polygon(calc(var(--a) + 12%) 0, calc(var(--b) + 12%) 0, calc(var(--b) - 12%) 100%, calc(var(--a) - 12%) 100%); filter:saturate(.7) brightness(.75); }
-.mc-rand i:first-child { clip-path:polygon(0 0, calc(var(--b) + 12%) 0, calc(var(--b) - 12%) 100%, 0 100%); }
-.mc-rand i:last-of-type { clip-path:polygon(calc(var(--a) + 12%) 0, 100% 0, 100% 100%, calc(var(--a) - 12%) 100%); }
-.mc-rand::after { background:radial-gradient(circle at 50% 50%, rgba(8,9,12,.15), rgba(8,9,12,.6)); }
-.mc-rand b { position:absolute; z-index:1; left:50%; top:50%; transform:translate(-50%, -52%) skewX(-12deg); font:900 4.6rem/1 var(--f-num); color:#fff; text-shadow:0 .2rem 0 var(--acc), 0 0 1.4rem rgba(0,0,0,.7); }
+/* ---------- 결과 · 관전 · 설명 · 고치는 법 ---------- */
+#finishScreen .stk, #watchScreen .stk { display:flex; flex-direction:column; } #finishScreen .go:not(.alt), #watchScreen .go:not(.alt) { min-height:5.25rem; font-size:2.125rem; } #finishScreen .go.alt, #watchScreen .go.alt { min-height:3.5rem; font-size:1.4375rem; } #finishScreen .go:disabled { min-height:3.5rem; }
+#netScreen { z-index:8; background:var(--k) !important; } #netScreen .sheet { width:min(26.875rem, calc(100% - 2 * var(--sl))); } #netScreen .sheet h2 { font-size:2rem; } #netScreen .numl { margin-top:1rem; gap:.6875rem; } html:not(.por) #netScreen .stk { width:min(21.25rem, 40%); } html:not(.por) #netScreen .stk .go:not(.alt) { min-height:4.875rem; font-size:1.875rem; }
+.sheet p:empty { display:none; }
 
-/* (v0.158) 걸려서 못 움직이면 복귀 단추가 크게 빛남 */
-/* (v0.160 사용자 요청 "복귀가 '살짝만' 커지고 깜빡이게") */
-@keyframes rescueBlink { 0%, 45% { background:#ffd640; color:#1a1400; } 55%, 100% { background:rgba(255,214,64,.28); color:#ffe9a0; } }
-.small.rescue { transform:scale(1.1); z-index:2; animation:rescueBlink .8s ease-in-out infinite; }
+/* ---------- 폰을 세로로 든 채 (화면 세로 고정이거나 아직 안 돌렸을 때): 고르는 것은 위, 누르는 큰 단추는 맨 아래 ---------- */
+.por #stage #ver { display:none !important; }
+.por .m-low { bottom:6.5rem; } .por .modes { justify-content:space-between; gap:0; } .por .modes button { font-size:1.4375rem; } .por .opts { margin-right:0; gap:.75rem .75rem; } .por .opts + .hint { margin-right:0; }
+.por #pMain #mStart { left:0; bottom:0; width:auto; min-height:5.25rem; padding-left:4.25rem; font-size:2.0625rem; } .por #pMain #mStart::before { left:1.625rem; width:1.375rem; height:1.8125rem; margin-top:-.9062rem; }
+.por #pSets { left:var(--sl); right:var(--sr); width:auto; transform:translateY(-46%); } .por #pSets .opt { height:3.25rem; } .por #pSets .opt span, .por #pSets .opt b { font-size:1rem; }
+.por .mapcards { flex-direction:column; } .por .mapcard img { left:0; width:100%; transform:none; } .por .mapcard .mc, .por .mapcard:first-child .mc, .por .mapcard:last-child .mc { left:var(--sl); right:var(--sr); bottom:1.375rem; } .por .mapcard .mc::after { bottom:-1.375rem; } .por .mapcard .mc svg { bottom:.25rem; width:6rem; height:3.25rem; }
+.por #carScreen { grid-template-columns:minmax(0, 1fr); grid-template-rows:minmax(0, 1fr) auto; padding:calc(1.6 * var(--r)) 0 0; }
+.por .pc-l { padding:0 var(--sr) calc(.4 * var(--r)) var(--sl); } .por #pcPic { margin:calc(.6 * var(--r)) 0; }
+.por .pc-i { flex-direction:row; align-items:center; gap:calc(1.4 * var(--r)); padding:calc(.6 * var(--r)) var(--sr) calc(1.4 * var(--r)) var(--sl); } .por #pcHex { width:54%; margin:0 0 0 calc(-.4 * var(--r)); } .por .pc-s { flex:1; grid-template-columns:1fr; margin:0; gap:calc(1.3 * var(--r)); }
+.por .pc-foot .go { min-height:calc(4.6 * var(--r)); font-size:calc(1.75 * var(--r)); } .por #pcWait { right:0; left:0; width:auto; }
+.por #bwrap { --h:calc(var(--vw) / 4.55); } .por #bwrap .bpad { inset:0 0 calc(var(--vh) * 9); }
+.por #bwrap > .phud, .por #bwrap > .pbtns, .por #bwrap > #status3 { left:50%; } .por #bwrap > .phud, .por #bwrap > .pbtns { width:calc(100% - 2 * var(--sl)); } .por #bwrap > .phud { top:2.125rem; } .por #bwrap > #status3 { top:8rem; } .por #bwrap > .pbtns { top:10.375rem; } .por #bwrap .pbtns button { height:3.375rem; } .por #bwrap .pbtns .shift { height:5.25rem; }
+.por .ph-r b, .por .ph-v b { font-size:2.875rem; }

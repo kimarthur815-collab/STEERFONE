@@ -3,9 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0d0f12">
+<meta name="theme-color" content="#0d0d0d">
 <meta name="robots" content="noindex">
 <meta name="color-scheme" content="dark">
+<link rel="icon" href="img/icon-180.png">
 <title>STEERFONE</title>
 <script id="open-logic">
 // (v0.165 사용자 "인스타에 홍보하면 인스타에서 들어가져서 전체화면이 하얀색 뭐가 살짝남아 불편")
@@ -58,66 +59,47 @@ var OPEN = (function () {
   if (window.OPENED.auto && w.meta) document.write('<meta http-equiv="refresh" content="0;url=' + w.url + '">');
 })();
 </script>
+<link rel="stylesheet" href="fonts/steer/steer.css">
 <style>
-@font-face { font-family:'Saira Condensed'; font-weight:900; font-display:swap; src:url(fonts/saira/saira-condensed-latin-900-normal.woff2) format('woff2'); }
-:root { --acc:#d0101a; --ink:#fff; --mute:#c3c7ce; --well2:rgba(39,41,48,.92); --panel:rgba(13,14,17,.92); --rad:4px; }
-* { box-sizing:border-box; }
+/* (v0.170) 게임 첫 화면과 같은 모양: 사진 위에 노란 큰 글자, 맨 아래 꽉 찬 노란 단추. 게임을 불러오기 전이라 css/style.css 없이 이 페이지 안에서 끝냄 */
+:root { --y:#ffc400; --k:#0d0d0d; --f:'Steer Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif; --fh:'Steer Black', var(--f); --fn:'Steer Wide', 'Steer Gothic', sans-serif; --s:max(1.25rem, env(safe-area-inset-left)); }
+* { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
 [hidden] { display:none !important; }
-html, body { margin:0; height:100%; background:#0b0c0f; color:var(--ink); font:400 16px/1.45 'Pretendard Variable', Pretendard, -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif;
-  -webkit-font-smoothing:antialiased; -webkit-text-size-adjust:100%; word-break:keep-all; overflow-wrap:anywhere; }
-body { position:relative; min-height:100vh; min-height:100dvh; overflow:hidden auto; -webkit-tap-highlight-color:transparent; }
-#pic { position:fixed; inset:0; background:#0b0c0f url(img/open.webp) 50% 0 / cover no-repeat; }
-#in { position:relative; isolation:isolate; overflow:hidden; min-height:100vh; min-height:100dvh; display:flex; flex-direction:column; justify-content:flex-end; padding:5.5rem max(1.25rem, env(safe-area-inset-right)) calc(1.25rem + env(safe-area-inset-bottom)) max(1.25rem, env(safe-area-inset-left)); }
-#box { position:relative; width:100%; max-width:26rem; margin:0 auto; }
-#box::before { content:''; position:absolute; z-index:-1; inset:-6rem -60vw -4rem; background:linear-gradient(180deg, rgba(11,12,15,0), rgba(11,12,15,.5) 5.5rem, rgba(11,12,15,.84) 11rem, #0b0c0f 85%); } /* (작은 폰에서도 글자가 늘 어두운 바탕 위에) */
+html, body { height:100%; background:var(--k); color:#fff; font:500 1rem/1.45 var(--f); -webkit-font-smoothing:antialiased; -webkit-text-size-adjust:100%; word-break:keep-all; overflow-wrap:anywhere; }
 .leave body { display:none; }
-.mark { margin:0 0 .95rem; font:900 2.7rem/.95 'Saira Condensed', 'Arial Narrow', sans-serif; letter-spacing:.01em; display:inline-block; transform:skewX(-12deg); transform-origin:0 100%; white-space:nowrap; }
-.mark::before { content:''; display:inline-block; width:.2em; height:.7em; margin-right:.28em; background:var(--acc); vertical-align:-.03em; }
-h1 { margin:0; font-size:1.28rem; line-height:1.35; font-weight:800; letter-spacing:-.01em; }
-p { margin:.3rem 0 0; color:var(--mute); }
-a, button { display:block; width:100%; border:0; border-radius:var(--rad); font-family:inherit; line-height:1.2; text-align:center; text-decoration:none; color:var(--ink); cursor:pointer; }
-#go { margin-top:1.15rem; padding:1.08rem 1rem; background:var(--acc); font-size:1.2rem; font-weight:800; }
-#go:active, .two button:active { transform:translateY(1px); }
-.two { display:flex; gap:.5rem; margin-top:.5rem; }
-.two button { flex:1; padding:.85rem .4rem; background:var(--well2); font-size:.98rem; font-weight:700; white-space:nowrap; }
-#hint { font-size:.92rem; margin-top:.85rem; }
+#pic { position:fixed; inset:0; background:var(--k) url(img/ui/lobby.webp) 31% 50% / cover no-repeat; } #pic::after { content:''; position:absolute; inset:0; background:linear-gradient(0deg, rgba(13,13,13,.94) 22%, rgba(13,13,13,0) 66%); }
+#in { position:relative; display:flex; flex-direction:column; min-height:100vh; min-height:100dvh; overflow:hidden; }
+.mark { margin:-1.07vw 0 auto 1.78vw; font:900 12.263vw/1 var(--fn); font-stretch:125%; letter-spacing:-.045em; color:var(--y); white-space:nowrap; }
 /* 앱 메뉴(⋯)가 오른쪽 위에 있는 앱: 거기를 가리킴. 저절로 넘어가면 볼 일이 없어서 조금 늦게 나옴 */
-#tag { position:absolute; top:.6rem; right:.7rem; display:flex; align-items:flex-start; gap:.55rem; padding:.62rem .7rem .68rem .85rem; background:var(--panel); border-radius:var(--rad); font-size:.92rem; line-height:1.4; animation:tag .25s 1.6s both; }
-#tag b { font-weight:800; }
-#tag svg { flex:none; width:1.5rem; height:1.5rem; margin-top:-.05rem; }
-#tag i { font-style:normal; letter-spacing:.06em; font-weight:800; }
-@keyframes tag { from { opacity:0; transform:translateY(-.4rem); } }
+#in.top .mark { margin-top:4.3rem; } #tag { position:absolute; right:0; top:0; display:flex; align-items:flex-start; gap:.7rem; padding:.75rem .85rem .85rem 1.1rem; background:var(--k); font:500 .95rem/1.4 var(--f); animation:tag .2s 1.6s both; }
+#tag b { font-weight:800; } #tag i { font:800 1rem/1 var(--f); letter-spacing:.06em; } #tag svg { flex:none; width:1.5rem; height:1.5rem; } @keyframes tag { from { opacity:0; transform:translateY(-100%); } }
+.txt { padding:5rem var(--s) 1.2rem; } h1 { font:400 1.72rem/1.22 var(--fh); letter-spacing:-.035em; text-wrap:balance; } .txt p { margin-top:.5rem; color:rgba(255,255,255,.86); } #hint { font-size:.92rem; color:rgba(255,255,255,.7); }
+a, button { border:0; border-radius:0; background:none; color:#fff; text-align:left; text-decoration:none; cursor:pointer; }
+#go { position:relative; display:flex; align-items:center; min-height:6rem; padding:0 1rem 0 4.4rem; background:var(--y); color:var(--k); font:400 2.15rem/1.05 var(--fh); letter-spacing:-.035em; }
+#go::before { content:''; position:absolute; left:1.7rem; top:50%; width:1.4rem; height:1.85rem; margin-top:-.92rem; background:currentColor; clip-path:polygon(0 0, 100% 50%, 0 100%); } #go:active { background:#fff; }
+.two { display:flex; background:var(--k); padding-bottom:env(safe-area-inset-bottom); } .two button { flex:1 1 auto; min-height:4rem; padding:0 1rem 0 1.25rem; font:400 1.2rem/1.1 var(--fh); letter-spacing:-.03em; } .two button + button { box-shadow:inset 1px 0 0 rgba(255,255,255,.2); } .two button:active { background:#fff; color:var(--k); }
+a:focus-visible, button:focus-visible { outline:3px solid #fff; outline-offset:-5px; }
 @media (orientation:landscape) and (max-height:560px) {
-  #pic { right:46%; background-position:50% 22%; }
-  #pic::after { content:''; position:absolute; inset:0; background:linear-gradient(90deg, rgba(11,12,15,0) 62%, #0b0c0f 100%); }
-  #box::before { display:none; }
-  #in { padding-top:1rem; padding-bottom:1rem; justify-content:center; align-items:flex-end; }
-  #box { margin:0; width:48%; max-width:24rem; }
-  #in.top { justify-content:flex-end; }
-  .mark { font-size:2.1rem; margin-bottom:.5rem; } h1 { font-size:1.12rem; } p { margin-top:.15rem; font-size:.92rem; }
-  #go { margin-top:.7rem; padding:.82rem 1rem; } .two button { padding:.74rem .4rem; } #hint { margin-top:.55rem; font-size:.86rem; }
+  #pic { background-position:50% 62%; } #pic::after { background:linear-gradient(0deg, rgba(13,13,13,.75), rgba(13,13,13,.1) 70%); }
+  #in.top .mark { margin-top:-.7vw; font-size:8.1vw; } .txt { position:absolute; left:0; bottom:0; width:46%; padding:0 1rem 1.5rem var(--s); text-shadow:0 1px 4px rgba(0,0,0,.6); } h1 { font-size:1.5rem; }
+  .stk { position:absolute; right:0; bottom:1.5rem; width:min(25rem, 52%); } #go { min-height:4.9rem; font-size:1.9rem; } .two { padding-bottom:0; } .two button { min-height:3.2rem; font-size:1.05rem; }
 }
-@media (orientation:portrait) and (max-height:500px) { .mark { font-size:2.1rem; margin-bottom:.5rem; } h1 { font-size:1.14rem; } #go { margin-top:.8rem; padding:.95rem 1rem; } #in { padding-top:5rem; } }
+@media (orientation:portrait) and (max-height:500px) { .txt { padding-top:1.4rem; } h1 { font-size:1.45rem; } #go { min-height:4.7rem; font-size:1.8rem; } .two button { min-height:3.3rem; } }
 </style>
 </head>
 <body>
 <div id="pic"></div>
 <main id="in">
-  <div id="tag" hidden><span>안 열리면 여기 <i>⋯</i> 누르고<br><b>외부 브라우저에서 열기</b></span><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" aria-hidden="true"><path d="M4 20 19 5M8.5 4.5H19.5V15.5"/></svg></div>
-  <div id="box">
-    <div class="mark">STEERFONE</div>
-    <h1 id="t1"></h1>
-    <p id="t2"></p>
-    <a id="go" href="#"></a>
-    <div class="two"><button id="copy" type="button">주소 복사</button><button id="stay" type="button">그냥 여기서 하기</button></div>
-    <p id="hint" hidden></p>
-  </div>
+  <div class="mark">STEERFONE</div>
+  <div class="txt"><h1 id="t1"></h1><p id="t2"></p><p id="hint" hidden></p></div>
+  <div class="stk"><a id="go" href="#"></a><div class="two"><button id="copy" type="button">주소 복사</button><button id="stay" type="button">그냥 여기서 하기</button></div></div>
+  <div id="tag" hidden><span>안 열리면 여기 <i>⋯</i> 누르고<br><b>외부 브라우저에서 열기</b></span><svg viewBox="0 0 24 24" fill="none" stroke="#ffc400" stroke-width="2.8" aria-hidden="true"><path d="M4 20 19 5M8.5 4.5H19.5V15.5"/></svg></div>
 </main>
 <script>
 (function () {
   var O = window.OPENED; if (!O) return;
   var $ = function (id) { return document.getElementById(id); }, n = O.a.name, br = O.ios ? '사파리' : O.w.any || /^(kakao|line)$/.test(O.a.id) ? '브라우저' : '크롬'; // (카톡·라인은 폰의 기본 브라우저로 엶)
-  $('t1').textContent = O.ios ? n + ' 안에서는 화면이 작게 나와요' : n + ' 안에서는 전체화면이 안 돼요';
+  $('t1').textContent = O.ios ? n + ' 안에서는 화면이 작게 나와요' : n + ' 안에서는 전체화면이 안\u00a0돼요';
   $('t2').textContent = br + (O.ios ? '에서 열면 더 크게 나와요.' : '에서 열면 화면에 꽉 차요.');
   $('go').textContent = br + (br === '크롬' ? '으로 열기' : '로 열기'); $('go').href = O.w.url;
   if (O.a.top) { $('tag').hidden = false; $('in').className = 'top'; }

@@ -31,11 +31,11 @@ def main():
         pg.on('pageerror', lambda e: errors.append(str(e)[:300]))
         pg.goto(URL, wait_until='domcontentloaded', timeout=180000)
         pg.wait_for_function("window.__sf && window.__sf.net", timeout=120000)
-        pg.click('.kb >> nth=0', timeout=180000)
+        pg.click('#lbMain .kb', timeout=180000)
         pg.wait_for_function("window.__sf.mode === 'menu'", timeout=60000)
         place = lambda **a: pg.evaluate(f"({PLACE})({json.dumps(a)})")
         if WHAT in ('rail', 'all'):
-            pg.click('#menu button[data-k="mode"][data-v="free"]')
+            pg.click('#mModes [data-v="free"]')
             pg.click('#startBtn', timeout=120000); pg.click('#pkNext', timeout=120000); pg.click('#mapCards .mapcard.on', timeout=120000)
             pg.wait_for_function("window.__sf.mode === 'free'", timeout=120000)
             pg.evaluate("window.__sf.world.debugTod = 0.4")
@@ -58,7 +58,7 @@ def main():
             pg.keyboard.press('Escape')
             pg.wait_for_function("window.__sf.mode === 'menu'", timeout=60000)
         if WHAT in ('car', 'all'):
-            pg.click('#menu button[data-k="mode"][data-v="race"]')
+            pg.click('#mModes [data-v="race"]')
             pg.evaluate("window.__sf.TEST.hold = true")
             pg.click('#startBtn', timeout=120000); pg.click('#pkNext', timeout=120000); pg.click('#mapCards .mapcard.on', timeout=120000)
             pg.wait_for_function("window.__sf.mode === 'grid'", timeout=120000)

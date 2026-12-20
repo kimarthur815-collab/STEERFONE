@@ -480,6 +480,8 @@ export class PhoneNet extends Emitter {
     if (d && d.t === 'ping') { this.lastPing = performance.now(); this.send({ t: 'pong', t0: d.t0 }); this.emit('ping', d); return; }
     this.emit('msg', d);
   }
+  // (v0.170) 권한을 켜고 돌아와 '다시 연결'을 누름: 중계를 놓고 직접부터 다시
+  retry() { this.relayed = false; this.more = 2; if (this.open) this._drop(); else { this._relayOff(); this._go(); } }
   _drop() { const c = this.conn; if (!c || !this.open) return; this._closed(c); try { c.close(); } catch (e) { /* */ } }
   _closed(c) {
     if (this.conn !== c || !this.open) return;
