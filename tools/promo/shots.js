@@ -33,6 +33,8 @@ S_('c9', { pre: 0.8, shadow: 20, tod: JT, yawK: 30, rate: (ft) => R9(ft), feel: 
     F.ctl = [(c) => { const o = F.follow(0, 0, 400)(c); o.gas = 1; o.brake = 0; o.steer *= 0.6; o.boost = true; if (c.air) { if (F.bk.at < 0) F.bk.at = F.t; const a = F.t - F.bk.at; o.boost = TAPS.some(([p, q]) => a >= p && a < q) || a > 1.6; } return o; }]; },
   cam: (t, F) => { const ft = F.ft, [az, R, h, lh, fov, roll] = F.spl(ft, C9K), a = (az * Math.PI) / 180, B = F.bk, v = F.S.car.u; if (ft > DN) B.lag += (v * Math.min(1, (ft - DN) / 0.75)) / 30; const sh = F.shake(ft, ft < UP ? 0.02 : ft > DN ? 0.085 * Math.exp(-(ft - DN) * 4) : 0);
     return { pos: F.add(F.rel(0, Math.sin(a) * R, h, Math.cos(a) * R - B.lag), sh), look: F.rel(0, 0, lh, 0), fov, roll }; } });
+// 앱 안 브라우저로 열었을 때 나오는 화면(open.html)의 세로 그림: c9의 한 순간을 조금 멀리, 아래쪽엔 글자 자리를 비워서
+S_('o1', { ...SHOTS.c9, cam: (t, F) => { const c = SHOTS.c9.cam(t, F), k = 1.5, h = 1.35; return { pos: c.pos.map((v, i) => c.look[i] + (v - c.look[i]) * k - (i === 1 ? h : 0)), look: c.look.map((v, i) => v - (i === 1 ? h : 0)), fov: c.fov, roll: (c.roll || 0) * 0.5 }; } }); SHOTS.o1.dur = SHOTS.c9.dur;
 // ---------- 해안 ----------
 const CD = 0.03; // 한낮에 가까운 밝기
 // 폰 자세: 핸들처럼 돌린 각(오른쪽 +°) → 화면에선 시계 방향

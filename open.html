@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d0f12">
+<meta name="robots" content="noindex">
+<title>STEERFONE</title>
+<script id="open-logic">
+// (v0.165 사용자 "인스타에 홍보하면 인스타에서 들어가져서 전체화면이 하얀색 뭐가 살짝남아 불편")
+// 인스타·카톡처럼 앱 안의 작은 브라우저로 열렸을 때 나오는 페이지 (index.html 맨 위에서 보냄). 게임을 불러오기 전에 크롬·사파리로 넘김.
+//   들어오자마자 한 번 저절로 넘기기를 해 보고(앱이 막으면 아무 일도 안 일어남), 안 되면 단추 → 그래도 안 되면 앱 메뉴로 여는 법.
+//   '그냥 여기서 하기'를 누르면 이 창에서는 다시 안 물음. 앱 이름·여는 법은 여기 APPS·way 한 곳에만 있음 (시험: tests/open.test.mjs)
+var OPEN = (function () {
+  var KEEP = /^(stay|nochrome|openpage|openExternalBrowser)$/; // 이 페이지가 쓰는 것 — 게임 주소에선 뺌
+  // [찾을 글자, 이름, 저절로 넘겨 볼지, 앱 메뉴가 오른쪽 위에 있는지]
+  var APPS = [
+    ['threads', /Barcelona/i, '스레드', 1, 1], ['instagram', /Instagram/i, '인스타', 1, 1], ['messenger', /MessengerForiOS|Orca-Android|MessengerLite/i, '메신저', 1, 1],
+    ['facebook', /FBAN|FBAV|FB_IAB|FBIOS|IABMV/i, '페이스북', 1, 1],
+    ['kakao', /KAKAOTALK/i, '카톡', 1, 0], ['line', /\bLine\//i, '라인', 1, 0], ['naver', /NAVER\(inapp/i, '네이버 앱', 1, 0], ['daum', /DaumApps/i, '다음 앱', 1, 0],
+    ['tiktok', /musical_ly|TikTok|BytedanceWebview|\btrill_/i, '틱톡', 1, 0], ['x', /Twitter for i|TwitterAndroid/i, 'X', 1, 0], ['snap', /Snapchat/i, '스냅챗', 1, 0],
+    ['everytime', /everytimeapp/i, '에브리타임', 1, 0], ['band', /\bBAND\//, '밴드', 1, 0], ['other', /; wv\)/, '이 앱', 0, 0],
+  ];
+  function app(ua) { for (var i = 0; i < APPS.length; i++) if (APPS[i][1].test(ua)) return { id: APPS[i][0], name: APPS[i][2], auto: !!APPS[i][3], top: !!APPS[i][4] }; return null; }
+  function ios(ua, touch) { return /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && touch > 1); }
+  // 게임 주소 (친구 방 링크의 ?join= 은 그대로)
+  function game(href, extra) {
+    var u = new URL('./', href), q = new URL(href).searchParams;
+    q.forEach(function (v, k) { if (!KEEP.test(k)) u.searchParams.set(k, v); });
+    for (var k in extra || {}) u.searchParams.set(k, extra[k]);
+    return u.href;
+  }
+  // 바깥 브라우저로 여는 주소. meta = 페이지를 읽는 동안 <meta refresh>로 넣어야 먹는 것 (아이폰 인스타·스레드: 앱의 '외부 브라우저에서 열기'와 같은 일)
+  function way(a, isIos, href) {
+    var to = game(href), e = encodeURIComponent(to);
+    if (a.id === 'kakao') return { url: 'kakaotalk://web/openExternal?url=' + e };
+    if (a.id === 'line') return { url: game(href, { openExternalBrowser: 1 }) };
+    if (isIos) {
+      if (a.id === 'instagram') return { url: 'instagram://extbrowser/?url=' + e, meta: 1 };
+      if (a.id === 'threads') return { url: 'barcelona://extbrowser/?url=' + e, meta: 1 };
+      return { url: 'x-safari-' + to, tap: 1 }; // (저절로는 안 함: 누를 때만)
+    }
+    var no = /[?&]nochrome\b/.test(href), back = new URL('open.html', href); // 크롬이 없는 폰: 이 페이지로 돌아와 기본 브라우저로
+    new URL(href).searchParams.forEach(function (v, k) { if (!KEEP.test(k)) back.searchParams.set(k, v); }); back.searchParams.set('nochrome', '1');
+    return { url: 'intent://' + to.replace(/^https?:\/\//, '') + '#Intent;scheme=https;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;' +
+      (no ? '' : 'package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(back.href) + ';') + 'end', any: no };
+  }
+  return { app: app, ios: ios, game: game, way: way };
+})();
+(function () {
+  if (typeof window === 'undefined' || !window.document) return;
+  var href = location.href, a = OPEN.app(navigator.userAgent), ios = OPEN.ios(navigator.userAgent, navigator.maxTouchPoints || 0);
+  if (!a) { document.documentElement.className = 'leave'; location.replace(OPEN.game(href)); return; } // 크롬·사파리에서 이 주소로 열림 (앱 메뉴의 '외부 브라우저에서 열기'로 온 사람) → 바로 게임
+  var w = OPEN.way(a, ios, href), key = 'steerfone.opened' + (w.any ? '2' : ''), tried = false;
+  try { tried = sessionStorage.getItem(key) === '1'; sessionStorage.setItem(key, '1'); } catch (e) { tried = true; }
+  window.OPENED = { a: a, ios: ios, w: w, auto: a.auto && !w.tap && !tried, game: OPEN.game(href) };
+  if (window.OPENED.auto && w.meta) document.write('<meta http-equiv="refresh" content="0;url=' + w.url + '">');
+})();
+</script>
+<style>
+@font-face { font-family:'Saira Condensed'; font-weight:900; font-display:swap; src:url(fonts/saira/saira-condensed-latin-900-normal.woff2) format('woff2'); }
+:root { --acc:#d0101a; --ink:#fff; --mute:#c3c7ce; --well2:rgba(39,41,48,.92); --panel:rgba(13,14,17,.92); --rad:4px; }
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }
+html, body { margin:0; height:100%; background:#0b0c0f; color:var(--ink); font:400 16px/1.45 'Pretendard Variable', Pretendard, -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif;
+  -webkit-font-smoothing:antialiased; -webkit-text-size-adjust:100%; word-break:keep-all; overflow-wrap:anywhere; }
+body { position:relative; min-height:100vh; min-height:100dvh; overflow:hidden auto; -webkit-tap-highlight-color:transparent; }
+#pic { position:fixed; inset:0; background:#0b0c0f url(img/open.webp) 50% 0 / cover no-repeat; }
+#in { position:relative; isolation:isolate; overflow:hidden; min-height:100vh; min-height:100dvh; display:flex; flex-direction:column; justify-content:flex-end; padding:5.5rem max(1.25rem, env(safe-area-inset-right)) calc(1.25rem + env(safe-area-inset-bottom)) max(1.25rem, env(safe-area-inset-left)); }
+#box { position:relative; width:100%; max-width:26rem; margin:0 auto; }
+#box::before { content:''; position:absolute; z-index:-1; inset:-6rem -60vw -4rem; background:linear-gradient(180deg, rgba(11,12,15,0), rgba(11,12,15,.5) 5.5rem, rgba(11,12,15,.84) 11rem, #0b0c0f 85%); } /* (작은 폰에서도 글자가 늘 어두운 바탕 위에) */
+.leave body { display:none; }
+.mark { margin:0 0 .95rem; font:900 2.7rem/.95 'Saira Condensed', 'Arial Narrow', sans-serif; letter-spacing:.01em; display:inline-block; transform:skewX(-12deg); transform-origin:0 100%; white-space:nowrap; }
+.mark::before { content:''; display:inline-block; width:.2em; height:.7em; margin-right:.28em; background:var(--acc); vertical-align:-.03em; }
+h1 { margin:0; font-size:1.28rem; line-height:1.35; font-weight:800; letter-spacing:-.01em; }
+p { margin:.3rem 0 0; color:var(--mute); }
+a, button { display:block; width:100%; border:0; border-radius:var(--rad); font-family:inherit; line-height:1.2; text-align:center; text-decoration:none; color:var(--ink); cursor:pointer; }
+#go { margin-top:1.15rem; padding:1.08rem 1rem; background:var(--acc); font-size:1.2rem; font-weight:800; }
+#go:active, .two button:active { transform:translateY(1px); }
+.two { display:flex; gap:.5rem; margin-top:.5rem; }
+.two button { flex:1; padding:.85rem .4rem; background:var(--well2); font-size:.98rem; font-weight:700; white-space:nowrap; }
+#hint { font-size:.92rem; margin-top:.85rem; }
+/* 앱 메뉴(⋯)가 오른쪽 위에 있는 앱: 거기를 가리킴. 저절로 넘어가면 볼 일이 없어서 조금 늦게 나옴 */
+#tag { position:absolute; top:.6rem; right:.7rem; display:flex; align-items:flex-start; gap:.55rem; padding:.62rem .7rem .68rem .85rem; background:var(--panel); border-radius:var(--rad); font-size:.92rem; line-height:1.4; animation:tag .25s 1.6s both; }
+#tag b { font-weight:800; }
+#tag svg { flex:none; width:1.5rem; height:1.5rem; margin-top:-.05rem; }
+#tag i { font-style:normal; letter-spacing:.06em; font-weight:800; }
+@keyframes tag { from { opacity:0; transform:translateY(-.4rem); } }
+@media (orientation:landscape) and (max-height:560px) {
+  #pic { right:46%; background-position:50% 22%; }
+  #pic::after { content:''; position:absolute; inset:0; background:linear-gradient(90deg, rgba(11,12,15,0) 62%, #0b0c0f 100%); }
+  #box::before { display:none; }
+  #in { padding-top:1rem; padding-bottom:1rem; justify-content:center; align-items:flex-end; }
+  #box { margin:0; width:48%; max-width:24rem; }
+  #in.top { justify-content:flex-end; }
+  .mark { font-size:2.1rem; margin-bottom:.5rem; } h1 { font-size:1.12rem; } p { margin-top:.15rem; font-size:.92rem; }
+  #go { margin-top:.7rem; padding:.82rem 1rem; } .two button { padding:.74rem .4rem; } #hint { margin-top:.55rem; font-size:.86rem; }
+}
+@media (orientation:portrait) and (max-height:500px) { .mark { font-size:2.1rem; margin-bottom:.5rem; } h1 { font-size:1.14rem; } #go { margin-top:.8rem; padding:.95rem 1rem; } #in { padding-top:5rem; } }
+</style>
+</head>
+<body>
+<div id="pic"></div>
+<main id="in">
+  <div id="tag" hidden><span>안 열리면 여기 <i>⋯</i> 누르고<br><b>외부 브라우저에서 열기</b></span><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" aria-hidden="true"><path d="M4 20 19 5M8.5 4.5H19.5V15.5"/></svg></div>
+  <div id="box">
+    <div class="mark">STEERFONE</div>
+    <h1 id="t1"></h1>
+    <p id="t2"></p>
+    <a id="go" href="#"></a>
+    <div class="two"><button id="copy" type="button">주소 복사</button><button id="stay" type="button">그냥 여기서 하기</button></div>
+    <p id="hint" hidden></p>
+  </div>
+</main>
+<script>
+(function () {
+  var O = window.OPENED; if (!O) return;
+  var $ = function (id) { return document.getElementById(id); }, n = O.a.name, br = O.ios ? '사파리' : O.w.any || /^(kakao|line)$/.test(O.a.id) ? '브라우저' : '크롬'; // (카톡·라인은 폰의 기본 브라우저로 엶)
+  $('t1').textContent = O.ios ? n + ' 안에서는 화면이 작게 나와요' : n + ' 안에서는 전체화면이 안 돼요';
+  $('t2').textContent = br + (O.ios ? '에서 열면 더 크게 나와요.' : '에서 열면 화면에 꽉 차요.');
+  $('go').textContent = br + (br === '크롬' ? '으로 열기' : '로 열기'); $('go').href = O.w.url;
+  if (O.a.top) { $('tag').hidden = false; $('in').className = 'top'; }
+  else { $('hint').hidden = false; $('hint').textContent = O.a.id === 'kakao' ? (O.ios ? '안 열리면 오른쪽 아래 공유 단추에서 Safari를 골라 주세요.' : '안 열리면 오른쪽 아래 메뉴에서 ‘다른 브라우저로 열기’를 눌러 주세요.') : '안 열리면 주소를 복사해서 ' + br + '에 붙여 넣어 주세요.'; }
+  $('copy').onclick = function () {
+    var b = this, ok = function () { b.textContent = '복사했어요'; setTimeout(function () { b.textContent = '주소 복사'; }, 2200); };
+    var old = function () { var t = document.createElement('textarea'); t.value = O.game; t.readOnly = true; t.style.cssText = 'position:fixed;top:0;opacity:0'; document.body.appendChild(t); t.select(); t.setSelectionRange(0, 9999); var y = false; try { y = document.execCommand('copy'); } catch (e) {} t.remove(); if (y) ok(); else prompt('이 주소를 복사해 주세요', O.game); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(O.game).then(ok, old); else old();
+  };
+  $('stay').onclick = function () { try { sessionStorage.setItem('steerfone.stay', '1'); } catch (e) {} var u = new URL(O.game); u.searchParams.set('stay', '1'); location.replace(u.href); };
+  setTimeout(function () { try { history.replaceState(null, '', O.game); } catch (e) {} }, 1200); // 앱 메뉴로 열거나 주소를 복사해도 게임 주소가 나가게 (저절로 넘기기를 건드리지 않게 조금 뒤에)
+  if (O.auto && !O.w.meta) setTimeout(function () { location.href = O.w.url; }, 250);
+})();
+</script>
+</body>
+</html>

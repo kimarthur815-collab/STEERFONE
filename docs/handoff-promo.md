@@ -8,3 +8,4 @@
   3. 찍기 `python3 tools/promo/film.py coast p1,e1 --mp4 --out final` (한 장 약 4초, CPU 하나씩 쓰니 맵 둘을 같이 돌리면 45분쯤) → `python3 tools/promo/mix.py final` (소리) → `python3 tools/promo/join.py` (합치기, `/tmp/promo`에 나옴)
 - 장면 하나만 바꾸면: 그 장면만 film.py → mix.py → join.py. 긴 장면은 둘로 나눠 같이 찍을 수 있음 (`--out half --part 0-124` · `--out half --part 124-228`). 불꽃 뭉치는 찍을 때마다 모양이 조금 달라서, 가운데를 한 번 더 찍어(`--out mid --part 110-138`) `seam.py`로 천천히 겹쳐 이음
 - `c9`의 떠오름·내려앉음이 음악과 맞는 값은 `edl.py` `UP`·`LAND`, 느리기는 `shots.js` `R9K`·`R9M`, 카메라는 `C9K`. 바꾸면 `flips.py`로 거꾸로 선 순간을 다시 재서 `mix.py` `FLIPS`에 넣기
+- `open.html`의 세로 그림(`img/open.webp`)은 장면 `o1`의 114번째 장: `film.py desert o1 --w 1080 --h 1920 --only 114 --out port` → 720×1280 webp
