@@ -9,8 +9,8 @@ export const BFX = {
   ring: { rate: 260, life: [0.16, 0.34], size: [0.13, 0.3], out: [1.5, 4], keep: 0.97, col: [4.6, 1.5, 0.3] }, // (v0.162) 공중 회전 불 고리: 1초에 덩어리 수 · 수명 · 크기 · 뿜는 빠르기 · 오토바이 빠르기를 따라가는 몫
   pop: { rpm: 5600, kmh: 45, n: 6 }, // 올려 변속하거나 가속을 떼면 배기구에서 펑 (스포츠카와 같은 때)
   knee: { lean: [0.46, 0.76], v: [12, 24], rate: 230, life: [0.18, 0.5] }, // 눕는 각(rad)·빠르기(m/s)가 이 사이에서 많아짐 · 1초에 개수
-  // (v0.162) 지나온 길을 따라 휘는 빛 줄: 시속 · 길이 초 [느릴 때, 빠를 때] · 마디 수 [내 것, 남의 것, 멀 때] · 밝기 · 가닥 [옆 m, 위 m, 반 너비 m, 밝기, 하얀 심] · 길바닥에 깔리는 빛
-  trail: { kmh: [70, 210], t: [0.08, 0.42], seg: [22, 16, 7], k: [0.25, 1], lines: [[0, 0, 0.125, 1, 1], [-0.085, 0.012, 0.05, 0.75, 0.5], [0.085, 0.012, 0.05, 0.75, 0.5], [-0.125, -0.03, 0.028, 0.45, 0.15], [0.125, -0.03, 0.028, 0.45, 0.15]], road: { w: 0.95, k: 0.2 } },
+  // (v0.162) 지나온 길을 따라 휘는 빛 줄: 시속 · 길이 m [느릴 때, 빠를 때] 내 것 len · 남의 것 lenO (v0.167 사용자 "오토바이 빠르게 달릴 때 불빛이 너무 길어" — 시속 210km에 25m였고 빠를수록 계속 길어졌음 → 내 것은 카메라에 닿기 전에 사라지게 3m, 남의 것은 6m까지) · 마디 수 [내 것, 남의 것, 멀 때] · 밝기 · 가닥 [옆 m, 위 m, 반 너비 m, 밝기, 하얀 심] · 길바닥에 깔리는 빛
+  trail: { kmh: [70, 210], len: [1, 3], lenO: [1.5, 6], hist: 0.5, seg: [14, 10, 5], k: [0.25, 1], lines: [[0, 0, 0.125, 1, 1], [-0.085, 0.012, 0.05, 0.75, 0.5], [0.085, 0.012, 0.05, 0.75, 0.5], [-0.125, -0.03, 0.028, 0.45, 0.15], [0.125, -0.03, 0.028, 0.45, 0.15]], road: { w: 0.95, k: 0.2 } },
   wind: { kmh: [115, 230], n: 22, r: [0.5, 1.5], z: [-2.6, 3.6], len: [1.5, 3.2], k: 1 }, // 몸 둘레를 스쳐 뒤로 흐르는 줄
 };
 const V = THREE.Vector3, rand = (a, b) => a + Math.random() * (b - a), ease = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -66,13 +66,13 @@ export function bikeFx(W, look, v, pos, vel, dt, own) {
   const R = BFX.trail, H = E.hist; at(BFX.lamp, _a); T.getWorldQuaternion(_q); _l.set(1, 0, 0).applyQuaternion(_q); _c.set(0, 1, 0).applyQuaternion(_q);
   if (H.length && Math.hypot(H[0].x - _a.x, H[0].y - _a.y, H[0].z - _a.z) > 10) H.length = 0;
   if (dt > 0 || !H.length) {
-    const o = H.length > 3 && W.t - H[H.length - 2].t > R.t[1] + 0.1 ? H.pop() : {};
+    const o = H.length > 3 && W.t - H[H.length - 2].t > R.hist ? H.pop() : {};
     o.x = _a.x; o.y = _a.y; o.z = _a.z; o.lx = _l.x; o.ly = _l.y; o.lz = _l.z; o.ux = _c.x; o.uy = _c.y; o.uz = _c.z; o.gx = pos.x; o.gy = pos.y; o.gz = pos.z; o.g = v.air ? 0 : 1; o.t = W.t; H.unshift(o);
   }
   E.bk = (E.bk || 0) + ((v.inBrk > 0.3 ? 1 : 0) - (E.bk || 0)) * (1 - Math.exp(-dt * 14));
   const s = ease(...R.kmh, kmh);
   if (s > 0.01 && H.length > 2) {
-    const N = own ? R.seg[0] : W._far(pos, 60) ? R.seg[2] : R.seg[1], span = Math.min(R.t[0] + (R.t[1] - R.t[0]) * s, W.t - H[H.length - 1].t), k = (R.k[0] + (R.k[1] - R.k[0]) * s) * (1 + 0.7 * E.bk);
+    const N = own ? R.seg[0] : W._far(pos, 60) ? R.seg[2] : R.seg[1], LN = own ? R.len : R.lenO, span = Math.min((LN[0] + (LN[1] - LN[0]) * s) / Math.max(8, kmh / 3.6), W.t - H[H.length - 1].t), k = (R.k[0] + (R.k[1] - R.k[0]) * s) * (1 + 0.7 * E.bk);
     if (span > 0.02) {
       const lines = N > R.seg[2] ? R.lines : R.lines.slice(0, 1), Z = lines.length + 1;
       for (let i = 0, h = 1; i <= N; i++) { // 같은 시간 간격으로 다시 찍음
