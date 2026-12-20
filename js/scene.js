@@ -815,7 +815,7 @@ export class World {
       }
       if (g.sled && !v.gone) { // (v0.142) 하늘을 나는 썰매: 날 밑으로 금빛·하얀 별가루, 떠오를 때 고리
         const on = v.sky > 0.02; if (on && !u.skyWas) W.add(v.x, v.z, -v.y, '#ffe9a8', 9); u.skyWas = on;
-        u.skA = (u.skA || 0) + (v.sky || 0) * (this.Q.name === 'high' ? 110 : 60) * dt; const ch = Math.cos(v.heading), sh = Math.sin(v.heading);
+        u.skA = (u.skA || 0) + (v.sky || 0) * ((this.Q.base || this.Q.name) === 'high' ? 110 : 60) * dt; const ch = Math.cos(v.heading), sh = Math.sin(v.heading);
         while (u.skA >= 1) { u.skA -= 1; const sl = Math.random() < 0.65, f = sl ? (v.tdx ?? -3.3) + 1.5 - Math.random() * 3 : 1.1 - Math.random() * 2.2, s = (sl ? v.tdy || 0 : 0) + (Math.random() - 0.5) * 1.5, w = Math.random() < 0.45; // (v0.149 썰매는 줄 끝에서 따로)
           sp.emit(v.x + ch * f - sh * s, v.z + 0.1 + Math.random() * 0.5, -(v.y + sh * f + ch * s), (v.u || 0) * ch * 0.35 + (Math.random() - 0.5), -0.4 + Math.random(), -(v.u || 0) * sh * 0.35 + (Math.random() - 0.5), 0.6 + Math.random() * 0.7, 0.06, 0.015, ...(w ? [4, 4.4, 5] : [6, 4, 1.2]), 1, 0.12); }
       }
@@ -1218,7 +1218,7 @@ export class World {
     this.coastDist = this.circuit ? () => CIRCUIT_INLAND : this.desert || this.winter ? () => 0 : undefined; // (서킷: 늘 내륙 — 해송·사이프러스, 사막: 나무 없음)
     const forestTex = forestDensityTexture(fcx, fcy, this.coastDist);
     this.forestInfo = { tex: forestTex, cx: fcx, cy: fcy, span: FOREST.texSpan, fade: [Q.trees.far * 0.75, Q.trees.far] };
-    if (this.desert) this.desertTex = desertTextures(Math.min(Q.name === 'high' ? 8 : (Q.base || Q.name) === 'low' ? 2 : 4, this.renderer.capabilities.getMaxAnisotropy())); // (v0.117)
+    if (this.desert) this.desertTex = desertTextures(Math.min((Q.base || Q.name) === 'high' ? 8 : (Q.base || Q.name) === 'low' ? 2 : 4, this.renderer.capabilities.getMaxAnisotropy())); // (v0.117)
     const circ = this.circuit ? { cx: fcx, cy: fcy, r: Math.max(bx1 - bx0, by1 - by0) * 0.62 } : null;
     if (this.winter) this._winterLand();
     else this.groundMat = addLampPools(makeGroundMaterial(this.shared, { bump: Q.bump, forest: this.desert ? null : this.forestInfo, circuit: circ, desert: this.desert ? { floor: DESERT.floor, wash: DESERT.wash, tex: this.desertTex.uni, noise: this.sky.noise.texture, fine: (Q.base || Q.name) !== 'low' } : null }), this.lampU, 'lamp-ground'); if (Q.noiseTex && !this.winter) { bakeNoise(this.renderer); noiseTex(this.groundMat); }

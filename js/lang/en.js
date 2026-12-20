@@ -14,7 +14,7 @@ export const EN = {
   '조향 감도': 'Sensitivity', '둔하게': 'Low', '예민': 'High', '아주 예민': 'Very high', '예민할수록 조금만 돌려도 많이 꺾여요': 'Higher means a small turn steers more',
   '프레임': 'Frame rate', '최대': 'Max', '1초에 60장쯤만 그려서 덜 뜨거워져요': 'About 60 frames a second, so your device runs cooler', '더 부드럽지만 기기가 뜨거워져요': 'Smoother, but your device runs hotter',
   '카메라': 'Camera', '느리게': 'Slow', '빠르게': 'Fast', '꺾을 때 화면이 얼마나 빨리 따라갈지 정해요. 어지러우면 느리게로 해 보세요': 'How fast the view follows your turns. Feeling dizzy? Try Slow',
-  '그래픽': 'Graphics', '아주 낮음': 'Very low', '낮음': 'Low', '중간': 'Medium', '높음': 'High',
+  '그래픽': 'Graphics', '아주 낮음': 'Very low', '낮음': 'Low', '중간': 'Medium', '높음': 'High', '매우 높음': 'Ultra',
   '전체화면': 'Full screen', '시작할 때 화면을 꽉 채워요': 'Fills the screen when you start', '브라우저 창 그대로 해요': 'Stays in the browser window',
   '음악': 'Music', '달릴 때 나오는 배경 음악이에요. 효과음은 그대로예요': 'Background music while you drive. Sound effects stay on', '배경 음량': 'Music volume',
   '하는 법': 'How to', '설정을 나가면 화면을 다시 불러와서 바뀌어요': 'The game reloads to apply this when you leave settings', "이 기기에는 '{0}'이 맞아요": "'{0}' suits this device",

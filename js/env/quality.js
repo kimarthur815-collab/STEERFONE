@@ -2,10 +2,10 @@
 // (v0.175 발열) 화면이 1초에 hz번 바뀔 때 몇 번에 한 번 그릴지: 60~82장이 되게 (mode 'max'면 늘 1)
 export const paceOf = (hz, mode) => (mode === 'max' || !(hz > 0) ? 1 : Math.max(1, Math.floor(hz / 58)));
 // (v0.175 발열) 고해상도 화면(맥북·2.5K·4K)에서 그리는 픽셀 수의 위쪽 한계 (글자·단추는 화면 그대로 또렷함)
-export const MAX_PIX = { high: 3.0e6, mid: 2.4e6, low: 2.4e6, min: 2.4e6 };
+export const MAX_PIX = { ultra: 3.0e6, high: 3.0e6, mid: 2.4e6, low: 2.4e6, min: 2.4e6 };
 export const dprFor = (Q, dpr, w, h) => Math.min(dpr, Q.dpr, Math.max(0.5, Math.sqrt(MAX_PIX[Q.name] / Math.max(1, w * h))));
-// 주소에 ?q=min|low|mid|high 로 바꿔 볼 수 있음. 해상도는 따로 프레임에 맞춰 자동 조절(DynRes)
-const TIERS = {
+// 주소에 ?q=min|low|mid|high|ultra 로 바꿔 볼 수 있음. 해상도는 따로 프레임에 맞춰 자동 조절(DynRes)
+export const TIERS = {
   high: {
     name: 'high', dpr: 2, samples: 4, fxaa: false, envSize: 128, pmremSize: 128, envStep: 0.12, skySteps: 40, cloudShadow: 3,
     oceanDet: 256, oceanWaves: 48, oceanEvery: 1, lace: 2, fragWaves: 8, nearDeriv: false, bump: 3, far: [60, 500, 3000],
@@ -54,7 +54,13 @@ const TIERS = {
   },
 };
 
-// 메뉴 '그래픽'에서 고른 등급 (기기에 기억): 'auto' | 'min' | 'low' | 'mid' | 'high'
+// (v0.178 사용자 결정 "매우 높음 새로 추가") 매우 높음(ultra) = 예전 높음 그대로: 가장자리 MSAA 4배, 움직임 흐림도 원래 크기에서.
+//   높음은 가장자리를 MSAA 대신 FXAA로 (중간·낮음과 같은 방식, 나뭇잎 가장자리도 그쪽 방식) — 나무·그림자·땅·차 모양 등 나머지는 둘이 같음.
+//   사용자 PC 인텔 HD 4600 1080p 높음 사막에서 MSAA 풀기·지우기만 한 장 8ms쯤. 자동은 높음까지만 고름 (매우 높음은 메뉴에서)
+TIERS.ultra = { ...TIERS.high, name: 'ultra', base: 'high' };
+TIERS.high = { ...TIERS.high, samples: 0, fxaa: true };
+
+// 메뉴 '그래픽'에서 고른 등급 (기기에 기억): 'auto' | 'min' | 'low' | 'mid' | 'high' | 'ultra'
 export const QUALITY_KEY = 'steerfone.quality';
 export function qualityChoice() {
   try { const v = localStorage.getItem(QUALITY_KEY); if (TIERS[v]) return v; } catch (e) { /* 저장 안 되는 브라우저 */ }
@@ -114,7 +120,7 @@ const isPhone = () => typeof matchMedia !== 'undefined' && matchMedia('(pointer:
 
 // (성능 피드백) 해상도를 끝까지 낮춰도 계속 느렸던 기기: 다음에 켤 때 이 등급부터 (메뉴 '그래픽'에서 자동을 다시 고르면 지움)
 export const QUALITY_CAP_KEY = 'steerfone.quality.cap';
-const ORDER = ['low', 'mid', 'high'];
+const ORDER = ['low', 'mid', 'high', 'ultra'];
 export const lowerTier = (a, b) => (b && ORDER.indexOf(b) >= 0 && ORDER.indexOf(b) < ORDER.indexOf(a) ? b : a);
 export const tierBelow = (t) => ORDER[Math.max(0, ORDER.indexOf(t) - 1)];
 function savedCap() {

@@ -55,7 +55,7 @@ const post = new Post(renderer, scene, camera, sky, { samples: Q.samples, fxaa: 
 loadMsg('나무 만드는 중…');
 await nextPaint();
 const t0 = performance.now();
-const kit = new TreeKit(renderer, { leafTex: Q.name === 'high' ? 1024 : 512, impCell: Q.name === 'high' ? 256 : 128, a2c: Q.samples > 0 });
+const kit = new TreeKit(renderer, { leafTex: (Q.base || Q.name) === 'high' ? 1024 : 512, impCell: (Q.base || Q.name) === 'high' ? 256 : 128, a2c: Q.samples > 0 });
 const buildMs = Math.round(performance.now() - t0);
 
 // 줄 세우기: 종류마다 한 줄 (해안에서 안쪽으로 c m), 나무 사이 간격 26m

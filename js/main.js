@@ -204,14 +204,14 @@ const myColor = () => (menu.mode === 'online' && onlineNet.inRoom ? onlineNet.my
 const AIQ = []; // (v0.161) 다음 판 AI 탈것을 미리 뽑아 둔 것 (모양을 먼저 받아 두려고)
 const aiCar = () => AIQ.shift() || KINDS[Math.floor(Math.random() * KINDS.length)]; // (v0.095 사용자 결정 '세 가지를 똑같이 섞기' — 지금은 다섯)
 const manual = () => menu.gearbox === 'manual';
-// 그래픽 등급 (메뉴): 자동 · 낮음 · 중간 · 높음. 바꾸면 기기에 기억하고 화면을 다시 불러옴 (나무·그림자 등을 새로 만들어야 해서)
+// 그래픽 등급 (메뉴): 자동 · 아주 낮음 · 낮음 · 중간 · 높음 · 매우 높음 (v0.178). 바꾸면 기기에 기억하고 화면을 다시 불러옴 (나무·그림자 등을 새로 만들어야 해서)
 menu.gfx = qualityChoice();
 menu.fs = fullscreenAuto() ? 'auto' : 'off'; // (v0.121) 전체화면: 자동 · 끔
 // (v0.124 사용자 요청 "ai 좀 유저에 맞춰서 난이도 조금 변경되게") AI 맞춤: 켬(기본)이면 혼자 하는 레이스에서 판 안·판 사이로 AI 실력을 조금씩 맞춤 (js/ai.js FIT·bandBehind)
 menu.aifit = (() => { try { return localStorage.getItem('steerfone.aiFit') === 'off' ? 'off' : 'on'; } catch (e) { return 'on'; } })();
 const RFIT = { on: false, level: 'normal', done: false }; // 이번 판이 맞춤을 쓰나 (완주하면 한 번 기록)
 menu.map = MAP.id; // (v0.044) 맵: 바꾸면 기억하고 다시 불러옴 (나무·땅·벽을 새로 만들어야 해서)
-const GFX_NAME = { min: ko('아주 낮음'), low: ko('낮음'), mid: ko('중간'), high: ko('높음') };
+const GFX_NAME = { min: ko('아주 낮음'), low: ko('낮음'), mid: ko('중간'), high: ko('높음'), ultra: ko('매우 높음') };
 // 다시 불러오기 전 상태 (메뉴 값·조작 방식·방 코드·핸들 가운데) → 불러온 뒤 이어서
 let resume = null;
 try { resume = JSON.parse(sessionStorage.getItem('steerfone.resume') || 'null'); sessionStorage.removeItem('steerfone.resume'); } catch (e) { /* */ }

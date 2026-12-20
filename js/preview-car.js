@@ -112,7 +112,7 @@ const post = new Post(renderer, scene, camera, sky, { samples: Q.samples, fxaa: 
 // ---------- 차 ----------
 loadMsg('차 만드는 중…');
 await nextPaint();
-const kit = new CarKit(renderer, { level: ARGS.get('lod') || Q.name });
+const kit = new CarKit(renderer, { level: ARGS.get('lod') || Q.base || Q.name });
 let livery = { base: '#' + (ARGS.get('color') || 'a8121c'), number: ARGS.get('num') || '7', style: ARGS.get('style') || 'twotone' };
 const car = kit.create({ livery });
 car.position.copy(carPos);
@@ -162,11 +162,11 @@ function drive(c, dt, vK = 1, off = 0) {
 }
 function enterFP() {
   if (!fpCar) {
-    const fk = Q.name === 'high' ? kit : new CarKit(renderer, { level: 'fp' });
+    const fk = (Q.base || Q.name) === 'high' ? kit : new CarKit(renderer, { level: 'fp' });
     fpCar = fk.create({ livery, fp: true });
     fpCar.setLivery(livery);
     cockpitScene.add(fpCar);
-    fp = new FirstPerson(fpCar, { displayMaterial: (tex, level) => post.displayMaterial(tex, level), tier: Q.name, post });
+    fp = new FirstPerson(fpCar, { displayMaterial: (tex, level) => post.displayMaterial(tex, level), tier: Q.base || Q.name, post });
     if (track) {
       fpPhys = new Car();
       fpPhys.reset(track.x[startI], track.y[startI], Math.atan2(track.ty[startI], track.tx[startI]), track.z[startI]);
@@ -185,7 +185,7 @@ function enterFP() {
     // 운전석 그림자: 차 둘레만 촘촘하게 (지붕·기둥 그늘이 실내에 짐). 폰도 이것만은 켬
     renderer.shadowMap.enabled = true;
     cockpitSun.castShadow = true;
-    const sh = cockpitSun.shadow, R = 2.6, size = Q.name === 'high' ? 2048 : 1024;
+    const sh = cockpitSun.shadow, R = 2.6, size = (Q.base || Q.name) === 'high' ? 2048 : 1024;
     sh.mapSize.set(size, size);
     Object.assign(sh.camera, { left: -R, right: R, top: R, bottom: -R, near: 0.5, far: 30 });
     sh.camera.updateProjectionMatrix();

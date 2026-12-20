@@ -1,6 +1,6 @@
 // 그래픽 등급 테스트 (성능 피드백): node tests/quality.test.mjs
 import assert from 'node:assert/strict';
-import { gpuCap, phoneGood, lowerTier, tierBelow, autoTier, pickQuality, probeGL, DynRes, paceOf, dprFor, MAX_PIX } from '../js/env/quality.js';
+import { gpuCap, phoneGood, lowerTier, tierBelow, autoTier, pickQuality, probeGL, DynRes, paceOf, dprFor, MAX_PIX, TIERS } from '../js/env/quality.js';
 
 // 그래픽 칩 이름 → 등급 상한
 const cases = [
@@ -50,6 +50,18 @@ assert.equal(lowerTier('high', 'nonsense'), 'high');
 assert.equal(tierBelow('high'), 'mid');
 assert.equal(tierBelow('mid'), 'low');
 assert.equal(tierBelow('low'), 'low');
+assert.equal(tierBelow('ultra'), 'high');
+assert.equal(lowerTier('ultra', 'mid'), 'mid');
+assert.equal(lowerTier('ultra', null), 'ultra');
+
+// (v0.178) 매우 높음 = 예전 높음 그대로 (MSAA), 높음은 FXAA. 그 밖의 값은 둘이 같아야 함
+{
+  const U = TIERS.ultra, H = TIERS.high;
+  assert.equal(U.samples, 4); assert.equal(U.fxaa, false); assert.equal(U.base, 'high');
+  assert.equal(H.samples, 0); assert.equal(H.fxaa, true);
+  for (const k of new Set([...Object.keys(U), ...Object.keys(H)])) if (!['name', 'base', 'samples', 'fxaa'].includes(k)) assert.deepEqual(U[k], H[k], `매우 높음·높음의 ${k}가 같음`);
+  assert.equal(MAX_PIX.ultra, MAX_PIX.high);
+}
 
 // 브라우저 밖(테스트)에선 그래픽을 살펴보지 않고, 등급은 예전처럼 PC = 높음
 assert.equal(probeGL(), null);
