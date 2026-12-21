@@ -66,6 +66,8 @@ export class Track {
     // (v0.116 사막) desert: 사막 협곡 맵 (화면이 바다·숲 대신 협곡을 그림), railGaps: 처음부터 없는 가드레일 [{ side 0 왼쪽·1 오른쪽, s0, s1 }] (지름길 구멍)
     this.desert = !!def.desert;
     this.winter = !!def.winter; // (v0.143) 겨울 산장
+    this.city = !!def.city; this.decks = def.decks || []; this.tunnel = def.tunnel || null; // (도시) decks: 고가 구간 [[s0, s1]], tunnel: 천장이 있는 구간 [s0, s1]
+    this.skyIn = !!def.skyIn; // (도시) 썰매가 코스 밖(빌딩)으로는 못 날아감
     this.railGaps = def.railGaps || [];
     this.terrainOpts = def.terrain || null;
     // 1) 촘촘한 꺾은선 (높이 없으면 0)
@@ -152,6 +154,8 @@ export class Track {
         }
       }
     }
+    if (this.city) this.bridge.fill(0); // (도시) 고가는 정해 둔 구간만
+    for (const [a, b] of this.decks) for (let i = 0; i < N; i++) if (this.s[i] >= a && this.s[i] <= b) this.bridge[i] = 1;
     // (v0.074) 끊긴 자리 앞뒤는 고가 (상판 + 기둥, 밑은 맨땅 — 떨어지면 아래로)
     if (this.gap) for (let i = 0; i < N; i++) if (this.s[i] > this.gap[0] - this.jump.span && this.s[i] < this.gap[1] + this.jump.span) this.bridge[i] = 1;
   }
