@@ -157,7 +157,7 @@ class Mqtt { // 서버 하나와의 연결 (끊기면 다시)
   stop() { this.dead = true; try { this.ws.close(); } catch (e) { /* */ } }
 }
 
-class Relay extends Emitter { // 방 하나의 중계. me: 받는 이름 (게임 화면 'd', 폰은 그 폰 번호)
+export class Relay extends Emitter { // 방 하나의 중계. me: 받는 이름 (게임 화면 'd', 폰은 그 폰 번호)
   constructor(code, key, me) {
     super();
     this.me = me; this.links = []; this.dead = false;
@@ -184,13 +184,13 @@ export class RelayConn extends Emitter { // PeerJS 연결과 같은 모양 (send
   start() { this.open = true; this.last = performance.now(); this.emit('open'); }
   send(d) {
     if (!this.open) return;
-    if (!Array.isArray(d)) { this.hub.send(this.to, 'm', d, this.via); return; }
+    if (!Array.isArray(d)) { this.hub.send(this.to, this.k || 'm', d, this.via); return; } // (v0.184 k: 온라인은 빠른 채널을 's'로)
     // 폰 상태 묶음: 초당 25번까지만, 단추를 누르거나 뗀 순간은 바로
     this.pend = d;
     const left = RELAY.state - (performance.now() - this.sentT);
     if (left <= 0 || d[3] !== this.flag) this._flush(); else if (!this.timer) this.timer = setTimeout(() => this._flush(), left);
   }
-  _flush() { clearTimeout(this.timer); this.timer = 0; if (!this.pend || !this.open) return; const d = this.pend; this.pend = null; this.flag = d[3]; this.sentT = performance.now(); this.hub.send(this.to, 'm', d, this.via); }
+  _flush() { clearTimeout(this.timer); this.timer = 0; if (!this.pend || !this.open) return; const d = this.pend; this.pend = null; this.flag = d[3]; this.sentT = performance.now(); this.hub.send(this.to, this.k || 'm', d, this.via); }
   got(d, via) { this.via = via; this.last = performance.now(); if (this.open) this.emit('data', d); }
   close(tell = true) { if (!this.open) return; if (tell) this.hub.send(this.to, 'x', 0, this.via); this.open = false; clearTimeout(this.timer); this.emit('close'); }
 }

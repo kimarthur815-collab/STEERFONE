@@ -3,7 +3,7 @@
 // 방장이 가운데서 전해 줌: 친구마다 자기 차 상태를 방장에게 보내고(초당 30번), 방장은 다른 사람·AI 차를 모아 친구마다 보냄
 // 내 차는 늘 내 기기가 물리로 몰고, 남의 차는 받은 상태 + 그 사이엔 받은 속도로 앞으로 밀어 줌(부딪히면 내 차만 튕김 — 상대도 자기 쪽에서 똑같이)
 /* global peerjs */
-import { PREFIX, peerOptions } from './net.js';
+import { PREFIX, peerOptions, Relay, RelayConn, RELAY, randomCode } from './net.js';
 import { seatFor } from './modes.js';
 
 export const MAX_PLAYERS = 4;
@@ -77,6 +77,11 @@ export function proxyStep(c, dt, track) {
 
 // ---------- 방 ----------
 // 방장: DisplayNet의 Peer에 'racer'로 들어오는 연결을 받음. 친구: 자기 Peer로 방장에게 붙음
+// (v0.184 사용자 "온라인 코드 입력했는데 방 연결이 안됨") 방장·친구 화면이 서로 바로 닿지 못하는 망(LTE·5G, 안드로이드 크롬 '근처 기기' 권한, 공유기)이면
+//   WebRTC 직접 연결이 안 열려서 '방을 찾을 수 없어요'로 끝났음. 폰 핸들(v0.168)처럼 3초 안에 안 열리면 공개 MQTT 중계로도 붙음.
+//   친구는 방 코드만 알아서, 주제·열쇠는 방 코드 + ROOM_KEY로 만듦 (폰 핸들 중계와 다른 주제)
+export const ROOM_KEY = 'online';
+const okId = (s) => typeof s === 'string' && /^[A-Z0-9]{4,12}$/.test(s);
 const vec2 = (v) => [0, 1].map((k) => Math.round(Math.max(-99, Math.min(99, +v[k] || 0)) * 10) / 10);
 export class Online extends Emitter {
   constructor(net, version, map = 'coast') {
@@ -94,6 +99,8 @@ export class Online extends Emitter {
     this.host = null; // 친구: { ctl, st, rtt }
     this.seq = 0;
     this.sendT = 0;
+    this.mkRelay = (code, key, me) => (typeof window !== 'undefined' ? new Relay(code, key, me) : null); // (v0.184 시험에선 바꿔 끼움)
+    this.hrl = null; this.grl = null; // 중계: 방장이 듣는 것 · 친구가 쓰는 것
     net.on('racer', (conn) => this._incoming(conn));
   }
 
@@ -113,7 +120,36 @@ export class Online extends Emitter {
     this.role = 'host';
     this.slot = 0;
     this.players = [{ slot: 0, car: this.car, color: this.color }];
+    this._hostRelay();
     this._roomChanged();
+  }
+
+  // (v0.184) 방장: 중계로 오는 친구도 받음 (방에 있는 동안 계속 들음)
+  _hostRelay() {
+    const code = this.net.code;
+    if (!okId(code) || this.hrl) return;
+    const rl = this.hrl = this.mkRelay(code, ROOM_KEY, 'd'), rc = new Map(); // 친구 번호 → { n, ctl, st }
+    if (!rl) return;
+    rl.on('down', (via) => { for (const g of rc.values()) if (g.ctl.via === via) g.ctl.close(false); });
+    rl.on('msg', (from, kind, body, via) => {
+      if (!okId(from) || this.hrl !== rl) return;
+      let g = rc.get(from);
+      if (kind === 'h' && body && okId(body.n)) {
+        if (g && g.ctl.open && g.n === body.n) { rl.send(from, 'H', body.n, via); return; }
+        if (g) g.ctl.close(false);
+        const m = body.meta && typeof body.meta === 'object' ? body.meta : {};
+        const ctl = new RelayConn(rl, from, via, { ver: m.ver, map: m.map, car: m.car, color: m.color, role: 'racer', ch: 'ctl' }), st = new RelayConn(rl, from, via, { role: 'racer', ch: 'st' });
+        st.k = 's'; ctl.peer = st.peer = PREFIX + from; // (자리: 바로 붙었을 때와 같은 이름)
+        g = { n: body.n, ctl, st }; rc.set(from, g);
+        ctl.on('close', () => { if (rc.get(from) === g) rc.delete(from); st.close(false); });
+        rl.send(from, 'H', body.n, via); // (답을 먼저 — 친구가 열린 다음에 방 알림을 받게)
+        this._incoming(ctl); this._incoming(st);
+        ctl.start(); st.start();
+      } else if (!g) return;
+      else if (kind === 'm') g.ctl.got(body, via);
+      else if (kind === 's') g.st.got(body, via);
+      else if (kind === 'x') g.ctl.close(false);
+    });
   }
 
   // 방장 쪽: 친구 연결 (ctl = 순서 지키는 채널, st = 빠른 채널)
@@ -194,53 +230,95 @@ export class Online extends Emitter {
     conn.on('error', lost);
   }
 
-  // 친구 쪽: 코드로 들어가기
+  // 친구 쪽: 코드로 들어가기 (v0.184: 바로 붙어 보고, 3초 안에 안 열리면 중계로도 — 먼저 열린 쪽을 씀)
   join(code) {
     code = String(code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (code.length < 4) return Promise.reject(new Error(ko('방 코드를 확인해 주세요')));
     if (code === this.net.code) return Promise.reject(new Error(ko('내 방 코드예요. 친구의 코드를 넣어 주세요')));
     this.leave(true);
-    const peer = this.net.peer;
-    if (!peer) return Promise.reject(new Error(ko('아직 연결 준비 중이에요')));
+    const peer = this.net.peer, direct = !!(peer && !peer.destroyed && peer.open); // (연결 서버가 안 열렸으면 중계로만)
+    const meta = { role: 'racer', ch: 'ctl', ver: this.ver, map: this.map, car: this.car, color: this.color };
     return new Promise((resolve, reject) => {
-      const ctl = peer.connect(PREFIX + code, { reliable: true, serialization: 'json', metadata: { role: 'racer', ch: 'ctl', ver: this.ver, map: this.map, car: this.car, color: this.color } });
-      let done = false;
-      const fail = (why, map = null) => { clearInterval(timer); if (done) return; done = true; try { ctl.close(); } catch (e) { /* */ } const err = new Error(why); if (map) err.map = map; reject(err); };
-      // 9초 기다려도 답이 없으면 못 찾음. (v0.089) 화면이 멈추지 않은 시간만 셈 (0.5초마다 하나씩 — 멈춘 동안 밀린 건 한 번만 옴):
-      // 방장 맵으로 바꿔 다시 불러온 직후엔 맵을 만드느라 기기가 몇 초씩 멈춰서, 방장 답이 오기 전에 9초가 지나 '방을 찾을 수 없어요'가 뜨던 것
-      let left = 9 / 0.5;
-      const timer = setInterval(() => { if (--left <= 0) fail(ko('방을 찾을 수 없어요. 코드를 확인해 주세요')); }, 500);
-      const onErr = (e) => { if (e && e.type === 'peer-unavailable') fail(ko('방을 찾을 수 없어요. 코드를 확인해 주세요')); };
-      peer.on('error', onErr);
-      ctl.on('open', () => {
-        const st = peer.connect(PREFIX + code, { reliable: false, serialization: 'json', metadata: { role: 'racer', ch: 'st' } });
-        this.host = { ctl, st, rtt: 80 };
-        this.hostCode = code;
-        st.on('data', (d) => {
-          if (Array.isArray(d) && d[0] === 'w' && d[1] > (this.hostSeq ?? -1)) { this.hostSeq = d[1]; this.hostLast = performance.now(); this.emit('world', d[2], this.host.rtt / 2000 + RATE); }
-        });
-        this.pingTimer = setInterval(() => this._send(ctl, { t: 'ping', t0: performance.now() }), 1000);
-      });
-      ctl.on('data', (d) => {
-        if (!d) return;
-        if (d.t === 'deny') { fail(d.why, d.map || null); return; }
-        if (d.t === 'room') {
-          if (!done) { done = true; clearInterval(timer); this.role = 'guest'; resolve(); }
-          this.slot = d.you; this.players = d.players; this.set = d.set;
-          this.emit('room');
-        } else if (d.t === 'ping') this._send(ctl, { t: 'pong', t0: d.t0 });
-        else if (d.t === 'pong') this.host.rtt = this.host.rtt * 0.7 + (performance.now() - d.t0) * 0.3;
-        else this.emit('ctl', d);
-      });
-      const closed = () => {
-        clearInterval(timer);
-        if (!done) { fail(ko('방에 들어갈 수 없어요')); return; }
-        if (this.role !== 'guest' || this.host.ctl !== ctl) return;
-        this._reset();
-        this.emit('closed', ko('방장과 연결이 끊겼어요'));
+      let done = false, used = null, rl = null, hT = 0;
+      const tries = [];
+      const off = () => { clearInterval(timer); clearTimeout(rT); clearInterval(hT); if (direct) try { (peer.off || peer.removeListener).call(peer, 'error', onErr); } catch (e) { /* */ } };
+      const fail = (why, map = null) => {
+        if (done) return;
+        done = true; off();
+        for (const c of tries) try { c.close(); } catch (e) { /* */ }
+        if (rl && this.grl === rl) { this.grl = null; setTimeout(() => rl.stop(), 300); }
+        const err = new Error(why); if (map) err.map = map; reject(err);
       };
-      ctl.on('close', closed);
-      ctl.on('error', closed);
+      // 12초 기다려도 답이 없으면 못 찾음. (v0.089) 화면이 멈추지 않은 시간만 셈 (0.5초마다 하나씩 — 멈춘 동안 밀린 건 한 번만 옴):
+      // 방장 맵으로 바꿔 다시 불러온 직후엔 맵을 만드느라 기기가 몇 초씩 멈춰서, 방장 답이 오기 전에 시간이 지나 '방을 찾을 수 없어요'가 뜨던 것
+      let left = 12 / 0.5;
+      const timer = setInterval(() => { if (--left <= 0) fail(ko('방을 찾을 수 없어요. 코드를 확인해 주세요')); }, 500);
+      const use = (ctl, mkSt) => {
+        tries.push(ctl);
+        ctl.on('open', () => {
+          if (used || done) { if (used !== ctl) try { ctl.close(); } catch (e) { /* */ } return; }
+          used = ctl;
+          for (const c of tries) if (c !== ctl) try { c.close(); } catch (e) { /* */ }
+          clearTimeout(rT);
+          if (!ctl.relay && rl) { clearInterval(hT); if (this.grl === rl) this.grl = null; rl.stop(); rl = null; }
+          const st = mkSt();
+          this.host = { ctl, st, rtt: 80 };
+          this.hostCode = code;
+          st.on('data', (d) => {
+            if (Array.isArray(d) && d[0] === 'w' && d[1] > (this.hostSeq ?? -1)) { this.hostSeq = d[1]; this.hostLast = performance.now(); this.emit('world', d[2], this.host.rtt / 2000 + RATE); }
+          });
+          this.pingTimer = setInterval(() => this._send(ctl, { t: 'ping', t0: performance.now() }), 1000);
+        });
+        ctl.on('data', (d) => {
+          if (used !== ctl || !d) return;
+          if (d.t === 'deny') { fail(d.why, d.map || null); return; }
+          if (d.t === 'room') {
+            if (!done) { done = true; off(); this.role = 'guest'; resolve(); }
+            this.slot = d.you; this.players = d.players; this.set = d.set;
+            this.emit('room');
+          } else if (d.t === 'ping') this._send(ctl, { t: 'pong', t0: d.t0 });
+          else if (d.t === 'pong') this.host.rtt = this.host.rtt * 0.7 + (performance.now() - d.t0) * 0.3;
+          else this.emit('ctl', d);
+        });
+        const closed = () => {
+          if (used !== ctl) { if (!used && !done) { if (ctl.relay) fail(ko('방에 들어갈 수 없어요')); else goRelay(); } return; } // (바로 붙기가 닫힘 → 중계로)
+          if (!done) { fail(ko('방에 들어갈 수 없어요')); return; }
+          if (this.role !== 'guest' || !this.host || this.host.ctl !== ctl) return;
+          this._reset();
+          this.emit('closed', ko('방장과 연결이 끊겼어요'));
+        };
+        ctl.on('close', closed);
+        ctl.on('error', closed);
+      };
+      const goRelay = () => {
+        if (done || used || rl) return;
+        clearTimeout(rT);
+        const me = okId(this.net.code) ? this.net.code : randomCode(8), n = randomCode(6);
+        rl = this.grl = this.mkRelay(code, ROOM_KEY, me);
+        if (!rl) return;
+        const ctl = new RelayConn(rl, 'd', null, meta), st = new RelayConn(rl, 'd', null, { role: 'racer', ch: 'st' });
+        st.k = 's';
+        const call = (via) => { if (!ctl.open) rl.send('d', 'h', { n, meta }, via); };
+        hT = setInterval(() => call(null), RELAY.hello);
+        rl.on('up', (via) => call(via));
+        rl.on('down', (via) => { if (ctl.open && ctl.via === via) ctl.close(false); });
+        rl.on('msg', (from, kind, body, via) => {
+          if (from !== 'd') return;
+          if (kind === 'H' && body === n && !ctl.open) { clearInterval(hT); if (done || used) return; ctl.via = st.via = via; rl.only(new Set([via])); ctl.start(); }
+          else if (kind === 'm') ctl.got(body, via);
+          else if (kind === 's') st.got(body, via);
+          else if (kind === 'x') ctl.close(false);
+        });
+        ctl.on('close', () => { clearInterval(hT); st.close(false); });
+        use(ctl, () => { st.start(); return st; });
+      };
+      const onErr = (e) => { if (e && e.type === 'peer-unavailable') goRelay(); }; // (연결 서버에 방장이 없어도 중계에는 있을 수 있음)
+      const rT = setTimeout(goRelay, direct ? RELAY.wait : 0);
+      if (direct) {
+        peer.on('error', onErr);
+        const ctl = peer.connect(PREFIX + code, { reliable: true, serialization: 'json', metadata: meta });
+        if (ctl) use(ctl, () => peer.connect(PREFIX + code, { reliable: false, serialization: 'json', metadata: { role: 'racer', ch: 'st' } }));
+      }
     });
   }
 
@@ -260,6 +338,7 @@ export class Online extends Emitter {
 
   _reset() {
     clearInterval(this.pingTimer);
+    for (const k of ['hrl', 'grl']) { const rl = this[k]; this[k] = null; if (rl) setTimeout(() => rl.stop(), 500); } // (v0.184 '나가요'·'bye'가 먼저 가게 조금 뒤에 끔)
     this.links.clear();
     this.host = null;
     this.role = null;
