@@ -373,11 +373,12 @@ function enterMenu() {
   if (first) { startGame(true); return; }
   if (CTRL.want && !(resume && resume.start)) ctrlCard(CTRL.want); // (v0.175)
   if (pendingJoin && net.peer) { const c = pendingJoin; pendingJoin = null; menu.mode = 'online'; drawMenu(); doJoin(c); }
-  if (resume && resume.online && resume.start && !onlineNet.inRoom) { // (v0.148 온라인 그랑프리 방장: 같은 방을 다시 열고 친구들을 기다림)
+  if (resume && resume.online && !onlineNet.inRoom) { // (v0.148 온라인 그랑프리 방장: 같은 방을 다시 열고 친구들을 기다림 · v0.187 메뉴에서 맵·그래픽을 바꾼 방장도 같은 방을 다시 엶)
     menu.mode = 'online'; onlineNet.create(resume.online.seats);
     for (const [k, v] of [['laps', menu.laps], ['level', menu.level], ['ai', menu.aifill === 'on'], ['rule', menu.rule], ['gpn', menu.gpn]]) onlineNet.set[k] = v;
-    GPW.expect = Array.isArray(resume.online.expect) ? resume.online.expect : []; GPW.until = performance.now() + GPW_T * 1000;
-    onMsg(ko('친구들이 다음 맵으로 들어오는 중이에요'), 'ok'); drawMenu();
+    if (resume.start) { GPW.expect = Array.isArray(resume.online.expect) ? resume.online.expect : []; GPW.until = performance.now() + GPW_T * 1000; }
+    onMsg(resume.start ? ko('친구들이 다음 맵으로 들어오는 중이에요') : ko('친구가 QR을 찍거나 방 코드를 넣으면 들어와요'), 'ok'); drawMenu();
+    resume.online = null; // (한 번만 — 나중에 방을 나온 뒤 메뉴로 와도 다시 안 엶)
   }
   if (resume && resume.start) { resume.start = false; resumeStart(GPW.until || performance.now() + 9000); } // (v0.067 맵 바꾼 뒤 바로 출발)
 }
@@ -444,6 +445,16 @@ function againPress() { // 점수 화면의 첫 단추: 그랑프리 중간이�
 const GPW_T = 25; // 방장이 기다리는 최대 초 (내가 정한 값)
 let ONLINE_RESUME = null; // 방장이 다시 불러오기 전에 남김: { seats, expect }
 let GPJOIN = false; // 친구가 다시 불러오기 전에 남김
+// (v0.187 사용자 "맵 바꿀 때 좀 버그 생겨 온라인") 방장이 메뉴에서 맵·그래픽을 바꾸면 페이지를 다시 불러오는데, 예전엔 방이 그냥 사라지고 친구는
+//   '방장과 연결이 끊겼어요'만 보고 남았음 → 친구들에게 먼저 알리고(맵이 바뀌면 친구도 그 맵으로 다시 불러옴), 불러온 뒤 같은 방을 다시 열어 친구들이 저절로 다시 들어옴
+let GFXGO = false, GFXJOIN = null, MAPGO = false;
+function hostReload(map, then = null) {
+  if (onlineNet.role !== 'host' || (race && race.online)) return false;
+  onlineNet.broadcast({ t: 'reload', map: map || MAP.id });
+  ONLINE_RESUME = { seats: onlineNet.seats, expect: onlineNet.guestPeers };
+  setTimeout(() => (then ? then() : changeMap(map)), 400); // (친구들에게 소식이 먼저 가게)
+  return true;
+}
 const GPW = { until: 0, expect: [] };
 const JOINR = { until: resume && resume.gpJoin ? performance.now() + 60000 : 0 }; // 친구: 이때까지는 못 들어가도 다시 해 봄
 const onlineBack = () => allBack(GPW.expect, onlineNet.guestPeers);
@@ -734,7 +745,7 @@ function setMenu(key, value) {
     return;
   } else if (key === 'map' && PLAY_MAPS.includes(value)) {
     if (guest) { showTip(ko('맵은 방장이 골라요'), 2); return; }
-    if (value !== menu.map) changeMap(value);
+    if (value !== menu.map) { if (!hostReload(value)) changeMap(value); }
     return;
   } else if (key === 'music' && ['on', 'off'].includes(value)) {
     menu.music = value;
@@ -798,9 +809,11 @@ function changeMap(v, join = null) {
   setTimeout(() => { if (u.href !== location.href) location.replace(u.href); else location.reload(); }, 150);
 }
 function changeGfx(v) {
+  if (!GFXGO && hostReload(null, () => { GFXGO = true; changeGfx(v); })) return; // (v0.187 방장: 친구들에게 먼저 알림)
+  if (onlineNet.role === 'guest' && onlineNet.hostCode) { GPJOIN = true; GFXJOIN = onlineNet.hostCode; } // (v0.187 친구: 불러온 뒤 같은 방에 다시 들어감)
   try {
     if (v === 'auto') { localStorage.removeItem(QUALITY_KEY); saveCap(null); } else localStorage.setItem(QUALITY_KEY, v); // (자동을 다시 고르면 '느려서 낮춤' 기억도 지움)
-    saveResume();
+    saveResume(GFXJOIN);
   } catch (e) { /* 저장 안 되면 그냥 다시 불러옴 */ }
   menu.gfx = v;
   drawMenu();
@@ -976,7 +989,7 @@ function pickMap(v) {
   if (v === menu.map) { mapPicker(false); startGame(); return; }
   if (menu.mode === 'online' && onlineNet.role === 'guest') { showTip(ko('맵은 방장이 골라요'), 2); return; }
   RESUME_START = menu.mode !== 'online'; // 다시 불러온 뒤 바로 출발
-  changeMap(v);
+  if (!hostReload(v)) changeMap(v);
 }
 $('mapCards').onclick = (e) => { const b = e.target.closest('[data-map]'); if (b) pickMap(b.dataset.map); };
 $('mapBack').onclick = () => mapBack();
@@ -990,7 +1003,7 @@ $('finWatchBtn').onclick = () => watchStart();
 $('wPrev').onclick = () => watchStep(-1);
 $('wNext').onclick = () => watchStep(1);
 $('wResult').onclick = () => watchResults();
-pressNow($('menuBtn'), () => menuPress()); // (v0.158 달리는 중이면 일시정지 · v0.185 페달을 밟은 채로도)
+pressNow($('menuBtn'), () => menuPress()); // (v0.158 달리는 중이면 일시정지 · v0.187 페달을 밟은 채로도)
 const volShow = () => { $('musicVolV').textContent = musicVol; $('musicVol').style.setProperty('--v', musicVol); };
 $('musicVol').value = musicVol; volShow();
 $('musicVol').oninput = (e) => { // (v0.121) 움직이는 대로 바로 들림. 음악이 꺼져 있었으면 켬 (0%면 그대로)
@@ -1294,8 +1307,8 @@ function doJoin(code) {
   code = codeText(code); // (v0.179 한글 자판·소문자·띄어 쓴 것도)
   onMsg(ko('방 찾는 중…'));
   onlineNet.join(code).then(() => { JOINR.until = 0; onMsg(JOINR.was ? ko('다시 들어왔어요. 방장이 곧 출발해요') : ko('들어갔어요. 방장이 시작하길 기다려요'), 'ok'); }).catch((e) => {
+    if (e.map && MAPS[e.map] && e.map !== MAP.id) { onMsg(ko`방장이 고른 ${josa(MAPS[e.map].name, '으로', '로')} 바꿔서 들어가요`); if (JOINR.until > performance.now()) GPJOIN = true; changeMap(e.map, code); return; } // (v0.044) 맵이 다르면 방장 맵으로 (v0.187 다시 들어가는 중이어도 먼저)
     if (JOINR.until > performance.now() && !onlineNet.inRoom) { JOINR.was = true; onMsg(ko('다음 맵으로 가는 중이에요. 방에 다시 들어가고 있어요')); setTimeout(() => { if (screen === 'menu' && !onlineNet.inRoom) doJoin(code); }, 1500); return; } // (v0.148 방장이 아직 맵을 만드는 중)
-    if (e.map && MAPS[e.map] && e.map !== MAP.id) { onMsg(ko`방장이 고른 ${josa(MAPS[e.map].name, '으로', '로')} 바꿔서 들어가요`); changeMap(e.map, code); return; } // (v0.044) 맵이 다르면 방장 맵으로
     onMsg(e.message, 'err');
   });
 }
@@ -1400,13 +1413,21 @@ onlineNet.on('ctl', (d) => {
     GPJOIN = true;
     changeMap(d.map, onlineNet.hostCode);
   }
+  else if (d.t === 'reload') { // (v0.187 방장이 메뉴에서 맵·그래픽을 바꿈 → 맵이 다르면 나도 그 맵으로, 같으면 방장이 돌아올 때까지 다시 들어가 봄)
+    if ((race && race.online) || MAPGO || !onlineNet.hostCode) return;
+    const code = onlineNet.hostCode;
+    MAPGO = true; JOINR.until = performance.now() + 60000;
+    if (MAPS[d.map] && !MAPS[d.map].tut && d.map !== MAP.id) { GPJOIN = true; changeMap(d.map, code); return; }
+    onlineNet.leave(true); drawMenu(); onMsg(ko('방 찾는 중…'));
+    setTimeout(() => { MAPGO = false; if (screen === 'menu' && !onlineNet.inRoom) doJoin(code); }, 1500);
+  }
   else if (d.t === 'endAt') { if (race && race.online && !race.over) race.endAt = race.time + d.left; } // (v0.047 방장이 정한 남은 시간)
   else if (d.t === 'over') { if (race && race.online) raceOver(d.order); } // 레이스 끝 → 내 기록을 방장에게
   else if (d.t === 'score') { if (race && race.online && screen === 'score' && !SC.res) startReveal(d.res); } // 방장이 낸 점수로 발표
   else if (d.t === 'lobby') { if (race && race.online) { enterMenu(); onMsg(ko('방장이 방으로 돌아왔어요')); } }
   else if (d.t === 'bye') { onlineNet.leave(true); if (race && race.online) enterMenu(); drawMenu(); onMsg(ko('방장이 방을 닫았어요'), 'err'); showTip(ko('방장이 방을 닫았어요'), 3); }
 });
-onlineNet.on('closed', (why) => { if (GP.going) return; if (race && race.online) enterMenu(); drawMenu(); onMsg(why, 'err'); showTip(why, 3); });
+onlineNet.on('closed', (why) => { if (GP.going || MAPGO) return; if (race && race.online) enterMenu(); drawMenu(); onMsg(why, 'err'); showTip(why, 3); });
 onlineNet.on('room', () => {
   if (onlineNet.role === 'guest') { menu.laps = onlineNet.set.laps; menu.level = onlineNet.set.level; menu.aifill = onlineNet.set.ai ? 'on' : 'off'; if (RULES[onlineNet.set.rule]) menu.rule = onlineNet.set.rule; if (GP_N.includes(onlineNet.set.gpn)) menu.gpn = onlineNet.set.gpn; } // (v0.148 방식·맵 수도)
   if (screen === 'menu') drawMenu();
@@ -1649,7 +1670,7 @@ $('soloZeroBtn').onclick = () => {
   paused = false;
   enterMenu();
 };
-pressNow($('soloRezero'), () => { if (soloSetZero()) showTip(ko('가운데 맞춤'), 1.2); }); // (v0.185 페달을 밟은 채로도)
+pressNow($('soloRezero'), () => { if (soloSetZero()) showTip(ko('가운데 맞춤'), 1.2); }); // (v0.187 페달을 밟은 채로도)
 // (v0.161) 조종 방법 판: 처음이면 '버튼으로'를 추천, 기울이기를 고른 적이 있으면(tilt) 가운데 맞추기가 먼저
 function steerTilt() { try { return localStorage.getItem('steerfone.steer') === 'tilt'; } catch (e) { return false; } }
 function soloZeroShow(tilt) {

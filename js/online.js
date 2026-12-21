@@ -265,12 +265,12 @@ export class Online extends Emitter {
           this.host = { ctl, st, rtt: 80 };
           this.hostCode = code;
           st.on('data', (d) => {
-            if (Array.isArray(d) && d[0] === 'w' && d[1] > (this.hostSeq ?? -1)) { this.hostSeq = d[1]; this.hostLast = performance.now(); this.emit('world', d[2], this.host.rtt / 2000 + RATE); }
+            if (this.host && this.host.st === st && Array.isArray(d) && d[0] === 'w' && d[1] > (this.hostSeq ?? -1)) { this.hostSeq = d[1]; this.hostLast = performance.now(); this.emit('world', d[2], this.host.rtt / 2000 + RATE); }
           });
           this.pingTimer = setInterval(() => this._send(ctl, { t: 'ping', t0: performance.now() }), 1000);
         });
         ctl.on('data', (d) => {
-          if (used !== ctl || !d) return;
+          if (used !== ctl || !d || !this.host || this.host.ctl !== ctl) return; // (나간 뒤 늦게 온 것은 버림)
           if (d.t === 'deny') { fail(d.why, d.map || null); return; }
           if (d.t === 'room') {
             if (!done) { done = true; off(); this.role = 'guest'; resolve(); }
