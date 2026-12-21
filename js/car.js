@@ -918,6 +918,7 @@ export class Car {
     }
     // (v0.074) 점프해서 나는 동안은 AI도 사람처럼 운전 (공기 힘·다운포스가 같아야 같은 빠르기로 같은 거리를 남)
     tb.ctl = o.fell || (this.autoReturn && !o.jump && !o.hop) ? null : this._offControl(dt, inp || {}, tb);
+    if (!tb.ctl) { if (this.boost.robotT > 0) this._robot(dt, false, false, 0); if (this.bigT > 0) this._giant(dt, false, 0); } // (v0.192 조종 못 하는 동안에도 로봇·거대화 시간은 흐름 — 예전엔 맵 밖에서 멈춰서 돌아와도 10초가 그대로)
     if (this.hopReq && !o.fell && !tb.air) this._hop(); // (v0.095 맵 밖에서 점프)
     this.hopReq = false;
     // (v0.074 점프 착지 손상 절반) 공중에 JUMP.airT초 넘게 떠 있다 바로 선 채 내려앉으면 JUMP.landT초 동안 구르기 손상을 JUMP.land배로
@@ -926,7 +927,7 @@ export class Car {
     o.landT = Math.max(0, (o.landT || 0) - dt);
     tb.onRail = this._railCb || (this._railCb = (side, s, vn, csp, info) => this._railHit3d(track, side, s, vn, csp, info));
     const v0x = tb.v[0], v0y = tb.v[1];
-    this.railHit = null;
+    this.railHit = null; this.hit = 0; // (v0.192 여기서 지움 — 예전엔 아래에서 지워서 점프 틈 벽·맵 밖 가드레일에 박아도 흔들림·소리가 없었음)
     tb.step(dt, track, this.p.mass);
     tb.pose(this);
     // (v0.074) 틈으로 떨어짐 → 3초 뒤 틈 앞으로. 떨어졌거나 아직 틈 위면 손상 없음 (못 넘어 건너편 끝에 박아도 시간 손해만)
@@ -943,7 +944,6 @@ export class Car {
     }
     const safe = o.fell || (o.jump && gq && track.inGap(gq.s));
     // 세게 부딪힌 곳: 화면 흔들림·충돌 소리 (한 번 부딪힘에 한 번만) + 가드레일·벽·나무는 그 세기로 그 자리 손상 (땅은 아래 구르기 손상)
-    this.hit = 0;
     o.hitCd -= dt;
     for (const h of tb.hits) if (!h[4]) { this.touched = true; break; } // (v0.047) 가드레일·벽·나무에 닿음
     if (tb.hits.length && o.hitCd <= 0) {
@@ -1300,6 +1300,7 @@ export function swapEnd(c, track = null, crash = false, now = false) {
   const B = t.boost; t.boost = v.boost; v.boost = B; // (v0.155 게이지는 탈것과 함께 — v0.176 새 탈것이라 뺏길 때만큼)
   B.g = V.g ?? B.g; B.on = B.was = false; B.robotT = 0; t.robotOn = v.robotOn = false;
   t.bigT = t.bigK = v.bigT = v.bigK = 0; t.skyT = 0; t.skyHold = false; t.hopReq = false;
+  t.glT = t.glV = 0; t.glReq = false; t.whK = 0; t.slam = 0; // (v0.192 뺏은 탈것의 남은 것을 지움: 8비트 글리치가 끝없이 무적 · 오토바이 윌리로 꺾임 70% · 부딪힌 충격으로 돌려받자마자 넘어짐)
   t.swap = null; t.kind = T.kind; t.high = T.high; t.swapOff = v.swapOff = false;
   fresh(v);
   v.swap = { mate: null, thief: false, come: true, t: STEAL.come, kind: V.kind, u: V.u || 0 };

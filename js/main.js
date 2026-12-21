@@ -1883,7 +1883,7 @@ function ghostLap(t, was) {
   } else GH.tape.reset();
   GH.run = true; GH.dirty = false; GH.kind = player.kind;
 }
-function lapReset(on = false) { lapClock.t = 0; lapClock.best = 0; lapClock.on = on; lapClock.lastS = sNow(); lapClock.fresh = true; lapBins(); } // on: 바로 재기 시작 (자유 주행)
+function lapReset(on = false) { lapClock.x0 = player.x; lapClock.y0 = player.y; lapClock.far = 0; lapClock.tp = player.teleported || 0; lapClock.t = 0; lapClock.best = 0; lapClock.on = on; lapClock.lastS = sNow(); lapClock.fresh = true; lapBins(); } // on: 바로 재기 시작 (자유 주행)
 // 지금 코스 위치: 방금 놓은 차는 trackS가 0으로 비어 있어서, 출발선 위면 다음 스텝에 L 바로 앞으로 나와 거꾸로 넘은 것처럼 보였음 (v0.182)
 function sNow() { return track.closest(player.x, player.y, player.hint, player.z).s; }
 // (v0.182 사용자 "자유주행 할 때 한번 통과하고 계속 이어할 수 있으면 가속도 붙어서 계속하는 게 너무 유리해" → 고른 것 '멈춰서 다시 출발')
@@ -1891,9 +1891,11 @@ function sNow() { return track.closest(player.x, player.y, player.hint, player.z
 //   선 채로 출발선 위에서 시작해 sliver초 안에 바로 넘는 조각만 빼고, 거꾸로 넘었다 다시 넘어도 다시 놓음 (뒤로 물러났다 달려 들어오는 것도 막음)
 const FREE_LAP = { sliver: 5 };
 function freeRestart() {
+  if (player.stats && player.stats.cur) player.stats.cur = null; // (v0.192 결승선을 드리프트로 넘으면 옮겨질 때 '부딪힘 · BAD 0점'이 뜨던 것 — 그 드리프트는 조용히 버림)
   placeAtStart();
   player.teleported = (player.teleported || 0) + 1;
   lapClock.tp = player.teleported; lapClock.lastS = sNow(); lapClock.t = 0; lapClock.on = true; lapClock.fresh = true; lapBins();
+  lapClock.x0 = player.x; lapClock.y0 = player.y; lapClock.far = 0;
   fadeV = 1; // (잠깐 어두웠다 밝아짐)
 }
 // (v0.106) 이번 바퀴에 도로 위로 지난 칸: 레이스와 같은 규칙(race.js LAP — 코스 절반 넘게 지나야 한 바퀴).
@@ -1901,6 +1903,7 @@ function freeRestart() {
 function lapBins() { const n = Math.max(1, Math.round(track.length / LAP.bin)); if (!lapClock.bins || lapClock.bins.length !== n) lapClock.bins = new Uint8Array(n); else lapClock.bins.fill(0); lapClock.cov = 0; }
 function lapTick(dt) {
   const L = track.length, s = player.trackS, last = lapClock.lastS, B = lapClock.bins;
+  if (lapClock.fresh) lapClock.far = Math.max(lapClock.far || 0, Math.hypot(player.x - (lapClock.x0 ?? player.x), player.y - (lapClock.y0 ?? player.y))); // (v0.192 출발선에서 얼마나 움직였나)
   // (v0.040) 복귀로 옮겨진 건 선을 지난 게 아님, 맵 밖은 결승선 둘레만 (race.js LAP과 같게)
   const tp = (player.teleported || 0) !== (lapClock.tp || 0), near = !tp && Math.abs(player.trackD) < track.wallHalf + LAP.near;
   lapClock.tp = player.teleported || 0;
@@ -1911,14 +1914,14 @@ function lapTick(dt) {
       lapClock.best = was ? Math.min(was, lapT) : lapT;
       if (!(race && race.racer(player).done)) sfx.play('finish', MIX.lap); // 한 바퀴 (마지막 바퀴는 완주음)
     }
-    const sliver = lapClock.fresh && lapClock.t < FREE_LAP.sliver; // (출발선에 선 채 시작해 바로 넘는 조각)
+    const sliver = lapClock.fresh && (lapClock.far || 0) < 3; // (출발선에 선 채 시작해 바로 넘는 조각 · v0.192 시간 대신 움직인 거리로 — 5초 넘게 서 있다 출발하면 한 번 더 출발선으로 옮겨지던 것)
     lapClock.on = true;
     lapClock.t = 0; lapBins(); lapClock.fresh = false;
     ghostLap(lapT, was); // (v0.180 레이스도)
     if (screen === 'free' && !TUT.on && !sliver) { freeRestart(); return; }
   } else {
     if (near && last < L * 0.2 && s > L * 0.8 && last + L - s < LAP.jump) { lapBins(); lapClock.fresh = false; } // 거꾸로 넘으면 이번 바퀴는 처음부터 다시 돌아야 함
-    if (lapClock.on) lapClock.t += dt;
+    if (lapClock.on && !(lapClock.fresh && (lapClock.far || 0) < 0.5)) lapClock.t += dt; // (v0.192 서 있는 동안은 시계를 안 돌림)
   }
   lapClock.lastS = s;
 }
@@ -2389,7 +2392,7 @@ function tutStart() {
 }
 // 그림과 글 (출발 신호는 demoT초 동안 보여 준 뒤 진짜 신호를 그림에도 똑같이 비춤)
 function tutDraw() {
-  const st = TUT_STEPS[TUT.i], kind = player.kind, skill = st.key === 'boost' && kind !== 'sport', live = st.key === 'light' && !(TUT.demo > 0), el = $('tuPic');
+  const st = TUT_STEPS[TUT.i], kind = player.kind, skill = st.key === 'boost' && !!TUT_SKILL[kind], /* (v0.192 오토바이는 'F를 누르면 undefined'가 뜨던 것 → 꾹 누르기 글) */ live = st.key === 'light' && !(TUT.demo > 0), el = $('tuPic');
   $('tuText').innerHTML = tutText(skill ? tutSkill(kind) : st, TUT.dev);
   el.hidden = false; el._tp = null; el.innerHTML = tutPic(st.key, { dev: TUT.dev, kind, color: menu.color, boost: boostName(kind), live });
   $('tut').classList.toggle('demo', st.key === 'light' && !live);
