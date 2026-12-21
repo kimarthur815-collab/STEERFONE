@@ -102,7 +102,7 @@ const CHASE_FEEL = { kmh: [40, 230], back: 0.6, up: -0.65, fov: 18, vMax: 78, bl
 // (v0.042 한 화면 2인용) 사람마다 따로인 것: 카메라·미니맵·카메라 흔들림 상태
 const AXIS_Z = new THREE.Vector3(0, 0, 1);
 const RIG_KEYS = ['car', 'cam', 'camera', '_camYaw', '_hbCam', '_camX', '_camY', '_camLift', '_spd3', '_bkK', '_flK', '_cs', '_bst', '_flash', '_ca', '_fovKick', '_hbWas', '_glWas', '_hNow', '_vMax',
-  'navCanvas', '_navI', '_rdK', '_rdT', '_rdD', '_rdL', '_ln', '_lnV'];
+  'navCanvas', '_navI', '_small', '_rdK', '_rdT', '_rdD', '_rdL', '_ln', '_lnV'];
 // 코스 지도 (v0.170 사용자가 고른 새 화면: 판 없이 코스 전체를 선으로): 캔버스 크기, 커브로 칠 반지름·합칠 거리, 급커브 반지름, 선 굵기
 const NAV = { w: 480, h: 360, curveR: 110, merge: 40, hairpinR: 50, pad: 20, line: 9 };
 
@@ -765,7 +765,9 @@ export class World {
         for (let i = 0; i < 12; i++) { const a = Math.random() * 2 * PI, q = 0.5 + Math.random() * 1.6; sm.emit(o.home.x, o.home.y + 0.2 + Math.random() * 0.8, o.home.z, o.fall.dir.x * 3 + Math.cos(a) * q, 0.5 + Math.random(), o.fall.dir.z * 3 + Math.sin(a) * q, 0.5 + Math.random() * 0.5, 0.35, 1.6 + Math.random(), 0.5, 0.48, 0.44, 0.35); }
       }
       o.ownWas = !!v.own;
-      const c = this.camera.getWorldPosition(this._opC || (this._opC = new THREE.Vector3())), far = v.ownCam ? 0 : c.distanceToSquared(o.position);
+      const c = this.camera.getWorldPosition(this._opC || (this._opC = new THREE.Vector3()));
+      let far = v.ownCam ? 0 : c.distanceToSquared(o.position);
+      if (this.split && far > 0) for (const R of this.rigs) if (R && R.camera && R.camera !== this.camera) far = Math.min(far, R.camera.getWorldPosition(this._opC2 || (this._opC2 = new THREE.Vector3())).distanceToSquared(o.position)); // (v0.191 2인용: 2P 카메라 가까이도 보이게 — 예전엔 1P 카메라로만 정해서 2P 화면에선 사라짐)
       o.visible = far < 220 * 220;
       if (!o.visible && !o.fall) continue;
       o.far(far > 900);
