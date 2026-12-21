@@ -1,0 +1,8 @@
+<!doctype html><html style="touch-action:none"><body style="margin:0">
+<div id="brake" style="position:absolute;left:0;top:0;width:300px;height:300px;background:#844"></div>
+<div id="gas" style="position:absolute;left:400px;top:0;width:300px;height:300px;background:#484"></div>
+<script type="module">
+import { trackFingers } from '/js/fingers.js';
+window.S = { gas: false, brake: false };
+for (const k of ['gas', 'brake']) trackFingers(document.getElementById(k), { at: () => k, change: (on) => { S[k] = on.has(k); } });
+</script></body></html>
