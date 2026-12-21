@@ -45,6 +45,7 @@ import { VERSION } from './version.js';
 import { homeAdd } from './homeadd.js';
 import { paceOf, qualityChoice, autoTier, QUALITY_KEY, probeGL, qualitySource, saveCap, tierBelow } from './env/quality.js';
 import qrcode from '../vendor/qrcode.js';
+import { codeText } from './roomcode.js'; // (v0.179 방 코드 칸)
 
 const $ = (id) => document.getElementById(id);
 if (window.__toShell) await new Promise(() => {}); // (v0.128) 전체화면 껍데기(play.html)로 넘어가는 중이면 여기서 게임을 만들지 않음
@@ -1286,8 +1287,10 @@ net.on('event', (slot, ev) => {
 const onlineNet = new Online(net, VERSION, MAP.id);
 onlineNet.set.laps = menu.laps; onlineNet.set.level = menu.level; onlineNet.car = menu.car; onlineNet.color = menu.color; // (v0.080 방에 알릴 내 차 · v0.103 색)
 let pendingJoin = new URLSearchParams(location.search).get('join') || (resume && resume.join) || null; // 친구가 보낸 링크로 열었으면(또는 방장 맵으로 바꿔 다시 불러왔으면) 메뉴에 들어가자마자 그 방으로
+const ONQR = { code: '' };
 const onMsg = (t, cls = '') => { $('onMsg').textContent = t; $('onMsg').className = `hint online-only ${cls}`; };
 function doJoin(code) {
+  code = codeText(code); // (v0.179 한글 자판·소문자·띄어 쓴 것도)
   onMsg(ko('방 찾는 중…'));
   onlineNet.join(code).then(() => { JOINR.until = 0; onMsg(JOINR.was ? ko('다시 들어왔어요. 방장이 곧 출발해요') : ko('들어갔어요. 방장이 시작하길 기다려요'), 'ok'); }).catch((e) => {
     if (JOINR.until > performance.now() && !onlineNet.inRoom) { JOINR.was = true; onMsg(ko('다음 맵으로 가는 중이에요. 방에 다시 들어가고 있어요')); setTimeout(() => { if (screen === 'menu' && !onlineNet.inRoom) doJoin(code); }, 1500); return; } // (v0.148 방장이 아직 맵을 만드는 중)
@@ -1434,6 +1437,7 @@ function drawOnline() {
   $('onJoinRow').hidden = !!R;
   $('onRoom').hidden = !R;
   $('onCodeShow').textContent = onlineNet.code || '-';
+  const qc = onlineNet.code || ''; if (ONQR.code !== qc) { ONQR.code = qc; $('onQr').hidden = !qc; if (qc) $('onQr').src = qrImg(onlineNet.link()); } // (v0.179 사용자 "온라인 QR넣어주고": 폰 카메라로 찍으면 이 방으로)
   const mine = onlineNet.slot;
   $('onPlayers').innerHTML = [0, 1, 2, 3].map((sl) => {
     const p = onlineNet.players.find((x) => x.slot === sl), lv = LIVERIES[p ? p.color ?? sl : sl];
@@ -1444,10 +1448,14 @@ function drawOnline() {
   st.disabled = R !== 'host';
   st.textContent = R === 'host' ? ko('시작') : R === 'guest' ? ko('방장이 시작하길 기다려요') : ko('방을 만들거나 들어가 주세요');
 }
-$('onCreate').onclick = () => { onlineNet.create(); onMsg(ko('친구에게 방 코드나 링크를 알려 주세요'), 'ok'); drawMenu(); };
+$('onCreate').onclick = () => { onlineNet.create(); onMsg(ko('친구가 QR을 찍거나 방 코드를 넣으면 들어와요'), 'ok'); drawMenu(); };
+// (v0.179 사용자 "코드 입력안되는 버그") 폰 자판은 글자를 '조합하는 중'에 칸을 고쳐 쓰면 글자가 겹치거나 사라짐 → 조합이 끝난 뒤에만 고쳐 씀 (대문자는 보이는 것만 css로)
+const codeFix = () => { const el = $('onCode'), v = codeText(el.value); if (el.value !== v) el.value = v; };
 $('onJoin').onclick = () => doJoin($('onCode').value);
-$('onCode').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') doJoin($('onCode').value); });
-$('onCode').addEventListener('input', () => { $('onCode').value = $('onCode').value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6); });
+$('onCode').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') setTimeout(() => doJoin($('onCode').value), 0); }); // (자판이 조합 중인 글자를 넣은 뒤)
+$('onCode').addEventListener('input', (e) => { if (!e.isComposing) codeFix(); });
+$('onCode').addEventListener('compositionend', () => setTimeout(codeFix, 0));
+$('onCode').addEventListener('blur', codeFix);
 $('onCopy').onclick = () => {
   const url = onlineNet.link();
   (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => onMsg(ko('방 링크를 복사했어요. 친구에게 보내 주세요'), 'ok')).catch(() => onMsg(url));
@@ -3246,8 +3254,9 @@ const SC = { res: null, plan: null, i: -1, ph: '', t: 0, cur: {}, rate: 0, done:
 // (v0.069 사용자 요청 "마지막 점수 합산 템포 25%정도만 빠르게": 시간 ×0.8, 가장 느린 빠르기 ×1.25 — 예전 intro 1.2·count 4.6·countBig 7.2·settle 1.5·gap 0.8·final 2.6·ease 0.8·minRate 45·allDone 2.5)
 const SC_T = { gap: 0.4, minRate: 56, allDone: 2, statsWait: 2.5,
   // (v0.176 사용자 "시간을 줄이고 없앨건 없애고") 항목마다: intro 이름 나오고 점수가 올라가기까지 · sum 올라가는 초 · settle 멈춘 뒤 · gap 다음 항목까지 · num·count 자막 숫자가 나오고 올라가는 초 · max 적어도 이만큼(또는 장면 한 번)은 봄
-  full: { intro: 0.7, sum: 1.7, settle: 0.9, gap: 0.3, num: 0.3, count: 0.7, max: 4.2 }, quick: { intro: 0.4, sum: 0.5, settle: 0.3, gap: 0.1, num: 0.15, count: 0.3, max: 1.5 },
-  rest: { intro: 0.35, sum: 0.7, settle: 0.6, gap: 0.2, num: 0.15, count: 0.3, max: 0 }, big: { intro: 0.9, sum: 2.4, settle: 1.4, gap: 0.3, num: 0.3, count: 0.7, max: 4.6 } };
+  // (v0.179 사용자 "리플레이가 너무 빠르고") 다 조금씩 느리게: 제대로 보는 장면 4.2 → 6초, 짧은 장면 1.5 → 2.5초 (전체 28초 → 50초쯤, v0.175는 90초)
+  full: { intro: 1.0, sum: 2.3, settle: 1.3, gap: 0.4, num: 0.4, count: 0.9, max: 6.0 }, quick: { intro: 0.6, sum: 0.9, settle: 0.6, gap: 0.2, num: 0.25, count: 0.5, max: 2.5 },
+  rest: { intro: 0.5, sum: 1.1, settle: 0.9, gap: 0.3, num: 0.25, count: 0.5, max: 0 }, big: { intro: 1.1, sum: 2.9, settle: 1.8, gap: 0.4, num: 0.4, count: 0.9, max: 6.5 } };
 const scT = (c) => (c && c.big ? SC_T.big : (c && SC_T[c.show]) || SC_T.full);
 // 예전 값(v0.175까지): intro .96 · count 3.68 · settle 1.2 · gap .64 — 항목 이름 → 올라감(가장 큰 게 이 초, 처음 ease초는 점점 빨라짐) → 멈춘 뒤 → 다음까지 (순위는 countBig·final)
 function scoreReset() {

@@ -159,6 +159,8 @@ body:has(#hud:not([hidden])) #ver, body:has(#pick:not([hidden])) #ver, body:has(
 .on-code { display:flex; align-items:center; gap:.625rem; }
 #onCode { width:9.375rem; padding:.5rem .125rem; border:0; border-bottom:.125rem solid rgba(255,255,255,.7); border-radius:0; background:transparent; color:#fff; font:800 1.1875rem/1.1 var(--fn); letter-spacing:.06em; text-transform:uppercase; -webkit-user-select:text; user-select:text; }
 #onCode::placeholder { font:500 .9375rem/1.1 var(--f); letter-spacing:0; color:var(--w2); } #onCode:focus { border-color:var(--y); }
+.on-qr { width:4.125rem; height:4.125rem; padding:.25rem; background:#fff; image-rendering:pixelated; border-radius:.1875rem; } /* (v0.179 온라인 방 QR) */
+#onCode { text-transform:uppercase; } /* (v0.179 대문자는 보이는 것만 — 조합 중인 글자를 건드리지 않게) */
 .code { margin-right:.625rem; font:800 1.8125rem/1 var(--fn); letter-spacing:.06em; color:var(--y); -webkit-user-select:text; user-select:text; }
 .slots { display:flex; gap:1.25rem; }
 .slots .pl { display:flex; align-items:baseline; gap:.375rem; font:800 .9688rem/1 var(--f); font-style:normal; } .slots .pl::before { content:''; align-self:center; width:.25rem; height:1.0625rem; background:var(--c, rgba(255,255,255,.3)); }

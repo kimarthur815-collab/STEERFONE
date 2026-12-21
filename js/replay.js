@@ -128,7 +128,7 @@ export function replayFor(cat, res, rec, quick = false) {
 // ---------- 무엇을 얼마나 보여 줄까 (v0.176) ----------
 // 사용자 "리플레이 좀 줄일 부분 찾아줘" → '제일 멋진 3장면만'에 "다른 건 좀 없애는게 아니라 줄이는 방식으로" · "시간을 줄이고 없앨건 없애고"
 //   가장 볼만한 best장면과 순위(결승선)는 제대로(full) · 나머지 장면은 quick초씩 휙휙(quick) · 볼 게 없는 항목(dull)과 장면을 못 찾은 항목은 점수만 한 번에 더함(rest, '나머지 점수')
-export const SHOW = { best: 3, quick: 1.5, same: 1.5, dull: ['lap', 'clean', 'taken', 'jumpst'] };
+export const SHOW = { best: 3, quick: 2.5, same: 1.5, dull: ['lap', 'clean', 'taken', 'jumpst'] };
 // 얼마나 볼만한가: x = 그 항목에서 가장 큰 점수 ÷ 최고 점수 (0~1)
 const FUN = { kills: () => 100, jump: (x) => 50 + 40 * x, drift: (x) => 50 + 35 * x, broken: () => 62, cut: (x) => 48 + 20 * x, dealt: (x) => 45 + 25 * x, start: () => 40, top: (x) => 30 + 15 * x };
 // plan = revealPlan 결과 → 보여 줄 차례 (항목마다 show: 'full' | 'quick' | 'rest'). rec 없으면(2인용) 장면 없이 점수만 짧게
