@@ -235,20 +235,26 @@ export class Online extends Emitter {
     code = String(code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (code.length < 4) return Promise.reject(new Error(ko('방 코드를 확인해 주세요')));
     if (code === this.net.code) return Promise.reject(new Error(ko('내 방 코드예요. 친구의 코드를 넣어 주세요')));
+    if (this._abortJoin) this._abortJoin(); // (v0.188 앞서 기다리던 들어가기는 끝냄 — 늦게 답이 와서 방장이 친구로 바뀌던 것)
     this.leave(true);
     const peer = this.net.peer, direct = !!(peer && !peer.destroyed && peer.open); // (연결 서버가 안 열렸으면 중계로만)
     const meta = { role: 'racer', ch: 'ctl', ver: this.ver, map: this.map, car: this.car, color: this.color };
     return new Promise((resolve, reject) => {
-      let done = false, used = null, rl = null, hT = 0;
+      let done = false, used = null, rl = null, hT = 0, st0 = null;
       const tries = [];
       const off = () => { clearInterval(timer); clearTimeout(rT); clearInterval(hT); if (direct) try { (peer.off || peer.removeListener).call(peer, 'error', onErr); } catch (e) { /* */ } };
       const fail = (why, map = null) => {
         if (done) return;
         done = true; off();
+        if (this._abortJoin === abort) this._abortJoin = null;
         for (const c of tries) try { c.close(); } catch (e) { /* */ }
+        if (st0) try { st0.close(); } catch (e) { /* */ } // (v0.188 못 들어간 시도의 차 상태 길도 닫음)
+        if (used && this.host && this.host.ctl === used) { clearInterval(this.pingTimer); this.host = null; }
         if (rl && this.grl === rl) { this.grl = null; setTimeout(() => rl.stop(), 300); }
-        const err = new Error(why); if (map) err.map = map; reject(err);
+        const err = new Error(why || ko('방에 들어갈 수 없어요')); if (why === null) err.cancel = true; if (map) err.map = map; reject(err);
       };
+      const abort = () => fail(null);
+      this._abortJoin = abort;
       // 12초 기다려도 답이 없으면 못 찾음. (v0.089) 화면이 멈추지 않은 시간만 셈 (0.5초마다 하나씩 — 멈춘 동안 밀린 건 한 번만 옴):
       // 방장 맵으로 바꿔 다시 불러온 직후엔 맵을 만드느라 기기가 몇 초씩 멈춰서, 방장 답이 오기 전에 시간이 지나 '방을 찾을 수 없어요'가 뜨던 것
       let left = 12 / 0.5;
@@ -261,19 +267,25 @@ export class Online extends Emitter {
           for (const c of tries) if (c !== ctl) try { c.close(); } catch (e) { /* */ }
           clearTimeout(rT);
           if (!ctl.relay && rl) { clearInterval(hT); if (this.grl === rl) this.grl = null; rl.stop(); rl = null; }
-          const st = mkSt();
+          const st = st0 = mkSt();
           this.host = { ctl, st, rtt: 80 };
+          this.hostSeen = performance.now();
           this.hostCode = code;
           st.on('data', (d) => {
             if (this.host && this.host.st === st && Array.isArray(d) && d[0] === 'w' && d[1] > (this.hostSeq ?? -1)) { this.hostSeq = d[1]; this.hostLast = performance.now(); this.emit('world', d[2], this.host.rtt / 2000 + RATE); }
           });
-          this.pingTimer = setInterval(() => this._send(ctl, { t: 'ping', t0: performance.now() }), 1000);
+          // (v0.188 방장 소식이 10초 없으면 끊긴 것으로 — 방장 탭이 꺼지면 중계로 붙은 친구가 끝없이 기다리던 것)
+          this.pingTimer = setInterval(() => {
+            if (performance.now() - this.hostSeen > 10000) { try { if (ctl.relay) ctl.close(false); else ctl.close(); } catch (e) { /* */ } closed(); return; }
+            this._send(ctl, { t: 'ping', t0: performance.now() });
+          }, 1000);
         });
         ctl.on('data', (d) => {
           if (used !== ctl || !d || !this.host || this.host.ctl !== ctl) return; // (나간 뒤 늦게 온 것은 버림)
+          this.hostSeen = performance.now();
           if (d.t === 'deny') { fail(d.why, d.map || null); return; }
           if (d.t === 'room') {
-            if (!done) { done = true; off(); this.role = 'guest'; resolve(); }
+            if (!done) { done = true; off(); if (this._abortJoin === abort) this._abortJoin = null; this.role = 'guest'; resolve(); }
             this.slot = d.you; this.players = d.players; this.set = d.set;
             this.emit('room');
           } else if (d.t === 'ping') this._send(ctl, { t: 'pong', t0: d.t0 });
@@ -324,6 +336,7 @@ export class Online extends Emitter {
 
   // 방 나가기 (quiet: 알림 없이)
   leave(quiet = false) {
+    if (this._abortJoin) this._abortJoin();
     const was = this.role;
     if (was === 'host') {
       for (const L of this.links.values()) { this._send(L.ctl, { t: 'bye' }); clearInterval(L.timer); setTimeout(() => { try { L.ctl.close(); if (L.st) L.st.close(); } catch (e) { /* */ } }, 200); }

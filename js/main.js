@@ -224,6 +224,7 @@ if (resume && resume.menu) {
   if (GP_N.includes(m.gpn)) menu.gpn = m.gpn;
   if (['easy', 'normal', 'hard'].includes(m.level)) menu.level = m.level;
   if (['on', 'off'].includes(m.aifill)) menu.aifill = m.aifill;
+  if (['on', 'off'].includes(m.ai2)) menu.ai2 = m.ai2; // (v0.188 2인용 'AI 차 없음'이 그랑프리 다음 맵·맵 바꾸기 뒤에 풀리던 것)
 }
 // (v0.156 사용자 요청 "다른 맵 불러올 때 이어서 하기 말고 불러오는 중만 뜨고 바로 시작") 맵을 골라 다시 불러와 바로 출발할 땐
 //   로딩 화면('불러오는 중')을 출발 화면이 뜰 때까지 걷지 않음 — 메뉴·처음 화면을 거치는 게 안 보이게. 온라인(친구 기다림)은 예전처럼, 길어도 11초
@@ -372,7 +373,7 @@ function enterMenu() {
   show('menu');
   if (first) { startGame(true); return; }
   if (CTRL.want && !(resume && resume.start)) ctrlCard(CTRL.want); // (v0.175)
-  if (pendingJoin && net.peer) { const c = pendingJoin; pendingJoin = null; menu.mode = 'online'; drawMenu(); doJoin(c); }
+  if (pendingJoin && net.code) { const c = pendingJoin; pendingJoin = null; menu.mode = 'online'; drawMenu(); doJoin(c); }
   if (resume && resume.online && !onlineNet.inRoom) { // (v0.148 온라인 그랑프리 방장: 같은 방을 다시 열고 친구들을 기다림 · v0.187 메뉴에서 맵·그래픽을 바꾼 방장도 같은 방을 다시 엶)
     menu.mode = 'online'; onlineNet.create(resume.online.seats);
     for (const [k, v] of [['laps', menu.laps], ['level', menu.level], ['ai', menu.aifill === 'on'], ['rule', menu.rule], ['gpn', menu.gpn]]) onlineNet.set[k] = v;
@@ -449,7 +450,7 @@ let GPJOIN = false; // 친구가 다시 불러오기 전에 남김
 //   '방장과 연결이 끊겼어요'만 보고 남았음 → 친구들에게 먼저 알리고(맵이 바뀌면 친구도 그 맵으로 다시 불러옴), 불러온 뒤 같은 방을 다시 열어 친구들이 저절로 다시 들어옴
 let GFXGO = false, GFXJOIN = null, MAPGO = false;
 function hostReload(map, then = null) {
-  if (onlineNet.role !== 'host' || (race && race.online)) return false;
+  if (onlineNet.role !== 'host' || menu.mode !== 'online' || (race && race.online)) return false; // (v0.188 방을 연 채 레이스 탭으로 가서 맵을 고르면 혼자 레이스가 온라인으로 바뀌던 것)
   onlineNet.broadcast({ t: 'reload', map: map || MAP.id });
   ONLINE_RESUME = { seats: onlineNet.seats, expect: onlineNet.guestPeers };
   setTimeout(() => (then ? then() : changeMap(map)), 400); // (친구들에게 소식이 먼저 가게)
@@ -789,7 +790,7 @@ function saveResume(join = null) {
   sessionStorage.setItem('steerfone.resume', JSON.stringify({
     phones: [P1.link ? 1 : 0, P2.link ? 1 : 0], // (불러온 뒤 이 폰들이 다시 붙을 때까지 잠깐 기다림)
     start: RESUME_START, tut: TUTGO, back: TUTBACK, // (v0.160 tut: 연습 서킷으로 튜토리얼을 하러 감 · back: 끝나고 돌아갈 맵)
-    menu: { mode: menu.mode, rule: menu.rule, gpn: menu.gpn, laps: menu.laps, level: menu.level, aifill: menu.aifill }, gp: GP.on ? { i: GP.i, maps: GP.maps, tot: GP.tot, cars: GP.cars } : null,
+    menu: { mode: menu.mode, rule: menu.rule, gpn: menu.gpn, laps: menu.laps, level: menu.level, aifill: menu.aifill, ai2: menu.ai2 }, gp: GP.on ? { i: GP.i, maps: GP.maps, tot: GP.tot, cars: GP.cars } : null,
     input: SOLO.on ? 'solo' : kbMode ? 'kb' : 'phone', code: net.code, key: net.key, zero: SOLO.zero, join,
     online: ONLINE_RESUME, gpJoin: GPJOIN, // (v0.148 온라인 그랑프리 다음 맵: 방장 = 친구 자리·기다릴 친구, 친구 = 다시 들어가기)
   }));
@@ -1306,9 +1307,10 @@ const onMsg = (t, cls = '') => { $('onMsg').textContent = t; $('onMsg').classNam
 function doJoin(code) {
   code = codeText(code); // (v0.179 한글 자판·소문자·띄어 쓴 것도)
   onMsg(ko('방 찾는 중…'));
-  onlineNet.join(code).then(() => { JOINR.until = 0; onMsg(JOINR.was ? ko('다시 들어왔어요. 방장이 곧 출발해요') : ko('들어갔어요. 방장이 시작하길 기다려요'), 'ok'); }).catch((e) => {
+  onlineNet.join(code).then(() => { const was = JOINR.was && GP.on; JOINR.until = 0; JOINR.was = false; onMsg(was ? ko('다시 들어왔어요. 방장이 곧 출발해요') : ko('들어갔어요. 방장이 시작하길 기다려요'), 'ok'); }).catch((e) => {
+    if (e.cancel) return; // (v0.188 새로 누른 들어가기·방 만들기에 밀려 끝난 것)
     if (e.map && MAPS[e.map] && e.map !== MAP.id) { onMsg(ko`방장이 고른 ${josa(MAPS[e.map].name, '으로', '로')} 바꿔서 들어가요`); if (JOINR.until > performance.now()) GPJOIN = true; changeMap(e.map, code); return; } // (v0.044) 맵이 다르면 방장 맵으로 (v0.187 다시 들어가는 중이어도 먼저)
-    if (JOINR.until > performance.now() && !onlineNet.inRoom) { JOINR.was = true; onMsg(ko('다음 맵으로 가는 중이에요. 방에 다시 들어가고 있어요')); setTimeout(() => { if (screen === 'menu' && !onlineNet.inRoom) doJoin(code); }, 1500); return; } // (v0.148 방장이 아직 맵을 만드는 중)
+    if (JOINR.until > performance.now() && !onlineNet.inRoom && menu.mode === 'online') { JOINR.was = true; onMsg(GP.on ? ko('다음 맵으로 가는 중이에요. 방에 다시 들어가고 있어요') : ko('방장을 기다리는 중이에요. 방에 다시 들어가고 있어요')); setTimeout(() => { if (screen === 'menu' && !onlineNet.inRoom && menu.mode === 'online') doJoin(code); }, 1500); return; } // (v0.148 방장이 아직 맵을 만드는 중)
     onMsg(e.message, 'err');
   });
 }
@@ -1419,7 +1421,7 @@ onlineNet.on('ctl', (d) => {
     MAPGO = true; JOINR.until = performance.now() + 60000;
     if (MAPS[d.map] && !MAPS[d.map].tut && d.map !== MAP.id) { GPJOIN = true; changeMap(d.map, code); return; }
     onlineNet.leave(true); drawMenu(); onMsg(ko('방 찾는 중…'));
-    setTimeout(() => { MAPGO = false; if (screen === 'menu' && !onlineNet.inRoom) doJoin(code); }, 1500);
+    setTimeout(() => { MAPGO = false; if (screen === 'menu' && !onlineNet.inRoom && menu.mode === 'online') doJoin(code); }, 1500);
   }
   else if (d.t === 'endAt') { if (race && race.online && !race.over) race.endAt = race.time + d.left; } // (v0.047 방장이 정한 남은 시간)
   else if (d.t === 'over') { if (race && race.online) raceOver(d.order); } // 레이스 끝 → 내 기록을 방장에게
@@ -1951,7 +1953,12 @@ function pauseClose() {
   sendUi();
 }
 function pauseRestart() { if (!PZ.on || !pzRestart()) return; pauseClose(); startGame(); }
-function pauseQuit() { if (!PZ.on) return; pauseClose(); enterMenu(); }
+function pauseQuit() { // (v0.188 친구가 '방에서 나가기'를 누르면 정말 방에서 나감 — 예전엔 메뉴로만 가서 방장의 다음 레이스에 끌려 들어감)
+  if (!PZ.on) return;
+  const out = pzOnline() && onlineNet.role === 'guest' && !TUT.on;
+  pauseClose(); enterMenu();
+  if (out) { onlineNet.leave(); onMsg(ko('방에서 나왔어요')); drawMenu(); }
+}
 // 메뉴 단추·Esc·폰 '메뉴'(일시정지): 달리는 중이면 일시정지 판, 판이 열려 있으면 닫기, 그 밖(완주 뒤·관전·결과)은 예전처럼 메뉴로
 function menuPress() { if (PZ.on) pauseClose(); else if (pauseable()) pauseOpen(); else if (driving()) enterMenu(); }
 $('pzGo').onclick = () => pauseClose();
@@ -2846,7 +2853,7 @@ function hud2() {
   q('#brk').firstElementChild.style.height = `${(live ? input2.brake : 0) * 100}%`;
   // 손상 판
   const d = c.dmg, dz = H2.dz;
-  $('retire2').hidden = !(d.dead && screen === 'race');
+  $('retire2').hidden = !(d.dead && screen === 'race' && !c.canContinue); // (v0.188 2P 8비트는 컨티뉴인데 '리타이어' 판이 뜨던 것)
   if (d.dead) drawDown($('retire2'), c);
   drawOwn($('own2'), c);
   dmgShape(q('#dmgBox'), q('#dmgSide'), d, c.kind, c);
@@ -2858,7 +2865,7 @@ function hud2() {
     for (const el of H2.parts) el.classList.toggle('gone', d.parts[PART[el.dataset.p]] === OFF);
     q('#dEngine').setAttribute('class', `d-engine z${d.hp > 75 ? 0 : d.hp > 50 ? 1 : d.hp > 25 ? 2 : 3}${d.dead ? ' dead' : ''}`);
     q('#dmgPct').textContent = d.dead ? 0 : Math.max(1, Math.ceil(d.hp));
-    q('#dmgLabel').textContent = d.dead ? (d.simple ? ko('쓰러짐') : ko('리타이어')) : ko('내구도');
+    q('#dmgLabel').textContent = d.dead ? (d.simple ? ko('쓰러짐') : c.canContinue ? ko('컨티뉴') : ko('리타이어')) : ko('내구도');
     const box = q('#dmgBox');
     box.classList.toggle('low', d.hp < 30);
     if (dz.hp - d.hp >= 3) { box.classList.remove('hit'); void box.offsetWidth; box.classList.add('hit'); }
