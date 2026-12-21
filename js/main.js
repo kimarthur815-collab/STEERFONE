@@ -3581,7 +3581,7 @@ function scoreFinal() {
     el.querySelector('b').textContent = t.name || ''; el.querySelector('small').textContent = t.val || '';
   }
   const mid = gpMore(); // (v0.141 그랑프리 중간 맵: 아직 우승이 아님)
-  if (race.rule !== 'race' && !mid && isSplit()) { race.split = false; splitMode(false); world.setPlayerKind(player.kind); $('score').classList.add('rp'); } // (2인용도 마지막엔 한 화면으로 시상대)
+  const pod = podiumReady(mid); // (v0.186 기본 레이스 2인용·온라인도 시상대)
   $('scTitle').textContent = !win ? ko('점수 합산') : mid ? ko`지금 1위는 ${scName(win)}` : race.rule === 'gp' ? ko`${scName(win)} 그랑프리 우승` : ko`${scName(win)} 우승`;
   $('scHead').classList.add('flag');
   $('scCat').textContent = race.rule === 'gp' ? (mid ? ko('지금까지 합계') : ko('종합 순위')) : ko('합계');
@@ -3594,12 +3594,20 @@ function scoreFinal() {
   CEL.t = 0; CEL.ringT = 0; // (v0.055) 우승 차 둘레 폭죽 → 카메라
   CEL.delay = $('score').classList.contains('rp') ? 0 : PARTY_T.orbit; // (v0.057 판이 이미 왼쪽이면 둘레 카메라를 곧바로)
   SC.shift = boardShift(); // (v0.112)
-  if (!mid) podiumOpen(); // (v0.115)
+  if (pod) podiumOpen(); // (v0.115)
   replayStart(null); // (v0.057 리플레이 끝)
   const guest = race && race.online && onlineNet.role === 'guest';
   $('scAgain').disabled = guest;
   $('scAgain').textContent = guest ? ko('방장 기다리는 중') : mid ? ko`다음 맵: ${MAPS[GP.maps[GP.i + 1]].name}` : ko('다시 하기');
   sendUi();
+}
+// (v0.186 사용자 "온라인이랑 2P 순위표 마지막에 춤추고 막 그거 있잖아 시상대 그거 나오게좀") 마지막 결과면 방식과 상관없이 시상대:
+//   2인용은 한 화면으로 (예전엔 그랑프리·서바이벌만), 리플레이 판이 없었어도 순위판을 왼쪽 작게 (rp)
+function podiumReady(mid) {
+  if (mid) return false;
+  if (isSplit()) { race.split = false; splitMode(false); world.setPlayerKind(player.kind); }
+  $('score').classList.add('rp');
+  return true;
 }
 // (v0.157) 그랑프리 합계 1위가 동점이어서 마지막 맵 등수로 갈렸나
 const tieLast = (res) => res.rows.filter((r) => r.rank <= 2).length === 2 && new Set(res.rows.filter((r) => r.rank <= 2).map((r) => r.total)).size === 1;
