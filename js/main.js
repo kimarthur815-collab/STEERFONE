@@ -23,7 +23,7 @@ import { sfx, MIX, PASS_PEAK, SHELL, pageShown } from './audio.js';
 import { towView, towHit } from './sled/tow.js'; // (v0.149)
 import { Car, BIKE, BIT, phoneToSteer, steerFeel, STEER_MAP, STEER_FEEL, collideCars, draftAll, rideAll, swapAll, swapStart, swapEnd, kickAll, kickHit, STEAL, BOOST, ROBOT, HORSE, RUNNER, SLED, RC as RADIO, boostTap, tapState } from './car.js';
 import { bindBtnPad, btnRamp } from './btnpad.js';
-import { trackFingers } from './fingers.js'; // (v0.175)
+import { trackFingers, pressNow } from './fingers.js'; // (v0.175 · v0.183 pressNow)
 import { OWNER, ownerAll, ownerHit, ownerSlots, ownerSpot } from './rc/owner.js'; // (v0.160)
 import { START, lightsOutAt, launchFor, aiReact, reactWord } from './start.js';
 import { Recorder, replayFor, showPlan } from './replay.js';
@@ -1696,7 +1696,7 @@ soloBtnPad = bindBtnPad($('soloBtnPad'), (st) => {
   SOLO.gas = st.gas; SOLO.brake = st.brake;
   BTN1.left = st.left; BTN1.right = st.right; BTN1.boost = st.boost; BTN1.side = st.side;
 }, soloAdopt);
-$('soloReset').onclick = () => doReset();
+pressNow($('soloReset'), () => doReset()); // (v0.183 페달을 밟은 채로도 눌리게)
 // 페달: 손가락마다 지금 있는 쪽(왼쪽 절반 브레이크, 오른쪽 절반 가속). 두 엄지를 같이 눌러도 됨
 // (v0.038: 페이지를 돌려 세웠을 때도 맞게 — 가속 판의 실제 화면 위 자리로)
 const padSide = (x, y) => { const r = $('soloPad').querySelector('.gas').getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom ? 'gas' : 'brake'; };

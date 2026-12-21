@@ -1,6 +1,6 @@
 // (v0.175) 손가락 따라가기: 브라우저가 한 손가락의 신호를 끊어도 다른 손가락은 먹어야 함 (js/fingers.js)
 import assert from 'node:assert/strict';
-import { trackFingers } from '../js/fingers.js';
+import { trackFingers, pressNow } from '../js/fingers.js';
 
 // 화면 흉내: 왼쪽 절반 '왼쪽', 오른쪽 절반 '가속'
 function pad(opt = {}) {
@@ -52,3 +52,21 @@ function pad(opt = {}) {
 // 페이지 맨 첫 글자부터 화면 밀기를 막아야 함 (css가 오기 전에 닿은 엄지)
 { const { readFileSync } = await import('node:fs'); for (const f of ['index.html', 'phone.html', 'play.html']) assert.match(readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').slice(0, 200), /<html[^>]*style="touch-action:none"/, f); }
 console.log('fingers ok');
+
+{ // (v0.183) 복귀 단추: 페달을 밟은 채 누르면 폰이 click을 안 만듦 → 닿는 순간 한 번만
+  const L = {}, el = { addEventListener: (t, f) => { (L[t] = L[t] || []).push(f); } };
+  let n = 0; pressNow(el, () => n++);
+  const fire = (t, e = {}) => { for (const f of L[t] || []) f(e); };
+  fire('pointerdown', { button: 0 }); fire('touchstart'); // 같은 손가락이 두 신호로
+  assert.equal(n, 1);
+  fire('click', { detail: 1 }); // 다른 손가락이 없을 때 뒤따라오는 click은 무시
+  assert.equal(n, 1);
+  fire('pointerdown', { button: 2 }); // 마우스 오른쪽 단추는 아님
+  assert.equal(n, 1);
+  const t0 = performance.now(); while (performance.now() - t0 < 420) { /* 0.4초 */ }
+  fire('touchstart'); // 페달을 밟은 채 누름: 터치만 와도 먹음
+  assert.equal(n, 2);
+  while (performance.now() - t0 < 840) { /* */ }
+  fire('click', { detail: 0 }); // 키보드
+  assert.equal(n, 3);
+}

@@ -56,3 +56,14 @@ export function trackFingers(root, { at, change, adopt = () => false }) {
   if (typeof window !== 'undefined') { window.addEventListener('blur', release); document.addEventListener('visibilitychange', () => { if (document.hidden) release(); }); } // (알림 창 등으로 화면을 떠나면 떼어 줌)
   return { release, get size() { return P.size + T.size; } };
 }
+
+// (v0.183 사용자 "2P 기울기로 폰 했을 때 복귀버튼 안눌림") 누르는 순간 바로 먹는 단추
+// 까닭: 폰 브라우저는 다른 손가락이 화면에 닿아 있으면(페달을 밟은 채) 새로 누른 손가락에 'click'을 안 만들어 줌 → onclick 단추는 안 눌림.
+//   손가락이 닿는 순간(pointerdown · touchstart)에 바로 부름. 같은 손가락으로 둘 다 오니 0.4초 안의 것은 한 번만. 키보드 Enter·스페이스(click, detail 0)도 받음
+export function pressNow(el, fn) {
+  let t = -1e9;
+  const go = (e) => { const now = performance.now(); if (now - t < 400) return; t = now; fn(e); };
+  el.addEventListener('pointerdown', (e) => { if (!e.button) go(e); });
+  el.addEventListener('touchstart', go, { passive: true });
+  el.addEventListener('click', (e) => { if (!e.detail) go(e); });
+}
