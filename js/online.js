@@ -82,6 +82,12 @@ export function proxyStep(c, dt, track) {
 //   친구는 방 코드만 알아서, 주제·열쇠는 방 코드 + ROOM_KEY로 만듦 (폰 핸들 중계와 다른 주제)
 export const ROOM_KEY = 'online';
 const okId = (s) => typeof s === 'string' && /^[A-Z0-9]{4,12}$/.test(s);
+// (v0.188) 방장이 거절한 까닭을 친구 기기의 말로 (예전엔 방장 기기 말 그대로 — 한국어 방장에 영어 친구면 한국어가 뜸)
+const DENY = {
+  closed: () => ko('방이 아니에요 (방장이 방을 닫았어요)'), map: () => ko('맵이 달라요'), racing: () => ko('레이스 중이에요. 끝나면 다시 들어와 주세요'), full: () => ko('방이 꽉 찼어요 (4명)'),
+  ver: (d) => ko`게임 버전이 달라요 (방장 v${d.a}, 내 v${d.b}). 둘 다 새로고침해 주세요`,
+};
+const denyText = (d) => (DENY[d.k] ? DENY[d.k](d) : d.why);
 const vec2 = (v) => [0, 1].map((k) => Math.round(Math.max(-99, Math.min(99, +v[k] || 0)) * 10) / 10);
 export class Online extends Emitter {
   constructor(net, version, map = 'coast') {
@@ -155,7 +161,7 @@ export class Online extends Emitter {
   // 방장 쪽: 친구 연결 (ctl = 순서 지키는 채널, st = 빠른 채널)
   _incoming(conn) {
     const m = conn.metadata || {};
-    if (this.role !== 'host') { conn.on('open', () => { conn.send({ t: 'deny', why: ko('방이 아니에요 (방장이 방을 닫았어요)') }); setTimeout(() => conn.close(), 300); }); return; }
+    if (this.role !== 'host') { conn.on('open', () => { conn.send({ t: 'deny', k: 'closed', why: ko('방이 아니에요 (방장이 방을 닫았어요)') }); setTimeout(() => conn.close(), 300); }); return; }
     if (m.ch === 'st') {
       const attach = () => { const L = [...this.links.values()].find((l) => l.peer === conn.peer); if (L) L.st = conn; return L; };
       conn.on('open', attach);
@@ -169,11 +175,13 @@ export class Online extends Emitter {
       return;
     }
     conn.on('open', () => {
-      if (m.ver !== this.ver) { conn.send({ t: 'deny', why: ko`게임 버전이 달라요 (방장 v${this.ver}, 내 v${m.ver}). 둘 다 새로고침해 주세요` }); setTimeout(() => conn.close(), 300); return; }
-      if ((m.map || 'coast') !== this.map) { conn.send({ t: 'deny', why: ko('맵이 달라요'), map: this.map }); setTimeout(() => conn.close(), 300); return; }
-      if (this.racing) { conn.send({ t: 'deny', why: ko('레이스 중이에요. 끝나면 다시 들어와 주세요') }); setTimeout(() => conn.close(), 300); return; }
+      if (m.ver !== this.ver) { conn.send({ t: 'deny', k: 'ver', a: this.ver, b: m.ver, why: ko`게임 버전이 달라요 (방장 v${this.ver}, 내 v${m.ver}). 둘 다 새로고침해 주세요` }); setTimeout(() => conn.close(), 300); return; }
+      if ((m.map || 'coast') !== this.map) { conn.send({ t: 'deny', k: 'map', why: ko('맵이 달라요'), map: this.map }); setTimeout(() => conn.close(), 300); return; }
+      if (this.racing) { conn.send({ t: 'deny', k: 'racing', why: ko('레이스 중이에요. 끝나면 다시 들어와 주세요') }); setTimeout(() => conn.close(), 300); return; }
+      // (v0.188 같은 친구가 중계로 먼저 붙고 곧바로 직접 연결도 열리면, 옛 자리를 먼저 닫음 — 안 그러면 없는 차가 한 대 더 생기고 친구 자리도 바뀜)
+      for (const L0 of [...this.links.values()]) if (L0.peer === conn.peer && L0.ctl !== conn) try { L0.ctl.close(); } catch (e) { /* */ }
       const slot = seatFor(this.seats, conn.peer, new Set(this.players.map((p) => p.slot)), MAX_PLAYERS);
-      if (slot >= MAX_PLAYERS) { conn.send({ t: 'deny', why: ko('방이 꽉 찼어요 (4명)') }); setTimeout(() => conn.close(), 300); return; }
+      if (slot >= MAX_PLAYERS) { conn.send({ t: 'deny', k: 'full', why: ko('방이 꽉 찼어요 (4명)') }); setTimeout(() => conn.close(), 300); return; }
       const L = { slot, peer: conn.peer, ctl: conn, st: null, rtt: 80, last: performance.now(), seq: -1 };
       this.links.set(slot, L);
       this.seats[conn.peer] = slot;
@@ -283,7 +291,7 @@ export class Online extends Emitter {
         ctl.on('data', (d) => {
           if (used !== ctl || !d || !this.host || this.host.ctl !== ctl) return; // (나간 뒤 늦게 온 것은 버림)
           this.hostSeen = performance.now();
-          if (d.t === 'deny') { fail(d.why, d.map || null); return; }
+          if (d.t === 'deny') { fail(denyText(d), d.map || null); return; } // (v0.188 내 기기 말로)
           if (d.t === 'room') {
             if (!done) { done = true; off(); if (this._abortJoin === abort) this._abortJoin = null; this.role = 'guest'; resolve(); }
             this.slot = d.you; this.players = d.players; this.set = d.set;

@@ -16,8 +16,9 @@ export function trackFingers(root, { at, change, adopt = () => false }) {
     const now = [...on].sort().join(); if (now !== was) { was = now; change(on); }
   };
   // 같은 손가락이 포인터와 터치로 잇달아 옴 → 같은 자리면 다시 안 찾음
-  const keyAt = (x, y) => { for (const m of [P, T]) for (const f of m.values()) if (Math.abs(f.x - x) < 0.6 && Math.abs(f.y - y) < 0.6) return f.k; return at(x, y); };
-  const put = (m, id, e, touch) => { const k = keyAt(e.clientX, e.clientY); m.set(id, { x: e.clientX, y: e.clientY, k, touch }); };
+  // (v0.188 다른 쪽 신호의 '같은 자리'만 씀 — 예전엔 자기 앞 자리도 0.6px 안이면 써서, 엄지를 천천히 밀면 옆 단추로 안 넘어감)
+  const keyAt = (x, y, self) => { for (const m of [P, T]) if (m !== self) for (const f of m.values()) if (Math.abs(f.x - x) < 0.01 && Math.abs(f.y - y) < 0.01) return f.k; return at(x, y); };
+  const put = (m, id, e, touch) => { const k = keyAt(e.clientX, e.clientY, m); m.set(id, { x: e.clientX, y: e.clientY, k, touch }); };
   const dropTouch = (but) => { for (const [id, f] of P) if (f.touch && id !== but) P.delete(id); };
   root.addEventListener('pointerdown', (e) => {
     const touch = e.pointerType === 'touch';

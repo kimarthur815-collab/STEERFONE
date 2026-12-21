@@ -985,10 +985,11 @@ function ctrlCard(k) {
 // 처음 화면에서 조종 방법을 고름: 지난번과 같으면 이미 아는 것
 function ctrlPick(k, was) { if (was === k) ctrlMark(k); else if (!ctrlSeen(k)) CTRL.want = k; }
 function pickMap(v) {
-  if (v === 'random') { const ids = PLAY_MAPS; v = ids[Math.floor(Math.random() * ids.length)]; showTip(ko`${MAPS[v].name}에서 달려요`, 2.5); } // (v0.068)
-  if (!MP.open || !MAPS[v] || screen !== 'menu') return;
-  if (v === menu.map) { mapPicker(false); startGame(); return; }
+  if (!MP.open || screen !== 'menu') return; // (v0.188 맵 고르기가 닫혀 있는데 폰에서 '랜덤'이 오면 'OO에서 달려요'만 뜨고 아무 일도 없던 것)
   if (menu.mode === 'online' && onlineNet.role === 'guest') { showTip(ko('맵은 방장이 골라요'), 2); return; }
+  if (v === 'random') { const ids = PLAY_MAPS; v = ids[Math.floor(Math.random() * ids.length)]; showTip(ko`${MAPS[v].name}에서 달려요`, 2.5); } // (v0.068)
+  if (!MAPS[v]) return;
+  if (v === menu.map) { mapPicker(false); startGame(); return; }
   RESUME_START = menu.mode !== 'online'; // 다시 불러온 뒤 바로 출발
   if (!hostReload(v)) changeMap(v);
 }
@@ -1174,6 +1175,7 @@ const roomWas = (() => { try { return JSON.parse(sessionStorage.getItem(ROOM_KEY
 const roomSave = () => { try { sessionStorage.setItem(ROOM_KEY, JSON.stringify({ code: net.code, key: net.key, used: !!(P1.link || P2.link || (roomWas && roomWas.used && roomWas.code === net.code)) })); } catch (e) { /* */ } };
 net.open((resume && resume.code) || (roomWas && roomWas.code), (resume && resume.input === 'phone') || (roomWas && roomWas.used) ? 10 : 3, (resume && resume.code ? resume.key : roomWas && roomWas.key) || null, !!((resume && resume.input === 'phone') || (roomWas && roomWas.used))).then(() => {
   roomSave();
+  if (onlineNet.role === 'host' && !onlineNet.hrl) { onlineNet._hostRelay(); drawMenu(); } // (v0.188 방 코드가 생기기 전에 방을 열었으면 중계 듣기를 이제 시작 — 예전엔 중계로 오는 친구가 못 들어옴)
   const url = net.phoneUrl(0), q1 = ko`<img alt="1P 폰 연결 QR" src="${qrImg(url)}">`, q2 = ko`<img alt="2P 폰 연결 QR" src="${qrImg(net.phoneUrl(1))}">`;
   for (const id of ['qr', 'qr2']) $(id).innerHTML = `<figure data-p="0">${q1}<figcaption><b>1P</b><span></span></figcaption></figure><figure data-p="1">${q2}<figcaption><b>2P</b><span></span></figcaption></figure>`; // (v0.140 사용자 "하나만 떠서 1P만 뜨는 것도 불편" → 둘 다)
   $('qrP2').innerHTML = q2; // (v0.042 2인용 두 번째 폰)
@@ -1359,6 +1361,7 @@ function swapTick() {
   const me = player.swap ? (player.swap.thief ? 1 : player.swap.come ? 3 : 2) : 0;
   if (me !== SWAP.me) {
     const was = SWAP.me; SWAP.me = me; boostLabel(); sendUi(); // (v0.155 폰 능력 단추 이름도 그 탈것으로)
+    $('soloShift').hidden = !(SOLO.on && shifts() && ['grid', 'race', 'free'].includes(screen)); document.body.classList.toggle('man', shifts()); // (v0.188 폰 한 대·수동: 마라토너가 차를 뺏으면 변속 단추도)
     if (me === 3 && screen === 'race') showTip(ko('새 탈것이 오고 있어요'), 1.6); // (v0.176 뛰던 자리에서 새 탈것에 탐)
     if (me === 1) showTip(ko`${who(player.swap.mate).name}의 탈것을 빼앗았어요\n${STEAL.dur}초 동안 ${boostName(player.kind)}도 쓸 수 있어요`, 2.5); // (v0.155 내리기 대신 그 탈것 능력)
     else if (me === 2) { showTip(ko`${who(player.swap.mate).name}에게 자리를 뺏겼어요\n${STEAL.dur}초 뒤에 새 탈것이 와요`, 2.5); buzz([80, 40, 80]); }
@@ -1484,7 +1487,7 @@ $('onCopy').onclick = () => {
   const url = onlineNet.link();
   (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => onMsg(ko('방 링크를 복사했어요. 친구에게 보내 주세요'), 'ok')).catch(() => onMsg(url));
 };
-window.addEventListener('pagehide', () => { if (onlineNet.inRoom) onlineNet.leave(); }); // 창 닫을 때 방장·친구에게 바로 알림
+window.addEventListener('pagehide', () => { if (onlineNet.inRoom) onlineNet.leave(); }, { capture: true }); // 창 닫을 때 방장·친구에게 바로 알림 (v0.188 capture: 연결을 끊는 net의 pagehide보다 먼저 — 예전엔 끊긴 뒤라 '나가요'가 안 갔음)
 $('onLeave').onclick = () => { onlineNet.leave(); onMsg(ko('방에서 나왔어요')); drawMenu(); };
 
 // 폰에 지금 화면을 알려 줌 (바뀔 때 + 1초마다)
@@ -1497,7 +1500,7 @@ function sendUi() {
   if (screen === 'menu' && MP.open) msg.pick = PLAY_MAPS.map((id) => MAPS[id]).map((m) => ({ id: m.id, name: m.name, tag: m.tag })); // (v0.067 맵 고르기)
   if (screen === 'finish' && race) {
     const r = race.racer(player);
-    msg.result = { rank: race.rankOf(player), of: race.racers.length, time: r.finish, canWatch: watchList().length > 0, canEnd: canEnd() };
+    msg.result = { rank: race.rankOf(player), of: race.racers.length, time: r.finish, out: r.out != null, canWatch: watchList().length > 0, canEnd: canEnd() }; // (v0.188 out: 서바이벌 탈락이면 폰에도 '탈락')
   }
   if (screen === 'watch' && WATCH.car && race) msg.watch = { name: who(WATCH.car).name, pos: race.rankOf(WATCH.car) };
   if (screen === 'score') msg.score = scoreUi(player);
@@ -1505,7 +1508,7 @@ function sendUi() {
   if (P2.link) { // (v0.042 2P 폰: 2P 결과)
     const m2 = { ...msg, kind: p2car ? p2car.kind : menu.car2 };
     if (msg.veh) m2.veh = { ...msg.veh, mine: vehMine(1) };
-    if (screen === 'finish' && race && p2car) { const r = race.racer(p2car); m2.result = { rank: race.rankOf(p2car), of: race.racers.length, time: r.finish, canWatch: false, canEnd: canEnd() }; }
+    if (screen === 'finish' && race && p2car) { const r = race.racer(p2car); m2.result = { rank: race.rankOf(p2car), of: race.racers.length, time: r.finish, out: r.out != null, canWatch: false, canEnd: canEnd() }; }
     if (screen === 'score' && p2car) m2.score = scoreUi(p2car);
     net.send(1, m2);
   }
@@ -3143,7 +3146,7 @@ function drawTower() {
     const right = w.gone ? ko('나감') : r.out !== null ? ko('탈락') : ret ? (r.car.legs ? ko('쓰러짐') : ko('리타이어')) : fl ? fmt(R.flTime) : r.finish !== null ? ko('완주') : gap === null ? '' : gap < 60 ? gap.toFixed(1) : fmt(gap);
     twSet(R, 'pos', R.pos, String(k + 1)); twSet(R, 'name', R.name, w.name); twSet(R, 'num', R.num, String(w.num)); twSet(R, 'gap', R.gap, right);
     if (R.txt.c !== w.color) { R.txt.c = w.color; R.col.style.setProperty('--c', w.color); }
-    li.classList.toggle('me', r.car === fc); li.classList.toggle('txt', /[가-힣]/.test(right)); li.classList.toggle('far', k < top || k > top + 2);
+    li.classList.toggle('me', r.car === fc); li.classList.toggle('txt', !!(w.gone || r.out !== null || ret || (r.finish !== null && !fl))); // (v0.188 영어일 때도 '완주·탈락' 글은 글 모양으로 — 예전엔 한글만 알아봄) li.classList.toggle('far', k < top || k > top + 2);
     li.classList.toggle('ret', ret);
     li.classList.toggle('watched', screen === 'watch' && r.car === WATCH.car);
     li.classList.toggle('fl', fl);

@@ -283,7 +283,7 @@ function applyUi() {
   const cars = sc === 'menu' && !!ui.veh; // (v0.098 탈것 고르기)
   if (cars) pCars(ui.veh); else pCar.demo = 0;
   const card = sc === 'menu' && ui.card; // (v0.161 방식 설명)
-  $('cardScreen').hidden = !card; if (card && $('cdTitleP').textContent !== card.title) { $('cdTitleP').textContent = card.title; $('cdLinesP').innerHTML = card.lines.map((t) => `<li>${t}</li>`).join(''); }
+  $('cardScreen').hidden = !card; if (card && $('cardScreen')._k !== card.title + '|' + card.lines.join('|')) { $('cardScreen')._k = card.title + '|' + card.lines.join('|'); $('cdTitleP').textContent = card.title; $('cdLinesP').innerHTML = card.lines.map((t) => `<li>${t}</li>`).join(''); }
   $('menuScreen').hidden = sc !== 'menu' || pick || cars || !!card;
   $('carScreen').hidden = !cars;
   $('mapScreen').hidden = !pick;
@@ -309,8 +309,8 @@ function applyUi() {
     $('pTut').hidden = ui.menu.mode === 'online'; // (v0.075 튜토리얼은 혼자)
   }
   if (sc === 'finish' && ui.result) {
-    const { rank, of, time, canWatch, canEnd } = ui.result;
-    $('fRank').textContent = ko`${rank}위로 완주`;
+    const { rank, of, time, canWatch, canEnd, out } = ui.result;
+    $('fRank').textContent = out ? ko`${rank}위로 탈락` : ko`${rank}위로 완주`; // (v0.188 서바이벌에서 떨어져도 '완주'라고 뜨던 것)
     $('fTime').textContent = time != null ? ko`${of}대 중 ${rank}위, ${Math.floor(time / 60)}:${(time % 60).toFixed(1).padStart(4, '0')}` : '';
     $('fWatch').hidden = !canWatch;
   }
