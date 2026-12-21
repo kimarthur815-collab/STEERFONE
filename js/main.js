@@ -2269,7 +2269,7 @@ function splitRender(dt, ms, meView) {
   world.useRig(0);
   world.update(meView, dt, botViews, { kmh: player.kmh, hit: hitMax, driving: live, hb: player.hb, boost: player.boost.on, gl: player.glitch, rdt: realDt },
     { crash: crashCam(player), jump: jumpCam(player), own: ownCam(player) });
-  const mm1 = !playerDone() && SM.car !== player && JC.car !== player, mm2 = !p2Done() && SM.car !== c2 && JC.car !== c2; // (v0.070 3인칭 미니맵, 반쪽마다)
+  const mm1 = !playerDone() && !slomoOn(player) && !jumpOn(player), mm2 = !p2Done() && !slomoOn(c2) && !jumpOn(c2); // (v0.070 3인칭 미니맵, 반쪽마다)
   if (navT <= 0 && mm1) { world.drawNav(player, navOthers2(player), navGone(player)); mmCopy('mmap'); }
   mmShow('mmap', mm1);
   world.splitView(0); world.render(dt, ms, false);
@@ -2285,83 +2285,113 @@ function splitRender(dt, ms, meView) {
 const navOthers2 = (fc) => allCars.filter((c) => c !== fc && !c.gone).map((c) => ({ x: c.x, y: c.y, color: uiColor(c.meta.lv) }));
 
 // ---------- 큰 사고 슬로모션 (v0.049 사용자 결정: 혼자·2인용만 — 온라인은 다 같이 시간이 흘러야 해서 뺌) ----------
+// (v0.194 사용자 결정 "1": 2인용도 온라인처럼 시간은 그대로 — 부딪힌 사람 화면 반쪽에만 사고 카메라·검은 띠. 1P·2P 따로 (둘이 동시에도) · 느려지지 않으니 '웅' 소리도 온라인처럼 없음)
 // 내 차(2인용은 1P·2P)가 초속 hit m 넘게 부딪히거나(가드레일을 세게 뚫는 것도), 시속 rollKmh 넘게 구르기 시작하면(초당 roll rad 넘게 돎)
 // (맵 밖으로 나가는 것만으로는 안 함 — 서킷은 탈출로로 달려 나가도 맵 밖 물리라서)
 // dur초(진짜 시간) 동안 게임이 scale배로 느려지고 (in초에 걸쳐 느려졌다 끝 out초에 걸쳐 돌아옴) 카메라가 차 옆 앞에서 차를 봄, 화면 위아래 검은 띠. 끝나고 cool초는 다시 안 함
 const SLOMO = { hit: 15, roll: 3.0, rollKmh: 45, scale: 0.28, dur: 1.6, in: 0.12, out: 0.4, cool: 7 };
-const SM = { t: -1, car: null, side: 1, cool: 0 };
+const SMS = [{ t: -1, car: null, side: 1, cool: 0 }, { t: -1, car: null, side: 1, cool: 0 }]; // (v0.194) 0 = 1P(혼자일 때도), 1 = 2P
+const slotOf = (c) => (isSplit() && p2car && c === p2car ? 1 : 0);
+const noSlow = () => !!(race && race.online) || isSplit(); // (v0.194) 사람이 둘 이상이면 시간은 그대로 (카메라·검은 띠만)
 let realDt = 1 / 60; // 이번 프레임 진짜 시간 (번쩍·색 번짐은 슬로모션이어도 진짜 시간으로 사라짐)
 function slomoCheck(c, hit) {
+  const i = slotOf(c), SM = SMS[i], JC = JCS[i];
   if (SM.t >= 0 || SM.cool > 0 || JC.t >= 0 || (race && race.online) || paused || c.robotOn || c.big || c.sky > 0) return; // (v0.081 무적 로봇은 밟고 지나가도 사고 연출 없음)
+  if (!isSplit() && (SMS[1].t >= 0 || JCS[1].t >= 0)) return;
   const kmh = c.kmh, tb = c.tumble;
   const roll = !c.legs && !!c.out && !c.out.upright && !!tb && Math.hypot(tb.w[0], tb.w[1], tb.w[2]) > SLOMO.roll && kmh > SLOMO.rollKmh;
-  if (hit > SLOMO.hit || roll) { SM.t = 0; SM.car = c; SM.side = Math.random() < 0.5 ? 1 : -1; document.body.classList.add('cine'); sfx.play('slowmo', MIX.slowmo); } // (v0.086 슬로모션 웅)
+  if (hit > SLOMO.hit || roll) { SM.t = 0; SM.car = c; SM.side = Math.random() < 0.5 ? 1 : -1; cineSync(); if (!noSlow()) sfx.play('slowmo', MIX.slowmo); } // (v0.086 슬로모션 웅)
 }
-// 진짜 시간 rdt만큼 지남 → 이번 프레임 게임 시간 배율
+// 진짜 시간 rdt만큼 지남 → 이번 프레임 게임 시간 배율 (사람마다 따로 셈 · 사람이 둘 이상이면 늘 1)
 function slomoScale(rdt) {
-  if (JC.t >= 0) return jumpScale(rdt);
+  const k0 = slotScale(0, rdt), k1 = slotScale(1, rdt);
+  cineSync();
+  return noSlow() ? 1 : Math.min(k0, k1);
+}
+function slotScale(i, rdt) {
+  const SM = SMS[i];
+  if (JCS[i].t >= 0) return jumpScale(i, rdt);
   if (SM.t < 0) { SM.cool = Math.max(0, SM.cool - rdt); return 1; }
-  if (paused || !driving()) { slomoEnd(); return 1; }
+  if (paused || !driving() || (i === 1 && !isSplit())) { slomoEnd(i); return 1; }
   SM.t += rdt;
-  if (SM.t >= SLOMO.dur) { slomoEnd(); return 1; }
+  if (SM.t >= SLOMO.dur) { slomoEnd(i); return 1; }
   const k = Math.min(1, SM.t / SLOMO.in, (SLOMO.dur - SM.t) / SLOMO.out);
   return 1 - (1 - SLOMO.scale) * k;
 }
-function slomoEnd() { if (SM.t >= 0) SM.cool = SLOMO.cool; SM.t = -1; SM.car = null; document.body.classList.remove('cine'); }
+function slomoEnd(i) {
+  if (i === undefined) { slomoEnd(0); slomoEnd(1); return; }
+  const SM = SMS[i]; if (SM.t >= 0) SM.cool = SLOMO.cool; SM.t = -1; SM.car = null; cineSync();
+}
+// (v0.194) 검은 띠: 혼자·온라인은 화면 전체(body.cine) · 2인용은 그 사람 반쪽만(#cine1 · #cine2)
+function cineSync() {
+  const a = SMS[0].t >= 0 || JCS[0].t >= 0, b = SMS[1].t >= 0 || JCS[1].t >= 0, sp = isSplit();
+  document.body.classList.toggle('cine', !sp && a);
+  $('cine1')?.classList.toggle('on', sp && a); $('cine2')?.classList.toggle('on', sp && b);
+}
+const slomoOn = (c) => SMS.some((s) => s.car && s.car === c && s.t >= 0); // (그 차가 사고 연출 중)
 // 그 차 화면의 사고 카메라 (슬로모션 동안만): 얼마나 지났나(0~1)·왼쪽/오른쪽
-const crashCam = (c) => (SM.car && SM.car === c && SM.t >= 0 ? { k: Math.min(1, SM.t / SLOMO.dur), side: SM.side } : null);
+const crashCam = (c) => { const SM = SMS.find((s) => s.car && s.car === c && s.t >= 0); return SM ? { k: Math.min(1, SM.t / SLOMO.dur), side: SM.side } : null; };
 
 // ---------- (v0.074 해안 맵 점프대) 점프: 옆에서 느리게 + 위아래 검은 띠 ----------
-// 사용자 결정: (v0.081 "뛸 때 모든 차들 시간 느려지게" → '뛸 때마다 + 옆 카메라') 내 차가 뛸 때마다 (2인용은 사람마다 — 한 번에 하나), 온라인은 안 느려지고 옆 카메라·검은 띠만
+// 사용자 결정: (v0.081 "뛸 때 모든 차들 시간 느려지게" → '뛸 때마다 + 옆 카메라') 내 차가 뛸 때마다, 온라인은 안 느려지고 옆 카메라·검은 띠만
+// (v0.194 사용자 결정 "1": 2인용도 온라인처럼 안 느려지고 뛴 사람 반쪽에만 옆 카메라·검은 띠 — 1P·2P 따로, 둘이 같이 뛰어도 둘 다)
 // 끊긴 자리까지 pre초(지금 빠르기로) 남으면 시작 (초속 minV m 넘게 코스 방향으로 달릴 때) → in초에 걸쳐 scale배로 느려지고,
-// 건너편에 내려앉거나 틈으로 떨어지고 hold초(진짜 시간) 뒤 out초에 걸쳐 돌아옴 (늦어도 dur초). 온라인은 안 느려지고 online초 동안 카메라만.
+// 건너편에 내려앉거나 틈으로 떨어지고 hold초(진짜 시간) 뒤 out초에 걸쳐 돌아옴 (늦어도 dur초). 온라인·2인용은 안 느려지고 online초 동안 카메라만.
 // 카메라 자리는 js/scene.js JUMP_CAM (전부 임시값)
 // (v0.081 점프대가 커져 나는 시간이 길어짐(시속 130km 약 2.2초): 느리기 0.4배·길게는 9초, again: 같은 차가 이만큼(진짜 초) 안에 또 걸리지 않게,
 //  at: 카메라를 끊긴 자리 시작에서 이만큼 앞 (보통 빠르기로 나는 길 가운데쯤),
 //  cut: 건너편 도로 위로 내려가다 도로에서 이만큼(m) 남으면 뒤 카메라로 돌아옴 — 내려앉는 곳을 보고 바로 몰 수 있게 (느린 시간·위아래 검은 띠는 내려앉고 나서까지 그대로))
 const JCINE = { pre: 0.3, minV: 15, scale: 0.4, in: 0.15, out: 0.45, hold: 0.25, dur: 9, online: 2, again: 8, at: 35, cut: 6 };
-const JC = { t: -1, car: null, at: null, j0: 0, hit: -1, end: -1, cam: false, done: new Map() };
+const JCS = [{ t: -1, car: null, at: null, j0: 0, hit: -1, end: -1, cam: false }, { t: -1, car: null, at: null, j0: 0, hit: -1, end: -1, cam: false }];
+const JDONE = new Map(); // 차마다 마지막으로 뛴 때
 function jumpCheck(c) {
   const now = performance.now() / 1000;
-  if (!c || !track.gap || c.out || paused || now - (JC.done.get(c) ?? -1e9) < JCINE.again) return;
+  if (!c || !track.gap || c.out || paused || now - (JDONE.get(c) ?? -1e9) < JCINE.again) return;
   const L = track.length, ahead = (((track.gap[0] - c.trackS) % L) + L) % L;
   if (c.vAlong < JCINE.minV || ahead > c.vAlong * JCINE.pre || Math.abs(c.trackD) > track.wallHalf) return;
   if (c.skyT > 0 || c.sky > 0) return; // (썰매 날기 버그: 날아서 건너면 땅에 '내려앉음'이 없어 레터박스·고정 카메라가 9초씩 남았음 — 나는 썰매는 점프 연출 없음)
-  JC.done.set(c, now); // (다른 느린 화면 중이라 못 보여 줘도 이번 점프는 지나감)
-  if (JC.t >= 0 || SM.t >= 0) return;
+  JDONE.set(c, now); // (다른 느린 화면 중이라 못 보여 줘도 이번 점프는 지나감)
+  const s = slotOf(c), JC = JCS[s];
+  if (JC.t >= 0 || SMS[s].t >= 0) return;
   const i = Math.round((track.gap[0] + JCINE.at) / track.seg) % track.count;
   JC.t = 0; JC.car = c; JC.j0 = c.jumps || 0; JC.hit = -1; JC.end = -1; JC.cam = true;
   JC.at = { x: track.x[i], y: track.y[i], z: track.z[i], tx: track.tx[i], ty: track.ty[i] };
-  document.body.classList.add('cine');
-  const online = !!(race && race.online); // (v0.086 점프 바람 — 느려질 땐 낮게 + 슬로모션 웅)
-  sfx.play('jump-air', MIX.jumpAir, online ? 1 : 0.8);
-  if (!online) sfx.play('slowmo', MIX.slowmo);
+  cineSync();
+  const fast = noSlow(); // (v0.086 점프 바람 — 느려질 땐 낮게 + 슬로모션 웅)
+  sfx.play('jump-air', MIX.jumpAir, fast ? 1 : 0.8);
+  if (!fast) sfx.play('slowmo', MIX.slowmo);
 }
-function jumpScale(rdt) {
-  if (paused || !driving()) { jumpEnd(); return 1; }
+function jumpScale(s, rdt) {
+  const JC = JCS[s];
+  if (paused || !driving() || (s === 1 && !isSplit())) { jumpEnd(s); return 1; }
   JC.t += rdt;
-  const c = JC.car, online = !!(race && race.online);
+  const c = JC.car;
   if (c.skyT > 0 || c.sky > 0) { JC.cam = false; if (JC.end < 0) JC.end = JC.t + JCINE.out; } // (점프 중에 날아오르면 바로 돌아옴)
-  jumpCut(c);
-  if (online) { if (JC.t >= JCINE.online || JC.end >= 0) jumpEnd(); return 1; }
+  jumpCut(JC);
+  if (noSlow()) { if (JC.t >= JCINE.online || JC.end >= 0) jumpEnd(s); return 1; }
   if (JC.end < 0) {
     if (JC.hit < 0 && ((!c.out && (c.jumps || 0) > JC.j0) || (c.out && c.out.fell))) JC.hit = JC.t; // 내려앉음 / 떨어짐
     if ((JC.hit >= 0 && JC.t - JC.hit >= JCINE.hold) || JC.t >= JCINE.dur - JCINE.out) JC.end = JC.t + JCINE.out;
   }
-  if (JC.end >= 0 && JC.t >= JC.end) { jumpEnd(); return 1; }
+  if (JC.end >= 0 && JC.t >= JC.end) { jumpEnd(s); return 1; }
   const k = Math.min(1, JC.t / JCINE.in, JC.end >= 0 ? (JC.end - JC.t) / JCINE.out : 1);
   return 1 - (1 - JCINE.scale) * k;
 }
-function jumpCut(c) { // (v0.081) 내려앉기 직전 뒤 카메라로 (JCINE.cut) — 틈으로 떨어지는 차는 옆 카메라 그대로
+function jumpCut(JC) { // (v0.081) 내려앉기 직전 뒤 카메라로 (JCINE.cut) — 틈으로 떨어지는 차는 옆 카메라 그대로
+  const c = JC.car;
   if (!JC.cam || !c.tumble || c.tumble.v[2] >= 0 || (c.out && c.out.fell)) return;
   const L = track.length, d = (((c.trackS - track.gap[1]) % L) + L) % L;
   if (d > L / 2) return; // 아직 틈 앞이나 틈 위
   const i = Math.round(c.trackS / track.seg) % track.count;
   if (c.z - track.z[i] < JCINE.cut) JC.cam = false; // (v0.087 사용자 "기본맵 뛰어오르는 거 마지막에 레터박스 나오게": 위아래 검은 띠는 느린 시간이 끝날 때까지 — jumpEnd)
 }
-function jumpEnd() { if (JC.t < 0) return; JC.t = -1; JC.car = null; if (SM.t < 0) document.body.classList.remove('cine'); }
-function jumpReset() { jumpEnd(); JC.done.clear(); } // 새 판
-const jumpCam = (c) => (JC.car && JC.car === c && JC.t >= 0 && JC.cam ? JC.at : null);
+function jumpEnd(s) {
+  if (s === undefined) { jumpEnd(0); jumpEnd(1); return; }
+  const JC = JCS[s]; if (JC.t < 0) return; JC.t = -1; JC.car = null; cineSync();
+}
+function jumpReset() { jumpEnd(); JDONE.clear(); } // 새 판
+const jumpOn = (c) => JCS.some((j) => j.car && j.car === c && j.t >= 0); // (그 차가 점프 연출 중)
+const jumpCam = (c) => { const JC = JCS.find((j) => j.car && j.car === c && j.t >= 0 && j.cam); return JC ? JC.at : null; };
 
 // ---------- (v0.075 튜토리얼) 사용자 결정: 직접 달리며 배우기 (v0.093 순서: 가속·조향·브레이크·사이드 드리프트·길게 드리프트·부스트·복귀), 처음 한 번 자동 + 메뉴 '튜토리얼' ----------
 // 자유 주행처럼 혼자 달리며 아래 가운데 판의 할 일을 해내면 초록으로 번쩍 → 다음. 건너뛰기·메뉴(Esc·폰 '메뉴')로 언제든 끝.
@@ -3071,7 +3101,7 @@ function gapTo(r, ahead) {
 const tpView = () => ['grid', 'race', 'free', 'finish', 'watch', 'score'].includes(screen);
 // 3인칭 미니맵 (v0.070 사용자 요청 "3인칭 미니맵 추가" — 사용자 결정: 운전석 내비와 같은 그림, PC 왼쪽 아래 · 폰 오른쪽 위):
 //   내 차를 모는 동안만 (관전·사고 슬로모션·리플레이·점수 발표 땐 숨김). 그림은 world.navCanvas를 그대로 베낌
-const mmWant = () => tpView() && ['grid', 'race', 'free'].includes(screen) && !playerDone() && !SM.car && JC.car !== player;
+const mmWant = () => tpView() && ['grid', 'race', 'free'].includes(screen) && !playerDone() && !SMS[0].car && !jumpOn(player);
 function mmCopy(id) { const c = $(id), g = c._g || (c._g = c.getContext('2d')); g.clearRect(0, 0, c.width, c.height); g.drawImage(world.navCanvas, 0, 0, c.width, c.height); }
 // 가운데 위: 다음 커브 방향과 남은 거리 (v0.170 — 예전엔 미니맵 안에 있었음). 급커브는 노랑
 const CO = { on: null, t: '' };
@@ -3705,4 +3735,4 @@ else if (resume && resume.input === 'solo') soloResume(); // (v0.156 예전엔 �
 else if (resume && resume.input === 'phone') { lobbyMsg(ko('다시 불러왔어요. 핸들 폰이 연결되는 중이에요')); lobbyQr(true); }
 
 // 자동 테스트용 (게임에는 영향 없음): hold = 출발 신호를 멈춰 둠 (스크린샷)
-window.__sf = { TEST, frame, PK, PD, jc: JC, tut: TUT, gridSpot, WATCH, car: player, bots, track, FX, get drivers() { return drivers; }, get online() { return onlineNet; }, get others() { return others; }, P1, KB, SOLO, net, menu, world, sfx, get race() { return race; }, get mode() { return screen; }, get paused() { return paused; }, get score() { return SC; }, BT1, input, slomo: SM, DR, BTN1, BTN2 };
+window.__sf = { TEST, frame, PK, PD, jc: JCS[0], jcs: JCS, tut: TUT, gridSpot, WATCH, car: player, bots, track, FX, get drivers() { return drivers; }, get online() { return onlineNet; }, get others() { return others; }, P1, KB, SOLO, net, menu, world, sfx, get race() { return race; }, get mode() { return screen; }, get paused() { return paused; }, get score() { return SC; }, BT1, input, slomo: SMS[0], slomos: SMS, DR, BTN1, BTN2 };
