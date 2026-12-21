@@ -1094,6 +1094,7 @@ export class World {
       for (const k of RIG_KEYS) this[k] = r[k];
       this.rigIdx = i;
       this.post.setCamera(this.camera);
+      if (this.post.meter && this.post.meter.useSet) this.post.meter.useSet(i);
     }
   }
   // 2P 카메라·미니맵 (처음 2인용을 시작할 때 한 번)

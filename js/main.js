@@ -693,7 +693,7 @@ function keyHint() {
   const one = on && (isSplit() ? !p1Phone() : kbMode), two = on && isSplit() && !p2Phone(), b = boostName(player.kind);
   $('keys').hidden = !one; $('keys2').hidden = !two;
   if (one) $('keys').innerHTML = row([['W', ko('가속')], ['S', ko('브레이크')], ['A D', ko('조향')], [ko('스페이스'), ko('드리프트')], ['F', b], ['R', ko('복귀')], ...(shifts() ? [['Q E', ko('변속')]] : [])]);
-  if (two) $('keys2').innerHTML = row([['↑', ko('가속')], ['↓', ko('브레이크')], ['← →', ko('조향')], ['↑ ↓', ko('같이 누르면 드리프트')], ['/', ko('복귀')]]);
+  if (two) { const k2 = p2car ? p2car.kind : menu.car2; $('keys2').innerHTML = row([['↑', ko('가속')], ['↓', ko('브레이크')], ['← →', ko('조향')], ['↑ ↓', ko('같이 누르면 드리프트')], ['↑ ↑', boostName(k2)], ['/', ko('복귀')], ...(manual() && !['horse', 'runner', 'sled'].includes(k2) ? [[', .', ko('변속')]] : [])]); } // (v0.193 2P 능력(↑ 두 번)·수동 변속 키도 알려 줌)
 }
 // 반응 판: 가운데 위 (2인용은 그 사람 반쪽)
 const RX = { t: [0, 0, 0] };
@@ -797,7 +797,8 @@ function saveResume(join = null) {
 }
 // 맵 바꾸기 (v0.044): 기억하고 다시 불러옴 (주소에 ?map= 이 있으면 지움 — 주소 값이 기억보다 앞서서)
 function changeMap(v, join = null) {
-  try { if (!MAPS[v].tut) localStorage.setItem(MAP_KEY, v); saveResume(join); } catch (e) { /* 저장 안 되면 그냥 다시 불러옴 */ }
+  try { if (!MAPS[v].tut) localStorage.setItem(MAP_KEY, v); } catch (e) { /* 저장 안 되면 그냥 다시 불러옴 */ }
+  try { saveResume(join); } catch (e) { /* (v0.193 따로: 맵 기억이 안 써져도 그랑프리·튜토리얼 이어 하기는 남게) */ }
   menu.map = v;
   drawMenu();
   sendUi();
@@ -1373,9 +1374,16 @@ function swapTick() {
     if (me === 1) showTip(ko`${who(player.swap.mate).name}의 탈것을 빼앗았어요\n${STEAL.dur}초 동안 ${boostName(player.kind)}도 쓸 수 있어요`, 2.5); // (v0.155 내리기 대신 그 탈것 능력)
     else if (me === 2) { showTip(ko`${who(player.swap.mate).name}에게 자리를 뺏겼어요\n${STEAL.dur}초 뒤에 새 탈것이 와요`, 2.5); buzz([80, 40, 80]); }
   }
+  // (v0.193 2인용: 2P가 뺏거나 뺏겨도 알림·2P 폰 진동 — 예전엔 1P만)
+  const c2 = isSplit() ? p2car : null, me2 = c2 && c2.swap ? (c2.swap.thief ? 1 : c2.swap.come ? 3 : 2) : 0;
+  if (me2 !== (SWAP.me2 || 0)) {
+    SWAP.me2 = me2; sendUi();
+    if (me2 === 1) showTip(ko`2P가 ${who(c2.swap.mate).name}의 탈것을 빼앗았어요`, 2.5);
+    else if (me2 === 2) { showTip(ko`2P가 ${who(c2.swap.mate).name}에게 자리를 뺏겼어요`, 2.5); if (P2.link) net.send(1, { t: 'vib', p: [80, 40, 80] }); }
+  }
 }
 function swapStop(c) { if (c.swap) swapEnd(c, track, false, !c.swap.thief); } // (서바이벌 탈락: 기기마다 같은 때에 풂 · 뺏긴 사람이 탈락하면 제 탈것을 바로)
-function swapClear() { for (const c of [player, ...bots]) if (c.swap) swapEnd(c, null, false, true); SWAP.ev.length = 0; SWAP.me = 0; }
+function swapClear() { for (const c of [player, ...bots]) if (c.swap) swapEnd(c, null, false, true); SWAP.ev.length = 0; SWAP.me = 0; SWAP.me2 = 0; }
 // 남의 기기가 보낸 자리 뺏기 (a = 뺏은 차, b = 뺏긴 차 · 나도 b일 수 있음)
 // (오토바이 발차기) 이 기기 오토바이가 찬 것을 알리고, 남의 오토바이가 찬 것은 이 기기가 모는 탈것이면 밀림
 const KICK = { ev: [] };
@@ -1626,7 +1634,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 async function soloBegin(zero = null) {
   if (menu.steer === 'btn') { soloBtnStart(); return; } // (v0.066 버튼 운전: 센서·가운데 맞추기 없이 바로)
   const ok = await soloPermission();
-  if (!ok) { lobbyMsg(ko('모션 센서 권한이 없어서 버튼으로 할게요. 설정에서 바꿀 수 있어요'), 'err'); menu.steer = 'btn'; soloBtnStart(); return; }
+  if (!ok) { lobbyMsg(ko('모션 센서 권한이 없어서 버튼으로 할게요. 설정에서 바꿀 수 있어요'), 'err'); menu.steer = 'btn'; try { localStorage.setItem('steerfone.steer', 'btn'); } catch (e) { /* */ } /* (v0.193 기억 — 예전엔 다음에 열면 또 기울이기·권한 묻기) */ soloBtnStart(); return; }
   window.addEventListener('deviceorientation', soloOrient);
   goFullscreen('landscape');
   keepAwake();
@@ -1711,7 +1719,7 @@ $('soloBtnMode').onclick = () => { menu.steer = 'btn'; try { ctrlPick('btn', loc
 // 기울이기로 바꿀 때 (아직 가운데를 안 맞췄으면): 센서 권한 → 가운데 맞추기
 async function soloTiltStart() {
   const ok = await soloPermission();
-  if (!ok) { menu.steer = 'btn'; soloSwitch(); drawMenu(); showTip(ko('모션 센서 권한이 없어서 버튼으로 해요'), 3); return; }
+  if (!ok) { menu.steer = 'btn'; try { localStorage.setItem('steerfone.steer', 'btn'); } catch (e) { /* */ } soloSwitch(); drawMenu(); showTip(ko('모션 센서 권한이 없어서 버튼으로 해요'), 3); return; }
   window.addEventListener('deviceorientation', soloOrient);
   soloZeroShow(true);
 }
@@ -1892,6 +1900,7 @@ function sNow() { return track.closest(player.x, player.y, player.hint, player.z
 const FREE_LAP = { sliver: 5 };
 function freeRestart() {
   if (player.stats && player.stats.cur) player.stats.cur = null; // (v0.192 결승선을 드리프트로 넘으면 옮겨질 때 '부딪힘 · BAD 0점'이 뜨던 것 — 그 드리프트는 조용히 버림)
+  player.boostReset(); // (v0.193 사용자 "고쳐주고": 바퀴마다 부스트 게이지·쓰던 능력도 처음으로 — 모든 바퀴가 같은 출발)
   placeAtStart();
   player.teleported = (player.teleported || 0) + 1;
   lapClock.tp = player.teleported; lapClock.lastS = sNow(); lapClock.t = 0; lapClock.on = true; lapClock.fresh = true; lapBins();
@@ -2040,6 +2049,8 @@ function physics(dt) {
   for (const c of allCars) if (!c.remote) respawnTick(c, dt);
   player.step(dt, player.dmg.dead ? parkInput(player, track, PARK.me) : mine ? input : held, track); // 출발 전·완주 뒤엔 브레이크
   const myProg = race.progress(race.racer(player));
+  const hum = race.split ? [player, p2car].filter((h) => h && !race.racer(h).done).map((h) => race.progress(race.racer(h))) : [];
+  const splitGap = (p) => (hum.length ? hum.reduce((g, h) => (Math.abs(h - p) < Math.abs(g) ? h - p : g), Infinity) : 0);
   for (const c of others) {
     if (c.remote) { // 온라인 남의 차: 받은 상태로 + 그 기기가 센 바퀴·완주
       proxyStep(c, dt, track);
@@ -2054,12 +2065,13 @@ function physics(dt) {
     }
     if ((!racing && !finished) || TEST.botsHeld) { c.step(dt, held, track); continue; } // (TEST.botsHeld: 시험용 — AI 차를 세워 둠)
     if (c.dmg.dead) { c.step(dt, parkInput(c, track, PARK.bots[k]), track); continue; } // 부서짐: 길가에 섬
+    if (race.racer(c).done) { c.step(dt, parkInput(c, track, PARK.bots[k]), track); continue; } // (v0.193 사용자 "ai 다끝나면 멈추게좀": 완주한 AI는 길가로 비켜 천천히 섬 — 예전엔 계속 달림)
     const dv = drivers[k];
     if (racing && !dv.go) { // (v0.051 출발) AI도 반응 시간만큼 있다가 출발 — 빠를수록 출발 부스트
       if (race.time < (dv.react || 0)) { c.step(dt, held, track); continue; }
       dv.go = true; c.launchT = launchFor(dv.react); if (c.stats) c.stats.react = dv.react;
     }
-    const gap = myProg - race.progress(race.racer(c));
+    const gap = race.split ? splitGap(race.progress(race.racer(c))) : myProg - race.progress(race.racer(c)); // (v0.193 사용자 "고쳐주고": 2인용은 아직 달리는 사람 중 가까운 쪽 기준 — 예전엔 1P만 봄)
     c.step(dt, drivers[k].control(gap, allCars), track);
     if (!(c.ownT > 0)) drivers[k].watchdog(dt, race.time); // (v0.160 조종하는 사람이 넘어져 서 있는 건 걸린 게 아님)
   }
@@ -3260,7 +3272,7 @@ function partyTick(dt) {
   for (const r of race.racers) {
     if (CEL.pre.has(r) || r.car.gone || r.out !== null) continue;
     const left = L - race.progress(r), v = Math.max(5, (r.car.kmh || 0) / 3.6);
-    if (r.finish !== null || (r.cross >= race.laps && left >= 0 && left < v * PARTY_T.lead)) {
+    if (race.rule === 'surv' ? r.finish !== null : (r.finish !== null || (r.cross >= race.laps && left >= 0 && left < v * PARTY_T.lead))) { // (v0.193 서바이벌은 진짜 우승한 차만 — 한 바퀴 앞선 차에 불꽃이 터지던 것)
       CEL.pre.add(r);
       world.celebrate('line', { win: !CEL.first });
       fireworkSound(!CEL.first ? 3 : 1); // (v0.086)
@@ -3369,7 +3381,7 @@ function drawEndCd() {
   if (!on) return;
   const left = Math.max(0, Math.ceil(race.endAt - race.time));
   $('endCdN').textContent = left;
-  const running = !race.racer(player).done;
+  const running = !race.racer(player).done || !!(isSplit() && p2car && !race.racer(p2car).done); // (v0.193 2인용: 2P가 아직 달리면 2P도 '들어올 시간'·깜빡임)
   el.classList.toggle('hurry', running && left <= 5);
   $('endCdL').textContent = running ? ko('들어올 시간') : ko('남은 시간');
 }
@@ -3382,6 +3394,7 @@ function raceOver(order = null) {
   for (const r of race.racers) if (!race.final.includes(r)) race.final.push(r); // (온라인: 방장 목록에 없는 차는 뒤에)
   for (const c of allCars) if (c.stats && !c.remote) c.stats.finish();
   if (!me.done) showTip(ko('시간 끝'), 2);
+  if (!me.done && RFIT.on && !RFIT.done && race.rule !== 'surv') { RFIT.done = true; fitAfter(RFIT.level, race.final.indexOf(me) + 1, race.racers.length); } // (v0.193 사용자 "고쳐주고": 시간이 다 돼 완주 못 한 사람도 AI 맞춤 — 예전엔 완주한 사람만)
   WATCH.car = null;
   show('score');
   $('scTitle').textContent = ko('점수 합산');

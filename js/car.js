@@ -350,7 +350,7 @@ export class Car {
   // (v0.163) 8비트 글리치: 두 번 누른 순간 한 번 (실제로 되는지는 길을 보고 _glitch가)
   _blink(dt, req, sp) {
     const B = this.boost; B.on = B.was = false;
-    if (req && !B.reqWas && !(this.glT > 0) && B.g >= BIT.cost - 1e-6 && !this.dmg.dead && this.u > BIT.minV) this.glReq = true;
+    if (req && !B.reqWas && !(this.glT > 0) && B.g >= BIT.cost - 1e-6 && !this.dmg.dead && !this.out && this.u > BIT.minV) this.glReq = true; // (v0.193 !out: 공중·맵 밖에서 두 번 누른 게 기억됐다 길에 닿을 때 저절로 나가던 것)
     B.reqWas = req; this._fill(dt, sp);
   }
   // 흩어져 앞으로: 코스를 따라 옮기고(차선·코스에 대한 방향 그대로) 속도는 그대로
@@ -512,6 +512,7 @@ export class Car {
 
   reset(x, y, heading, z = 0) {
     this.x = x; this.y = y; this.heading = heading; this.z = z; this.tow = null;
+    this.skyT = 0; this.skyHold = false; this.skyB = null; // (v0.193 R·복귀하면 썰매 비행도 끝 — 예전엔 길 가운데에 놓여도 계속 날며 게이지가 닳음)
     this.pitch = 0; // 앞이 들리면 + (rad)
     this.vAlong = 0; // 코스 진행 방향으로의 속도 (거꾸로 가면 −)
     this.u = 0; this.v = 0; this.r = 0;
@@ -590,8 +591,8 @@ export class Car {
 
   // (v0.163) 컨티뉴: 부서진 그 자리에서 이어서 (길 밖이면 가까운 도로 가운데로). 흩어진 네모가 돌아와 다시 쌓임 (js/bit/fx.js)
   continueHere(track) {
-    this.contUsed = true; this.continues = (this.continues || 0) + 1; const u = Math.max(8, this.u * 0.6); if (this.out) this.resetToTrack(track); else { this.downT = 0; this.slam = 0; }
-    this.dmg.revive(); this.dmg.hp = BIT.hp; this.dmg.noteHp = BIT.hp; this.dmg.ver++; this.u = Math.max(this.u, this.out ? 0 : u); this.gear = Math.max(1, this.gear); this.deadT = 0; this.safeT = 2;
+    this.contUsed = true; this.continues = (this.continues || 0) + 1; const u = Math.max(8, this.u * 0.6), wasOut = !!this.out; if (this.out) this.resetToTrack(track); else { this.downT = 0; this.slam = 0; }
+    this.dmg.revive(); this.dmg.hp = BIT.hp; this.dmg.noteHp = BIT.hp; this.dmg.ver++; this.u = Math.max(this.u, wasOut ? 0 : u); /* (v0.193 맵 밖에서 컨티뉴하면 멈춘 채로 — 예전엔 reset 뒤라 늘 달리던 속도로 나옴) */ this.gear = Math.max(1, this.gear); this.deadT = 0; this.safeT = 2;
   }
 
   // 도로 가운데로 다시 놓기 (복귀): 지금 위치에서 가장 가까운 중심선, 코스 방향, 멈춘 채
@@ -856,7 +857,7 @@ export class Car {
   }
   _hop() {
     this.hopReq = false;
-    this.tumble.v[2] = Math.max(0, this.tumble.v[2]) + HORSE.v + Math.max(0, (this.vAlong || 0) * Math.tan(this.pitch || 0)) * 0.5;
+    this.tumble.v[2] = Math.max(0, this.tumble.v[2]) + HORSE.v + Math.max(0, this.out ? 0 : this.u * Math.tan(this.pitch || 0)) * 0.5; // (v0.193 말이 보는 쪽 오르막만 — 예전엔 거꾸로 내리막에서 더 높이 뜀)
     const push = HORSE.push * clamp(this.u / 8, 0, 1), v = this.tumble.v; // (거의 서 있을 땐 그만큼 덜)
     v[0] += push * Math.cos(this.heading); v[1] += push * Math.sin(this.heading);
     this.out.hop = true; this.hops = (this.hops || 0) + 1;
@@ -1432,7 +1433,8 @@ export function collideCars(a, b) {
     if (a.dmg && !a.remote) a.dmg.hit(veff * (ta && a.kind === 'rc' ? 1 / DMG.carK : tb ? RC.hurt : 1), rax * ca + ray * sa, -rax * sa + ray * ca, nx * ca + ny * sa, -nx * sa + ny * ca);
     if (b.dmg && !b.remote) b.dmg.hit(veff * (tb && b.kind === 'rc' ? 1 / DMG.carK : ta ? RC.hurt : 1), rbx * cb + rby * sb, -rbx * sb + rby * cb, -nx * cb - ny * sb, nx * sb - ny * cb);
   }
-  for (const [c, on, sg] of [[a, la, -1], [b, lb, 1]]) if (on && c.kind !== 'bike' && !c.remote && -vn > (c.kind === 'runner' ? RUNNER.fly : RC.fly)) c.flung = { v: -vn, nx: nx * sg, ny: ny * sg, s: Math.sign(c.r) || 1 };
+  // (v0.193 사용자 "고쳐주고": 가벼운 것끼리 부딪히면 더 가벼운 쪽만 날아감, 같은 무게면 둘 다 안 날아감 — 예전엔 RC끼리·마라토너끼리 둘 다 날아감)
+  for (const [c, on, sg] of [[a, !!la && la > (lb || 0), -1], [b, !!lb && lb > (la || 0), 1]]) if (on && c.kind !== 'bike' && !c.remote && -vn > (c.kind === 'runner' ? RUNNER.fly : RC.fly)) c.flung = { v: -vn, nx: nx * sg, ny: ny * sg, s: Math.sign(c.r) || 1 };
   if (ga !== gb && !ra && !rb) bash(ga ? a : b, ga ? b : a, !!LIGHT[ga ? b.kind : a.kind] && (ga ? b : a).kind !== 'bike');
   if (-vn > 3 && !a.legs && !b.legs) spark(px, py, (a.z + b.z) / 2 + 0.4, (avx + bvx) / 2, (avy + bvy) / 2, Math.min(1, -vn / 12));
   return -vn;

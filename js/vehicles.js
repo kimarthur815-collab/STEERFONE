@@ -90,6 +90,6 @@ export function axisNote(id, key) {
   return key === 'speed' ? id === 'runner' ? ko`시속 ${r.speed}km, 러너스 하이가 다 차면 254km` : ko`부스트 없이 최고 시속 ${r.speed}km`
     : key === 'brake' ? ko`시속 200km에서 ${r.brake}m 만에 멈춰요`
       : key === 'move' ? (r.sand > 100 ? ko`모래밭에서도 시속 ${r.sand}km까지 나와요` : ko`모래밭에서는 시속 ${r.sand}km밖에 못 내요`)
-        : key === 'tough' ? (r.tough > 100 ? ko`다른 탈것보다 ${r.tough - 100}% 더 버텨요` : id === 'runner' ? ko('부딪히면 나뒹굴다 벌떡 일어나요') : r.tough < 100 ? ko('작아서 큰 차에 치이면 날아가고 금방 부서져요') : ko('세게 세 번 부딪히면 부서져요'))
+        : key === 'tough' ? (r.tough > 100 ? ko`다른 탈것보다 ${r.tough - 100}% 더 버텨요` : id === 'runner' ? ko('부딪히면 나뒹굴다 벌떡 일어나요') : id === 'bike' ? ko('약해서 세게 부딪히면 사람이 날아가고 부품이 떨어져요') : id === 'rc' ? ko('작아서 큰 차에 치이면 날아가고 금방 부서져요') : r.tough < 100 ? ko`다른 탈것보다 ${100 - r.tough}% 약해요` /* (v0.193 8비트·오토바이에 RC 설명이 뜨던 것) */ : ko('세게 세 번 부딪히면 부서져요'))
           : note[key];
 }

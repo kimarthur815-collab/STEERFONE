@@ -194,11 +194,11 @@ export class Driver {
     if (c.kind === 'rc') { // (v0.135) AI RC카: 게이지가 가득이고 앞 4~22m에 따라잡는 차가 있으면 거대화
       boost = B.g >= 0.999 && v > 14 && !c.out && this.lookK++ % 24 === 0 && others.some((o) => { if (o === c || o.out || o.gone) return false; let d = o.trackS - c.trackS; d -= Math.round(d / t.length) * t.length; return d > 4 && d < 22 && v > o.u - 1; });
     }
+    this.stealT = Math.max(0, (this.stealT || 0) - 1 / 240); // (v0.193 뺏기 쉬는 시간은 따로 — 예전엔 hopT를 같이 써서, 뺏은 말·오토바이·썰매·8비트의 능력을 AI가 못 씀)
     if (c.kind === 'runner') { // (v0.150) AI 마라토너: 앞(뒤로는 6m까지)에 뺏을 탈것이 있으면 자리 뺏기 (한 번 뺏고 12초는 쉼)
       boost = false;
-      this.hopT = Math.max(0, (this.hopT || 0) - 1 / 240);
-      if (!this.hopT && B.g >= STEAL.cost && v > 16 && !c.out && !c.swap && !(c.downT > 0) && this.lookK++ % 24 === 0) { const o = swapTarget(c, others, t.length); if (o) { let d = o.trackS - c.trackS; d -= Math.round(d / t.length) * t.length; boost = d > -6; } }
-      if (boost) this.hopT = 12;
+      if (!this.stealT && B.g >= STEAL.cost && v > 16 && !c.out && !c.swap && !(c.downT > 0) && this.lookK++ % 24 === 0) { const o = swapTarget(c, others, t.length); if (o) { let d = o.trackS - c.trackS; d -= Math.round(d / t.length) * t.length; boost = d > -6; } }
+      if (boost) this.stealT = 12;
     }
     if (c.kind === 'sled') { // (v0.142) AI 썰매: 앞을 막은 느린 차 위로 날아감 (한 번 날면 8초 쉼)
       this.hopT = Math.max(0, (this.hopT || 0) - 1 / 240);
@@ -237,7 +237,7 @@ export class Driver {
     else if (err < -1.2) brake = clamp(-err / 4, 0.2, 1);
     const out = this._out || (this._out = { steer: 0, gas: 0, brake: 0, boost: false }); // 스텝마다 새로 만들지 않게 (v0.029)
     out.steer = steer; out.gas = gas; out.brake = brake; out.boost = boost && gas > 0.5;
-    if (hop) { out.gas = 1; out.brake = 0; out.boost = true; }
+    if (hop) { if (c.kind !== 'sled') { out.gas = 1; out.brake = 0; } out.boost = true; } // (v0.193 사용자 "고쳐주고": AI 썰매는 나는 동안에도 코너 앞에서 브레이크)
     return out;
   }
 

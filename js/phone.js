@@ -306,7 +306,7 @@ function applyUi() {
     for (const r of document.querySelectorAll('#pMain .race-only')) r.hidden = m.mode === 'free' || (m.rule !== 'race' && r.classList.contains('laps-row')) || (r.classList.contains('gp-row') && m.rule !== 'gp'); // (v0.148 온라인도 방식 고름 — 친구 폰에서 눌러도 방장 것만 바뀜)
     for (const r of document.querySelectorAll('#pMain .online-note')) r.hidden = m.mode !== 'online'; // 온라인 방은 게임 화면에서
     for (const r of document.querySelectorAll('#pMain .split-note')) r.hidden = m.mode !== 'split';
-    $('pTut').hidden = ui.menu.mode === 'online'; // (v0.075 튜토리얼은 혼자)
+    $('pTut').hidden = ui.menu.mode === 'online' || slot === 1; // (v0.075 튜토리얼은 혼자 · v0.193 2P 폰엔 안 보임 — 눌러도 아무 일 없던 단추)
   }
   if (sc === 'finish' && ui.result) {
     const { rank, of, time, canWatch, canEnd, out } = ui.result;

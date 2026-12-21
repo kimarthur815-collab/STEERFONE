@@ -149,6 +149,14 @@ class MeterPass extends Pass {
     this.snap = true;
   }
   get texture() { return this.adapt[this.cur].texture; }
+  // (v0.193 2인용: 반쪽마다 따로 눈이 적응 — 예전엔 한 값을 두 번 섞어서, 한쪽이 해를 보면 다른 쪽 밝기도 바뀜)
+  useSet(i) {
+    const S = this._sets || (this._sets = [{ adapt: this.adapt, cur: this.cur, snap: this.snap }]), k = this._set || 0;
+    if (i === k) return;
+    S[k] = { adapt: this.adapt, cur: this.cur, snap: this.snap };
+    if (!S[i]) { const one = () => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false }); S[i] = { adapt: [one(), one()], cur: 0, snap: true }; }
+    this.adapt = S[i].adapt; this.cur = S[i].cur; this.snap = S[i].snap; this._set = i;
+  }
   render(renderer, writeBuffer, readBuffer) {
     this.meterQuad.material.uniforms.tDiffuse.value = readBuffer.texture;
     renderer.setRenderTarget(this.meter);
