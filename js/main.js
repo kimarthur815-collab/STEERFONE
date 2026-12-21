@@ -143,6 +143,8 @@ function snowmenTick(dt, cars) {
       if (!V.smash(i)) continue; if (!c.remote) { c.u *= WINTER.snowman.slow; c.kickL = (c.kickL || 0) - 0.5; } world.snowPuff(s, c); S_men.push({ k: 'snow-poof', x: s.x, y: s.y, gain: 1, rate: 0.9 + Math.random() * 0.25 }); } }
   V.respawn(dt, menCars);
 }
+// 도시: 거리 물건·유리벽 부수기 (js/env/cityworld.js). 기기마다 따로 셈
+function cityTick(dt, cars) { const W = world.cityW; if (!W) return; W.tick(dt, cars); if (W.sounds.length) S_men.push(...W.sounds.splice(0, 8)); }
 const S_men = [], SOLO_CAR = [player];
 // 길 밖 (덜컹 소리·진동·화면 떨림): 해안은 도로 밖(갓길 포함), 서킷은 풀(연석·아스팔트 탈출로는 도로) — 맵 밖은 땅 종류로 따로
 const offRoad = (c) => !(c.sky > 0.2) && (track.edge ? (c.out ? c.out.kind > 0 : c.surface === 1) : Math.abs(c.trackD) > track.roadHalf + (track.wide && c.hint >= 0 ? track.wide[c.hint] : 0));
@@ -526,7 +528,7 @@ function startGame(tut = false) { // tut: (v0.075) 튜토리얼 — 자유 주�
   wrongT = 0;
   SND.startT = 0; SND.beepN = 0; SND.fin = false; SND.pass.clear(); SND.brk = 0; SND.wallT = 0; SND.gear = '';
   startSound(menu.car); // 시동
-  if (world.winterView) world.winterView.resetMen();
+  if (world.winterView) world.winterView.resetMen(); if (world.cityW) world.cityW.reset();
   if (track.rails) track.rails.reset(); // 새 판: 가드레일 다시 멀쩡하게
   freshCars();
   if (tut || menu.mode === 'free') {
@@ -573,7 +575,7 @@ function beginRace(msg, myId) {
   ghostStop();
   jumpReset(); // (v0.074 레이스: 첫 바퀴 첫 점프)
   SND.startT = 0; SND.beepN = 0; SND.fin = false; SND.pass.clear(); SND.brk = 0; SND.wallT = 0; SND.gear = '';
-  if (world.winterView) world.winterView.resetMen();
+  if (world.winterView) world.winterView.resetMen(); if (world.cityW) world.cityW.reset();
   if (track.rails) track.rails.reset();
   swapClear(); // (v0.150 자리 뺏기를 풀고 나서 차 종류를 정함)
   freshCars();
@@ -2634,6 +2636,7 @@ function tickFrame(now) {
     pressTick(input, rdt); if (isSplit()) pressTick(input2, rdt); // (v0.163)
     while (acc >= STEP) { savePrev(); physics(STEP); acc -= STEP; }
     if (world.winterView) snowmenTick(dt, race ? allCars : SOLO_CAR); // (v0.143)
+    if (world.cityW) cityTick(dt, race ? allCars : SOLO_CAR);
     if (screen === 'grid') {
       if (!TEST.hold && !LOADHOLD.on) lightsT += dt;
       const n = Math.min(5, Math.floor(lightsT) + 1);

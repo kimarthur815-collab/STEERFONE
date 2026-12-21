@@ -49,7 +49,7 @@ void main() {
 // vP: 유리 = 유리 칸 번호·층 번호·칸 너비 m / 나머지 = 길이 m·가로지른 몫·LED 번진 몫, w = 부분 번호 (js/env/citygeo.js PART)
 const FRAG = /* glsl */ `
 ${CITY_GLSL}
-uniform samplerCube uEnv; uniform sampler2D uMir; uniform vec2 uRes; uniform float uMirK, uMirF, uEnvK, uTime;
+uniform samplerCube uEnv; uniform sampler2D uMir; uniform vec2 uRes; uniform float uMirK, uMirF, uEnvK, uTime; uniform vec4 uHit[8]; uniform int uHitN;
 varying vec3 vW, vN; varying vec4 vP; flat varying vec4 vA, vB;
 vec3 envAt(vec3 r, float l) { return min(textureLod(uEnv, r, l).rgb, 7.) * uEnvK; }
 vec3 roomCol(float k) { return k < .40 ? vec3(1., .64, .82) : k < .64 ? vec3(.52, .70, 1.) : k < .78 ? vec3(.16, .48, 1.) : k < .90 ? vec3(.62, .20, 1.) : vec3(1., .66, .46); }
@@ -123,19 +123,28 @@ vec3 glass(vec3 V, vec3 N, vec3 lc, vec3 l2, bool shop) {
   else if (st == 3) fr = max(bar(U, pw * nr, .55, f.x), bar(U, pw, min(.06, pw), f.x));
   else fr = max(max(bar(U, pw, min(mw, pw * .6), f.x), bar(U, pw * 8., .6, f.x) * step(.55, fract(sd * 13.)) * (1. - hero)), max(bar(y * FH, FH, .12, f.y), hero > .5 || f.y < .1 ? bar(y * FH - FH * .30, FH, .05, f.y) : 0.));
   col = mix(col, vec3(.0045, .0055, .011) + envAt(reflect(V, N), 5.) * .10, fr);
+  // 부서진 자리: 뾰족뾰족한 구멍(어두운 방) + 둘레로 뻗은 금
+  for (int i = 0; i < uHitN; i++) { vec3 dv = vW - uHit[i].xyz; float R = uHit[i].w; if (dot(dv, dv) > R * R * 8.) continue; vec2 p = vec2(dot(dv, T), dv.y); float a = atan(p.y, p.x), r = length(p), s1 = a * 2.4 + float(i) * 3., k0 = floor(s1), u = fract(s1), e = R * mix(.55 + .6 * h11(k0 + float(i) * 7.), .55 + .6 * h11(k0 + 1. + float(i) * 7.), u) * (.82 + .30 * abs(u - .5)), aw = fwidth(r) + .004;
+    float s2 = a * 5.1 + float(i), k3 = floor(s2), cr = smoothstep(.02 + aw, .0, abs(fract(s2) - .3 - .4 * h11(k3 + 5.) - .05 * sin(r * 4. + k3)) * r / 5.1) * smoothstep(R * (1.5 + 1.2 * h11(k3 + 2.)), e, r) + .7 * smoothstep(.02 + aw, 0., abs(r - R * (1.35 + .2 * h11(k3)))) * step(.45, h11(k3 + 9.)); col = mix(col, vec3(.55, .70, 1.) * .55 + en * .3, clamp(cr, 0., 1.) * .8);
+    col = mix(col, avg * .35 + vec3(.003, .003, .006), smoothstep(e + aw, e - aw, r)); col += vec3(.35, .55, 1.) * .9 * smoothstep(.05 + aw, .0, abs(r - e)); }
   // 층 사이 짧은 LED 토막 (멀리서도 자잘하게 반짝임)
   if (!shop) { float a = h11(fl * 1.9 + sd * 5.), g = floor(vP.x / (4. + floor(a * 9.))), o = step(hero > .5 ? .8 : .80, h12(vec2(g, fl) + sd * 3.)); col += mix(lc, l2, step(.5, a)) * o * bar(y * FH, FH, .10 + f.y * .25, f.y) * 2.6 * (.35 + .65 * nl) * (1. - .6 * k2); }
   return col;
 }
+// 박은 자리 둘레의 네온은 지직거림
+float flick() { float k = 1.; for (int i = 0; i < uHitN; i++) if (distance(vW, uHit[i].xyz) < uHit[i].w * 3.2) k = min(k, step(.62, h11(floor(uTime * 17.) + float(i) * 5.)) * .9 + .04); return k; }
 void main() {
   vec3 V = normalize(vW - cameraPosition), N = normalize(vN), la = ledCol(vB.x), lb = ledCol(vB.y), col; int k = int(vP.w + .5);
   if (k == 0 || k == 8) col = glass(V, N, la, lb, k == 8);
-  else if (k == 3 || k == 4) { vec3 c = k == 3 ? la : lb; float t = fract(vP.x * .011 - uTime * .16 + vA.x * 3.); col = mix(c, vec3(1.), .05) * vP.z * (3.6 + 5. * smoothstep(.10, .0, abs(t - .5))) * fract(vB.w * .5) * 2. + vec3(.004, .005, .010); }
+  else if (k == 3 || k == 4) { vec3 c = k == 3 ? la : lb; float t = fract(vP.x * .011 - uTime * .16 + vA.x * 3.); col = mix(c, vec3(1.), .05) * vP.z * (3.6 + 5. * smoothstep(.10, .0, abs(t - .5))) * fract(vB.w * .5) * 2. * flick() + vec3(.004, .005, .010); }
   else if (k == 6) col = vec3(11., .5, .35) * (.12 + smoothstep(.35, .5, fract(uTime * .45 + vA.x * 9.)) * smoothstep(1., .85, fract(uTime * .45 + vA.x * 9.)));
   else if (k == 7) { // 캡슐 앞면의 둥근 창
     float s = length(vP.xy) - .70, a = fwidth(length(vP.xy)) + 1e-4, on = step(.30, vP.z); vec3 C = roomCol(fract(vP.z * 9.7)) * on * (.5 + vP.z), c2 = C * (.16 + .55 * smoothstep(-.6, .7, vP.y) + 1.6 * smoothstep(.05, .0, abs(vP.y - .42)) * step(abs(vP.x), .4)); vec3 T = vec3(-N.z, 0., N.x);
     c2 *= 1. - .8 * step(abs(vP.x - dot(V, T) * .5 - .2), .10) * step(vP.y, .1); c2 = mix(c2, envAt(reflect(V, N), 1.5), .08 + .9 * pow(1. - max(-dot(V, N), 0.), 4.));
     col = mix(c2, solid(V, N, 1, la, 0.) + la * 5. * smoothstep(.05, .0, abs(s - .10)) * step(.62, vP.z), smoothstep(-a, a, s)); }
+  else if (k == 10) { vec3 c = vB.y < .5 ? vec3(1., .30, .07) : vB.y < .8 ? vec3(1., .10, .16) : vec3(1., .16, .50); float w = max(-dot(V, N), 0.), a = fwidth(vP.x); col = mix(c, vec3(1., .85, .6), .30 * w * w) * (.55 + 2.1 * w * w) * (1. - .45 * bar(vP.x, .5, .06, a)) * (1. - .35 * bar(vP.y, .125, .02, fwidth(vP.y))); } // 종이 등불
+  else if (k == 11) { // 자판기 앞면: 위는 간판, 가운데는 줄줄이 선 깡통, 아래는 나오는 구멍
+    vec2 u = vP.xy; vec3 sc = ledCol(fract(vB.x + .31)); if (u.y > .84) col = sc * (1.2 + 1.6 * step(.18, abs(u.y - .92) * 6.) * step(.25, fract(u.x * 5.)) * step(.1, u.x) * step(u.x, .9)); else if (u.y > .24) { vec2 g = vec2(u.x * 6., (u.y - .24) * 6.7), i = floor(g), e = fract(g) - vec2(.5, .42); float h = h12(i + vA.x * 40.), m = smoothstep(.02, -.02, rbox(e, vec2(.24, .32), .08)); col = mix(vec3(.55, .62, .80) * (.35 + .5 * fract(g.y)), mix(ledCol(h), vec3(1.), step(.75, fract(h * 9.)) * .8) * (.7 + .8 * (.5 - abs(e.x))) * 1.6, m) * mix(1., .12, step(.93, h)); col += vec3(1.2) * smoothstep(.06, .0, abs(fract(g.y) - .97)) * step(i.y, 3.); } else col = vec3(.012, .014, .02) + sc * .5 * bar(u.y - .19, 9., .01, fwidth(u.y)) + vec3(.02, .03, .05) * step(rbox(u - vec2(.5, .09), vec2(.32, .045), .02), 0.); col = mix(col, envAt(reflect(V, N), 2.), .05 + .8 * pow(1. - max(-dot(V, N), 0.), 4.)); }
   else col = solid(V, N, k, la * fract(vB.w * .5) * 2., k == 1 ? bar(vP.x, 3.2, .05, fwidth(vP.x)) : 0.);
   gl_FragColor = vec4(cityFog(col, vW), 1.);
 }`;
@@ -152,14 +161,14 @@ export class CityTowers {
     this.lod = lod; this.top = top; this.list = list; const G = new Map(), get = (b) => { const key = b.geo || b.k; if (!G.has(key)) G.set(key, [2, 1, 0].map((q) => (q > top ? null : b.geo ? toGeometry(b.geo[2 - q]) : shapeGeometry(b.k, q)))); return G.get(key); };
     let v = 0, i = 0; for (const b of list) get(b); for (const L of G.values()) for (const g of L) if (g) { v += g.attributes.position.count; i += g.index.count; }
     const data = new Float32Array(list.length * 8), tex = new THREE.DataTexture(data, list.length * 2, 1, THREE.RGBAFormat, THREE.FloatType); tex.needsUpdate = true;
-    const mat = new THREE.ShaderMaterial({ defines: low ? { LOW: 1 } : {}, uniforms: { uInst: { value: tex }, uEnv: U.uEnv, uMir: U.uMir, uRes: U.uRes, uMirK: U.uMirK, uMirF: U.uMirF, uEnvK: U.uEnvK, uTime: U.uTime }, vertexShader: VERT, fragmentShader: FRAG });
+    const mat = new THREE.ShaderMaterial({ defines: low ? { LOW: 1 } : {}, uniforms: { uInst: { value: tex }, uEnv: U.uEnv, uMir: U.uMir, uRes: U.uRes, uMirK: U.uMirK, uMirF: U.uMirF, uEnvK: U.uEnvK, uTime: U.uTime, uHit: U.uHit, uHitN: U.uHitN }, vertexShader: VERT, fragmentShader: FRAG });
     const m = (this.mesh = new THREE.BatchedMesh(list.length, v, i, mat)); m.frustumCulled = false; m.sortObjects = true; const ids = new Map(); for (const [k, L] of G) ids.set(k, L.map((g) => (g ? m.addGeometry(g) : -1)));
     const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0);
     this.items = list.map((b, n) => {
       const L = ids.get(b.geo || b.k), S = b.geo ? null : SHAPES[b.k], sx = S ? b.w / S.W : 1, sz = S ? b.d / S.D : 1, sy = S ? b.h / S.H : 1, id = m.addInstance(L[2]);
       M.compose(S ? new THREE.Vector3(b.x, b.z, -b.y) : new THREE.Vector3(), S ? Q.setFromAxisAngle(Y, b.a + Math.PI / 2) : Q.identity(), new THREE.Vector3(sx, sy, sz)); m.setMatrixAt(id, M);
       data.set([b.seed, ((S && S.fh) || b.fh || 4.2) * sy, (S ? S.rooms : b.rooms) || 4, b.lit ?? 0.55, b.hue ?? 0.2, b.hue2 ?? 0.7, S ? S.style : b.style || 0, Math.min(0.999, b.neon ?? 0.8) + (b.hero ? 2 : 0)], id * 8);
-      return { id, L, x: b.x, z: -b.y, r: b.r ?? Math.max(b.w, b.d) / 2, q: 0, y1: b.z + b.h, ls: b.ls || 1 };
+      return (b.item = { id, L, x: b.x, z: -b.y, r: b.r ?? Math.max(b.w, b.d) / 2, q: 0, y1: b.z + b.h, ls: b.ls || 1 });
     });
   }
   // 카메라에서 거리로 자세함 고르기 (경계에서 왔다 갔다 하지 않게 8% 여유)

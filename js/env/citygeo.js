@@ -1,6 +1,6 @@
 // 도시 맵의 그물 만들기 도구 (2026-12-22 사용자 "디테일이 좀 아쉬운데 너무 네모네모야" → 상자 대신 휘고 비틀린 모양)
 //   점마다 [a0, a1, a2, 부분 번호]를 같이 둠. 유리: 유리 칸 번호 · 층 번호 · 칸 너비(m) / 나머지: 따라간 길이(m) · 가로지른 몫 · LED가 번진 몫
-export const PART = { glass: 0, shell: 1, metal: 2, led: 3, led2: 4, roof: 5, lamp: 6, pod: 7, shop: 8, plant: 9 };
+export const PART = { glass: 0, shell: 1, metal: 2, led: 3, led2: 4, roof: 5, lamp: 6, pod: 7, shop: 8, plant: 9, lantern: 10, vend: 11 };
 export const TAU = Math.PI * 2;
 export const cl = (x, a, b) => (x < a ? a : x > b ? b : x);
 export const sm = (a, b, x) => { const t = cl((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };

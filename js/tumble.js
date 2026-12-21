@@ -425,7 +425,7 @@ export class Tumble {
         if (it === 0 && pn > pushL) { pushL = pn; push = nrm; }
         const vn = dot(add(this.v, cross(this.w, r)), nrm);
         if (vn >= 0) continue;
-        if (it === 0 && -vn > T.hitMin) this.hits.push([bf, bl, -vn, 1, 0]);
+        if (it === 0 && -vn > T.hitMin) { this.hits.push([bf, bl, -vn, 1, 0]); if (o.it && track.onSmash) track.onSmash(o, -vn, pt, nrm); } // (도시: 유리벽·가로등이 부서짐)
         impulse(r, nrm, vn, T.obstBounce, T.obstFric);
       }
     }

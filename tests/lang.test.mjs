@@ -46,7 +46,7 @@ for (const f of ['index.html', 'phone.html']) {
   for (const m of s.matchAll(/>([^<>]*[가-힣][^<>]*)</g)) used.set(m[1].replace(/\s+/g, ' ').trim(), f);
   for (const m of s.matchAll(/(?:aria-label|placeholder|alt|title)="([^"]*[가-힣][^"]*)"/g)) used.set(m[1], f);
 }
-const miss = [...used].filter(([k]) => !(k in EN)), PART = new Set(['을', '를', '이에요', '예요', '으로', '로']), left = bare.filter(([f, k]) => !PART.has(k) && !/^js\/(circuit|desert|track|winter)\.js$/.test(f)); // (코스 파일의 이름은 화면에 안 나옴 — 보이는 이름은 js/maps.js)
+const miss = [...used].filter(([k]) => !(k in EN)), PART = new Set(['을', '를', '이에요', '예요', '으로', '로']), left = bare.filter(([f, k]) => !PART.has(k) && !/^js\/(circuit|city|desert|track|winter)\.js$/.test(f)); // (코스 파일의 이름은 화면에 안 나옴 — 보이는 이름은 js/maps.js)
 assert.deepEqual(miss, [], 'js/lang/en.js에 없는 말'); assert.deepEqual(left, [], 'ko(…)로 안 감싼 한국어');
 const slots = (s) => [...s.matchAll(/\{(\d)\}/g)].map((m) => m[1]).sort().join();
 for (const [k, e] of Object.entries(EN)) {
