@@ -1844,7 +1844,19 @@ function ghostLap(t, was) {
   } else GH.tape.reset();
   GH.run = true; GH.dirty = false; GH.kind = player.kind;
 }
-function lapReset(on = false) { lapClock.t = 0; lapClock.best = 0; lapClock.on = on; lapClock.lastS = player.trackS; lapBins(); } // on: 바로 재기 시작 (자유 주행)
+function lapReset(on = false) { lapClock.t = 0; lapClock.best = 0; lapClock.on = on; lapClock.lastS = sNow(); lapClock.fresh = true; lapBins(); } // on: 바로 재기 시작 (자유 주행)
+// 지금 코스 위치: 방금 놓은 차는 trackS가 0으로 비어 있어서, 출발선 위면 다음 스텝에 L 바로 앞으로 나와 거꾸로 넘은 것처럼 보였음 (v0.182)
+function sNow() { return track.closest(player.x, player.y, player.hint, player.z).s; }
+// (v0.182 사용자 "자유주행 할 때 한번 통과하고 계속 이어할 수 있으면 가속도 붙어서 계속하는 게 너무 유리해" → 고른 것 '멈춰서 다시 출발')
+//   자유 주행에서 결승선을 앞으로 지나면 (기록을 남긴 뒤) 출발선에 멈춘 채로 다시 놓음 → 모든 바퀴가 선 자리 출발.
+//   선 채로 출발선 위에서 시작해 sliver초 안에 바로 넘는 조각만 빼고, 거꾸로 넘었다 다시 넘어도 다시 놓음 (뒤로 물러났다 달려 들어오는 것도 막음)
+const FREE_LAP = { sliver: 5 };
+function freeRestart() {
+  placeAtStart();
+  player.teleported = (player.teleported || 0) + 1;
+  lapClock.tp = player.teleported; lapClock.lastS = sNow(); lapClock.t = 0; lapClock.on = true; lapClock.fresh = true; lapBins();
+  fadeV = 1; // (잠깐 어두웠다 밝아짐)
+}
 // (v0.106) 이번 바퀴에 도로 위로 지난 칸: 레이스와 같은 규칙(race.js LAP — 코스 절반 넘게 지나야 한 바퀴).
 //   예전엔 결승선 둘레를 맴돌다 20초 뒤 다시 넘기만 해도 한 바퀴로 쳐서, 그게 '기록'으로 저장되고 진짜 기록이 안 남았음
 function lapBins() { const n = Math.max(1, Math.round(track.length / LAP.bin)); if (!lapClock.bins || lapClock.bins.length !== n) lapClock.bins = new Uint8Array(n); else lapClock.bins.fill(0); lapClock.cov = 0; }
@@ -1860,11 +1872,13 @@ function lapTick(dt) {
       lapClock.best = was ? Math.min(was, lapT) : lapT;
       if (!(race && race.racer(player).done)) sfx.play('finish', MIX.lap); // 한 바퀴 (마지막 바퀴는 완주음)
     }
+    const sliver = lapClock.fresh && lapClock.t < FREE_LAP.sliver; // (출발선에 선 채 시작해 바로 넘는 조각)
     lapClock.on = true;
-    lapClock.t = 0; lapBins();
+    lapClock.t = 0; lapBins(); lapClock.fresh = false;
     ghostLap(lapT, was); // (v0.180 레이스도)
+    if (screen === 'free' && !TUT.on && !sliver) { freeRestart(); return; }
   } else {
-    if (near && last < L * 0.2 && s > L * 0.8 && last + L - s < LAP.jump) lapBins(); // 거꾸로 넘으면 이번 바퀴는 처음부터 다시 돌아야 함
+    if (near && last < L * 0.2 && s > L * 0.8 && last + L - s < LAP.jump) { lapBins(); lapClock.fresh = false; } // 거꾸로 넘으면 이번 바퀴는 처음부터 다시 돌아야 함
     if (lapClock.on) lapClock.t += dt;
   }
   lapClock.lastS = s;

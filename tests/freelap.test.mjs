@@ -1,0 +1,75 @@
+// (v0.182) 자유 주행: 결승선을 지나 한 바퀴가 되면 출발선에 멈춘 채로 다시 놓이는지 — node tests/freelap.test.mjs
+//   js/main.js의 바퀴 재기 부분(lapClock ~ lapTick)을 그대로 떼어 와 브라우저 없이 돌림
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { Car } from '../js/car.js';
+import { Track } from '../js/track.js';
+import { LAP } from '../js/race.js';
+import { racingLine, speedPlan, Driver } from '../js/ai.js';
+
+const src = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
+const a = src.indexOf('const lapClock = {'), b = src.indexOf('function lapTick(dt)');
+const e = src.indexOf('\n}\n', b);
+assert.ok(a > 0 && b > a && e > b, 'main.js에서 바퀴 재기 부분을 찾음');
+const code = src.slice(a, e + 3);
+
+const dt = 1 / 240, t = new Track(), line = racingLine(t), plan = speedPlan(t, line);
+const player = new Car();
+const env = { player, track: t, LAP, screen: 'free', TUT: { on: false }, race: null, laps: [], fades: 0 };
+const make = new Function('env', `
+  let { player, track, LAP, screen, TUT, race } = env, fadeV = 0, MAP = { id: 'test' };
+  const sfx = { play() {} }, MIX = {}, world = { setGhost() {} }, showTip = () => {}, fmt2 = (x) => x, ko = (s) => s, paused = false;
+  class LapTape { constructor() { this.n = 0; } reset() { this.n = 0; } add() { this.n++; } }
+  const loadBest = () => null, saveBest = () => {}, isSplit = () => false;
+  function placeAtStart() { const s = track.start(); player.reset(s.x, s.y, s.heading, s.z); player.hint = 0; }
+  ${code}
+  const ghostLap0 = ghostLap; ghostLap = (t, was) => { if (t) env.laps.push(t); ghostLap0(t, was); };
+  return { lapReset, lapTick, lapClock, fade: () => fadeV, setScreen: (s) => { screen = s; } };
+`);
+const L = make(env);
+
+// 자유 주행 시작과 같게: 출발선 위에 세우고 시계는 바로
+{ const s = t.start(); player.reset(s.x, s.y, s.heading, s.z); player.hint = 0; } // (main.js처럼 스텝 없이 바로)
+L.lapReset(true);
+const drv = new Driver(player, t, line, plan, { level: 'normal' });
+let restarts = 0, prevTp = player.teleported || 0, atRestart = [];
+for (let i = 0; i < 400 / dt && env.laps.length < 2; i++) {
+  player.step(dt, drv.control(0, [player]), t);
+  const n = env.laps.length;
+  L.lapTick(dt);
+  if (env.laps.length > n) { // 방금 한 바퀴: 출발선에 멈춰 있어야 함
+    restarts++;
+    atRestart.push({ kmh: player.kmh, s: player.trackS, d: Math.hypot(player.x - t.x[0], player.y - t.y[0]), fade: L.fade(), t: L.lapClock.t, tp: (player.teleported || 0) - prevTp });
+    prevTp = player.teleported || 0;
+  }
+}
+assert.equal(env.laps.length, 2, '두 바퀴를 셈');
+for (const r of atRestart) {
+  assert.ok(Math.abs(r.kmh) < 0.01, `출발선에서 멈춤 (${r.kmh})`);
+  assert.ok(r.d < 0.01, '출발선 자리');
+  assert.ok(r.fade === 1 && r.t === 0 && r.tp === 1, '화면이 잠깐 어두워지고 시계는 0부터, 복귀처럼 옮긴 것으로 침');
+}
+const [l1, l2] = env.laps;
+assert.ok(Math.abs(l2 - l1) < 1.5, `두 바퀴 모두 선 채로 출발해 시간이 비슷함 (${l1.toFixed(2)} / ${l2.toFixed(2)})`);
+
+// 뒤로 물러났다가 달려 들어와 선을 넘어도 출발선에 다시 놓음 (달리던 속도로 시작 못 하게)
+{ const s = t.start(); player.reset(s.x, s.y, s.heading, s.z); player.hint = 0; }
+L.lapReset(true);
+const tp0 = player.teleported || 0; let back = 0, put = -1;
+for (let i = 0; i < 12 / dt; i++) {
+  player.step(dt, i < 4 / dt ? { steer: 0, gas: 0, brake: 1 } : { steer: 0, gas: 1, brake: 0 }, t);
+  back = Math.max(back, player.trackS > t.length / 2 ? t.length - player.trackS : 0);
+  L.lapTick(dt);
+  if (put < 0 && (player.teleported || 0) > tp0) put = player.kmh;
+}
+assert.ok(back > 3, `뒤로 물러남 (${back.toFixed(1)}m)`);
+assert.ok(put === 0, '다시 넘는 순간 출발선에 멈춤');
+
+// 레이스 화면에서는 그대로 이어 달림 (옮기지 않음)
+L.setScreen('race');
+{ const s = t.start(); player.reset(s.x, s.y, s.heading, s.z); player.hint = 0; player.step(dt, { steer: 0, gas: 0, brake: 0 }, t); }
+L.lapReset(true); env.laps.length = 0;
+for (let i = 0; i < 200 / dt && env.laps.length < 1; i++) { player.step(dt, drv.control(0, [player]), t); L.lapTick(dt); }
+assert.equal(env.laps.length, 1);
+assert.ok(player.kmh > 30, '레이스는 달리던 그대로');
+console.log(`freelap ok: ${l1.toFixed(2)}s / ${l2.toFixed(2)}s`);
