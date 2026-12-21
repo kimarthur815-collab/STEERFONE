@@ -59,7 +59,7 @@ function size() { W = innerWidth; H = innerHeight; renderer.setPixelRatio(pr); r
 function draw() {
   renderer.info.reset();
   if (U.uMirK.value) { renderer.setRenderTarget(mir); renderer.setClearColor(0, 0); renderer.clear(); renderer.render(mirS, camera); }
-  city.update(0, camera.position); city.reflect(camera, state.s);
+  city.update(0, camera.position); city.reflect(camera, sample(state.s, 0));
   renderer.setRenderTarget(main); renderer.clear(); renderer.render(scene, camera);
   if (!state.raw) bloom.render(renderer, null, main, 0, false); // (번진 빛을 main 위에 더함)
   const u = fin.material.uniforms; u.uFade.value = state.fade; u.uT.value = state.t; u.uBlur.value = state.on ? (state.view === 'back' ? 0.032 : 0.02) : 0; renderer.setRenderTarget(ldr); fin.render(renderer); fxaa.render(renderer, null, ldr);

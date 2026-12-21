@@ -1,6 +1,5 @@
 // 도시 맵의 건물 모양들 (2026-12-22 사용자 "디테일이 좀 아쉬운데 너무 네모네모야" · "디테일 살려")
-//   모양 하나 = 유리 벽 + 층 턱·발코니 + 뼈대 + LED + 옥상 장비를 한 그물로. 자세함 셋(가까이·중간·멀리). 화면 좌표(y 위), 앞은 +z, 크기 m
-import * as THREE from 'three';
+//   모양 하나 = 유리 벽 + 층 턱·발코니 + 뼈대 + LED + 옥상 장비를 한 그물로. 자세함 셋(가까이·중간·멀리). 화면 좌표(y 위), 앞은 +z, 크기 m. 순수 JS (자리·부딪힘 셈과 시험이 같이 씀)
 import { Geo, Body, PART, TAU, sm, cl, rng, poly, oval, blob } from './citygeo.js';
 
 const C = Math.cos, S = Math.sin, PI = Math.PI, seq = (n, f) => Array.from({ length: n }, (_, i) => f(i)), FH = 4.2;
@@ -36,6 +35,7 @@ export function tubeBridge(G, a, b, rx, ry, { rib = 3.4, led = PART.led2, np = 0
   for (const t of [-0.75, PI + 0.75]) neon(G, seq(n + 1, (i) => at((L * i) / n, t, 1.06)), 0.09, led); neon(G, seq(n + 1, (i) => at((L * i) / n, PI / 2, 1.05)), 0.07, PART.led, false, 0.8);
 }
 
+export const shapeGeo = (name, q) => { const G = new Geo(q); SHAPES[name].build(G); return G; };
 export const SHAPES = {
   // 비틀린 탑: 둥근 네모가 돌며 좁아짐, 비스듬히 잘린 꼭대기
   twist: { W: 35, D: 35, H: 152, style: 0, rooms: 4, build(G) {
@@ -230,8 +230,3 @@ function pod(G, B, u, v, w, h, d, k) {
   strip(1, -0.4, 1, d * 0.86, 0); if (G.q > 1) strip(1, d * 0.86, 0.9, d, 0.6); const s = G.q > 1 ? 0.9 : 1, o = G.q > 1 ? d : d * 0.86;
   const m = G.pt([p[0] + n[0] * o, p[1], p[2] + n[1] * o], [n[0], 0, n[1]], [0, 0, k, PART.pod]), R = Array.from({ length: N }, (_, i) => { const q = at(((i + 0.5) / N) * TAU, s, o); return G.pt(q[0], [n[0], 0, n[1]], [q[2], q[3], k, PART.pod]); }); for (let i = 0; i < N; i++) G.tri(m, R[i], R[(i + 1) % N]);
 }
-
-// 그물로: 이름·자세함 → BufferGeometry (한 번 만들면 기억)
-const made = new Map();
-export function toGeometry(G) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(G.P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(G.N, 3)); g.setAttribute('aP', new THREE.Float32BufferAttribute(G.A, 4)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(G.I), 1)); return g; }
-export function shapeGeometry(name, q) { const key = name + q; if (!made.has(key)) { const G = new Geo(q); SHAPES[name].build(G); made.set(key, toGeometry(G)); } return made.get(key); }

@@ -1,6 +1,8 @@
 // 도시 맵의 길: 거울처럼 젖은 노면(길 기울기에 맞춘 거울 카메라) · 휘어진 LED 난간벽과 손잡이(판마다 찌그러지고 부서짐) · 고가 상판
 import * as THREE from 'three';
 import { CITY_GLSL } from './cityglass.js';
+import { sampler } from './citygeo.js';
+import { LAMP_GLSL, makeLampUniforms } from './lamps.js';
 
 // 이어 붙여도 티 안 나는 잡음 그림 (R 굵은 얼룩 · G B 잔물결 · A 고운 알갱이)
 export function noiseTex(n = 256) {
@@ -17,8 +19,6 @@ export function noiseTex(n = 256) {
   const t = new THREE.DataTexture(out, n, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
 }
 
-// 코스 위치 s의 자리와 방향 (표본 사이를 이음)
-export function sampler(track) { const N = track.count; return (s) => { const q = (((s / track.seg) % N) + N) % N, a = Math.floor(q), b = (a + 1) % N, f = q - a, L = (A) => A[a] + (A[b] - A[a]) * f, tx = L(track.tx), ty = L(track.ty), l = Math.hypot(tx, ty) || 1; return { x: L(track.x), y: L(track.y), z: L(track.z), tx: tx / l, ty: ty / l, a: Math.atan2(ty, tx) }; }; }
 // 단면 [[옆, 높이, 부분]] → 조각마다 [[옆, 높이, 법선 옆, 법선 위, 길이] ×2, 부분]: 꺾인 각이 작으면 법선을 이어 둥글게
 export function section(prof, soft = 0.55) {
   const E = [], out = []; for (let k = 0; k < prof.length - 1; k++) { const dx = prof[k + 1][0] - prof[k][0], dz = prof[k + 1][1] - prof[k][1], l = Math.hypot(dx, dz) || 1; E.push([-dz / l, dx / l, l]); }
@@ -33,44 +33,57 @@ export function ribbon(track, s0, s1, prof, { step = 2, off = null, soft = 0.55 
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(M, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('part', new THREE.Float32BufferAttribute(K, 1)); g.setIndex(I); return g;
 }
 
+// ---------- 젖은 바닥의 비침: 거울 화면(길 평면에 가까운 데만) + 나머지는 둘레 비침. 노면·보도가 같이 씀 ----------
+export const wetUniforms = (U) => ({ uRefl: U.uRefl, uReflM: U.uReflM, uReflP: U.uReflP, uNoise: U.uNoise, uEnv: U.uEnv, uEnvK: U.uEnvK, uTime: U.uTime, uRain: U.uRain, uGlow: U.uGlow, uGlowR: U.uGlowR, ...U.lamps });
+export const noLamps = makeLampUniforms;
+export const WET_GLSL = /* glsl */ `
+uniform sampler2D uRefl, uNoise, uGlow; uniform samplerCube uEnv; uniform float uTime, uRain, uEnvK; uniform vec4 uGlowR, uReflP;
+varying vec3 vW; varying vec4 vR;
+vec4 glowAt(vec2 p) { vec2 u = (vec2(p.x, -p.y) - uGlowR.xy) * uGlowR.zw; vec4 g = texture2D(uGlow, u); vec2 e = abs(u - .5); return max(e.x, e.y) > .5 ? vec4(0., 0., 0., 60.) : g; }
+vec3 glowAt(vec3 w) { return vec3(0.); }
+${LAMP_GLSL}
+// 헤드라이트가 비춘 바닥 + 차 밑 그늘 (uLampP: 차 앞 끝, uLampD.w: 차 반쪽 너비 m)
+float carShade(vec3 w) { float k = 1.; for (int i = 0; i < 4; i++) { float hw = uLampD[i].w; if (hw <= 0.) continue; vec3 v = w - uLampP[i].xyz; vec2 d = uLampD[i].xz; float a = dot(v.xz, d) + hw * 2.3, b = length(v.xz - d * dot(v.xz, d)), h = v.y + .7; k *= 1. - .82 * exp(-pow(b / (hw * 1.08), 4.) - pow(a / (hw * 2.55), 4.)) * smoothstep(1.4, .1, abs(h)); } return k; }
+// 빗방울이 물에 떨어져 퍼지는 고리 (기울기)
+vec2 drops(vec2 p, float t) { vec2 g = vec2(0.); for (int i = 0; i < 2; i++) { vec2 c = floor(p), e = fract(p) - .5; float k = h12(c + float(i) * 17.), q = t * (1.1 + k * .5) + k * 9., a = fract(q); e -= (h22(c + floor(q) * 3.1) - .5) * .5; float r = length(e), w = sin((r - a * .42) * 60.) * smoothstep(.06, .0, abs(r - a * .42)) * (1. - a); g += e / (r + 1e-3) * w; p = p * 1.7 + 3.3; } return g; }
+vec3 wetRefl(vec3 V, float L, vec2 dn, float rough, float wet) {
+  if (uRain > .01) dn += drops(vW.xz * 2.6, uTime) * .020 * uRain * wet * smoothstep(34., 6., L);
+  float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))), k = 0.; vec3 r = vec3(0.), e = vec3(0.);
+#ifdef MIRROR
+  k = smoothstep(1.5, .5, abs(dot(vW, uReflP.xyz) - uReflP.w));
+  if (k > 0.) { vec2 uv = vR.xy / vR.w; float ws = 0.; for (int i = 0; i < 8; i++) { float t = (float(i) + jit) / 8. - .42, w = exp(-t * t * 5.); r += w * min(textureLod(uRefl, uv + vec2(dn.x, dn.y + t * (.03 + rough * .34)), rough * 4.2).rgb, 9.); ws += w; } r /= ws; }
+#endif
+  if (k < 1.) { vec3 R = normalize(vec3(V.x + dn.x * 9., -V.y, V.z + dn.y * 9.)); for (int i = 0; i < 3; i++) e += min(textureLod(uEnv, normalize(R + vec3(0., (float(i) - .7) * (.06 + rough * .42) * (.6 + .4 * jit), 0.)), 1.5 + rough * 3.2).rgb, 7.) * uEnvK / 3.; }
+  return mix(e, r, k);
+}`;
+
 // ---------- 노면 ----------
 const ROAD_VERT = 'varying vec3 vW; varying vec2 vUv; varying vec4 vR; uniform mat4 uReflM; void main() { vUv = uv; vW = position; vR = uReflM * vec4(position, 1.); gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }';
 const ROAD_FRAG = /* glsl */ `
-${CITY_GLSL}
-uniform sampler2D uRefl, uNoise; uniform samplerCube uEnv; uniform float uHalf, uTime, uRain, uEnvK, uLen;
-varying vec3 vW; varying vec2 vUv; varying vec4 vR;
-// 빗방울이 물에 떨어져 퍼지는 고리 (기울기)
-vec2 drops(vec2 p, float t) { vec2 g = vec2(0.); for (int i = 0; i < 2; i++) { vec2 c = floor(p) , e = fract(p) - .5; float k = h12(c + float(i) * 17.), a = fract(t * (1.1 + k * .5) + k * 9.), r = length(e - (h22(c + floor(t * (1.1 + k * .5) + k * 9.) * 3.1) - .5) * .5), w = sin((r - a * .42) * 60.) * smoothstep(.06, .0, abs(r - a * .42)) * (1. - a); g += normalize(e + 1e-4) * w; p = p * 1.7 + 3.3; } return g; }
+${CITY_GLSL} ${WET_GLSL}
+uniform float uHalf, uLen; uniform vec2 uTun; varying vec2 vUv;
 void main() {
   vec3 V = vW - cameraPosition; float L = length(V); V /= L;
-  float d = vUv.y - uHalf, s = vUv.x, ad = abs(d); vec2 fw = fwidth(vec2(d, s));
+  float d = vUv.y - uHalf, s = vUv.x, ad = abs(d); vec2 fw = fwidth(vec2(d, s)); float tun = smoothstep(uTun.x - 12., uTun.x + 14., s) * smoothstep(uTun.y + 12., uTun.y - 14., s);
   vec4 a = texture2D(uNoise, vW.xz * .021), b = texture2D(uNoise, vW.xz * .13 + .3), c = texture2D(uNoise, vW.xz * 1.9);
-  // 물 고인 데(거울) ↔ 젖은 아스팔트(길게 번짐)
-  float wet = smoothstep(.36, .60, a.r * .62 + b.r * .38 + .10 * smoothstep(3.2, 5.6, ad)), rough = mix(.62, .05, wet);
+  // 물 고인 데(거울) ↔ 젖은 아스팔트(길게 번짐). 터널 안은 덜 젖음
+  float wet = smoothstep(.36, .60, a.r * .62 + b.r * .38 + .10 * smoothstep(3.2, 5.6, ad)) * (1. - .55 * tun), rough = mix(.62, .05, wet);
   float edge = bar(ad - 4.28, 50., .14, fw.x), line = max(bar(d, 50., .13, fw.x) * step(.55, fract(s / 11.)), edge) * (.62 + .38 * smoothstep(.25, .5, c.a + b.g * .4));
-  // 출발선 바둑무늬
-  float sa = s > uLen * .5 ? s - uLen : s, st = step(abs(sa), .75) * step(ad, 4.5); if (st > 0.) line = mix(.04, 1., mod(floor(sa / .75 + 9.) + floor(d / .5625 + 40.), 2.));
+  // 출발선 바둑무늬 · 앞쪽 화살표
+  float sa = s > uLen * .5 ? s - uLen : s; if (abs(sa) < .75 && ad < 4.5) line = mix(.04, 1., mod(floor(sa / .75 + 9.) + floor(d / .5625 + 40.), 2.));
   rough = mix(rough, .30, line * .7);
   float joint = bar(s + .05 * step(.5, fract(d * 4.)), 24., .10, fw.y);
-  vec2 dn = (c.gb - .5) * vec2(.45, 1.) * mix(.030, .0030, wet) + (b.gb - .5) * vec2(.35, 1.) * mix(.014, .0040, wet), uv = vR.xy / vR.w;
-  if (uRain > .01) dn += drops(vW.xz * 2.6, uTime) * .020 * uRain * wet * smoothstep(34., 6., L);
-  float up = clamp(-V.y, 0., 1.), jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
-  vec3 r = vec3(0.);
-#ifdef MIRROR
-  float ws = 0.; for (int i = 0; i < 8; i++) { float t = (float(i) + jit) / 8. - .42, w = exp(-t * t * 5.); r += w * min(textureLod(uRefl, uv + vec2(dn.x, dn.y + t * (.03 + rough * .34)), rough * 4.2).rgb, 9.); ws += w; } r /= ws;
-#else
-  vec3 R = normalize(vec3(V.x + dn.x * 9., -V.y, V.z + dn.y * 9.)); for (int i = 0; i < 3; i++) r += min(textureLod(uEnv, normalize(R + vec3(0., (float(i) - .7) * (.06 + rough * .42) * (.6 + .4 * jit), 0.)), 1.5 + rough * 3.2).rgb, 7.) * uEnvK / 3.;
-#endif
-  float F = mix(.10, .96, pow(max(1. - up, 0.), 3.2)) * mix(.55, 1., wet) * (1. - .30 * joint);
-  // 물 밑 아스팔트: 가로등·벽 LED 빛
+  vec2 dn = (c.gb - .5) * vec2(.45, 1.) * mix(.030, .0030, wet) + (b.gb - .5) * vec2(.35, 1.) * mix(.014, .0040, wet);
+  float up = clamp(-V.y, 0., 1.); vec3 r = wetRefl(V, L, dn, rough, wet); float F = mix(.10, .96, pow(max(1. - up, 0.), 3.2)) * mix(.55, 1., wet) * (1. - .30 * joint);
+  // 물 밑 아스팔트: 가로등·벽 LED·가게 불빛
   vec3 alb = mix(vec3(.020, .021, .026) * (.55 + .9 * c.a), vec3(.30, .31, .36), line);
-  float ls = (fract((s - 14.) / 34. + .5) - .5) * 4., lamp = exp(-ls * ls);
-  vec3 E = vec3(.18, .13, .42) + vec3(.85, .82, 1.) * lamp * .55 + vec3(.40, .50, 1.) * .8 * exp(-max(uHalf - ad, 0.) * .8);
-  vec3 col = alb * E * (1. - .6 * joint) * (1. - F) + r * F;
+  float ls = (fract((s - 14.) / 34. + .5) - .5) * 4., lamp = exp(-ls * ls) * (1. - tun);
+  vec3 E = mix(vec3(.18, .13, .42), vec3(.30, .16, .75), tun) + vec3(.85, .82, 1.) * lamp * .55 + vec3(.40, .50, 1.) * .8 * exp(-max(uHalf - ad, 0.) * .8) + glowAt(vW.xz).rgb * step(vW.y, 11.5) * step(9., vW.y) * .8 + lampPools(vW) * 4.;
+  float sh = carShade(vW); vec3 col = alb * E * (1. - .6 * joint) * (1. - F) * sh + r * F * mix(sh, 1., .35);
   gl_FragColor = vec4(cityFog(col, vW), 1.);
 }`;
 export function roadMesh(track, s0, s1, U, mirror = true) {
-  const W = track.wallHalf, m = new THREE.Mesh(ribbon(track, s0, s1, [[-W - 0.3, 0], [W + 0.3, 0]]), new THREE.ShaderMaterial({ defines: mirror ? { MIRROR: 1 } : {}, uniforms: { uRefl: U.uRefl, uReflM: U.uReflM, uNoise: U.uNoise, uEnv: U.uEnv, uEnvK: U.uEnvK, uTime: U.uTime, uRain: U.uRain, uHalf: { value: W + 0.3 }, uLen: { value: track.length } }, vertexShader: ROAD_VERT, fragmentShader: ROAD_FRAG, side: THREE.DoubleSide })); m.frustumCulled = false; return m;
+  const W = track.wallHalf, m = new THREE.Mesh(ribbon(track, s0, s1, [[-W - 0.3, 0], [W + 0.3, 0]]), new THREE.ShaderMaterial({ defines: mirror ? { MIRROR: 1 } : {}, uniforms: { ...wetUniforms(U), uHalf: { value: W + 0.3 }, uLen: { value: track.length }, uTun: { value: new THREE.Vector2(...(track.tunnel || [1e9, 1e9])) } }, vertexShader: ROAD_VERT, fragmentShader: ROAD_FRAG, side: THREE.DoubleSide })); m.frustumCulled = false; return m;
 }
 
 // ---------- 난간벽·고가 상판·쇠: 부분 0 안쪽 면(LED 등) · 1 껍질 · 2 고가 밑 · 3 쇠 · 4 LED · 5 LED 둘째 색 ----------
@@ -151,7 +164,7 @@ export class CityRail {
 
 // 거울 카메라: 점 p·법선 n 평면에 비친 화면 (three Reflector와 같은 계산, 길 기울기에 맞게 평면을 매 장 받음)
 export class Mirror {
-  constructor(U) { this.U = U; this.cam = new THREE.PerspectiveCamera(); this.rt = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); U.uRefl.value = this.rt.texture; }
+  constructor(U, bytes = false) { this.U = U; this.cam = new THREE.PerspectiveCamera(); this.rt = new THREE.WebGLRenderTarget(8, 8, { type: bytes ? THREE.UnsignedByteType : THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); U.uRefl.value = this.rt.texture; }
   setSize(w, h) { this.rt.setSize(Math.max(8, w | 0), Math.max(8, h | 0)); }
   render(renderer, scene, camera, p, n) {
     const V = THREE.Vector3, cp = new V().setFromMatrixPosition(camera.matrixWorld), rot = new THREE.Matrix4().extractRotation(camera.matrixWorld), c = this.cam;
@@ -162,6 +175,6 @@ export class Mirror {
     const pl = new THREE.Plane().setFromNormalAndCoplanarPoint(n, p).applyMatrix4(c.matrixWorldInverse), k = new THREE.Vector4(pl.normal.x, pl.normal.y, pl.normal.z, pl.constant), e = c.projectionMatrix.elements;
     const q = new THREE.Vector4((Math.sign(k.x) + e[8]) / e[0], (Math.sign(k.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]); k.multiplyScalar(2 / k.dot(q));
     e[2] = k.x; e[6] = k.y; e[10] = k.z + 1 - 0.003; e[14] = k.w; c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
-    const was = renderer.getRenderTarget(); renderer.setRenderTarget(this.rt); renderer.clear(); renderer.render(scene, c); renderer.setRenderTarget(was);
+    this.U.uReflP.value.set(n.x, n.y, n.z, n.dot(p)); const was = renderer.getRenderTarget(); renderer.setRenderTarget(this.rt); renderer.clear(); renderer.render(scene, c); renderer.setRenderTarget(was);
   }
 }

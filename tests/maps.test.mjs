@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { MAPS, PLAY_MAPS, nextMapId } from '../js/maps.js';
 
 const ids = PLAY_MAPS;
-assert.deepEqual(ids, ['desert', 'coast', 'winter'], '사막이 첫 번째, 서킷은 튜토리얼에서만');
+assert.deepEqual(ids, ['desert', 'coast', 'winter', 'city'], '사막이 첫 번째, 서킷은 튜토리얼에서만');
 const seen = new Set();
 let id = ids[0];
 for (let k = 0; k < ids.length; k++) {

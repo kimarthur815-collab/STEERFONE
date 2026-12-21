@@ -98,3 +98,6 @@ export class Body {
   }
   line(n, uf, v0, v1, o = 0) { return Array.from({ length: n + 1 }, (_, i) => { const v = v0 + ((v1 - v0) * i) / n; return this.at(uf(v), v, o); }); }
 }
+
+// 코스 위치 s의 자리와 방향 (표본 사이를 이음)
+export function sampler(track) { const N = track.count; return (s) => { const q = (((s / track.seg) % N) + N) % N, a = Math.floor(q), b = (a + 1) % N, f = q - a, L = (A) => A[a] + (A[b] - A[a]) * f, tx = L(track.tx), ty = L(track.ty), l = Math.hypot(tx, ty) || 1; return { x: L(track.x), y: L(track.y), z: L(track.z), tx: tx / l, ty: ty / l, a: Math.atan2(ty, tx) }; }; }

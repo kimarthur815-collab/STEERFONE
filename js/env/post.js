@@ -356,6 +356,12 @@ void main() {
   } else col = src(vUv);
   col = toneCol(col) + textureLod(tBloom, vUv, 0.0).rgb;
   gl_FragColor = sRGBTransferOETF(vec4(ACESFilmicToneMapping(col), 1.0));
+#ifdef LOOK_CITY
+  { // 도시: 네온 색을 조금 진하게, 어두운 데는 더 어둡게, 가장자리는 살짝 어둡게
+    vec3 c = gl_FragColor.rgb; c = clamp(mix(vec3(dot(c, vec3(0.3, 0.55, 0.15))), c, 1.16), 0.0, 1.0); c = mix(c, c * c * (3.0 - 2.0 * c), 0.38);
+    gl_FragColor.rgb = c * (1.0 - 0.28 * pow(length((vUv - 0.5) * vec2(1.15, 1.0)) * 1.25, 2.6));
+  }
+#endif
 }`;
 const BRIGHT_FRAG = /* glsl */ `
 uniform sampler2D tDiffuse;
@@ -409,7 +415,7 @@ void main() {
 }`;
 class FinalPass extends Pass {
   // haze·grade: 값(uniforms)을 같이 쓰는 예전 패스들, bloom: 번짐 패스 (더하기 앞까지만 씀), fxaa: 가장자리 다듬기 할지
-  constructor(haze, grade, bloom, fxaa, div = 1) {
+  constructor(haze, grade, bloom, fxaa, div = 1, look = '') {
     super();
     this.div = div;
     const h = haze.uniforms, g = grade.uniforms;
@@ -424,7 +430,7 @@ class FinalPass extends Pass {
     this.hq = quad({ ...blur, tDiffuse: { value: null } }, QUAD_VERT, HALF_FRAG);
     this.u = { ...expo, ...blur, tDiffuse: { value: null }, tHalf: { value: this.half.texture }, tBloom: { value: bloom.renderTargetsHorizontal[0].texture }, toneMappingExposure: { value: 1 } };
     this.quad = quad(this.u, EXPO_VERT, FINAL_FRAG);
-    if (!fxaa) this.quad.material.defines.SHARP_BLUR = 1;
+    if (!fxaa) this.quad.material.defines.SHARP_BLUR = 1; if (look) this.quad.material.defines[`LOOK_${look}`] = 1;
     if (fxaa) {
       this.ldr = new THREE.WebGLRenderTarget(4, 4, { type: THREE.UnsignedByteType, depthBuffer: false });
       this.fx = quad({ tDiffuse: { value: this.ldr.texture }, resolution: { value: new THREE.Vector2(1, 1) } }, QUAD_VERT, FXAA_FRAG);
@@ -468,7 +474,7 @@ export class Post {
   // samples: MSAA (PC), fxaa: 폰·태블릿은 MSAA 대신 FXAA (깊이 복사 문제·대역폭 줄이기)
   // overlay: { scene, near, far } 가까운 것(운전석)을 따로 그릴 때 (차 미리보기 1인칭). flat: 깊이를 안 봄 — 먼 곳 공기 없이, 속도 흐림은 화면 전체에 (게임)
   //   meterMinY: 화면 아래 이만큼은 측광에서 뺌
-  constructor(renderer, scene, camera, sky, { samples = 4, fxaa = false, overlay = null, flat = false, meterMinY = 0, bloomDiv = 1 } = {}) {
+  constructor(renderer, scene, camera, sky, { samples = 4, fxaa = false, overlay = null, flat = false, meterMinY = 0, bloomDiv = 1, look = '' } = {}) {
     this.renderer = renderer;
     this.camera = camera;
     this.sky = sky;
@@ -482,7 +488,7 @@ export class Post {
     this.composer = new EffectComposer(renderer, rt);
     this.composer.addPass(new RenderPass(scene, camera));
     if (overlay) this.composer.addPass(new OverlayPass(overlay.scene, camera, overlay.near, overlay.far));
-    if (fast) { this._fast(renderer, size, fxaa, meterMinY, bloomDiv); return; } // (v0.101 게임)
+    if (fast) { this._fast(renderer, size, fxaa, meterMinY, bloomDiv, look); return; } // (v0.101 게임)
     this.haze = new ShaderPass(HAZE);
     this.flat = flat;
     if (flat) this.haze.material.defines.FLAT = 1; // (v0.092 예전 게임은 운전석을 따로 그리며 깊이를 지워서 늘 이 모습이었음 — 그대로)
@@ -507,12 +513,12 @@ export class Post {
 
   // (v0.101) 게임: 묶은 후처리. haze·grade는 값만 (scene.js가 uBlur·uLift 등을 씀)
   // bloomDiv: 2면 번짐을 4분의 1 크기에서 (v0.102 아주 낮음)
-  _fast(renderer, size, fxaa, meterMinY, bloomDiv) {
+  _fast(renderer, size, fxaa, meterMinY, bloomDiv, look) {
     this.haze = new ShaderPass(HAZE); this.grade = new ShaderPass(GRADE);
     this.meter = new MeterPass(); this.meter.meterQuad.material.uniforms.uMinY.value = meterMinY;
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), ...POST.bloom);
     this.composer.addPass(this.meter);
-    this.final = new FinalPass(this.haze, this.grade, this.bloom, fxaa, bloomDiv);
+    this.final = new FinalPass(this.haze, this.grade, this.bloom, fxaa, bloomDiv, look);
     this.composer.addPass(this.final);
     this.exposure = 1; this.night = 0;
   }

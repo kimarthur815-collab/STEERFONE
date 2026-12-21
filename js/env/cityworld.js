@@ -1,0 +1,61 @@
+// 도시 맵을 게임 화면에 끼움 (js/scene.js World): 그래픽 등급 · 구간마다 찍은 둘레 비침 · 젖은 길 거울 · 유리에 비친 탈것 · 빛과 화면 색
+import * as THREE from 'three';
+import { CITY } from '../city.js';
+import { CityView, LOOK } from './cityview.js';
+import { MAX_LAMPS } from './lamps.js';
+
+// 전부 임시값. mirror 거울 화면 크기 (0이면 거울 없이 둘레 비침만) · lod 자세한 모양/중간 모양 거리 m · env 둘레 비침 크기 · pt 따라다니는 등
+const TIER = {
+  ultra: { mirror: 0.6, lod: [110, 340], top: 2, env: 256, pt: 2, samples: 4 },
+  high: { mirror: 0.5, lod: [80, 250], top: 2, env: 192, pt: 2, samples: 4 },
+  mid: { mirror: 0.36, lod: [48, 160], top: 2, env: 128, pt: 1, samples: 2 },
+  low: { mirror: 0, lod: [0, 85], top: 1, env: 96, pt: 0, samples: 0, low: true },
+  min: { mirror: 0, lod: [0, 45], top: 1, env: 64, pt: 0, samples: 0, low: true },
+};
+// 구간: 찍는 자리 s · 위로 m · 탈것을 비추는 큰 빛 [색, 세기]
+const ZONES = [
+  { id: 'street', s: 60, up: 4, sun: [0.86, 0.8, 1.15], k: 1.5 }, { id: 'market', s: 720, up: 4, sun: [1.05, 0.72, 1.0], k: 1.4 }, { id: 'deck', s: 1490, up: 5, sun: [0.8, 0.8, 1.25], k: 1.5 }, { id: 'tunnel', s: 2046, up: 3.4, sun: [0.55, 0.6, 1.4], k: 1.3 },
+];
+const HALF = { runner: 0.28, rc: 0.34, horse: 0.45, sled: 0.75, bike: 0 }; // 차 밑 그늘 반쪽 너비 (오토바이는 제 그늘이 있음)
+
+export class CityWorld {
+  static SUN = { el: 62, az: 250 };
+  static tier(Q) { const T = TIER[Q.name]; return { ...Q, shadow: null, samples: T.samples, fxaa: true }; }
+  constructor(w) {
+    const T = (this.T = TIER[w.Q.name]), coarse = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches; this.w = w; w.sky.dome.visible = false; w.sky.uniforms.uSunDir.value.set(-0.86, 0.3, 0.42).normalize();
+    this.view = new CityView(w.track, w.renderer, { scene: w.scene, terrain: w.terrain, lamps: w.lampU, mirror: T.mirror > 0, top: T.top, low: !!T.low, lod: T.lod, bytes: coarse }); this.solids = this.view.data.solids; this.U = this.view.U;
+    // 둘레 비침: 차가 아직 없을 때 구간마다 찍어 둠 → 유리·길은 상자 그림, 탈것은 흐린 단계까지 있는 그림(PMREM)
+    const pm = new THREE.PMREMGenerator(w.renderer); this.zones = ZONES.map((z) => { const cube = this.view.capture(T.env, z.s, T.low ? 1 : 2, z.up); return { ...z, cube, env: pm.fromCubemap(cube).texture }; }); pm.dispose(); this.U.uEnvK.value = 1; this.zone(this.zones[0]);
+    this.pts = Array.from({ length: T.pt }, () => { const l = new THREE.PointLight(0xefe8ff, 90, 24, 2); w.scene.add(l); return l; });
+    if (T.mirror) { this.mir = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, samples: 2 }); this.U.uMir.value = this.mir.texture; this.mirS = new THREE.Scene(); this.mirS.matrixWorldAutoUpdate = false; this.mirL = new THREE.PointLight(0xefe8ff, 260, 30, 2); this.mirC = new THREE.PerspectiveCamera(); this.mirC.matrixAutoUpdate = false; this.U.uMirF.value = 1; }
+    this.ready = Promise.resolve();
+  }
+  zone(z) { if (this.now === z) return; this.now = z; this.U.uEnv.value = z.cube; this.w.scene.environment = z.env; }
+  setSize(x, y) { const k = this.T.mirror; this.U.uRes.value.set(x, y); if (!k) return; this.view.mirror.setSize(x * k, y * k); this.mir.setSize(Math.max(4, x >> 1), Math.max(4, y >> 1)); }
+  // 유리에 비친 탈것: 긴 유리 건물 옆을 지날 때만. 보는 탈것 하나를 뒤집힌 자리의 카메라로 따로 그림 (좌우가 바뀐 그림 → 셰이더가 다시 뒤집어 읽음)
+  _ghost(g, x, y, z) {
+    const U = this.U, H = LOOK.hero, k = g && g.visible && z > 20 ? Math.max(0, Math.min(1, (H.y0 + 14 - y) / 14, (y - H.y1 + 6) / 14, (40 - Math.abs(x - H.x)) / 20)) : 0; U.uMirK.value = k; if (!k || !this.mir) return;
+    const r = this.w.renderer, C = this.w.camera, G = LOOK.ghost, e = C.matrixWorld.elements, c = this.mirC, i = this.view._h ?? 0, ty = this.w.track.ty[i], a = H.x - G.behind + G.k * x, b = z + G.up - G.k * z, d = -y - G.fwd * ty - G.k * -y; // 세상 → 유리 속: (−k·x + a, k·y + b, k·z + d)
+    c.matrix.set(e[0], -e[4], -e[8], (a - e[12]) / G.k, -e[1], e[5], e[9], (e[13] - b) / G.k, -e[2], e[6], e[10], (e[14] - d) / G.k, 0, 0, 0, 1); c.matrixWorld.copy(c.matrix); c.matrixWorldInverse.copy(c.matrix).invert(); c.projectionMatrix.copy(C.projectionMatrix); c.projectionMatrixInverse.copy(C.projectionMatrixInverse);
+    this.mirL.position.set(x + 3, z + 4.5, -y + 3); this.mirL.updateMatrixWorld(); this.mirS.children.length = 0; this.mirS.children.push(g, this.mirL); this.mirS.environment = this.now.env; this.mirS.environmentIntensity = 3.2; const was = r.getRenderTarget(), al = r.getClearAlpha(), cl = r.getClearColor(new THREE.Color()); r.setRenderTarget(this.mir); r.setClearColor(0, 0); r.clear(); r.render(this.mirS, c); r.setRenderTarget(was); r.setClearColor(cl, al);
+  }
+  // 한 화면 (second: 같은 프레임의 두 번째 화면 — 2인용)
+  render(dt, second) {
+    const w = this.w, tr = w.track, U = this.U; w.scene.updateMatrixWorld(); const cam = w.camera.getWorldPosition(w._v3 || (w._v3 = new THREE.Vector3())), A = w.car.position, at = this._at || (this._at = {}); at.x = A.x; at.y = -A.z; at.z = A.y; w.shared.uTime.value = w.time;
+    const q = tr.closest(at.x, at.y, this._h ?? -1, at.z, this._q || (this._q = {})); this._h = q.i; const s = q.s, on = Math.abs(q.d) < 14, [d0, d1] = tr.decks[0], [t0, t1] = tr.tunnel;
+    this.zone(this.zones[on && s > t0 - 6 && s < t1 + 6 ? 3 : on && s > d0 + 40 && s < d1 + 20 && at.z > CITY.deck ? 2 : s > 470 && s < d0 + 60 ? 1 : 0]); const Z = this.now, tun = Z.id === 'tunnel';
+    // 비: 레이스는 진행에 맞춰 중간에 그침, 자유 주행·메뉴는 코스 앞 절반에서만 (사용자 결정 '비 오다가 중간에 그침')
+    const tod = w.tod, race = tod < 0.46, rain = race ? 1 - Math.min(1, Math.max(0, (tod - 0.2) / 0.07)) : s < tr.length * 0.42 ? 1 : 0; if (!second) this.rain = (this.rain ?? rain) + (rain - (this.rain ?? rain)) * Math.min(1, dt * 0.7); U.uRain.value = this.rain * (tun ? 0 : 1);
+    // 탈것 빛: 둘레 비침 + 위에서 비스듬한 큰 빛 + 지나치는 가로등
+    const sd = this._sd || (this._sd = new THREE.Vector3(0.42, 0.86, 0.3).normalize()); w.sun.position.copy(cam).addScaledVector(sd, 1000); w.sun.target.position.copy(cam); w.sun.target.updateMatrixWorld(); w.sun.color.setRGB(...Z.sun); w.sun.intensity = Z.k; w.scene.environmentIntensity = 1.5;
+    const ls = 34, k0 = Math.floor((s - 14) / ls); this.pts.forEach((l, i) => { const S = 14 + (k0 + i + (this.pts.length === 1 && (s - 14) / ls - k0 > 0.5 ? 1 : 0)) * ls, j = ((Math.round(S / tr.seg) % tr.count) + tr.count) % tr.count, e = Math.round((S - 14) / ls) % 2 ? 1 : -1, d = tun ? 0 : e * (tr.wallHalf - 1.9); l.position.set(tr.x[j] - tr.ty[j] * d, tr.z[j] + (tun ? 5.2 : 7), -(tr.y[j] + tr.tx[j] * d)); l.color.setRGB(...(tun ? [0.35, 0.5, 1.2] : [1, 0.94, 1.1])); });
+    const W = w._wl || (w._wl = { sun: new THREE.Vector3(), amb: new THREE.Vector3(), dir: new THREE.Vector3() }); W.sun.set(...Z.sun).multiplyScalar(1.1); W.amb.set(0.26, 0.24, 0.5); W.dir.copy(sd); w.wreck.setLight(W.sun, W.amb, W.dir, w.camera, 1.1);
+    // 헤드라이트와 차 밑 그늘
+    const amt = (w.lampAmt = w.lampsOff ? 0 : 1); w.headlight.intensity = w.pick ? w.pick.keyI : 4 * amt; const P = w.lampU.uLampP.value, D = w.lampU.uLampD.value, L = [w.rigs && w.rigs.length > 1 && w.rigIdx !== 0 ? w.rigs[0].car : w.car, ...w.opponents];
+    for (let i = 0; i < MAX_LAMPS; i++) { const g = L[i]; if (!g || (i && !g.visible)) { P[i].w = 0; D[i].w = 0; continue; } const m = i ? g : w.meOut, f = w._v1.set(0, 0.7, -2.2).applyMatrix4(g.matrixWorld), d = w._v2.set(0, 0, -1).transformDirection(g.matrixWorld); d.y = 0; d.normalize(); const hw = m ? (m.bike ? 0 : m.rc ? 0.34 * (m.big || 1) : m.horse ? HALF.horse : m.runner ? HALF.runner : m.sled ? HALF.sled : 0.98) : 0.98; if (hw && hw !== 0.98) f.addScaledVector(d, -2.2 + hw * 2.3); P[i].set(f.x, f.y, f.z, amt); D[i].set(d.x, 0, d.z, i === 0 && m && !m.visible ? 0 : hw); }
+    for (const g of w.opponents) g.setLamps(amt); if (w.classicKit) w.classicKit.setLamps(amt); if (w.meOut && !w.meOut.classic) w.meOut.setLamps(amt);
+    w.treeKit.uniforms.uTime.value = w.time; w.treeKit.uniforms.uViewPos.value.copy(cam);
+    this.view.update(second ? 0 : dt, cam); this._ghost(this.follow || w.meOut, at.x, at.y, at.z); this.view.reflect(w.camera, at);
+    const p = w.post, u = p.grade.uniforms; u.uRange.value.set(0, 0); p.exposure = 0.96; p.night = 0; u.uLift.value = 1; p.bloom.strength = 0.13; p.bloom.radius = 0.42; p.bloom.threshold = 1.3; p.render(dt);
+  }
+}

@@ -13,6 +13,7 @@ export const STAGE = {
   spot: {
     desert: { s: 306, d: -1.7, rev: 0, yaw: -0.62, tod: 0.4, key: 10 }, // 뒤로 큰 아치 바위
     coast: { s: 180, d: -1.7, rev: 1, yaw: 0.62, tod: 0.07, key: 10 }, // 야자수와 바다
+    city: { s: 1330, d: 1.7, rev: 1, yaw: -0.62, tod: 0.3, key: 60 }, // 고가 위, 뒤로 빌딩 숲
     winter: { s: 120, d: 1.7, rev: 1, yaw: -0.62, tod: 0.9, key: 120 }, // 산장과 큰 트리
   },
   r: 2.4, lift: 0, // 화면에 꽉 차게 맞추는 반지름·땅 위 높이 (m)

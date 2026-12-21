@@ -2,7 +2,12 @@
 //   창문은 그림이 아니라 셰이더가 방 안을 계산해 그림 (천장등 줄·안쪽 벽·책상·사람 그림자가 보는 각도에 따라 움직임). 모양은 js/env/cityshape.js
 //   유리에는 둘레 도시(uEnv)가 비치고, 길 바로 옆 건물(hero)에는 달리는 탈것(uMir)도 비침. 건물 전부를 한 번에 그림 (BatchedMesh: 안 보이는 건물은 빼고 가까운 것부터)
 import * as THREE from 'three';
-import { shapeGeometry, toGeometry, SHAPES } from './cityshape.js';
+import { shapeGeo, SHAPES } from './cityshape.js';
+
+// 그물로: 이름·자세함 → BufferGeometry (한 번 만들면 기억)
+const made = new Map();
+export function toGeometry(G) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(G.P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(G.N, 3)); g.setAttribute('aP', new THREE.Float32BufferAttribute(G.A, 4)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(G.I), 1)); return g; }
+export function shapeGeometry(name, q) { const key = name + q; if (!made.has(key)) made.set(key, toGeometry(shapeGeo(name, q))); return made.get(key); }
 
 // 화면이 같이 쓰는 셰이더 조각: 난수 · 가장자리 부드러운 줄 · 밤공기
 export const CITY_GLSL = /* glsl */ `
@@ -44,7 +49,7 @@ void main() {
 // vP: 유리 = 유리 칸 번호·층 번호·칸 너비 m / 나머지 = 길이 m·가로지른 몫·LED 번진 몫, w = 부분 번호 (js/env/citygeo.js PART)
 const FRAG = /* glsl */ `
 ${CITY_GLSL}
-uniform samplerCube uEnv; uniform sampler2D uMir; uniform vec2 uRes; uniform float uMirK, uEnvK, uTime;
+uniform samplerCube uEnv; uniform sampler2D uMir; uniform vec2 uRes; uniform float uMirK, uMirF, uEnvK, uTime;
 varying vec3 vW, vN; varying vec4 vP; flat varying vec4 vA, vB;
 vec3 envAt(vec3 r, float l) { return min(textureLod(uEnv, r, l).rgb, 7.) * uEnvK; }
 vec3 roomCol(float k) { return k < .40 ? vec3(1., .64, .82) : k < .64 ? vec3(.52, .70, 1.) : k < .78 ? vec3(.16, .48, 1.) : k < .90 ? vec3(.62, .20, 1.) : vec3(1., .66, .46); }
@@ -110,7 +115,7 @@ vec3 glass(vec3 V, vec3 N, vec3 lc, vec3 l2, bool shop) {
   float sp = bar(y * FH + SB * .5, FH, SB, f.y); vec3 S = st == 0 || st == 4 ? vec3(.0035, .005, .012) : solid(V, N, 1, vec3(0.), 0.) * .6; col = mix(col, S, sp); col = mix(col, min(en, 6.), F * (1. - .7 * sp * float(st > 0)));
   if (shop) { float b = q.y - (FH - .95), m = step(0., b), u = q.x / RW, g = h12(vec2(floor(q.x / .42), id.x)), w = step(.10, u) * step(u, .90) * step(.22, b) * step(b, .72); // 간판 띠: 가게마다 다른 색 글자 덩어리
     vec3 sc = ledCol(h12(id + 13.)); col = mix(col, sc * (.10 + .25 * exp(-abs(b - .47) * 4.)) + mix(sc, vec3(1.), .35) * 5. * w * step(.24, g) * mix(1., step(.18, fract(q.x / .42)) * (step(.5, fract(g * 7.)) > .5 ? step(.12, abs(b - .47)) : step(.2, abs(fract(q.x / .42) - .55))), 1. - smoothstep(.02, .08, f.x)), m); }
-  if (hero > .5 && uMirK > 0.) { vec4 m = texture2D(uMir, gl_FragCoord.xy / uRes + j * vec2(.55, .35) + vec2(0., .0012 * sin(vP.x * 5.))); col = mix(col, m.rgb, m.a * uMirK * (.80 + .20 * F)); } // 달리는 탈것이 비침
+  if (hero > .5 && uMirK > 0.) { vec2 mu = gl_FragCoord.xy / uRes; mu.x = mix(mu.x, 1. - mu.x, uMirF); vec4 m = texture2D(uMir, mu + j * vec2(.55, .35) + vec2(0., .0012 * sin(vP.x * 5.))); col = mix(col, m.rgb, m.a * uMirK * (.80 + .20 * F)); } // 달리는 탈것이 비침
   // 창틀: 비스듬히 보면 튀어나온 만큼 넓어 보임
   float U = vP.x * pw, dep = hero > .5 ? .10 : .07, mw = .07 + dep * min(abs(d.x) / d.z, 6.), fr;
   if (st == 2) { vec2 p = vec2((fract(vP.x) - .5) * pw, q.y - FH * .5), b = vec2(pw * .38, FH * .34); float s = rbox(p, b, .55 * min(b.x, b.y)), a = max(f.x, f.y); vec3 w = solid(V, N, 1, vec3(0.), max(bar(U, pw, .05, f.x), bar(y * FH, FH, .05, f.y))) + lc * .5 * exp(-max(s, 0.) * 9.) * on; col = mix(col, w, smoothstep(-a, a, s) * (1. - k2)); fr = 0.; }
@@ -147,7 +152,7 @@ export class CityTowers {
     this.lod = lod; this.top = top; this.list = list; const G = new Map(), get = (b) => { const key = b.geo || b.k; if (!G.has(key)) G.set(key, [2, 1, 0].map((q) => (q > top ? null : b.geo ? toGeometry(b.geo[2 - q]) : shapeGeometry(b.k, q)))); return G.get(key); };
     let v = 0, i = 0; for (const b of list) get(b); for (const L of G.values()) for (const g of L) if (g) { v += g.attributes.position.count; i += g.index.count; }
     const data = new Float32Array(list.length * 8), tex = new THREE.DataTexture(data, list.length * 2, 1, THREE.RGBAFormat, THREE.FloatType); tex.needsUpdate = true;
-    const mat = new THREE.ShaderMaterial({ defines: low ? { LOW: 1 } : {}, uniforms: { uInst: { value: tex }, uEnv: U.uEnv, uMir: U.uMir, uRes: U.uRes, uMirK: U.uMirK, uEnvK: U.uEnvK, uTime: U.uTime }, vertexShader: VERT, fragmentShader: FRAG });
+    const mat = new THREE.ShaderMaterial({ defines: low ? { LOW: 1 } : {}, uniforms: { uInst: { value: tex }, uEnv: U.uEnv, uMir: U.uMir, uRes: U.uRes, uMirK: U.uMirK, uMirF: U.uMirF, uEnvK: U.uEnvK, uTime: U.uTime }, vertexShader: VERT, fragmentShader: FRAG });
     const m = (this.mesh = new THREE.BatchedMesh(list.length, v, i, mat)); m.frustumCulled = false; m.sortObjects = true; const ids = new Map(); for (const [k, L] of G) ids.set(k, L.map((g) => (g ? m.addGeometry(g) : -1)));
     const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0);
     this.items = list.map((b, n) => {
