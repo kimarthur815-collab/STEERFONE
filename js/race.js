@@ -73,6 +73,7 @@ export class Race {
     return this.racers.slice().sort((a, b) => {
       const fa = a.finish !== null, fb = b.finish !== null;
       if (fa !== fb) return fa ? -1 : 1;
+      if (!!a.car.quit !== !!b.car.quit) return a.car.quit ? 1 : -1; // (v0.188 레이스 중에 나간 사람은 맨 뒤 — 예전엔 나간 자리로 순위·점수·시상대)
       if ((a.out !== null) !== (b.out !== null)) return a.out === null ? -1 : 1; // 탈락한 차는 뒤로, 늦게 탈락한 차가 앞
       if (a.out !== null) return b.out - a.out;
       return fa ? a.finish - b.finish : this.progress(b) - this.progress(a);
@@ -81,7 +82,7 @@ export class Race {
 
   // (v0.047) 다 끝났나: 모두 완주 (나간 차는 빼고)
   allDone() {
-    return this.racers.every((r) => r.done || r.car.gone);
+    return this.racers.every((r) => r.done || r.car.quit);
   }
 
   rankOf(car) {

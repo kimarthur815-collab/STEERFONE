@@ -465,13 +465,13 @@ function survTick() {
   if (race.online && onlineNet.role !== 'host') return;
   const r = survivalOut(race.racers, race.round);
   if (r) survOut(r, race.time);
-  const run = race.racers.filter((x) => !x.done && !x.car.gone);
-  if (run.length === 1) survWin(run[0], race.time);
+  const run = race.racers.filter((x) => !x.done && !x.car.quit);
+  if (run.length === 1) survWin(run[0], race.time); // (v0.188 잠깐 소식이 끊긴 친구 때문에 서바이벌이 끝나던 것 — 정말 나간 차만 뺌)
 }
 function survOut(r, at) {
   if (r.out !== null) return;
   r.out = at; race.round++;
-  const c = r.car, left = race.racers.filter((x) => !x.done && !x.car.gone).length, w = who(c), me = c === player || c.p2;
+  const c = r.car, left = race.racers.filter((x) => !x.done && !x.car.quit).length, w = who(c), me = c === player || c.p2;
   if (c.swap) swapStop(c); // (v0.150 자리 뺏기 중이면 먼저 돌려줌)
   if (!c.remote) { c.ride = null; c.robotOn = false; c.bigT = 0; c.skyT = 0; c.safeT = 0; c.dmg.god = false; c.dmg.blast(); } // (온라인: 펑은 그 차를 모는 기기가 → 손상 소식으로 다들에게)
   showTip(me ? ko`${isSplit() ? `${w.name} ` : ''}탈락! 꼴찌로 ${race.round - 1}바퀴를 끝냈어요` : ko`${w.name} 탈락${left > 1 ? ko`, ${left}대 남았어요` : ''}`, 3);
@@ -597,7 +597,7 @@ function beginRace(msg, myId) {
     put(c, e.grid);
     const ai = e.id[0] === 'a';
     c.remote = online && !(ai && host); // 방장 기기가 아닌 곳의 AI, 그리고 다른 사람 차
-    c.net = null; c.gone = false;
+    c.net = null; c.gone = false; c.quit = false; c.relay = null; c.netT = 0; // (v0.188 지난 레이스의 남은 소식을 지움 — 다시 하기 뒤 친구가 출발선에서 '완주'로 뜨던 것)
     c.p2 = split && !ai; // (v0.042) 이 화면 2P: 사람처럼 (ABS 없음 · 맵 밖은 R로만 복귀 · 변속은 메뉴대로)
     c.autoReturn = !c.p2; c.abs = !c.p2; c.manual = c.p2 ? manual() : false;
     c.meta = { id: e.id, name: ai ? `AI ${+e.id.slice(1) + 1}` : split ? '2P' : `P${+e.id.slice(1) + 1}`, lv: LIVERIES[e.lv] };
@@ -1219,8 +1219,8 @@ function vehEvent(slot, v) {
 }
 // 끊긴 폰을 기다리는 판 (LOST: 0 = 1P, 1 = 2P). 다시 붙어서 값이 오면 이어서 달림
 const LOST = new Set();
-function lostShow(slot) { LOST.add(slot); netWait('lost', true); paused = true; $('pause').hidden = false; drawQr(); }
-function lostBack(slot) { if (!LOST.delete(slot)) return; if (LOST.size) { drawQr(); return; } netWait('lost', false); paused = false; $('pause').hidden = true; }
+function lostShow(slot) { LOST.add(slot); netWait('lost', true); if (race && race.online) { P1.gas = P1.brake = false; } else paused = true; $('pause').hidden = false; drawQr(); } // (v0.188 온라인은 멈추지 않음 — 방장 핸들 폰이 끊기면 방 전체가 멈추던 것)
+function lostBack(slot) { if (!LOST.delete(slot)) return; if (LOST.size) { drawQr(); return; } netWait('lost', false); paused = PZ.on && !pzOnline(); $('pause').hidden = true; } // (v0.188 일시정지 판이 열려 있으면 그대로 멈춤)
 function phoneLost() {
   if (screen === 'lobby') lobbyMsg(ko('폰이 다시 연결되는 중… 안 되면 QR을 다시 찍으세요'), 'err');
   else if (!kbMode && !SOLO.on && ['grid', 'race', 'free'].includes(screen)) lostShow(0);
@@ -1328,7 +1328,12 @@ function onlineStart() {
   if (rule === 'surv' && cars.length < 2) { showTip(ko('서바이벌은 차가 2대 이상 있어야 해요\n친구를 부르거나 빈자리를 AI로 채워 주세요'), 3.5); return; }
   const grid = [...cars.keys()].sort(() => Math.random() - 0.5);
   cars.forEach((e, i) => { e.grid = grid[i]; });
-  if (rule === 'gp') GP.cars = gpKeep(cars, GP.cars); // (맵이 바뀌어도 같은 차·색 — 친구들에게 보내기 전에)
+  if (rule === 'gp') { // (맵이 바뀌어도 같은 차·색 — 친구들에게 보내기 전에)
+    const prev = GP.cars, kept = (e) => !!(prev && prev.some((x) => x.id === e.id)), seen = new Set();
+    gpKeep(cars, prev);
+    for (const e of [...cars.filter(kept), ...cars.filter((e) => !kept(e))]) { if (seen.has(e.lv)) { const f = freeColors(...cars.map((c) => c.lv)); if (f.length) e.lv = f[0]; } seen.add(e.lv); } // (v0.188 새로 채운 AI가 남은 AI와 같은 색·번호이던 것)
+    GP.cars = gpKeep(cars, null);
+  }
   const msg = { t: 'start', online: true, rule, laps: rule === 'surv' ? survLaps(cars.length) : rule === 'gp' ? GP_LAPS : menu.laps, level: menu.level, cars, out: lightsOutAt() }; // (v0.051 불이 꺼지는 때도 방장이 정해 다 같이)
   if (rule === 'gp') msg.gp = { i: GP.i, maps: GP.maps, tot: GP.tot };
   onlineNet.start(msg);
@@ -1337,21 +1342,21 @@ function onlineStart() {
 const carById = (id) => others.find((c) => c.meta.id === id);
 onlineNet.on('state', (slot, pkt, lag) => { // 방장: 친구 차 상태
   const c = race && race.online ? carById(`p${slot}`) : null;
-  if (c && c.remote) { applyCar(c, pkt, lag); c.relay = pkt; c.netT = performance.now(); if (c.gone) c.gone = false; }
+  if (c && c.remote && !c.quit) { applyCar(c, pkt, lag); c.relay = pkt; c.netT = performance.now(); if (c.gone) c.gone = false; }
 });
 onlineNet.on('world', (cars, lag) => { // 친구: 방장이 모아 보낸 다른 차들
   if (!race || !race.online) return;
   for (const id in cars) {
     if (id === `p${onlineNet.slot}`) continue;
     const c = carById(id);
-    if (c && c.remote) { applyCar(c, cars[id], lag); c.netT = performance.now(); if (c.gone) c.gone = false; }
+    if (c && c.remote && !c.quit) { applyCar(c, cars[id], lag); c.netT = performance.now(); if (c.gone) c.gone = false; }
   }
 });
 // 손상 (v0.034): 남의 차가 부서진 것 (그 차를 모는 기기가 보냄)
 function applyDmg(id, e) {
   if (!race || !race.online || !Array.isArray(e)) return;
   const c = carById(id);
-  if (c && c.remote) for (const ev of e) c.dmg.apply(ev);
+  if (c && c.remote) for (const ev of e) { c.dmg.apply(ev); if (Array.isArray(ev) && ev[0] === '0') { c.relay = null; c.dmg.liveT = performance.now(); } } // (v0.188 새 차로 나온 친구가 다른 친구 화면엔 부서진 채 남던 것)
 }
 onlineNet.on('dmg', applyDmg);
 // (v0.150 사용자 요청 "마라토너 발동능력 자리 뺏기로") 자리 뺏기: 시작·끝은 뺏은 차를 모는 기기가 정하고 온라인으론 소식을 보냄
@@ -1402,6 +1407,7 @@ function swapMsg(d) {
   if (!race || !race.online) return;
   const id = (x) => (x === player.meta.id ? player : carById(x)), a = id(d.a), b = id(d.b);
   if (!a || !b || a === b || !a.remote) return;
+  if (d.on && b.swap && b.swap.come && !b.remote) swapEnd(b, track); // (v0.188 새 탈것을 기다리던 내 차를 남이 뺏으면 기다림을 먼저 끝냄 — 기기마다 결과가 달라지던 것)
   if (d.on) { if (!a.swap && !b.swap && a.kind === 'runner') swapStart(a, b); } // (둘이 같은 차를 동시에 뺏으면 먼저 온 쪽만)
   else if (a.swap && a.swap.mate === b) swapEnd(a, track);
 }
@@ -1413,7 +1419,7 @@ onlineNet.on('ctl', (d) => {
   else if (d.t === 'own') ownMsg(d); // (v0.160 남의 차가 RC카 조종하는 사람을 침)
   else if (d.t === 'surv') survMsg(d); // (v0.148 온라인 서바이벌: 방장이 정한 탈락·우승)
   else if (d.t === 'gpnext') { // (v0.148 온라인 그랑프리: 방장이 다음 맵으로 → 나도 그 맵으로 다시 불러오고 같은 방에 다시 들어감)
-    if (!race || !race.online || !MAPS[d.map] || GP.going) return;
+    if (onlineNet.role !== 'guest' || !MAPS[d.map] || GP.going || MAPGO) return; // (v0.188 결과에서 메뉴로 간 친구도 따라감 — 예전엔 그랑프리에서 떨어져 나감)
     Object.assign(GP, d.gp, { on: true, going: true });
     GPJOIN = true;
     changeMap(d.map, onlineNet.hostCode);
@@ -1426,6 +1432,7 @@ onlineNet.on('ctl', (d) => {
     onlineNet.leave(true); drawMenu(); onMsg(ko('방 찾는 중…'));
     setTimeout(() => { MAPGO = false; if (screen === 'menu' && !onlineNet.inRoom && menu.mode === 'online') doJoin(code); }, 1500);
   }
+  else if (d.t === 'gone') { const c = race && race.online ? carById(d.id) : null; if (c && c.remote) { c.quit = true; goneCar(c); } } // (v0.188 나간 친구 차가 3초 동안 계속 달려와 부딪히던 것)
   else if (d.t === 'endAt') { if (race && race.online && !race.over) race.endAt = race.time + d.left; } // (v0.047 방장이 정한 남은 시간)
   else if (d.t === 'over') { if (race && race.online) raceOver(d.order); } // 레이스 끝 → 내 기록을 방장에게
   else if (d.t === 'score') { if (race && race.online && screen === 'score' && !SC.res) startReveal(d.res); } // 방장이 낸 점수로 발표
@@ -1439,7 +1446,10 @@ onlineNet.on('room', () => {
   if (menu.mode === 'online' && screen === 'menu') { if (PK.on) PK.setTaken(takenInRoom(), myColor()); } // (v0.103 색은 방장이 정함)
   sendUi();
 });
-onlineNet.on('left', (slot) => { const c = race && race.online ? carById(`p${slot}`) : null; if (c) goneCar(c); });
+onlineNet.on('left', (slot) => { // (v0.188 quit: 정말 나감 — 3초 소식 끊김과 나눔 · 다른 친구들에게도 바로 알림)
+  const c = race && race.online ? carById(`p${slot}`) : null; if (c) { c.quit = true; goneCar(c); }
+  if (race && race.online) onlineNet.broadcast({ t: 'gone', id: `p${slot}` });
+});
 // 나간 차·소식이 끊긴 차: 멀리 치워서 안 보이고 안 부딪히게 (순위표엔 '나감')
 function goneCar(c) { c.gone = true; c.net = null; c.x = c.y = 1e5; c.u = c.v = c.r = 0; }
 function onlineTick(dt) {
@@ -1452,6 +1462,7 @@ function onlineTick(dt) {
   for (const c of [player, ...others]) if (!c.remote && c.dmg.net.length) onlineNet.sendDmg(c.meta.id, c.dmg.net.splice(0));
   const now = performance.now();
   for (const c of others) if (c.remote && !c.gone && c.netT && now - c.netT > 3000) goneCar(c);
+  for (const c of others) if (c.remote && !c.gone && c.netT && now - c.netT > 300) c.u = c.v = c.r = 0; // (v0.188 소식이 끊긴 차는 제자리에 — 예전엔 마지막 속도로 벽을 뚫고 계속 감)
   const cars = {};
   if (onlineNet.role === 'host') for (const c of others) { if (c.gone) continue; if (!c.remote) cars[c.meta.id] = packCar(c, race); else if (c.relay) cars[c.meta.id] = c.relay; }
   onlineNet.tick(dt, packCar(player, race), cars);
@@ -2027,7 +2038,7 @@ function physics(dt) {
   for (const c of others) {
     if (c.remote) { // 온라인 남의 차: 받은 상태로 + 그 기기가 센 바퀴·완주
       proxyStep(c, dt, track);
-      if (c.net && c.net.seen) { const r = race.racer(c); r.cross = c.net.cross; if (c.net.finish !== null) r.finish = c.net.finish; }
+      if (c.net && c.net.seen) { const r = race.racer(c); r.cross = c.net.cross; if (c.net.finish !== null && c.net.finish <= race.time + 2) r.finish = c.net.finish; } // (v0.188 지난 레이스의 완주 시간은 버림)
       continue;
     }
     const k = bots.indexOf(c);
@@ -3095,7 +3106,7 @@ function watchStep(d) {
 }
 // (v0.113 사용자 "게임 왜 이렇게 끝나? 리플레이도 안 보이고 마지막 순위도 없는데?") 결과 보기 = 바로 점수 발표로 (아직 달리던 AI는 지금 차례 그대로).
 //   아직 달리는 사람이 있거나(온라인) 방장이 아니면 기다리는 판
-const canEnd = () => !!race && !race.over && !(race.online && onlineNet.role === 'guest') && race.racers.every((r) => !humanCar(r.car) || r.done || r.car.gone);
+const canEnd = () => !!race && !race.over && !(race.online && onlineNet.role === 'guest') && race.racers.every((r) => !humanCar(r.car) || r.done || r.car.quit);
 function watchResults() { if (canEnd()) raceOver(); else { show('finish'); drawResults(); } }
 // 보던 차가 끝나면 잠깐 뒤 다음 차로, 다 끝나면 결과
 function watchTick(dt) {
@@ -3338,7 +3349,7 @@ function endTick(dt) {
     let at = R.endAt;
     if (R.rule === 'surv') { SC.doneT = R.allDone() ? SC.doneT + dt : 0; if (SC.doneT > SC_T.allDone) raceOver(); return; } // (서바이벌: 마지막 한 대가 남을 때까지)
     if (at === null && R.racers.some((r) => r.finish !== null)) at = R.time + SCORE.endWait;
-    const humansDone = R.racers.every((r) => !humanCar(r.car) || r.finish !== null || r.car.gone);
+    const humansDone = R.racers.every((r) => !humanCar(r.car) || r.finish !== null || r.car.quit);
     if (humansDone && (at === null || at > R.time + SCORE.endWait)) at = R.time + SCORE.endWait;
     if (at !== R.endAt) { R.endAt = at; if (R.online) onlineNet.broadcast({ t: 'endAt', left: at - R.time }); }
     SC.doneT = R.allDone() ? SC.doneT + dt : 0;
@@ -3377,6 +3388,7 @@ function raceOver(order = null) {
   if (onlineNet.role === 'host') {
     SC.wait = { got: {}, t: 0 };
     onlineNet.broadcast({ t: 'over', order: race.final.map((r) => r.car.meta.id) });
+    onlineNet.racing = false; // (v0.188 끝나면 새 친구를 받음 — 예전엔 방장이 메뉴로 갈 때까지 '레이스 중이에요'로 막힘)
   } else onlineNet.toHost({ t: 'stats', s: myPack(player) });
 }
 // 내 기기가 모는 차 기록 + 가장 빠른 바퀴
@@ -3392,7 +3404,7 @@ function buildScores(got = {}) {
   if (race.rule === 'gp') return gpScores(base, GP.tot);
   if (race.rule === 'surv') {
     const of = (f) => Object.fromEntries(race.racers.map((r) => [r.car.meta.id, f(r)]));
-    return survScores(base, of((r) => Math.round(r.out ?? r.finish ?? race.time)), of((r) => Math.max(0, r.cross - 1)));
+    return survScores(base, of((r) => Math.round(r.out ?? r.finish ?? (r.car.quit ? 0 : race.time))), of((r) => Math.max(0, r.cross - 1)));
   }
   return base;
 }
