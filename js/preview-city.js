@@ -11,7 +11,7 @@ import { loadRiderKit } from './horse/rider.js';
 
 const $ = (id) => document.getElementById(id), q = new URLSearchParams(location.search), STILL = q.has('still'), PHONE = Math.min(screen.width, screen.height) < 500;
 const RIDE = { s0: 1015, s1: 1745, v: 33, lane: 1.0 }; // 달리는 구간 · 초속 m · 왼쪽으로 비킨 m
-const VIEWS = { back: { b: 4.1, d: -0.4, h: 1.16, la: 11, ld: -3.0, lh: 2.2, fov: 72 }, glass: { b: 3.1, d: 3.6, h: 1.5, la: 3.4, ld: -3.4, lh: 1.55, fov: 70 }, high: { b: 11, d: 3.4, h: 6.2, la: 16, ld: -2.0, lh: 1.2, fov: 66 } };
+const VIEWS = { back: { b: 3.7, d: -0.5, h: 1.02, la: 11, ld: -3.4, lh: 2.7, fov: 72 }, glass: { b: 3.1, d: 3.6, h: 1.5, la: 3.4, ld: -3.4, lh: 1.55, fov: 70 }, high: { b: 11, d: 3.4, h: 6.2, la: 16, ld: -2.0, lh: 1.2, fov: 66 } };
 
 const renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: false, powerPreference: 'high-performance' }); renderer.toneMapping = THREE.NoToneMapping; renderer.info.autoReset = false;
 const camera = new THREE.PerspectiveCamera(70, 1, 0.12, 3000), track = new Track(cityDef()), city = new CityView(track, renderer), U = city.U, scene = city.scene;
@@ -59,10 +59,10 @@ function size() { W = innerWidth; H = innerHeight; renderer.setPixelRatio(pr); r
 function draw() {
   renderer.info.reset();
   if (U.uMirK.value) { renderer.setRenderTarget(mir); renderer.setClearColor(0, 0); renderer.clear(); renderer.render(mirS, camera); }
-  city.reflect(camera, state.s);
+  city.update(0, camera.position); city.reflect(camera, state.s);
   renderer.setRenderTarget(main); renderer.clear(); renderer.render(scene, camera);
   if (!state.raw) bloom.render(renderer, null, main, 0, false); // (번진 빛을 main 위에 더함)
-  const u = fin.material.uniforms; u.uFade.value = state.fade; u.uT.value = state.t; u.uBlur.value = state.on ? (state.view === 'back' ? 0.05 : 0.025) : 0; renderer.setRenderTarget(ldr); fin.render(renderer); fxaa.render(renderer, null, ldr);
+  const u = fin.material.uniforms; u.uFade.value = state.fade; u.uT.value = state.t; u.uBlur.value = state.on ? (state.view === 'back' ? 0.032 : 0.02) : 0; renderer.setRenderTarget(ldr); fin.render(renderer); fxaa.render(renderer, null, ldr);
 }
 function step(dt) {
   state.t += dt; U.uTime.value = state.t;
@@ -88,7 +88,7 @@ async function start() {
     for (let i = 0; i < 40; i++) b.drive({ u: 30, v: 0, accLat: 0 }, 0.05); c.position.set(5.6, 1.25, -1.2); c.lookAt(0, 1.05, 0.02); ti.position.set(0.1, 1.86, 0); ti.quaternion.copy(c.quaternion); renderer.setRenderTarget(rt); renderer.setClearColor(0, 0); renderer.clear(); renderer.render(S, c); renderer.setRenderTarget(null); U.uAd.value = rt.texture;
   }
   $('load').classList.add('done');
-  if (STILL) { window.__city = { main, mir, bikes, flipG, state, city, renderer, U, LOOK, still(s, view = 'back', o = {}) { Object.assign(state, { s, view, on: true, fade: 1 }, o); state.d = RIDE.lane + 0.7 * Math.sin(s * 0.021); state.t = s * 0.1; U.uTime.value = state.t; roll = 0; for (let i = 0; i < 40; i++) pose(0.05); look(0); draw(); return renderer.info.render; } }; return; }
+  if (STILL) { window.__city = { main, mir, bikes, flipG, state, city, renderer, U, LOOK, cam(p, t, fov = 60, o = {}) { Object.assign(state, { on: false }, o); camera.position.set(...p); camera.up.set(0, 1, 0); camera.lookAt(...t); camera.fov = fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); draw(); return renderer.info.render; }, still(s, view = 'back', o = {}) { Object.assign(state, { s, view, on: true, fade: 1 }, o); state.d = RIDE.lane + 0.7 * Math.sin(s * 0.021); state.t = s * 0.1; U.uTime.value = state.t; roll = 0; for (let i = 0; i < 40; i++) pose(0.05); look(0); draw(); return renderer.info.render; } }; return; }
   requestAnimationFrame(loop);
 }
 for (const b of document.querySelectorAll('[data-view]')) b.onclick = () => { state.view = b.dataset.view; state.yaw = state.pitch = 0; document.querySelectorAll('[data-view]').forEach((x) => x.classList.toggle('on', x === b)); };
