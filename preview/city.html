@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<base href="../">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<meta name="theme-color" content="#05050c">
+<title>STEERFONE 도시맵 미리보기</title>
+<style>
+  html, body { margin:0; height:100%; overflow:hidden; background:#05050c; color:#eef0ff; font:15px/1.4 -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif; -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent; }
+  #gl { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; }
+  #ui { position:fixed; left:50%; bottom:14px; transform:translateX(-50%); display:flex; gap:6px; }
+  button { font:inherit; font-weight:700; color:#eef0ff; background:rgba(10,10,28,.6); border:1px solid rgba(255,255,255,.22); border-radius:8px; min-height:44px; padding:0 14px; white-space:nowrap; cursor:pointer; touch-action:manipulation; }
+  button.on { background:#eef0ff; color:#0a0a1c; }
+  button:focus-visible { outline:2px solid #fff; }
+  #load { position:fixed; inset:0; display:grid; place-content:center; background:#05050c; transition:opacity .6s; text-align:center; padding:24px; }
+  #load.done { opacity:0; pointer-events:none; }
+</style>
+<script type="importmap" id="vmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+<script type="module" src="./js/preview-city.js"></script>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="ui"><button id="go">멈춤</button><button data-view="back" class="on">뒤에서</button><button data-view="glass">유리 쪽</button><button data-view="high">위에서</button></div>
+<div id="load"><div id="loadMsg">도시를 짓는 중이에요</div></div>
+</body>
+</html>
