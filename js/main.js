@@ -624,6 +624,7 @@ function beginRace(msg, myId) {
   todMax = 0;
   world.setTime(0, true);
   lapReset();
+  ghostStart(true); // (v0.180 레이스에서도 바퀴 기록 저장)
   show('grid');
   if (!isSplit()) { const w = kbMode && !SOLO.on ? ko('W를') : ko('가속을'); showTip(rule === 'gp' ? ko`그랑프리 ${GP.i + 1}/${GP.maps.length}, ${MAP.name}\n빨간 불이 다 꺼지면 ${w} 누르세요` : rule === 'surv' ? ko`한 바퀴마다 꼴찌가 터져요\n빨간 불이 다 꺼지면 ${w} 누르세요` : ko`빨간 불이 다 꺼지면 ${w} 누르세요\n먼저 누르면 부정 출발이에요`, 6.5); }
 }
@@ -1811,33 +1812,37 @@ function jolt(v, c, dt) {
 
 // 핸들 화면 랩 시간: 출발선을 앞으로 지날 때마다 새 바퀴 (처음 지나기 전은 0), 가장 빠른 바퀴
 const lapClock = { t: 0, best: 0, on: false, lastS: 0 };
-// 가장 빠른 바퀴 저장 + 유령 차 (v0.103 js/ghost.js): 자유 주행에서만, 맵·탈것마다 따로. 결승선을 처음 지난 때부터 적고 유령도 그때부터 달림
-const GH = { on: false, tape: new LapTape(), best: null, v: {} };
-function ghostStart() { // 자유 주행 시작 (튜토리얼은 뺌): 이 맵·탈것의 기록을 불러옴
-  GH.on = screen === 'free' && !TUT.on; GH.run = false; GH.tape.reset();
+// 가장 빠른 바퀴 저장 + 유령 차 (v0.103 js/ghost.js): 맵·탈것마다 따로. 결승선을 처음 지난 때부터 적고 유령도 그때부터 달림
+// (v0.180 사용자 "다 하면 기록 저장되게좀" · "랩타임 기록임") 레이스·온라인·그랑프리에서도 내 바퀴를 같은 기록에 저장 (유령은 자유 주행에서만 보임).
+//   2인용·튜토리얼은 빼고, 자리 뺏기로 다른 탈것을 몬 바퀴도 뺌
+const GH = { on: false, tape: new LapTape(), best: null, v: {}, show: false, dirty: false, kind: '' };
+function ghostStart(inRace = false) { // 자유 주행·레이스 시작: 이 맵·탈것의 기록을 불러옴
+  GH.on = (inRace ? !isSplit() : screen === 'free') && !TUT.on; GH.show = !inRace; GH.run = false; GH.dirty = false; GH.kind = player.kind; GH.tape.reset();
   GH.best = GH.on ? loadBest(MAP.id, player.kind, track.length) : null;
-  lapClock.best = GH.best ? GH.best.t : 0;
-  world.setGhost(GH.best ? player.kind : null);
+  if (!inRace) lapClock.best = GH.best ? GH.best.t : 0;
+  world.setGhost(GH.best && GH.show ? player.kind : null);
 }
 // 매 프레임: 내 모습을 테이프에 적고, 유령의 지금 모습을 돌려줌
 function ghostView(me) {
   GH.gv = null;
-  if (!GH.on || screen !== 'free' || !GH.run || !lapClock.on) return null;
+  if (!GH.on || !(screen === 'free' || screen === 'race') || !GH.run || !lapClock.on) return null;
+  if (player.swap || player.kind !== GH.kind) GH.dirty = true; // (자리 뺏기 중인 바퀴는 기록 안 함)
   if (!paused) GH.tape.add(lapClock.t, me);
-  GH.gv = GH.best ? GH.best.tape.pose(lapClock.t, GH.v) : null;
+  GH.gv = GH.show && GH.best ? GH.best.tape.pose(lapClock.t, GH.v) : null;
   return GH.gv;
 }
 function ghostStop() { GH.on = GH.run = false; GH.best = null; world.setGhost(null); }
 // 결승선을 지남: t = 방금 바퀴 시간 (출발하고 처음 지나는 거면 0), was = 그전 기록
 function ghostLap(t, was) {
   if (!GH.on) return;
-  if (t && (!was || t < was) && GH.run && GH.tape.n > 20) {
+  const rec = GH.best ? GH.best.t : 0; // (레이스는 이번 판 기록이 아니라 저장된 기록과 비교)
+  if (t && !GH.dirty && player.kind === GH.kind && (!rec || t < rec) && GH.run && GH.tape.n > 20) {
     GH.best = { t, tape: GH.tape }; GH.tape = new LapTape();
     saveBest(MAP.id, player.kind, track.length, t, GH.best.tape);
-    world.setGhost(player.kind);
-    showTip(was ? ko`새 기록 ${fmt2(t)}\n${(was - t).toFixed(2)}초 빨라졌어요` : ko`첫 기록 ${fmt2(t)}\n다음 바퀴부터 유령이 같이 달려요`, 5);
+    if (GH.show) world.setGhost(player.kind);
+    showTip(rec ? ko`새 기록 ${fmt2(t)}\n${(rec - t).toFixed(2)}초 빨라졌어요` : GH.show ? ko`첫 기록 ${fmt2(t)}\n다음 바퀴부터 유령이 같이 달려요` : ko`첫 기록 ${fmt2(t)}\n자유 주행에서 이 기록의 유령과 달릴 수 있어요`, 5);
   } else GH.tape.reset();
-  GH.run = true;
+  GH.run = true; GH.dirty = false; GH.kind = player.kind;
 }
 function lapReset(on = false) { lapClock.t = 0; lapClock.best = 0; lapClock.on = on; lapClock.lastS = player.trackS; lapBins(); } // on: 바로 재기 시작 (자유 주행)
 // (v0.106) 이번 바퀴에 도로 위로 지난 칸: 레이스와 같은 규칙(race.js LAP — 코스 절반 넘게 지나야 한 바퀴).
@@ -1857,7 +1862,7 @@ function lapTick(dt) {
     }
     lapClock.on = true;
     lapClock.t = 0; lapBins();
-    if (screen === 'free') ghostLap(lapT, was);
+    ghostLap(lapT, was); // (v0.180 레이스도)
   } else {
     if (near && last < L * 0.2 && s > L * 0.8 && last + L - s < LAP.jump) lapBins(); // 거꾸로 넘으면 이번 바퀴는 처음부터 다시 돌아야 함
     if (lapClock.on) lapClock.t += dt;
