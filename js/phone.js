@@ -370,14 +370,14 @@ $('wPrevP').onclick = () => sendEvent({ kind: 'watch', d: -1 });
 $('wNextP').onclick = () => sendEvent({ kind: 'watch', d: 1 });
 $('wResP').onclick = () => sendEvent({ kind: 'results' });
 $('wMenuP').onclick = () => sendEvent({ kind: 'menu' });
-$('padMenu').onclick = () => sendEvent({ kind: 'menu' }); // (v0.158 달리는 중이면 게임이 일시정지 판을 엶)
-$('bMenu').onclick = () => sendEvent({ kind: 'menu' });
+pressNow($('padMenu'), () => sendEvent({ kind: 'menu' })); // (v0.158 달리는 중이면 게임이 일시정지 판을 엶 · v0.185 페달을 밟은 채로도)
+pressNow($('bMenu'), () => sendEvent({ kind: 'menu' })); // (v0.185 페달을 밟은 채로도)
 $('pzGoP').onclick = () => sendEvent({ kind: 'resume' });
 $('cdOkP').onclick = () => sendEvent({ kind: 'card' }); // (v0.161 방식 설명 카드)
 $('pzRestartP').onclick = () => sendEvent({ kind: 'restart' });
 $('pzMenuP').onclick = () => sendEvent({ kind: 'quit' });
 pressNow($('bReset'), () => sendEvent({ kind: 'reset' })); // (v0.183 페달을 밟은 채로도 눌리게)
-$('rezero').onclick = () => setZero();
+pressNow($('rezero'), () => setZero()); // (v0.185 페달을 밟은 채로도)
 pressNow($('reset'), () => sendEvent({ kind: 'reset' })); // 도로 가운데로 다시 놓기 (v0.183 페달을 밟은 채로도 눌리게)
 // 수동 변속: 누르는 순간 바로 보냄
 for (const [id, d] of [['shUp', 1], ['shDown', -1], ['bShUp', 1], ['bShDown', -1]]) {

@@ -990,7 +990,7 @@ $('finWatchBtn').onclick = () => watchStart();
 $('wPrev').onclick = () => watchStep(-1);
 $('wNext').onclick = () => watchStep(1);
 $('wResult').onclick = () => watchResults();
-$('menuBtn').onclick = () => menuPress(); // (v0.158 달리는 중이면 일시정지)
+pressNow($('menuBtn'), () => menuPress()); // (v0.158 달리는 중이면 일시정지 · v0.185 페달을 밟은 채로도)
 const volShow = () => { $('musicVolV').textContent = musicVol; $('musicVol').style.setProperty('--v', musicVol); };
 $('musicVol').value = musicVol; volShow();
 $('musicVol').oninput = (e) => { // (v0.121) 움직이는 대로 바로 들림. 음악이 꺼져 있었으면 켬 (0%면 그대로)
@@ -1649,7 +1649,7 @@ $('soloZeroBtn').onclick = () => {
   paused = false;
   enterMenu();
 };
-$('soloRezero').onclick = () => { if (soloSetZero()) showTip(ko('가운데 맞춤'), 1.2); };
+pressNow($('soloRezero'), () => { if (soloSetZero()) showTip(ko('가운데 맞춤'), 1.2); }); // (v0.185 페달을 밟은 채로도)
 // (v0.161) 조종 방법 판: 처음이면 '버튼으로'를 추천, 기울이기를 고른 적이 있으면(tilt) 가운데 맞추기가 먼저
 function steerTilt() { try { return localStorage.getItem('steerfone.steer') === 'tilt'; } catch (e) { return false; } }
 function soloZeroShow(tilt) {
