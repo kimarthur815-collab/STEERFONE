@@ -6,7 +6,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
     g = b.new_context(locale='ko-KR', storage_state=SEEN, viewport={'width': 640, 'height': 360}).new_page(); g.set_default_timeout(600000)
     errs = []; g.on('pageerror', lambda e: errs.append(str(e)[:300]))
-    g.goto('http://127.0.0.1:8000/index.html?q=min&map=desert', wait_until='domcontentloaded'); g.wait_for_function("window.__sf && window.__sf.net && !document.getElementById('load')")
+    g.goto('http://127.0.0.1:8000/index.html?q=min&map=desert', wait_until='domcontentloaded'); g.wait_for_function("window.__sf && window.__sf.net && __sf.ready")
     g.evaluate("""async () => { const D = document, w = (ms) => new Promise((r) => setTimeout(r, ms)); D.querySelector('#lbMain .kb').click(); await w(300); D.querySelector('#mModes [data-v="race"]').click(); D.querySelector('#startBtn').click(); await w(400); D.querySelector('#pkNext').click(); await w(400); D.querySelector('#mapCards .mapcard.on').click(); }""")
     g.wait_for_function("window.__sf.mode === 'grid' || window.__sf.mode === 'race'")
     R = g.evaluate("""async () => { const S = __sf, W = S.world, K = S.KB, t = S.track, c = S.car; S.TEST.manual = true; S.TEST.rdt = 1 / 30; let T = performance.now();

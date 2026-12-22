@@ -24,5 +24,5 @@ async function save(c, url, a) {
   if ([...sum.slice(0, 4)].map((x) => x.toString(16).padStart(2, '0')).join('') !== new URL(url).searchParams.get('v')) return;
   await c.put(url, b); for (const q of await c.keys(url, { ignoreSearch: true })) if (q.url !== url) await c.delete(q); // (같은 파일의 옛 판은 지움)
 }
-// 처음 온 날: 이 저장꾼이 생기기 전에 이미 받은 것들도 저장 (js/main.js가 목록을 보냄)
-addEventListener('message', (e) => { if (Array.isArray(e.data)) e.waitUntil((async () => { const c = await caches.open(NAME); for (const url of e.data) if (!(await c.match(url))) try { const a = await fetch(url, { cache: 'force-cache' }); if (a.status === 200) { if (new URL(url).searchParams.has('v')) await save(c, url, a); else await c.put(url, a); } } catch (x) { /* 다음에 */ } })()); });
+// 처음 온 날: 이 저장꾼이 생기기 전에 이미 받은 것들도 저장 (js/main.js가 목록을 보냄). 다 저장됐으면 알려 줌
+addEventListener('message', (e) => { if (Array.isArray(e.data)) e.waitUntil((async () => { const c = await caches.open(NAME); let n = 0; for (const url of e.data) if (await c.match(url)) n++; else try { const a = await fetch(url, { cache: 'force-cache' }); if (a.status === 200) { if (new URL(url).searchParams.has('v')) await save(c, url, a); else await c.put(url, a); if (await c.match(url)) n++; } } catch (x) { /* 다음에 */ } if (n === e.data.length && e.source) e.source.postMessage('kept'); })()); });

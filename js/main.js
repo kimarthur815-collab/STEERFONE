@@ -112,13 +112,14 @@ $('gl').addEventListener('webglcontextlost', (e) => { e.preventDefault(); GL_LOS
 $('gl').addEventListener('webglcontextrestored', () => { GL_LOST.at = 0; clearTimeout(GL_LOST.timer); const d = document.getElementById('glLost'); if (d) d.remove(); });
 // ---------- 맵(코스)과 세상 만들기 (v0.202) ----------
 // MADE: 만들어 둔 맵들 (id → 일감). 메모리가 넉넉하면(8GB 이상 — 폰은 와이파이일 때만) 처음 화면·메뉴에 있는 동안 다른 맵도 뒤에서 하나씩 만들어 둬서 맵을 바꿔도 안 기다림.
+//   (다른 맵 파일까지 다 이 기기에 저장돼 있으면(KEPT) 와이파이가 아니어도)
 //   아니면(아이폰은 메모리를 알 수 없어서 여기) 지금 맵 하나만 — 바꿀 때 앞 맵을 치우고 만듦
 //   폰에서 여러 맵을 들고 있다가 화면을 보는 중에 꺼지면(표시 'try'가 안 지워지고 남음) 그 뒤로는 하나씩만 ('no')
-const MADE = new Map(), MANY = 'steerfone.many', many = (v) => { try { const was = localStorage.getItem(MANY) || ''; if (was !== 'no' && was !== v) localStorage.setItem(MANY, v); } catch (e) { /* */ } };
+const MADE = new Map(), KEPT = 'steerfone.kept', MANY = 'steerfone.many', many = (v) => { try { const was = localStorage.getItem(MANY) || ''; if (was !== 'no' && was !== v) localStorage.setItem(MANY, v); } catch (e) { /* */ } };
 const ROOMY = /[?&]all\b/.test(location.search) || (!navigator.webdriver && (() => {
   if (!TOUCH) return (navigator.deviceMemory || 8) >= 8;
-  let was = ''; try { was = localStorage.getItem(MANY); } catch (e) { return false; } if (was === 'try') { many('no'); was = 'no'; }
-  return was !== 'no' && navigator.deviceMemory >= 8 && !!navigator.connection && navigator.connection.type === 'wifi' && !navigator.connection.saveData;
+  let was = '', kept = ''; try { was = localStorage.getItem(MANY); kept = localStorage.getItem(KEPT); } catch (e) { return false; } if (was === 'try') { many('no'); was = 'no'; }
+  return was !== 'no' && navigator.deviceMemory >= 8 && !!navigator.connection && (navigator.connection.type === 'wifi' || !!kept) && !navigator.connection.saveData;
 })());
 if (ROOMY && TOUCH) { document.addEventListener('visibilitychange', () => many(!document.hidden && MADE.size > 1 ? 'try' : '')); window.addEventListener('pagehide', () => many('')); $('gl').addEventListener('webglcontextlost', () => { if (!document.hidden && MADE.size > 1) many('no'); }); }
 const STOP = new Error('stop'); // 만들던 맵을 그만둠 (그래픽을 바꿨을 때)
@@ -3710,6 +3711,7 @@ $('lobby').removeEventListener('click', window.__early); if (window.__press) win
 function keepFiles() {
   if (!navigator.serviceWorker || (navigator.webdriver && !/[?&]sw\b/.test(location.search))) return;
   const C = navigator.connection, wifi = !!C && C.type === 'wifi' && !C.saveData;
+  if (wifi) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data === 'kept') try { localStorage.setItem(KEPT, '1'); } catch (x) { /* */ } });
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(() => navigator.serviceWorker.ready).then((r) => {
     const here = new URL('.', location.href).href, got = performance.getEntriesByType('resource').map((x) => x.name).filter((n) => n.startsWith(here) && /[?&]v=/.test(n)); // (저장꾼이 생기기 전에 받은 것들)
     r.active.postMessage([...new Set([location.origin + location.pathname, ...got, ...(wifi ? FILES.map((f) => here + asset(f)) : [])])].filter((n) => !/\/audio\/(?!sfx\/)/.test(n))); // (노래는 조금씩 나눠 받아서 뺌)

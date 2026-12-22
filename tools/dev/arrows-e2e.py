@@ -7,7 +7,7 @@ with sync_playwright() as p:
     for vw, touch in [((1280, 720), False), ((844, 390), True)]:
         ctx = b.new_context(locale='ko-KR', storage_state=SEEN, viewport={'width': vw[0], 'height': vw[1]}, has_touch=touch, is_mobile=touch)
         g = ctx.new_page(); g.set_default_timeout(300000); errs = []; g.on('pageerror', lambda e: errs.append(str(e)[:300]))
-        g.goto('http://127.0.0.1:8000/index.html?q=low&map=desert', wait_until='domcontentloaded'); g.wait_for_function("window.__sf && window.__sf.net && !document.getElementById('load')")
+        g.goto('http://127.0.0.1:8000/index.html?q=low&map=desert', wait_until='domcontentloaded'); g.wait_for_function("window.__sf && window.__sf.net && __sf.ready")
         g.evaluate("""async () => { const D = document, w = (ms) => new Promise((r) => setTimeout(r, ms)); D.querySelector('#lbMain .kb').click(); await w(400); D.querySelector('#mModes [data-v="race"]').click(); await w(200); }""")
         def box(sel, part):
             return g.evaluate("""([sel, part]) => { const b = document.querySelector(sel), r = (q) => b.querySelector(q).getBoundingClientRect(), B = b.getBoundingClientRect(), L = r('.l'), V = r('b'), R = r('.r');

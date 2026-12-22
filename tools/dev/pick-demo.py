@@ -8,7 +8,7 @@ with sync_playwright() as p:
     g = b.new_context(locale='ko-KR', storage_state=SEEN, viewport={'width': 844, 'height': 390}).new_page(); g.set_default_timeout(300000)
     errs = []; g.on('pageerror', lambda e: errs.append('PAGE ' + str(e)[:400]))
     g.on('console', lambda m: m.type == 'error' and 'peerjs' not in m.text.lower() and 'websocket' not in m.text.lower() and 'mqtt' not in m.text.lower() and errs.append(m.text[:300]))
-    g.goto('http://127.0.0.1:8000/index.html?q=low&map=desert', wait_until='domcontentloaded'); g.wait_for_function("window.__sf && window.__sf.net && !document.getElementById('load')")
+    g.goto('http://127.0.0.1:8000/index.html?q=low&map=desert', wait_until='domcontentloaded'); g.wait_for_function("window.__sf && window.__sf.net && __sf.ready")
     g.evaluate("""async () => { const D = document, w = (ms) => new Promise((r) => setTimeout(r, ms)); D.querySelector('#lbMain .kb').click(); await w(300); D.querySelector('#mModes [data-v="race"]').click(); D.querySelector('#startBtn').click(); await w(500); }""")
     g.wait_for_function("window.__sf.PK.on")
     R = g.evaluate("""async (kind) => { const S = __sf, PK = S.PK, st = PK.stage, W = S.world, out = []; S.TEST.manual = true; let T = performance.now();

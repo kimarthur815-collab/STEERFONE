@@ -5,7 +5,7 @@ SEEN = {'cookies': [], 'origins': [{'origin': 'http://127.0.0.1:8000', 'localSto
 URL = 'http://127.0.0.1:8000/index.html?peer=127.0.0.1:9000&q=low&map=desert'
 SHOT = len(sys.argv) > 1
 def menu(g):
-    g.goto(URL, wait_until='domcontentloaded'); g.wait_for_function("window.__sf && window.__sf.net && window.__sf.net.peer && !document.getElementById('load')", timeout=120000)
+    g.goto(URL, wait_until='domcontentloaded'); g.wait_for_function("window.__sf && window.__sf.net && window.__sf.net.peer && __sf.ready", timeout=120000)
     g.evaluate("""async () => { const D = document, w = (ms) => new Promise((r) => setTimeout(r, ms)); D.querySelector('#lbMain .kb').click(); await w(400); D.querySelector('#mModes [data-v="online"]').click(); await w(300); }""")
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-features=WebRtcHideLocalIpsWithMdns'])
