@@ -19,17 +19,18 @@ float h11(float p) { p = fract(p * .1031); p *= p + 33.33; p *= p + p; return fr
 float h12(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 vec2 h22(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
 // per마다 있는 너비 w 줄이 폭 f 픽셀을 덮는 몫 (멀어져도 안 반짝거림)
-float bar(float x, float per, float w, float f) {
-  float g = max(f / per, 1e-4), k = min(w / per, 1.), a = x / per + .5 * k, p0 = a - .5 * g, p1 = a + .5 * g;
-  return clamp((floor(p1) * k + min(fract(p1), k) - floor(p0) * k - min(fract(p0), k)) / g, 0., 1.);
+float barN(float a, float k, float g) { // (a 자리 · k 너비 · g 픽셀 폭을 per로 나눈 값)
+  g = max(g, 1e-4); k = min(k, 1.); float p0 = a + .5 * (k - g), p1 = p0 + g;
+  return clamp(((floor(p1) - floor(p0)) * k + min(fract(p1), k) - min(fract(p0), k)) / g, 0., 1.);
 }
+float bar(float x, float per, float w, float f) { return barN(x / per, w / per, f / per); }
 // 네온 색 열 가지 (js/env/citygeo.js HUE와 같은 차례) · 1이면 흰빛, 2면 따뜻한 빛
 const vec3 LEDC[10] = vec3[10](vec3(.07, .30, 1.), vec3(.05, .62, 1.), vec3(.42, .10, 1.), vec3(1., .07, .62), vec3(1., .05, .09), vec3(1., .34, .05), vec3(1., .70, .12), vec3(.08, 1., .34), vec3(.04, .95, .70), vec3(1., .78, .92));
 vec3 ledCol(float k) { return k > 1.5 ? vec3(1., .74, .42) : k > .999 ? vec3(1., .90, 1.) : LEDC[int(clamp(k, 0., .999) * 10.)]; }
 // 밤공기: 지평선은 도시 불빛에 물든 색(구역마다 다름 — uAir 두 색), 위는 짙은 남색
 uniform vec3 uAir[3];
 vec3 nightAir(vec3 d) {
-  float y = max(d.y, 0.), az = .5 + .5 * sin(atan(d.z, d.x) * 2. + .8);
+  float y = max(d.y, 0.), az = .5 + .5 * (1.3934134 * d.x * d.z + .7173561 * (d.x * d.x - d.z * d.z)) / max(d.x * d.x + d.z * d.z, 1e-6); // = .5 + .5 sin(2 · 방향각 + .8)
   return mix(mix(uAir[0], uAir[1], az), uAir[2], 1. - exp(-y * 3.4));
 }
 vec3 cityFog(vec3 c, vec3 w) {
@@ -163,19 +164,19 @@ vec3 media(int m, vec2 p, float sd, vec3 a, vec3 b) {
 }
 vec3 glass(vec3 V, vec3 N, vec3 lc, vec3 l2, bool shop, vec2 dP) {
   float sd = vA.x, FH = shop ? 5.2 : vA.y, y = shop ? vP.y * vA.y / 5.2 : vP.y, pw = max(vP.z, .4), nr = shop ? 3. : vA.z, hero = step(1.5, vB.w), RW = pw * nr; int st = shop ? 4 : int(mod(vB.z + .5, 10.)), md = shop ? 0 : int(mod(vB.z + .5, 100.) / 10.);
-  vec2 f = vec2(dP.x * pw, dP.y * (shop ? vA.y / 5.2 : 1.) * FH); vec3 Nh = normalize(vec3(N.x, 1e-5, N.z)), T = vec3(-Nh.z, 0., Nh.x), d = vec3(dot(V, T), V.y, max(-dot(V, Nh), .015));
-  vec2 pn = floor(vec2(vP.x, y)); float rx = floor(vP.x / nr), fl = pn.y + floor(sd * 911.), SB = shop ? .95 : hero > .5 ? .55 : min(st == 1 ? 1.25 : .42 + .5 * fract(sd * 7.), FH * .4), cz = max(-dot(V, N), .015);
+  float ipw = 1. / pw, iFH = 1. / FH; vec2 g = vec2(dP.x, dP.y * (shop ? vA.y / 5.2 : 1.)), f = g * vec2(pw, FH); vec3 Nh = normalize(vec3(N.x, 1e-5, N.z)), T = vec3(-Nh.z, 0., Nh.x), d = vec3(dot(V, T), V.y, max(-dot(V, Nh), .015));
+  vec2 pn = floor(vec2(vP.x, y)); float rx = floor(vP.x / nr), fl = pn.y + floor(sd * 911.), SB = shop ? .95 : hero > .5 ? .55 : min(st == 1 ? 1.25 : .42 + .5 * fract(sd * 7.), FH * .4), cz = max(-dot(V, N), .015), SN = SB * iFH;
   vec2 id = vec2(rx + floor(sd * 317.), fl), q = vec2((vP.x - rx * nr) * pw, (y - pn.y) * FH);
   // 방의 불: 층 전체가 같은 불인 데도 있고 방마다 다른 데도 있음
   float same = step(h11(fl * 3.7 + 1.), st == 3 ? .1 : .5), on = step(mix(h12(id), h11(fl * 5.3), same), shop ? .93 : vA.w), k = mix(h12(id + 7.3), h11(fl * 3.1 + sd * 9.), .75 * same + .1); if (st == 3) k = fract(k * 1.7);
   vec3 C = mix(roomCol(k), ledCol(fract(vB.x + .12 * step(.7, h12(id + 4.)))) * 1.5 + .06, shop ? .15 : (1. - hero) * mix(.15, .62, fract(sd * 41.))) * on * mix(.45, 1.6, h12(id + 1.9)) * (shop ? 1.4 : hero > .5 ? .62 : .9), avg = C * .30; // (건물마다 파랑·보라로 물듦)
   int kd = shop ? int(h12(id + 77.) * 5.999) : 0; vec3 W = shop ? shopLight(kd, lc) * mix(.7, 1.15, h12(id + 1.9)) : vec3(0.); if (shop) avg = W * (kd == 2 ? .30 : .19);
-  float kp = smoothstep(.55, 1.3, max(f.x / pw, f.y / FH)); if (!shop) avg *= mix(.30 + 5.2 * powp(h12(pn + sd * 91.), 4.), 1.35, kp); // 멀리서는 유리 한 장마다 밝기가 다른 자잘한 불빛
-  float far = max(f.x / pw * .4, f.y / FH), nl = fract(vB.w * .5) * 2., nl2 = .55 + .45 * nl, k1 = smoothstep(.10, .30, far), k2 = smoothstep(.5, 1.3, max(f.x / RW, f.y / FH)); vec3 col = avg;
+  float kp = smoothstep(.55, 1.3, max(g.x, g.y)); if (!shop) { float h = h12(pn + sd * 91.); h *= h; avg *= mix(.30 + 5.2 * h * h, 1.35, kp); } // 멀리서는 유리 한 장마다 밝기가 다른 자잘한 불빛
+  float far = max(g.x * .4, g.y), nl = fract(vB.w * .5) * 2., nl2 = .55 + .45 * nl, k1 = smoothstep(.10, .30, far), k2 = smoothstep(.5, 1.3, max(g.x / nr, g.y)); vec3 col = avg;
 #ifndef LOW
   if (shop) { if (k1 < 1.) col = mix(shopIn(vec2(q.x, min(q.y, FH - SB - .01)), d, vec3(RW, FH - SB, 6.), id, kd, W, max(f.x, f.y), lc, l2), avg, k1); }
   else if (k1 < 1. && on > .5) col = mix(room(vec2(q.x, min(q.y, FH - SB - .01)), d, vec3(RW, FH - SB, hero > .5 ? 11. : 7.), id, C, max(f.x, f.y)), avg, k1);
-  if (!shop && hero < .5) { float b = h12(id + 31.), cv = .25 + .65 * h12(id + 47.); if (b > .70) col = mix(col, C * (.20 + .10 * bar(q.y, .16, .08, f.y)), step(1. - cv, q.y / FH) * .85); } // 내려진 가리개
+  if (!shop && hero < .5) { float b = h12(id + 31.), cv = .25 + .65 * h12(id + 47.); if (b > .70) col = mix(col, C * (.20 + .10 * bar(q.y, .16, .08, f.y)), step(1. - cv, q.y * iFH) * .85); } // 내려진 가리개
 #else
   col = shop ? mix(shopFlat(q, kd, floor(sd * 90.) + rx * 7., W, max(f.x, f.y), lc, l2), avg * .8, k1) : k1 < 1. && on > .5 ? mix(roomLite(vec2(q.x, min(q.y, FH - SB - .01)), d, vec3(RW, FH - SB, 7.), id.x, C), avg, k1) : avg;
 #endif
@@ -198,21 +199,21 @@ vec3 glass(vec3 V, vec3 N, vec3 lc, vec3 l2, bool shop, vec2 dP) {
     }
   }
   // 유리에 비친 도시: 유리 한 장마다 아주 조금 기울어 끊겨 보임
-  vec2 j = (h22(pn + sd * 57.) - .5) * mix(.030, .012, hero) * (1. - k1); vec3 en = envAt(reflect(V, normalize(Nr + T * j.x + vec3(0., j.y, 0.))), mix(1., 4., k1)); float F = (.07 + .93 * powp(1. - cz, 4.6) + .16 * step(.5, hs)) * (1. - open);
-  float sp = bar(y * FH + SB * .5, FH, SB, f.y); vec3 S = st == 0 || st == 4 ? vec3(.0035, .005, .012) : solid(V, N, 1, vec3(0.), 0.) * .6; col = mix(col, S, sp); col = mix(col, min(en, 6.), F * (1. - .7 * sp * float(st > 0)));
+  vec2 j = (h22(pn + sd * 57.) - .5) * mix(.030, .012, hero) * (1. - k1); vec3 en = envAt(reflect(V, normalize(Nr + T * j.x + vec3(0., j.y, 0.))), mix(1., 4., k1)); float cq = 1. - cz, c4 = cq * cq * cq * cq, F = (.07 + .93 * c4 * (.4 + .6 * cq) + .16 * step(.5, hs)) * (1. - open); // (≈ cq^4.6)
+  float sp = barN(y + SN * .5, SN, g.y); vec3 S = vec3(.0035, .005, .012); if (st > 0 && st < 4) S = solid(V, N, 1, vec3(0.), 0.) * .6; col = mix(col, S, sp); col = mix(col, min(en, 6.), F * (1. - .7 * sp * float(st > 0)));
   if (shop) { float b = q.y - (FH - .95), m = step(0., b), u = q.x / RW, g = h12(vec2(floor(q.x / .42), id.x)), w = step(.10, u) * step(u, .90) * step(.22, b) * step(b, .72); // 간판 띠: 가게마다 다른 색 글자 덩어리
     float hc = h12(id + 13.); vec3 sc = hc < .42 ? lc : hc < .78 ? l2 : ledCol(fract(hc * 37.)); col = mix(col, sc * (.10 + .25 * exp(-abs(b - .47) * 4.)) + mix(sc, vec3(1.), .35) * 5. * w * step(.24, g) * mix(1., step(.18, fract(q.x / .42)) * (step(.5, fract(g * 7.)) > .5 ? step(.12, abs(b - .47)) : step(.2, abs(fract(q.x / .42) - .55))), 1. - smoothstep(.02, .08, f.x)), m); }
   if (hero > .5 && uMirK > 0.) { vec2 mu = gl_FragCoord.xy / uRes; mu.x = mix(mu.x, 1. - mu.x, uMirF); vec4 m = textureLod(uMir, mu + j * vec2(.55, .35) + vec2(0., .0012 * sin(vP.x * 5.)), 0.); col = mix(col, m.rgb, m.a * uMirK * (.80 + .20 * F) * (1. - open)); } // 달리는 탈것이 비침
   // 창틀: 비스듬히 보면 튀어나온 만큼 넓어 보임
   float U = vP.x * pw, dep = hero > .5 ? .10 : .07, mw = .07 + dep * min(abs(d.x) / d.z, 6.), fr;
-  if (st == 2) { vec2 p = vec2((fract(vP.x) - .5) * pw, q.y - FH * .5), b = vec2(pw * .38, FH * .34); float s = rbox(p, b, .55 * min(b.x, b.y)), a = max(f.x, f.y); vec3 w = solid(V, N, 1, vec3(0.), max(bar(U, pw, .05, f.x), bar(y * FH, FH, .05, f.y))) + lc * .5 * exp(-max(s, 0.) * 9.) * on; col = mix(col, w, smoothstep(-a, a, s) * (1. - k2)); fr = 0.; }
-  else if (st == 1) fr = bar(U, pw * 4., .28, f.x) * .8;
-  else if (st == 3) fr = max(bar(U, pw * nr, .55, f.x), bar(U, pw, min(.06, pw), f.x));
-  else fr = max(max(bar(U, pw, min(mw, pw * .6), f.x), bar(U, pw * 8., .6, f.x) * step(.55, fract(sd * 13.)) * (1. - hero)), max(bar(y * FH, FH, .12, f.y), hero > .5 || f.y < .1 ? bar(y * FH - FH * .30, FH, .05, f.y) : 0.));
-  fr *= 1. - torn; col = mix(col, vec3(.0045, .0055, .011) + envAt(reflect(V, N), 5.) * .10, fr); if (hs > .5) { float lu = dot(col, vec3(.3, .5, .2)); col = mix(col, (envAt(N, 4.) * 1.4 + envAt(reflect(V, Nr), 3.) * .5 + vec3(.10, .13, .17)) * mix(1.3, .12, smoothstep(.25, .9, lu)), min(ln, 1.) * .85 * (1. - fr)); }
-  if (md > 0) { float ds = pw / 7.; vec2 m = vec2(vP.x * pw, y * FH), c0 = floor(m / ds), e = fract(m / ds) - .5; float a = max(f.x, f.y) / ds, k = mix(smoothstep(.40, .22, length(e)) * 2.2, .75, smoothstep(.22, .7, a)); col = col * mix(.5, 1., open) + media(md, (c0 + .5) * ds, sd, lc, l2) * k * 1.7 * nl2 * (1. - open) * (hs > .5 ? step(.55, h12(c0 + floor(uTime * 9.) * .13)) : 1.) * (1. - .75 * fr) * (1. - .85 * bar(y * FH, FH, .34, f.y)); } // (점 LED가 층마다 띠로 붙은 유리벽)
+  if (st == 2) { vec2 p = vec2((fract(vP.x) - .5) * pw, q.y - FH * .5), b = vec2(pw * .38, FH * .34); float s = rbox(p, b, .55 * min(b.x, b.y)), a = max(f.x, f.y); vec3 w = solid(V, N, 1, vec3(0.), max(barN(vP.x, .05 * ipw, g.x), barN(y, .05 * iFH, g.y))) + lc * .5 * exp(-max(s, 0.) * 9.) * on; col = mix(col, w, smoothstep(-a, a, s) * (1. - k2)); fr = 0.; }
+  else if (st == 1) fr = barN(vP.x * .25, .07 * ipw, g.x * .25) * .8;
+  else if (st == 3) fr = max(barN(vP.x / nr, .55 * ipw / nr, g.x / nr), barN(vP.x, .06 * ipw, g.x));
+  else { fr = max(barN(vP.x, min(mw * ipw, .6), g.x), barN(y, .12 * iFH, g.y)); if (hero < .5 && fract(sd * 13.) > .55) fr = max(fr, barN(vP.x * .125, .075 * ipw, g.x * .125)); if (hero > .5 || f.y < .1) fr = max(fr, barN(y - .30, .05 * iFH, g.y)); }
+  fr *= 1. - torn; col = mix(col, vec3(.0045, .0055, .011) + min(en, 3.) * .08, fr); if (hs > .5) { float lu = dot(col, vec3(.3, .5, .2)); col = mix(col, (envAt(N, 4.) * 1.4 + envAt(reflect(V, Nr), 3.) * .5 + vec3(.10, .13, .17)) * mix(1.3, .12, smoothstep(.25, .9, lu)), min(ln, 1.) * .85 * (1. - fr)); }
+  if (md > 0) { float ds = pw / 7.; vec2 m = vec2(vP.x * pw, y * FH), c0 = floor(m / ds), e = fract(m / ds) - .5; float a = max(f.x, f.y) / ds, k = mix(smoothstep(.40, .22, length(e)) * 2.2, .75, smoothstep(.22, .7, a)); col = col * mix(.5, 1., open) + media(md, (c0 + .5) * ds, sd, lc, l2) * k * 1.7 * nl2 * (1. - open) * (hs > .5 ? step(.55, h12(c0 + floor(uTime * 9.) * .13)) : 1.) * (1. - .75 * fr) * (1. - .85 * barN(y, .34 * iFH, g.y)); } // (점 LED가 층마다 띠로 붙은 유리벽)
   // 층 사이 짧은 LED 토막 (멀리서도 자잘하게 반짝임)
-  if (!shop) { float a = h11(fl * 1.9 + sd * 5.), g = floor(vP.x / (4. + floor(a * 9.))), o = step(hero > .5 ? .8 : .80, h12(vec2(g, fl) + sd * 3.)); col += mix(lc, l2, step(.5, a)) * o * bar(y * FH, FH, .10 + f.y * .25, f.y) * 2.6 * (.35 + .65 * nl) * (1. - .6 * k2); }
+  if (!shop) { float a = h11(fl * 1.9 + sd * 5.), u = floor(vP.x / (4. + floor(a * 9.))), o = step(.80, h12(vec2(u, fl) + sd * 3.)); col += mix(lc, l2, step(.5, a)) * o * barN(y, .10 * iFH + g.y * .25, g.y) * 2.6 * (.35 + .65 * nl) * (1. - .6 * k2); }
   return col;
 }
 // 박은 자리 둘레의 네온은 지직거림
