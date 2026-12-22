@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="ko" translate="no" style="touch-action:none">
+<head>
+<meta charset="utf-8"> <!-- (v0.175) <html>에 touch-action을 바로 적은 까닭: 모양(css)이 오기 전에 닿은 엄지를 브라우저가 '화면 밀기'로 가져가면, 그 엄지를 뗄 때까지 가속·브레이크가 안 먹음 (js/fingers.js) -->
+<meta name="google" content="notranslate"> <!-- (v0.174) 말은 게임이 직접 바꿈 (js/ko.js) — 브라우저 번역이 끼어들면 글이 섞임 -->
+<script id="lang-pick">
+// (v0.171) 말: 이 기기가 쓰는 말에 한국어가 있으면 한국어, 없으면 영어 (나머지는 js/ko.js. 시험할 땐 ?lang=en)
+window.__lang = (function () { var q = /[?&]lang=(ko|en)\b/.exec(location.search), L = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'ko'], i; if (q) return q[1]; for (i = 0; i < L.length; i++) if (/^ko\b/i.test(L[i])) return 'ko'; return 'en'; })();
+document.documentElement.lang = window.__lang;
+// (v0.172) 파일을 하나라도 못 받으면(와이파이가 잠깐 끊김 · 서버가 잠깐 바쁨) 게임이 시작되지 않음 → 저절로 두 번까지 다시 불러오고, 그래도 안 되면 알려 줌
+window.__again = function () {
+  var n = 0; try { n = +sessionStorage.getItem('steerfone.again') || 0; sessionStorage.setItem('steerfone.again', String(n + 1)); } catch (e) { n = 2; }
+  if (n < 2) { setTimeout(function () { location.reload(); }, 1200 + n * 2500); return; }
+  try { sessionStorage.removeItem('steerfone.again'); } catch (e) {}
+  var L = document.getElementById('load'), t = document.getElementById('ldTxt') || document.getElementById('startHint'); if (L) L.hidden = false; if (t) t.textContent = window.__lang === 'en' ? 'Could not load. Please check your connection and refresh' : '불러오지 못했어요. 인터넷을 확인하고 새로고침해 주세요';
+};
+</script>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0d0d0d">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="STEERFONE">
+<meta name="color-scheme" content="dark">
+<link rel="apple-touch-icon" href="img/icon-180.png?v=d11e111c">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%2212%22 fill=%22none%22 stroke=%22%23f1f1ee%22 stroke-width=%224%22/%3E%3Cpath d=%22M4 16h24M16 16v12%22 stroke=%22%23f1f1ee%22 stroke-width=%224%22/%3E%3C/svg%3E">
+<meta name="robots" content="noindex"><title>STEERFONE 시험</title>
+<script id="open-gate">
+// (v0.165 사용자 "인스타에 홍보하면 인스타에서 들어가져서 전체화면이 하얀색 뭐가 살짝남아 불편") 인스타·카톡처럼 앱 안의 작은 브라우저로 열리면
+//   전체화면이 안 되거나 앱 테두리가 남음 → 게임을 불러오기 전에 open.html로 보내서 크롬·사파리로 넘김. 거기서 '그냥 여기서 하기'(?stay)를 누르면 이 창에선 안 물음.
+//   보통 브라우저 · 홈 화면에 추가한 것 · 다른 페이지 안(iframe) · 자동 테스트(?openpage 없이)는 그대로 지나감
+(function () {
+  var q = location.search, stay = /[?&]stay\b/.test(q);
+  if (window.top !== window || (navigator.webdriver && !/[?&]openpage\b/.test(q))) return;
+  try { if (stay) sessionStorage.setItem('steerfone.stay', '1'); else stay = sessionStorage.getItem('steerfone.stay') === '1'; } catch (e) {}
+  if (/[?&]stay\b/.test(q)) try { var u = new URL(location.href); u.searchParams.delete('stay'); history.replaceState(history.state, '', u.href); } catch (e) {}
+  if (stay || !/Barcelona|Instagram|MessengerForiOS|Orca-Android|MessengerLite|FBAN|FBAV|FB_IAB|FBIOS|IABMV|KAKAOTALK|\bLine\/|NAVER\(inapp|DaumApps|musical_ly|TikTok|BytedanceWebview|\btrill_|Twitter for i|TwitterAndroid|Snapchat|everytimeapp|\bBAND\/|; wv\)/i.test(navigator.userAgent)) return;
+  window.__toShell = true; document.documentElement.style.background = '#0d0d0d';
+  location.replace(new URL('open.html' + q + location.hash, location.href).href);
+})();
+</script>
+<link rel="stylesheet" href="dist/game.css?v=af8bad81">
+<link rel="preload" as="image" href="img/ui/lobby.webp?v=2e49a606">
+<script defer src="vendor/peerjs.min.js?v=a1470acb"></script>
+<script type="module" src="dist/game.js?v=16785949" onerror="__again()"></script>
+<link rel="stylesheet" href="fonts/pretendard/pretendardvariable-dynamic-subset.css?v=61bd5f2d" media="print" onload="this.media='all'">
+</head>
+<body>
+<!-- 덮개 (v0.202): 맵을 갈아 끼우는 1초쯤 동안 그 맵 사진과 이름, 밑에 차가 길을 달림 (v0.071 사용자 결정 "옆에서 본 차가 로딩바를 따라 달림"). 처음 열 때는 안 나옴 — 바로 처음 화면이 뜨고 3D는 뒤에서 준비 (js/main.js curtain) -->
+<div id="load" hidden>
+  <img id="ldBg" alt="">
+  <b id="ldName"></b>
+  <div class="ld-road" aria-hidden="true"><div id="ldCar"><div class="ld-car"><img src="img/ui/side.webp?v=df6f6f22" alt=""><i></i><i></i></div></div></div>
+  <p class="ld-txt" id="ldTxt"></p>
+</div>
+<canvas id="gl"></canvas>
+<div id="fade"></div>
+
+<!-- (v0.194) 2인용 검은 띠: 사고·점프 연출 중인 사람 반쪽만 (js/main.js cineSync) -->
+<div id="cine1" class="cineHalf"></div><div id="cine2" class="cineHalf"></div>
+
+<div id="hud" hidden>
+  <div id="conn"></div>
+  <!-- 왼쪽 위 (v0.170): 내 순위 크게 + 내 앞뒤 차 (js/main.js drawTower), 그 밑에 코스 지도 -->
+  <div id="raceHud" class="tower" hidden>
+    <div class="tw-rank"><b id="rank">1</b><span id="rankOf">/4</span></div>
+    <ol id="tRows"></ol>
+  </div>
+  <!-- 자유 주행: 랩 시간 -->
+  <div id="freeHud" class="tower" hidden>
+    <ol><li><span>이번 바퀴</span><b id="lapNow">-</b></li><li><span>가장 빠른 바퀴</span><b id="lapBest">-</b></li></ol>
+  </div>
+  <canvas id="mmap" class="mmap" width="320" height="240" hidden></canvas>
+  <canvas id="mmap2" class="mmap" width="320" height="240" hidden></canvas>
+  <!-- 가운데 위: 다음 커브까지 -->
+  <div id="corner" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="co-l" d="M4 23V13Q4 7.5 9.5 7.5H17"/><path class="co-h" d="M15.500 .5 24 7.500 15.500 14.500Z"/></svg><b></b><small></small></div>
+  <!-- 오른쪽 위: 바퀴 · 일시정지 -->
+  <div id="lapBox"><b id="lap">1</b><span id="lapOf">/3</span><small id="lapT">바퀴</small></div>
+  <button id="menuBtn"><svg viewBox="0 0 14 18" aria-hidden="true"><path d="M2.500 0V18M11.500 0V18"/></svg><span>일시정지</span><kbd>Esc</kbd></button>
+  <div id="soloBtns" hidden><button id="soloReset">복귀</button><button id="soloRezero">가운데</button></div>
+  <!-- 부품 알림 (v0.040): 어디가 부서졌는지 + 벌 (잠깐) -->
+  <div id="notes" aria-live="polite"></div>
+  <!-- 2인용 (v0.042): 2P 순위·바퀴 (오른쪽 반 위) -->
+  <div id="p2Tag" hidden><div class="tw-rank"><b id="p2Rank">1</b><span id="p2Of">/4</span></div><div class="p2-lap"><b id="p2Lap">1</b><span id="p2LapOf">/3</span><small>바퀴</small></div></div>
+  <div id="rb">
+    <!-- 드리프트 불(가속+브레이크를 같이 누르는 중)·드리프트 각 (v0.039) -->
+    <div id="fxRow"><div id="drift" hidden><span>드리프트</span><b id="driftDeg">0°</b><small id="driftPts"></small><em id="driftTier"></em><i id="driftBar"><u></u></i></div><div id="hbLamp" hidden>드리프트</div></div>
+    <div id="meter">
+      <div class="mt-pedals"><i id="thr"><b></b></i><i id="brk"><b></b></i></div>
+      <div id="speed">0</div>
+      <div class="mt-r"><div id="gear"><b>1</b></div><div class="unit">km/h</div></div>
+      <div id="rpm"><i></i></div>
+      <!-- 말 (v0.096): 걸음과 땅을 딛는 발굽 넷 -->
+      <div id="hoofs" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6.2 21 C2.6 15.5 2 3 12 3 C22 3 21.4 15.5 17.8 21"/></svg><svg viewBox="0 0 24 24"><path d="M6.2 21 C2.6 15.5 2 3 12 3 C22 3 21.4 15.5 17.8 21"/></svg><svg viewBox="0 0 24 24"><path d="M6.2 21 C2.6 15.5 2 3 12 3 C22 3 21.4 15.5 17.8 21"/></svg><svg viewBox="0 0 24 24"><path d="M6.2 21 C2.6 15.5 2 3 12 3 C22 3 21.4 15.5 17.8 21"/></svg></div>
+      <!-- 부스트 게이지 (v0.048): 가속을 두 번 누르고 있는 동안 씀 · 드리프트·슬립스트림·점프·시간으로 참. 폰 버튼 운전은 부스트 단추 둘레 고리 (--bst) -->
+      <div id="bst"><span>부스트</span><i><b></b><u></u></i><em>0</em></div>
+    </div>
+    <!-- 차 손상 (v0.034): 위에서 본 차 — 부위마다 멀쩡(흰)·노랑·주황·빨강, 떨어진 부품은 점선 + 남은 내구도 % -->
+    <div id="dmgBox">
+      <svg id="dmgCar" viewBox="0 0 44 86" aria-hidden="true">
+        <rect class="d-wheel" data-p="wheel_fl" x="3.2" y="14" width="4" height="12" rx="1"/>
+        <rect class="d-wheel" data-p="wheel_fr" x="36.8" y="14" width="4" height="12" rx="1"/>
+        <rect class="d-wheel" data-p="wheel_rl" x="3.2" y="59" width="4" height="12" rx="1"/>
+        <rect class="d-wheel" data-p="wheel_rr" x="36.8" y="59" width="4" height="12" rx="1"/>
+        <path class="d-mirror" data-p="mirror_l" d="M8 31 L3.5 29.5 L3.5 33 Z"/>
+        <path class="d-mirror" data-p="mirror_r" d="M36 31 L40.5 29.5 L40.5 33 Z"/>
+        <rect class="d-cabin" x="12.5" y="33" width="19" height="25" rx="4"/>
+        <path class="d-glass" d="M13.5 35 Q22 30 30.5 35 L29 41 Q22 39 15 41 Z"/>
+        <rect id="dEngine" class="d-engine" x="13" y="10" width="18" height="19" rx="3"/>
+        <path class="d-z" data-z="0" d="M15 4.5 H29"/>
+        <path class="d-z" data-z="1" d="M29 4.5 Q36 4.5 36 11.5 V22"/>
+        <path class="d-z" data-z="2" d="M36 22 V62"/>
+        <path class="d-z" data-z="3" d="M36 62 V73.5 Q36 80.5 29 80.5"/>
+        <path class="d-z" data-z="4" d="M29 80.5 H15"/>
+        <path class="d-z" data-z="5" d="M15 80.5 Q8 80.5 8 73.5 V62"/>
+        <path class="d-z" data-z="6" d="M8 62 V22"/>
+        <path class="d-z" data-z="7" d="M8 22 V11.5 Q8 4.5 15 4.5"/>
+        <rect class="d-wing" data-p="wing" x="7" y="72.5" width="30" height="3.4" rx=".8"/>
+      </svg>
+      <!-- (v0.162 사용자 "다른 내구도 UI도 수정좀 말같은 거도 옆모습으로" — 사용자 결정: 자동차만 위에서 본 부위 그림, 오토바이·말·루돌프·RC카는 옆모습, 마라토너는 앞모습) 게임 속 모델의 윤곽을 딴 그림, 색 = 남은 내구도 -->
+      <svg id="dmgSide" viewBox="0 0 100 70" aria-hidden="true"><path data-k="bike" d="M81.1 54.3L81.9 54.4L82.9 55L83.4 55.7L83.7 56.9L83.6 57.8L83 58.7L82.3 59.3L81.1 59.6L80.2 59.4L79.3 58.9L78.7 58.2L78.4 56.9L78.6 56.1L79.1 55.1L79.8 54.6ZM19.7 53.5L20.6 53.6L21.5 54.2L22 54.9L22.4 56.1L22.2 57L21.7 57.9L21 58.5L19.7 58.8L18.8 58.6L17.9 58.1L17.3 57.4L17 56.1L17.2 55.3L17.7 54.3L18.4 53.8ZM94.1 55.5L94.2 58.3L93.1 62L92.1 63.9L91 65.5L89 67.4L87.4 68.4L85.1 69.5L82.8 69.9L79.4 69.9L75.8 68.9L73.4 67.5L70.7 64.9L69 61.8L68.2 58.9L68.2 55L69.3 51.1L68 52.6L67.4 55L67.3 59.9L68.1 64L67.9 64.8L56.1 64L54.3 63.6L51.8 63.4L50.5 63.7L46.2 63.6L45.8 63.8L35.2 63.3L33.8 62.2L34.3 60.6L33.9 59.7L34.9 59.4L35 59.1L33.4 58.5L32.3 61.7L31 64.1L29 66.3L27.1 67.7L24.2 69.1L21.1 69.8L18.4 69.8L15.7 69.3L13.7 68.5L10.7 66.6L8.5 64.1L7.2 61.8L6.3 59.6L5.8 57.2L6 53.7L7.2 50.1L8.7 47.5L10.8 45.4L14.2 43.3L15.8 42.8L19.1 42.2L21.7 42.4L24.6 43.1L23.8 42.2L23.8 41L24.8 41L25.6 41.7L28.1 42.5L30 40.5L30.3 39.9L26.4 37.1L25.5 35.9L24.7 35.7L20.6 33.2L15.1 33.3L12.9 34.1L11.2 35L10.1 36.2L9.8 37L6.8 41.3L5.9 42.1L6.2 40.3L7.8 35.6L8.3 35.2L8 34L6.5 34.3L6.4 33.1L6.9 32.7L9.2 32.3L12.3 32.2L17.3 30.8L15.9 29.6L15.8 29.4L16.3 29L14.4 27.8L13.9 26.9L12.4 26.3L11.9 25.4L13.8 25.5L14.3 25.3L16.8 25.3L25.2 26L25.8 26.5L27.2 29.4L28.2 30.7L29 30.7L32.9 32.1L32.3 30.3L32.3 27.8L33 25.4L35.8 21.1L36.3 19.5L39.6 16.7L41 14.3L43.9 11.4L45.5 10.6L47.3 10.3L48.1 10.3L48.5 9.5L47.1 9L46.5 8.1L45.9 5.8L45.9 4.1L47.3 1.7L47.3 1.3L49.8 0.2L52.7 0.2L53.9 0.5L55.5 1.5L56.3 2.3L57.2 3.8L57.8 5.5L57.4 10.1L56.2 12L55.6 12.1L53.5 11.5L52 13L52.2 13.8L51.4 14.3L51.3 14.6L52.7 15.6L53.4 16.4L53.8 17.2L54.6 17.3L55.6 17.9L55.9 18.6L57.4 19.9L58.1 21.1L60.4 22.9L61.7 24.5L61.9 25.2L63.9 26.8L64.7 28.3L65.8 29.4L66.8 29L66.8 28.2L67.4 27.6L69.7 27.2L70.1 26.5L70.9 26.1L72.9 25.9L70 24.2L69.4 23.6L69.7 22.8L73.1 21.4L74.5 20.4L76.3 21.6L80.7 26.2L83.6 30.2L83.7 30.7L83.3 30.6L82.9 31.2L84.3 32.7L85.5 34.8L86.8 37.7L86.7 37.9L86 38.1L85.3 39.9L83.4 40L79.8 42.3L84.1 42.8L88.1 44.3L88.2 44.6L87 45.2L89.9 47.1L91.8 49.5L93.3 52.5ZM45.4 60.1L45.1 59.6L43.4 59.5L43.3 59.7L43.4 60.1ZM79.8 48.7L79.9 49.3L77.9 49.8L76.3 50.8L75.8 50.6L75.3 51.1L75.5 51.5L74.1 53.5L73.6 53.8L72.9 55.7L72.9 57.3L73.1 57.5L73.3 57L73.6 59.1L73.4 59.7L73.9 61L74.8 62.3L76.7 63.9L77.2 63.7L77.8 64L77.9 64.5L79.2 65.1L80.8 65.2L81.1 64.9L81.4 65.2L82.6 65.1L83 64.8L83 64.4L83.7 64.3L84 64.7L84.3 64.7L85.7 64L87.3 62.5L87.2 61.7L87.5 61.3L88.1 61.4L89.1 59.4L89.4 57.2L88.8 57L88.8 56.4L89.4 56.1L89.4 55.5L88.3 52.6L88 52.3L87.4 52.5L87 51.9L87.3 51.4L85.8 50L84.3 49.2L83.9 49.2L83.6 49.6L82.2 49.2L80.2 49.2ZM20.4 47.4L18 47.6L16.6 48.1L15.1 48.9L14.9 49.3L15.2 49.8L14.8 50.1L14 49.9L13.3 50.7L12.2 52.5L11.6 54.3L11.6 55.3L11.9 55.4L11.6 57.3L11.9 58.5L13.2 60.8L15.3 62.8L16.3 63.3L19.5 64.1L22.6 63.6L25 62.1L25.8 61.3L26.9 59L27.2 58.9L27.8 57.2L27.8 56.8L27.4 56.5L27.4 55L27.1 53.7L25.8 51.3L24.2 49.8L22 48.7L22.1 47.8L21.7 47.8L21.3 48.5L20.9 48.5L20.7 47.7ZM36.5 43.1L34.3 42.2L30.8 43.4L30.5 43.7L35.5 46L35.7 45.3L35.4 44.3L36.3 43.8ZM32.9 41.4L31.8 40.8L31 42.2L31.2 42.4L32.4 41.9ZM72.7 26.5L72.5 28L73.1 28.3L74.3 30.4L76 28.4L74.4 27.1ZM40.4 27.1L42.3 27.9L44.8 29.6L45.1 29.6L48.8 26.9L51.6 25.8L54.8 25.7L58.1 26L56.3 25.1L55.9 24.6L53.8 23.3L52.6 21.8L51.3 21.7L50.4 20.3L48 19.6L43.9 24.1Z"/><path data-k="horse" d="M99.9 26.3L100 26.8L99.2 29.7L98.6 30.2L96.9 30.5L95.6 30.2L95.1 29.6L95 28.5L90.3 26.2L88.6 26.2L86.8 25.4L86.1 25.4L85.4 25.7L84.4 26.8L83 29.3L82.5 29.4L77.5 34.1L78.8 35.8L79.8 38.6L80.7 39.8L81 41.1L80.5 42.3L81.4 42.9L84.2 43.3L85.6 43.9L86.1 45.3L85.3 47L89.8 50.5L90.5 52.8L90.4 57.2L92.1 63.2L95.6 67.4L95.4 67.8L90.8 68L89.9 67.2L90 65.5L89.2 64.1L88.1 63.3L87.9 62.6L87.3 54.6L86.8 53.4L86 52.6L81.2 50.5L78.3 53.4L73.4 55.3L70 55.6L69.9 55.2L72.4 51L73.4 51L74.1 51.7L74.8 51.7L75.6 51.3L78.1 49L75.9 47.8L67.9 47.5L62.5 46.2L50.1 44.4L41.9 41.8L38.6 40.3L36.9 40.1L34.6 40.4L32.3 41.1L31.4 40.8L31.1 41.2L29.5 44.6L28.9 47.4L27.5 51.2L27 53.7L26.2 55.2L24.1 57.9L21.8 63.5L21.9 64.5L24.3 67L25.9 69.9L23.2 70L20.9 69.7L20.6 68.8L20.8 67.7L20.6 67L18.7 65.9L18.1 65L18.3 63.4L19.2 61.6L21.7 53.9L21.7 51.6L22.6 49.5L23 46.5L23 44L22.6 43.2L18.9 44.9L15.4 46.1L12.7 48.3L12 50.3L11.5 51.1L11.1 52.8L11 52.2L10.7 52.3L10.2 54.3L9.5 55.9L9.8 54.3L9.6 54L9.2 56.3L8.6 57.5L8 58L8.1 57.1L7.8 57.1L6.3 60.2L6.4 58.1L6.1 58.1L5.7 58.7L5 60.7L4.6 58.9L1.5 62.5L1.1 62.1L-0 57.7L0.8 57L2.1 56.9L2.6 56.3L2.7 55L3.4 53.9L4.4 50.6L4.3 50.2L3.9 50.5L3.8 50.3L4.4 48.4L3.8 48.5L4.8 45.8L4.8 44.9L6.2 41.9L6.2 41L7.7 38L7.4 38L7.4 37.7L9.8 32.1L9.6 31.6L10.5 30.2L10.2 29.8L12.1 27.1L12.5 25.9L14.7 23.2L17.4 21.3L19.7 20.8L21.4 20.8L23.7 21.4L29.4 20.1L33.4 19.8L35.4 20L42 22.4L49.1 23.8L53.7 23.7L58.2 22.3L60.8 20.5L64.2 19.6L66.2 18.3L68.6 17.4L70.1 16.3L72.8 15.5L74.4 14.5L75.5 14.5L76.9 13.7L78.7 13.7L80.9 12.8L83.6 12.9L84.3 12.7L85 12.8L86.4 12.6L87.3 12.7L90.1 9.8L89.9 12.7L91.1 13.5L92.7 15.2L93.5 16.8L93.5 17.3L93.2 17.1L93 17.7L98.4 23.9ZM18.8 29.2L18 31.3L17 38.5L18 36.9L18.9 30.1Z"/><path data-k="sled" d="M81.5 8.7L82 10.2L80.7 12.9L79.6 14.1L78 14.8L77 16L74.3 17.3L74.1 17.7L74.4 17.8L75.5 17.1L76.4 17.2L76.4 17.7L74.7 21.1L75.1 21.4L75.8 21.4L76.5 22.1L76.7 23.6L79.8 26.4L81.9 26.8L82.4 27.4L82.5 28.1L81.4 30L79.8 31.1L76.7 30.5L73.1 30.5L72.3 31.6L72 33.5L71.5 33.9L71.2 34.8L71.2 36.1L70.7 36.2L70.4 37.2L69.8 37.5L69.6 39.3L69.2 39.7L68.2 42.9L67.6 43.3L66.8 42.3L66 43.4L66.1 43.9L68.9 46.7L71.1 48.1L72.5 51.3L72.5 51.7L68.1 58.1L66.9 58.6L65.3 60.1L62.1 60L61.9 59.8L62 59L63.6 56.8L64.1 56.5L65.1 56.3L65.9 55L68.5 53.4L69.4 52.1L68.5 51.3L67.7 50.1L62.5 48.1L62.3 48.8L62.1 51.8L62.6 53.1L62.6 54.7L62.1 57.3L60.1 58.4L57.4 59.2L53.7 61.3L49.3 61.4L45.7 59.6L45.5 59.1L45.8 58.8L49.6 57.2L50.2 57.2L51.5 58.7L51.6 58.3L52.3 57.5L58.8 56.2L59.5 55.8L59 53.9L57 49.5L57.3 47.6L56.4 46.3L55.5 46.8L53.7 46.8L53.2 46.4L51.6 46.7L48.8 46.7L44.9 45.9L43.6 48.6L43.7 48.9L44.6 49.1L41.3 53.6L41.3 56.7L43.1 61.7L44.2 63.3L44 65.3L44.4 66.6L44.4 69.8L44.1 70L41.7 68L40.5 66.7L41 64.9L40.4 64L40.4 62.7L38.7 58L37.7 56.5L36.6 52.6L38.3 51.2L38.3 50.7L36.2 50.7L36.1 49.4L36.5 48.9L36.3 48.6L31.7 47L30.5 48.5L26.8 49.3L25.4 50.7L23.6 55.3L22.8 59L21.5 60.1L20.8 61.8L18.8 64.2L18.2 64.4L17.5 59.2L18.3 58.3L19.3 57.9L19.1 57.5L19.2 57L20.2 55.8L21.7 50.5L21.6 49L22.1 48L21.9 47.5L23.4 44.9L26.2 45L28.1 43.9L29 42.7L29.3 39.9L27.6 38.8L24.4 39.1L23.8 37.3L24.8 36.9L27.2 36.7L28 35.6L26.5 35.2L26.3 35L26.6 34.8L26.5 34.3L30.2 34.4L30.6 33.8L30.6 32.8L29.3 32.4L28.1 31.2L26.2 30.7L25.4 29.5L25.4 27L27 27.1L29.8 27.9L30.8 27.7L33.9 29L36.2 27.9L39.3 27.4L43 28.3L50 28.8L50.5 28.5L51.2 27.5L52.3 27.2L53.9 28L54.7 27.2L56.2 26.7L57.9 27L58.3 26.5L60.1 26.5L60.4 26.2L61.4 25.8L61.7 25.3L62.6 24.9L65.9 21.9L64.5 20.5L63.7 17L64.3 16.9L67 17.6L62.5 14.3L60.9 12.6L59.1 9.2L56.6 6.6L55.5 3.9L55.6 2.5L56 2L56.5 2.1L57.7 5.3L58.9 6.6L59.3 6.8L60.7 0.5L61.6 0L62.2 0.4L61.4 5.6L61.2 9.1L63.1 12L63.5 12.4L64 11.7L64.5 10L65.8 8.4L66.1 8.5L66.4 8.9L66.2 10.4L65.1 13.1L65.1 13.7L68.6 15.9L69.6 15.6L70.9 13.7L71.3 13.8L71.2 15.8L70 17.1L70.3 17.8L71.2 18.8L71.5 18.8L71.7 18.6L71.5 16.9L72.2 15.1L72.2 11.4L71.7 9.3L70.2 6.6L68.3 5.3L67 3.9L67.1 3L67.6 3L69.2 4.1L69.5 3.9L69.4 3L68.1 0.8L68.3 0.3L69 0.2L70.2 1.5L70.7 2.9L71 4.7L72.1 6.9L72.7 7.4L72.9 7.4L73.2 7L73.5 3.1L74.1 2.9L74.6 3.4L75 6L74.1 8.3L73.9 9.8L74.1 13.3L74.4 13.5L76 13.7L77.2 13.3L77.7 11.5L78.1 11.1L78.4 11.2L78.6 12L78.9 12.2L80.4 10.7L80.7 8.6L81.2 8.3ZM34.4 46.7L34.7 47.1L36.7 48.3L37 48.3L38.3 46.8L38.1 46.4L35.8 46.2Z"/><path data-k="rc" d="M19.9 56.2L21.4 56.7L22.2 57.6L22.5 58.8L22 60.3L21.1 61.1L19.9 61.4L18.4 60.9L17.6 60L17.3 58.8L17.8 57.3L18.7 56.5ZM85 56.2L86.5 56.7L87.3 57.6L87.6 58.8L87.1 60.3L86.2 61.1L85 61.4L83.5 60.9L82.7 60L82.4 58.8L82.9 57.3L83.8 56.5ZM0 34L0.2 33.7L1 33.5L16.2 37.3L16.9 37.8L17.4 38.8L17.3 39.8L16.2 40.8L17.7 41.7L17.9 42.9L19 43L21.4 44.4L25.1 43.5L26.8 42.4L27.5 37.2L27.8 36.5L27.4 20.8L28 20.3L28.6 20.8L28.9 36.5L29.3 37.9L29.6 41L30 41.7L37.5 40L39 39.3L45.4 38.6L49.2 38.7L53.3 39.4L57.1 40.7L57.7 41.1L57.6 41.4L57.9 41.7L63.3 44.5L70 48.6L75.2 48.8L75.7 48.3L75.7 46.6L76 46.1L76.9 45.7L77.9 46L79.5 45.9L81.1 46.7L83 48.3L85.1 48.2L88.1 48.7L90.4 49.7L92.3 51.1L93.8 52.8L94.9 54.7L95.5 56.5L95.8 59.2L96 59.4L96.5 59.1L97.8 59.1L99.9 59.4L99.9 64.3L99 65.1L98.3 65.3L93.9 65.4L92.3 67.1L90.4 68.5L87.9 69.6L85.3 70L82.7 69.8L79.6 68.7L77.8 67.5L75.2 64.6L69.1 64.1L58.3 64.1L56.6 64.5L36.7 64.5L29.9 64.1L28.5 66L26.9 67.6L24.2 69.2L21.1 70L18.8 70L16.7 69.6L14.7 68.8L12.4 67.2L11.3 66.1L10.1 64.2L5.7 60.4L5.3 59.5L5.1 56.3L5.6 55.9L6.8 55.8L7.3 55.5L7.8 52.9L7.1 52.6L5.1 52.5L4.5 52.2L4.8 49.5L4 48.9L4 48.5L4.6 48L7.2 47.2L11.5 46.8L11.8 46.1L11.8 45L12.4 43.8L12.2 42.6L11.2 42.1L7.7 41.6L2.4 40.3L1.8 39.4L0.9 37.1ZM19.9 52.1L17.4 52.6L15.6 53.7L14.5 54.9L13.7 56.3L13.2 58.8L13.7 61.3L14.8 63.1L16 64.2L17.4 65L19.9 65.5L22.4 65L24.2 63.9L25.3 62.7L26.1 61.3L26.6 58.8L26.1 56.3L25 54.5L23.8 53.4L22.4 52.6ZM85 52.1L82.5 52.6L80.7 53.7L79.6 54.9L78.8 56.3L78.3 58.8L78.8 61.3L79.9 63.1L81.1 64.2L82.5 65L85 65.5L87.5 65L89.3 63.9L90.4 62.7L91.2 61.3L91.7 58.8L91.2 56.3L90.1 54.5L88.9 53.4L87.5 52.6Z"/><path data-k="runner" d="M50 0L49 0.3L47.4 1.2L46.1 3.3L45.6 4.7L46.2 7.9L46.7 9.3L48.2 10.8L48.3 11.3L47.7 12.3L45.5 12.8L42.4 14.4L40.9 15.8L40.4 16.9L39 18.6L37.3 22.5L37.2 26L38.8 32.7L39.1 35.2L40 36.4L41.8 36.7L42.2 37.2L42.7 38.8L45.6 41.8L45.5 42.4L44.5 43.6L44.4 45.3L45.5 45.6L48.8 45.5L50.8 42.4L51 42.7L51.2 44.6L52.4 48.5L52.8 51.1L52.2 52.3L51.8 53.6L51.8 54.9L52.3 56.1L52.2 59.6L51.2 60.3L50.8 61.8L50 62.9L50 63.9L50.7 65L52.5 66.2L52.6 68.3L53 69.1L54.4 70L56.6 69.9L57.5 69.2L57.5 67.5L55.7 64.2L55.3 62.2L54.5 61.4L54.5 60.9L56.8 54.5L57.1 50.3L57.8 46.8L57.8 42.3L58.3 41.1L58.8 40.7L56.8 33.6L56.4 32.8L56.8 31.5L56 29.5L56 28.7L56.3 28.3L58.3 27.7L60.2 28.6L61.8 28.2L62.8 27.3L62.9 25.6L61.9 21.8L60.5 18.7L60.2 16.8L59 14.7L58 13.9L56.6 13.6L53 11.7L53 11.2L54.6 9.6L55.2 8.2L55.8 5.6L55.8 4.4L55.2 3L53.8 0.9L52 0.1ZM56.5 24.9L57.6 23.3L58.1 23.6L58.9 24.8L58.8 25.1L58.1 25L56.8 25.3ZM42.6 21.5L43.1 21.7L44.6 25.8L44.7 30L43.7 33.4L43 34.5L42.7 34.3L42.5 33.2L42 32.5L40.7 31.1L40.3 29L40.6 26.6L40.4 23.3Z"/></svg>
+      <canvas id="dmgBit" width="18" height="38" aria-hidden="true"></canvas> <!-- (v0.163 8비트: 실제로 남은 네모를 위에서 본 그림) -->
+      <div class="dmg-num"><small id="dmgLabel">내구도</small><span><b id="dmgPct">100</b><i>%</i></span></div>
+    </div>
+  </div>
+  <div id="own" hidden><b>조종하는 사람이 치였어요!</b><div><i>5</i><span>초 뒤 다시 조종해요</span></div></div> <!-- (v0.160) -->
+  <div id="bitCont" hidden><b>CONTINUE</b><i><u></u><u></u><u></u><u></u><u></u></i></div> <!-- (v0.163 8비트: 부서진 자리에서 다시 쌓이는 동안) -->
+  <div id="retire" hidden><b>리타이어</b><div><i>5</i><span>초 뒤 새 차로 나와요</span></div></div>
+  <!-- 출발 (v0.051): 불이 꺼진 뒤 가속을 누른 반응 시간 · 부정 출발 (2인용은 반쪽마다) -->
+  <div id="react" class="react" hidden><small></small><b></b><span></span></div>
+  <div id="react2" class="react" hidden><small></small><b></b><span></span></div>
+  <!-- 드리프트 평가 (v0.060): 드리프트가 끝나면 BAD·GOOD·GREAT·PERFECT + 그 드리프트 점수 (2인용은 반쪽마다) -->
+  <div id="dRate" class="drate" hidden><b></b><span><em></em><i></i></span></div>
+  <div id="dRate2" class="drate" hidden><b></b><span><em></em><i></i></span></div>
+  <!-- 관전 (v0.036): 아래 가운데 — 이전 차 · 보는 차(이름·순위) · 다음 차 · 결과 -->
+  <div id="watchBar" hidden>
+    <button id="wPrev" class="w-arrow" aria-label="이전 차"></button>
+    <div class="w-who"><small>관전 중</small><b id="wName">-</b><span id="wPos"></span></div>
+    <button id="wNext" class="w-arrow" aria-label="다음 차"></button>
+    <button id="wResult" class="w-res">결과 보기</button>
+  </div>
+  <!-- 튜토리얼 (v0.075, 사용자 결정 '직접 달리며 배우기'): 몇 번째 · 할 일 · 진행 막대 · 건너뛰기 -->
+  <div id="tut" hidden>
+    <div id="tuPic" class="tu-pic"></div>
+    <div class="tu-in">
+      <div class="tu-head"><span class="tu-tag">튜토리얼 <b id="tuNum">1/5</b></span><span id="tuDots" class="tu-dots"></span><button id="tuSkip" class="tu-skip">건너뛰기</button></div>
+      <div id="tuTitle" class="tu-title"></div>
+      <div id="tuText" class="tu-text"></div>
+      <div class="tu-foot"><i id="tuBar" class="tu-bar"><b></b></i><span id="tuVal" class="tu-val"></span></div>
+    </div>
+  </div>
+  <div id="keys" class="keys" hidden></div><div id="keys2" class="keys" hidden></div>
+  <div id="wrong" hidden><span>역주행</span></div>
+  <!-- (v0.047) 맨 처음 차가 들어온 뒤 남은 시간 (15초 안에 들어와야 함) -->
+  <div id="elim" class="elim" hidden></div><div id="elim2" class="elim" hidden></div> <!-- (v0.141 서바이벌: 꼴찌 경고) -->
+  <div id="endCd" hidden><span id="endCdL">남은 시간</span><b id="endCdN">15</b></div>
+</div>
+
+<div id="tip" class="off" role="status"></div> <!-- 도움말: 달릴 땐 아래 가운데, 메뉴에선 위 가운데 -->
+<!-- 폰 한 대 모드: 화면 오른쪽 절반 = 가속, 왼쪽 절반 = 브레이크 -->
+<div id="soloPad" hidden><div class="pedal brake"><span>브레이크</span></div><div class="pedal gas"><span>가속</span></div></div>
+<!-- 버튼 운전 (v0.066, 폰 조향 '버튼'): 왼쪽 엄지 ◀ ▶, 오른쪽 엄지 드리프트·부스트 / 브레이크·가속 (누른 채 옆 버튼으로 밀어도 됨). 누르는 자리는 네모 칸, 보이는 건 그 안의 동그라미 -->
+<div id="soloBtnPad" class="bpad" hidden>
+  <div class="bp-l"><button data-b="left" aria-label="왼쪽"><i></i></button><button data-b="right" aria-label="오른쪽"><i></i></button></div>
+  <div class="bp-r"><button data-b="side">드리프트</button><button data-b="boost">부스트</button><button data-b="brake">브레이크</button><button data-b="gas">가속</button></div>
+</div>
+<!-- 수동 변속 (폰 한 대 모드): 엄지 위쪽, 왼쪽 = 내림 · 오른쪽 = 올림 -->
+<div id="soloShift" hidden><button id="soloDown" class="shiftBtn down" aria-label="기어 내림"></button><button id="soloUp" class="shiftBtn up" aria-label="기어 올림"></button></div>
+
+<!-- 처음 화면 (v0.170 사용자 결정 "노란 큰 글자 처음 화면만 맘에 드는데 일단 킵해"): 노을 사진 위 큰 글자 + 오른쪽 아래 하기 단추. 폰 핸들 연결 QR은 두 번째 단추를 눌러야 나옴 (v0.071 사용자 결정) -->
+<section id="lobby" class="overlay">
+  <div class="bgs"><img src="img/ui/lobby.webp?v=2e49a606" alt=""></div>
+  <h1 class="mark">STEERFONE</h1>
+  <div id="lbMain" class="stk">
+    <button id="lbPhone" class="go" hidden>연결된 폰으로 하기</button>
+    <button id="solo" class="go solo">이 폰으로 하기</button>
+    <button class="go kb">키보드로 하기</button>
+    <button id="lbSetBtn" class="go alt">폰을 핸들로 쓰기</button>
+  </div>
+  <button class="ha-open" hidden><img src="img/icon-180.png?v=d11e111c" alt=""><span><b>앱으로 설치하기</b><small>주소창 없이 화면에 꽉 차요</small></span></button>
+  <div id="lbSet" class="lb-qr" hidden>
+    <button id="lbBack" class="back"><b>폰을 핸들로 쓰기</b></button>
+    <div id="qr"></div>
+    <p id="lobbyMsg">연결 준비 중…</p>
+    <button id="urlCopy" class="link" hidden>주소 복사</button>
+    <p id="url" class="url" hidden></p>
+  </div>
+</section>
+
+<script>
+// (v0.202) 게임 코드가 다 오기 전에 단추를 눌렀으면 기억해 뒀다가, 준비되면 바로 눌러 줌 (js/main.js 끝)
+window.__early = function (e) { var b = e.target.closest && e.target.closest('button'); if (b) window.__press = b; };
+document.getElementById('lobby').addEventListener('click', window.__early);
+// 영어: 처음 화면 글은 코드가 오기 전에 바로 바꿈 (나머지는 js/ko.js. 말은 js/lang/en.js와 같게)
+if (window.__lang === 'en') { var W = { '연결된 폰으로 하기': 'Play with your phone', '이 폰으로 하기': 'Play on phone', '키보드로 하기': 'Use keyboard', '폰을 핸들로 쓰기': 'Use phone as wheel', '앱으로 설치하기': 'Install as an app', '주소창 없이 화면에 꽉 차요': 'Full screen, no address bar' };
+  document.querySelectorAll('#lbMain button, #lobby .ha-open b, #lobby .ha-open small').forEach(function (e) { if (W[e.textContent]) e.textContent = W[e.textContent]; }); document.documentElement.classList.add('tr'); }
+</script>
+
+<!-- 메뉴 (v0.170): 모드마다 다른 게임 장면 위에 모드 이름 한 줄 + 고르는 것 한 줄 + 시작. 고르는 단추(.opt)의 글은 js/main.js OPT -->
+<section id="menu" class="overlay" hidden>
+  <div id="mBg" class="bgs"></div>
+  <div id="mMain">
+    <header class="top"><button id="homeBtn" class="back" aria-label="처음 화면으로"><b class="mark small">STEERFONE</b></button><nav><button id="tutBtn">튜토리얼</button><button id="setBtn">설정</button></nav></header>
+    <div class="m-low">
+      <div class="modes" id="mModes" role="radiogroup" aria-label="모드"><button role="radio" data-v="race">레이스</button><button role="radio" data-v="free">자유 주행</button><button role="radio" data-v="online">온라인</button><button role="radio" data-v="split">2인용</button></div>
+      <!-- 온라인 (v0.033): 방 만들기 / 친구 코드로 들어가기 → 방 코드·사람 자리 -->
+      <div class="on-row online-only" id="onJoinRow"><button id="onCreate">방 만들기</button><span class="on-code"><input id="onCode" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="친구 방 코드"><button id="onJoin">들어가기</button></span></div>
+      <div class="on-row online-only" id="onRoom" hidden><span class="on-code"><img id="onQr" class="on-qr" alt="QR" hidden><b id="onCodeShow" class="code">-</b><button id="onCopy">링크 복사</button><button id="onLeave">나가기</button></span><div id="onPlayers" class="slots"></div></div>
+      <!-- 한 화면 2인용 (v0.042): 화면 좌우 반반, 2P는 두 번째 폰이나 키보드 (방향키) -->
+      <div class="split-only p2con" id="p2Con"><div class="p2qr" id="qrP2"></div><div><b id="p2State">2P는 방향키로 달려요</b><span id="p2Help"></span></div></div>
+      <div class="opts" id="mOpts">
+        <button id="onCar" class="opt online-only"></button>
+        <button class="opt split-only" data-k="ai2"></button>
+        <button class="opt online-only host-set" data-k="aifill"></button>
+        <button class="opt race-only" data-k="rule"></button>
+        <button class="opt race-only gp-row" data-k="gpn"></button>
+        <button class="opt race-only laps-row" data-k="laps"></button>
+        <button class="opt race-only" data-k="level"></button>
+        <button class="opt race-only" data-k="aifit"></button>
+      </div>
+      <p id="ruleHelp" class="hint" hidden></p>
+      <p id="onMsg" class="hint online-only"></p>
+    </div>
+    <button id="startBtn" class="go">시작</button>
+  </div>
+  <!-- 맵 고르기 (v0.067): 경치 사진 + 코스 모양, 누르면 바로 출발 (다른 맵이면 다시 불러온 뒤 출발) -->
+  <div id="mMap" hidden>
+    <div class="mapcards" id="mapCards"></div>
+    <header class="top"><button id="mapBack" class="back"><b>맵 고르기</b></button><nav><button id="mapRand">랜덤</button></nav></header>
+  </div>
+  <div id="mSet" hidden>
+    <header class="top"><button id="setDone" class="back"><b>설정</b></button></header>
+    <div class="sets" id="mSets">
+      <button class="opt" data-k="gearbox"></button>
+      <button class="opt" data-k="steer"></button> <!-- (v0.066) 폰 조향: 폰을 돌리기 · 버튼(◀ ▶) — 폰 한 대 모드와 핸들 폰 -->
+      <button class="opt solo-only" data-k="sens" hidden></button> <!-- (v0.158) 이 폰 하나로 할 때 조향 감도 (핸들 폰은 폰 쪽 설정) -->
+      <button class="opt" data-k="camk"></button>
+      <button class="opt gap" data-k="gfx"></button>
+      <button class="opt" data-k="fps" id="fpsRow" hidden></button> <!-- (v0.175 발열: 120Hz 넘는 화면에서만) -->
+      <button class="opt" data-k="fs" id="fsRow"></button>
+      <button class="opt gap" data-k="music"></button>
+      <label class="opt vol"><span>배경 음량</span><input id="musicVol" type="range" min="0" max="100" step="5" aria-label="배경 음량"><b id="musicVolV"></b></label> <!-- (v0.121) 효과음은 그대로 -->
+      <p id="setHelp" class="hint"></p>
+    </div>
+  </div>
+</section>
+
+<!-- 탈것 고르기 (v0.098 → v0.170 사용자 "육각형 다시, 가로로 줄세우는 식 말고"): 왼쪽 이름을 세로로 (고른 것만 크게), 가운데 3D 탈것(끌어서 돌리기), 오른쪽 육각형 + 능력(누르면 3D에서 보여 줌). js/pick, css/pick.css -->
+<section id="pick" aria-label="탈것 고르기" hidden>
+  <header class="top"><button id="pkBack" class="back"><b><i id="pkTag"></i>탈것 고르기</b></button></header>
+  <div id="pkView"></div>
+  <div id="pkCars" role="radiogroup" aria-label="탈것"></div>
+  <div id="pkCol" class="cl" role="radiogroup" aria-label="색"></div>
+  <aside id="pkInfo">
+    <div id="pkHex" class="hx"></div>
+    <button id="pkSkill" type="button"></button>
+  </aside>
+  <button id="pkNext" class="go">다음</button>
+  <p class="pk-keys"><kbd>↑</kbd><kbd>↓</kbd>탈것<kbd>←</kbd><kbd>→</kbd>색<kbd>스페이스</kbd>능력</p>
+</section>
+
+<section id="finish" class="overlay dim" hidden>
+  <div class="sheet">
+    <h2 id="finishTitle">완주</h2>
+    <table id="results"></table>
+    <p id="finNote" class="hint"></p>
+  </div>
+  <div class="stk"><button id="finGoBtn" class="go" hidden>바로 발표 보기</button><button id="finWatchBtn" class="go alt" hidden>관전</button><button id="finMenuBtn" class="go alt">메뉴</button></div>
+</section>
+
+<!-- 점수 합산 (v0.047): 항목마다 모두 같이 올라가다 낮은 사람부터 멈춤 → 합계 1등이 우승 -->
+<section id="score" class="overlay" hidden>
+  <div id="rpTag" class="rp-tag" hidden><b>리플레이</b><span></span></div>
+  <!-- (v0.064) 리플레이 중계 자막 — 항목 · 그 차 · 기록 (숫자가 올라가다 쾅). (v0.112) 왼쪽 순위판과 같이 나와서 오른쪽 아래 -->
+  <div id="rpCall" class="rp-call" hidden>
+    <div class="rc-cat"><b></b></div>
+    <div class="rc-who"><i></i><span></span><small></small></div>
+    <div class="rc-val"><em class="rc-pre"></em><b class="rc-num"></b><span class="rc-unit"></span><i class="rc-chip"></i><small class="rc-extra"></small></div>
+    <div class="rc-desc"></div>
+  </div>
+  <div class="rp-btns"><button id="rpNext">다음<small>Enter</small></button><button id="rpSkip">건너뛰기</button></div>
+  <div class="sc-card">
+    <div class="sc-head" id="scHead"><h2 id="scTitle">점수 합산</h2><span class="sc-step" id="scStep"></span><button id="scNext" class="sc-skip" hidden>다음</button><button id="scSkip" class="sc-skip" hidden>건너뛰기</button></div>
+    <div class="sc-cat"><b id="scCat"></b><span id="scDesc"></span></div>
+    <ol id="scRows"></ol>
+    <p id="scWait" class="hint" hidden>점수를 모으는 중…</p>
+  </div>
+  <div class="stk" id="scBtns" hidden><button id="scAgain" class="go">다시 하기</button><button id="scNextMap" class="go alt" hidden>다음 맵</button><button id="scMenu" class="go alt">메뉴</button></div>
+</section>
+
+<!-- (v0.158 조작감 피드백) 일시정지: 달리는 중 메뉴·Esc·폰 '일시정지' → 바로 끝내지 않고 이 판 (js/main.js PZ) -->
+<section id="pzBox" class="overlay dim" hidden>
+  <div class="sheet"><h2>일시정지</h2><p id="pzNote"></p></div>
+  <div class="stk"><button id="pzGo" class="go">계속하기</button><button id="pzRestart" class="go alt">처음부터</button><button id="pzMenu" class="go alt">메뉴로</button></div>
+</section>
+
+<!-- (v0.161 사용자 요청 "그랑프리나 서바이벌 처음하는 사람 간단하게 설명하게" — 사용자 결정 '시작 누르면 그림 카드 한 번') js/main.js RULEC · 그림 js/tutpic.js rulePic -->
+<section id="ruleCard" class="overlay dim" hidden>
+  <div class="sheet"><h2 id="rlTitle"></h2><ol id="rlLines" class="numl"></ol></div>
+  <div id="rlPic" class="tu-pic"></div>
+  <div class="stk"><button id="rlOk" class="go">알겠어요</button></div>
+</section>
+
+<section id="pause" class="overlay dim" hidden>
+  <div class="sheet"><h2><span id="pauseWho">폰</span> 연결이 끊겼어요</h2><p>폰에서 다시 연결하는 중이에요. 안 되면 아래 QR을 다시 찍으세요.</p><div id="qr2"></div></div>
+  <div class="stk"><button class="go alt kb">키보드로 하기</button></div>
+</section>
+
+<section id="soloZero" class="overlay" hidden>
+  <div class="bgs"><img src="img/ui/lobby.webp?v=2e49a606" alt="" loading="lazy"></div>
+  <!-- (v0.161 사용자 요청 "처음할 때 나오는 가운데 맞추기 그거 빨간색으로 크게 추천하지말고 버튼으로를 좀 추천하게해줘") 처음이면 '버튼으로'가 먼저. 기울이기로 해 본 사람(.tilt)은 예전처럼 '가운데 맞추기'가 먼저 -->
+  <div class="sheet"><h2 id="soloZT">어떻게 조종할까요?</h2><p id="soloHint">나중에 설정에서 바꿀 수 있어요</p></div>
+  <div class="stk ctl">
+    <button id="soloBtnMode" class="go"><b>버튼으로 하기</b><small>화면의 화살표를 눌러서 꺾어요</small></button>
+    <button id="soloZeroBtn" class="go"><b>기울여서 하기</b><small>폰을 가로로 두 손에 쥐고, 똑바로 든 채 누르세요</small></button>
+  </div>
+</section>
+
+<!-- 그래픽을 바꿔 다시 불러온 뒤 (폰 한 대 모드): 한 번 눌러 이어서 하기 (전체화면·센서는 누름이 있어야 켜짐) -->
+
+<!-- 세로로 들고 있을 때 (v0.170): 처음 화면이 통째로 옆으로 누워 있어서 폰을 돌리면 바로 섬 -->
+<div id="rotate" class="overlay">
+  <div class="ro-bg"><img src="img/ui/lobby.webp?v=2e49a606" alt="" loading="lazy"></div>
+  <div class="ro-mark" aria-hidden="true">STEERFONE</div>
+  <div class="ro-in"><b>폰을 가로로 돌려 주세요</b>
+    <p class="rot-solo">화면이 안 돌아가면 폰을 가로로 쥔 채 아래를 누르세요. 화면을 대신 돌려 줘요.</p></div>
+  <button class="ha-open" hidden><img src="img/icon-180.png?v=d11e111c" alt=""><span><b>앱으로 설치하기</b><small>주소창 없이 화면에 꽉 차요</small></span></button>
+  <button id="soloPortrait" class="go rot-solo">이 폰으로 하기</button>
+</div>
+
+<!-- (v0.166 사용자 "사파리에서 전체화면 되게 해놓음?") 아이폰 브라우저에서만: 홈 화면에 추가하는 법 (js/homeadd.js) -->
+<section id="haBox" class="overlay" hidden>
+  <div class="sheet"><h2>앱으로 설치하기</h2><p>홈 화면에 추가하면 앱처럼 열리고, 주소창 없이 화면에 꽉 차요</p>
+    <ol class="numl">
+      <li><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 10H6.2v10.5h11.6V10h-2.3M12 14.5V3.6M8.4 7 12 3.4 15.6 7"/></svg><span data-en="Tap <b>Share</b>"><b>공유</b>를 눌러요</span><small id="haWhere"></small></span></li>
+      <li><span><span data-en="Tap <b>Add to Home Screen</b>, then <b>Add</b>"><b>홈 화면에 추가</b>를 누르고 <b>추가</b></span><small>안 보이면 목록을 아래로 내려 보세요</small></span></li>
+      <li><span><img src="img/icon-180.png?v=d11e111c" alt=""><span data-en="Open it from <b>STEERFONE</b>"><b>STEERFONE</b>으로 열어요</span><small>홈 화면에 생긴 아이콘이에요</small></span></li>
+    </ol>
+  </div>
+  <div class="stk"><button id="haOk" class="go">알겠어요</button></div>
+</section>
+<div id="ver"></div>
+</body>
+</html>
