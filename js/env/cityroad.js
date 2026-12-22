@@ -46,13 +46,21 @@ ${LAMP_GLSL}
 // 헤드라이트가 비춘 바닥 + 차 밑 그늘 (uLampP: 차 앞 끝, uLampD.w: 차 반쪽 너비 m)
 float carShade(vec3 w) { float k = 1.; for (int i = 0; i < 4; i++) { float hw = uLampD[i].w; if (hw <= 0.) continue; vec3 v = w - uLampP[i].xyz; vec2 d = uLampD[i].xz; float a = dot(v.xz, d) + hw * 2.3, b = length(v.xz - d * dot(v.xz, d)), h = v.y + .7; k *= 1. - .82 * exp(-powp(b / (hw * 1.08), 4.) - powp(abs(a) / (hw * 2.55), 4.)) * smoothstep(1.4, .1, abs(h)); } return k; }
 // 빗방울이 물에 떨어져 퍼지는 고리 (기울기)
-vec2 drops(vec2 p, float t) { vec2 g = vec2(0.); for (int i = 0; i < 2; i++) { vec2 c = floor(p), e = fract(p) - .5; float k = h12(c + float(i) * 17.), q = t * (1.1 + k * .5) + k * 9., a = fract(q); e -= (h22(c + floor(q) * 3.1) - .5) * .5; float r = length(e), w = sin((r - a * .42) * 60.) * smoothstep(.06, .0, abs(r - a * .42)) * (1. - a); g += e / (r + 1e-3) * w; p = p * 1.7 + 3.3; } return g; }
+#ifdef LOW
+#define DROPS 1
+#else
+#define DROPS 2
+#endif
+vec2 drops(vec2 p, float t) { vec2 g = vec2(0.); for (int i = 0; i < DROPS; i++) { vec2 c = floor(p), e = fract(p) - .5; float k = h12(c + float(i) * 17.), q = t * (1.1 + k * .5) + k * 9., a = fract(q); e -= (h22(c + floor(q) * 3.1) - .5) * .5; float r = length(e), w = sin((r - a * .42) * 60.) * smoothstep(.06, .0, abs(r - a * .42)) * (1. - a); g += e / (r + 1e-3) * w; p = p * 1.7 + 3.3; } return g; }
 vec3 wetRefl(vec3 V, float L, vec2 dn, float rough, float wet) {
   if (uRain > .01) dn += drops(vW.xz * 2.6, uTime) * .020 * uRain * wet * smoothstep(34., 6., L);
   float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))), k = 0.; vec3 r = vec3(0.), e = vec3(0.);
 #ifdef MIRROR
   k = smoothstep(1.5, .5, abs(dot(vW, uReflP.xyz) - uReflP.w));
   if (k > 0.) { vec2 uv = vR.xy / vR.w; float ws = 0.; for (int i = 0; i < 8; i++) { float t = (float(i) + jit) / 8. - .42, w = exp(-t * t * 5.); r += w * min(textureLod(uRefl, uv + vec2(dn.x, dn.y + t * (.03 + rough * .34)), rough * 4.2).rgb, 9.); ws += w; } r /= ws; }
+#endif
+#ifdef LOW
+  return min(textureLod(uEnv, vec3(V.x + dn.x * 9., -V.y + .10 * rough, V.z + dn.y * 9.), 1.7 + rough * 3.6).rgb, 7.) * uEnvK;
 #endif
   if (k < 1.) { vec3 R = normalize(vec3(V.x + dn.x * 9., -V.y, V.z + dn.y * 9.)); for (int i = 0; i < 3; i++) e += min(textureLod(uEnv, normalize(R + vec3(0., (float(i) - .7) * (.06 + rough * .42) * (.6 + .4 * jit), 0.)), 1.5 + rough * 3.2).rgb, 7.) * uEnvK / 3.; }
   return mix(e, r, k);
@@ -86,8 +94,8 @@ void main() {
   { float fd = max(fw.y / 1.1, 0.), on = bar(ad - 4.66, 50., .075, fw.x) * bar(s, 3.2, 1.1, fw.y), g = smoothstep(.32, .0, abs(fract(s * .0125 - uTime * .62) - .5)); col += mix(za, zb, g * .6) * on * (.55 + 3.6 * g) * (1. - .5 * smoothstep(.6, 2., fd)); }
   gl_FragColor = vec4(cityFog(col, vW), 1.);
 }`;
-export function roadMesh(track, s0, s1, U, mirror = true) {
-  const W = track.wallHalf, m = new THREE.Mesh(ribbon(track, s0, s1, [[-W - 0.3, 0], [W + 0.3, 0]]), new THREE.ShaderMaterial({ defines: mirror ? { MIRROR: 1 } : {}, uniforms: { uAir: AIR, ...wetUniforms(U), uHalf: { value: W + 0.3 }, uLen: { value: track.length }, uTun: U.uTun }, vertexShader: ROAD_VERT, fragmentShader: ROAD_FRAG, side: THREE.DoubleSide })); m.frustumCulled = false; return m;
+export function roadMesh(track, s0, s1, U, mirror = true, low = false) {
+  const W = track.wallHalf, m = new THREE.Mesh(ribbon(track, s0, s1, [[-W - 0.3, 0], [W + 0.3, 0]]), new THREE.ShaderMaterial({ defines: mirror ? { MIRROR: 1 } : low ? { LOW: 1 } : {}, uniforms: { uAir: AIR, ...wetUniforms(U), uHalf: { value: W + 0.3 }, uLen: { value: track.length }, uTun: U.uTun }, vertexShader: ROAD_VERT, fragmentShader: ROAD_FRAG, side: THREE.DoubleSide })); m.frustumCulled = false; return m;
 }
 
 // ---------- 난간벽·고가 상판·쇠: 부분 0 안쪽 면(LED 등) · 1 껍질 · 2 고가 밑 · 3 쇠 · 4 LED · 5 LED 둘째 색 ----------

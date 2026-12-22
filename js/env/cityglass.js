@@ -96,7 +96,18 @@ vec3 goods(vec2 p, float w, float h, float sd, vec3 W, float f) {
   vec2 g = vec2(p.x / w, p.y / h), c = floor(g), e = fract(g); float n = h12(c + sd), m = h12(c.yx * 1.7 + sd + 9.), far = smoothstep(.12, .45, f / w); vec3 k = mix(ledCol(n * .999), vec3(.75), .35 + .4 * step(.7, m));
   float on = step(.08, e.x) * step(e.x, .92) * step(.13, e.y) * step(e.y, .42 + .48 * m); return W * mix(vec3(.05) + .22 * step(e.y, .11) + k * on * (.30 + .45 * e.y) * (.75 + .5 * step(.5, fract(e.y * 3. + m * 5.))), vec3(.05) + k * .20, far);
 }
-#ifndef LOW
+#ifdef LOW
+// 약한 기기: 안쪽 깊이 없이 창에 붙인 그림으로 (가게마다 다르게)
+vec3 shopFlat(vec2 p, int kd, float sd, vec3 W, float f, vec3 a, vec3 b) {
+  vec3 col = W * (.05 + .10 * smoothstep(0., 3.6, p.y)); float n;
+  if (kd == 1) { float c = floor(p.x / .24); n = h11(c + sd); col = W * .16 + mix(ledCol(n * .999), vec3(.8), .55) * W * .22 * step(.75 + .4 * h11(c * 1.7 + sd), p.y) * step(p.y, 1.9) * step(.15, fract(p.x / .24)); }
+  else if (kd == 2) { vec2 e = vec2(p.x / 1.3, (p.y - .35) / 1.1), c = floor(e), u = fract(e); n = h12(c + sd); col = mix(a, b, n) * (.04 + step(.08, u.x) * step(u.x, .92) * step(.1, u.y) * step(u.y, .88) * step(0., e.y) * (.25 + .45 * step(.5, fract(u.y * 5. + u.x * 2. - uTime * (.8 + n))))); }
+  else if (kd == 3) { float c = floor(p.x / .82); col = W * (.20 + .16 * step(1.9, p.y)); col = mix(col, W * .03, step(length(vec2((fract(p.x / .82) - .5) * .82, max(abs(p.y - 1.05) - .28, 0.))), .20) * step(h11(c + sd), .6)); col = mix(col, W * vec3(.16, .08, .05), step(p.y, .9)); if (p.y > 2.3 && p.y < 3.) col = mix(a, vec3(.5, .04, .05), .4) * .36 * step(.05, fract(p.x / .9)); }
+  else if (kd == 4) { n = h12(floor(p / .11) + sd); col = W * .14 + (n > .62 ? mix(ledCol(.35 + .3 * fract(n * 9.)), vec3(1.), .2) * .4 : vec3(.03, .17, .06)) * step(p.y, .9 + .5 * h11(floor(p.x / .6) + sd)); }
+  else col = goods(p, .5, .5, sd, W * .5, f) * step(p.y, 2.5) + W * .10 * step(2.5, p.y);
+  return col + W * .9 * bar(p.y - 3.05, 50., .09, f);
+}
+#else
 vec3 shopIn(vec2 q, vec3 d, vec3 R, vec2 id, int kd, vec3 W, float f, vec3 a, vec3 b) {
   if (abs(d.x) < 1e-3) d.x = 1e-3; if (abs(d.y) < 1e-3) d.y = 1e-3; vec3 iv = 1. / d; float sd = floor(h12(id + 5.) * 90.), Z = 4.6 + 2.6 * h12(id + 3.);
   float ty = d.y > 0. ? (R.y - q.y) * iv.y : -q.y * iv.y, tx = d.x > 0. ? (R.x - q.x) * iv.x : -q.x * iv.x, tz = Z * iv.z, t = min(min(tx, ty), tz); vec3 h = vec3(q, 0.) + d * t, col; float g = f * (1. + t * .12) / max(d.z, .25), dim = kd == 2 ? .5 : 1.;
@@ -155,7 +166,7 @@ vec3 glass(vec3 V, vec3 N, vec3 lc, vec3 l2, bool shop) {
   else if (k1 < 1. && on > .5) col = mix(room(vec2(q.x, min(q.y, FH - SB - .01)), d, vec3(RW, FH - SB, hero > .5 ? 11. : 7.), id, C, max(f.x, f.y)), avg, k1);
   if (!shop && hero < .5) { float b = h12(id + 31.), cv = .25 + .65 * h12(id + 47.); if (b > .70) col = mix(col, C * (.20 + .10 * bar(q.y, .16, .08, f.y)), step(1. - cv, q.y / FH) * .85); } // 내려진 가리개
 #else
-  col = shop ? mix(goods(q, .62, .60, floor(sd * 90.) + rx, W * .55, max(f.x, f.y)) + W * 1.1 * bar(q.y - (FH - SB - .35), 50., .10, f.y), avg * .8, k1) * (.55 + .6 * q.y / FH) : avg * (.55 + 1.1 * smoothstep(.2, .95, q.y / FH));
+  col = shop ? mix(shopFlat(q, kd, floor(sd * 90.) + rx * 7., W, max(f.x, f.y), lc, l2), avg * .8, k1) : avg * (.55 + 1.1 * smoothstep(.2, .95, q.y / FH));
 #endif
   col = mix(col, mix(vec3(.24, .25, .40), lc * .55, (1. - hero) * .5) * vA.w, k2) + vec3(.0016, .0022, .006);
   // 승강기 통로: 세로로 어두운 줄 위를 불빛이 오르내림

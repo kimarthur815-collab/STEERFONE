@@ -12,7 +12,7 @@ export const MAPS = {
   desert: { id: 'desert', ownSide: -1, name: ko('사막 협곡'), tag: ko('점프대와 지름길'), title: ko('사막 협곡 · 2.8km · 점프·지름길'), desc: ko('협곡 바닥에서 절벽 위로, 골짜기를 뛰어넘고 내려오는 2.8km. 마른 강바닥 지름길'), def: desertDef },
   coast: { id: 'coast', ownSide: -1, name: ko('해안 고가'), tag: ko('산길과 바다'), title: ko('8자 고가 · 산길·해안'), desc: ko('산길과 해안을 지나는 8자 고가, 1.9km'), def: () => TRACK },
   winter: { id: 'winter', ownSide: 1, name: ko('겨울 산장'), tag: ko('얼음길'), title: ko('겨울 산장 · 2.2km · 얼음길'), desc: ko('눈 내리는 밤의 산골 마을. 큰 트리를 빙 돌아 전나무 숲을 넘고 언 호수를 가로지르는 2.2km'), def: winterDef },
-  city: { id: 'city', ownSide: 1, name: ko('도시'), tag: ko('네온과 고가도로'), title: ko('도시 · 2.5km · 네온·지름길'), desc: ko('비 내리는 밤의 미래 도시. 빌딩 사이 고가도로와 네온 터널, 뒷골목 지름길이 있는 2.5km'), def: cityDef },
+  city: { id: 'city', ownSide: -1, name: ko('도시'), tag: ko('네온과 고가도로'), title: ko('도시 · 2.5km · 네온·지름길'), desc: ko('비 내리는 밤의 미래 도시. 빌딩 사이 고가도로와 네온 터널, 뒷골목 지름길이 있는 2.5km'), def: cityDef },
   circuit: { id: 'circuit', ownSide: 1, name: ko('연습 서킷'), title: ko('연습 서킷 · 1.4km'), desc: ko('튜토리얼용 짧고 넓은 서킷'), tut: true, def: circuitDef }, // (v0.160 사용자 요청 "서킷은 튜토리얼용으로 다시 만들고 맵 선택에서는 없게")
 };
 export const PLAY_MAPS = Object.keys(MAPS).filter((id) => !MAPS[id].tut); // 고를 수 있는 맵 (v0.160 사용자 요청 "사막맵이 첫번째로" — 이 차례대로 카드·다음 맵·그랑프리)

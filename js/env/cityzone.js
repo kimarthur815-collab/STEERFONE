@@ -17,7 +17,7 @@ export const ZONES = [
     media: 0.25, love: ['dancer', 'saucer', 'terrace', 'vault'], art: ['a_palm', 'a_wave', 'a_glass', 'a_palm'], ads: [6, 0, 6, 9], cap: [1800, 5], sun: [[1.25, 0.82, 0.66], 1.5] },
   { id: 'tunnel', s: 1911, led: [[violet, pink], [blue, violet]], wall: [[0.36, 0.20, 1], [1, 0.90, 0.98]], air: [[0.040, 0.030, 0.190], [0.110, 0.030, 0.200], [0.005, 0.006, 0.026]], lamp: 1,
     media: 0, love: ['vault', 'terrace'], art: [], ads: [6, 4], cap: [2046, 3.4], sun: [[0.60, 0.60, 1.35], 1.3] },
-  { id: 'exit', s: 2183, led: [[green, teal], [teal, gold], [green, gold], [teal, white], [gold, green]], wall: [[0.05, 1, 0.46], [0.06, 0.70, 1]], air: [[0.011, 0.105, 0.080], [0.018, 0.052, 0.140], [0.003, 0.010, 0.022]], lamp: 1,
+  { id: 'exit', s: 2183, led: [[green, teal], [teal, gold], [green, gold], [teal, white], [gold, green]], wall: [[0.05, 1, 0.46], [0.06, 0.70, 1]], air: [[0.010, 0.078, 0.066], [0.018, 0.046, 0.135], [0.003, 0.009, 0.022]], lamp: 1,
     media: 0.12, love: ['terrace', 'vault', 'capsule', 'pine'], art: ['a_flower', 'a_cat', 'a_fish', 'a_heart'], ads: [8, 4, 7], cap: [2340, 4], sun: [[0.78, 1.0, 0.92], 1.4] },
 ];
 export const LAP = 2492; // 코스 길이 (시험에서 확인)
