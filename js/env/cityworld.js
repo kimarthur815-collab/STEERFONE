@@ -1,7 +1,7 @@
 // 도시 맵을 게임 화면에 끼움 (js/scene.js World): 그래픽 등급 · 구간마다 찍은 둘레 비침 · 젖은 길 거울 · 유리에 비친 탈것 · 빛과 화면 색
 import * as THREE from 'three';
 import { CITY } from '../city.js';
-import { CityView, LOOK } from './cityview.js';
+import { CityView, LOOK, cityFile } from './cityview.js';
 import { MAX_LAMPS } from './lamps.js';
 import { PROPS } from './cityplan.js';
 import { AIR } from './cityglass.js';
@@ -23,12 +23,13 @@ const HALF = { runner: 0.28, rc: 0.34, horse: 0.45, sled: 0.75, bike: 0 }; // �
 export class CityWorld {
   static SUN = { el: 62, az: 250 };
   static tier(Q) { const T = TIER[Q.name]; return { ...Q, shadow: null, samples: T.samples, fxaa: true }; }
+  static early(Q) { cityFile(TIER[Q.name].top, false); } // (맵을 만들기 시작할 때 먼저 받아 둠)
   constructor(w) { this.w = w; }
   *build() {
     const w = this.w;
     const coarse = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches, T = (this.T = { ...TIER[w.Q.name] }); if (T.low && coarse) T.mirror = 0; // (폰은 실제로 재 보기 전까지 길 거울 없이)
     w.sky.dome.visible = false; w.sky.uniforms.uSunDir.value.set(-0.86, 0.3, 0.42).normalize();
-    const V = { scene: w.scene, terrain: w.terrain, lamps: w.lampU, mirror: T.mirror > 0, top: T.top, low: !!T.low, flat: w.Q.name === 'min' || (!!T.low && coarse), lod: T.lod, bytes: coarse, life: { rain: T.rain, drones: w.Q.name !== 'min', fire: w.Q.name === 'min' ? 0 : T.low ? 60 : 110, bits: w.Q.name === 'min' ? 0.4 : T.low ? 0.6 : 1 } }; this.view = new CityView(w.track, w.renderer, { later: true }); yield* this.view._build(w.track, w.renderer, V); this.solids = this.view.data.solids; this.U = this.view.U;
+    const V = { scene: w.scene, terrain: w.terrain, lamps: w.lampU, mirror: T.mirror > 0, top: T.top, low: !!T.low, flat: w.Q.name === 'min' || (!!T.low && coarse), lod: T.lod, bytes: coarse, later: true, life: { rain: T.rain, drones: w.Q.name !== 'min', fire: w.Q.name === 'min' ? 0 : T.low ? 60 : 110, bits: w.Q.name === 'min' ? 0.4 : T.low ? 0.6 : 1 } }; this.view = new CityView(w.track, w.renderer, { later: true }); yield* this.view._build(w.track, w.renderer, V); this.solids = this.view.data.solids; this.U = this.view.U;
     // 둘레 비침: 차가 아직 없을 때 구간마다 찍어 둠 → 유리·길은 상자 그림, 탈것은 흐린 단계까지 있는 그림(PMREM)
     const pm = new THREE.PMREMGenerator(w.renderer), Z = (this.zones = ZONES.map((z) => ({ id: z.id, sun: z.sun[0], k: z.sun[1], lamp: z.lamp, cube: null, env: null })));
     const shot = (i) => { const z = ZONES[i], o = Z[i]; if (o.rt) { o.rt.dispose(); o.crt.dispose(); } if (!i) this.U.uEnv.value = null; airTo(AIR, z.cap[0]); o.cube = this.view.capture(T.env, z.cap[0], T.low ? 1 : 2, z.cap[1]); o.crt = this.view.capRT; o.rt = pm.fromCubemap(o.cube); o.env = o.rt.texture; };

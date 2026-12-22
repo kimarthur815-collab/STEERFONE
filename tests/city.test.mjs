@@ -7,7 +7,9 @@ import { buildTerrain, makeGround, KIND } from '../js/terrain.js';
 import { buildObstacles } from '../js/obstacles.js';
 import { racingLine, speedPlan, Driver } from '../js/ai.js';
 import { CITY, cityDef, alleyAt } from '../js/city.js';
-import { cityScene, PROPS } from '../js/env/cityplan.js';
+import { cityScene, packCity, unpackCity, PROPS } from '../js/env/cityplan.js';
+import { run } from '../js/steps.js';
+import { readFileSync } from 'node:fs';
 import { ZONES, LAP, zoneAt, airAt } from '../js/env/cityzone.js';
 import { SHAPES, shapeGeo } from '../js/env/cityshape.js';
 import { reach, push, around, crashAngle } from '../js/env/citycam.js';
@@ -73,5 +75,13 @@ for (const [s, st] of [[300, 0.5], [1100, -0.6], [1700, 0.6], [2000, 0.4]]) {
     const w = around(tr.obstacles, c, -Math.cos(h) * 4, -Math.sin(h) * 4, 12, 0); assert.ok(Math.abs(w) > 0.5, '사람 보는 카메라가 벽을 돌아감'); }
   { const O = new tr.obstacles.constructor(); O.add(0, 0, 3, 0, 10).it = { k: 'x' }; assert.ok(push(O, [2.6, 0, 5])[0] > 3.2 && push(O, [1, 0, 5])[0] === 1 && push(O, [2.6, 0, 12])[0] === 2.6, '살짝 묻힌 카메라만 옆으로 밀려남'); assert.ok(reach(O, [6, 0, 5], [0, 0, 5]) < 0.5 && reach(O, [6, 0, 5], [6, 6, 5]) === 1); } // (차는 벽을 보고 섬: 각 0 = 차 뒤 = 벽 반대쪽)
   assert.ok(hit > 100 && out / hit > 0.85, `사고 카메라 ${out}/${hit}`);
+}
+// 미리 셈해 둔 파일(dist/city*.json)을 풀면 그 자리에서 셈한 것과 같나 (v0.204)
+for (const top of [1, 2]) {
+  const A = cityScene(tr, top), J = readFileSync(new URL(`../dist/city${top}.json`, import.meta.url), 'utf8'); assert.equal(J, JSON.stringify(packCity(A)), `dist/city${top}.json이 옛것 → python3 tools/stamp.py`);
+  const B = run(unpackCity(JSON.parse(J), tr, top)); assert.equal(A.list.length, B.list.length); assert.equal(A.solids.length, B.solids.length);
+  A.list.forEach((a, i) => { const b = B.list[i], { geo: ga, ...pa } = a, { geo: gb, ...pb } = b; assert.deepEqual(JSON.parse(JSON.stringify(pa)), pb); if (ga) ga.forEach((G, q) => (2 - q > top ? assert.equal(gb[q], null) : assert.deepEqual([G.P, G.N, G.A, G.I], [gb[q].P, gb[q].N, gb[q].A, gb[q].I]))); });
+  A.solids.forEach((a, i) => { const b = B.solids[i]; for (const k of 'xyzrh') assert.ok(Math.abs(a[k] - b[k]) < 0.0006); assert.equal(a.it ? A.list.indexOf(a.it) : -1, b.it ? B.list.indexOf(b.it) : -1); });
+  A.props.forEach((a, i) => assert.equal(A.list.indexOf(a), B.list.indexOf(B.props[i])));
 }
 console.log('도시 테스트 통과');

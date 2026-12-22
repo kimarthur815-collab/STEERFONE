@@ -56,14 +56,14 @@ export function* citySteps(track, fine = 2) { // fine: 화면에 그리는 가�
   one({ k: 'stack', x: cx - 3, y: hy + 52, z: H.z + H.h - 9, w: 38, d: 32, h: 84, hue: HUE.blue }); one({ k: 'flag', x: cx - 2, y: hy - 2, z: H.z + H.h - 9, w: 50, d: 24, h: 66, hue: HUE.cyan, hue2: HUE.pink }); one({ k: 'twist', x: cx - 2, y: hy - 56, z: H.z + H.h - 9, w: 32, d: 32, h: 118, hue: HUE.violet, hue2: HUE.blue });
   for (const [y, w] of [[118, 32], [84, 34], [50, 34], [-27, 26]]) one({ k: 'podium', x: cx - 1, y, z: base, w, d: H.d - 3, h: H.z - base + 0.8 });
   yield; // 3) 구름다리 · 가로등 · 고가 기둥
-  for (const [s, up, R] of LOOK.bridges) { const p = at(s), c = Math.cos(p.a), sn = Math.sin(p.a), e = 56, A = (k) => [p.x - sn * e * k, p.z + up, -(p.y + c * e * k)], g = [2, 1, 0].map((q) => { const G = new Geo(q); tubeBridge(G, A(1), A(-1), R * 1.15, R); return G; }); one({ geo: g, x: p.x, y: p.y, z: p.z + up - 4, w: 112, d: 112, h: 8, r: 10, rooms: 3, lit: 1, fh: 4.2, hue: ZN(s).led[0][0], hue2: ZN(s).led[0][1] }); }
+  for (const [s, up] of LOOK.bridges) { const p = at(s), g = LOOK.bridges.findIndex((B) => B[0] === s); one({ geo: meshOf(track, ['bridge', g]), g: ['bridge', g], x: p.x, y: p.y, z: p.z + up - 4, w: 112, d: 112, h: 8, r: 10, rooms: 3, lit: 1, fh: 4.2, hue: ZN(s).led[0][0], hue2: ZN(s).led[0][1] }); }
   for (const l of L.lamps) { const p = side(l.s, l.side * (track.wallHalf + 0.62)); one({ k: 'lamp', x: p.x, y: p.y, z: track.z[track.closest(p.x, p.y, -1, l.z, {}).i], a: p.a - (l.side * Math.PI) / 2, w: 1, d: 5, h: 8, hue: ZN(l.s).lamp, hue2: ZN(l.s).lamp, ls: 0.6, seed: 0.01 }); }
   const [d0, d1] = track.decks[0]; for (let s = d0 + 6; s < d1; s += 36) { const p = side(s, 0), h = p.z - 2.0 - base; if (h < 2.5 || track.closest(p.x, p.y, -1, CITY.street, {}).z < p.z - 6 && Math.abs(track.closest(p.x, p.y, -1, CITY.street, {}).d) < track.wallHalf + 6) continue; one({ k: 'pier', x: p.x, y: p.y, z: base, a: p.a, w: 11, d: 3, h, ls: 0.7 }); }
   for (let s = O.s[0] + 20; s < O.s[1]; s += 46) { const p = side(s, O.d), h = p.z + O.up - 1.4 - base; if (Math.abs(p.y) > 12) one({ k: 'pier', x: p.x, y: p.y, z: base, a: p.a, w: 9, d: 2.6, h, ls: 0.7 }); }
   for (const [s, d, up, w, h, t, turn, bend] of LOOK.boards) { const p = side(s, d), e = Math.sign(d), a = p.a - (e * Math.PI) / 2 - e * turn; ads.push({ x: p.x, y: p.y, z: p.z + up, w, h, a, k: rnd(), t, bend }); one({ k: 'pier', x: p.x - Math.cos(a) * 2.2, y: p.y - Math.sin(a) * 2.2, z: base, a, w: w * 0.8, d: 2.4, h: p.z + up + h * 0.2 - base, ls: 0.7 }); }
   yield; // 4) 터널 빛 고리와 문
   // (여섯 토막: 주황 → 분홍 → 보라 → 파랑 → 하늘 → 초록)
-  { const [t0, t1] = track.tunnel, H6 = ['orange', 'pink', 'violet', 'blue', 'cyan', 'green']; for (let k = 0; k < 6; k++) { const a = t0 + ((t1 - t0) * k) / 6, b = t0 + ((t1 - t0) * (k + 1)) / 6, g = [2, 1, 0].map((q) => tunnelRibs(track, q, a, b)), p = at((a + b) / 2); one({ geo: g, x: p.x, y: p.y, z: 0, w: 50, d: 50, h: 10, r: 26, hue: HUE[H6[k]], hue2: k < 5 ? HUE[H6[k + 1]] : HUE.white, neon: 1, seed: 0.01 }); } }
+  { const [t0, t1] = track.tunnel, H6 = ['orange', 'pink', 'violet', 'blue', 'cyan', 'green']; for (let k = 0; k < 6; k++) { const a = t0 + ((t1 - t0) * k) / 6, b = t0 + ((t1 - t0) * (k + 1)) / 6, p = at((a + b) / 2); one({ geo: meshOf(track, ['ribs', k]), g: ['ribs', k], x: p.x, y: p.y, z: 0, w: 50, d: 50, h: 10, r: 26, hue: HUE[H6[k]], hue2: k < 5 ? HUE[H6[k + 1]] : HUE.white, neon: 1, seed: 0.01 }); } }
   yield; // 5) 길을 건너는 빛 문, 시장의 등불 줄, 골목의 등불 줄
   const over = (k, s, o = {}) => { const p = at(s), S = SHAPES[k], [h1, h2] = ZN(s).led[Math.round(s / 9) % ZN(s).led.length]; return one({ k, x: p.x, y: p.y, z: p.z - 0.05, a: p.a + Math.PI, w: S.W, d: S.D, h: S.H, hue: h1, hue2: h2, neon: 0.9, ls: 0.8, still: 1, ...o }); };
   for (const s of [28, 172, 236, 300, 364, 428]) over('arch', s); for (const s of [546, 934]) over('mgate', s, { hue: HUE.red, hue2: HUE.gold, seed: 0.01 }); for (let s = 975, k = 0; s < 1262; s += 34, k++) over('hoop', s, { hue: k % 2 ? HUE.violet : HUE.pink, hue2: k % 2 ? HUE.pink : HUE.white, seed: 0.03 }); // (고리: 오르막 고가를 감쌈)
@@ -110,6 +110,23 @@ export function* citySteps(track, fine = 2) { // fine: 화면에 그리는 가�
   // 불꽃놀이(비가 그친 뒤)가 터지는 하늘 [x, y, 높이, 퍼진 반지름] · 하늘을 훑는 빛기둥 [x, y, 밑 높이, 색]
   const fires = [[LOOK.wheel[0] - 20, LOOK.wheel[1], 100, 90], [LOOK.globe[0] + 30, LOOK.globe[1], 124, 90]], beams = [[404, -60, 40, HUE.cyan], [404, 44, 40, HUE.gold], [120, 420, 20, HUE.pink], [-160, 330, 20, HUE.violet], [-250, 60, 60, HUE.cyan], [-560, -240, 20, HUE.orange], [-530, -110, 20, HUE.pink], [-420, 120, 30, HUE.green], [470, 200, 30, HUE.red]];
   return { list, ads, L, lights, solids, props, signs, drones, holos, fires, beams };
+}
+// 모양 이름이 없는 것의 그물 [가까이, 중간, 멀리] (top보다 자세한 것은 안 만듦): 구름다리 · 터널 빛 고리 한 토막
+function meshOf(track, [k, i], top = 2) {
+  const at = sampler(track), each = (f) => [2, 1, 0].map((q) => (q > top ? null : f(q)));
+  if (k === 'ribs') { const [t0, t1] = track.tunnel, s = (n) => t0 + ((t1 - t0) * n) / 6; return each((q) => tunnelRibs(track, q, s(i), s(i + 1))); }
+  const [s, up, R] = LOOK.bridges[i], p = at(s), c = Math.cos(p.a), sn = Math.sin(p.a), e = 56, A = (n) => [p.x - sn * e * n, p.z + up, -(p.y + c * e * n)]; return each((q) => { const G = new Geo(q); tubeBridge(G, A(1), A(-1), R * 1.15, R); return G; });
+}
+// 미리 셈해 둔 것 (v0.204: 맵을 고를 때마다 0.4초쯤 걸리던 셈 → tools/build.mjs가 묶을 때 해서 dist/city1.json·city2.json으로)
+//   같은 것을 가리키는 자리는 번호로, 그물은 빼고 풀 때 다시 만듦. 부딪히는 자리는 1mm 단위로
+export function packCity(D) {
+  const at = new Map(D.list.map((b, i) => [b, i])), mm = (v) => Math.round(v * 1000) / 1000;
+  return { ...D, L: 0, list: D.list.map((b) => (b.geo ? { ...b, geo: 0 } : b)), props: D.props.map((p) => at.get(p)), solids: D.solids.flatMap((s) => [mm(s.x), mm(s.y), mm(s.z), mm(s.r), mm(s.h), s.it ? at.get(s.it) : -1]) };
+}
+export function* unpackCity(J, track, top) {
+  const { list, solids: S } = J, solids = []; J.props = J.props.map((i) => list[i]); yield;
+  for (let i = 0; i < S.length; i += 6) solids.push({ x: S[i], y: S[i + 1], z: S[i + 2], r: S[i + 3], h: S[i + 4], it: S[i + 5] < 0 ? null : list[S[i + 5]] }); J.solids = solids;
+  for (const b of list) if (b.g) { yield; b.geo = meshOf(track, b.g, top); } return J;
 }
 // 터널 갈비뼈(빛 고리)와 문: 건물 그물에 같이 넣음 (js/env/cityview.js)
 export function tunnelRibs(track, q, a, b) {

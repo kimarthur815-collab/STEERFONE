@@ -34,7 +34,7 @@ import { Props } from './env/props.js';
 import { CarKit } from './carmodel/kit.js';
 import { LEVELS as CAR_LEVELS, carMeshSteps } from './carmodel/car.js';
 import { run } from './steps.js';
-import { ask } from './crew.js';
+import { ask, soon } from './crew.js';
 import { RailView } from './env/railview.js';
 import { buildGantry } from './env/gantry.js';
 import { Wreck, DamageLook, flatScale } from './env/wreck.js';
@@ -582,6 +582,7 @@ export class World {
     this.desert = !!track.desert; // (v0.116) 사막 협곡: 바다·숲·풀 없음, 땅은 js/desert.js, 해는 한낮 → 노을 (사용자 결정)
     this.winter = !!track.winter; // (v0.143) 겨울 산장: 밝은 밤 (달을 해 자리에 고정)
     this.city = !!track.city; // 도시: 비 오는 밤 — 땅·길·건물·하늘 모두 js/env/cityworld.js
+    if (later) { if (this.city) CityWorld.early(this.Q); else if (!this.desert && !this.winter) soon('leaf', this.Q.trees.leafTex); }
     this._fix = this.circuit ? SUN_FIXED : this.winter ? WINTER.moon : this.city ? CityWorld.SUN : null; this._glow = null;
     const r = from ? from.renderer : new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.baseDpr = dprFor(this.Q, window.devicePixelRatio || 1, window.innerWidth, window.innerHeight); // (v0.175 픽셀 수 한계)

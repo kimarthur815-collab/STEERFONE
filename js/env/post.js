@@ -423,6 +423,7 @@ class FinalPass extends Pass {
   // haze·grade: 값(uniforms)을 같이 쓰는 예전 패스들, bloom: 번짐 패스 (더하기 앞까지만 씀), fxaa: 가장자리 다듬기 할지
   constructor(haze, grade, bloom, fxaa, div = 1, look = '') {
     super();
+    this.needsSwap = false; // (늘 화면으로 나가니 바꿔 쓸 그림판이 필요 없음 — 큰 그림판 두 장을 번갈아 쓰던 것 → 한 장)
     this.div = div;
     const h = haze.uniforms, g = grade.uniforms;
     this.bloom = bloom; this.uBlur = h.uBlur; this.uRes = { value: new THREE.Vector2(1, 1) };

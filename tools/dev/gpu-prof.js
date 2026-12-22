@@ -23,5 +23,16 @@
     for (const [k, q] of qs) A.set(k, (A.get(k) || 0) + (await read(q)) / N);
     return [...A].map(([k, v]) => [k, +v.toFixed(2)]).sort((a, b) => b[1] - a[1]);
   };
+  // (v0.203) 아래 셋은 사용자 PC에서 셰이더를 고칠 때 씀. 그림판이 메모리 어디에 잡히느냐로 후처리가 1.0↔1.8ms로 바뀌니, 판끼리 견주지 말고 같은 자리에서 번갈아 잴 것
+  const meds = async (qs) => { const v = []; for (const q of qs) v.push(await read(q)); v.sort((a, b) => a - b); return v.length ? +v[v.length >> 1].toFixed(2) : 0; };
+  const timed = (qs, f) => { const q = gl.createQuery(); gl.beginQuery(ext.TIME_ELAPSED_EXT, q); try { return f(); } finally { gl.endQuery(ext.TIME_ELAPSED_EXT); qs.push(q); } };
+  // await PERF.span(W.post.final, 'render') → obj[key]() 한 번의 GPU ms
+  P.span = async (obj, key, n = 11) => { const own = Object.hasOwn(obj, key), f = obj[key], qs = []; obj[key] = function (...a) { return timed(qs, () => f.apply(this, a)); }; try { for (let i = 0; i < n + 4; i++) { P.R0(1 / 60, 16.7); gl.flush(); } } finally { if (own) obj[key] = f; else delete obj[key]; } return meds(qs.slice(4)); };
+  // P.mk(재질, (m) => { m.fragmentShader = … }) → 값(uniforms)을 같이 쓰는 고친 재질. await PERF.ab(그물, { base: null, 새것: P.mk(…) }) → 그 그물만 번갈아 그려 잰 ms
+  P.mk = (mat, f) => { const m = mat.clone(); m.uniforms = mat.uniforms; m.defines = { ...mat.defines }; if (f) f(m); m.needsUpdate = true; return m; };
+  P.ab = async (mesh, V, n = 11) => { const rb0 = r.renderBufferDirect, rb = rb0.bind(r), names = Object.keys(V), Q = names.map(() => []), w = document.getElementById('gl').width; let cur = 0;
+    r.renderBufferDirect = (c, sc, geo, mat, o, gr) => { const t = r.getRenderTarget(); if (o !== mesh || !t || t.width !== w) { rb(c, sc, geo, mat, o, gr); return; } timed(Q[cur], () => rb(c, sc, geo, V[names[cur]] || mat, o, gr)); };
+    try { for (let i = 0; i < (n + 1) * names.length; i++) { cur = i % names.length; P.R0(1 / 60, 16.7); if (i < names.length) gl.finish(); else gl.flush(); } } finally { r.renderBufferDirect = rb0; }
+    const out = {}; for (let k = 0; k < names.length; k++) out[names[k]] = await meds(Q[k].slice(1)); return out; };
   return 'PERF 준비됨';
 })();

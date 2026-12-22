@@ -19,8 +19,10 @@ if (isMain) {
   const SKIP = /^assets\/classic\/(car|car-tripo|robot)\.glb$/, files = {};
   for (const d of ['assets', 'audio', 'img']) for (const f of walk(d)) if (!SKIP.test(f) && /\.(glb|webp|jpg|png|mp3|bin)$/.test(f)) files[f] = h8(readFileSync(at(f)));
   rmSync(at('dist'), { recursive: true, force: true }); mkdirSync(at('dist'));
+  // 도시: 무엇을 어디에 둘지 미리 셈해 둠 (js/env/cityplan.js packCity, 건물 자세함 1·2)
+  const out = {}, js = (f) => import(pathToFileURL(at(f)).href), { cityScene, packCity } = await js('js/env/cityplan.js'), { makeTrack } = await js('js/maketrack.js'), { MAPS } = await js('js/maps.js'), CT = makeTrack(MAPS.city);
+  for (const top of [1, 2]) { const f = `dist/city${top}.json`, c = JSON.stringify(packCity(cityScene(CT, top))); writeFileSync(at(f), c); out[f] = files[f] = h8(c); }
   const three = { name: 'three', setup(b) { b.onResolve({ filter: /^three$/ }, () => ({ path: at('vendor/three.module.min.js') })); } };
-  const out = {};
   for (const [name, entry] of [['work', 'js/work.js'], ['game', 'js/main.js'], ['phone', 'js/phone.js']]) { // (work: 다른 코어에서 셈하는 일꾼 — 게임이 불러서 먼저 묶음)
     const r = await build({ entryPoints: [at(entry)], bundle: true, format: name === 'work' ? 'iife' : 'esm', minify: !process.env.DBG, target: 'es2022', charset: 'utf8', legalComments: 'none', write: false, plugins: [three], define: { __HASH__: JSON.stringify(files) } });
     const code = r.outputFiles[0].contents, f = `dist/${name}.js`; writeFileSync(at(f), code); out[f] = h8(code); if (name === 'work') files[f] = out[f];

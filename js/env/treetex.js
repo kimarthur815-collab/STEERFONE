@@ -1,5 +1,7 @@
 // 잎 텍스처를 캔버스에 직접 그림 (에셋 파일 없이): 해송 솔잎 다발 · 사이프러스 잎 뭉치 · 야자수 잎 띠
 // 색은 sRGB. 알파 = 잎이 있는 곳
+import { run } from '../steps.js';
+
 function rng(seed) {
   let a = seed >>> 0;
   return () => {
@@ -12,6 +14,8 @@ function rng(seed) {
 const lerp = (a, b, t) => a + (b - a) * t;
 const rgb = (r, g, b) => `rgb(${r | 0},${g | 0},${b | 0})`;
 
+let SOFT = false; // 일꾼에서: 그림판을 CPU로만 (그려서 바로 읽어 낼 것이라)
+const pen = (c) => c.getContext('2d', SOFT ? { willReadFrequently: true } : undefined);
 function canvas(w, h) {
   if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h);
   const c = document.createElement('canvas');
@@ -148,7 +152,7 @@ function* clump(g, x0, y0, S, seed, draw) {
 
 // 반환: { cards: 1024² (해송 2 + 사이프러스 2), palm: 1024² (왼쪽 초록 잎 띠, 오른쪽 마른 잎 띠), clumps: (왼쪽 해송 덩어리, 오른쪽 사이프러스 덩어리) } 캔버스
 export function* leafTextureSteps(size = 1024) {
-  const c1 = canvas(size, size), g1 = c1.getContext('2d');
+  const c1 = canvas(size, size), g1 = pen(c1);
   // 투명한 곳 색도 잎 평균색으로 (밉맵에서 가장자리가 까맣게 번지지 않게)
   g1.fillStyle = 'rgba(40,64,30,0)';
   g1.clearRect(0, 0, size, size);
@@ -158,11 +162,16 @@ export function* leafTextureSteps(size = 1024) {
   pineTuft(g1, S, 0, S, 202); yield;
   cypressSpray(g1, 0, S, S, 303); yield;
   cypressSpray(g1, S, S, S, 404); yield;
-  const c2 = canvas(size, size), g2 = c2.getContext('2d');
+  const c2 = canvas(size, size), g2 = pen(c2);
   palmStrip(g2, 2, size / 2 - 8, size, 505, false); yield;
   palmStrip(g2, size / 2 + 2, size / 2 - 8, size, 606, true); yield;
-  const c3 = canvas(size, size / 2), g3 = c3.getContext('2d');
+  const c3 = canvas(size, size / 2), g3 = pen(c3);
   yield* clump(g3, 0, 0, size / 2, 707, pineTuft);
   yield* clump(g3, size / 2, 0, size / 2, 808, cypressSpray);
   return { cards: c1, palm: c2, clumps: c3 };
+}
+// 같은 그림을 점 색으로: { 이름: { w, h, d } } (일꾼 js/work.js — 그림판 수천 번 긋기를 그래픽 카드 쪽에 맡기면 사용자 PC에서 0.3~0.5초 멈춤)
+export function leafPixels(size) {
+  SOFT = true; const cv = run(leafTextureSteps(size));
+  return Object.fromEntries(Object.entries(cv).map(([k, c]) => [k, { w: c.width, h: c.height, d: pen(c).getImageData(0, 0, c.width, c.height).data }]));
 }

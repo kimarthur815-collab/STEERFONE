@@ -4,12 +4,13 @@ import { CITY } from '../city.js';
 import { AIR, CITY_GLSL, CityTowers, instanced } from './cityglass.js';
 import { dropShapes, shapeGeo } from './cityshape.js';
 import { HITS } from './citycrack.js';
-import { LOOK, citySteps } from './cityplan.js';
+import { LOOK, citySteps, unpackCity } from './cityplan.js';
 import { CityLife } from './citylife.js';
 import { groundMesh, tunnelMesh, bakeGlow, GLOW } from './cityground.js';
 import { buildTerrain } from '../terrain.js';
 import { roadMesh, noiseTex, ribbon, wallMaterial, deckProf, CityRail, Mirror, noLamps } from './cityroad.js';
 import { run } from '../steps.js';
+import { asset, BASE } from '../assets.js';
 
 // ---------- 전광판: 휘어지고 모서리가 둥근 화면. 깨진 수정 조각이 터지는 그림 + 이 게임 탈것 (uAd) ----------
 const AD_VERT = 'attribute vec3 iPos; attribute vec4 iSize; attribute vec3 iK; varying vec3 vW; varying vec2 vUv, vS; flat varying vec2 vK; void main() { float c = cos(iSize.z), s = sin(iSize.z), b = iSize.w, w = iSize.x * (1. + iK.z * .05), h = iSize.y + iK.z * iSize.x * .05, x = position.x, side = abs(b) > .01 ? sin(x * b) / b : x, back = abs(b) > .01 ? (cos(x * b) - 1.) / b : 0.; vUv = uv; vS = vec2(w, h); vK = iK.xy; vW = iPos + vec3(-s, 0., -c) * side * w + vec3(c, 0., -s) * (back * w - iK.z * .35) + vec3(0., position.y * h, 0.); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }';
@@ -84,24 +85,29 @@ function joined(L) {
   for (const k of Object.keys(L[0].attributes)) { const all = L.map((x) => x.attributes[k].array), a = new Float32Array(all.reduce((n, x) => n + x.length, 0)); let o = 0; for (const x of all) { a.set(x, o); o += x.length; } g.setAttribute(k, new THREE.BufferAttribute(a, L[0].attributes[k].itemSize)); }
   return g;
 }
+// 미리 셈해 둔 도시 (js/env/cityplan.js packCity). 맵을 만들기 시작할 때 먼저 받아 두고(js/env/cityworld.js early), 받은 것은 한 번만 씀. 못 받으면 null
+const FILE = new Map();
+export function cityFile(top, take = true) { const p = FILE.get(top) || fetch(asset(`${BASE}dist/city${top}.json`)).then((r) => (r.ok ? r.json() : null)).catch(() => null); if (take) FILE.delete(top); else FILE.set(top, p); return p; }
 // ---------- 전부 모으기 ----------
 // opt: { scene 게임 장면 (없으면 혼자 쓰는 새 장면), mirror 젖은 길 거울 (약한 기기는 끔), top 자세함 2·1, low 가벼운 길·땅, flat 창과 가게를 방 계산 없이 그림으로 }
 export class CityView {
   // later: true면 _build()를 부르는 쪽이 한 단계씩 돌림 (화면이 안 멈추게 나눠 만들기)
   constructor(track, renderer, o = {}) { if (!o.later) run(this._build(track, renderer, o)); }
-  *_build(track, renderer, { scene = null, terrain = null, lamps = null, mirror = true, top = 2, low = false, flat = low, lod, bytes = false, life = {} } = {}) {
+  *_build(track, renderer, { scene = null, terrain = null, lamps = null, mirror = true, top = 2, low = false, flat = low, lod, bytes = false, life = {}, later = false } = {}) {
     const U = (this.U = { uEnv: { value: null }, uEnvK: { value: 0 }, uMir: { value: null }, uMirK: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uPxH: { value: 720 }, uRefl: { value: null }, uReflP: { value: new THREE.Vector4(0, 1, 0, -1e6) }, uGlow: { value: null }, uGlowC: { value: null }, uTun: { value: new THREE.Vector2(...(track.tunnel || [1e9, 2e9])) }, uGlowR: { value: new THREE.Vector4(GLOW.x0, GLOW.y0, 1 / GLOW.w, 1 / GLOW.h) }, uReflM: { value: new THREE.Matrix4() }, uNoise: { value: noiseTex() }, uTime: { value: 0 }, uAd: { value: null }, uSign: { value: (() => { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); t.needsUpdate = true; return t; })() }, uRain: { value: 0 }, uMirF: { value: 0 }, uHitA: { value: Array.from({ length: HITS }, () => new THREE.Vector4()) }, uHitB: { value: Array.from({ length: HITS }, () => new THREE.Vector4()) }, uHitM: { value: new Uint32Array(HITS * 2) }, uHitN: { value: 0 }, lamps: lamps || noLamps() });
-    this.track = track; this.renderer = renderer; this.scene = scene || new THREE.Scene(); const S = (this.group = new THREE.Group()), D = yield* citySteps(track, top), O = LOOK.over, [d0, d1] = track.decks[0]; this.scene.add(S); this.data = D; yield;
-    for (const k of new Set(D.list.map((b) => !b.geo && b.k))) if (k) for (let q = top; q >= 0; q--) { shapeGeo(k, q); yield; } // (건물 모양을 하나씩 만들어 두고)
-    this.towers = new CityTowers(D.list, U, { top, low: flat, lod }); dropShapes(); yield; [U.uGlow.value, U.uGlowC.value] = yield* bakeGlow(track, D.lights); this.ground = groundMesh(track, terrain || buildTerrain(track, track.terrainOpts), U, mirror, low); this.sky = citySky(U); S.add(this.sky, this.ground, tunnelMesh(track, U, this.ground.userData.low), this.towers.mesh, boards(D.ads, U)); yield;
-    this.road = roadMesh(track, 0, track.length, U, mirror, low); S.add(this.road); yield;
+    this.track = track; this.renderer = renderer; this.scene = scene || new THREE.Scene(); const S = (this.group = new THREE.Group()), plan = later ? cityFile(top) : null, O = LOOK.over, [d0, d1] = track.decks[0]; this.scene.add(S); yield;
+    // 무엇을 어디에 둘지 미리 셈해 둔 것을 받는 동안, 자리와 상관없는 땅·길·난간·고가부터
+    this.ground = groundMesh(track, terrain || buildTerrain(track, track.terrainOpts), U, mirror, low); this.sky = citySky(U); yield; this.road = roadMesh(track, 0, track.length, U, mirror, low); yield;
     const decks = [], add = (g) => decks.push(g), W = track.wallHalf; add(ribbon(track, d0 - 8, d1 + 8, deckProf(W + 0.5), { step: 3 })); // (1.5 = 길 다음에: 길에 가려질 상판을 안 칠함)
-    this.rails = new CityRail(track, U, track.rails || null, { fine: !low }); S.add(this.rails.group); yield;
+    this.rails = new CityRail(track, U, track.rails || null, { fine: !low }); yield;
     // 왼쪽 머리 위 고가: 처음과 끝은 옆으로 벌어져 나감
     const w = O.half, off = (s) => { const k = Math.min(1, Math.max(0, (s - O.s[1] + 90) / 90)), j = Math.min(1, Math.max(0, (O.s[0] + 70 - s) / 70)); return [O.d + 26 * k * k + 18 * j * j, O.up + 7 * k * k]; }, wall = (e) => [[w - 0.1, 0.02], [w - 0.05, 0.5], [w + 0.02, 0.86], [w + 0.12, 0.95], [w + 0.22, 0.86], [w + 0.27, 0.5], [w + 0.24, 0]].map(([x, z]) => [x * e, z, 1]), tube = (d, z, r, p) => Array.from({ length: 6 }, (_, i) => [d + r * Math.cos((i / 5) * Math.PI * 2), z + r * Math.sin((i / 5) * Math.PI * 2), p]);
     add(ribbon(track, O.s[0], O.s[1], deckProf(w + 0.2, 1.5), { step: 3, off })); for (const [d, z, r, p] of [[-2.5, -1.35, 0.16, 3], [-2.95, -1.25, 0.09, 3], [2.4, -1.4, 0.12, 3], [-1.3, -1.62, 0.05, 4], [1.3, -1.62, 0.05, 5]]) add(ribbon(track, O.s[0], O.s[1], tube(d, z, r, p), { step: 4, off })); for (const e of [1, -1]) { add(ribbon(track, O.s[0], O.s[1], wall(e), { step: 3, off })); add(ribbon(track, O.s[0], O.s[1], tube(e * (w + 0.34), 0.42, 0.07, 4), { step: 3, off })); add(ribbon(track, O.s[0], O.s[1], tube(e * (w + 0.1), 1.3, 0.04, 3), { step: 3, off })); add(ribbon(track, O.s[0], O.s[1], tube(e * (w + 0.12), 1.0, 0.035, 5), { step: 3, off })); }
-    { const m = new THREE.Mesh(joined(decks), wallMaterial(U)); m.frustumCulled = false; m.renderOrder = 1.5; S.add(m); } // (열다섯 덩이를 한 번에 그림)
+    const over = new THREE.Mesh(joined(decks), wallMaterial(U)); over.frustumCulled = false; over.renderOrder = 1.5; // (열다섯 덩이를 한 번에 그림)
     this.mirror = mirror ? new Mirror(U, bytes, low ? 0.07 : 0.2) : null; this.bytes = bytes; this.near = low ? 240 : 0; this.heroX = LOOK.hero.x;
+    const J = plan && (yield plan), D = (this.data = J ? yield* unpackCity(J, track, top) : yield* citySteps(track, top)); yield; // (못 받았으면 여기서 셈)
+    for (const k of new Set(D.list.map((b) => !b.geo && b.k))) if (k) for (let q = top; q >= 0; q--) { shapeGeo(k, q); yield; } // (건물 모양을 하나씩 만들어 두고)
+    this.towers = new CityTowers(D.list, U, { top, low: flat, lod }); dropShapes(); yield; [U.uGlow.value, U.uGlowC.value] = yield* bakeGlow(track, D.lights); S.add(this.sky, this.ground, tunnelMesh(track, U, this.ground.userData.low), this.towers.mesh, boards(D.ads, U), this.road, this.rails.group, over);
     yield; this.life = new CityLife(this, life); S.add(this.life.group); this.ready = this.life.ready;
   }
   update(dt, cam) { this.U.uTime.value += dt; this.towers.update(cam); this.life.update(dt, cam); this.towers.spin(this.U.uTime.value); }
