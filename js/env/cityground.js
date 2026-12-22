@@ -52,7 +52,7 @@ export function groundMesh(track, T, U, mirror, lite = false) {
   for (const [a, b] of runs((z, s) => z > CITY.street - 0.35 && (s < d0 || s > d1))) for (const e of [1, -1]) strip(a, b, e * (track.wallHalf + 0.3), e * (track.wallHalf + 2.8), (p) => p.z - 0.02, (p) => Math.max(base + 0.01, p.z - 0.3 - Math.max(0, p.z - CITY.street) * 0.05));
   const low = runs((z) => z < CITY.street - 0.35), [t0, t1] = track.tunnel; for (const [a, b] of low) for (const e of [1, -1]) strip(a, b, e * (CITY.tunnel.wall + 0.25), e * 17, () => base + 0.02, () => base + 0.02); strip(t0, t1, -CITY.tunnel.wall - 0.3, CITY.tunnel.wall + 0.3, () => base + 0.02, () => base + 0.02);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setIndex(I);
-  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ defines: mirror ? { MIRROR: 1 } : lite ? { LOW: 1 } : {}, uniforms: { uAir: AIR, uGlowC: U.uGlowC, ...wetUniforms(U) }, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide })); m.frustumCulled = false; m.userData.low = low; return m;
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ defines: { ...(mirror && { MIRROR: 1 }), ...(lite && { LOW: 1 }) }, uniforms: { uAir: AIR, uGlowC: U.uGlowC, ...wetUniforms(U) }, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide })); m.frustumCulled = false; m.renderOrder = 3; m.userData.low = low; return m; // (그리는 차례: 탈것 → 길 → 건물 → 땅 — 가려질 데를 안 칠함. 사용자 PC에서 한 장 3ms쯤 아낌)
 }
 
 // ---------- 터널 안과 옹벽 ----------

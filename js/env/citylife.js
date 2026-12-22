@@ -96,6 +96,8 @@ export class CityLife {
       for (const k of [0, 1]) { const on = (t * 1.1 + d.k * 3 + k * 0.5) % 1 < 0.35 ? 1 : 0.001; m.compose(S.set(P.x + (k ? 1 : -1) * Math.cos(p.a + 1.57) * 0.95, P.y + 0.95, P.z - (k ? 1 : -1) * Math.sin(p.a + 1.57) * 0.95), q, new THREE.Vector3(on, on, on)); this.dl.setMatrixAt(i * 2 + k, m); } q.identity(); m.compose(P.setY(P.y + 0.2), q.setFromEuler(e.set(0.18 * Math.sin(t * 0.8 + d.k * 5), 0, 0.18 * Math.cos(t * 0.7 + d.k * 8))), S.set(2.3, up + 0.5, 2.3)); this.db.setMatrixAt(i, m); }); this.dm.instanceMatrix.needsUpdate = this.db.instanceMatrix.needsUpdate = this.dl.instanceMatrix.needsUpdate = true; }
     this.brk.update(dt);
   }
+  // 길 거울에 안 비춰도 되는 작은 것들 (낮음): 비·드론·날리는 조각·불꽃놀이
+  minor(on) { if (!on) this._hid = [this.rain, this.fire, this.dm, this.db, this.dl, this.brk.group].filter((o) => o && o.visible); for (const o of this._hid) o.visible = on; }
   // 박은 자리 둘레 r m의 간판이 한쪽만 매달려 덜렁거림
   dropSigns(x, y, r, t) { if (!this.signs) return; const A = this.signs.geometry.attributes.iK; this.data.signs.forEach((s, i) => { if (!s.off && Math.hypot(s.x - x, s.y - y) < r) { s.off = true; A.setW(i, Math.max(t, 0.01)); A.needsUpdate = true; } }); }
   reset() { this.brk.reset(); if (this.signs) { const A = this.signs.geometry.attributes.iK; this.data.signs.forEach((s, i) => { if (s.off) { s.off = false; A.setW(i, 0); A.needsUpdate = true; } }); } }

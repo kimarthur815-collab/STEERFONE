@@ -241,7 +241,7 @@ export class CityTowers {
     let v = 0, i = 0; for (const b of list) get(b); for (const L of G.values()) for (const g of L) if (g) { v += g.attributes.position.count; i += g.index.count; }
     const data = (this.data = new Float32Array(list.length * 8)), tex = (this.tex = new THREE.DataTexture(data, list.length * 2, 1, THREE.RGBAFormat, THREE.FloatType)); tex.needsUpdate = true;
     const mat = new THREE.ShaderMaterial({ defines: low ? { LOW: 1 } : {}, uniforms: { uAir: AIR, uInst: { value: tex }, uEnv: U.uEnv, uMir: U.uMir, uRes: U.uRes, uMirK: U.uMirK, uMirF: U.uMirF, uEnvK: U.uEnvK, uTime: U.uTime, uHitA: U.uHitA, uHitB: U.uHitB, uHitM: U.uHitM, uHitN: U.uHitN, uSign: U.uSign }, vertexShader: VERT, fragmentShader: FRAG });
-    const m = (this.mesh = new THREE.BatchedMesh(list.length, v, i, mat)); m.frustumCulled = false; m.sortObjects = true; const ids = new Map(); for (const [k, L] of G) ids.set(k, L.map((g) => (g ? m.addGeometry(g) : -1)));
+    const m = (this.mesh = new THREE.BatchedMesh(list.length, v, i, mat)); m.frustumCulled = false; m.renderOrder = 2; m.sortObjects = true; const ids = new Map(); for (const [k, L] of G) ids.set(k, L.map((g) => (g ? m.addGeometry(g) : -1)));
     const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0); this.spins = [];
     this.items = list.map((b, n) => {
       const L = ids.get(b.geo || b.k), S = b.geo ? null : SHAPES[b.k], sx = S ? b.w / S.W : 1, sz = S ? b.d / S.D : 1, sy = S ? b.h / S.H : 1, id = m.addInstance(L[2]);
@@ -267,5 +267,7 @@ export class CityTowers {
   // 도는 것 (관람차·지구본)
   spin(t) { const R = this._r || (this._r = new THREE.Matrix4()); for (const s of this.spins) { if (s.y) R.makeRotationY(t * s.v); else R.makeRotationZ(t * s.v); this.mesh.setMatrixAt(s.id, R.premultiply(s.M)); } }
   // 카메라에서 거리로 자세함 고르기 (경계에서 왔다 갔다 하지 않게 8% 여유)
-  update(cam) { for (const t of this.items) { const d = Math.hypot(t.x - cam.x, t.z - cam.z, Math.max(0, cam.y - t.y1)) - t.r, q = Math.min(this.top, d < this.lod[0] * t.ls * (t.q === 2 ? 1.08 : 1) ? 2 : d < this.lod[1] * t.ls * (t.q >= 1 ? 1.08 : 1) ? 1 : 0); if (q !== t.q) { t.q = q; this.mesh.setGeometryIdAt(t.id, t.L[2 - q]); } } }
+  update(cam) { for (const t of this.items) { const d = (t.d = Math.hypot(t.x - cam.x, t.z - cam.z, Math.max(0, cam.y - t.y1)) - t.r), q = Math.min(this.top, d < this.lod[0] * t.ls * (t.q === 2 ? 1.08 : 1) ? 2 : d < this.lod[1] * t.ls * (t.q >= 1 ? 1.08 : 1) ? 1 : 0); if (q !== t.q) { t.q = q; this.mesh.setGeometryIdAt(t.id, t.L[2 - q]); } } }
+  // R m보다 먼 건물을 잠깐 숨기거나 다시 보임 (낮음의 길 거울)
+  farther(R, on) { for (const t of this.items) if (t.d > R) this.mesh.setVisibleAt(t.id, on); }
 }

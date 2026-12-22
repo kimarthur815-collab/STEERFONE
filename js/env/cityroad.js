@@ -48,19 +48,24 @@ float carShade(vec3 w) { float k = 1.; for (int i = 0; i < 4; i++) { float hw = 
 // 빗방울이 물에 떨어져 퍼지는 고리 (기울기)
 #ifdef LOW
 #define DROPS 1
+#define TAPS 4
+#define BLUR 3.4
 #else
 #define DROPS 2
+#define TAPS 8
+#define BLUR 4.2
 #endif
 vec2 drops(vec2 p, float t) { vec2 g = vec2(0.); for (int i = 0; i < DROPS; i++) { vec2 c = floor(p), e = fract(p) - .5; float k = h12(c + float(i) * 17.), q = t * (1.1 + k * .5) + k * 9., a = fract(q); e -= (h22(c + floor(q) * 3.1) - .5) * .5; float r = length(e), w = sin((r - a * .42) * 60.) * smoothstep(.06, .0, abs(r - a * .42)) * (1. - a); g += e / (r + 1e-3) * w; p = p * 1.7 + 3.3; } return g; }
 vec3 wetRefl(vec3 V, float L, vec2 dn, float rough, float wet) {
   if (uRain > .01) dn += drops(vW.xz * 2.6, uTime) * .020 * uRain * wet * smoothstep(34., 6., L);
-  float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))), k = 0.; vec3 r = vec3(0.), e = vec3(0.);
+  float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))), k = 0., cv = 0.; vec3 r = vec3(0.), e = vec3(0.);
 #ifdef MIRROR
   k = smoothstep(1.5, .5, abs(dot(vW, uReflP.xyz) - uReflP.w));
-  if (k > 0.) { vec2 uv = vR.xy / vR.w; float ws = 0.; for (int i = 0; i < 8; i++) { float t = (float(i) + jit) / 8. - .42, w = exp(-t * t * 5.); r += w * min(textureLod(uRefl, uv + vec2(dn.x, dn.y + t * (.03 + rough * .34)), rough * 4.2).rgb, 9.); ws += w; } r /= ws; }
+  if (k > 0.) { vec2 uv = vR.xy / vR.w; float ws = 0.; for (int i = 0; i < TAPS; i++) { float t = (float(i) + jit) / float(TAPS) - .42, w = exp(-t * t * 5.); vec4 m = textureLod(uRefl, uv + vec2(dn.x, dn.y + t * (.03 + rough * .34)), rough * BLUR); r += w * min(m.rgb, 9.); cv += w * min(m.a, 1.); ws += w; } r /= ws; cv *= k / ws; }
 #endif
 #ifdef LOW
-  return min(textureLod(uEnv, vec3(V.x + dn.x * 9., -V.y + .10 * rough, V.z + dn.y * 9.), 1.7 + rough * 3.6).rgb, 7.) * uEnvK;
+  if (cv < .99) e = min(textureLod(uEnv, vec3(V.x + dn.x * 9., -V.y + .10 * rough, V.z + dn.y * 9.), 1.7 + rough * 3.6).rgb, 7.) * uEnvK; // (낮음: 거울엔 가까운 것만 그림 — 빈 데(먼 건물·하늘)는 둘레 비침으로)
+  return e * (1. - cv) + r * k;
 #endif
   if (k < 1.) { vec3 R = normalize(vec3(V.x + dn.x * 9., -V.y, V.z + dn.y * 9.)); for (int i = 0; i < 3; i++) e += min(textureLod(uEnv, normalize(R + vec3(0., (float(i) - .7) * (.06 + rough * .42) * (.6 + .4 * jit), 0.)), 1.5 + rough * 3.2).rgb, 7.) * uEnvK / 3.; }
   return mix(e, r, k);
@@ -95,7 +100,7 @@ void main() {
   gl_FragColor = vec4(cityFog(col, vW), 1.);
 }`;
 export function roadMesh(track, s0, s1, U, mirror = true, low = false) {
-  const W = track.wallHalf, m = new THREE.Mesh(ribbon(track, s0, s1, [[-W - 0.3, 0], [W + 0.3, 0]]), new THREE.ShaderMaterial({ defines: mirror ? { MIRROR: 1 } : low ? { LOW: 1 } : {}, uniforms: { uAir: AIR, ...wetUniforms(U), uHalf: { value: W + 0.3 }, uLen: { value: track.length }, uTun: U.uTun }, vertexShader: ROAD_VERT, fragmentShader: ROAD_FRAG, side: THREE.DoubleSide })); m.frustumCulled = false; return m;
+  const W = track.wallHalf, m = new THREE.Mesh(ribbon(track, s0, s1, [[-W - 0.3, 0], [W + 0.3, 0]]), new THREE.ShaderMaterial({ defines: { ...(mirror && { MIRROR: 1 }), ...(low && { LOW: 1 }) }, uniforms: { uAir: AIR, ...wetUniforms(U), uHalf: { value: W + 0.3 }, uLen: { value: track.length }, uTun: U.uTun }, vertexShader: ROAD_VERT, fragmentShader: ROAD_FRAG, side: THREE.DoubleSide })); m.frustumCulled = false; m.renderOrder = 1; return m;
 }
 
 // ---------- 난간벽·고가 상판·쇠: 부분 0 안쪽 면(LED 등) · 1 껍질 · 2 고가 밑 · 3 쇠 · 4 LED · 5 LED 둘째 색 ----------
@@ -199,6 +204,6 @@ export class Mirror {
     const pl = new THREE.Plane().setFromNormalAndCoplanarPoint(n, p).applyMatrix4(c.matrixWorldInverse), k = new THREE.Vector4(pl.normal.x, pl.normal.y, pl.normal.z, pl.constant), e = c.projectionMatrix.elements;
     const q = new THREE.Vector4((Math.sign(k.x) + e[8]) / e[0], (Math.sign(k.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]); k.multiplyScalar(2 / k.dot(q));
     e[2] = k.x; e[6] = k.y; e[10] = k.z + 1 - 0.003; e[14] = k.w; c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
-    this.U.uReflP.value.set(n.x, n.y, n.z, n.dot(p)); const was = renderer.getRenderTarget(); renderer.setRenderTarget(this.rt); renderer.clear(); renderer.render(scene, c); renderer.setRenderTarget(was);
+    this.U.uReflP.value.set(n.x, n.y, n.z, n.dot(p)); const was = renderer.getRenderTarget(); const al = renderer.getClearAlpha(); renderer.setClearAlpha(0); renderer.setRenderTarget(this.rt); renderer.clear(); renderer.render(scene, c); renderer.setRenderTarget(was); renderer.setClearAlpha(al);
   }
 }
