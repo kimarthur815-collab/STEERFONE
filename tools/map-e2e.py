@@ -159,7 +159,7 @@ def online(b):
     assert a['map'] == c['map'] and a['same'] == c['same'] == 1 and host.evaluate('__sf.online.players.length') == 2
     # 방으로 돌아가서 그냥 레이스로 맵을 바꿈
     host.keyboard.press('Escape'); host.click('#pzMenu'); guest.wait_for_function("__sf.mode === 'menu'")
-    opt(host, '#mMain .opt[data-k=rule]', '레이스'); pick(host, 'desert')
+    opt(host, '#mMain .opt[data-k=rule]', '기본'); pick(host, 'desert')
     at(host, 'desert', 'grid,race'); at(guest, 'desert', 'grid,race'); print('online: 메뉴에서 맵을 바꿔도 같이')
     guest.screenshot(path=f'{OUT}/map-guest.png'); host.context.close(); guest.context.close()
 
@@ -169,6 +169,9 @@ with sync_playwright() as p:
         b = p.chromium.launch(executable_path='/usr/bin/google-chrome', headless=True, args=ARGS)
         try:
             {'first': first, 'solo': solo, 'gp': gp, 'online': online}[w](b)
+        except Exception:
+            for c in b.contexts: print(w, '멈춘 자리', state(c.pages[0]), c.pages[0].evaluate("({ on: __sf.online.role, n: __sf.online.players.length, tip: document.getElementById('tip') && document.getElementById('tip').textContent })"))
+            raise
         finally:
             print(w, '오류', errors[:4] or '없음'); b.close()
 assert not errors, errors

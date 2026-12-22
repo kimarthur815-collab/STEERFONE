@@ -81,6 +81,7 @@ export function proxyStep(c, dt, track) {
 //   WebRTC 직접 연결이 안 열려서 '방을 찾을 수 없어요'로 끝났음. 폰 핸들(v0.168)처럼 3초 안에 안 열리면 공개 MQTT 중계로도 붙음.
 //   친구는 방 코드만 알아서, 주제·열쇠는 방 코드 + ROOM_KEY로 만듦 (폰 핸들 중계와 다른 주제)
 export const ROOM_KEY = 'online';
+const CALM = 30000; // ms
 const okId = (s) => typeof s === 'string' && /^[A-Z0-9]{4,12}$/.test(s);
 // (v0.188) 방장이 거절한 까닭을 친구 기기의 말로 (예전엔 방장 기기 말 그대로 — 한국어 방장에 영어 친구면 한국어가 뜸)
 const DENY = {
@@ -101,8 +102,9 @@ export class Online extends Emitter {
     this.car = 'sport'; this.color = 0; // 내가 고른 차·바라는 색 (main.js가 넣음)
     this.set = { laps: 2, ai: true, level: 'normal', rule: 'race', gpn: 3 }; // 방장이 정함 (v0.148 rule·gpn: 방식·그랑프리 맵 수)
     this.seats = {}; // (v0.148) 방장: 친구 peer → 자리 (그랑프리로 맵이 바뀌어 다시 들어와도 같은 자리)
-    this.links = new Map(); // 방장: slot → { ctl, st, rtt, last }
+    this.links = new Map(); // 방장: slot → { ctl, st, rtt, miss 소식 없는 초, map }
     this.host = null; // 친구: { ctl, st, rtt }
+    this.calm = 0; // (v0.202) 이때까지는 소식이 없어도 안 끊음 (다들 맵을 갈아 끼우는 중 — 느린 기기는 만드는 동안 몇 초씩 멈춤)
     this.seq = 0;
     this.sendT = 0;
     this.mkRelay = (code, key, me) => (typeof window !== 'undefined' ? new Relay(code, key, me) : null); // (v0.184 시험에선 바꿔 끼움)
@@ -171,7 +173,7 @@ export class Online extends Emitter {
         const L = [...this.links.values()].find((l) => l.peer === conn.peer) || null;
         if (L && L.st !== conn) L.st = conn;
         if (!L || !Array.isArray(d) || d[0] !== 's' || d[1] <= L.seq) return;
-        L.seq = d[1]; L.last = performance.now();
+        L.seq = d[1]; L.miss = 0;
         this.emit('state', L.slot, d[2], L.rtt / 2000 + RATE);
       });
       return;
@@ -184,13 +186,13 @@ export class Online extends Emitter {
       for (const L0 of [...this.links.values()]) if (L0.peer === conn.peer && L0.ctl !== conn) try { L0.ctl.close(); } catch (e) { /* */ }
       const slot = seatFor(this.seats, conn.peer, new Set(this.players.map((p) => p.slot)), MAX_PLAYERS);
       if (slot >= MAX_PLAYERS) { conn.send({ t: 'deny', k: 'full', why: ko('방이 꽉 찼어요 (4명)') }); setTimeout(() => conn.close(), 300); return; }
-      const L = { slot, peer: conn.peer, map: this.map, ctl: conn, st: null, rtt: 80, last: performance.now(), seq: -1 };
+      const L = { slot, peer: conn.peer, map: this.map, ctl: conn, st: null, rtt: 80, miss: 0, seq: -1 };
       this.links.set(slot, L);
       this.seats[conn.peer] = slot;
       this.players.push({ slot, car: KINDS.includes(m.car) ? m.car : 'sport', color: this._colorFor(m.color, slot) });
       L.timer = setInterval(() => {
-        // 창을 그냥 닫으면 연결 끊김 알림이 한참 늦게 와서: 6초 동안 아무 소식 없으면 나간 걸로
-        if (performance.now() - L.last > 6000) { try { L.ctl.close(); } catch (e) { /* */ } lost(); return; }
+        // 창을 그냥 닫으면 연결 끊김 알림이 한참 늦게 와서: 6초 동안 아무 소식 없으면 나간 걸로 (v0.202 1초마다 셈 — 내 화면이 멈춰 있던 동안은 안 셈)
+        if (++L.miss > 6 && performance.now() > this.calm) { try { L.ctl.close(); } catch (e) { /* */ } lost(); return; }
         this._send(L.ctl, { t: 'ping', t0: performance.now() });
       }, 1000);
       this._roomChanged();
@@ -199,7 +201,7 @@ export class Online extends Emitter {
     conn.on('data', (d) => {
       const L = [...this.links.values()].find((l) => l.ctl === conn);
       if (!L || !d) return;
-      L.last = performance.now();
+      L.miss = 0;
       if (d.t === 'pong') L.rtt = L.rtt * 0.7 + (performance.now() - d.t0) * 0.3;
       else if (d.t === 'ping') this._send(conn, { t: 'pong', t0: d.t0 });
       else if (d.t === 'fin') this.emit('fin', L.slot, d);
@@ -280,20 +282,20 @@ export class Online extends Emitter {
           if (!ctl.relay && rl) { clearInterval(hT); if (this.grl === rl) this.grl = null; rl.stop(); rl = null; }
           const st = st0 = mkSt();
           this.host = { ctl, st, rtt: 80 };
-          this.hostSeen = performance.now();
+          this.hostMiss = 0;
           this.hostCode = code;
           st.on('data', (d) => {
             if (this.host && this.host.st === st && Array.isArray(d) && d[0] === 'w' && d[1] > (this.hostSeq ?? -1)) { this.hostSeq = d[1]; this.hostLast = performance.now(); this.emit('world', d[2], this.host.rtt / 2000 + RATE); }
           });
           // (v0.188 방장 소식이 10초 없으면 끊긴 것으로 — 방장 탭이 꺼지면 중계로 붙은 친구가 끝없이 기다리던 것)
           this.pingTimer = setInterval(() => {
-            if (performance.now() - this.hostSeen > 10000) { try { if (ctl.relay) ctl.close(false); else ctl.close(); } catch (e) { /* */ } closed(); return; }
+            if (++this.hostMiss > 10 && performance.now() > this.calm) { try { if (ctl.relay) ctl.close(false); else ctl.close(); } catch (e) { /* */ } closed(); return; }
             this._send(ctl, { t: 'ping', t0: performance.now() });
           }, 1000);
         });
         ctl.on('data', (d) => {
           if (used !== ctl || !d || !this.host || this.host.ctl !== ctl) return; // (나간 뒤 늦게 온 것은 버림)
-          this.hostSeen = performance.now();
+          this.hostMiss = 0; if (d.t === 'map') this.calm = performance.now() + CALM;
           if (d.t === 'deny') { fail(denyText(d), d.map || null); return; } // (v0.188 내 기기 말로)
           if (d.t === 'room') {
             if (!done) { done = true; off(); if (this._abortJoin === abort) this._abortJoin = null; this.role = 'guest'; resolve(); }
@@ -438,7 +440,7 @@ export class Online extends Emitter {
   // (v0.160) 내 기기가 모는 차 a가 RC카 b를 조종하는 사람을 침 (v = 치던 빠르기 x·y m/s)
   sendOwn(m) { const x = { t: 'own', a: m.a, b: m.b, v: vec2(m.v) }; if (this.role === 'guest') this.toHost(x); else this.broadcast(x); }
   // (v0.047 점수 합산) 방장 → 다들: 남은 시간·레이스 끝(최종 순위)·점수 / 친구 → 방장: 내 차 기록
-  broadcast(msg) { if (this.role === 'host') for (const L of this.links.values()) this._send(L.ctl, msg); }
+  broadcast(msg) { if (msg.t === 'map') this.calm = performance.now() + CALM; if (this.role === 'host') for (const L of this.links.values()) this._send(L.ctl, msg); }
   toHost(msg) { if (this.role === 'guest' && this.host) this._send(this.host.ctl, msg); }
 
   // 친구: 내가 완주했다고 방장에게 (방장이 결과를 모아 다시 알림)
