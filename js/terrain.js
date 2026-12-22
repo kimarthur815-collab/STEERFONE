@@ -2,6 +2,7 @@
 // 기본 지형 = 남서쪽 바다 → 모래사장 → 안쪽으로 올라가는 언덕. 다리 구간은 땅에 붙이지 않음 (아래 도로가 지나가게)
 // 순수 JS: 화면(scene.js)과 테스트가 같이 씀. 높이 단위 m, 해수면 0
 import { coastY, landDist, beachHeight } from './env/coast.js';
+import { run } from './steps.js';
 
 export { coastY };
 
@@ -58,7 +59,8 @@ export function baseHeight(x, y) {
 
 // (v0.116 사막) base: 기본 지형 함수 (없으면 해안), kindOf: 땅 종류 함수 (x, y, h) → KIND (없으면 해안 — 모래사장·풀·바다)
 // (v0.117) reachAt(x, y): 그 자리만 다른 [도로 높이를 지키는 폭, 제 높이가 되는 거리] — 없으면 null (사막: 길 바로 옆 낭떠러지)
-export function buildTerrain(track, { cell = 6, margin = 500, reach = 32, base = baseHeight, kindOf = null, reachAt = null } = {}) {
+export const buildTerrain = (track, o) => run(terrainSteps(track, o));
+export function* terrainSteps(track, { cell = 6, margin = 500, reach = 32, base = baseHeight, kindOf = null, reachAt = null } = {}) {
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   for (let i = 0; i < track.count; i++) {
     x0 = Math.min(x0, track.x[i]); x1 = Math.max(x1, track.x[i]);
@@ -71,11 +73,13 @@ export function buildTerrain(track, { cell = 6, margin = 500, reach = 32, base =
   const r = Math.ceil(reach / cell);
   for (let i = 0; i < track.count; i++) {
     if (track.bridge[i]) continue;
+    if (i % 200 === 0) yield;
     const cx = Math.round((track.x[i] - x0) / cell), cy = Math.round((track.y[i] - y0) / cell);
     for (let gy = Math.max(0, cy - r); gy <= Math.min(ny - 1, cy + r); gy++) {
       for (let gx = Math.max(0, cx - r); gx <= Math.min(nx - 1, cx + r); gx++) {
-        const d = Math.hypot(x0 + gx * cell - track.x[i], y0 + gy * cell - track.y[i]);
-        const k = gy * nx + gx;
+        const k = gy * nx + gx, dx = x0 + gx * cell - track.x[i], dy = y0 + gy * cell - track.y[i];
+        if (dx * dx + dy * dy > near[k] * near[k] * 1.000001) continue; // (더 먼 게 뻔하면 건너뜀 — 결과는 같음)
+        const d = Math.hypot(dx, dy);
         if (d < near[k]) { near[k] = d; roadZ[k] = track.z[i]; }
       }
     }
@@ -83,6 +87,7 @@ export function buildTerrain(track, { cell = 6, margin = 500, reach = 32, base =
   const h = new Float32Array(nx * ny);
   const inner = track.wallHalf + 1.5;
   for (let gy = 0; gy < ny; gy++) {
+    if (gy % 6 === 0) yield;
     for (let gx = 0; gx < nx; gx++) {
       const k = gy * nx + gx;
       const b = base(x0 + gx * cell, y0 + gy * cell);

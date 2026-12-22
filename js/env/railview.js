@@ -5,6 +5,7 @@
 //   기둥·받침·뚜껑을 한 그물로 합침 (그리기 1번), 땅속·뚜껑 밑처럼 안 보이는 면은 뺌, 아주 멀어 0.5픽셀도 안 되는 기둥은 안 그림,
 //   찌그러질 땐 그 둘레 덩어리만 다시 계산
 import * as THREE from 'three';
+import { run } from '../steps.js';
 
 export const RAIL_LOOK = {
   hMid: 0.6, hBeam: 0.31, depth: 0.083, // W자 판 (m)
@@ -72,8 +73,8 @@ function postGeometry() {
 }
 
 export class RailView {
-  // mat(옵션) → 재질 (게임·미리보기가 줌), rails: 상태 (없으면 멀쩡한 채로)
-  constructor(track, mat, rails = null) {
+  // mat(옵션) → 재질 (게임·미리보기가 줌), rails: 상태 (없으면 멀쩡한 채로), later: 덩어리들은 부르는 쪽이 steps로 하나씩 (화면이 안 멈추게)
+  constructor(track, mat, rails = null, later = false) {
     this.track = track;
     this.rails = rails;
     this.W = track.wallHalf;
@@ -88,8 +89,11 @@ export class RailView {
     this.postGeo = postGeometry();
     this._m4 = new THREE.Matrix4();
     this._X = new THREE.Vector3(); this._Y = new THREE.Vector3(); this._Z = new THREE.Vector3();
-    this.beams = Array.from({ length: Math.ceil(this.n / L.beamChunk) }, (_, c) => this._beamChunk(c));
-    this.posts = Array.from({ length: Math.ceil(this.n / L.postChunk) }, (_, c) => this._postChunk(c));
+    this.beams = []; this.posts = []; this.steps = this._chunks(); if (!later) run(this.steps);
+  }
+  *_chunks() {
+    for (let c = 0; c < Math.ceil(this.n / L.beamChunk); c++) { this.beams.push(this._beamChunk(c)); yield; }
+    for (let c = 0; c < Math.ceil(this.n / L.postChunk); c++) { this.posts.push(this._postChunk(c)); yield; }
   }
 
   // 코스 위치 s의 중심·접선 (표본 사이 보간)

@@ -1,7 +1,7 @@
 // 겨울 산장 길 그림 (v0.143): 눈이 다져진 아스팔트(바퀴 자국 둘은 검게 드러남) · 눈 쌓인 갓길 · 호수 위 얼음길
 import * as THREE from 'three';
 
-export function winterRoad(R, canvasTex, rng) {
+export function* winterRoad(R, canvasTex, rng) {
   const ppm = 40, len = 48, W = Math.round(2 * R * ppm), H = len * ppm;
   const wrap = (g, h, f) => { for (const o of [-h, 0, h]) { g.save(); g.translate(0, o); f(); g.restore(); } };
   const blob = (g, x, y, rr, c, a, sx = 1) => { g.save(); g.translate(x, y); g.scale(sx, 1); const q = g.createRadialGradient(0, 0, 0, 0, 0, rr); q.addColorStop(0, `rgba(${c},${a})`); q.addColorStop(1, `rgba(${c},0)`); g.fillStyle = q; g.fillRect(-rr, -rr, 2 * rr, 2 * rr); g.restore(); };
@@ -15,7 +15,7 @@ export function winterRoad(R, canvasTex, rng) {
     for (let i = 0; i < 260; i++) { const side = r(), edge = r() * r(), x = side < 0.4 ? edge * w * 0.3 : side < 0.8 ? w - edge * w * 0.3 : w * (0.4 + 0.2 * r()), y = r() * h, rr = 12 + r() * 46, a = 0.22 + r() * 0.4, sx = 0.35 + r() * 0.5; wrap(g, h, () => blob(g, x, y, rr, '212,222,237', a, sx)); }
     for (let i = 0; i < 9000; i++) { const e = r() * r() * 0.5, x = (r() < 0.5 ? e : 1 - e) * w; g.fillStyle = `rgba(${222 + r() * 30 | 0},${230 + r() * 24 | 0},245,${0.25 + r() * 0.5})`; const z = 1 + r() * 2; g.fillRect(x, r() * h, z, z); }
   });
-  const side = (flip) => canvasTex(96, 480, (g, w, h) => {
+  yield; const side = (flip) => canvasTex(96, 480, (g, w, h) => {
     const r = rng(77); if (flip) { g.translate(w, 0); g.scale(-1, 1); } g.fillStyle = '#d3dcea'; g.fillRect(0, 0, w, h);
     for (let i = 0; i < 110; i++) { const x = r() * w, y = r() * h, rr = 8 + r() * 26, c = r() < 0.5 ? '240,246,255' : '168,182,206'; wrap(g, h, () => blob(g, x, y, rr, c, 0.35)); }
     for (let i = 0; i < 2600; i++) { const v = 196 + r() * 56 | 0; g.fillStyle = `rgba(${v},${v + 4 > 255 ? 255 : v + 4},255,0.55)`; g.fillRect(r() * w, r() * h, 1.6, 1.6); }
@@ -31,5 +31,5 @@ export function winterRoad(R, canvasTex, rng) {
     for (let i = 0; i < 130; i++) { const e = r(), x = e < 0.6 ? (r() < 0.5 ? r() * r() * 0.22 : 1 - r() * r() * 0.22) * w : r() * w, y = r() * h, rr = 24 + r() * 90, a = e < 0.6 ? 0.5 : 0.2; wrap(g, h, () => blob(g, x, y, rr, '214,226,240', a, 0.3 + r() * 0.5)); }
   });
   ice.colorSpace = THREE.SRGBColorSpace;
-  return { road, len, left: side(false), right: side(true), ice, iceLen };
+  yield; return { road, len, left: side(false), right: side(true), ice, iceLen };
 }

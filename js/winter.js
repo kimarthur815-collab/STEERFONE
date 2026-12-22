@@ -118,11 +118,11 @@ export function winterProps(track, roadDistAt, heightAt) {
   return { houses, lamps, garlands, snowmen, gifts, firs, solids };
 }
 // 등불·창문 빛이 땅에 번진 그림 (한 변 n칸, 세상 크기 size m): RGB 빛, A 그 자리 땅 높이 → Float32Array
-export function bakeGlow(P, heightAt, { x0, y0, size, n }) {
-  const out = new Float32Array(n * n * 4), c = size / n; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) out[(j * n + i) * 4 + 3] = heightAt(x0 + (i + 0.5) * c, y0 + (j + 0.5) * c);
+export function* bakeGlow(P, heightAt, { x0, y0, size, n }) {
+  const out = new Float32Array(n * n * 4), c = size / n; for (let j = 0; j < n; j++) { if (j % 16 === 0) yield; for (let i = 0; i < n; i++) out[(j * n + i) * 4 + 3] = heightAt(x0 + (i + 0.5) * c, y0 + (j + 0.5) * c); }
   const add = (x, y, h, R, col) => { for (let j = Math.max(0, Math.floor((y - R - y0) / c)); j <= Math.min(n - 1, (y + R - y0) / c); j++) for (let i = Math.max(0, Math.floor((x - R - x0) / c)); i <= Math.min(n - 1, (x + R - x0) / c); i++) { const d2 = (x0 + (i + 0.5) * c - x) ** 2 + (y0 + (j + 0.5) * c - y) ** 2, e = Math.max(0, 1 - d2 / (R * R)) ** 2 * (h * h * h) / (d2 + h * h) ** 1.5, k = (j * n + i) * 4; out[k] += col[0] * e; out[k + 1] += col[1] * e; out[k + 2] += col[2] * e; } };
-  for (const l of P.lamps) l.v === 2 ? add(l.x, l.y, 2.2, 13, [1.5, 0.72, 0.24]) : add(l.x, l.y, l.v ? 5 : 4.4, 26, [1.5, 0.78, 0.3]);
-  for (const h of P.houses) { const s = h.kind === 'hut' ? 0.5 : h.kind === 'church' ? 1.2 : 1; add(h.x, h.y, 6 * s, h.R + 15 * s, [1.5, 0.82, 0.32]); }
+  yield; for (const l of P.lamps) l.v === 2 ? add(l.x, l.y, 2.2, 13, [1.5, 0.72, 0.24]) : add(l.x, l.y, l.v ? 5 : 4.4, 26, [1.5, 0.78, 0.3]);
+  yield; for (const h of P.houses) { const s = h.kind === 'hut' ? 0.5 : h.kind === 'church' ? 1.2 : 1; add(h.x, h.y, 6 * s, h.R + 15 * s, [1.5, 0.82, 0.32]); }
   add(WINTER.tree.x, WINTER.tree.y, 11, 44, [1.5, 0.95, 0.5]); add(WINTER.tree.x, WINTER.tree.y, 7, 30, [0.5, 0.12, 0.1]);
   return out;
 }

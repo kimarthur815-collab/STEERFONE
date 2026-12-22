@@ -47,3 +47,21 @@ function wrap(m, key, fn) {
   m.needsUpdate = true;
   return m;
 }
+
+// (v0.202) 그물의 법선 셈을 배열에 바로 (three의 computeVertexNormals와 같은 차례·같은 값, 훨씬 빠름 — 맵을 만들 때 수십만 점)
+const slow = THREE.BufferGeometry.prototype.computeVertexNormals;
+THREE.BufferGeometry.prototype.computeVertexNormals = function () {
+  const pa = this.attributes.position, I = this.index && this.index.array; let na = this.attributes.normal;
+  if (!pa || !pa.isBufferAttribute || pa.itemSize !== 3 || pa.normalized || !(pa.array instanceof Float32Array) || !I || (na && (!na.isBufferAttribute || na.normalized || !(na.array instanceof Float32Array)))) { slow.call(this); return; }
+  const P = pa.array, n = pa.count * 3;
+  if (na && na.count === pa.count) na.array.fill(0); else this.setAttribute('normal', na = new THREE.BufferAttribute(new Float32Array(n), 3));
+  const N = na.array;
+  for (let i = 0; i < I.length; i += 3) {
+    const a = I[i] * 3, b = I[i + 1] * 3, c = I[i + 2] * 3, bx = P[b], by = P[b + 1], bz = P[b + 2];
+    const ux = P[c] - bx, uy = P[c + 1] - by, uz = P[c + 2] - bz, vx = P[a] - bx, vy = P[a + 1] - by, vz = P[a + 2] - bz;
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+    N[a] += x; N[a + 1] += y; N[a + 2] += z; N[b] += x; N[b + 1] += y; N[b + 2] += z; N[c] += x; N[c + 1] += y; N[c + 2] += z;
+  }
+  for (let i = 0; i < n; i += 3) { const x = N[i], y = N[i + 1], z = N[i + 2], k = 1 / (Math.sqrt(x * x + y * y + z * z) || 1); N[i] = x * k; N[i + 1] = y * k; N[i + 2] = z * k; }
+  na.needsUpdate = true;
+};

@@ -3,10 +3,12 @@
 import { BodySurface } from './surface.js';
 import { MeshBuilder } from './mesh.js';
 import { PART } from './partlist.js';
+import { run } from '../steps.js';
 
 const T_MULT = [1, 1, 1, 1, 1, 1, 1, 1, 1.3, 1.8, 3.2]; // 단면 구간별 격자 간격 배수 (바퀴집·바닥은 성기게)
 
-export function buildBody({ h = 0.025, features = [], surface = null } = {}) {
+export const buildBody = (o) => run(bodySteps(o));
+export function* bodySteps({ h = 0.025, features = [], surface = null } = {}) { // (yield: 여기서 쉬어도 됨 — js/scene.js가 화면이 안 멈추게 나눠 돌림)
   const S = surface || new BodySurface();
   const tmp = [0, 0], tmp3 = [0, 0, 0];
 
@@ -62,6 +64,7 @@ export function buildBody({ h = 0.025, features = [], surface = null } = {}) {
     Nn[k * 3] = n[0]; Nn[k * 3 + 1] = n[1]; Nn[k * 3 + 2] = n[2];
   };
   for (let j = 0; j < nw; j++) {
+    yield;
     for (let i = 0; i < nt; i++) {
       const k = j * nt + i;
       setV(k, T[i], W[j]);
@@ -140,6 +143,7 @@ export function buildBody({ h = 0.025, features = [], surface = null } = {}) {
       return f.sd(q);
     };
     for (let j = 1; j < nw - 1; j++) {
+      yield;
       for (let i = 0; i < nt; i++) {
         const k = idx(i, j);
         const thr = 0.6 * spacing(i, j);
@@ -158,6 +162,7 @@ export function buildBody({ h = 0.025, features = [], surface = null } = {}) {
     // (나) 이웃 넷 중 경계에 가장 가까운 정점만 붙임 (여러 정점이 한 점으로 뭉치지 않게)
     const chosen = new Array(N);
     for (let j = 1; j < nw - 1; j++) {
+      yield;
       for (let i = 0; i < nt; i++) {
         const k = idx(i, j), near = nearOf[k];
         if (!near) continue;
@@ -232,6 +237,7 @@ export function buildBody({ h = 0.025, features = [], surface = null } = {}) {
     tris.push([a, b, c, fi]);
   };
   for (let j = 0; j < nw - 1; j++) {
+    yield;
     for (let i = 0; i < nt - 1; i++) {
       const a = idx(i, j), b = idx(i + 1, j), c = idx(i, j + 1), d = idx(i + 1, j + 1);
       let ad;
@@ -254,6 +260,7 @@ export function buildBody({ h = 0.025, features = [], surface = null } = {}) {
   const lineF = F.filter((f) => f.line);
   for (let k = 0; k < N; k++) {
     if (!lineF.length) break;
+    if (k % 1500 === 0) yield;
     const q = probeV(k);
     let m = 1;
     for (const f of lineF) {
@@ -274,7 +281,9 @@ export function buildBody({ h = 0.025, features = [], surface = null } = {}) {
     return v;
   };
   const regions = new Map(); // 주머니(구멍 안쪽 벽·바닥)를 만들 삼각형 모음
+  let n5 = 0;
   for (const [a, b, c, fi] of tris) {
+    if (++n5 % 1500 === 0) yield;
     const f = fi >= 0 ? F[fi] : null;
     if (f && f.pocket) {
       if (!regions.has(fi)) regions.set(fi, []);
@@ -289,6 +298,7 @@ export function buildBody({ h = 0.025, features = [], surface = null } = {}) {
     } else mb.tri(mat, emit(mat, part, a), emit(mat, part, b), emit(mat, part, c));
   }
 
+  yield;
   // ---------- 6) 주머니: 구멍·렌즈 뒤 벽과 바닥 ----------
   // (v0.038) 떨어지는 판(보닛·문·트렁크·범퍼)의 둘레 벽: 맞은편 삼각형이 같이 떨어지는 것(pocket.keep — 판 안 구멍·문 유리)이면 벽 없음,
   //   판끼리 맞닿은 곳은 한 번만 (번호가 작은 쪽)

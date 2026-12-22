@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { NearSet } from './props.js';
 import { makeLeafMaterial, makeTreeDepth } from './trees.js';
 import { washDist, DESERT, GAS } from '../desert.js';
+import { run } from '../steps.js';
 
 function rng(seed) {
   let a = seed >>> 0;
@@ -138,10 +139,11 @@ function grassShape(seed) {
 
 // ---------- 심기 ----------
 // 자세한 지형 안: 얼룩(무리) 노이즈로 모여 나게, 가파른 곳·길·강바닥·주유소 터는 빼고
-function plantAt(T, wallHalf, { cell, seed, prob, scale, variants, steep = 0.6 }) {
+function* plantAt(T, wallHalf, { cell, seed, prob, scale, variants, steep = 0.6 }) {
   const out = { x: [], y: [], z: [], yaw: [], s: [], v: [] };
   const X1 = T.x0 + (T.nx - 1) * T.cell, Y1 = T.y0 + (T.ny - 1) * T.cell;
   for (let gy = Math.ceil((T.y0 + 60) / cell); gy * cell < Y1 - 60; gy++) {
+    if (gy % 8 === 0) yield;
     for (let gx = Math.ceil((T.x0 + 60) / cell); gx * cell < X1 - 60; gx++) {
       const a = hash2(gx + seed, gy - seed), p = prob((gx + 0.5) * cell, (gy + 0.5) * cell);
       if (a > p) continue;
@@ -159,7 +161,9 @@ function plantAt(T, wallHalf, { cell, seed, prob, scale, variants, steep = 0.6 }
 
 // Q.desert: { bush: [가까운 모양 끝, 먼 모양 끝], grass: 끝, max: [가까운 덤불, 먼 덤불, 풀] }
 export class DesertPlants {
-  constructor(kit, T, wallHalf, { bush = [40, 150], grass = 60, max = [120, 420, 700], tex = 1024, a2c = false, shadows = true }) {
+  // later: 부르는 쪽이 steps를 한 단계씩 돌림 (화면이 안 멈추게)
+  constructor(kit, T, wallHalf, o) { this.steps = this._build(kit, T, wallHalf, o); if (!o.later) run(this.steps); }
+  *_build(kit, T, wallHalf, { bush = [40, 150], grass = 60, max = [120, 420, 700], tex = 1024, a2c = false, shadows = true }) {
     const base = kit.uniforms, map = plantTexture(tex);
     const uni = (f) => ({ uTime: base.uTime, uWindDir: base.uWindDir, uViewPos: base.uViewPos, uFade: { value: new THREE.Vector4(...f) } });
     this.group = new THREE.Group(); this.materials = []; this.sets = [];
@@ -172,19 +176,19 @@ export class DesertPlants {
     const patch = (x, y, L) => vnoise(x / L, y / L);
     const [b0, b1] = bush, band = 8;
     const near = mat([-2, -1, b0 - band, b0], 'near'), far = mat([b0 - band, b0, b1 * 0.72, b1], 'far'), gm = mat([-2, -1, grass * 0.6, grass], 'grass');
-    // 덤불: 세이지 셋 + 마른 가지 둘
+    yield; // 덤불: 세이지 셋 + 마른 가지 둘
     const kinds = [
       { cells: ['sage', 'sage2'], W: 1.5, H: 0.95, n: 13 }, { cells: ['sage2', 'sage', 'twig'], W: 1.25, H: 0.8, n: 12 }, { cells: ['sage', 'sage2', 'twig', 'sage2'], W: 1.8, H: 1.1, n: 15 },
       { cells: ['twig'], W: 1.35, H: 0.95, n: 11 }, { cells: ['twig'], W: 1.0, H: 0.7, n: 9 },
     ];
-    const dBush = plantAt(T, wallHalf, { cell: 4.2, seed: 3, variants: kinds.length, scale: [0.5, 1.5], prob: (x, y) => { const c = patch(x, y, 46) * 0.65 + patch(x + 90, y, 13) * 0.35; return c > 0.6 ? 0.5 : c > 0.47 ? 0.16 : 0.035; } });
+    const dBush = yield* plantAt(T, wallHalf, { cell: 4.2, seed: 3, variants: kinds.length, scale: [0.5, 1.5], prob: (x, y) => { const c = patch(x, y, 46) * 0.65 + patch(x + 90, y, 13) * 0.35; return c > 0.6 ? 0.5 : c > 0.47 ? 0.16 : 0.035; } });
     const shapes = (f) => { const s = kinds.map((k, i) => bushShape(i + 1, k.cells, { ...k, far: f })); return [s.map((c) => [{ geo: c.geometry(), mat: (f ? far : near).m, depth: f ? null : near.d }]), s.map((c) => [c.R, c.H])]; };
-    const [np, nb] = shapes(false), [fp, fb] = shapes(true);
-    this.sets.push(new NearSet(dBush, np, nb, { near: b0, nearMax: max[0], tint: tint(5, 0.07) }));
+    yield; const [np, nb] = shapes(false), [fp, fb] = shapes(true); yield;
+    this.sets.push(new NearSet(dBush, np, nb, { near: b0, nearMax: max[0], tint: tint(5, 0.07) })); yield;
     this.sets.push(new NearSet(dBush, fp, fb, { near: b1, nearMax: max[1], tint: tint(5, 0.07), from: b0 - band - 1 }));
-    // 마른 풀 포기
-    const dGrass = plantAt(T, wallHalf, { cell: 2.1, seed: 9, variants: 3, scale: [0.55, 1.25], prob: (x, y) => { const c = patch(x - 40, y + 20, 27) * 0.6 + patch(x, y + 70, 7) * 0.4; return c > 0.58 ? 0.6 : c > 0.46 ? 0.17 : 0.03; } });
-    const gs = [1, 2, 3].map(grassShape);
+    yield; // 마른 풀 포기
+    const dGrass = yield* plantAt(T, wallHalf, { cell: 2.1, seed: 9, variants: 3, scale: [0.55, 1.25], prob: (x, y) => { const c = patch(x - 40, y + 20, 27) * 0.6 + patch(x, y + 70, 7) * 0.4; return c > 0.58 ? 0.6 : c > 0.46 ? 0.17 : 0.03; } });
+    yield; const gs = [1, 2, 3].map(grassShape); yield;
     this.sets.push(new NearSet(dGrass, gs.map((c) => [{ geo: c.geometry(), mat: gm.m, depth: null }]), gs.map((c) => [c.R, c.H]), { near: grass, nearMax: max[2], tint: tint(8, 0.07, 0.93) }));
     this.counts = [dBush.n, dGrass.n];
     for (const s of this.sets) this.group.add(s.group);

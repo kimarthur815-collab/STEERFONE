@@ -22,6 +22,7 @@ export class Rails {
     this.len = track.length / this.n;
     this.dent = [new Float32Array(this.n), new Float32Array(this.n)];
     this.broken = [new Uint8Array(this.n), new Uint8Array(this.n)];
+    this.used = false; // 이번 판에 부서지거나 찌그러진 데가 있나
     this.events = []; // 화면이 가져감: { t: 'dent' | 'break' | 'reset', side, k, ... }
     // (v0.074 점프대) 끊긴 자리에 걸친 판은 처음부터 없음 (늘 뚫린 것처럼 — 그림도 기둥도 없고 막지도 않음)
     this.gone = new Uint8Array(this.n);
@@ -44,7 +45,7 @@ export class Rails {
     for (let s = 0; s < 2; s++) { this.dent[s].fill(0); this.broken[s].fill(0); }
     this._gone();
     this.events.length = 0;
-    this.events.push({ t: 'reset' });
+    if (this.used) { this.used = false; this.events.push({ t: 'reset' }); } // (v0.202 아무 데도 안 부서졌으면 화면도 다시 안 만듦 — 출발할 때마다 0.1초씩 걸렸음)
   }
 
   wrap(k) { return ((k % this.n) + this.n) % this.n; }
@@ -62,7 +63,7 @@ export class Rails {
   breakPanel(side, k, info = {}) {
     k = this.wrap(k);
     if (this.broken[side][k]) return;
-    this.broken[side][k] = 1;
+    this.broken[side][k] = 1; this.used = true;
     for (const j of [k - 1, k + 1]) {
       const jj = this.wrap(j);
       if (!this.broken[side][jj]) this.dent[side][jj] = Math.min(this.p.dentMax, this.dent[side][jj] + this.p.neighbor);
@@ -82,7 +83,7 @@ export class Rails {
     if (kmh >= p.dentKmh) {
       const a = p.dentMin + (p.dentMax - p.dentMin) * Math.min(1, (kmh - p.dentKmh) / (p.breakKmh - p.dentKmh));
       this.dent[side][k] = Math.min(p.dentMax, this.dent[side][k] + a);
-      this.events.push({ t: 'dent', side, k });
+      this.used = true; this.events.push({ t: 'dent', side, k });
       return 'dent';
     }
     return null;

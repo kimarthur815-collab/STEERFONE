@@ -1,7 +1,7 @@
 // 게임 화면: 하늘·노을·바다·모래사장 배경(js/env) + 산길·해안 코스 + 차 + 3인칭 카메라 (1인칭은 v0.080에 빼고 v0.092에 코드도 지움 — 차 미리보기에만 남음)
 // 물리 평면 (X, Y, 높이 Z) → three.js (x = X, y = Z, z = -Y), 차 앞 = 로컬 -z, 오른쪽 = +x
 import * as THREE from 'three';
-import { GROUND, buildTerrain, baseHeight } from './terrain.js';
+import { GROUND, terrainSteps, baseHeight } from './terrain.js';
 import { buildCircuitTerrain } from './circuit.js';
 import { buildCircuit, gantrySpan } from './env/circuitview.js';
 import { Sky } from './env/sky.js';
@@ -32,7 +32,8 @@ import { Grass } from './env/grass.js';
 import { makeGhostMaterials, ghostify, GHOST_LOOK } from './env/ghostview.js';
 import { Props } from './env/props.js';
 import { CarKit } from './carmodel/kit.js';
-import { LEVELS as CAR_LEVELS } from './carmodel/car.js';
+import { LEVELS as CAR_LEVELS, carMeshSteps } from './carmodel/car.js';
+import { run } from './steps.js';
 import { RailView } from './env/railview.js';
 import { buildGantry } from './env/gantry.js';
 import { Wreck, DamageLook, flatScale } from './env/wreck.js';
@@ -215,14 +216,14 @@ export function terrainGeometry(T) {
       if (h < 1.2) c.setRGB(0.66, 0.64, 0.58);
       else if (h < 30) c.setRGB(0.52, 0.56, 0.5);
       else c.setRGB(0.58, 0.58, 0.56);
-      col.set([c.r, c.g, c.b], k * 3);
+      col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b;
     }
   }
-  const idx = [];
+  const nI = (T.nx - 1) * (T.ny - 1) * 6, idx = T.nx * T.ny > 65535 ? new Uint32Array(nI) : new Uint16Array(nI); let q = 0;
   for (let gy = 0; gy < T.ny - 1; gy++) {
     for (let gx = 0; gx < T.nx - 1; gx++) {
       const a = gy * T.nx + gx, b = a + 1, d = a + T.nx, e = d + 1;
-      idx.push(a, b, d, b, e, d);
+      idx[q++] = a; idx[q++] = b; idx[q++] = d; idx[q++] = b; idx[q++] = e; idx[q++] = d;
     }
   }
   const g = new THREE.BufferGeometry();
@@ -233,7 +234,7 @@ export function terrainGeometry(T) {
     for (let k = 0; k < near.length; k++) { const t = Math.min(1, Math.max(0, (T.near[k] - 8) / 20)); near[k] = 1 - t * t * (3 - 2 * t); }
     g.setAttribute('aRoad', new THREE.BufferAttribute(near, 1));
   }
-  g.setIndex(idx);
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
   g.computeVertexNormals();
   return g;
 }
@@ -255,9 +256,14 @@ function splitGeometry(g, keyOf, center) {
     const t = new THREE.BufferGeometry();
     for (const name of Object.keys(g.attributes)) t.setAttribute(name, g.attributes[name]);
     t.setIndex(new THREE.BufferAttribute(big ? new Uint32Array(l) : new Uint16Array(l), 1));
-    const bb = new THREE.Box3(), v = new THREE.Vector3();
+    const bb = new THREE.Box3(), a = bb.min, b = bb.max;
     let far = 0;
-    for (const i of l) { bb.expandByPoint(v.fromArray(P, i * 3)); far = Math.max(far, Math.hypot(v.x - center[0], v.z - center[1])); }
+    for (const i of l) {
+      const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], dx = x - center[0], dz = z - center[1];
+      if (x < a.x) a.x = x; if (x > b.x) b.x = x; if (y < a.y) a.y = y; if (y > b.y) b.y = y; if (z < a.z) a.z = z; if (z > b.z) b.z = z;
+      far = Math.max(far, dx * dx + dz * dz);
+    }
+    far = Math.sqrt(far);
     bb.min.y -= (far + 1500) ** 2 / 12720000 + 1; // 땅 재질이 멀리 있는 점을 (거리² / 2R)만큼 내림
     t.boundingBox = bb;
     t.boundingSphere = bb.getBoundingSphere(new THREE.Sphere());
@@ -347,7 +353,7 @@ export function farTerrainGeometry(T, opts = {}) {
 }
 
 // (v0.117) 사막 길: 햇볕에 바랜 아스팔트 + 바퀴 자국 + 때운 금 + 가장자리로 밀려온 모래, 낡은 차선. 갓길은 자갈 섞인 모래 (왼쪽·오른쪽은 좌우만 뒤집음)
-function desertRoadTextures(R) {
+function* desertRoadTextures(R) {
   const ppm = 40, len = 48, W = Math.round(2 * R * ppm), H = len * ppm;
   const road = canvasTex(W, H, (g, w, h) => {
     const r = rng(117);
@@ -396,11 +402,12 @@ function desertRoadTextures(R) {
       g.fillStyle = `rgb(${166 + v | 0},${124 + v * 0.9 | 0},${92 + v * 0.8 | 0})`; g.fillRect(x, y, s, s * 0.8);
     }
   });
-  return { road, len, left: sh(false), right: sh(true) };
+  yield; const left = sh(false); yield; return { road, len, left, right: sh(true) };
 }
 
 // 도로·갓길·가드레일·다리·출발선 묶음. mat(옵션) → 재질 (게임은 Lambert, 미리보기는 Standard)
-export function buildRoad(tr, terrain, mat) {
+export const buildRoad = (...a) => run(roadSteps(...a));
+export function* roadSteps(tr, terrain, mat) {
   const group = new THREE.Group();
   const R = tr.roadHalf, W = tr.wallHalf;
   // 도로: 9m 폭 × 24m 길이 한 장 (가장자리 흰 실선, 가운데 노란 실선) — 회색 상자용
@@ -420,13 +427,13 @@ export function buildRoad(tr, terrain, mat) {
     g.fillStyle = '#d9b84a';
     g.fillRect(w / 2 - lw * 0.6, 0, lw * 1.2, h);
   });
-  const desertRoad = tr.desert ? desertRoadTextures(R) : tr.winter ? winterRoad(R, canvasTex, rng) : null; // (v0.117 사막) 햇볕에 바랜 길 + 갓길 모래·자갈
+  yield; const desertRoad = tr.desert ? yield* desertRoadTextures(R) : tr.winter ? yield* winterRoad(R, canvasTex, rng) : null; yield; // (v0.117 사막) 햇볕에 바랜 길 + 갓길 모래·자갈
   // (v0.074 점프대) 끊긴 자리엔 도로가 없음: 앞뒤 점이 다 도로인 칸만 (ribbon은 점이나 다음 점이 맞으면 그 점을 쓰니 틈 가장자리에서 딱 끝나게)
   const N0 = tr.count, solid = (i) => !tr.inGap || !tr.inGap(tr.s[i]);
   const paved = tr.gap ? (i) => solid(i) && solid((i - 1 + N0) % N0) : null;
   group.add(new THREE.Mesh(ribbon(tr, -R, R, 0.03, 0.03, desertRoad ? desertRoad.len : 24, paved), mat({ map: desertRoad ? desertRoad.road : road })));
 
-  // 갓길 (도로 끝 ~ 가드레일)
+  yield; // 갓길 (도로 끝 ~ 가드레일)
   const mShoulder = desertRoad ? mat({ map: desertRoad.left }) : mat({ color: 0x77786f }), mShoulderR = desertRoad ? mat({ map: desertRoad.right }) : mShoulder;
   const wd = tr.wide || null, sh0 = wd ? (i) => R + wd[i] : R, sh1 = wd ? (i) => W + 0.3 + wd[i] : W + 0.3;
   group.add(new THREE.Mesh(ribbon(tr, sh0, sh1, 0.02, 0.02, 10, paved), mShoulder));
@@ -438,16 +445,16 @@ export function buildRoad(tr, terrain, mat) {
     for (const s of [1, -1]) group.add(new THREE.Mesh(bankGeometry(tr, s, W, on), mat({ color: 0xd9e4f2, roughness: 0.9, side: THREE.DoubleSide })));
   }
 
-  // 갓길 끝 → 땅 비탈 (v0.040 맵 밖 운전): 도로 판이 땅보다 33cm 높아 맵 밖에서 보면 떠 있고 턱이 졌음 → 2.5m 비탈로 이음
+  yield; // 갓길 끝 → 땅 비탈 (v0.040 맵 밖 운전): 도로 판이 땅보다 33cm 높아 맵 밖에서 보면 떠 있고 턱이 졌음 → 2.5m 비탈로 이음
   // (모양은 물리 js/terrain.js makeGround와 같음, 재질은 땅 재질이 있으면 그것 — 땅과 이어져 보이게)
   if (terrain && terrain.heightAt) group.userData.verge = vergeGeometry(tr, terrain);
 
   // 가드레일 (v0.027): 철제 W자 판 + 둥근 강관 기둥 — 찌그러지고 뚫림 (tr.rails 상태가 있을 때, env/railview.js)
-  const rails = new RailView(tr, mat, tr.rails || null);
+  yield; const rails = new RailView(tr, mat, tr.rails || null, true); yield* rails.steps;
   group.add(rails.group);
   group.userData.railView = rails;
 
-  // 다리: 상판 두께 1.4m (옆면 + 밑면) + 기둥
+  yield; // 다리: 상판 두께 1.4m (옆면 + 밑면) + 기둥
   const isBridge = tr.gap ? (i) => tr.bridge[i] === 1 && paved(i) : (i) => tr.bridge[i] === 1;
   const mDeck = mat({ color: 0x9a9b97, side: THREE.DoubleSide });
   const B = W + 0.4;
@@ -468,7 +475,7 @@ export function buildRoad(tr, terrain, mat) {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
     group.add(new THREE.Mesh(g, mDeck));
   }
-  const pillar = new THREE.BoxGeometry(1.6, 1, 1.6);
+  yield; const pillar = new THREE.BoxGeometry(1.6, 1, 1.6);
   const mPillar = mat({ color: 0x8a8b87 });
   let lastPillar = -1e9;
   for (let i = 0; i < tr.count; i++) {
@@ -547,29 +554,40 @@ function eachGpu(root, seen, fn) {
   }
 }
 
+let CUR = null; // 지금 모듈 값들이 맞춰져 있는 세상 (World.use)
 const UP_Y = new THREE.Vector3(0, 1, 0); // (성능 피드백) 매 프레임 새로 만들지 않게 — 바꾸지 말 것
 
 export class World {
   // 세상 만들기: 한꺼번에(new World — 시험용) 또는 World.make로 잘게 나눠서 (화면이 멈추지 않게 단계마다 쉼)
-  //   keep: 앞 맵의 세상 — 맵을 바꿀 때 그림판(renderer)과 차·탈것 그물은 그대로 이어 씀
+  //   from: 이미 있는 세상 — 그림판(renderer)과 차·탈것 그물, 하늘 표는 나눠 씀. quiet: 화면에는 아직 안 나옴 (다른 맵을 보는 동안 뒤에서 만듦 → wake로 켬)
   constructor(canvas, track, o = {}) { if (!o.later) for (const _ of this._build(canvas, track, o)); }
   static async make(canvas, track, o, rest) {
-    const w = new World(canvas, track, { ...o, later: true }); GLQ.on = true;
-    try { for (const k of w._build(canvas, track, o)) await rest(k); } finally { GLQ.on = false; }
-    return w;
+    const w = new World(canvas, track, { ...o, later: true }), it = w._build(canvas, track, o); w.jobs = [];
+    try {
+      for (;;) {
+        if (w.renderer) w.use(); // (쉬는 동안 다른 세상이 그려졌을 수 있음)
+        GLQ.on = true; GLQ.list = w.jobs; let r; try { r = it.next(); } finally { GLQ.on = false; }
+        if (r.done) return w; await rest(r.value);
+      }
+    } catch (e) { w.dispose(); throw e; }
   }
-  *_build(canvas, track, { keep = null } = {}) {
-    this.track = track;
+  *_build(canvas, track, { from = null, quiet = false } = {}) {
+    this.track = track; this._off = quiet;
     this.Q = pickQuality(); if (track.city) this.Q = CityWorld.tier(this.Q); // (도시: 해 그림자 없음 · 가는 네온이 안 깜빡이게 가장자리 다듬기)
-    setGlow(null); setCheapLight(!!this.Q.cheap, !!this.Q.cheapNature); // (v0.102 아주 낮음: 길·땅·나무의 빛을 간단히 — 재질을 만들기 전에)
-    const r = keep ? keep.renderer : new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    // (v0.044) 서킷: 바다 없는 들판 + 벽 안쪽 평평 (js/circuit.js), 해는 낮에 고정 (사용자 결정 '낮 고정')
+    this.circuit = !!track.edge;
+    this.desert = !!track.desert; // (v0.116) 사막 협곡: 바다·숲·풀 없음, 땅은 js/desert.js, 해는 한낮 → 노을 (사용자 결정)
+    this.winter = !!track.winter; // (v0.143) 겨울 산장: 밝은 밤 (달을 해 자리에 고정)
+    this.city = !!track.city; // 도시: 비 오는 밤 — 땅·길·건물·하늘 모두 js/env/cityworld.js
+    this._fix = this.circuit ? SUN_FIXED : this.winter ? WINTER.moon : this.city ? CityWorld.SUN : null; this._glow = null;
+    const r = from ? from.renderer : new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.baseDpr = dprFor(this.Q, window.devicePixelRatio || 1, window.innerWidth, window.innerHeight); // (v0.175 픽셀 수 한계)
-    r.setPixelRatio(this.baseDpr);
+    if (!quiet) r.setPixelRatio(this.baseDpr);
     r.debug.checkShaderErrors = typeof navigator !== 'undefined' && !!navigator.webdriver; // (셰이더가 잘 만들어졌나 물어보면 그래픽 카드가 다 만들 때까지 멈춤 — 시험할 때만)
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.toneMappingExposure = 1; // 노출은 후처리(번짐 전)에서
-    this.renderer = r;
+    this.renderer = r; this.use();
 
     const scene = new THREE.Scene();
     this.scene = scene;
@@ -581,7 +599,7 @@ export class World {
     const Q = this.Q;
     this.shared = { uTime: { value: 0 } };
     yield 0.06;
-    this.sky = new Sky(r, { envSize: Q.envSize, skySteps: Q.skySteps, cloudShadow: Q.cloudShadow, envStep: Q.envStep, pmremSize: Q.pmremSize, night: track.winter ? { ...NIGHT, aur: Q.name === 'min' ? 4 : Q.name === 'low' ? 6 : 10 } : null, share: keep && keep.sky });
+    this.sky = new Sky(r, { envSize: Q.envSize, skySteps: Q.skySteps, cloudShadow: Q.cloudShadow, envStep: Q.envStep, pmremSize: Q.pmremSize, night: track.winter ? { ...NIGHT, aur: Q.name === 'min' ? 4 : Q.name === 'low' ? 6 : 10 } : null, share: from && from.sky });
     if (track.winter) { this.sky.uniforms.uGround.value.set(0.06, 0.09, 0.165); this.sky.uniforms.uSunR.value = 0.055; } // (v0.143 겨울: 눈밭에서 튀는 푸른 빛, 큰 보름달)
     scene.add(this.sky.dome);
     if (track.desert) { this.sky.uniforms.uGround.value.set(0.27, 0.125, 0.06); this.sky.uniforms.uLit.value = 1; } // (v0.116 사막: 차·그늘진 절벽에 비치는 땅도 붉은 모래빛, v0.117 조금 밝게 + 한낮 흰 구름)
@@ -589,9 +607,7 @@ export class World {
     this.sun = new THREE.DirectionalLight(0xffffff, 1);
     scene.add(this.sun, this.sun.target);
     // 해 그림자: 카메라 앞쪽 range m 사각형 (폰은 끔). 셰이더가 다시 만들어지지 않게 켠 채로 두고 밤엔 세기만 0
-    r.shadowMap.enabled = !!Q.shadow;
     if (Q.shadow) {
-      r.shadowMap.type = THREE.PCFShadowMap;
       const s = this.sun.shadow, R = Q.shadow.range;
       this.sun.castShadow = true;
       s.mapSize.set(Q.shadow.size, Q.shadow.size);
@@ -600,22 +616,10 @@ export class World {
       s.bias = -0.0003;
       s.normalBias = 0.06;
       s.radius = 2.5;
-      // (v0.177 빠르게, 모습 그대로) 그림자 지도엔 차를 그림자 한 칸(높음 7cm)보다 잔 데가 없는 단계(그물 5.5cm)로 그림. 화면에 보이는 차는 그대로 자세히
-      //   (사용자 PC 인텔 HD 4600 1080p: 내 차 그림자만 1.9ms였음 — 삼각형 18만 3천 → 6만 2천)
-      const sm = r.shadowMap, draw = r._smDraw || (r._smDraw = sm.render.bind(sm));
-      sm.render = (lights, sc, cam) => { const sw = this._shadowCars(); try { draw(lights, sc, cam); } finally { for (let i = 0; i < sw.length; i += 2) { sw[i].visible = true; sw[i + 1].visible = false; } sw.length = 0; } };
     }
 
-    // (v0.044) 서킷: 바다 없는 들판 + 벽 안쪽 평평 (js/circuit.js), 해는 낮에 고정 (사용자 결정 '낮 고정')
-    this.circuit = !!track.edge;
-    this.desert = !!track.desert; // (v0.116) 사막 협곡: 바다·숲·풀 없음, 땅은 js/desert.js, 해는 한낮 → 노을 (사용자 결정)
-    this.winter = !!track.winter; // (v0.143) 겨울 산장: 밝은 밤 (달을 해 자리에 고정)
-    this.city = !!track.city; // 도시: 비 오는 밤 — 땅·길·건물·하늘 모두 js/env/cityworld.js
-    Verlet.walls = this.city ? (x, z, r, out) => (track.obstacles ? track.obstacles.near(x, -z, r, out) : out) : null;
-    fixSun(this.circuit ? SUN_FIXED : this.winter ? WINTER.moon : this.city ? CityWorld.SUN : null);
-    setDay(this.desert ? DESERT.sun : null);
     yield 0.14;
-    this.terrain = this.circuit ? buildCircuitTerrain(track, track.edge) : buildTerrain(track, track.terrainOpts || {});
+    this.terrain = this.circuit ? buildCircuitTerrain(track, track.edge) : yield* terrainSteps(track, track.terrainOpts || {});
     yield 0.2;
     yield* this._buildLand();
     yield 0.32;
@@ -623,7 +627,7 @@ export class World {
     yield 0.5;
     yield* this._buildTrees();
     yield 0.66;
-    yield* this._buildCar(keep);
+    yield* this._buildCar(from);
     yield 0.86;
     this.post = new Post(r, scene, this.camera, this.sky, {
       samples: Q.samples, fxaa: Q.fxaa, flat: true, meterMinY: 0.3, bloomDiv: Q.bloomDiv || 1, look: this.city ? 'CITY' : '',
@@ -652,22 +656,45 @@ export class World {
     await this._loadRider(); for (const k of L) { await rest(); if (this.gone) return; await this[`_load${k[0].toUpperCase()}${k.slice(1)}`](); await rest(); if (this.gone) return; this._spare(k); }
   }
   _spare(kind) { const k = this._myKind, m = this.meOut; this._myKind = kind; this._meOutside(); this._myKind = k; if (m) this._meOutside(); else { this.meOut.visible = false; this.meOut = null; } }
-  // 그리는 시늉(js/warm.js)으로: 만들어 둔 탈것이 다 보일 때 나올 셰이더 (하늘·후처리는 안 건드림 — 다른 화면을 그리는 중일 수 있어서)
-  drySpares() {
-    const L = [this._meSport, this._meCls, this._meHrs, this._meBk, this._meBt, this._meRc, this._meRn, this._meSl].filter(Boolean), v = L.map((g) => g.visible), r = this.renderer;
-    for (const g of L) g.visible = true;
-    r.setRenderTarget(this.post.composer.readBuffer); r.render(this.scene, this.camera); r.setRenderTarget(null); L.forEach((g, i) => { g.visible = v[i]; });
+  // ---- 그릴 준비를 조금씩 (js/warm.js prepare가 부름) ----
+  meshes() { const L = []; this.scene.updateMatrixWorld(); this.scene.traverse((o) => { if ((o.isMesh || o.isPoints || o.isLine) && o.geometry) L.push(o); }); return L; }
+  // 장면의 덩어리 하나(만들어 둔 탈것처럼 감춘 것이면 보이게 해서)만 그리는 시늉. 등이 든 덩어리는 늘 켜 둠 — 등 수가 바뀌면 다른 셰이더가 됨. 하늘·후처리는 안 건드림 (다른 화면을 그리는 중일 수 있어서)
+  dryOnly(one) {
+    const S = this.scene, L = S.children, v = L.map((o) => o.visible), r = this.renderer, lit = this._lit || (this._lit = new Map()), rt = r.getRenderTarget(), auto = S.matrixWorldAutoUpdate;
+    for (const o of L) { if (!lit.has(o)) { let k = false; o.traverse((c) => { if (c.isLight) k = true; }); lit.set(o, k); } if (!lit.get(o)) o.visible = o === one; }
+    if (one.userData.lv) one.visible = true; else if (!v[L.indexOf(one)]) one.visible = false;
+    S.matrixWorldAutoUpdate = false;
+    try { if (one.visible) { r.setRenderTarget(this.post.composer.readBuffer); r.render(S, this.camera); } } finally { r.setRenderTarget(rt); S.matrixWorldAutoUpdate = auto; L.forEach((o, i) => { o.visible = v[i]; }); }
   }
   // 그리는 시늉(js/warm.js dry)만 한 뒤: 하늘·눈 밝기를 처음부터 다시 (시늉이라 실제로는 안 그려졌으므로)
   fresh() { Object.assign(this.sky._env, { el: -999, time: -999, stage: -1 }); this.sky._view.h = -1; this._envJump = true; this.post.snap(); }
 
   // 다른 맵으로 갈 때: 이 세상이 만든 그물·그림·그림판을 그래픽 카드에서 내림. 이어 쓸 것(그림판·탈것 그물·늘 같은 표 = _keep)은 남김
   dispose() {
-    this.gone = true; if (this.renderer) this.renderer.setRenderTarget(null);
+    this.gone = true; if (!this.renderer) return; this.renderer.setRenderTarget(null); if (CUR === this) CUR = null;
     const skip = [this.renderer, this.track, window], kept = new Set(skip);
     for (const k of ['kit', '_lodKits', ...KEEP]) eachGpu(this[k], kept, () => {});
     eachGpu(this, kept, (o) => { if (!o._keep) o.dispose(); });
   }
+
+  // 모듈에 하나씩만 있는 값들(해 자리·빛 셈·그림자 켜기 …)을 이 세상 것으로. 맵을 여러 개 만들어 두고 오가므로, 만드는 단계마다·그릴 때마다 확인
+  use() {
+    if (CUR === this) return; CUR = this;
+    const Q = this.Q, tr = this.track, sm = this.renderer.shadowMap, draw = this.renderer._smDraw || (this.renderer._smDraw = sm.render.bind(sm));
+    setGlow(this._glow); setCheapLight(!!Q.cheap, !!Q.cheapNature); // (v0.102 아주 낮음: 길·땅·나무의 빛을 간단히 — 재질을 만들기 전에)
+    fixSun(this._fix); setDay(this.desert ? DESERT.sun : null); FOREST.texSize = Q.trees.forestTex;
+    Verlet.walls = this.city ? (x, z, r, out) => (tr.obstacles ? tr.obstacles.near(x, -z, r, out) : out) : null;
+    sm.enabled = !!Q.shadow; sm.type = THREE.PCFShadowMap;
+    // (v0.177 빠르게, 모습 그대로) 그림자 지도엔 차를 그림자 한 칸(높음 7cm)보다 잔 데가 없는 단계(그물 5.5cm)로 그림. 화면에 보이는 차는 그대로 자세히
+    //   (사용자 PC 인텔 HD 4600 1080p: 내 차 그림자만 1.9ms였음 — 삼각형 18만 3천 → 6만 2천)
+    sm.render = !Q.shadow ? draw : (lights, sc, cam) => { const sw = this._shadowCars(); try { draw(lights, sc, cam); } finally { for (let i = 0; i < sw.length; i += 2) { sw[i].visible = true; sw[i + 1].visible = false; } sw.length = 0; } };
+  }
+  // 화면에 나옴 (from: 지금까지 보던 세상) · 쉼: 화면 크기만 한 그림판을 비움
+  wake(from) {
+    this._off = false; if (from && from !== this && !from.gone) { for (const k of KEEP) this[k] = this[k] || from[k]; this.dyn.i = from.dyn.i; }
+    this.use(); this._buf = null; this.resize(); this.fresh();
+  }
+  sleep() { this._off = true; this._buf = null; this.post.setSize(4, 4); if (this.cityW) this.cityW.setSize(16, 16); const s = this.sun.shadow; if (s.map) { s.map.dispose(); s.map = null; } }
 
   // 새 판: 길에 떨어진 조각·연기 치움 (차 모습은 각 차 손상이 처음으로 돌아갈 때 같이)
   clearWreck() { this.wreck.clear(); }
@@ -677,7 +704,7 @@ export class World {
     this.lampsOff = on; // (처음 화면은 헤드라이트도 끔)
     if (!this.circuit || this._lobbySun === on) return;
     this._lobbySun = on;
-    fixSun(on ? null : SUN_FIXED);
+    fixSun(this._fix = on ? null : SUN_FIXED);
     this.post.snap();
   }
 
@@ -734,7 +761,7 @@ export class World {
 
   // 바깥에서 보는 차 한 대 (AI 차·내 차 바깥 모습): 등급별 모양 + 부서진 모습
   _carOutside(lv) {
-    const kits = this._lodKits || (this._lodKits = this._makeLodKits());
+    const kits = this._lodKits || (this._lodKits = run(this._makeLodKits()));
     const models = [];
     for (const kit of kits) models.push(kit.create({ livery: lv, share: models[0] || null }));
     const g = new CarLOD(models, kits.map((kt) => kt.level));
@@ -1104,10 +1131,10 @@ export class World {
   }
 
   // 이 등급 아래 단계 모양들 (재질은 같이 씀): 높음 → 중간·낮음·먼, 중간 → 낮음·먼, 낮음 → 먼
-  _makeLodKits() {
+  *_makeLodKits() {
     const order = ['high', 'mid', 'low', 'far'], from = order.indexOf(this.kit.level);
     const kits = [this.kit];
-    for (const lv of order.slice(from + 1)) kits.push(new CarKit(this.renderer, { level: lv, materials: this.kit.materials }));
+    for (const lv of order.slice(from + 1)) { kits.push(new CarKit(this.renderer, { level: lv, materials: this.kit.materials, mesh: yield* carMeshSteps({ level: lv }) })); yield; }
     return kits;
   }
 
@@ -1271,14 +1298,13 @@ export class World {
     for (let i = 0; i < tr.count; i++) { bx0 = Math.min(bx0, tr.x[i]); bx1 = Math.max(bx1, tr.x[i]); by0 = Math.min(by0, tr.y[i]); by1 = Math.max(by1, tr.y[i]); }
     this.bbox = [bx0, bx1, by0, by1];
     if (this.city) { this.coastDist = () => 0; this.forestInfo = null; this.groundMat = null; this.ocean = null; this.ground = this.farGround = { cull() {}, children: [] }; return; }
-    FOREST.texSize = Q.trees.forestTex;
     const fcx = (bx0 + bx1) / 2, fcy = (by0 + by1) / 2;
     this.coastDist = this.circuit ? () => CIRCUIT_INLAND : this.desert || this.winter ? () => 0 : undefined; // (서킷: 늘 내륙 — 해송·사이프러스, 사막: 나무 없음)
     const forestTex = forestDensityTexture(fcx, fcy, this.coastDist); yield;
     this.forestInfo = { tex: forestTex, cx: fcx, cy: fcy, span: FOREST.texSpan, fade: [Q.trees.far * 0.75, Q.trees.far] };
     if (this.desert) this.desertTex = desertTextures(Math.min((Q.base || Q.name) === 'high' ? 8 : (Q.base || Q.name) === 'low' ? 2 : 4, this.renderer.capabilities.getMaxAnisotropy())); // (v0.117)
     const circ = this.circuit ? { cx: fcx, cy: fcy, r: Math.max(bx1 - bx0, by1 - by0) * 0.62 } : null;
-    if (this.desert) yield; if (this.winter) { this._winterLand(); yield; }
+    if (this.desert) yield; if (this.winter) { yield* this._winterLand(); yield; }
     else this.groundMat = addLampPools(makeGroundMaterial(this.shared, { bump: Q.bump, forest: this.desert ? null : this.forestInfo, circuit: circ, desert: this.desert ? { floor: DESERT.floor, wash: DESERT.wash, tex: this.desertTex.uni, noise: this.sky.noise.texture, fine: (Q.base || Q.name) !== 'low' } : null }), this.lampU, 'lamp-ground'); if (Q.noiseTex && !this.winter) { bakeNoise(this.renderer); noiseTex(this.groundMat); }
     // 땅 (v0.029: 덩어리로 나눠 화면 밖 덩어리는 안 그림 — 점·법선은 같이 써서 모습은 그대로)
     //   자세한 땅(코스 둘레): 4×4 칸, 먼 땅: 코스 가운데 3km 안은 3×3 칸 + 그 밖은 방향별 8조각(폰은 4조각)
@@ -1322,7 +1348,7 @@ export class World {
       this.scene.add(this.gantry);
       return;
     }
-    const road = buildRoad(this.track, this.terrain, (o) => addLampPools(new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, ...o }), this.lampU));
+    const road = yield* roadSteps(this.track, this.terrain, (o) => addLampPools(new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, ...o }), this.lampU));
     yield; road.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     this.scene.add(road);
     road.children.slice(0, 3).forEach((m) => { m.renderOrder = 1; }); // (길 바닥·갓길: 차 다음에 — 차에 가린 픽셀을 안 칠하게)
@@ -1473,7 +1499,7 @@ export class World {
   *_buildTrees() {
     // (v0.161 사용자 "좀 늦게 불러와지는 버그") 사막·겨울 맵엔 숲 나무가 한 그루도 없는데 나무 모양·먼 나무 그림을 매번 다 만들고 있었음 → 안 만듦 (불러오기 약 40% 짧아짐)
     const Q = this.Q, QT = Q.trees, T = this.terrain, bare = !!(this.desert || this.winter || this.city);
-    const kit = (this.treeKit = new TreeKit(this.renderer, { bare, leafTex: QT.leafTex, impCell: QT.impCell, a2c: Q.samples > 0, impBlend: QT.impBlend !== false, leafDensity: QT.leafDensity || 1, midDensity: QT.midDensity }));
+    const kit = (this.treeKit = new TreeKit(this.renderer, { bare, leafTex: QT.leafTex, impCell: QT.impCell, a2c: Q.samples > 0, impBlend: QT.impBlend !== false, leafDensity: QT.leafDensity || 1, midDensity: QT.midDensity, later: true })); yield* kit.steps;
     if (!bare) for (const m of [...Object.values(kit.bark), ...Object.values(kit.leaf), ...Object.values(kit.bark1), ...Object.values(kit.leaf1)]) addLampPools(m, this.lampU, 'lamp-tree');
     yield; const [fine, mid, coarse] = Q.far;
     const fh = farHeight(T, { fine, mid, coarse });
@@ -1510,7 +1536,7 @@ export class World {
     }
     if (this.desert) { // (v0.116) 사막: 소품 (바위 아치·뷰트·바위 기둥·선인장) + 마른 덤불·풀
       this.grass = null;
-      this.props = new DesertPlants(kit, T, this.track.wallHalf, { ...Q.desert, a2c: Q.samples > 0, shadows: !!Q.shadow }); // (v0.117) 마른 덤불·풀
+      this.props = new DesertPlants(kit, T, this.track.wallHalf, { ...Q.desert, a2c: Q.samples > 0, shadows: !!Q.shadow, later: true }); yield* this.props.steps; // (v0.117) 마른 덤불·풀
       for (const m of this.props.materials) addLampPools(m, this.lampU, 'lamp-prop');
       this.scene.add(this.props.group); yield;
       this.desertList = desertProps(this.track, roadDist, heightAt); yield;
@@ -1540,15 +1566,16 @@ export class World {
 
 
   // (v0.143) 겨울 땅 재질 + 소품 자리 + 등불이 번진 빛 그림
-  _winterLand() {
+  *_winterLand() {
     const T = this.terrain, Q = this.Q, P = (this.winterP = winterProps(this.track, (x, y) => T.roadDist(x, y), T.heightAt)), n = (Q.base || Q.name) === 'low' ? 384 : 640, G = { x0: -640, y0: -300, size: 1010, n };
-    const t = new THREE.DataTexture(THREE.DataUtils ? Uint16Array.from(bakeGlow(P, T.heightAt, G), (v) => THREE.DataUtils.toHalfFloat(v)) : null, n, n, THREE.RGBAFormat, THREE.HalfFloatType); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
-    setGlow({ tex: t, ...G });
+    const glow = yield* bakeGlow(P, T.heightAt, G);
+    const t = new THREE.DataTexture(THREE.DataUtils ? Uint16Array.from(glow, (v) => THREE.DataUtils.toHalfFloat(v)) : null, n, n, THREE.RGBAFormat, THREE.HalfFloatType); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
+    setGlow(this._glow = { tex: t, ...G });
     this.groundMat = addLampPools(makeSnowGround(this.shared, this.sky.noise.texture, { fine: (Q.base || Q.name) !== 'low' }), this.lampU, 'lamp-ground');
   }
   _iceAttr(g) { const P = g.attributes.position, a = new Float32Array(P.count); for (let i = 0; i < P.count; i++) { const d = lakeDist(P.getX(i), -P.getZ(i)); a[i] = Math.min(1, Math.max(0, 0.5 - d / 12)); } g.setAttribute('aIce', new THREE.BufferAttribute(a, 1)); }
 
-  *_buildCar(keep) {
+  *_buildCar(from) {
     // 바깥 세상 쪽: 카메라·내 헤드라이트만 (차 위치를 따라감)
     const car = new THREE.Group();
     car.rotation.order = 'YXZ'; // 방향(yaw) 다음 앞뒤 기울기(pitch)
@@ -1564,9 +1591,9 @@ export class World {
     car.add(this.headlight, this.headlight.target);
 
     // 차 그물·재질 (모든 스포츠카가 같이 씀) + 먼 모양들 (불러올 때 미리 — 레이스 시작할 때 멈칫하지 않게)
-    const lv = this.Q.base || this.Q.name; if (keep) for (const k of KEEP) this[k] = keep[k];
-    if (keep && keep.kit.level === lv) { this.kit = keep.kit; this._lodKits = keep._lodKits; }
-    else { if (keep) eachGpu([keep.kit, keep._lodKits], new Set([this.renderer]), (o) => o.dispose()); this.kit = new CarKit(this.renderer, { level: lv }); yield 0.78; this._lodKits = this._makeLodKits(); }
+    const lv = this.Q.base || this.Q.name; if (from) for (const k of KEEP) this[k] = from[k];
+    if (from && from.kit.level === lv) { this.kit = from.kit; this._lodKits = from._lodKits; }
+    else { if (from) eachGpu([from.kit, from._lodKits], new Set([this.renderer]), (o) => o.dispose()); this.kit = new CarKit(this.renderer, { level: lv, mesh: yield* carMeshSteps({ level: lv }) }); yield 0.78; this._lodKits = yield* this._makeLodKits(); }
     this._myLv = LIVERIES[0];
     this._hbCam = 0; // (v0.050) 사이드 당기는 중 0→1 (3인칭 카메라가 차 방향을 조금 빨리 따라감)
     // 차 뒤쪽 시야: 화면 밖 뒤에 있는 나무·덤불도 이 안이면 그림자를 드리움 (해가 뒤에 있을 때 길 위 나무 그림자)
@@ -1582,6 +1609,7 @@ export class World {
 
   // 화면 크기·방향 + 해상도 자동 조절 단계
   resize() {
+    if (this._off) return; // (쉬는 세상 — 나올 때 wake가 맞춤)
     // (v0.038 폰 한 대 모드에서 페이지를 돌려 세우면 body 크기가 화면 크기)
     // (v0.166) 안 돌려 세웠으면 창 크기 그대로 (아이폰 사파리는 주소창이 보일 때 body 높이가 실제보다 클 수 있음)
     const sr = document.body.classList.contains('solo-rot'), w = (sr && document.body.clientWidth) || window.innerWidth, h = (sr && document.body.clientHeight) || window.innerHeight;
@@ -1677,6 +1705,7 @@ export class World {
   // (v0.042 2인용) opt.split: 2P 화면 — watch = 2P 차 번호, me = 1P 차
   //   opt.shared === false: 같은 프레임 두 번째 화면 — 부스러기·연기·가드레일 조각·바퀴 돌림은 한 번만
   update(car, dt, others = [], dash = null, opt = {}) {
+    this.use();
     const watch = opt.watch ?? -1, shared = opt.shared !== false, split = !!opt.split;
     this.car.position.set(car.x, car.z + 0.03, -car.y); // 차 그림과 같은 높이
     // 3인칭 카메라는 차 방향을 살짝 늦게 따라감 (미끄러질 때 차 옆모습이 조금 보이게, 덜 휙휙 돌게)
@@ -1932,6 +1961,7 @@ export class World {
   // 하늘·해·바다·노출·헤드라이트를 지금 때에 맞추고 그림. ms: 실제 프레임 간격
   // second: 같은 프레임 두 번째 화면 (2인용 2P) — 시간·해상도 조절은 첫 화면에서만
   render(dt = 1 / 60, ms = 16.7, second = false) {
+    this.use();
     if (!second) { this.time += dt; this.dyn.frame(ms); this._frameNo = (this._frameNo || 0) + 1; }
     if (this.cityW) { this.cityW.render(dt, second); return; } // 도시는 하늘·빛·젖은 길 거울을 따로
     let light = lightAt(this.tod); if (this.winter) light = this._moonL || (this._moonL = { ...light, ground: NIGHT.moon, sun: NIGHT.sun }); // (v0.143 달빛)

@@ -4,6 +4,7 @@ import { SHAPES, shapeGeo, tubeBridge } from './cityshape.js';
 import { wallPosts } from './citysolid.js';
 import { Geo, PART, HUE, LEDC, sampler } from './citygeo.js';
 import { ZONES, zoneAt } from './cityzone.js';
+import { run } from '../steps.js';
 
 // 전부 임시값
 export const LOOK = {
@@ -28,7 +29,8 @@ export function frontOf(b, lx) {
   const S = SHAPES[b.k]; if (!FR.has(b.k)) { const G = shapeGeo(b.k, 1), n = 24, A = new Float32Array(n + 1).fill(-1); for (let i = 0; i < G.P.length / 3; i++) { const pr = G.A[i * 4 + 3], y = G.P[i * 3 + 1], z = G.P[i * 3 + 2]; if ((pr !== 0 && pr !== 8) || y > 40 || z < 0) continue; const k = Math.round((G.P[i * 3] / S.W + 0.5) * n); if (k >= 0 && k <= n) A[k] = Math.max(A[k], z); } for (let k = 1; k <= n; k++) if (A[k] < 0) A[k] = A[k - 1]; for (let k = n - 1; k >= 0; k--) if (A[k] < 0) A[k] = A[k + 1]; FR.set(b.k, A); }
   const A = FR.get(b.k), q = Math.min(24, Math.max(0, (lx / b.w + 0.5) * 24)), i = Math.min(23, Math.floor(q)); return ((A[i] + (A[i + 1] - A[i]) * (q - i)) * b.d) / S.D;
 }
-export function cityScene(track, fine = 2) { // fine: 화면에 그리는 가장 자세한 그물 (부딪히는 벽도 같은 그물로)
+export const cityScene = (track, fine) => run(citySteps(track, fine));
+export function* citySteps(track, fine = 2) { // fine: 화면에 그리는 가장 자세한 그물 (부딪히는 벽도 같은 그물로)
   const H = LOOK.hero, O = LOOK.over, base = CITY.street - 0.3, list = [], ads = [], L = cityLayout(track), at = sampler(track); let seed = 41; const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
   const side = (s, d) => { const p = at(s); return { x: p.x - p.ty * d, y: p.y + p.tx * d, z: p.z, a: p.a }; }, ZN = (s) => ZONES[zoneAt(s)], any = Object.values(HUE);
   // 구역 색에서 네온 짝 하나 (열에 하나는 아무 색이나 섞어 지루하지 않게)
@@ -36,8 +38,8 @@ export function cityScene(track, fine = 2) { // fine: 화면에 그리는 가장
   const last = []; // 이웃끼리 같은 모양이 안 겹치게
   const pick = (names, b, h, love) => { let best = null, bc = 1e9; for (const k of names) { const S = SHAPES[k], near = last.reduce((c, q) => c + (q.k === k && Math.hypot(q.x - b.x, q.y - b.y) < 130 ? 1.1 : 0), 0), c = Math.abs(Math.log((b.w / b.d) / (S.W / S.D))) * 0.9 + Math.abs(Math.log((h / Math.sqrt(b.w * b.d)) / (S.H / Math.sqrt(S.W * S.D)))) * 0.75 + near + rnd() * 0.55 + (k === 'capsule' ? 0.45 : 0) - (love.includes(k) ? 0.42 : 0); if (c < bc) { bc = c; best = k; } } last.push({ k: best, x: b.x, y: b.y }); return best; };
   // 1) 건물 (자리는 js/city.js): 높은 탑은 받침 상가 위에
-  for (const b of L.blds) {
-    const q = track.closest(b.x, b.y, -1, null, {}), r = Math.hypot(b.w, b.d) / 2;
+  yield; for (const b of L.blds) {
+    yield; const q = track.closest(b.x, b.y, -1, null, {}), r = Math.hypot(b.w, b.d) / 2;
     if (b.x < H.x + 4 + r && b.x > H.x - H.d - r - 4 && b.y < H.y0 + r + 3 && b.y > H.y1 - r - 3) continue; // 긴 유리 건물 자리
     if (q.s > O.s[0] - 20 && q.s < O.s[1] + 20 && q.d > 0 && q.d < O.d + O.half + 2 + r) continue; // 머리 위 고가 자리
     if (Math.abs(b.x - LOOK.plaza[0]) < LOOK.plaza[2] + r && Math.abs(b.y - LOOK.plaza[1]) < LOOK.plaza[3] + r) continue;
@@ -53,16 +55,16 @@ export function cityScene(track, fine = 2) { // fine: 화면에 그리는 가장
   one({ k: 'hero', x: cx, y: hy, z: H.z, w: hl, d: H.d, h: H.h, seed: 0.137, hue: HUE.cyan, hue2: HUE.violet, lit: 0.94, hero: 1 });
   one({ k: 'stack', x: cx - 3, y: hy + 52, z: H.z + H.h - 9, w: 38, d: 32, h: 84, hue: HUE.blue }); one({ k: 'flag', x: cx - 2, y: hy - 2, z: H.z + H.h - 9, w: 50, d: 24, h: 66, hue: HUE.cyan, hue2: HUE.pink }); one({ k: 'twist', x: cx - 2, y: hy - 56, z: H.z + H.h - 9, w: 32, d: 32, h: 118, hue: HUE.violet, hue2: HUE.blue });
   for (const [y, w] of [[118, 32], [84, 34], [50, 34], [-27, 26]]) one({ k: 'podium', x: cx - 1, y, z: base, w, d: H.d - 3, h: H.z - base + 0.8 });
-  // 3) 구름다리 · 가로등 · 고가 기둥
+  yield; // 3) 구름다리 · 가로등 · 고가 기둥
   for (const [s, up, R] of LOOK.bridges) { const p = at(s), c = Math.cos(p.a), sn = Math.sin(p.a), e = 56, A = (k) => [p.x - sn * e * k, p.z + up, -(p.y + c * e * k)], g = [2, 1, 0].map((q) => { const G = new Geo(q); tubeBridge(G, A(1), A(-1), R * 1.15, R); return G; }); one({ geo: g, x: p.x, y: p.y, z: p.z + up - 4, w: 112, d: 112, h: 8, r: 10, rooms: 3, lit: 1, fh: 4.2, hue: ZN(s).led[0][0], hue2: ZN(s).led[0][1] }); }
   for (const l of L.lamps) { const p = side(l.s, l.side * (track.wallHalf + 0.62)); one({ k: 'lamp', x: p.x, y: p.y, z: track.z[track.closest(p.x, p.y, -1, l.z, {}).i], a: p.a - (l.side * Math.PI) / 2, w: 1, d: 5, h: 8, hue: ZN(l.s).lamp, hue2: ZN(l.s).lamp, ls: 0.6, seed: 0.01 }); }
   const [d0, d1] = track.decks[0]; for (let s = d0 + 6; s < d1; s += 36) { const p = side(s, 0), h = p.z - 2.0 - base; if (h < 2.5 || track.closest(p.x, p.y, -1, CITY.street, {}).z < p.z - 6 && Math.abs(track.closest(p.x, p.y, -1, CITY.street, {}).d) < track.wallHalf + 6) continue; one({ k: 'pier', x: p.x, y: p.y, z: base, a: p.a, w: 11, d: 3, h, ls: 0.7 }); }
   for (let s = O.s[0] + 20; s < O.s[1]; s += 46) { const p = side(s, O.d), h = p.z + O.up - 1.4 - base; if (Math.abs(p.y) > 12) one({ k: 'pier', x: p.x, y: p.y, z: base, a: p.a, w: 9, d: 2.6, h, ls: 0.7 }); }
   for (const [s, d, up, w, h, t, turn, bend] of LOOK.boards) { const p = side(s, d), e = Math.sign(d), a = p.a - (e * Math.PI) / 2 - e * turn; ads.push({ x: p.x, y: p.y, z: p.z + up, w, h, a, k: rnd(), t, bend }); one({ k: 'pier', x: p.x - Math.cos(a) * 2.2, y: p.y - Math.sin(a) * 2.2, z: base, a, w: w * 0.8, d: 2.4, h: p.z + up + h * 0.2 - base, ls: 0.7 }); }
-  // 4) 터널 빛 고리와 문
+  yield; // 4) 터널 빛 고리와 문
   // (여섯 토막: 주황 → 분홍 → 보라 → 파랑 → 하늘 → 초록)
   { const [t0, t1] = track.tunnel, H6 = ['orange', 'pink', 'violet', 'blue', 'cyan', 'green']; for (let k = 0; k < 6; k++) { const a = t0 + ((t1 - t0) * k) / 6, b = t0 + ((t1 - t0) * (k + 1)) / 6, g = [2, 1, 0].map((q) => tunnelRibs(track, q, a, b)), p = at((a + b) / 2); one({ geo: g, x: p.x, y: p.y, z: 0, w: 50, d: 50, h: 10, r: 26, hue: HUE[H6[k]], hue2: k < 5 ? HUE[H6[k + 1]] : HUE.white, neon: 1, seed: 0.01 }); } }
-  // 5) 길을 건너는 빛 문, 시장의 등불 줄, 골목의 등불 줄
+  yield; // 5) 길을 건너는 빛 문, 시장의 등불 줄, 골목의 등불 줄
   const over = (k, s, o = {}) => { const p = at(s), S = SHAPES[k], [h1, h2] = ZN(s).led[Math.round(s / 9) % ZN(s).led.length]; return one({ k, x: p.x, y: p.y, z: p.z - 0.05, a: p.a + Math.PI, w: S.W, d: S.D, h: S.H, hue: h1, hue2: h2, neon: 0.9, ls: 0.8, still: 1, ...o }); };
   for (const s of [28, 172, 236, 300, 364, 428]) over('arch', s); for (const s of [546, 934]) over('mgate', s, { hue: HUE.red, hue2: HUE.gold, seed: 0.01 }); for (let s = 975, k = 0; s < 1262; s += 34, k++) over('hoop', s, { hue: k % 2 ? HUE.violet : HUE.pink, hue2: k % 2 ? HUE.pink : HUE.white, seed: 0.03 }); // (고리: 오르막 고가를 감쌈)
   for (let s = 556, k = 0; s < 900; s += 15, k++) { const p = at(s), e = k % 2 ? 0.5 : -0.5; one({ k: 'string', x: p.x, y: p.y, z: p.z + 6.6 + (k % 3) * 0.5, a: p.a + e * 0.22, w: 21, d: 1, h: 2.4, hue: HUE.gold, hue2: [0.2, 0.6, 0.9][k % 3], ls: 0.5, still: 1 }); }
@@ -70,26 +72,26 @@ export function cityScene(track, fine = 2) { // fine: 화면에 그리는 가장
   for (let i = 0; i < AP.length - 1; i++) { const [ax, ay] = AP[i], ex = AP[i + 1][0] - ax, ey = AP[i + 1][1] - ay, l = Math.hypot(ex, ey), a = Math.atan2(ey, ex); for (let t = 6 - (run % 11); t < l; t += 11) if (t > 0) { const x = ax + (ex * t) / l, y = ay + (ey * t) / l; if (run + t > 8 && run + t < 194) one({ k: 'cable', x, y, z: base + 4.6 + (Math.round(t) % 3) * 0.5, a: a + (rnd() - 0.5) * 0.3, w: 10, d: 1, h: 2, hue: HUE.gold, hue2: [0.2, 0.6, 0.9][Math.round(t / 11) % 3], ls: 0.4, still: 1 }); }
     for (let t = 3; t < l; t += 3.2 + rnd() * 3.4) { if (run + t < 9 || run + t > 192) continue; const e = rnd() < 0.5 ? 1 : -1, r0 = rnd(), k = r0 < 0.26 ? 'crate' : r0 < 0.44 ? 'trash' : r0 < 0.6 ? 'barrel' : r0 < 0.76 ? 'vending' : r0 < 0.86 ? 'stall' : r0 < 0.95 ? 'kiosk' : 'cone', o = e * (CITY.alley.half - (k === 'stall' ? 1.05 : k === 'vending' ? 0.6 : 0.55 + rnd() * 0.5)); prop(k, ax + (ex * t) / l - (ey / l) * o, ay + (ey * t) / l + (ex / l) * o, a - (e * Math.PI) / 2 + (rnd() - 0.5) * (k === 'vending' || k === 'stall' ? 0.1 : 1.2)); if (k === 'crate' && rnd() < 0.55) prop('crate', ax + (ex * (t + 1.05)) / l - (ey / l) * o, ay + (ey * (t + 1.05)) / l + (ex / l) * o, a + rnd()); }
     run += l; }
-  // 갓길의 가벼운 물건 (난간 안쪽: 밟고 지나가면 부서짐) · 보도의 자판기와 노점
+  yield; // 갓길의 가벼운 물건 (난간 안쪽: 밟고 지나가면 부서짐) · 보도의 자판기와 노점
   const [ts0, ts1] = track.tunnel; for (let s = 50; s < track.length - 80; s += 21 + rnd() * 26) { const mk = s > 520 && s < 930; if ((s > d0 - 10 && s < d1 + 10 && rnd() < 0.55) || (s > ts0 - 30 && s < ts1 + 30)) continue; const e = rnd() < 0.5 ? 1 : -1, p = side(s, e * (5.1 + rnd() * 0.35)), r0 = rnd(), k = mk ? (r0 < 0.4 ? 'cone' : r0 < 0.7 ? 'crate' : 'barrel') : r0 < 0.75 ? 'cone' : 'barrel'; prop(k, p.x, p.y, p.a + rnd() * 3, p.z + 0.005); if (k === 'cone') for (let q = 1; q < 3; q++) { const p2 = side(s + q * 2.6, e * (5.15 + rnd() * 0.2)); prop('cone', p2.x, p2.y, rnd() * 3, p2.z + 0.005); } }
   for (let s = 20; s < 930; s += 13 + rnd() * 17) { const mk = s > 520, e = rnd() < 0.5 ? 1 : -1, d = e * (mk ? 8.5 : 9.6 + rnd()), p = side(s, d), q = alleyAt(p.x, p.y); if (q.d < CITY.alley.half + 2.5 || track.closest(p.x, p.y, -1, p.z, {}).d * e < 7.6) continue; const r0 = rnd(), k = r0 < 0.42 ? 'vending' : r0 < 0.72 ? 'stall' : 'kiosk'; prop(k, p.x, p.y, p.a - (e * Math.PI) / 2 + (rnd() - 0.5) * 0.15); }
-  // 구역마다 다른 길가: 내리막 끝은 네온 야자수, 터널 뒤는 네온 나무 거리. 굽이 바깥에는 화살표
+  yield; // 구역마다 다른 길가: 내리막 끝은 네온 야자수, 터널 뒤는 네온 나무 거리. 굽이 바깥에는 화살표
   const curb = (k, s, e, d, o = {}) => { const p = side(s, e * d), S = SHAPES[k], g = 0.86 + rnd() * 0.3, z = track.z[track.closest(p.x, p.y, -1, null, {}).i]; if (z > CITY.street + 6 && d < 9) return; props.push(one({ k, x: p.x, y: p.y, z: base, a: rnd() * 6.28, w: S.W * g, d: S.D * g, h: S.H * g, ls: 0.75, prop: 1, neon: 0.95, ...o })); };
   for (let s = 1796, k = 0; s < 1906; s += 15, k++) for (const e of [1, -1]) curb('npalm', s + (e > 0 ? 0 : 7), e, 8.7, { hue: k % 2 ? HUE.pink : HUE.orange, hue2: k % 2 ? HUE.gold : HUE.pink });
   for (let s = 2204, k = 0; s < 2486; s += 13, k++) for (const e of [1, -1]) { const w = (k + (e > 0 ? 0 : 1)) % 3; curb(w ? 'willow' : 'bloom', s + (e > 0 ? 0 : 6), e, 8.5, { hue: w ? [HUE.green, HUE.teal][w - 1] : k % 2 ? HUE.pink : HUE.white, hue2: w ? [HUE.gold, HUE.green][w - 1] : k % 2 ? HUE.white : HUE.pink }); }
   const curveOf = (s) => { const a = at(s - 9).a, b = at(s + 9).a; return Math.atan2(Math.sin(b - a), Math.cos(b - a)) / 18; };
   for (let s = 24; s < track.length - 20; s += 17) { const k = curveOf(s), e = k > 0 ? -1 : 1; if (Math.abs(k) < 0.0105 || (s > track.tunnel[0] - 60 && s < track.tunnel[1] + 40)) continue; const p = side(s, e * (track.wallHalf + 0.95)); if (alleyAt(p.x, p.y).d < CITY.alley.half + 2) continue; const [h1, h2] = ZN(s).led[0]; one({ k: k > 0 ? 'a_arrowL' : 'a_arrow', x: p.x, y: p.y, z: p.z + 1.35, a: p.a + Math.PI + (e * -0.5), w: 3.1, d: 0.37, h: 2.1, hue: h1, hue2: h2, neon: 0.95, seed: 0.55 / 13.7, ls: 0.5, still: 1 }); }
-  // 그림 네온: 길가 첫 줄 건물 앞면에 (고가 옆은 고가 높이에)
+  yield; // 그림 네온: 길가 첫 줄 건물 앞면에 (고가 옆은 고가 높이에)
   let artN = 0; for (const b of [...list]) { if (b.geo || b.still || b.prop || b.row === 2 || b.row === undefined || b.media || !['corner', 'terrace', 'vault', 'drum', 'stack', 'flag', 'brace', 'gate', 'podium', 'dancer'].includes(b.k)) continue; const Z = ZN(b.s), rz = track.z[Math.round(b.s / track.seg) % track.count]; if (!Z.art.length || rnd() > (Z.id === 'market' ? 0.6 : 0.62) || (b.k === 'podium' && rnd() < 0.5)) continue;
     const big = rz > CITY.deck + 3, w = Math.min(b.w * 0.62, big ? 9 + rnd() * 6 : 4.4 + rnd() * 2.6), z0 = big ? rz + 1 + rnd() * 8 : b.k === 'podium' ? base + 5.6 : base + 5.6 + rnd() * Math.max(0, Math.min(b.h, 24) - 7 - w), k = Z.art[artN++ % Z.art.length]; if (z0 + w > b.z + b.h * 0.96 || (b.k === 'podium' && w > 7.4)) continue; const [h1, h2] = duo(b.s), lx = (rnd() - 0.5) * (b.w - w) * 0.5, f = frontOf(b, lx) + 0.55, c = Math.cos(b.a), sn = Math.sin(b.a); b.pic = [lx, z0, w]; one({ k, x: b.x + f * c - lx * sn, y: b.y + f * sn + lx * c, z: z0, a: b.a, w, d: w * 0.12, h: w, hue: h1 > 0.9 ? HUE.cyan : h1, hue2: h2 > 0.9 ? HUE.gold : h2, neon: w > 7 ? 0.42 : 0.62, ls: 0.5, still: 1 }); }
   // 큰길 끝의 지구본, 내리막 끝의 관람차 (도는 것: spin 초속 라디안, 축)
   { const [x, y, z, r] = LOOK.globe; one({ k: 'globe', x, y, z, a: Math.PI, w: r * 2, d: r * 2, h: r * 2, hue: HUE.cyan, hue2: HUE.gold, neon: 0.95, seed: 0.01, ls: 2, still: 1, spin: 0.22, axis: 'y' }); one({ k: 'podium', x, y, z: base, a: Math.PI, w: 40, d: 34, h: 13.4, hue: HUE.cyan, hue2: HUE.gold }); one({ k: 'drum', x, y, z: base + 12, a: Math.PI, w: 26, d: 24, h: 18, hue: HUE.gold, hue2: HUE.cyan }); }
   { const [x, y, k] = LOOK.wheel, o = { x, y, a: 0.06, hue: HUE.orange, hue2: HUE.pink, neon: 0.95, seed: 0.72 / 13.7, ls: 1.6, still: 1 }; one({ ...o, k: 'wheel', z: base + 47 * k, w: 74 * k, d: 6 * k, h: 74 * k, spin: 0.10, axis: 'z' }); one({ ...o, k: 'legs', z: base, w: 44 * k, d: 16 * k, h: 48 * k }); }
-  // 6) 네온 간판: 낮은 건물과 받침 상가 앞면. 세로 간판은 튀어나와 달리는 쪽을 봄
+  yield; // 6) 네온 간판: 낮은 건물과 받침 상가 앞면. 세로 간판은 튀어나와 달리는 쪽을 봄
   const signs = [], sign = (b, lx, z, w, h, blade, tile, col = Math.floor(duo(b.s ?? track.closest(b.x, b.y, -1, base, {}).s)[rnd() < 0.6 ? 0 : 1] * 10)) => { if (b.pic && Math.abs(lx - b.pic[0]) < (b.pic[2] + (blade ? 0.6 : w)) / 2 + 0.3 && Math.abs(z - b.pic[1] - b.pic[2] / 2) < (b.pic[2] + h) / 2) return; const c = Math.cos(b.a), sn = Math.sin(b.a), f = frontOf(b, lx) + (blade ? w / 2 + 0.25 : 0.22); signs.push({ x: b.x + f * c - lx * sn, y: b.y + f * sn + lx * c, z, w, h, a: blade ? b.a + Math.PI / 2 : b.a, blade, tile, col, seed: rnd() }); };
   for (const b of list) { if (b.geo || b.row === 2 || b.z > base + 1) continue; const low = LOW.includes(b.k), pd = b.k === 'podium'; if (!low && !pd) continue; const n = low ? 2 + Math.floor(rnd() * 3) : 1 + Math.floor(rnd() * 2.4), top = Math.min(b.h - 1, low ? 13 : 11.5);
     for (let i = 0; i < n; i++) { const lx = ((i + 0.5) / n - 0.5) * b.w * 0.62 + (rnd() - 0.5) * 1.5; if (rnd() < 0.62) { const h = 2.6 + rnd() * 2.6, w = h * 0.25, z = base + 5.4 + h / 2 + rnd() * Math.max(0, top - 5.6 - h); sign(b, lx, z, w, h, true, Math.floor(rnd() * 16)); } else { const w = Math.min(b.w * 0.45, 2.8 + rnd() * 2.4), h = w * 0.5; sign(b, lx * 0.7, base + 5.7 + h / 2 + rnd() * Math.max(0, top - 6 - h), w, h, false, 16 + Math.floor(rnd() * 16)); } } }
-  // 7) 드론: 코스를 따라 떠다님 · 홀로그램: 용 하나(고가 굽이 앞)와 잉어 넷
+  yield; // 7) 드론: 코스를 따라 떠다님 · 홀로그램: 용 하나(고가 굽이 앞)와 잉어 넷
   const drones = Array.from({ length: 16 }, (_, i) => ({ s: (i / 16) * track.length, d: (i % 2 ? 1 : -1) * (3 + rnd() * 7), up: 9.5 + rnd() * 5, v: (i % 3 ? 1 : -1) * (5 + rnd() * 6), k: rnd() })), holos = [{ m: 'dragon', x: LOOK.plaza[0] - 4, y: LOOK.plaza[1] + 2, z: 19, size: 25, a: -0.9, k: 0 }, { m: 'koi', x: 210, y: 0, z: 40, size: 24, R: 34, w: 0.16, k: 0.1 }, { m: 'koi', x: 210, y: 0, z: 52, size: 18, R: 26, w: -0.2, k: 0.6 }, { m: 'koi', x: 392, y: 190, z: 42, size: 20, R: 30, w: 0.18, k: 0.35 }, { m: 'koi', x: -300, y: -40, z: 44, size: 26, R: 40, w: -0.14, k: 0.85 }];
   // 바닥에 번지는 불빛: 상가·낮은 건물은 제 네온 색과 가게 불빛, 가로등은 흰 보라
   const lc = (k) => (k > 1.5 ? [1, 0.74, 0.42] : k > 0.999 ? [1, 0.9, 1] : LEDC[Math.floor(k * 10)]), lights = [];
@@ -97,7 +99,7 @@ export function cityScene(track, fine = 2) { // fine: 화면에 그리는 가장
   // 부딪히는 자리: 보이는 벽을 따라 둥근 기둥 (js/env/citysolid.js, it: 부서질 유리벽의 건물). 기둥·가로등·터널 벽도
   const solids = [], solid = (x, y, z, r, h, it = null) => solids.push({ x, y, z, r, h, it });
   for (const b of list) {
-    if (b.geo || b.still || b.prop) continue;
+    yield; if (b.geo || b.still || b.prop) continue;
     if (b.k === 'lamp') { if (b.z < CITY.street + 1) solid(b.x, b.y, b.z - 0.5, 0.16, 8, b); continue; } if (b.k === 'pier') { solid(b.x, b.y, b.z - 0.5, 1.5, b.h, b); continue; }
     const q = track.closest(b.x, b.y, -1, null, {}), gap = Math.abs(q.d) - Math.max(b.w, b.d) / 2, top = b.z + b.h, high = gap < 45 && track.z[q.i] > CITY.street + 6 && b.z < base + 14 && top > base + 15; // high: 고가 옆 — 떨어지며 부딪히는 높이의 벽도 따로
     if (b.z < base + 1.5) for (const [x, y, r] of wallPosts(b, base + 0.8, fine, gap > 95)) solid(x, y, base - 1, r, (high ? 6 : Math.min(top - base, 60)) + 1, b);

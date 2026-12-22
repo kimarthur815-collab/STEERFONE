@@ -7,8 +7,9 @@
 import { Frustum } from 'three';
 
 const isTex = (v) => !!v && v.isTexture && !v.isRenderTargetTexture && !v.isFramebufferTexture;
-export function dry(r, fn) {
-  const P = new Set(), T = new Set(), seen = new Set(), see = Frustum.prototype.intersectsObject;
+// P: 나올 셰이더, T: 나올 그림 (모아 담음)
+export function dry(r, fn, P = new Set(), T = new Set()) {
+  const seen = new Set(), see = Frustum.prototype.intersectsObject;
   r.warm = (program, m) => { P.add(program); if (seen.has(m)) return; seen.add(m);
     for (const k in m) if (isTex(m[k])) T.add(m[k]);
     for (const k in m.uniforms || {}) { const v = m.uniforms[k] && m.uniforms[k].value; if (isTex(v)) T.add(v); else if (Array.isArray(v)) for (const t of v) if (isTex(t)) T.add(t); } };
@@ -16,13 +17,13 @@ export function dry(r, fn) {
   try { fn(); } finally { r.warm = null; Frustum.prototype.intersectsObject = see; }
   return { P, T };
 }
-export const GLQ = { on: false, list: [] };
+export const GLQ = { on: false, list: null }; // (js/scene.js World.make가 만드는 단계마다 켬 → 그 세상의 jobs에 모임)
 // 굽기 (그림판을 바꿔 가며 그리는 일). 잘게 나눠 만드는 중이면 모아 두고, 아니면 바로. fn은 시늉(dry)과 진짜로 두 번 불릴 수 있음
 export const bake = (fn) => { if (GLQ.on) GLQ.list.push(fn); else fn(); };
 
 const CH = new MessageChannel(), Q = []; let napT = 0;
 CH.port1.onmessage = () => { napT = performance.now(); for (const f of Q.splice(0)) f(); };
-const later = (f) => { Q.push(f); CH.port2.postMessage(0); };
+const later = (f) => { (globalThis.__slices ||= []).push([napT, performance.now() - napT]); Q.push(f); CH.port2.postMessage(0); };
 // 쉰 지 ms가 안 됐으면 그냥 이어서, 넘었으면 한 번 쉼 (0: 꼭 쉼)
 export const nap = (ms = 9) => (performance.now() - napT < ms ? null : new Promise(later));
 
@@ -31,13 +32,17 @@ async function ready(P, limit = 9000) {
   const left = new Set(P), t0 = performance.now();
   while (left.size && performance.now() - t0 < limit) { for (const p of left) if (p.isReady()) left.delete(p); if (left.size) await new Promise((f) => setTimeout(f, 8)); }
 }
-// r로 draw()를 그릴 준비: 셰이더를 나란히 만들고 · 자리 이름을 받아 두고 · 그림을 올리고 · 모아 둔 굽기를 함
-export async function prepare(r, draw) {
-  mark('시늉'); const jobs = GLQ.list.splice(0), { P, T } = dry(r, () => { for (const f of jobs) f(); draw(); });
+// 세상 w가 draw()를 그릴 준비: 셰이더를 나란히 만들고 · 자리 이름을 받아 두고 · 그림을 올리고 · 모아 둔 굽기(w.jobs)를 함. 사이사이 rest()로 쉼
+//   parts: 한꺼번에 시키면 길게 멈추니 그물을 하나씩 올리고, 셰이더도 장면의 덩어리마다 나눠서 시킴 (처음 만들 때)
+export async function prepare(w, draw, rest = nap, parts = false) {
+  const r = w.renderer, jobs = w.jobs || [], P = new Set(), T = new Set(), try1 = (f) => { w.use(); dry(r, f, P, T); }; w.jobs = [];
+  mark('올리기'); if (parts) for (const o of w.meshes()) { r.upload(o); await rest(); }
+  mark('시늉'); if (parts) for (const o of w.scene.children.slice()) { try1(() => w.dryOnly(o)); await rest(); }
+  for (const f of jobs) { try1(f); await rest(); } try1(draw);
   mark('셰이더'); await nap(0); await ready(P);
-  mark('자리 이름'); for (const p of P) { p.getUniforms(); p.getAttributes(); await nap(); }
-  mark('그림 올리기'); for (const t of T) if (t.image && t.version > 0) { r.initTexture(t); await nap(); }
-  mark('굽기'); for (const f of jobs) { f(); await nap(); }
+  mark('자리 이름'); for (const p of P) { p.getUniforms(); p.getAttributes(); await rest(); }
+  mark('그림 올리기'); for (const t of T) if (t.image && t.version > 0) { r.initTexture(t); await rest(); }
+  mark('굽기'); for (const f of jobs) { w.use(); f(); await rest(); }
   mark('끝');
 }
 // 얼마나 걸리는지 재기 (개발자 도구의 '성능'에서 보임)

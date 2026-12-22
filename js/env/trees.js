@@ -2,9 +2,10 @@
 // 가까운 나무 = 진짜 모양, 멀어지면 8방향에서 미리 찍어 둔 그림판으로 자연스럽게(점점이 섞어) 바뀜
 import * as THREE from 'three';
 import { makeTree, SPECIES } from './treegen.js';
-import { drawLeafTextures } from './treetex.js';
+import { leafTextureSteps } from './treetex.js';
 import { NOISE_GLSL } from './sky.js';
 import { bake } from '../warm.js';
+import { run } from '../steps.js';
 
 export const TREE = {
   variants: 5, // 종류마다 모양 수 (사용자 결정)
@@ -302,11 +303,13 @@ const windUniforms = () => ({ uTime: { value: 0 }, uWindDir: { value: new THREE.
 export class TreeKit {
   // opts: { leafTex: 잎 텍스처 크기, impCell: 먼 나무 그림 한 칸 크기(px), a2c: 알파→커버리지(MSAA 있을 때) }
   // impBlend: 먼 나무 그림 두 방향을 섞기 (폰은 한 방향만 → 텍스처 읽기 절반)
-  constructor(renderer, { leafTex = 1024, impCell = 256, a2c = false, impBlend = true, leafDensity = 1, midDensity = 0.22, bare = false } = {}) {
+  // later: 부르는 쪽이 _build()를 한 단계씩 돌림 (화면이 안 멈추게)
+  constructor(renderer, o = {}) { const it = this._build(renderer, o); if (o.later) this.steps = it; else run(it); }
+  *_build(renderer, { leafTex = 1024, impCell = 256, a2c = false, impBlend = true, leafDensity = 1, midDensity = 0.22, bare = false } = {}) {
     this.renderer = renderer;
     this.impBlend = impBlend;
     if (bare) { this.uniforms = windUniforms(); return; } // (v0.161 숲 나무가 없는 맵 — 사막·겨울: 바람 값만)
-    const cv = drawLeafTextures(leafTex);
+    const cv = yield* leafTextureSteps(leafTex);
     const mk = (c, repeatV) => {
       const t = new THREE.CanvasTexture(c);
       t.colorSpace = THREE.SRGBColorSpace;
@@ -333,8 +336,8 @@ export class TreeKit {
     this.variants = [];
     for (const s of SPECIES) {
       for (let i = 0; i < TREE.variants; i++) {
-        const t = makeTree(s, i, { leafDensity });
-        const t1 = makeTree(s, i, { leafDensity, lod: 1, lodDensity: midDensity });
+        const t = makeTree(s, i, { leafDensity }); yield;
+        const t1 = makeTree(s, i, { leafDensity, lod: 1, lodDensity: midDensity }); yield;
         this.variants.push({
           species: s, index: i, radius: t.radius, height: t.height, leafTex: t.leafTex,
           bark: toGeometry(t.bark), leaf: toGeometry(t.leaf),

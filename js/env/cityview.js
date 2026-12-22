@@ -2,9 +2,9 @@
 import * as THREE from 'three';
 import { CITY } from '../city.js';
 import { AIR, CITY_GLSL, CityTowers, instanced } from './cityglass.js';
-import { dropShapes } from './cityshape.js';
+import { dropShapes, shapeGeo } from './cityshape.js';
 import { HITS } from './citycrack.js';
-import { LOOK, cityScene } from './cityplan.js';
+import { LOOK, citySteps } from './cityplan.js';
 import { CityLife } from './citylife.js';
 import { groundMesh, tunnelMesh, bakeGlow, GLOW } from './cityground.js';
 import { buildTerrain } from '../terrain.js';
@@ -84,8 +84,9 @@ export class CityView {
   constructor(track, renderer, o = {}) { if (!o.later) for (const _ of this._build(track, renderer, o)); }
   *_build(track, renderer, { scene = null, terrain = null, lamps = null, mirror = true, top = 2, low = false, flat = low, lod, bytes = false, life = {} } = {}) {
     const U = (this.U = { uEnv: { value: null }, uEnvK: { value: 0 }, uMir: { value: null }, uMirK: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uPxH: { value: 720 }, uRefl: { value: null }, uReflP: { value: new THREE.Vector4(0, 1, 0, -1e6) }, uGlow: { value: null }, uGlowC: { value: null }, uTun: { value: new THREE.Vector2(...(track.tunnel || [1e9, 2e9])) }, uGlowR: { value: new THREE.Vector4(GLOW.x0, GLOW.y0, 1 / GLOW.w, 1 / GLOW.h) }, uReflM: { value: new THREE.Matrix4() }, uNoise: { value: noiseTex() }, uTime: { value: 0 }, uAd: { value: null }, uSign: { value: (() => { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); t.needsUpdate = true; return t; })() }, uRain: { value: 0 }, uMirF: { value: 0 }, uHitA: { value: Array.from({ length: HITS }, () => new THREE.Vector4()) }, uHitB: { value: Array.from({ length: HITS }, () => new THREE.Vector4()) }, uHitM: { value: new Uint32Array(HITS * 2) }, uHitN: { value: 0 }, lamps: lamps || noLamps() });
-    this.track = track; this.renderer = renderer; this.scene = scene || new THREE.Scene(); const S = (this.group = new THREE.Group()), D = cityScene(track, top), O = LOOK.over, [d0, d1] = track.decks[0]; this.scene.add(S); this.data = D; yield;
-    this.towers = new CityTowers(D.list, U, { top, low: flat, lod }); dropShapes(); yield; [U.uGlow.value, U.uGlowC.value] = bakeGlow(track, D.lights); yield; this.ground = groundMesh(track, terrain || buildTerrain(track, track.terrainOpts), U, mirror, low); this.sky = citySky(U); S.add(this.sky, this.ground, tunnelMesh(track, U, this.ground.userData.low), this.towers.mesh, boards(D.ads, U)); yield;
+    this.track = track; this.renderer = renderer; this.scene = scene || new THREE.Scene(); const S = (this.group = new THREE.Group()), D = yield* citySteps(track, top), O = LOOK.over, [d0, d1] = track.decks[0]; this.scene.add(S); this.data = D; yield;
+    for (const k of new Set(D.list.map((b) => !b.geo && b.k))) if (k) for (let q = top; q >= 0; q--) { shapeGeo(k, q); yield; } // (건물 모양을 하나씩 만들어 두고)
+    this.towers = new CityTowers(D.list, U, { top, low: flat, lod }); dropShapes(); yield; [U.uGlow.value, U.uGlowC.value] = yield* bakeGlow(track, D.lights); this.ground = groundMesh(track, terrain || buildTerrain(track, track.terrainOpts), U, mirror, low); this.sky = citySky(U); S.add(this.sky, this.ground, tunnelMesh(track, U, this.ground.userData.low), this.towers.mesh, boards(D.ads, U)); yield;
     this.road = roadMesh(track, 0, track.length, U, mirror, low); S.add(this.road); yield;
     const mat = wallMaterial(U), add = (g) => { const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = 1.5; S.add(m); return m; }, W = track.wallHalf; add(ribbon(track, d0 - 8, d1 + 8, deckProf(W + 0.5), { step: 3 })); // (1.5 = 길 다음에: 길에 가려질 상판을 안 칠함)
     this.rails = new CityRail(track, U, track.rails || null, { fine: !low }); S.add(this.rails.group); yield;

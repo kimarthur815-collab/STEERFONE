@@ -24,12 +24,12 @@ export function toGeometry(g) {
 
 // 모든 차가 같이 쓰는 것: 등급별 그물 + 공용 재질·그림
 export class CarKit {
-  // materials: 다른 kit의 재질을 같이 씀 (없으면 새로)
-  constructor(renderer, { level = 'high', materials = null } = {}) {
+  // materials: 다른 kit의 재질을 같이 씀 (없으면 새로), mesh: 미리 만든 그물 (car.js carMeshSteps — 없으면 여기서)
+  constructor(renderer, { level = 'high', materials = null, mesh = null } = {}) {
     this.renderer = renderer;
     this.level = level;
     const t0 = performance.now();
-    const mesh = buildCarMesh({ level });
+    mesh = mesh || buildCarMesh({ level });
     this.buildMs = Math.round(performance.now() - t0);
     this.stats = mesh.stats;
     this.geos = {};
