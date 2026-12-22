@@ -50,7 +50,7 @@ function pad(opt = {}) {
   p.ptr('pointermove', 4, 80, { pointerType: 'mouse' }); assert.equal(p.now(), '-'); // 마우스는 지나가기만 한 것
 }
 // 페이지 맨 첫 글자부터 화면 밀기를 막아야 함 (css가 오기 전에 닿은 엄지)
-{ const { readFileSync } = await import('node:fs'); for (const f of ['index.html', 'phone.html', 'play.html']) assert.match(readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').slice(0, 200), /<html[^>]*style="touch-action:none"/, f); }
+{ const { readFileSync } = await import('node:fs'); for (const f of ['index.html', 'phone.html']) assert.match(readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').slice(0, 200), /<html[^>]*style="touch-action:none"/, f); }
 console.log('fingers ok');
 
 { // (v0.183) 복귀 단추: 페달을 밟은 채 누르면 폰이 click을 안 만듦 → 닿는 순간 한 번만

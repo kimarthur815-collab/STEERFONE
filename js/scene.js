@@ -560,7 +560,7 @@ const UP_Y = new THREE.Vector3(0, 1, 0); // (성능 피드백) 매 프레임 새
 export class World {
   // 세상 만들기: 한꺼번에(new World — 시험용) 또는 World.make로 잘게 나눠서 (화면이 멈추지 않게 단계마다 쉼)
   //   from: 이미 있는 세상 — 그림판(renderer)과 차·탈것 그물, 하늘 표는 나눠 씀. quiet: 화면에는 아직 안 나옴 (다른 맵을 보는 동안 뒤에서 만듦 → wake로 켬)
-  constructor(canvas, track, o = {}) { if (!o.later) for (const _ of this._build(canvas, track, o)); }
+  constructor(canvas, track, o = {}) { if (!o.later) run(this._build(canvas, track, o)); }
   static async make(canvas, track, o, rest) {
     const w = new World(canvas, track, { ...o, later: true }), it = w._build(canvas, track, o); w.jobs = [];
     try {

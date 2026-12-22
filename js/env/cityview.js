@@ -9,6 +9,7 @@ import { CityLife } from './citylife.js';
 import { groundMesh, tunnelMesh, bakeGlow, GLOW } from './cityground.js';
 import { buildTerrain } from '../terrain.js';
 import { roadMesh, noiseTex, ribbon, wallMaterial, deckProf, CityRail, Mirror, noLamps } from './cityroad.js';
+import { run } from '../steps.js';
 
 // ---------- 전광판: 휘어지고 모서리가 둥근 화면. 깨진 수정 조각이 터지는 그림 + 이 게임 탈것 (uAd) ----------
 const AD_VERT = 'attribute vec3 iPos; attribute vec4 iSize; attribute vec3 iK; varying vec3 vW; varying vec2 vUv, vS; flat varying vec2 vK; void main() { float c = cos(iSize.z), s = sin(iSize.z), b = iSize.w, w = iSize.x * (1. + iK.z * .05), h = iSize.y + iK.z * iSize.x * .05, x = position.x, side = abs(b) > .01 ? sin(x * b) / b : x, back = abs(b) > .01 ? (cos(x * b) - 1.) / b : 0.; vUv = uv; vS = vec2(w, h); vK = iK.xy; vW = iPos + vec3(-s, 0., -c) * side * w + vec3(c, 0., -s) * (back * w - iK.z * .35) + vec3(0., position.y * h, 0.); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }';
@@ -81,7 +82,7 @@ export { LOOK };
 // opt: { scene 게임 장면 (없으면 혼자 쓰는 새 장면), mirror 젖은 길 거울 (약한 기기는 끔), top 자세함 2·1, low 가벼운 길·땅, flat 창과 가게를 방 계산 없이 그림으로 }
 export class CityView {
   // later: true면 _build()를 부르는 쪽이 한 단계씩 돌림 (화면이 안 멈추게 나눠 만들기)
-  constructor(track, renderer, o = {}) { if (!o.later) for (const _ of this._build(track, renderer, o)); }
+  constructor(track, renderer, o = {}) { if (!o.later) run(this._build(track, renderer, o)); }
   *_build(track, renderer, { scene = null, terrain = null, lamps = null, mirror = true, top = 2, low = false, flat = low, lod, bytes = false, life = {} } = {}) {
     const U = (this.U = { uEnv: { value: null }, uEnvK: { value: 0 }, uMir: { value: null }, uMirK: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uPxH: { value: 720 }, uRefl: { value: null }, uReflP: { value: new THREE.Vector4(0, 1, 0, -1e6) }, uGlow: { value: null }, uGlowC: { value: null }, uTun: { value: new THREE.Vector2(...(track.tunnel || [1e9, 2e9])) }, uGlowR: { value: new THREE.Vector4(GLOW.x0, GLOW.y0, 1 / GLOW.w, 1 / GLOW.h) }, uReflM: { value: new THREE.Matrix4() }, uNoise: { value: noiseTex() }, uTime: { value: 0 }, uAd: { value: null }, uSign: { value: (() => { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); t.needsUpdate = true; return t; })() }, uRain: { value: 0 }, uMirF: { value: 0 }, uHitA: { value: Array.from({ length: HITS }, () => new THREE.Vector4()) }, uHitB: { value: Array.from({ length: HITS }, () => new THREE.Vector4()) }, uHitM: { value: new Uint32Array(HITS * 2) }, uHitN: { value: 0 }, lamps: lamps || noLamps() });
     this.track = track; this.renderer = renderer; this.scene = scene || new THREE.Scene(); const S = (this.group = new THREE.Group()), D = yield* citySteps(track, top), O = LOOK.over, [d0, d1] = track.decks[0]; this.scene.add(S); this.data = D; yield;

@@ -23,7 +23,7 @@ export const bake = (fn) => { if (GLQ.on) GLQ.list.push(fn); else fn(); };
 
 const CH = new MessageChannel(), Q = []; let napT = 0;
 CH.port1.onmessage = () => { napT = performance.now(); for (const f of Q.splice(0)) f(); };
-const later = (f) => { (globalThis.__slices ||= []).push([napT, performance.now() - napT]); Q.push(f); CH.port2.postMessage(0); };
+const later = (f) => { Q.push(f); CH.port2.postMessage(0); };
 // 쉰 지 ms가 안 됐으면 그냥 이어서, 넘었으면 한 번 쉼 (0: 꼭 쉼)
 export const nap = (ms = 9) => (performance.now() - napT < ms ? null : new Promise(later));
 

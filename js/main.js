@@ -46,7 +46,7 @@ import { homeAdd } from './homeadd.js';
 import { paceOf, qualityChoice, autoTier, QUALITY_KEY, probeGL, qualitySource, saveCap, tierBelow } from './env/quality.js';
 import qrcode from '../vendor/qrcode.js';
 import { codeText } from './roomcode.js'; // (v0.179 방 코드 칸)
-import { asset } from './assets.js';
+import { asset, FILES } from './assets.js';
 import { nap, prepare, mark } from './warm.js';
 
 const $ = (id) => document.getElementById(id);
@@ -59,9 +59,9 @@ autoFullscreen('landscape');
 
 // 맵 (v0.044): 해안 고가 / 서킷 … — 메뉴에서 고르면 이 기기에 기억
 // (v0.202 사용자 "로딩시간 1초로 아예 기다릴 일 없게") 코스와 세상은 처음 화면이 뜬 뒤에 뒤에서 잘게 나눠 만듦 (아래 makeMap). 맵을 바꾸면 페이지는 그대로 두고 맵만 갈아 끼움 (swapMap)
-//   다 만들기 전(W3.ok = false)에는 track·line·plan이 없고, world는 NOWORLD (무엇을 시켜도 아무 일도 안 하는 빈 세상)
+//   다 만들기 전(W3.ok = false)에는 track이 없고, world는 NOWORLD (무엇을 시켜도 아무 일도 안 하는 빈 세상)
 const NOWORLD = {}; for (const k of Object.getOwnPropertyNames(World.prototype)) if (k !== 'constructor') NOWORLD[k] = () => {};
-let MAP = MAPS[mapChoice()], mapDef = null, track = null, line = null, plan = null, drivers = [], world = NOWORLD;
+let MAP = MAPS[mapChoice()], mapDef = null, track = null, drivers = [], world = NOWORLD;
 const W3 = { ok: false, busy: false }; // ok: 지금 맵이 있음 · busy: 그릴 준비(셰이더)를 하는 중이라 아직 안 그림
 const player = new Car();
 player.abs = false; // 사람 차 브레이크 (AI보다 세고 페달이 서서히 — js/car.js brakeManual)
@@ -114,7 +114,7 @@ $('gl').addEventListener('webglcontextrestored', () => { GL_LOST.at = 0; clearTi
 //   폰·태블릿은 지금 맵 하나만 (메모리) — 바꿀 때 앞 맵을 치우고 만듦
 const MADE = new Map(), ROOMY = /[?&]all\b/.test(location.search) || (!TOUCH && !navigator.webdriver && (navigator.deviceMemory || 8) >= 8);
 const STOP = new Error('stop'); // 만들던 맵을 그만둠 (그래픽을 바꿨을 때)
-let HERE = null; // 지금 맵 { id, M, def, T 코스, L 레코드 라인, pl 빠르기, W 세상, D AI, stage 탈것 고르기 무대, podium 시상대 }
+let HERE = null; // 지금 맵 { id, M, def, T 코스, W 세상, D AI, stage 탈것 고르기 무대, podium 시상대 }
 const sleep = (ms) => new Promise((f) => setTimeout(f, ms));
 const idle = async () => { while (driving() || SWP.on || document.hidden) await sleep(300); await nap(6); }; // (달리는 동안은 안 만듦)
 function mapJob(id, hurry = false) {
@@ -136,12 +136,12 @@ async function makeMap(id, rest, j) {
   const s = T.start(), at = { ...viewOf(player, 1), x: s.x, y: s.y, z: s.z, heading: s.heading, pitch: 0, roll: 0, out: null };
   const view = () => W.update(at, 0, [], { kmh: 0, hit: 0, driving: false, rdt: 0 }, {}); view(); await rest();
   await prepare(W, () => { view(); W.render(0); }, rest, true);
-  return { id, M, def, T, L, pl, W, D: bots.map((c, k) => new Driver(c, T, L, pl, { seed: k + 1 })), stage: null, podium: null };
+  return { id, M, def, T, W, D: bots.map((c, k) => new Driver(c, T, L, pl, { seed: k + 1 })), stage: null, podium: null };
 }
 // 만들어 둔 맵으로
 function enterMap(e) {
   const old = HERE; HERE = e; if (old && old !== e) { old.stage = PK.stage; old.podium = PD.s; if (!old.W.gone) old.W.sleep(); }
-  MAP = e.M; mapDef = e.def; track = e.T; line = e.L; plan = e.pl; drivers = e.D; world = PK.world = e.W; PK.stage = e.stage; PD.s = e.podium;
+  MAP = e.M; mapDef = e.def; track = e.T; drivers = e.D; world = PK.world = e.W; PK.stage = e.stage; PD.s = e.podium;
   menu.map = onlineNet.map = PK.map = e.id; bgmMap(); W3.ok = true;
   world.wake(old && old.W); world.camK = CAMK[menu.camk]; world.setPlayerKind(player.kind); world.setPlayerLivery(LIVERIES[myColor()]); // (v0.080 메뉴 뒤 배경 차도 고른 차로)
   world.setOpponents(0); world.setTime(FREE_TOD, true); world.lobbySun(screen === 'lobby'); if (screen === 'lobby') lobbyPlace(); else placeAtStart();
@@ -213,7 +213,7 @@ let kbMode = false; // '키보드로 하기'로 시작했으면 폰이 없어도
 const SOLO = { on: false, up: null, zero: null, angle: 0, flat: false, gas: false, brake: false, hold: null };
 const SOLO_FULL_DEG = 45; // 폰을 이만큼 돌리면 끝까지 꺾임 (사용자 결정)
 const PACE = { d: [], was: 0, n: 1, k: 0, hz: 0 }; // (v0.175 발열 — 아래 paceSkip)
-const LAPS = { min: 1, max: 20 }, okLaps = (n) => Number.isInteger(n) && n >= LAPS.min && n <= LAPS.max; // (v0.140 사용자 요청 "몇 바퀴 돌지 숫자 더 자세하게") 1·3·5 → 1~20
+const LAPS = { min: 1, max: 20 }; // (v0.140 사용자 요청 "몇 바퀴 돌지 숫자 더 자세하게") 1·3·5 → 1~20
 const menu = { rule: 'race', gpn: 3, mode: 'race', laps: 2, level: 'normal', gearbox: 'auto', aifill: 'on', ai2: 'on' }; // 처음 고른 값 (임시). ai2: 2인용 AI 차 — (v0.080 사용자 결정 "1인칭은 다 빼자": 시점 고르기 없이 늘 3인칭)
 // 변속(자동/수동)은 고른 걸 다음에도 기억
 try { if (localStorage.getItem('steerfone.gearbox') === 'manual') menu.gearbox = 'manual'; } catch (e) { /* 저장 안 되는 브라우저 */ }
@@ -908,6 +908,7 @@ const PK = new Picker({ world, map: MAP.id, sfx, mix: MIX, liveries: LIVERIES, o
   onPick: (kind) => setMenu(PK.who === 2 ? 'car2' : 'car', kind) });
 let pkFrom = 'start';
 function carPicker(who = 1, from = 'start') {
+  if (!W3.ok) { needWorld(() => carPicker(who, from)); return; }
   const duo = from === 'start' && menu.mode === 'split';
   pkFrom = from;
   if (MP.open) mapPicker(false);
@@ -1040,6 +1041,7 @@ function menuKey(e) {
   return true;
 }
 window.addEventListener('keydown', (e) => {
+  if (SWP.on && !driving()) { if (KEYS[e.code]) KB[KEYS[e.code]] = true; if (KEYS2[e.code]) KB2[KEYS2[e.code]] = true; if (!e.ctrlKey && !e.metaKey && !/^F\d/.test(e.code)) e.preventDefault(); return; } // (v0.202 맵 사진으로 덮은 동안: 메뉴는 안 눌리고, 누르고 있는 가속은 그대로)
   if (RULEC.on) { if (!e.repeat && ['Enter', 'NumpadEnter', 'Space', 'Escape'].includes(e.code)) ruleDone(e.code !== 'Escape'); if (!/^F\d/.test(e.code)) e.preventDefault(); return; } // (v0.161 설명 카드)
   if (PK.on && PK.key(e)) { e.preventDefault(); return; } // (v0.098 탈것 고르기)
   if (MP.open && screen === 'menu') { // 맵 고르기: ← → 카드, Esc 뒤로 (Enter는 초점이 있는 카드)
@@ -2541,7 +2543,6 @@ function paceSkip(now) {
 }
 function frame(now) { try { if (TEST.manual || !paceSkip(now)) tickFrame(now); } finally { if (!TEST.manual) requestAnimationFrame(frame); } }
 function tickFrame(now) {
-  curtainTick(now);
   if (PZ.on && !paused && !pzOnline()) paused = true; // (v0.158 일시정지 판이 열려 있는 동안 — 다른 곳에서 paused를 풀어도)
   const realMs = Math.max(0, now - last); // (첫 프레임 시각이 앞설 때 음수가 되지 않게)
   const rdt = TEST.rdt ?? Math.min(0.1, realMs / 1000);
@@ -2552,6 +2553,7 @@ function tickFrame(now) {
   if (!paused && !kbMode && !SOLO.on && P1.link && now - P1.link.last > 1500) phoneLost();
   if (P2.link && now - P2.link.last > 2500) p2Lost(); // (v0.042 2P 폰)
   if (!W3.ok || (W3.busy && !world.renderer.warm)) { onlineTick(rdt); if (tipTimer > 0 && (tipTimer -= rdt) <= 0) $('tip').classList.add('off'); return; } // (v0.202 아직 세상을 만드는 중: 메뉴와 연결만)
+  if (!world.renderer.warm) curtainTick(now);
   // 키보드 조향: 누르면 서서히 끝까지, 떼면 가운데로 (2인용에서 1P가 폰이면 WASD는 2P 것)
   const p1kb = !isSplit() || !p1Phone();
   const ar = !isSplit(); // (v0.129 사용자 요청 "방향키로도") 2인용에선 방향키가 2P 것
@@ -3690,11 +3692,14 @@ SWP.q = (async () => {
   spareTime();
 })();
 $('lobby').removeEventListener('click', window.__early); if (window.__press) window.__press.click(); // (코드가 오기 전에 누른 단추)
-// 받은 파일을 기기에 저장해 두고 다음부터 바로 엶 (sw.js). 자동 테스트는 빼고 (?sw면 함)
+try { sessionStorage.removeItem('steerfone.again'); } catch (e) { /* */ } // (파일을 다 받음 — index.html __again)
+// 받은 파일을 기기에 저장해 두고 다음부터 바로 엶 (sw.js). 와이파이인 폰이면 아직 안 받은 다른 맵 것도. 자동 테스트는 빼고 (?sw면 함)
 function keepFiles() {
   if (!navigator.serviceWorker || (navigator.webdriver && !/[?&]sw\b/.test(location.search))) return;
+  const C = navigator.connection, wifi = !!C && C.type === 'wifi' && !C.saveData;
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(() => navigator.serviceWorker.ready).then((r) => {
-    r.active.postMessage([location.origin + location.pathname, ...performance.getEntriesByType('resource').map((x) => x.name).filter((n) => n.startsWith(location.origin) && /[?&]v=/.test(n) && !/\/bgm\//.test(n))]); // (저장꾼이 생기기 전에 받은 것들)
+    const here = new URL('.', location.href).href, got = performance.getEntriesByType('resource').map((x) => x.name).filter((n) => n.startsWith(here) && /[?&]v=/.test(n)); // (저장꾼이 생기기 전에 받은 것들)
+    r.active.postMessage([...new Set([location.origin + location.pathname, ...got, ...(wifi ? FILES.map((f) => here + asset(f)) : [])])].filter((n) => !/\/audio\/(?!sfx\/)/.test(n))); // (노래는 조금씩 나눠 받아서 뺌)
   }).catch(() => { /* 저장이 안 되는 브라우저 — 그냥 매번 받음 */ });
 }
 // 남는 시간에 미리 (처음 화면·메뉴에 있는 동안만): 나머지 탈것 모양과 셰이더 → 효과음 → 다른 맵들
@@ -3705,7 +3710,7 @@ async function spareTime() {
     W = world; await idle(); await W.loadKits(menu.car, idle); await idle(); if (W.gone || W !== world) continue;
     await prepare(W, () => {}, idle, true); sfx.prepare();
   }
-  keepFiles();
+  keepFiles(); for (const id of PLAY_MAPS) new Image().src = asset(`img/ui/map-${id}.webp`); // (덮개 사진)
   if (ROOMY) for (const id of PLAY_MAPS) { await idle(); try { await mapJob(id).p; } catch (e) { if (e !== STOP) console.warn('map', id, e); } }
   SPARE.on = false;
 }
