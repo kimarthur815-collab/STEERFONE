@@ -60,7 +60,7 @@
 - 글은 짧은 말로 (명사 나열 말고 '~해요'). 글 사이에 `·` `—` `→`를 넣지 않음. 유치하지 않게.
 
 ## 지금 있는 것
-- 고르는 맵 3 (이 차례): 사막 협곡 `desert`(처음 맵) · 해안 고가 `coast` · 겨울 산장 `winter` — `js/maps.js` `PLAY_MAPS`. 연습 서킷 `circuit`은 튜토리얼 전용 (`tut: true`, v0.160에 1.4km로 새로 그림, 시험은 `?map=circuit`)
+- 고르는 맵 4 (이 차례): 사막 협곡 `desert`(처음 맵) · 해안 고가 `coast` · 겨울 산장 `winter` · 도시 `city`(v0.195, `docs/handoff-city.md`) — `js/maps.js` `PLAY_MAPS`. 연습 서킷 `circuit`은 튜토리얼 전용 (`tut: true`, v0.160에 1.4km로 새로 그림, 시험은 `?map=circuit`)
 - 탈것 8: 8비트 `bit`(글리치 · 컨티뉴 · 도트 화면, `docs/handoff-bit.md`) · 오토바이 `bike`(윌리 · 공중 회전 · 발차기, `docs/handoff-bike.md`) · 스포츠카 `sport` · 클래식 `classic`(로봇 변신) · 말 `horse`(점프) · 마라토너 `runner`(자리 뺏기) · 루돌프 썰매 `sled`(하늘 날기) · RC카 `rc`(거대화)
 - 방식: 기본 · 그랑프리(맵 2·3개) · 서바이벌 (혼자·2인용·온라인 — 온라인은 `docs/handoff-online-modes.md`), 자유 주행
 - 튜토리얼 (v0.160): 시작하면 연습 서킷을 불러와(`startGame(true)` → `saveResume`의 `tut`·`back`) 달리기 · 드리프트 · 부스트 · 복귀 · 출발 신호 5단계, 단계마다 배울 자리(`js/circuit.js` `TUT_AT`)에 놓음, 끝나면 하던 맵의 메뉴로 다시 불러옴
