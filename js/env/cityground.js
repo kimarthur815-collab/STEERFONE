@@ -61,8 +61,8 @@ const TUN_FRAG = /* glsl */ `
 ${CITY_GLSL} ${ZONE_GLSL}
 uniform samplerCube uEnv; uniform sampler2D uNoise; uniform float uEnvK, uTime; uniform vec2 uTun; varying vec3 vW, vN, vT; // vT: s · 벽을 따라 바닥에서 올라간 m (양쪽 다 0부터, 가운데가 가장 큼) · 1 터널 / 0 옹벽
 // 물고기 떼: 줄마다 다른 빠르기로 앞뒤로 헤엄침
-vec3 fishes(vec2 p, float t) {
-  vec3 c = vec3(0.); float fw = max(fwidth(p.x), fwidth(p.y)); for (int i = 0; i < 4; i++) { float fi = float(i), sz = 1. + .5 * fi, dir = i == 1 ? -1. : 1., row = 1.9 * sz, x = p.x * dir - t * (3.4 - .55 * fi) + fi * 7., r = floor(p.y / row), y = p.y - (r + .5) * row; x += r * 5.3; float L = 4.6 * sz, k = floor(x / L), h = h12(vec2(k, r) + fi * 11.); if (h < .42) continue; vec2 q = vec2(x - (k + .5) * L, y + .28 * sz * sin(t * .8 + h * 20.) + (h - .7) * .5) / (sz * .62); q.y += .12 * sin(q.x * 3. - t * 7. + h * 9.) * smoothstep(.6, -1.2, q.x);
+vec3 fishes(vec2 p, float t, float fw) {
+  vec3 c = vec3(0.); for (int i = 0; i < 4; i++) { float fi = float(i), sz = 1. + .5 * fi, dir = i == 1 ? -1. : 1., row = 1.9 * sz, x = p.x * dir - t * (3.4 - .55 * fi) + fi * 7., r = floor(p.y / row), y = p.y - (r + .5) * row; x += r * 5.3; float L = 4.6 * sz, k = floor(x / L), h = h12(vec2(k, r) + fi * 11.); if (h < .42) continue; vec2 q = vec2(x - (k + .5) * L, y + .28 * sz * sin(t * .8 + h * 20.) + (h - .7) * .5) / (sz * .62); q.y += .12 * sin(q.x * 3. - t * 7. + h * 9.) * smoothstep(.6, -1.2, q.x);
     float u = q.x - .05, hh = .36 * sqrt(max(0., 1. - (u > 0. ? u * u / .55 : powp(-u / .92, 1.7)))), body = max(abs(q.y) - hh - .015, abs(u + .1) - .84), tl = max(abs(q.y) - .06 - (-.74 - q.x) * .75, max(q.x + .70, -q.x - 1.24)), nt = abs(q.y) - (-.96 - q.x) * 1.25, fin = max(q.y - hh - .20 * max(0., 1. - abs(q.x - .02) / .40), max(-q.y, abs(q.x - .02) - .40)), d = min(min(body, max(tl, -nt)), fin), a = fw / (sz * .62) + .012;
     vec3 k3 = h < .58 ? vec3(1., .34, .05) : h < .72 ? vec3(1., .78, .12) : h < .86 ? vec3(1., .10, .40) : vec3(.10, .75, 1.), kk = k3 * (.55 + .7 * smoothstep(-.3, .3, q.y)); float bd = abs(fract((q.x + .62) / .44) - .5) * .44; if (h < .58) kk = mix(kk, vec3(1., .96, .9) * 1.1, step(.135, bd) * step(q.x, .5) * step(-.74, q.x)); else kk *= .75 + .5 * step(.5, fract(q.x * 3.2 + abs(q.y)));
     kk = mix(kk, vec3(.01), smoothstep(.06, .04, length(q - vec2(.48, .07)))); c = mix(c, kk * (1. - .15 * fi), smoothstep(a, -a, d)); c += k3 * .08 * smoothstep(.35, 0., max(d, 0.)); } return c; }
@@ -82,10 +82,10 @@ void main() {
   if (in1 > .5) {
     vec2 dt = fract(vec2(s, h) / .09) - .5; float led = mix(1.25 * smoothstep(.5, .3, length(dt)), .8, smoothstep(.02, .07, max(f.x, f.y)));
     if (aq > .5) { // 수족관: 벽 전체가 물속 화면
-      float up = smoothstep(.8, 9.5, h); vec2 p = vec2(s, h); float n1 = texture2D(uNoise, p * vec2(.060, .085) + vec2(uTime * .012, uTime * .006)).g, n2 = texture2D(uNoise, p * vec2(.066, .078) - vec2(uTime * .010, -.4)).b, ca = powp(max(0., 1. - abs(n1 - n2) * 3.4), 7.);
+      float up = smoothstep(.8, 9.5, h); vec2 p = vec2(s, h); float nl = max(0., log2(max(f.x, f.y) * 21. + 1e-4)), n1 = textureLod(uNoise, p * vec2(.060, .085) + vec2(uTime * .012, uTime * .006), nl).g, n2 = textureLod(uNoise, p * vec2(.066, .078) - vec2(uTime * .010, -.4), nl).b, ca = powp(max(0., 1. - abs(n1 - n2) * 3.4), 7.);
       vec3 c = mix(vec3(.004, .030, .11), vec3(.010, .20, .40), up) + vec3(.10, .55, .75) * ca * (.12 + .75 * up) + vec3(.05, .30, .45) * smoothstep(.72, .9, sin(s * .23 + h * .16 + .6 * sin(uTime * .21)) * .5 + .5) * up * .7;
       float wd = whale(vec2(s - uTun.x - 80., h - 6.3), uTime); c = mix(c, vec3(.012, .05, .13) + vec3(.05, .22, .34) * smoothstep(-.9, 0., wd) + vec3(.10, .55, .75) * ca * .25, smoothstep(.06, -.06, wd)); c += vec3(.12, .6, .9) * .35 * smoothstep(.25, .0, abs(wd));
-      vec3 fs = fishes(vec2(s, h - .4), uTime) * step(1.1, h) * smoothstep(9.6, 8.2, h); c = mix(c, fs, smoothstep(.10, .30, max(fs.r, max(fs.g, fs.b)))) + fs * .15;
+      vec3 fs = fishes(vec2(s, h - .4), uTime, max(f.x, f.y)) * step(1.1, h) * smoothstep(9.6, 8.2, h); c = mix(c, fs, smoothstep(.10, .30, max(fs.r, max(fs.g, fs.b)))) + fs * .15;
       for (int i = 0; i < 2; i++) { vec2 g = vec2(1.7, 2.6) * (1. + .6 * float(i)), u = p - vec2(.2 * sin(uTime * 1.3 + p.y), uTime * (1.1 + .5 * float(i))), k = floor(u / g), e = (fract(u / g) - .5) * g; float hb = h12(k + float(i) * 7.), r = length(e - (h22(k) - .5) * g * .6); c += vec3(.35, .85, 1.) * smoothstep(.03, .0, abs(r - .05 - .10 * hb)) * step(.72, hb) * .8; } // 거품
       col = mix(col * .2, c * 1.55 * led, step(.95, h) * (1. - .92 * bar(s + 4., 8., .5, f.x))); col += rc * 3.2 * bar(h - .95, 50., .05, f.y);
     } else if (wp > 0.) { // 빛줄기: 벽을 따라 뒤로 쏟아지는 가는 빛

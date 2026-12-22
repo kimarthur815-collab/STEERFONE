@@ -83,16 +83,9 @@ function loop(now) {
 
 async function start() {
   size(); addEventListener('resize', size);
-  const gen = new THREE.PMREMGenerator(renderer), pm = { texture: null }; await city.ready; zones = ZONES.map((z) => { airTo(AIR, z.cap[0]); const cube = city.capture(PHONE ? 128 : 192, z.cap[0], PHONE ? 1 : 2, z.cap[1]); return { cube, env: gen.fromCubemap(cube).texture }; }); U.uEnvK.value = 1; district(state.s); pm.texture = zones[3].env; scene.environmentIntensity = 1.5; mirS.environmentIntensity = 5; // (유리 속 모습은 어두운 유리 위에서도 보이게 더 밝게)
+  const gen = new THREE.PMREMGenerator(renderer); await city.ready; zones = ZONES.map((z) => { airTo(AIR, z.cap[0]); const cube = city.capture(PHONE ? 128 : 192, z.cap[0], PHONE ? 1 : 2, z.cap[1]); return { cube, env: gen.fromCubemap(cube).texture }; }); U.uEnvK.value = 1; district(state.s); scene.environmentIntensity = 1.5; mirS.environmentIntensity = 5; // (유리 속 모습은 어두운 유리 위에서도 보이게 더 밝게)
   const [bk, rk] = await Promise.all([loadBikeKit(), loadRiderKit()]);
   bikes = [scene, flipG].map((S) => { const b = new BikeCar(bk); b.setLivery(LV); b.setRider(rk, LV); tail(b); S.add(b); return b; });
-  { // 전광판에 나오는 오토바이: 옆모습을 한 번 찍음
-    const rt = new THREE.WebGLRenderTarget(640, 640, { type: THREE.HalfFloatType, samples: 4 }), S = new THREE.Scene(), b = new BikeCar(bk), c = new THREE.PerspectiveCamera(26, 1, 0.1, 50), l = new THREE.DirectionalLight(0xff66dd, 6), l2 = new THREE.DirectionalLight(0x66aaff, 5), red = { base: '#e00c30' };
-    b.setLivery(red); b.setRider(rk, red); tail(b); b.shade.visible = false; b.noShade = true; S.add(b, l, l2); S.environment = pm.texture; S.environmentIntensity = 2.5; l.position.set(4, 4, 1); l2.position.set(2, 1, 5);
-    const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 192; const g = cv.getContext('2d'); g.font = 'italic 900 150px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.fillText('STEERFONE', 512, 100, 980);
-    const tx = new THREE.CanvasTexture(cv), ti = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 0.43), new THREE.MeshBasicMaterial({ map: tx, transparent: true, color: new THREE.Color(2.2, 2, 2.4) })); S.add(ti);
-    for (let i = 0; i < 40; i++) b.drive({ u: 30, v: 0, accLat: 0 }, 0.05); c.position.set(5.6, 1.25, -1.2); c.lookAt(0, 1.05, 0.02); ti.position.set(0.1, 1.86, 0); ti.quaternion.copy(c.quaternion); renderer.setRenderTarget(rt); renderer.setClearColor(0, 0); renderer.clear(); renderer.render(S, c); renderer.setRenderTarget(null); U.uAd.value = rt.texture;
-  }
   $('load').classList.add('done');
   if (STILL) { window.__city = { main, mir, bikes, flipG, state, city, renderer, U, LOOK, cam(p, t, fov = 60, o = {}) { Object.assign(state, { on: false }, o); camera.position.set(...p); camera.up.set(0, 1, 0); camera.lookAt(...t); camera.fov = fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); if (o.s !== undefined) district(o.s); draw(); return renderer.info.render; }, still(s, view = 'back', o = {}) { Object.assign(state, { s, view, on: true, fade: 1 }, o); state.d = RIDE.lane + 0.7 * Math.sin(s * 0.021); state.t = s * 0.1; U.uTime.value = state.t; roll = 0; district(s); for (let i = 0; i < 40; i++) pose(0.05); look(0); draw(); return renderer.info.render; } }; return; }
   requestAnimationFrame(loop);

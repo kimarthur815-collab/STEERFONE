@@ -150,9 +150,9 @@ vec3 media(int m, vec2 p, float sd, vec3 a, vec3 b) {
   float row = floor(p.y / 13.), x = fract(p.x / 27. + t * .035 * (mod(row, 2.) * 2. - 1.) + h11(row) * .7), i = 16. + floor(h11(row * 3.7 + floor(t * .02)) * 15.99); vec4 r = vec4(mod(i, 4.) / 4., 1. - (512. + 256. * (floor((i - 16.) / 4.) + 1.)) / 2048., .25, .125); // 흐르는 큰 글자
   return mix(a, b, mod(row, 2.)) * textureLod(uSign, r.xy + vec2(clamp(x, .03, .97), clamp(fract(p.y / 13.), .05, .95)) * r.zw, 2.).r * 1.5;
 }
-vec3 glass(vec3 V, vec3 N, vec3 lc, vec3 l2, bool shop) {
+vec3 glass(vec3 V, vec3 N, vec3 lc, vec3 l2, bool shop, vec2 dP) {
   float sd = vA.x, FH = shop ? 5.2 : vA.y, y = shop ? vP.y * vA.y / 5.2 : vP.y, pw = max(vP.z, .4), nr = shop ? 3. : vA.z, hero = step(1.5, vB.w), RW = pw * nr; int st = shop ? 4 : int(mod(vB.z + .5, 10.)), md = shop ? 0 : int((vB.z + .5) / 10.);
-  vec2 f = vec2(fwidth(vP.x) * pw, fwidth(y) * FH); vec3 Nh = normalize(vec3(N.x, 1e-5, N.z)), T = vec3(-Nh.z, 0., Nh.x), d = vec3(dot(V, T), V.y, max(-dot(V, Nh), .015));
+  vec2 f = vec2(dP.x * pw, dP.y * (shop ? vA.y / 5.2 : 1.) * FH); vec3 Nh = normalize(vec3(N.x, 1e-5, N.z)), T = vec3(-Nh.z, 0., Nh.x), d = vec3(dot(V, T), V.y, max(-dot(V, Nh), .015));
   vec2 pn = floor(vec2(vP.x, y)); float rx = floor(vP.x / nr), fl = pn.y + floor(sd * 911.), SB = shop ? .95 : hero > .5 ? .55 : st == 1 ? 1.25 : .42 + .5 * fract(sd * 7.), cz = max(-dot(V, N), .015);
   vec2 id = vec2(rx + floor(sd * 317.), fl), q = vec2((vP.x - rx * nr) * pw, (y - pn.y) * FH);
   // 방의 불: 층 전체가 같은 불인 데도 있고 방마다 다른 데도 있음
@@ -177,7 +177,7 @@ vec3 glass(vec3 V, vec3 N, vec3 lc, vec3 l2, bool shop) {
   float sp = bar(y * FH + SB * .5, FH, SB, f.y); vec3 S = st == 0 || st == 4 ? vec3(.0035, .005, .012) : solid(V, N, 1, vec3(0.), 0.) * .6; col = mix(col, S, sp); col = mix(col, min(en, 6.), F * (1. - .7 * sp * float(st > 0)));
   if (shop) { float b = q.y - (FH - .95), m = step(0., b), u = q.x / RW, g = h12(vec2(floor(q.x / .42), id.x)), w = step(.10, u) * step(u, .90) * step(.22, b) * step(b, .72); // 간판 띠: 가게마다 다른 색 글자 덩어리
     float hc = h12(id + 13.); vec3 sc = hc < .42 ? lc : hc < .78 ? l2 : ledCol(fract(hc * 37.)); col = mix(col, sc * (.10 + .25 * exp(-abs(b - .47) * 4.)) + mix(sc, vec3(1.), .35) * 5. * w * step(.24, g) * mix(1., step(.18, fract(q.x / .42)) * (step(.5, fract(g * 7.)) > .5 ? step(.12, abs(b - .47)) : step(.2, abs(fract(q.x / .42) - .55))), 1. - smoothstep(.02, .08, f.x)), m); }
-  if (hero > .5 && uMirK > 0.) { vec2 mu = gl_FragCoord.xy / uRes; mu.x = mix(mu.x, 1. - mu.x, uMirF); vec4 m = texture2D(uMir, mu + j * vec2(.55, .35) + vec2(0., .0012 * sin(vP.x * 5.))); col = mix(col, m.rgb, m.a * uMirK * (.80 + .20 * F)); } // 달리는 탈것이 비침
+  if (hero > .5 && uMirK > 0.) { vec2 mu = gl_FragCoord.xy / uRes; mu.x = mix(mu.x, 1. - mu.x, uMirF); vec4 m = textureLod(uMir, mu + j * vec2(.55, .35) + vec2(0., .0012 * sin(vP.x * 5.)), 0.); col = mix(col, m.rgb, m.a * uMirK * (.80 + .20 * F)); } // 달리는 탈것이 비침
   // 창틀: 비스듬히 보면 튀어나온 만큼 넓어 보임
   float U = vP.x * pw, dep = hero > .5 ? .10 : .07, mw = .07 + dep * min(abs(d.x) / d.z, 6.), fr;
   if (st == 2) { vec2 p = vec2((fract(vP.x) - .5) * pw, q.y - FH * .5), b = vec2(pw * .38, FH * .34); float s = rbox(p, b, .55 * min(b.x, b.y)), a = max(f.x, f.y); vec3 w = solid(V, N, 1, vec3(0.), max(bar(U, pw, .05, f.x), bar(y * FH, FH, .05, f.y))) + lc * .5 * exp(-max(s, 0.) * 9.) * on; col = mix(col, w, smoothstep(-a, a, s) * (1. - k2)); fr = 0.; }
@@ -187,7 +187,7 @@ vec3 glass(vec3 V, vec3 N, vec3 lc, vec3 l2, bool shop) {
   col = mix(col, vec3(.0045, .0055, .011) + envAt(reflect(V, N), 5.) * .10, fr);
   if (md > 0) { float ds = pw / 7.; vec2 m = vec2(vP.x * pw, y * FH), c0 = floor(m / ds), e = fract(m / ds) - .5; float a = max(f.x, f.y) / ds, k = mix(smoothstep(.40, .22, length(e)) * 2.2, .75, smoothstep(.22, .7, a)); col = col * .5 + media(md, (c0 + .5) * ds, sd, lc, l2) * k * 1.7 * nl2 * (1. - .75 * fr) * (1. - .85 * bar(y * FH, FH, .34, f.y)); } // (점 LED가 층마다 띠로 붙은 유리벽)
   // 부서진 자리: 뾰족뾰족한 구멍(어두운 방) + 둘레로 뻗은 금
-  for (int i = 0; i < uHitN; i++) { vec3 dv = vW - uHit[i].xyz; float R = uHit[i].w; if (dot(dv, dv) > R * R * 8.) continue; vec2 p = vec2(dot(dv, T), dv.y); float a = atan(p.y, p.x), r = length(p), s1 = a * 2.4 + float(i) * 3., k0 = floor(s1), u = fract(s1), e = R * mix(.55 + .6 * h11(k0 + float(i) * 7.), .55 + .6 * h11(k0 + 1. + float(i) * 7.), u) * (.82 + .30 * abs(u - .5)), aw = fwidth(r) + .004;
+  for (int i = 0; i < uHitN; i++) { vec3 dv = vW - uHit[i].xyz; float R = uHit[i].w; if (dot(dv, dv) > R * R * 8.) continue; vec2 p = vec2(dot(dv, T), dv.y); float a = atan(p.y, p.x), r = length(p), s1 = a * 2.4 + float(i) * 3., k0 = floor(s1), u = fract(s1), e = R * mix(.55 + .6 * h11(k0 + float(i) * 7.), .55 + .6 * h11(k0 + 1. + float(i) * 7.), u) * (.82 + .30 * abs(u - .5)), aw = max(f.x, f.y) + .004;
     float s2 = a * 5.1 + float(i), k3 = floor(s2), cr = smoothstep(.02 + aw, .0, abs(fract(s2) - .3 - .4 * h11(k3 + 5.) - .05 * sin(r * 4. + k3)) * r / 5.1) * smoothstep(R * (1.5 + 1.2 * h11(k3 + 2.)), e, r) + .7 * smoothstep(.02 + aw, 0., abs(r - R * (1.35 + .2 * h11(k3)))) * step(.45, h11(k3 + 9.)); col = mix(col, vec3(.55, .70, 1.) * .55 + en * .3, clamp(cr, 0., 1.) * .8);
     vec3 hole = vec3(.0035, .0035, .006) + (shop ? W : C) * (.014 + .10 * bar(q.y - 2.9, 50., .06, f.y) + .03 * smoothstep(2., 3.4, q.y)) * (.6 + .8 * h12(floor(vec2(q.x / .5, q.y / .4)) + id)); col = mix(col, hole, smoothstep(e + aw, e - aw, r)); col += vec3(.35, .55, 1.) * .9 * smoothstep(.05 + aw, .0, abs(r - e)); }
   // 층 사이 짧은 LED 토막 (멀리서도 자잘하게 반짝임)
@@ -197,21 +197,21 @@ vec3 glass(vec3 V, vec3 N, vec3 lc, vec3 l2, bool shop) {
 // 박은 자리 둘레의 네온은 지직거림
 float flick() { float k = 1.; for (int i = 0; i < uHitN; i++) if (distance(vW, uHit[i].xyz) < uHit[i].w * 3.2) k = min(k, step(.62, h11(floor(uTime * 17.) + float(i) * 5.)) * .9 + .04); return k; }
 void main() {
-  vec3 V = normalize(vW - cameraPosition), N = normalize(vN), la = ledCol(vB.x), lb = ledCol(vB.y), col; int k = int(vP.w + .5);
-  if (k == 0 || k == 8) col = glass(V, N, la, lb, k == 8);
+  vec3 V = normalize(vW - cameraPosition), N = normalize(vN), la = ledCol(vB.x), lb = ledCol(vB.y), col; int k = int(vP.w + .5); vec2 dP = fwidth(vP.xy); // (화면 미분은 맨 앞에서 한 번만: 갈림길·반복문 안에서 쓰면 윈도우 그래픽 변환이 느려지거나 실패함)
+  if (k == 0 || k == 8) col = glass(V, N, la, lb, k == 8, dP);
   else if (k == 3 || k == 4 || k == 12) { // 네온 관: 건물마다 움직임이 다름 (그대로 · 흐르는 빛 · 토막토막 달림 · 두 색이 번갈아 · 천천히 숨쉼)
     vec3 c = k == 3 ? la : k == 4 ? lb : vec3(1., .84, .94); float s = fract(vA.x * 13.7), x = vP.x, p = 1.;
     if (s > .28 && s < .50) p = .72 + 1.35 * smoothstep(.10, .0, abs(fract(x * .011 - uTime * .16 + s * 3.) - .5)); else if (s >= .50 && s < .66) p = .14 + 1.35 * smoothstep(.62, .50, abs(fract(x * .14 - uTime * .8) - .5) * 2.); else if (s >= .66 && s < .84) c = mix(c, k == 3 ? lb : la, k == 12 ? 0. : smoothstep(.35, .65, .5 + .5 * sin(uTime * 1.1 + x * .03 + s * 40.))); else if (s >= .84) p = .40 + .8 * (.5 + .5 * sin(uTime * 1.7 + s * 40.));
     col = mix(c, vec3(1.), .05) * vP.z * 3.8 * p * fract(vB.w * .5) * 2. * flick() + vec3(.004, .005, .010); }
   else if (k == 6) col = vec3(11., .5, .35) * (.12 + smoothstep(.35, .5, fract(uTime * .45 + vA.x * 9.)) * smoothstep(1., .85, fract(uTime * .45 + vA.x * 9.)));
   else if (k == 7) { // 캡슐 앞면의 둥근 창
-    float s = length(vP.xy) - .70, a = fwidth(length(vP.xy)) + 1e-4, on = step(.30, vP.z); vec3 C = roomCol(fract(vP.z * 9.7)) * on * (.5 + vP.z), c2 = C * (.16 + .55 * smoothstep(-.6, .7, vP.y) + 1.6 * smoothstep(.05, .0, abs(vP.y - .42)) * step(abs(vP.x), .4)); vec3 T = vec3(-N.z, 0., N.x);
+    float s = length(vP.xy) - .70, a = max(dP.x, dP.y) * 1.2 + 1e-4, on = step(.30, vP.z); vec3 C = roomCol(fract(vP.z * 9.7)) * on * (.5 + vP.z), c2 = C * (.16 + .55 * smoothstep(-.6, .7, vP.y) + 1.6 * smoothstep(.05, .0, abs(vP.y - .42)) * step(abs(vP.x), .4)); vec3 T = vec3(-N.z, 0., N.x);
     c2 *= 1. - .8 * step(abs(vP.x - dot(V, T) * .5 - .2), .10) * step(vP.y, .1); c2 = mix(c2, envAt(reflect(V, N), 1.5), .08 + .9 * powp(1. - max(-dot(V, N), 0.), 4.));
     col = mix(c2, solid(V, N, 1, la, 0.) + la * 5. * smoothstep(.05, .0, abs(s - .10)) * step(.62, vP.z), smoothstep(-a, a, s)); }
-  else if (k == 10) { vec3 c = vB.y < .5 ? vec3(1., .30, .07) : vB.y < .8 ? vec3(1., .10, .16) : vec3(1., .16, .50); float w = max(-dot(V, N), 0.), a = fwidth(vP.x); col = mix(c, vec3(1., .85, .6), .30 * w * w) * (.55 + 2.1 * w * w) * (1. - .45 * bar(vP.x, .5, .06, a)) * (1. - .35 * bar(vP.y, .125, .02, fwidth(vP.y))); } // 종이 등불
+  else if (k == 10) { vec3 c = vB.y < .5 ? vec3(1., .30, .07) : vB.y < .8 ? vec3(1., .10, .16) : vec3(1., .16, .50); float w = max(-dot(V, N), 0.), a = dP.x; col = mix(c, vec3(1., .85, .6), .30 * w * w) * (.55 + 2.1 * w * w) * (1. - .45 * bar(vP.x, .5, .06, a)) * (1. - .35 * bar(vP.y, .125, .02, dP.y)); } // 종이 등불
   else if (k == 11) { // 자판기 앞면: 위는 간판, 가운데는 줄줄이 선 깡통, 아래는 나오는 구멍
-    vec2 u = vP.xy; vec3 sc = ledCol(fract(vB.x + .31)); if (u.y > .84) col = sc * (1.2 + 1.6 * step(.18, abs(u.y - .92) * 6.) * step(.25, fract(u.x * 5.)) * step(.1, u.x) * step(u.x, .9)); else if (u.y > .24) { vec2 g = vec2(u.x * 6., (u.y - .24) * 6.7), i = floor(g), e = fract(g) - vec2(.5, .42); float h = h12(i + vA.x * 40.), m = smoothstep(.02, -.02, rbox(e, vec2(.24, .32), .08)); col = mix(vec3(.55, .62, .80) * (.35 + .5 * fract(g.y)), mix(ledCol(h), vec3(1.), step(.75, fract(h * 9.)) * .8) * (.7 + .8 * (.5 - abs(e.x))) * 1.6, m) * mix(1., .12, step(.93, h)); col += vec3(1.2) * smoothstep(.06, .0, abs(fract(g.y) - .97)) * step(i.y, 3.); } else col = vec3(.012, .014, .02) + sc * .5 * bar(u.y - .19, 9., .01, fwidth(u.y)) + vec3(.02, .03, .05) * step(rbox(u - vec2(.5, .09), vec2(.32, .045), .02), 0.); col = mix(col, envAt(reflect(V, N), 2.), .05 + .8 * powp(1. - max(-dot(V, N), 0.), 4.)); }
-  else col = solid(V, N, k, la * fract(vB.w * .5) * 2., k == 1 ? bar(vP.x, 3.2, .05, fwidth(vP.x)) : 0.);
+    vec2 u = vP.xy; vec3 sc = ledCol(fract(vB.x + .31)); if (u.y > .84) col = sc * (1.2 + 1.6 * step(.18, abs(u.y - .92) * 6.) * step(.25, fract(u.x * 5.)) * step(.1, u.x) * step(u.x, .9)); else if (u.y > .24) { vec2 g = vec2(u.x * 6., (u.y - .24) * 6.7), i = floor(g), e = fract(g) - vec2(.5, .42); float h = h12(i + vA.x * 40.), m = smoothstep(.02, -.02, rbox(e, vec2(.24, .32), .08)); col = mix(vec3(.55, .62, .80) * (.35 + .5 * fract(g.y)), mix(ledCol(h), vec3(1.), step(.75, fract(h * 9.)) * .8) * (.7 + .8 * (.5 - abs(e.x))) * 1.6, m) * mix(1., .12, step(.93, h)); col += vec3(1.2) * smoothstep(.06, .0, abs(fract(g.y) - .97)) * step(i.y, 3.); } else col = vec3(.012, .014, .02) + sc * .5 * bar(u.y - .19, 9., .01, dP.y) + vec3(.02, .03, .05) * step(rbox(u - vec2(.5, .09), vec2(.32, .045), .02), 0.); col = mix(col, envAt(reflect(V, N), 2.), .05 + .8 * powp(1. - max(-dot(V, N), 0.), 4.)); }
+  else col = solid(V, N, k, la * fract(vB.w * .5) * 2., k == 1 ? bar(vP.x, 3.2, .05, dP.x) : 0.);
   gl_FragColor = vec4(cityFog(col, vW), 1.);
 }`;
 
