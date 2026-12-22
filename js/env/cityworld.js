@@ -4,6 +4,8 @@ import { CITY } from '../city.js';
 import { CityView, LOOK } from './cityview.js';
 import { MAX_LAMPS } from './lamps.js';
 import { PROPS } from './cityplan.js';
+import { AIR } from './cityglass.js';
+import { ZONES, zoneAt, airTo } from './cityzone.js';
 
 // 전부 임시값. mirror 거울 화면 크기 (0이면 거울 없이 둘레 비침만) · lod 자세한 모양/중간 모양 거리 m · env 둘레 비침 크기 · pt 따라다니는 등
 const TIER = {
@@ -13,10 +15,7 @@ const TIER = {
   low: { mirror: 0, lod: [0, 85], top: 1, env: 96, pt: 0, samples: 0, rain: 900, low: true },
   min: { mirror: 0, lod: [0, 45], top: 1, env: 64, pt: 0, samples: 0, rain: 500, low: true },
 };
-// 구간: 찍는 자리 s · 위로 m · 탈것을 비추는 큰 빛 [색, 세기]
-const ZONES = [
-  { id: 'street', s: 60, up: 4, sun: [0.86, 0.8, 1.15], k: 1.5 }, { id: 'market', s: 720, up: 4, sun: [1.05, 0.72, 1.0], k: 1.4 }, { id: 'deck', s: 1490, up: 5, sun: [0.8, 0.8, 1.25], k: 1.5 }, { id: 'tunnel', s: 2046, up: 3.4, sun: [0.55, 0.6, 1.4], k: 1.3 },
-];
+const TUN = [[1.3, 0.6, 0.25], [1.3, 0.35, 0.8], [0.8, 0.4, 1.3], [0.35, 0.5, 1.3], [0.3, 0.9, 1.2], [0.4, 1.2, 0.8]]; // 터널 안에서 탈것을 비추는 빛 (토막마다)
 const HALF = { runner: 0.28, rc: 0.34, horse: 0.45, sled: 0.75, bike: 0 }; // 차 밑 그늘 반쪽 너비 (오토바이는 제 그늘이 있음)
 
 export class CityWorld {
@@ -24,9 +23,9 @@ export class CityWorld {
   static tier(Q) { const T = TIER[Q.name]; return { ...Q, shadow: null, samples: T.samples, fxaa: true }; }
   constructor(w) {
     const T = (this.T = TIER[w.Q.name]), coarse = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches; this.w = w; w.sky.dome.visible = false; w.sky.uniforms.uSunDir.value.set(-0.86, 0.3, 0.42).normalize();
-    this.view = new CityView(w.track, w.renderer, { scene: w.scene, terrain: w.terrain, lamps: w.lampU, mirror: T.mirror > 0, top: T.top, low: !!T.low, lod: T.lod, bytes: coarse, life: { rain: T.rain, drones: w.Q.name !== 'min' } }); this.solids = this.view.data.solids; this.U = this.view.U;
+    this.view = new CityView(w.track, w.renderer, { scene: w.scene, terrain: w.terrain, lamps: w.lampU, mirror: T.mirror > 0, top: T.top, low: !!T.low, lod: T.lod, bytes: coarse, life: { rain: T.rain, drones: w.Q.name !== 'min', fire: w.Q.name === 'min' ? 0 : T.low ? 60 : 110 } }); this.solids = this.view.data.solids; this.U = this.view.U;
     // 둘레 비침: 차가 아직 없을 때 구간마다 찍어 둠 → 유리·길은 상자 그림, 탈것은 흐린 단계까지 있는 그림(PMREM)
-    const pm = new THREE.PMREMGenerator(w.renderer); this.zones = ZONES.map((z) => { const cube = this.view.capture(T.env, z.s, T.low ? 1 : 2, z.up); return { ...z, cube, env: pm.fromCubemap(cube).texture }; }); pm.dispose(); this.U.uEnvK.value = 1; this.zone(this.zones[0]);
+    const pm = new THREE.PMREMGenerator(w.renderer); this.zones = ZONES.map((z) => { airTo(AIR, z.cap[0]); const cube = this.view.capture(T.env, z.cap[0], T.low ? 1 : 2, z.cap[1]); return { id: z.id, sun: z.sun[0], k: z.sun[1], lamp: z.lamp, cube, env: pm.fromCubemap(cube).texture }; }); pm.dispose(); this.U.uEnvK.value = 1; this.zone(this.zones[0]); this.airS = [null, null]; // 밤공기 색이 따라가는 코스 자리 (화면마다)
     this.pts = Array.from({ length: T.pt }, () => { const l = new THREE.PointLight(0xefe8ff, 90, 24, 2); w.scene.add(l); return l; });
     if (T.mirror) { this.mir = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, samples: 2 }); this.U.uMir.value = this.mir.texture; this.mirS = new THREE.Scene(); this.mirS.matrixWorldAutoUpdate = false; this.mirL = new THREE.PointLight(0xefe8ff, 260, 30, 2); this.mirC = new THREE.PerspectiveCamera(); this.mirC.matrixAutoUpdate = false; this.U.uMirF.value = 1; }
     this.ready = this.view.ready; this.hits = 0; this.down = []; w.track.onSmash = (o, v, p, n) => this.smash(o, v, p, n); this.sounds = []; // 이번에 낼 소리 { k, x, y, gain, rate } (main.js가 꺼내 감)
@@ -67,12 +66,13 @@ export class CityWorld {
   render(dt, second) {
     const w = this.w, tr = w.track, U = this.U; w.scene.updateMatrixWorld(); const cam = w.camera.getWorldPosition(w._v3 || (w._v3 = new THREE.Vector3())), A = w.car.position, at = this._at || (this._at = {}); at.x = A.x; at.y = -A.z; at.z = A.y; w.shared.uTime.value = w.time;
     const q = tr.closest(at.x, at.y, this._h ?? -1, at.z, this._q || (this._q = {})); this._h = q.i; const s = q.s, on = Math.abs(q.d) < 14, [d0, d1] = tr.decks[0], [t0, t1] = tr.tunnel;
-    this.zone(this.zones[on && s > t0 - 6 && s < t1 + 6 ? 3 : on && s > d0 + 40 && s < d1 + 20 && at.z > CITY.deck ? 2 : s > 470 && s < d0 + 60 ? 1 : 0]); const Z = this.now, tun = Z.id === 'tunnel';
+    let zi = zoneAt(s); if (ZONES[zi].id === 'tunnel' && !(on && s > t0 - 6 && s < t1 + 6 && at.z < CITY.street)) zi = s < (t0 + t1) / 2 ? zi - 1 : zi + 1; this.zone(this.zones[zi]); const Z = this.now, tun = Z.id === 'tunnel'; // (터널 위 길거리는 앞뒤 구역 색)
+    { const v = second ? 1 : 0, c = this.airS[v]; let g = s - (c ?? s), L = tr.length; g -= Math.round(g / L) * L; this.airS[v] = c === null || Math.abs(g) > 260 ? s : c + g * Math.min(1, dt * 3); airTo(AIR, this.airS[v]); }
     // 비: 레이스는 진행에 맞춰 중간에 그침, 자유 주행·메뉴는 코스 앞 절반에서만 (사용자 결정 '비 오다가 중간에 그침')
     const tod = w.tod, race = tod < 0.46, rain = race ? 1 - Math.min(1, Math.max(0, (tod - 0.2) / 0.07)) : s < tr.length * 0.42 ? 1 : 0; if (!second) this.rain = (this.rain ?? rain) + (rain - (this.rain ?? rain)) * Math.min(1, dt * 0.7); U.uRain.value = this.rain * (tun ? 0 : 1);
     // 탈것 빛: 둘레 비침 + 위에서 비스듬한 큰 빛 + 지나치는 가로등
     const sd = this._sd || (this._sd = new THREE.Vector3(0.42, 0.86, 0.3).normalize()); w.sun.position.copy(cam).addScaledVector(sd, 1000); w.sun.target.position.copy(cam); w.sun.target.updateMatrixWorld(); w.sun.color.setRGB(...Z.sun); w.sun.intensity = Z.k; w.scene.environmentIntensity = 1.5;
-    const ls = 34, k0 = Math.floor((s - 14) / ls); this.pts.forEach((l, i) => { const S = 14 + (k0 + i + (this.pts.length === 1 && (s - 14) / ls - k0 > 0.5 ? 1 : 0)) * ls, j = ((Math.round(S / tr.seg) % tr.count) + tr.count) % tr.count, e = Math.round((S - 14) / ls) % 2 ? 1 : -1, d = tun ? 0 : e * (tr.wallHalf - 1.9); l.position.set(tr.x[j] - tr.ty[j] * d, tr.z[j] + (tun ? 5.2 : 7), -(tr.y[j] + tr.tx[j] * d)); l.color.setRGB(...(tun ? [0.35, 0.5, 1.2] : [1, 0.94, 1.1])); });
+    const ls = 34, k0 = Math.floor((s - 14) / ls); this.pts.forEach((l, i) => { const S = 14 + (k0 + i + (this.pts.length === 1 && (s - 14) / ls - k0 > 0.5 ? 1 : 0)) * ls, j = ((Math.round(S / tr.seg) % tr.count) + tr.count) % tr.count, e = Math.round((S - 14) / ls) % 2 ? 1 : -1, d = tun ? 0 : e * (tr.wallHalf - 1.9); l.position.set(tr.x[j] - tr.ty[j] * d, tr.z[j] + (tun ? 5.2 : 7), -(tr.y[j] + tr.tx[j] * d)); l.color.setRGB(...(tun ? TUN[Math.max(0, Math.min(5, Math.floor(((s - t0) / (t1 - t0)) * 6)))] : Z.lamp > 1 ? [1.2, 0.86, 0.6] : [1, 0.94, 1.1])); });
     const W = w._wl || (w._wl = { sun: new THREE.Vector3(), amb: new THREE.Vector3(), dir: new THREE.Vector3() }); W.sun.set(...Z.sun).multiplyScalar(1.1); W.amb.set(0.26, 0.24, 0.5); W.dir.copy(sd); w.wreck.setLight(W.sun, W.amb, W.dir, w.camera, 1.1);
     // 헤드라이트와 차 밑 그늘
     const amt = (w.lampAmt = w.lampsOff ? 0 : 1); w.headlight.intensity = w.pick ? w.pick.keyI : 4 * amt; const P = w.lampU.uLampP.value, D = w.lampU.uLampD.value, L = [w.rigs && w.rigs.length > 1 && w.rigIdx !== 0 ? w.rigs[0].car : w.car, ...w.opponents];

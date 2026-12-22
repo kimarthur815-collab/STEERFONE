@@ -1,4 +1,4 @@
-// 도시 맵 미리보기 (preview/city.html): 고가 위 유리 빌딩 옆을 오토바이가 저절로 달림. 끌면 둘러보기
+// 도시 맵 미리보기 (preview/city.html): 오토바이가 한 바퀴를 저절로 달림 (일곱 구역). 끌면 둘러보기
 import * as THREE from 'three';
 import { FullScreenQuad } from '../vendor/addons/postprocessing/Pass.js';
 import { FXAAPass } from '../vendor/addons/postprocessing/FXAAPass.js';
@@ -6,11 +6,13 @@ import { UnrealBloomPass } from '../vendor/addons/postprocessing/UnrealBloomPass
 import { Track } from './track.js';
 import { cityDef } from './city.js';
 import { CityView, LOOK } from './env/cityview.js';
+import { AIR } from './env/cityglass.js';
+import { ZONES, zoneAt, airTo } from './env/cityzone.js';
 import { loadBikeKit, BikeCar } from './bike/bike.js';
 import { loadRiderKit } from './horse/rider.js';
 
 const $ = (id) => document.getElementById(id), q = new URLSearchParams(location.search), STILL = q.has('still'), PHONE = Math.min(screen.width, screen.height) < 500;
-const RIDE = { s0: 1015, s1: 1745, v: 33, lane: 1.0 }; // 달리는 구간 · 초속 m · 왼쪽으로 비킨 m
+const RIDE = { v: 36, lane: 1.0 }, NAME = { main: '큰길', market: '시장 골목', climb: '오르막 고가', deck: '유리 빌딩 고가', dusk: '노을 내리막', tunnel: '터널', exit: '네온 나무 거리' }; // 초속 m · 왼쪽으로 비킨 m · 구역 이름
 const VIEWS = { back: { b: 3.7, d: -0.5, h: 1.02, la: 11, ld: -3.4, lh: 2.7, fov: 72 }, glass: { b: 3.1, d: 3.6, h: 1.5, la: 3.4, ld: -3.4, lh: 1.55, fov: 70 }, high: { b: 11, d: 3.4, h: 6.2, la: 16, ld: -2.0, lh: 1.2, fov: 66 } };
 
 const renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: false, powerPreference: 'high-performance' }); renderer.toneMapping = THREE.NoToneMapping; renderer.info.autoReset = false;
@@ -35,7 +37,7 @@ function tail(b) { // 뒷불: 빛나는 육각 고리
   const s = new THREE.Shape(), h = new THREE.Path(), P = [[-0.115, 0.03], [-0.07, 0.062], [0.07, 0.062], [0.115, 0.03], [0.05, -0.012], [-0.05, -0.012]]; P.forEach(([x, y], i) => s[i ? 'lineTo' : 'moveTo'](x, y)); P.forEach(([x, y], i) => h[i ? 'lineTo' : 'moveTo'](x * 0.8, 0.024 + (y - 0.024) * 0.62)); s.holes.push(h);
   const m = new THREE.Mesh(new THREE.ShapeGeometry(s), new THREE.MeshBasicMaterial({ color: new THREE.Color(16, 0.35, 0.5), side: THREE.DoubleSide })); m.position.set(0, 0.835, 1.045); m.rotation.x = -0.25; b.tilt.add(m);
 }
-const state = { s: 1420, d: RIDE.lane, spin: 0, view: 'back', yaw: 0, pitch: 0, on: true, fade: 1, t: 0 };
+const state = { s: 20, d: RIDE.lane, spin: 0, view: 'back', yaw: 0, pitch: 0, on: true, fade: 1, t: 0 };
 const sample = (s, d) => { const N = track.count, k = (((s / track.seg) % N) + N) % N, a = Math.floor(k), b = (a + 1) % N, f = k - a, L = (A) => A[a] + (A[b] - A[a]) * f, tx = L(track.tx), ty = L(track.ty); return { x: L(track.x) - ty * d, y: L(track.y) + tx * d, z: L(track.z), tx, ty, g: L(track.gz), h: Math.atan2(ty, tx) }; };
 const curv = (s) => { const a = sample(s - 6, 0).h, b = sample(s + 6, 0).h; return Math.atan2(Math.sin(b - a), Math.cos(b - a)) / 12; };
 
@@ -46,6 +48,9 @@ function pose(dt) {
   const near = Math.round((state.s - 14) / 34); lamps.forEach(({ set, side }) => { set.forEach((l, i) => { const s = 14 + (near + (i ? (state.s - 14) / 34 > near ? 1 : -1 : 0)) * 34, w = sample(s, 6 - 1.3); l.position.set(w.x, w.z + 6.6, -w.y); }); const w = sample(state.s - 2.5, -4.5); side.position.set(w.x, w.z + 1.4, -w.y); });
   U.uMirK.value = bikes ? Math.max(0, Math.min(1, (LOOK.hero.y0 + 14 - p.y) / 14, (p.y - LOOK.hero.y1 + 6) / 14)) : 0;
 }
+// 구역: 밤공기 색·둘레 비침·비 (js/env/cityworld.js와 같은 규칙)
+let zones = null, zoneNow = -1;
+function district(s) { const L = track.length; s = ((s % L) + L) % L; airTo(AIR, s); const k = zoneAt(s), tun = ZONES[k].id === 'tunnel'; U.uRain.value = tun ? 0 : Math.min(1, Math.max(0, (L * 0.42 - s) / 60)) || 0; if (!zones || k === zoneNow) return; zoneNow = k; U.uEnv.value = zones[k].cube; scene.environment = mirS.environment = zones[k].env; $('zone').textContent = NAME[ZONES[k].id]; }
 let roll = 0;
 function look(dt) {
   const V = VIEWS[state.view], a = sample(state.s - V.b, state.d + V.d), b = sample(state.s + V.la, state.d + V.ld), P = new THREE.Vector3(a.x, a.z + V.h, -a.y), T = new THREE.Vector3(b.x, b.z + V.lh, -b.y);
@@ -66,8 +71,8 @@ function draw() {
 }
 function step(dt) {
   state.t += dt; U.uTime.value = state.t;
-  if (state.on) { state.s += RIDE.v * dt; state.d = RIDE.lane + 0.7 * Math.sin(state.s * 0.021); const L = RIDE.s1 - state.s, A = state.s - RIDE.s0; state.fade = Math.min(1, Math.max(0, Math.min(L, A) / 14)); if (L <= 0) state.s = RIDE.s0; }
-  pose(dt); look(dt);
+  if (state.on) { state.s = (state.s + RIDE.v * dt) % track.length; state.d = RIDE.lane + 0.7 * Math.sin(state.s * 0.021); state.fade = Math.min(1, state.fade + dt * 2.5); }
+  district(state.s); pose(dt); look(dt);
 }
 let last = 0, slow = 0, n = 0;
 function loop(now) {
@@ -77,7 +82,7 @@ function loop(now) {
 
 async function start() {
   size(); addEventListener('resize', size);
-  const env = city.capture(PHONE ? 192 : 256), pm = new THREE.PMREMGenerator(renderer).fromCubemap(env); scene.environment = mirS.environment = pm.texture; scene.environmentIntensity = 1.5; mirS.environmentIntensity = 5; // (유리 속 모습은 어두운 유리 위에서도 보이게 더 밝게)
+  const gen = new THREE.PMREMGenerator(renderer), pm = { texture: null }; await city.ready; zones = ZONES.map((z) => { airTo(AIR, z.cap[0]); const cube = city.capture(PHONE ? 128 : 192, z.cap[0], PHONE ? 1 : 2, z.cap[1]); return { cube, env: gen.fromCubemap(cube).texture }; }); U.uEnvK.value = 1; district(state.s); pm.texture = zones[3].env; scene.environmentIntensity = 1.5; mirS.environmentIntensity = 5; // (유리 속 모습은 어두운 유리 위에서도 보이게 더 밝게)
   const [bk, rk] = await Promise.all([loadBikeKit(), loadRiderKit()]);
   bikes = [scene, flipG].map((S) => { const b = new BikeCar(bk); b.setLivery(LV); b.setRider(rk, LV); tail(b); S.add(b); return b; });
   { // 전광판에 나오는 오토바이: 옆모습을 한 번 찍음
@@ -88,10 +93,11 @@ async function start() {
     for (let i = 0; i < 40; i++) b.drive({ u: 30, v: 0, accLat: 0 }, 0.05); c.position.set(5.6, 1.25, -1.2); c.lookAt(0, 1.05, 0.02); ti.position.set(0.1, 1.86, 0); ti.quaternion.copy(c.quaternion); renderer.setRenderTarget(rt); renderer.setClearColor(0, 0); renderer.clear(); renderer.render(S, c); renderer.setRenderTarget(null); U.uAd.value = rt.texture;
   }
   $('load').classList.add('done');
-  if (STILL) { window.__city = { main, mir, bikes, flipG, state, city, renderer, U, LOOK, cam(p, t, fov = 60, o = {}) { Object.assign(state, { on: false }, o); camera.position.set(...p); camera.up.set(0, 1, 0); camera.lookAt(...t); camera.fov = fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); draw(); return renderer.info.render; }, still(s, view = 'back', o = {}) { Object.assign(state, { s, view, on: true, fade: 1 }, o); state.d = RIDE.lane + 0.7 * Math.sin(s * 0.021); state.t = s * 0.1; U.uTime.value = state.t; roll = 0; for (let i = 0; i < 40; i++) pose(0.05); look(0); draw(); return renderer.info.render; } }; return; }
+  if (STILL) { window.__city = { main, mir, bikes, flipG, state, city, renderer, U, LOOK, cam(p, t, fov = 60, o = {}) { Object.assign(state, { on: false }, o); camera.position.set(...p); camera.up.set(0, 1, 0); camera.lookAt(...t); camera.fov = fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); if (o.s !== undefined) district(o.s); draw(); return renderer.info.render; }, still(s, view = 'back', o = {}) { Object.assign(state, { s, view, on: true, fade: 1 }, o); state.d = RIDE.lane + 0.7 * Math.sin(s * 0.021); state.t = s * 0.1; U.uTime.value = state.t; roll = 0; district(s); for (let i = 0; i < 40; i++) pose(0.05); look(0); draw(); return renderer.info.render; } }; return; }
   requestAnimationFrame(loop);
 }
 for (const b of document.querySelectorAll('[data-view]')) b.onclick = () => { state.view = b.dataset.view; state.yaw = state.pitch = 0; document.querySelectorAll('[data-view]').forEach((x) => x.classList.toggle('on', x === b)); };
+$('next').onclick = () => { const k = (zoneAt(state.s) + 1) % ZONES.length; state.s = ZONES[k].s + 4; state.fade = 0; };
 $('go').onclick = () => { state.on = !state.on; $('go').textContent = state.on ? '멈춤' : '달리기'; };
 let grab = null; const el = $('gl'); el.addEventListener('pointerdown', (e) => { grab = [e.clientX, e.clientY]; el.setPointerCapture(e.pointerId); }); el.addEventListener('pointermove', (e) => { if (!grab) return; state.yaw -= (e.clientX - grab[0]) * 0.006; state.pitch = Math.max(-0.5, Math.min(0.9, state.pitch + (e.clientY - grab[1]) * 0.004)); grab = [e.clientX, e.clientY]; }); for (const k of ['pointerup', 'pointercancel']) el.addEventListener(k, () => { grab = null; });
 start().catch((e) => { console.error(e); $('load').classList.add('err'); $('loadMsg').textContent = '못 불러왔어요: ' + e.message; });

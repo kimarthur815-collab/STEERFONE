@@ -1,6 +1,9 @@
 // 도시 맵의 그물 만들기 도구 (2026-12-22 사용자 "디테일이 좀 아쉬운데 너무 네모네모야" → 상자 대신 휘고 비틀린 모양)
 //   점마다 [a0, a1, a2, 부분 번호]를 같이 둠. 유리: 유리 칸 번호 · 층 번호 · 칸 너비(m) / 나머지: 따라간 길이(m) · 가로지른 몫 · LED가 번진 몫
-export const PART = { glass: 0, shell: 1, metal: 2, led: 3, led2: 4, roof: 5, lamp: 6, pod: 7, shop: 8, plant: 9, lantern: 10, vend: 11 };
+export const PART = { glass: 0, shell: 1, metal: 2, led: 3, led2: 4, roof: 5, lamp: 6, pod: 7, shop: 8, plant: 9, lantern: 10, vend: 11, white: 12 };
+// 네온 색 열 가지 (셰이더 LEDC와 같은 차례): 파랑 하늘 보라 분홍 빨강 주황 금 초록 청록 흰분홍. 값은 (번호 + 0.5) / 10
+export const LEDC = [[0.07, 0.3, 1], [0.05, 0.62, 1], [0.42, 0.1, 1], [1, 0.07, 0.62], [1, 0.05, 0.09], [1, 0.34, 0.05], [1, 0.7, 0.12], [0.08, 1, 0.34], [0.04, 0.95, 0.7], [1, 0.78, 0.92]];
+export const HUE = { blue: 0.05, cyan: 0.15, violet: 0.25, pink: 0.35, red: 0.45, orange: 0.55, gold: 0.65, green: 0.75, teal: 0.85, white: 0.95 };
 export const TAU = Math.PI * 2;
 export const cl = (x, a, b) => (x < a ? a : x > b ? b : x);
 export const sm = (a, b, x) => { const t = cl((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -33,14 +36,14 @@ export class Geo {
   }
   // 관: 점들을 따라 (r은 수나 함수)
   tube(pts, r, sides = 6, { part = PART.metal, glow = 0, closed = false } = {}) {
-    const n = pts.length, R = fn(r), F = []; let a = null, len = 0;
+    const n = pts.length, R = fn(r), W = fn(glow), F = []; let a = null, len = 0;
     for (let i = 0; i < n; i++) {
       const p = pts[i], q = pts[closed ? (i + 1) % n : Math.min(i + 1, n - 1)], o = pts[closed ? (i - 1 + n) % n : Math.max(i - 1, 0)], d = unit([q[0] - o[0], q[1] - o[1], q[2] - o[2]]);
       if (!a) a = Math.abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0]; const k = a[0] * d[0] + a[1] * d[1] + a[2] * d[2]; a = unit([a[0] - d[0] * k, a[1] - d[1] * k, a[2] - d[2] * k]); if (i) len += Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1], p[2] - pts[i - 1][2]);
       F.push([p, a, cross(d, a), len]);
     }
     if (closed) F.push([F[0][0], F[0][1], F[0][2], len + 1]);
-    this.grid(sides, F.length - 1, (i, j) => { const [p, x, y, l] = F[j], t = (i / sides) * TAU, c = Math.cos(t), s = Math.sin(t), nn = [x[0] * c + y[0] * s, x[1] * c + y[1] * s, x[2] * c + y[2] * s], k = R(j / (F.length - 1)); return [[p[0] + nn[0] * k, p[1] + nn[1] * k, p[2] + nn[2] * k], nn, [l, i / sides, glow, part]]; });
+    this.grid(sides, F.length - 1, (i, j) => { const [p, x, y, l] = F[j], t = (i / sides) * TAU, c = Math.cos(t), s = Math.sin(t), nn = [x[0] * c + y[0] * s, x[1] * c + y[1] * s, x[2] * c + y[2] * s], k = R(j / (F.length - 1)); return [[p[0] + nn[0] * k, p[1] + nn[1] * k, p[2] + nn[2] * k], nn, [l, i / sides, W(j / (F.length - 1)), part]]; });
   }
   // 상자 (y = 바닥, 밑면 없음), 원기둥·원뿔 (y = 바닥)
   box(x, y, z, w, h, d, yaw = 0, part = PART.metal, glow = 0, bottom = false) {

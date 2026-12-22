@@ -27,11 +27,11 @@ html,body{margin:0;height:100%;background:#0d0d0d;overflow:hidden}
 <body>
 <div id="shellMsg">불러오는 중</div>
 <script>if (window.__lang === 'en') document.getElementById('shellMsg').textContent = 'Loading';</script>
-<script src="vendor/peerjs.min.js?v=a46e3cb6"></script>
+<script src="vendor/peerjs.min.js?v=082045f4"></script>
 <script>window.__netWait = true;</script>
 <script type="module">
 // (v0.140) 폰 연결은 여기서 잡고 있음: 맵을 바꿔 안쪽 게임을 다시 불러와도 폰이 안 끊김 (js/net.js displayNet)
-import('./js/net.js?v=a46e3cb6').then((m) => { window.__net = new m.DisplayNet(); }).catch(() => { window.__netWait = false; });
+import('./js/net.js?v=082045f4').then((m) => { window.__net = new m.DisplayNet(); }).catch(() => { window.__netWait = false; });
 </script>
 <script>
 // (v0.128 흰 화면 고침) 전체화면 껍데기. 맵·그래픽을 바꾸면 게임(iframe)만 다시 불러오고, 전체화면은 이 페이지가 잡고 있어서 안 풀림.

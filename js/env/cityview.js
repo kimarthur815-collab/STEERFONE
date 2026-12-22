@@ -1,7 +1,7 @@
 // 도시 맵 화면: 휘고 비틀린 유리 빌딩 숲 + 젖은 길 + 휘어진 전광판 + 밤하늘 (2026-12-22, 사용자가 준 사진 분위기 → "너무 네모네모야" · "디테일 살려")
 import * as THREE from 'three';
 import { CITY } from '../city.js';
-import { CITY_GLSL, CityTowers, instanced } from './cityglass.js';
+import { AIR, CITY_GLSL, CityTowers, instanced } from './cityglass.js';
 import { LOOK, cityScene } from './cityplan.js';
 import { CityLife } from './citylife.js';
 import { groundMesh, tunnelMesh, bakeGlow, GLOW } from './cityground.js';
@@ -10,7 +10,28 @@ import { roadMesh, noiseTex, ribbon, wallMaterial, deckProf, CityRail, Mirror, n
 
 // ---------- 전광판: 휘어지고 모서리가 둥근 화면. 깨진 수정 조각이 터지는 그림 + 이 게임 탈것 (uAd) ----------
 const AD_VERT = 'attribute vec3 iPos; attribute vec4 iSize; attribute vec3 iK; varying vec3 vW; varying vec2 vUv, vS; flat varying vec2 vK; void main() { float c = cos(iSize.z), s = sin(iSize.z), b = iSize.w, w = iSize.x * (1. + iK.z * .05), h = iSize.y + iK.z * iSize.x * .05, x = position.x, side = abs(b) > .01 ? sin(x * b) / b : x, back = abs(b) > .01 ? (cos(x * b) - 1.) / b : 0.; vUv = uv; vS = vec2(w, h); vK = iK.xy; vW = iPos + vec3(-s, 0., -c) * side * w + vec3(c, 0., -s) * (back * w - iK.z * .35) + vec3(0., position.y * h, 0.); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }';
-const AD_FRAG = `${CITY_GLSL} uniform sampler2D uAd; uniform float uTime; varying vec3 vW; varying vec2 vUv, vS; flat varying vec2 vK;
+const AD_FRAG = `${CITY_GLSL} uniform sampler2D uAd, uSign; uniform float uTime; varying vec3 vW; varying vec2 vUv, vS; flat varying vec2 vK;
+// 그림 번호: 0~3 수정 조각 · 4 행성 · 5 소리 막대 · 6 노을 · 7 로봇 얼굴 · 8 잉어 둘 · 9 흐르는 글자
+const vec3 TA[10] = vec3[10](vec3(1., .05, .74), vec3(1., .05, .74), vec3(.05, .34, 1.), vec3(.05, .34, 1.), vec3(1., .05, .74), vec3(.02, .8, .9), vec3(1., .34, .06), vec3(.04, .62, 1.), vec3(1., .10, .07), vec3(1., .62, .10));
+const vec3 TB[10] = vec3[10](vec3(.30, .04, 1.), vec3(.30, .04, 1.), vec3(.36, .08, 1.), vec3(.36, .08, 1.), vec3(.36, .08, 1.), vec3(.36, .08, 1.), vec3(1., .06, .45), vec3(.10, .20, 1.), vec3(1., .62, .14), vec3(.04, .75, 1.));
+float rb(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
+vec3 sunset(vec2 p, float t) {
+  float hz = -.16; vec3 c = mix(mix(vec3(1., .26, .07), vec3(.42, .04, .40), smoothstep(hz, .62, p.y)), vec3(.03, .01, .14), smoothstep(.45, 1.1, p.y)) * .75; vec2 s = p - vec2(0., .14); float d = length(s), w = mix(-.05, .38, clamp((.16 - s.y) * 1.7, 0., 1.)), cut = smoothstep(.0, .05, abs(fract(s.y * 11. - t * .12) - .5) - w * .5 - .02);
+  c = mix(c, mix(vec3(1., .10, .42), vec3(1., .80, .22), smoothstep(-.28, .34, s.y)) * 1.5, smoothstep(.366, .358, d) * (s.y > .15 ? 1. : cut)) + vec3(1., .30, .12) * .45 * exp(-max(d - .36, 0.) * 5.);
+  for (int i = 0; i < 2; i++) { vec2 q = p - vec2(i == 0 ? -.40 : .43, hz - .02); q.x -= .10 * q.y * (i == 0 ? 1. : -1.); float tr = max(abs(q.x) - .012, max(-q.y, q.y - .52)), lv = 9.; vec2 l = q - vec2(0., .52); for (int j = 0; j < 7; j++) { float a = float(j) / 7. * 6.2832 + .2, u = dot(l, vec2(cos(a), sin(a) * .5 + .35)), v = dot(l, vec2(-sin(a), cos(a))) + 1.5 * u * u * sign(cos(a)); lv = min(lv, max(abs(v) - .022 * (1. - u / .24), max(-u, u - .24))); } c = mix(c, vec3(.03, .006, .05), smoothstep(.004, -.004, min(tr, lv))); }
+  if (p.y < hz) { float z = .14 / (hz - p.y + .012), gx = abs(fract(p.x * z * 2. + .5) - .5), gy = abs(fract(z * .9 + t * .8) - .5), fx = fwidth(p.x * z * 2.) + .03, fy = fwidth(z * .9) + .03; c = vec3(.035, .008, .09) + vec3(1., .10, .62) * (smoothstep(fx * 1.3, 0., gx) + smoothstep(fy * 1.3, 0., gy)) * exp(-z * .16) * 1.1; }
+  return c; }
+vec3 robot(vec2 p, float t, float k) {
+  vec3 c = mix(vec3(.008, .020, .07), vec3(.015, .09, .20), p.y + .5) + vec3(.03, .30, .6) * step(.965, h12(floor(p * 24. + vec2(0., floor(t * 6.))))) * .6; float n = floor(t * .55 + k * 9.), bl = smoothstep(.0, .05, abs(fract(t * .21 + k) - .5) - .02); vec2 lk = vec2(sin(n * 2.4), cos(n * 1.7)) * vec2(.055, .03), h = p - vec2(0., .02 + .012 * sin(t * 1.6)); vec3 A = vec3(.04, .72, 1.);
+  float hd = rb(h, vec2(.40, .32), .15), ear = min(rb(h - vec2(.455, 0.), vec2(.035, .10), .03), rb(h + vec2(.455, 0.), vec2(.035, .10), .03)), an = max(abs(h.x) - .010, max(.32 - h.y, h.y - .44)); c = mix(c, vec3(.006, .012, .030), smoothstep(.004, -.004, hd)); c += A * 1.5 * (smoothstep(.016, .004, abs(hd)) + smoothstep(.012, .002, abs(ear)) + smoothstep(.006, -.002, an)) + A * .25 * exp(-abs(hd) * 14.); c += vec3(1., .08, .55) * 2. * smoothstep(.040, .028, length(h - vec2(0., .465))) * (.5 + .5 * sin(t * 4.));
+  for (int i = 0; i < 2; i++) { vec2 q = h - vec2(i == 0 ? -.165 : .165, .055) - lk; float d = rb(q, vec2(.068, max(.095 * bl, .010)), min(.05, max(.095 * bl, .010))); c += mix(A, vec3(1.), .5) * 1.7 * smoothstep(.005, -.005, d) + A * .5 * exp(-max(d, 0.) * 22.); c = mix(c, vec3(1., .10, .55) * 1.1, smoothstep(.052, .02, length((h - vec2(i == 0 ? -.27 : .27, -.07)) * vec2(1., 1.7))) * .75); }
+  float m = h.y + .155 - (.030 * sin(h.x * 46. + t * 11.) * (.5 + .5 * sin(t * 2.3)) + .9 * h.x * h.x) * step(abs(h.x), .13); c += A * 1.6 * smoothstep(.013, .004, abs(m)) * step(abs(h.x), .13); return c; }
+vec3 kois(vec2 p, float t) {
+  float r = length(p), a0 = atan(p.y, p.x); vec3 c = mix(vec3(.13, .006, .016), vec3(.035, .003, .012), smoothstep(.1, .8, r)); c += vec3(1., .45, .10) * .22 * smoothstep(.05, .0, abs(fract(r * 5.5 - t * .35) - .5)) * smoothstep(.9, .3, r);
+  for (int i = 0; i < 2; i++) { float a = a0 - t * .55 - float(i) * 3.14159; a = mod(a + 3.14159, 6.28318) - 3.14159; vec2 q = vec2(a * .30, r - .30 + .020 * sin(a * 6. - t * 5.)) / .30; float bd = length(vec2(q.x - .1, q.y * (2.1 + .9 * smoothstep(.1, -.9, q.x)))) - .62, tl = max(abs(abs(q.y) - .06 + (q.x + .75) * .55) - .13, max(-q.x - 1.35, q.x + .50)), fn = max(abs(q.x - .22 + abs(q.y) * .7) - .11, abs(q.y) - .52), d = min(min(bd, tl), fn), w = fwidth(d) + .02, sp = texture2D(uSign, vec2(.5)).b * 0. + step(.15, sin(q.x * 6. + float(i) * 2. + 1.) + .6 * sin(q.y * 9. + q.x * 4.)); vec3 K = i == 0 ? mix(vec3(1., .30, .04), vec3(1., .78, .45), sp) : mix(vec3(1., .92, .85), vec3(1., .06, .05), sp); c = mix(c, K * (1.25 - .5 * abs(q.y) * 1.6), smoothstep(w, -w, d)); c += vec3(1., .5, .15) * .20 * exp(-max(d, 0.) * 5.); c = mix(c, vec3(.01), smoothstep(.07, .04, length(vec2(q.x - .52, abs(q.y) - .15)))); }
+  for (int i = 0; i < 9; i++) { float f = float(i), h = h11(f * 3.1 + 1.); vec2 u = vec2(fract(h * 7. + .05 * sin(t + f)) - .5, .8 - fract(h * 3. + t * (.05 + .04 * h)) * 1.6) - p, v = mat2(cos(t + f), sin(t + f), -sin(t + f), cos(t + f)) * u; c = mix(c, vec3(1., .45, .60) * 1.2, smoothstep(.034, .026, length(v * vec2(1., 1.9)))); }
+  return c; }
+vec3 words(vec2 uv, vec2 s, float t, float k, vec3 A, vec3 B) { float rows = max(2., floor(s.y / s.x * 2. + .5)), y = uv.y * rows, r = floor(y), d = mod(r, 2.) * 2. - 1., x = uv.x * rows * s.x / s.y * .5 + t * .07 * d * (1. + h11(r + k * 9.)), c = floor(x), i = 16. + floor(h12(vec2(c, r) + k * 31.) * 15.99); vec4 q = vec4(mod(i, 4.) / 4., 1. - (512. + 256. * (floor((i - 16.) / 4.) + 1.)) / 2048., .25, .125); vec3 g = textureGrad(uSign, q.xy + clamp(vec2(fract(x), fract(y)), .02, .98) * q.zw, dFdx(vec2(x, y)) * q.zw, dFdy(vec2(x, y)) * q.zw).rgb; vec3 K = mod(r + c, 3.) < 1. ? A : mod(r + c, 3.) < 2. ? B : vec3(1., .9, .9); return K * .05 + K * g.g * .55 + mix(K, vec3(1.), .3) * g.r * 1.8; }
 void main() {
   vec2 e = abs(vUv - .5) * vS - vS * .5 + .9; float sd = length(max(e, 0.)) + min(max(e.x, e.y), 0.) - .9, aw = fwidth(sd); if (sd > 0.) discard;
 #ifdef CASE
@@ -19,7 +40,7 @@ void main() {
   if (!gl_FrontFacing) { gl_FragColor = vec4(cityFog(vec3(.008, .009, .016) * (1. + bar(vUv.x * vS.x, 1.2, .1, .05)), vW), 1.); return; }
   vec2 p = (vUv - .5) * vS / min(vS.x, vS.y), q = p; float t = uTime * .25 + vK.x * 40., k = vK.x; vec2 ce = vec2(.12 * sin(t), .10 * cos(t * .7)); vec3 c;
   // 가운데에서 터져 나오는 수정 조각: 길쭉한 마름모, 한쪽 면은 밝고 한쪽은 어두움
-  vec3 A = vK.y > 1.5 && vK.y < 3.5 ? vec3(.05, .34, 1.) : vK.y > 4.5 ? vec3(.02, .8, .9) : vec3(1., .05, .74), B = vK.y > 1.5 ? vec3(.36, .08, 1.) : vec3(.30, .04, 1.); vec2 w = p - ce; float r = length(w), ad = step(vK.y, .5) + step(2.5, vK.y) * step(vK.y, 3.5);
+  int ty = int(vK.y + .5); vec3 A = TA[ty], B = TB[ty]; vec2 w = p - ce; float r = length(w), ad = step(vK.y, .5) + step(2.5, vK.y) * step(vK.y, 3.5);
   if (vK.y < 3.5) {
     float gr = smoothstep(1.1, .0, r); c = mix(B * .05, A * .20, smoothstep(-.9, .8, p.y + .5 * p.x + .2 * sin(t))) + mix(A, vec3(1., .7, 1.), .25) * .75 * gr * gr * gr; vec2 dd = w * mat2(.8, .6, -.6, .8) * 7.; c += A * .10 * step(.93, h12(floor(dd))) ;
     for (int i = 0; i < 34; i++) { // 뒤의 큰 조각부터 앞의 작은 조각까지
@@ -29,7 +50,8 @@ void main() {
   } else if (vK.y < 4.5) { // 고리 두른 행성과 별
     c = mix(vec3(.02, .015, .10), vec3(.10, .02, .16), vUv.y); vec2 g = floor(p * 22.); c += vec3(.8, .9, 1.) * step(.965, h12(g)) * smoothstep(.35, .1, length(fract(p * 22.) - .5)) * (.5 + .5 * sin(uTime * 2. + h12(g + 3.) * 30.)); float R = .30, z = sqrt(max(0., R * R - dot(p, p))), l = clamp(dot(vec3(p, z) / R, normalize(vec3(-.6, .5, .5))), 0., 1.); float bnd = .5 + .5 * sin((p.y + .06 * sin(p.x * 9. + t)) * 46.);
     vec2 o = mat2(.94, -.34, .34, .94) * p; o.y *= 3.6; float rr = length(o), ring = smoothstep(.40, .42, rr) * smoothstep(.62, .60, rr) * (.55 + .45 * sin(rr * 150.)); if (dot(p, p) < R * R) c = mix(vec3(1., .16, .55), vec3(.35, .12, 1.), bnd) * (l * 1.3 + .05); c = mix(c, vec3(.35, .75, 1.) * 1.3, ring * (o.y < 0. || dot(p, p) > R * R ? .9 : 0.));
-  } else { // 소리 막대와 물결
+  } else if (ty == 6) c = sunset(p, uTime); else if (ty == 7) c = robot(p, uTime, k); else if (ty == 8) c = kois(p, uTime); else if (ty == 9) c = words(vUv, vS, uTime, k, A, B);
+  else { // 소리 막대와 물결
     c = mix(vec3(.01, .02, .07), vec3(.02, .10, .16), vUv.y); float n = 18., i = floor(vUv.x * n), hh = .12 + .62 * abs(sin(i * 1.7 + uTime * 1.3) * sin(i * .6 - uTime * .9)), fx = abs(fract(vUv.x * n) - .5); float on = step(vUv.y, hh) * step(fx, .36) * step(.22, fract(vUv.y * 34.)); c += mix(vec3(.05, .7, 1.), vec3(1., .08, .7), vUv.y / .75) * on * 1.4; for (int j = 0; j < 3; j++) { float y = .84 + .05 * sin(vUv.x * 9. + uTime * (1. + float(j) * .3) + float(j) * 2.); c += vec3(.5, .3, 1.) * smoothstep(.012, .0, abs(vUv.y - y)); }
   }
   if (ad > .5) { vec2 u = vec2(q.x * .98 + .5, q.y * .98 + .5); vec4 a = texture2D(uAd, u); if (u.x > 0. && u.x < 1. && u.y > 0. && u.y < 1.) c = mix(c, a.rgb * 1.7, a.a); }
@@ -39,17 +61,17 @@ void main() {
   gl_FragColor = vec4(cityFog(c, vW), 1.); }`;
 function boards(list, U) {
   const G = new THREE.Group(), base = new THREE.PlaneGeometry(1, 1, 24, 1);
-  for (const k of [1, 0]) { const g = instanced(base, list, [['iPos', 3, (b) => [b.x, b.z, -b.y]], ['iSize', 4, (b) => [b.w, b.h, b.a, b.bend || 0]], ['iK', 3, (b) => [b.k, b.t, k]]]), m = new THREE.Mesh(g, new THREE.ShaderMaterial({ defines: k ? { CASE: 1 } : {}, uniforms: { uAd: U.uAd, uTime: U.uTime }, vertexShader: AD_VERT, fragmentShader: AD_FRAG, side: THREE.DoubleSide })); m.frustumCulled = false; G.add(m); } return G;
+  for (const k of [1, 0]) { const g = instanced(base, list, [['iPos', 3, (b) => [b.x, b.z, -b.y]], ['iSize', 4, (b) => [b.w, b.h, b.a, b.bend || 0]], ['iK', 3, (b) => [b.k, b.t, k]]]), m = new THREE.Mesh(g, new THREE.ShaderMaterial({ defines: k ? { CASE: 1 } : {}, uniforms: { uAir: AIR, uAd: U.uAd, uSign: U.uSign, uTime: U.uTime }, vertexShader: AD_VERT, fragmentShader: AD_FRAG, side: THREE.DoubleSide })); m.frustumCulled = false; G.add(m); } return G;
 }
 
 // ---------- 밤하늘 ----------
 export function citySky(U) {
-  const m = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { uNoise: U.uNoise, uTime: U.uTime },
+  const m = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { uAir: AIR, uNoise: U.uNoise, uTime: U.uTime },
     vertexShader: 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.); gl_Position.z = gl_Position.w * .99999; }',
     fragmentShader: `${CITY_GLSL} uniform sampler2D uNoise; uniform float uTime; varying vec3 vD;
 float cloud(vec2 p) { return texture2D(uNoise, p).r * .55 + texture2D(uNoise, p * 2.3 + .4).g * .28 + texture2D(uNoise, p * 5.1 + .7).b * .17; }
 void main() { vec3 d = normalize(vD); vec3 c = nightAir(d); float y = max(d.y, .02); vec2 p = d.xz / (y + .20) * .10 + vec2(uTime * .0009, uTime * .0004); float a = cloud(p), b = cloud(p + vec2(.012, .02)), cl = smoothstep(.40, .74, a) * smoothstep(.0, .14, d.y), rim = clamp((a - b) * 5., 0., 1.);
-  c = mix(c, mix(vec3(.052, .020, .115), vec3(.016, .024, .085), smoothstep(.08, .75, d.y)) * (.55 + 1.5 * smoothstep(.5, .9, a)), cl * .85) + cl * rim * mix(vec3(.16, .05, .30), vec3(.05, .08, .26), smoothstep(.1, .7, d.y)) * .8; gl_FragColor = vec4(c, 1.); }` }));
+  c = mix(c, mix(uAir[1] * .42, uAir[0] * .36, smoothstep(.08, .75, d.y)) * (.55 + 1.5 * smoothstep(.5, .9, a)), cl * .85) + cl * rim * mix(uAir[1] * 1.3, uAir[0] * 1.15, smoothstep(.1, .7, d.y)) * .8; gl_FragColor = vec4(c, 1.); }` }));
   m.frustumCulled = false; m.renderOrder = 900; return m;
 }
 export { LOOK };
@@ -57,9 +79,9 @@ export { LOOK };
 // opt: { scene 게임 장면 (없으면 혼자 쓰는 새 장면), mirror 젖은 길 거울 (약한 기기는 끔), top 자세함 2·1, low 방 계산 없이 }
 export class CityView {
   constructor(track, renderer, { scene = null, terrain = null, lamps = null, mirror = true, top = 2, low = false, lod, bytes = false, life = {} } = {}) {
-    const U = (this.U = { uEnv: { value: null }, uEnvK: { value: 0 }, uMir: { value: null }, uMirK: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uRefl: { value: null }, uReflP: { value: new THREE.Vector4(0, 1, 0, -1e6) }, uGlow: { value: null }, uGlowR: { value: new THREE.Vector4(GLOW.x0, GLOW.y0, 1 / GLOW.w, 1 / GLOW.h) }, uReflM: { value: new THREE.Matrix4() }, uNoise: { value: noiseTex() }, uTime: { value: 0 }, uAd: { value: null }, uRain: { value: 0 }, uMirF: { value: 0 }, uHit: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uHitN: { value: 0 }, lamps: lamps || noLamps() });
+    const U = (this.U = { uEnv: { value: null }, uEnvK: { value: 0 }, uMir: { value: null }, uMirK: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uRefl: { value: null }, uReflP: { value: new THREE.Vector4(0, 1, 0, -1e6) }, uGlow: { value: null }, uGlowC: { value: null }, uTun: { value: new THREE.Vector2(...(track.tunnel || [1e9, 2e9])) }, uGlowR: { value: new THREE.Vector4(GLOW.x0, GLOW.y0, 1 / GLOW.w, 1 / GLOW.h) }, uReflM: { value: new THREE.Matrix4() }, uNoise: { value: noiseTex() }, uTime: { value: 0 }, uAd: { value: null }, uSign: { value: (() => { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); t.needsUpdate = true; return t; })() }, uRain: { value: 0 }, uMirF: { value: 0 }, uHit: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uHitN: { value: 0 }, lamps: lamps || noLamps() });
     this.track = track; this.renderer = renderer; this.scene = scene || new THREE.Scene(); const S = (this.group = new THREE.Group()), D = cityScene(track), O = LOOK.over, [d0, d1] = track.decks[0]; this.scene.add(S); this.data = D;
-    this.towers = new CityTowers(D.list, U, { top, low, lod }); U.uGlow.value = bakeGlow(track, D.lights); this.ground = groundMesh(track, terrain || buildTerrain(track, track.terrainOpts), U, mirror); S.add(citySky(U), this.ground, tunnelMesh(track, U, this.ground.userData.low), this.towers.mesh, boards(D.ads, U));
+    this.towers = new CityTowers(D.list, U, { top, low, lod }); [U.uGlow.value, U.uGlowC.value] = bakeGlow(track, D.lights); this.ground = groundMesh(track, terrain || buildTerrain(track, track.terrainOpts), U, mirror); S.add(citySky(U), this.ground, tunnelMesh(track, U, this.ground.userData.low), this.towers.mesh, boards(D.ads, U));
     this.road = roadMesh(track, 0, track.length, U, mirror); S.add(this.road);
     const mat = wallMaterial(U), add = (g) => { const m = new THREE.Mesh(g, mat); m.frustumCulled = false; S.add(m); return m; }, W = track.wallHalf; add(ribbon(track, d0 - 8, d1 + 8, deckProf(W + 0.5), { step: 3 }));
     this.rails = new CityRail(track, U, track.rails || null, { fine: !low }); S.add(this.rails.group);
@@ -69,7 +91,7 @@ export class CityView {
     this.mirror = mirror ? new Mirror(U, bytes) : null; this.bytes = bytes; this.heroX = LOOK.hero.x;
     this.life = new CityLife(this, life); S.add(this.life.group); this.ready = this.life.ready;
   }
-  update(dt, cam) { this.U.uTime.value += dt; this.towers.update(cam); this.life.update(dt, cam); }
+  update(dt, cam) { this.U.uTime.value += dt; this.towers.update(cam); this.life.update(dt, cam); this.towers.spin(this.U.uTime.value); }
   // 둘레 비침: 코스 위치 s에서 찍은 상자 그림 (유리·쇠·탈것이 같이 씀). bounce 2면 한 번 더 찍어 유리 속 유리까지. bytes: 반정밀 밉맵을 못 만드는 폰
   capture(size = 256, s = 1490, bounce = 2, up = 5) {
     const i = Math.round(s / this.track.seg) % this.track.count, make = (n) => new THREE.WebGLCubeRenderTarget(n, { type: this.bytes ? THREE.UnsignedByteType : THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), p = new THREE.Vector3(this.track.x[i], this.track.z[i] + up, -this.track.y[i]), U = this.U, was = [U.uEnv.value, U.uEnvK.value]; let last = null;
