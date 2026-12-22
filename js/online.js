@@ -111,7 +111,9 @@ export class Online extends Emitter {
   }
 
   get inRoom() { return this.role !== null; }
-  get guestPeers() { return [...this.links.values()].map((l) => l.peer); } // (v0.148) 방장: 지금 방에 있는 친구들
+  // (v0.202) 맵을 바꿔도 방은 그대로: 친구는 새 맵을 다 만들면 알리고(sayReady), 방장은 다들 됐는지 봄(ready)
+  ready(map) { return [...this.links.values()].every((l) => l.map === map); }
+  sayReady(map) { if (this.role === 'guest' && this.host) this._send(this.host.ctl, { t: 'ready', map }); }
   // (v0.103 사용자 결정 '먼저 고른 사람 색') 다른 사람이 쓰는 색 { 색 번호: 자리 }, 지금 내 색 (방에 들어와 있으면 방장이 정한 것)
   takenColors(slot = this.slot) { const o = {}; for (const p of this.players) if (p.slot !== slot) o[p.color] = p.slot; return o; }
   get myColor() { const p = this.players.find((x) => x.slot === this.slot); return p ? p.color : this.color; }
@@ -182,7 +184,7 @@ export class Online extends Emitter {
       for (const L0 of [...this.links.values()]) if (L0.peer === conn.peer && L0.ctl !== conn) try { L0.ctl.close(); } catch (e) { /* */ }
       const slot = seatFor(this.seats, conn.peer, new Set(this.players.map((p) => p.slot)), MAX_PLAYERS);
       if (slot >= MAX_PLAYERS) { conn.send({ t: 'deny', k: 'full', why: ko('방이 꽉 찼어요 (4명)') }); setTimeout(() => conn.close(), 300); return; }
-      const L = { slot, peer: conn.peer, ctl: conn, st: null, rtt: 80, last: performance.now(), seq: -1 };
+      const L = { slot, peer: conn.peer, map: this.map, ctl: conn, st: null, rtt: 80, last: performance.now(), seq: -1 };
       this.links.set(slot, L);
       this.seats[conn.peer] = slot;
       this.players.push({ slot, car: KINDS.includes(m.car) ? m.car : 'sport', color: this._colorFor(m.color, slot) });
@@ -203,6 +205,7 @@ export class Online extends Emitter {
       else if (d.t === 'fin') this.emit('fin', L.slot, d);
       else if (d.t === 'stats') this.emit('stats', L.slot, d.s); // (v0.047 점수 합산: 친구 차 기록)
       else if (d.t === 'bye') lost();
+      else if (d.t === 'ready') L.map = d.map; // (v0.202)
       else if (d.t === 'car') { const p = this.players.find((x) => x.slot === L.slot); if (p) { p.car = KINDS.includes(d.car) ? d.car : 'sport'; p.color = this._colorFor(d.color, p.slot, p.color); this._roomChanged(); } } // (v0.080 친구가 차를 바꿈 · v0.103 색)
       else if (d.t === 'swap' && d.a === `p${L.slot}` && typeof d.b === 'string') { // (v0.150 친구 마라토너의 자리 뺏기: 받고, 다른 친구들에게 전함)
         const m = { t: 'swap', a: d.a, b: d.b, on: d.on ? 1 : 0 };

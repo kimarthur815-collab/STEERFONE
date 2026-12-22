@@ -1,6 +1,7 @@
 // 사막 협곡 무늬 그림 (v0.117): 절벽 바위 · 땅(모래·자갈·갈라진 흙) · 지층 색 띠. 땅 셰이더(ground.js DESERT)와 바위 아치가 같이 씀
 // 그림은 tools/desert-tex.py가 만듦 (이어 붙여도 티 안 남). 불러오기 전엔 밋밋한 한 점짜리로 그림
 import * as THREE from 'three';
+import { asset } from '../assets.js';
 
 export const TEX = { rock: 24, ground: 10, strata0: 10, strataH: 160 }; // 한 장 크기(m), 지층 띠가 덮는 높이(m부터 몇 m)
 
@@ -44,7 +45,7 @@ export function desertTextures(aniso = 4) {
   if (_set) return _set;
   const uni = { tRock: { value: dot(128, 128, 128) }, tGnd: { value: dot(129, 125, 140) }, tStrata: { value: strataTexture() } };
   const load = (name, u) => new Promise((ok) => {
-    new THREE.TextureLoader().load(`assets/desert/${name}.jpg?v=117`, (t) => {
+    new THREE.TextureLoader().load(asset(`assets/desert/${name}.jpg`), (t) => {
       t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso;
       u.value = t; ok();
     }, undefined, () => { console.warn('desert texture', name); ok(); });

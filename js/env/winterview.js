@@ -6,6 +6,7 @@ import { floatGeometry } from './desertview.js';
 import { NearSet } from './props.js';
 import { MODEL, WINTER } from '../winter.js';
 import { FOG_GLSL, NIGHT } from './winterground.js';
+import { asset } from '../assets.js';
 
 const URL = (k) => `assets/winter/${k}.glb?v=143`, PI = Math.PI;
 const BULB = [[6, 0.5, 0.25], [1.0, 4.2, 0.8], [5.5, 3.4, 0.7], [0.8, 1.6, 6], [5.2, 0.9, 3.2]]; // 전구 색 (빨강·초록·금·파랑·분홍)
@@ -63,7 +64,7 @@ export class WinterView {
     const g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0); g.index = q.index; g.setAttribute('position', q.attributes.position); g.setAttribute('uv', q.attributes.uv); g.setAttribute('normal', q.attributes.normal);
     const a = new Float32Array(F.n * 4), b = new Float32Array(F.n * 2); for (let i = 0; i < F.n; i++) { a.set([F.x[i], F.z[i], -F.y[i], F.s[i]], i * 4); b.set([Math.floor(F.yaw[i] * 7) % 4, 0.86 + 0.28 * ((i * 0.618) % 1)], i * 2); }
     g.setAttribute('aT', new THREE.InstancedBufferAttribute(a, 4)); g.setAttribute('aV', new THREE.InstancedBufferAttribute(b, 2)); g.instanceCount = F.n;
-    const tex = new THREE.TextureLoader().load('assets/winter/fir.webp?v=143'); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    const tex = new THREE.TextureLoader().load(asset('assets/winter/fir.webp')); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
     const m = lamp(Object.assign(new THREE.MeshStandardMaterial({ map: tex, roughness: 1, alphaTest: 0.42 }), {
       onBeforeCompile: (s) => {
         s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aT; attribute vec2 aV; varying float vTint;')

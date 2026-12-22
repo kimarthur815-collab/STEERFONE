@@ -1,6 +1,7 @@
 // 빠르게 (v0.139, 모습 그대로): 그래픽이 약한 컴퓨터(인텔 HD 4600)에서 잰 무거운 셈을 줄임
 import * as THREE from 'three';
 import { NOISE_GLSL } from './sky.js';
+import { bake } from '../warm.js';
 
 // 1) 땅·풀의 얼룩 무늬(vnoise): 픽셀마다 네 점을 셈하던 것 → 처음에 한 번 그려 둔 256×256 그림을 한 번 읽음.
 //    그림 = 같은 hash12 값이라 256칸 안은 예전과 같은 무늬, 그 밖은 되풀이 (가장 잔 무늬도 80m마다라 안 보임)
@@ -10,11 +11,12 @@ const FN_TEX = `uniform sampler2D tVN;
 float vnoise(vec2 p) { vec2 i = floor(p), f = p - i; return textureLod(tVN, (i + f * f * (3.0 - 2.0 * f) + 0.5) / ${N}.0, 0.0).r; }`;
 // 켜기 (재질을 만들기 전에). 안 부르면 noiseTex는 아무것도 안 함
 export function bakeNoise(renderer) {
+  if (VN.value) return; // (맵을 바꿔도 같은 그림)
   const rt = new THREE.WebGLRenderTarget(N, N, { format: THREE.RedFormat, type: THREE.UnsignedByteType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, depthBuffer: false, generateMipmaps: false });
   const m = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: `${NOISE_GLSL}\nvoid main() { gl_FragColor = vec4(hash12(floor(gl_FragCoord.xy)), 0.0, 0.0, 1.0); }` });
   const s = new THREE.Scene(), q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m); q.frustumCulled = false; s.add(q);
-  const was = renderer.getRenderTarget(); renderer.setRenderTarget(rt); renderer.render(s, new THREE.Camera()); renderer.setRenderTarget(was);
-  q.geometry.dispose(); m.dispose(); VN.value = rt.texture;
+  bake(() => { const was = renderer.getRenderTarget(); renderer.setRenderTarget(rt); renderer.render(s, new THREE.Camera()); renderer.setRenderTarget(was); });
+  VN.value = rt.texture; rt._keep = rt.texture._keep = true;
 }
 export function noiseTex(material) {
   if (!VN.value) return material;

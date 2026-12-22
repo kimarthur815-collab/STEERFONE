@@ -1,6 +1,7 @@
 // 효과음 (v0.030): 사용자가 보내 준 소리를 다듬어(audio/sfx, 다듬는 법은 README) Web Audio로 틂
 // 반복 소리(엔진·타이어·바람)는 앞뒤로 0.25초씩 이어 붙여 둔 파일 → 그 사이(LOOP)만 돌림 (mp3 앞 지연이 있어도 이음매 없음)
 // 브라우저는 사용자가 한 번 누르거나 키를 쳐야 소리를 낼 수 있음 → unlock()을 그때 부름
+import { asset, BASE } from './assets.js';
 const FILES = ['engine-start', 'engine-loop', 'tire-loop', 'wind-loop', 'scrape-loop', 'offroad-loop', 'crash', 'start-beep', 'start-go', 'finish', 'pass-by', 'shift', 'ui-click',
   'part-metal', 'part-light', 'glass-break', 'glass-crack', 'engine-die', 'handbrake',
   // (v0.086 사용자 요청 "일레븐 랩스 커넥터 한걸로 부족한 오디오들 좀 만들어줘" — tools/audio-eleven.py)
@@ -69,7 +70,7 @@ class Sfx {
     const ready = (f) => { if (LOOP[f]) for (const v of this._allVoices()) this._startLoop(f, v); };
     for (const f of FILES) { // (v0.088 파일 주소는 이 파일 기준 — preview/sfx.html에서도)
       if (this.buf[f]) { ready(f); continue; }
-      fetch(new URL(`../audio/sfx/${f}.mp3`, import.meta.url)).then((r) => r.arrayBuffer()).then((a) => new Promise((ok, no) => this.ctx.decodeAudioData(a, ok, no)))
+      fetch(asset(`${BASE}audio/sfx/${f}.mp3`)).then((r) => r.arrayBuffer()).then((a) => new Promise((ok, no) => this.ctx.decodeAudioData(a, ok, no)))
         .then((b) => { this.buf[f] = b; ready(f); })
         .catch(() => { /* 못 불러오면 그 소리만 빠짐 */ });
     }

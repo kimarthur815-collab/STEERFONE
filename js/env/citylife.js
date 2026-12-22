@@ -4,6 +4,7 @@ import { loadGLB } from '../classic/tripo.js';
 import { AIR, CITY_GLSL, instanced } from './cityglass.js';
 import { CityBreak } from './citybreak.js';
 import { sampler } from './citygeo.js';
+import { asset } from '../assets.js';
 
 const TAU = Math.PI * 2, R = Math.random;
 const still = (m) => { m.frustumCulled = false; return m; };
@@ -78,8 +79,8 @@ export class CityLife {
   // { rain 비 줄 수, drones, fire 불꽃, bits 부서진 조각 수 배 } · view: CityView
   constructor(view, { rain = 2600, drones = true, fire = 110, bits = 1 } = {}) {
     const U = view.U, D = view.data, G = (this.group = new THREE.Group()); this.view = view; this.at = sampler(view.track); this.data = D; const tl = new THREE.TextureLoader(), wait = [];
-    wait.push(tl.loadAsync('assets/city/signs.webp').then((t) => { t.anisotropy = 4; U.uSign.value = t; this.signs = signMesh(D.signs, U, t); G.add(this.signs); }).catch((e) => console.warn('간판 그림을 못 불러옴', e)));
-    wait.push(tl.loadAsync('assets/city/ad.webp').then((t) => { U.uAd.value = t; }).catch((e) => console.warn('전광판 그림을 못 불러옴', e))); // 전광판에 나오는 이 게임 오토바이
+    wait.push(tl.loadAsync(asset('assets/city/signs.webp')).then((t) => { t.anisotropy = 4; U.uSign.value = t; this.signs = signMesh(D.signs, U, t); G.add(this.signs); }).catch((e) => console.warn('간판 그림을 못 불러옴', e)));
+    wait.push(tl.loadAsync(asset('assets/city/ad.webp')).then((t) => { U.uAd.value = t; }).catch((e) => console.warn('전광판 그림을 못 불러옴', e))); // 전광판에 나오는 이 게임 오토바이
     if (rain) { this.rain = rainMesh(rain, U); G.add(this.rain); } this.brk = new CityBreak(U, view.towers, bits); this.bits = this.brk.bits; G.add(this.brk.group); if (fire) { this.fire = fireMesh(D.fires, U, fire); G.add(this.fire, beamMesh(D.beams, U)); } this.holos = []; this.drones = D.drones.map((d) => ({ ...d }));
     for (const name of ['koi', 'dragon']) wait.push(loadGLB(`assets/city/${name}.glb`).then((g) => { g.scene.updateMatrixWorld(true); const geo = plain(g.scene.getObjectByName('hi')), map = g.scene.getObjectByName('hi').material.map; for (const h of D.holos) if (h.m === name) { const u = { uTime: U.uTime, uPh: { value: h.k }, uT: { value: map }, uA: { value: new THREE.Color(...(name === 'koi' ? (h.k < 0.5 ? [1, 0.16, 0.42] : [0.1, 0.55, 1]) : [0.08, 0.62, 1])) }, uB: { value: new THREE.Color(...(name === 'koi' ? [1, 0.45, 0.75] : [0.55, 0.16, 1])) } }, o = new THREE.Group(); const pre = still(new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: { uAir: AIR, ...u }, vertexShader: HOLO_V(name === 'koi'), fragmentShader: 'void main() { gl_FragColor = vec4(0., 0., .004, .72); }', transparent: true }))), m = still(new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: { uAir: AIR, ...u }, vertexShader: HOLO_V(name === 'koi'), fragmentShader: HOLO_F, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, depthFunc: THREE.LessEqualDepth }))); pre.renderOrder = 902; m.renderOrder = 903; o.add(pre, m); o.scale.setScalar(h.size); o.position.set(h.x, h.z, -h.y); o.userData = h; this.holos.push(o); G.add(o); } }).catch((e) => console.warn('빛 그림을 못 불러옴', e)));
     if (drones) wait.push(loadGLB('assets/city/drone.glb').then((g) => { g.scene.updateMatrixWorld(true); const s = g.scene.getObjectByName('lo'), n = D.drones.length, mat = s.material.clone(); mat.emissive = new THREE.Color(0.5, 0.55, 0.8); mat.emissiveMap = mat.map; mat.emissiveIntensity = 0.35; this.dm = still(new THREE.InstancedMesh(plain(s), mat, n)); G.add(this.dm);

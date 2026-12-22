@@ -81,21 +81,22 @@ body:has(#hud:not([hidden])) #ver, body:has(#pick:not([hidden])) #ver, body:has(
 .numl b { font-weight:800; } .numl small { display:block; margin-top:.125rem; font:500 .8125rem/1.4 var(--f); color:var(--w2); } .numl small:empty { display:none; }
 .numl svg { width:1.25em; height:1.25em; margin-right:.28em; vertical-align:-.22em; fill:none; stroke:#fff; stroke-width:2; } .numl img { width:1.7em; height:1.7em; margin-right:.35em; border-radius:22%; vertical-align:-.5em; }
 
-/* ---------- 로딩 ---------- */
-#load { position:fixed; inset:0; z-index:50; overflow:hidden; background:var(--k); transition:opacity .6s ease; }
-#load.done { opacity:0; pointer-events:none; }
-.ld-mark { position:absolute; left:calc(var(--vw) * 1.78); top:calc(var(--vw) * -1.07); font:900 calc(var(--vw) * 12.263)/1 var(--fn); font-stretch:125%; letter-spacing:-.045em; white-space:nowrap; color:rgba(255,255,255,.13); }
-.ld-mark i { position:absolute; inset:0 -.06em 0 0; overflow:hidden; transform:translateX(-100%); transition:transform 1s linear; font-style:normal; will-change:transform; }
-.ld-mark u { position:absolute; inset:0; color:var(--y); text-decoration:none; transform:translateX(100%); transition:transform 1s linear; will-change:transform; }
-.ld-road { position:absolute; left:0; right:0; bottom:4.625rem; height:.125rem; background:rgba(255,255,255,.32); }
-#ldCar { position:absolute; left:0; right:0; bottom:0; transform:translateX(-100%); transition:transform 1s linear; will-change:transform; }
+/* ---------- 맵을 바꿀 때 덮개 (v0.202) ---------- */
+#load { position:fixed; inset:0; z-index:50; overflow:hidden; background:var(--k); }
+#load.done { opacity:0; pointer-events:none; transition:opacity .35s ease; }
+#ldBg { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+#load::before { content:''; position:absolute; inset:0; z-index:1; background:linear-gradient(180deg, rgba(10,10,10,.35) 0, rgba(10,10,10,.15) 45%, rgba(10,10,10,.88) 100%); }
+#ldName { position:absolute; z-index:2; left:var(--sl); bottom:6.75rem; font:400 clamp(2.5rem, calc(var(--vw) * 6), 5rem)/1 var(--fh); letter-spacing:-.035em; }
+.ld-road { position:absolute; z-index:2; left:0; right:0; bottom:3.25rem; height:.125rem; background:rgba(255,255,255,.45); }
+#ldCar { position:absolute; left:0; right:0; bottom:0; transform:translateX(-100%); will-change:transform; }
+#ldCar::before { content:''; position:absolute; right:calc(var(--vw) * 2.4 + 8rem); left:0; bottom:0; height:.125rem; background:var(--y); }
 .ld-car { position:absolute; right:calc(var(--vw) * 2.4); bottom:-.0625rem; width:9.75rem; aspect-ratio:600 / 173; }
 .ld-car img { position:absolute; inset:0; width:100%; height:100%; }
 .ld-car i { position:absolute; top:46.2%; width:15.6%; aspect-ratio:1; border-radius:50%; background:url(../img/ui/side.webp) 0 0 / calc(9.75rem) auto; animation:ldSpin .34s linear infinite; }
 .ld-car i:nth-of-type(1) { left:12.2%; background-position:calc(9.75rem * -.122) calc(9.75rem * -.1332); }
 .ld-car i:nth-of-type(2) { left:70%; background-position:calc(9.75rem * -.70) calc(9.75rem * -.1332); }
 @keyframes ldSpin { to { transform:rotate(360deg); } }
-.ld-txt { position:absolute; left:var(--sl); right:var(--sr); bottom:2.125rem; font:500 .875rem/1.4 var(--f); color:var(--w2); }
+.ld-txt { position:absolute; z-index:2; left:var(--sl); right:var(--sr); bottom:1.25rem; font:500 .875rem/1.4 var(--f); color:var(--w2); }
 @media (prefers-reduced-motion: reduce) { .ld-car i { animation:none; } }
 
 /* ---------- 처음 화면 ---------- */
@@ -262,7 +263,7 @@ body:has(#hud:not([hidden])) #ver, body:has(#pick:not([hidden])) #ver, body:has(
 @keyframes rcSlide { from { opacity:0; transform:translateX(2.125rem); } } @keyframes rcStamp { 0% { transform:scale(1.22); } } @keyframes rcOut { to { opacity:0; transform:translateX(1.875rem); } }
 
 /* ---------- 조종 방법 · 설명 카드 · 안내 ---------- */
-#soloZero, #resumeSolo { background:var(--k); } #soloZero .bgs::after, #resumeSolo .bgs::after { content:''; position:absolute; inset:0; background:linear-gradient(90deg, rgba(10,10,10,.82), rgba(10,10,10,.5) 60%, rgba(10,10,10,.3)); }
+#soloZero { background:var(--k); } #soloZero .bgs::after { content:''; position:absolute; inset:0; background:linear-gradient(90deg, rgba(10,10,10,.82), rgba(10,10,10,.5) 60%, rgba(10,10,10,.3)); }
 .ctl { display:flex; flex-direction:column; } .stk.ctl { width:min(25.25rem, 60%); } .stk.ctl .go { flex-direction:column; align-items:flex-start; justify-content:center; gap:.375rem; min-height:5rem; } .ctl .go b { font:400 1.625rem/1.05 var(--fh); } .ctl .go small { margin:0; padding:0; font:700 .8438rem/1.35 var(--f); }
 #soloZero:not(.tilt) #soloZeroBtn, #soloZero.tilt #soloBtnMode { order:2; min-height:4.25rem; background:var(--k); color:#fff; } #soloZero:not(.tilt) #soloZeroBtn::before, #soloZero.tilt #soloBtnMode::before { display:none; } #soloZero:not(.tilt) #soloZeroBtn b, #soloZero.tilt #soloBtnMode b { font-size:1.3125rem; } #soloZero:not(.tilt) #soloZeroBtn small, #soloZero.tilt #soloBtnMode small { font-weight:500; color:rgba(255,255,255,.8); }
 #ruleCard { z-index:6; background:var(--k); } #ruleCard .sheet { width:min(21.875rem, 43%); } #ruleCard .tu-pic { position:absolute; right:var(--sr); top:1.75rem; width:min(25rem, 48%); } #ruleCard .tu-pic svg { max-height:calc(100vh - 10.625rem); }

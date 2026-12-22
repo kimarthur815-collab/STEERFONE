@@ -4,6 +4,7 @@ import { VEHICLES } from '../vehicles.js';
 import { PickStage } from './stage.js';
 import { Hexagon, SkillCard } from './hexagon.js';
 import { ko } from '../ko.js';
+import { asset } from '../assets.js';
 
 export const IDS = Object.keys(VEHICLES);
 const $ = (id) => document.getElementById(id);
@@ -70,7 +71,7 @@ export class Picker {
   // 색 (v0.103): 남이 먼저 고른 색은 못 고름
   _paint(i) {
     this.paint = i; this.lv = this.liveries[i]; this.el.style.setProperty('--hc', hexColor(this.lv));
-    for (const b of this.cards) b.firstChild.src = `img/vehicles/s/${b.dataset.car}-${i}.webp`; // (v0.175 사용자 "전처럼 그림 안나와서 살짝 불편해") 목록 그림도 고른 색으로
+    for (const b of this.cards) b.firstChild.src = asset(`img/vehicles/s/${b.dataset.car}-${i}.webp`); // (v0.175 사용자 "전처럼 그림 안나와서 살짝 불편해") 목록 그림도 고른 색으로
     this.cols.forEach((b, k) => { const t = this.taken[k], on = k === i; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; b.disabled = t !== undefined && !on; b.lastChild.textContent = t !== undefined && !on ? t : ''; });
   }
   color(i, snd) {

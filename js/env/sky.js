@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { ATMO_GLSL, ATMO_LUT_GLSL, LUT } from './atmo.js';
 import { PMREMGenerator } from '../../vendor/addons/extras/PMREMGenerator.js';
+import { bake } from '../warm.js';
 
 // 값 노이즈 (바다·모래 같은 데서 씀)
 export const NOISE_GLSL = /* glsl */ `
@@ -130,6 +131,8 @@ void main() {
 
 // 4) 밝기 표: 해 높이별 바닥 조도 (하늘빛 + 직사광). 노출 맞추기용, 처음 한 번만
 export const ILLUM = { n: 64, el0: -12, el1: 36 };
+// 위 셈(ILLUM_FRAG)을 한 번 돌려 적어 둔 값: 켤 때마다 그래픽 카드에서 읽어 오느라 멈추지 않게 (하늘 셈을 바꾸면 measureIllum()으로 다시)
+const ILLUM_E = [1.688e-6, 2.99e-6, 4.913e-6, 8.952e-6, 4.612e-5, 0.0001366, 0.0002786, 0.0005594, 0.001201, 0.003653, 0.008697, 0.01709, 0.03095, 0.05244, 0.08744, 0.134, 0.1893, 0.2655, 0.366, 0.4918, 0.6406, 0.8103, 0.998, 1.201, 1.415, 1.639, 1.873, 2.113, 2.36, 2.611, 2.866, 3.124, 3.385, 3.648, 3.913, 4.177, 4.443, 4.709, 4.976, 5.243, 5.509, 5.776, 6.042, 6.31, 6.576, 6.841, 7.103, 7.367, 7.627, 7.889, 8.149, 8.406, 8.665, 8.92, 9.173, 9.427, 9.678, 9.925, 10.17, 10.42, 10.66, 10.9, 11.14, 11.38];
 const ILLUM_FRAG = /* glsl */ `
 ${ATMO_GLSL}
 ${ATMO_LUT_GLSL}
@@ -384,7 +387,8 @@ const target = (w, h, o = {}) => new THREE.WebGLRenderTarget(w, h, {
 });
 
 export class Sky {
-  constructor(renderer, { envSize = 128, skySteps = 40, cloudShadow = 3, envStep = 0.12, pmremSize = 128, night = null } = {}) {
+  // share: 앞 맵의 하늘 (맵이 바뀌어도 같은 표들은 다시 안 구움)
+  constructor(renderer, { envSize = 128, skySteps = 40, cloudShadow = 3, envStep = 0.12, pmremSize = 128, night = null, share = null } = {}) {
     this.night = night;
     this.renderer = renderer;
     this.envStep = envStep;
@@ -397,16 +401,18 @@ export class Sky {
     };
     this._run = run;
     // 한 번만 굽는 표들
-    this.trans = target(LUT.tW, LUT.tH);
-    run(fullscreen(TRANS_FRAG, {}), this.trans);
-    this.ms = target(LUT.msN, LUT.msN);
-    run(fullscreen(MS_FRAG, { uTrans: { value: this.trans.texture } }), this.ms);
-    this.noise = new THREE.WebGLRenderTarget(512, 512, {
-      type: THREE.UnsignedByteType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter,
-      magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, depthBuffer: false,
-    });
-    run(fullscreen(NOISE_FRAG, {}), this.noise);
-    this.illum = this._measureIllum();
+    if (share) { this.trans = share.trans; this.ms = share.ms; this.noise = share.noise; } else {
+      this.trans = target(LUT.tW, LUT.tH);
+      this.ms = target(LUT.msN, LUT.msN);
+      this.noise = new THREE.WebGLRenderTarget(512, 512, {
+        type: THREE.UnsignedByteType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter,
+        magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, depthBuffer: false,
+      });
+      const L = [[fullscreen(TRANS_FRAG, {}), this.trans], [fullscreen(MS_FRAG, { uTrans: { value: this.trans.texture } }), this.ms], [fullscreen(NOISE_FRAG, {}), this.noise]];
+      bake(() => { for (const [pass, rt] of L) run(pass, rt); });
+      for (const rt of [this.trans, this.ms, this.noise]) rt._keep = rt.texture._keep = true; // (맵이 바뀌어도 안 버림)
+    }
+    this.illum = ILLUM_E;
 
     // 매번 굽는 하늘 표
     this.lut = target(LUT.vW, LUT.vH);
@@ -457,8 +463,8 @@ export class Sky {
     this.setClouds(0.45);
   }
 
-  // 해 높이별 바닥 조도 표를 GPU로 재서 읽어 옴 (처음 한 번)
-  _measureIllum() {
+  // 해 높이별 바닥 조도 표를 GPU로 재서 읽어 옴 (개발용: ILLUM_E에 적어 둔 값을 새로 만들 때)
+  measureIllum() {
     const n = ILLUM.n;
     const rt = new THREE.WebGLRenderTarget(n, 1, { type: THREE.UnsignedByteType, depthBuffer: false });
     this._run(fullscreen(ILLUM_FRAG, { uTrans: { value: this.trans.texture }, uMs: { value: this.ms.texture } }), rt);

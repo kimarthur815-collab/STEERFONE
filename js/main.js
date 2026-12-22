@@ -1,7 +1,7 @@
 // 게임 화면 (PC·노트북·TV·폰·태블릿, 가로만)
 // QR로 폰 연결(또는 키보드) → 메뉴(레이스/자유 주행, 바퀴 수, AI 실력) → 출발 신호 → 레이스 → 결과
-import { displayNet, netKept } from './net.js';
-import { RULES, GP_N, GP_LAPS, gpMaps, survivalOut, gpScores, survScores, survLaps, gpKeep, allBack } from './modes.js';
+import { displayNet } from './net.js';
+import { RULES, GP_N, GP_LAPS, gpMaps, survivalOut, gpScores, survScores, survLaps, gpKeep } from './modes.js';
 import { musicFor } from './music.js';
 import { tutPic, tutPicLight, rulePic, ctrlPic } from './tutpic.js';
 import { ko, josa } from './ko.js';
@@ -19,7 +19,7 @@ import { OPT, optLabel, optNext, optHelp } from './menuopt.js'; // (v0.170 메�
 import { KINDS, Online, packCar, applyCar, proxyStep, MAX_PLAYERS } from './online.js';
 import { Track } from './track.js';
 import { Rails } from './rails.js';
-import { sfx, MIX, PASS_PEAK, SHELL, pageShown } from './audio.js';
+import { sfx, MIX, PASS_PEAK, pageShown } from './audio.js';
 import { towView, towHit } from './sled/tow.js'; // (v0.149)
 import { Car, BIKE, BIT, phoneToSteer, steerFeel, STEER_MAP, STEER_FEEL, collideCars, draftAll, rideAll, swapAll, swapStart, swapEnd, kickAll, kickHit, STEAL, BOOST, ROBOT, HORSE, RUNNER, SLED, RC as RADIO, boostTap, tapState } from './car.js';
 import { bindBtnPad, btnRamp } from './btnpad.js';
@@ -46,20 +46,23 @@ import { homeAdd } from './homeadd.js';
 import { paceOf, qualityChoice, autoTier, QUALITY_KEY, probeGL, qualitySource, saveCap, tierBelow } from './env/quality.js';
 import qrcode from '../vendor/qrcode.js';
 import { codeText } from './roomcode.js'; // (v0.179 방 코드 칸)
+import { asset } from './assets.js';
+import { nap, prepare } from './warm.js';
 
 const $ = (id) => document.getElementById(id);
-if (window.__toShell) await new Promise(() => {}); // (v0.128) 전체화면 껍데기(play.html)로 넘어가는 중이면 여기서 게임을 만들지 않음
+if (window.__toShell) await new Promise(() => {}); // (v0.165) 앱 안 브라우저 → open.html로 넘어가는 중이면 여기서 게임을 만들지 않음
 $('ver').textContent = `v${VERSION}`;
 if (PHONE_DISPLAY) document.body.classList.add('phone-display');
 const TOUCH = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
 if (TOUCH || /[?&]touch\b/.test(location.search)) document.body.classList.add('touch');
 autoFullscreen('landscape');
 
-// 맵 (v0.044): 해안 고가 / 서킷 — 메뉴 '맵'에서 고르면 이 기기에 기억하고 다시 불러옴
-const MAP = MAPS[mapChoice()], mapDef = MAP.def();
-const track = new Track(mapDef); track.ownSide = MAP.ownSide;
-if (track.open) track.edge = circuitLayout(track, mapDef); // 서킷: 연석·탈출로·자갈·벽 (js/circuit.js)
-track.rails = track.open ? null : new Rails(track); // 가드레일 (v0.027: 세게 박으면 찌그러지고 뚫림, 이번 판 동안 남음) — 서킷은 없음
+// 맵 (v0.044): 해안 고가 / 서킷 … — 메뉴에서 고르면 이 기기에 기억
+// (v0.202 사용자 "로딩시간 1초로 아예 기다릴 일 없게") 코스와 세상은 처음 화면이 뜬 뒤에 뒤에서 잘게 나눠 만듦 (아래 buildMap). 맵을 바꾸면 페이지는 그대로 두고 맵만 갈아 끼움 (swapMap)
+//   다 만들기 전(W3.ok = false)에는 track·line·plan이 없고, world는 NOWORLD (무엇을 시켜도 아무 일도 안 하는 빈 세상)
+const NOWORLD = {}; for (const k of Object.getOwnPropertyNames(World.prototype)) if (k !== 'constructor') NOWORLD[k] = () => {};
+let MAP = MAPS[mapChoice()], mapDef = null, track = null, line = null, plan = null, drivers = [], world = NOWORLD;
+const W3 = { ok: false, busy: false }; // ok: 세상이 있음 · busy: 그릴 준비(셰이더)를 하는 중이라 아직 안 그림
 const player = new Car();
 player.abs = false; // 사람 차 브레이크 (AI보다 세고 페달이 서서히 — js/car.js brakeManual)
 player.autoReturn = false; // v0.040 사용자 요청: 맵 밖으로 나가도 그대로 운전, 복귀는 R(복귀 버튼)로만. AI는 저절로 복귀
@@ -77,32 +80,21 @@ function setOthers(list) {
   allCars.length = 0; allCars.push(player, ...others);
   ownerSlots(allCars); // (v0.160 RC카를 조종하는 사람이 서는 자리 — 판마다 처음으로)
 }
-const line = racingLine(track);
-const plan = speedPlan(track, line);
-const drivers = bots.map((c, k) => new Driver(c, track, line, plan, { seed: k + 1 }));
-// (v0.071 로딩 화면) 세상을 만드는 동안(몇 초 멈춤)에도 막대 위 차가 달리게: 목표 자리를 주고 한 프레임 그린 뒤 만듦 (움직임은 화면 합성 쪽에서 이어짐)
-const loadStep = (p, sec) => new Promise((r) => { if (window.__load) window.__load(p, sec); requestAnimationFrame(() => setTimeout(r, 0)); setTimeout(r, 120); });
-await loadStep(0.82, 4.5);
-// (성능 피드백) 3D를 못 켜는 기기·브라우저: '불러오지 못했어요'에 멈춰 있지 않고 까닭을 알려 줌 (preview-bg.js와 같은 확인)
+// (성능 피드백) 3D를 못 켜는 기기·브라우저: 멈춰 있지 않고 까닭을 알려 줌 (preview-bg.js와 같은 확인)
 function glFail(msg) {
-  const t = $('ldTxt');
-  if (t) { t.textContent = msg; t.style.color = '#fff'; t.style.bottom = '6rem'; t.style.fontSize = '1.1rem'; }
+  const t = $('ldTxt'); $('load').className = ''; $('load').hidden = false;
+  t.textContent = msg; t.style.color = '#fff'; t.style.bottom = '6rem'; t.style.fontSize = '1.1rem';
 }
 const GL_MSG = {
   none: ko('이 브라우저에서는 3D를 켤 수 없어요. 크롬이나 사파리 최신 버전으로 열어 주세요.'),
   half: ko('이 기기의 그래픽이 밝은 빛 계산(HDR)을 지원하지 않아요. 다른 브라우저로 열어 주세요.'),
   lost: ko('그래픽이 멈췄어요 (메모리 부족 등). 새로고침해 주세요.'),
 };
-const GLP = probeGL();
-if (GLP && (!GLP.webgl2 || !GLP.half)) { glFail(GLP.webgl2 ? GL_MSG.half : GL_MSG.none); await new Promise(() => {}); } // (여기서 멈춤 — 오류로 던지면 '불러오지 못했어요'로 덮임)
-let world;
-try { world = new World($('gl'), track, { phone: PHONE_DISPLAY }); } catch (e) { console.error(e); glFail(GL_MSG.none); await new Promise(() => {}); }
 // 게임 중 그래픽 메모리가 모자라 3D가 꺼지면: 화면이 그냥 멈춰 있지 않게 알림 + 새로고침 단추.
 // 브라우저가 곧 되살리면(폰에서 다른 앱 갔다 올 때 등) 지금처럼 그대로 두고, 3초 넘게(화면을 보는 동안) 안 돌아올 때만 알림
 const GL_LOST = { at: 0, timer: 0 };
 function glLostShow() {
   if (document.getElementById('glLost')) return;
-  if ($('ldTxt')) glFail(GL_MSG.lost);
   const d = document.createElement('div');
   d.id = 'glLost';
   d.style.cssText = 'position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1rem;background:rgba(10,11,14,.88);color:#fff;font:600 1rem/1.5 system-ui,sans-serif;text-align:center;padding:2rem';
@@ -117,23 +109,48 @@ function glLostWait() {
 }
 $('gl').addEventListener('webglcontextlost', (e) => { e.preventDefault(); GL_LOST.at = performance.now(); glLostWait(); });
 $('gl').addEventListener('webglcontextrestored', () => { GL_LOST.at = 0; clearTimeout(GL_LOST.timer); const d = document.getElementById('glLost'); if (d) d.remove(); });
-// (성능 피드백) 자동 등급인데 가장 낮은 해상도로도 계속 많이 느리면: 다음에 켤 때 한 단계 낮춰 시작 + 알려 줌
-if (qualitySource() === 'auto' && world.Q.name !== 'low') {
-  world.dyn.onFloor = () => {
-    const t = tierBelow(world.Q.name);
-    saveCap(t);
-    showTip(ko`화면이 버거워 보여서 다음부터 그래픽을 '${GFX_NAME[t]}'으로 시작할게요\n설정에서 바꿀 수 있어요`, 9);
-  };
+// ---------- 맵(코스)과 세상 만들기 (v0.202) ----------
+// 처음 한 번은 처음 화면·메뉴 뒤에서, 맵을 바꿀 땐 덮개(맵 사진) 뒤에서. 단계마다 쉬어서(js/warm.js nap) 그동안에도 단추가 바로 눌림
+async function buildMap(id) {
+  const old = world === NOWORLD ? null : world;
+  W3.ok = false; world = NOWORLD; if (old) old.dispose();
+  MAP = MAPS[id]; menu.map = onlineNet.map = PK.map = id; PK.stage = PD.s = null; mapDef = MAP.def(); bgmMap();
+  if (!old) { const G = probeGL(); if (G && (!G.webgl2 || !G.half)) { glFail(G.webgl2 ? GL_MSG.half : GL_MSG.none); return new Promise(() => {}); } await nap(0); } // (여기서 멈춤)
+  const T = new Track(mapDef); T.ownSide = MAP.ownSide; await nap();
+  if (T.open) T.edge = circuitLayout(T, mapDef); // 서킷: 연석·탈출로·자갈·벽 (js/circuit.js)
+  T.rails = T.open ? null : new Rails(T); // 가드레일 (v0.027: 세게 박으면 찌그러지고 뚫림, 이번 판 동안 남음) — 서킷은 없음
+  const L = racingLine(T); await nap();
+  const pl = speedPlan(T, L); await nap();
+  let W; try { W = await World.make($('gl'), T, { keep: old }, () => nap()); } catch (e) { console.error(e); glFail(GL_MSG.none); return new Promise(() => {}); }
+  track = T; line = L; plan = pl; world = PK.world = W; drivers = bots.map((c, k) => new Driver(c, T, L, pl, { seed: k + 1 }));
+  worldRules(); await nap();
+  W.camK = CAMK[menu.camk]; W.setPlayerKind(player.kind); W.setPlayerLivery(LIVERIES[myColor()]); // (v0.080 메뉴 뒤 배경 차도 고른 차로)
+  W.setOpponents(0); W.setTime(FREE_TOD, true); W.lobbySun(screen === 'lobby'); if (screen === 'lobby') lobbyPlace(); else placeAtStart();
+  W._warm(); await nap();
+  const draw = () => { W.update(viewOf(player, 1), 0, [], { kmh: 0, hit: 0, driving: false, rdt: 0 }, {}); W.render(0); };
+  await prepare(W.renderer, draw); W.fresh(); draw(); W3.ok = true; last = performance.now();
+  return W;
 }
-track.groundAt = (x, y) => world.terrain.heightAt(x, y); // 맵 밖으로 날아간 차가 떨어질 땅
-track.ground = track.edge ? makeCircuitGround(track, world.terrain) : makeGround(track, world.terrain); // (v0.040) 도로·갓길 비탈·지형·바다 + 땅 종류 (맵 밖 운전·모래·물 튐), 서킷은 탈출로·자갈
-track.obstacles = buildObstacles(track, world.terrain, { trees: world.forest ? world.forest.data : null, treeVariants: TREE.variants, rocks: world.props && world.props.rocks ? world.props.rocks.data : null, bushes: world.props && world.props.bushes ? world.props.bushes.data : null, gantry: gantrySpan(track) }); // 나무·바위·기둥·덤불
-if (world.desertList) for (const p of world.desertList) { // (v0.116) 사막 소품: 뷰트·후두·바위·선인장 (덤불은 지나감, v0.117 아치 다리도)
-  const S = PROP_SIZE[p.kind], h = S.h * p.s;
-  if (S.solid) track.obstacles.add(p.x, p.y, S.r * h, world.terrain.heightAt(p.x, p.y) - 0.5, (p.h || h) + 0.5);
+// 세상에 맞춘 규칙: 맵 밖 땅 · 부딪히는 것들
+function worldRules() {
+  // (성능 피드백) 자동 등급인데 가장 낮은 해상도로도 계속 많이 느리면: 다음에 켤 때 한 단계 낮춰 시작 + 알려 줌
+  if (qualitySource() === 'auto' && world.Q.name !== 'low') {
+    world.dyn.onFloor = () => {
+      const t = tierBelow(world.Q.name);
+      saveCap(t);
+      showTip(ko`화면이 버거워 보여서 다음부터 그래픽을 '${GFX_NAME[t]}'으로 시작할게요\n설정에서 바꿀 수 있어요`, 9);
+    };
+  }
+  track.groundAt = (x, y) => world.terrain.heightAt(x, y); // 맵 밖으로 날아간 차가 떨어질 땅
+  track.ground = track.edge ? makeCircuitGround(track, world.terrain) : makeGround(track, world.terrain); // (v0.040) 도로·갓길 비탈·지형·바다 + 땅 종류 (맵 밖 운전·모래·물 튐), 서킷은 탈출로·자갈
+  track.obstacles = buildObstacles(track, world.terrain, { trees: world.forest ? world.forest.data : null, treeVariants: TREE.variants, rocks: world.props && world.props.rocks ? world.props.rocks.data : null, bushes: world.props && world.props.bushes ? world.props.bushes.data : null, gantry: gantrySpan(track) }); // 나무·바위·기둥·덤불
+  if (world.desertList) for (const p of world.desertList) { // (v0.116) 사막 소품: 뷰트·후두·바위·선인장 (덤불은 지나감, v0.117 아치 다리도)
+    const S = PROP_SIZE[p.kind], h = S.h * p.s;
+    if (S.solid) track.obstacles.add(p.x, p.y, S.r * h, world.terrain.heightAt(p.x, p.y) - 0.5, (p.h || h) + 0.5);
+  }
+  if (world.cityW) for (const p of world.cityW.solids) track.obstacles.add(p.x, p.y, p.r, p.z, p.h).it = p.it; // 도시: 건물 둘레·기둥·가로등·터널 벽 (it: 박으면 부서질 것)
+  if (world.winterP) for (const p of world.winterP.solids) track.obstacles.add(p.x, p.y, p.r, world.terrain.heightAt(p.x, p.y) - 0.5, p.h + 0.5); // (v0.143) 겨울 산장: 집·등불·전나무·큰 트리
 }
-if (world.cityW) for (const p of world.cityW.solids) track.obstacles.add(p.x, p.y, p.r, p.z, p.h).it = p.it; // 도시: 건물 둘레·기둥·가로등·터널 벽 (it: 박으면 부서질 것)
-if (world.winterP) for (const p of world.winterP.solids) track.obstacles.add(p.x, p.y, p.r, world.terrain.heightAt(p.x, p.y) - 0.5, p.h + 0.5); // (v0.143) 겨울 산장: 집·등불·전나무·큰 트리
 // (v0.143) 눈사람: 차가 닿으면 펑 부서지고 속도는 거의 그대로 (사용자 결정). 기기마다 따로 셈 (온라인 남의 차도 부숨)
 const menCars = [];
 function snowmenTick(dt, cars) {
@@ -153,7 +170,6 @@ const FREE_TOD = 0.47; // (임시값: 해가 수평선에 막 닿는 무렵)
 const RACE_TOD_END = 0.5; // 레이스 끝 = 해가 수평선에 닿는 노을 (밤 없음, 사용자 결정 v0.017)
 let todMax = 0;
 window.addEventListener('resize', () => { SL.rot = -1; soloLayout(); world.resize(); });
-placeAtStart();
 
 // 1P 입력 (2인용 대비해 폰마다 따로 둠)
 const P1 = { link: null, angle: 0, gas: false, brake: false, zeroed: false };
@@ -193,7 +209,6 @@ menu.camk = 'mid';
 menu.sens = 'normal'; try { const v = localStorage.getItem(STEER_SENS_KEY); if (STEER_SENS[v]) menu.sens = v; } catch (e) { /* */ } // (v0.158 폰 한 대 모드 조향 감도 — 핸들 폰과 같은 저장 이름)
 try { const v = localStorage.getItem('steerfone.camk'); if (['low', 'mid', 'high'].includes(v)) menu.camk = v; } catch (e) { /* */ }
 const CAMK = { low: 0.7, mid: 1, high: 1.4 };
-world.camK = CAMK[menu.camk];
 menu.fps = 'auto'; try { if (localStorage.getItem('steerfone.fps') === 'max') menu.fps = 'max'; } catch (e) { /* */ } // (v0.175)
 // (v0.080 사용자 요청 "클래식 인게임에 넣어줘") 차: 스포츠카 · 클래식 (2인용은 1P·2P 따로) — 고른 걸 다음에도 기억. AI는 대마다 반반 (사용자 결정)
 menu.car = 'sport'; menu.car2 = 'sport';
@@ -216,35 +231,12 @@ menu.aifit = (() => { try { return localStorage.getItem('steerfone.aiFit') === '
 const RFIT = { on: false, level: 'normal', done: false }; // 이번 판이 맞춤을 쓰나 (완주하면 한 번 기록)
 menu.map = MAP.id; // (v0.044) 맵: 바꾸면 기억하고 다시 불러옴 (나무·땅·벽을 새로 만들어야 해서)
 const GFX_NAME = { min: ko('아주 낮음'), low: ko('낮음'), mid: ko('중간'), high: ko('높음'), ultra: ko('매우 높음') };
-// 다시 불러오기 전 상태 (메뉴 값·조작 방식·방 코드·핸들 가운데) → 불러온 뒤 이어서
-let resume = null;
-try { resume = JSON.parse(sessionStorage.getItem('steerfone.resume') || 'null'); sessionStorage.removeItem('steerfone.resume'); } catch (e) { /* */ }
-if (resume && resume.menu) {
-  const m = resume.menu;
-  if (['race', 'free', 'split'].includes(m.mode) || (m.mode === 'online' && (resume.online || resume.gpJoin))) menu.mode = m.mode; // (v0.148 온라인 그랑프리 다음 맵)
-  if (okLaps(m.laps)) menu.laps = m.laps;
-  if (RULES[m.rule]) menu.rule = m.rule;
-  if (GP_N.includes(m.gpn)) menu.gpn = m.gpn;
-  if (['easy', 'normal', 'hard'].includes(m.level)) menu.level = m.level;
-  if (['on', 'off'].includes(m.aifill)) menu.aifill = m.aifill;
-  if (['on', 'off'].includes(m.ai2)) menu.ai2 = m.ai2; // (v0.188 2인용 'AI 차 없음'이 그랑프리 다음 맵·맵 바꾸기 뒤에 풀리던 것)
-}
-// (v0.156 사용자 요청 "다른 맵 불러올 때 이어서 하기 말고 불러오는 중만 뜨고 바로 시작") 맵을 골라 다시 불러와 바로 출발할 땐
-//   로딩 화면('불러오는 중')을 출발 화면이 뜰 때까지 걷지 않음 — 메뉴·처음 화면을 거치는 게 안 보이게. 온라인(친구 기다림)은 예전처럼, 길어도 11초
-const LOADHOLD = { on: !!(resume && resume.start && !resume.online && !resume.gpJoin), until: performance.now() + 11000, n: 0 };
-function loadRelease() { if (!LOADHOLD.on) return; LOADHOLD.on = false; if (window.__load) window.__load(1, 0.2); }
-const KITW = { ok: true, props: performance.now() + 3500 }; // (v0.161) 이번 판 탈것 모양·맵 소품이 다 왔나 · 처음 열 때 맵 소품을 기다리는 끝
 player.manual = manual();
-player.kind = menu.car; world.setPlayerKind(menu.car); world.setPlayerLivery(LIVERIES[menu.color]); // (v0.080 메뉴 뒤 배경 차도 고른 차로)
-if (resume && resume.start) { // (v0.161 사용자 "맵 바꾸고 시작할 때 … 좀 늦게 불러와지는 버그") 바로 출발: 이번 판에 나올 탈것 모양과 맵 소품을 먼저 다 받음
-  KITW.ok = false; if (!resume.tut) for (let i = 0; i < bots.length; i++) AIQ.push(aiCar());
-  world.readyFor([menu.car, ...(menu.mode === 'split' ? [menu.car2] : []), ...(resume.gp && resume.gp.cars ? resume.gp.cars.map((c) => c.car) : AIQ)]).catch(() => {}).then(() => { KITW.ok = true; });
-} else world.propsReady().catch(() => {}).then(() => { KITW.props = 0; });
+player.kind = menu.car;
 // 배경 음악 (v0.024, 사용자가 준 "Sunstruck Drive" — 앞뒤 빈 소리 자르고 소리 크기 맞춤): 첫 터치·클릭·키 뒤부터 계속 반복
 // 메뉴 '음악'으로 켜고 끔 (이 기기에 기억). 브라우저는 사용자가 한 번 건드리기 전엔 소리를 못 냄
-// (v0.161) 껍데기 페이지가 있으면 음악 틀개도 거기에 둠 → 맵을 바꿔 다시 불러오는 동안에도 안 끊기고, 새 맵 곡으로 바로 이어짐
-const bgm = (SHELL && SHELL.__bgm) || new (SHELL || window).Audio(); if (SHELL) SHELL.__bgm = bgm;
-{ const u = new URL(musicFor(MAP.id), document.baseURI).href; if (bgm.src !== u) bgm.src = u; } // (v0.148) 맵마다 다른 곡 (js/music.js)
+const bgm = new Audio();
+function bgmMap() { const u = new URL(asset(musicFor(MAP.id)), document.baseURI).href; if (bgm.src !== u) { bgm.src = u; musicSync(); } } // (v0.148) 맵마다 다른 곡 (js/music.js)
 bgm.loop = true;
 bgm.preload = 'auto';
 bgm.volume = 0.5; // (v0.083 사용자 "노래 10%정도 줄여줘": 0.55 → 0.5)
@@ -258,7 +250,6 @@ function musicSync() {
 }
 for (const ev of ['pointerdown', 'keydown', 'touchend']) window.addEventListener(ev, () => { musicSync(); sfx.unlock(); }, { passive: true });
 document.addEventListener('visibilitychange', () => { musicSync(); sfx.visible(pageShown()); });
-if (resume) { musicSync(); sfx.unlock(); } // (v0.161 맵·그래픽을 바꿔 다시 불러옴: 누르기 전에 바로 — 브라우저가 막으면 다음에 누를 때)
 // 효과음 (v0.030): 시동 뒤 초, 출발 신호 삐 몇 번, 완주음 틀었나, 이번 프레임 차끼리 부딪힌 세기, 옆 차 지나가는 소리 (차마다 지난 앞뒤 거리·마지막 튼 때)
 const SND = { startT: 99, beepN: 0, fin: false, crash: 0, crashAt: 0, pass: new Map(), brk: 0, wallT: 0, gear: '', ev: new Map() };
 // (v0.086) 부스트 켬 (클래식 로봇은 부스트가 아니라 변신 소리)
@@ -274,6 +265,7 @@ const AFTER = { finish: 4, next: 3 }; // 완주 뒤 3인칭으로 보는 시간,
 let tipTimer = 0, wrongT = 0;
 
 function placeAtStart() {
+  if (!track) return; // (아직 맵을 만드는 중 — 다 되면 buildMap이 세움)
   const s = track.start();
   player.reset(s.x, s.y, s.heading, s.z);
   player.hint = 0;
@@ -284,6 +276,7 @@ function placeAtStart() {
 const LOBBY_SPOT = { x: -182, y: -112 };
 const LB = { rc: false }; // 처음 화면에 RC카로 자리를 잡았나
 function lobbyPlace() {
+  if (!track) return;
   if (MAP.id === 'coast') {
     const a = (sunAngles(FREE_TOD).az * Math.PI) / 180, hd = a - SHOW.shift + Math.PI - SHOW.turn; // 나침반 각 (북쪽에서 시계 방향)
     const { x, y } = LOBBY_SPOT, th = Math.PI / 2 - hd, c = Math.cos(th), sn = Math.sin(th);
@@ -357,46 +350,32 @@ function splitMode(on) {
 
 function enterMenu() {
   if (PZ.on) { PZ.on = false; $('pzBox').hidden = true; } // (v0.158)
-  const first = screen === 'lobby' && !resume && !pendingJoin && !P2.link && !tutSeen(); // (v0.075 처음 한 번: 처음 화면에서 들어오면 바로 튜토리얼)
-  if (TUT.on) { tutStop(); if (MAP.tut) { tutLeave(); return; } }
+  const first = screen === 'lobby' && !pendingJoin && !P2.link && !tutSeen(); // (v0.075 처음 한 번: 처음 화면에서 들어오면 바로 튜토리얼)
+  const leave = MAP.tut && !first && TUTBACK; if (TUT.on) tutStop();
+  if (leave) { const v = TUTBACK; TUTBACK = ''; changeMap(v); return; } // (연습 서킷에서 나옴 → 하던 맵의 메뉴로)
   if (LOST.size) { LOST.clear(); paused = false; $('pause').hidden = true; }
   netWait('qr', false); netWait('lost', false);
   if (screen === 'lobby') placeAtStart(); // (v0.071 처음 화면에선 출발선 앞에 세워 뒀음)
   if (onlineNet && onlineNet.role === 'host' && race && race.online) onlineNet.toRoom(); // 방장이 메뉴로 → 다들 방으로
+  GP.on = false;
+  clearGame();
+  if (MP.open) mapPicker(false);
+  show('menu');
+  if (first) { startGame(true); return; }
+  if (CTRL.want) ctrlCard(CTRL.want); // (v0.175)
+  if (pendingJoin && net.code) { const c = pendingJoin; pendingJoin = null; menu.mode = 'online'; drawMenu(); doJoin(c); }
+}
+// 하던 판을 치움 (메뉴로 갈 때 · 맵을 갈아 끼울 때)
+function clearGame() {
   if (isSplit()) splitMode(false);
   swapClear();
-  race = null; if (!(resume && resume.start)) GP.on = false;
+  race = null;
   scoreReset();
   slomoEnd(); jumpReset(); ghostStop();
   freshCars();
   setOthers([]);
   world.setOpponents(0);
   world.setTime(FREE_TOD, true);
-  if (MP.open) mapPicker(false);
-  show('menu');
-  if (first) { startGame(true); return; }
-  if (CTRL.want && !(resume && resume.start)) ctrlCard(CTRL.want); // (v0.175)
-  if (pendingJoin && net.code) { const c = pendingJoin; pendingJoin = null; menu.mode = 'online'; drawMenu(); doJoin(c); }
-  if (resume && resume.online && !onlineNet.inRoom) { // (v0.148 온라인 그랑프리 방장: 같은 방을 다시 열고 친구들을 기다림 · v0.187 메뉴에서 맵·그래픽을 바꾼 방장도 같은 방을 다시 엶)
-    menu.mode = 'online'; onlineNet.create(resume.online.seats);
-    for (const [k, v] of [['laps', menu.laps], ['level', menu.level], ['ai', menu.aifill === 'on'], ['rule', menu.rule], ['gpn', menu.gpn]]) onlineNet.set[k] = v;
-    if (resume.start) { GPW.expect = Array.isArray(resume.online.expect) ? resume.online.expect : []; GPW.until = performance.now() + GPW_T * 1000; }
-    onMsg(resume.start ? ko('친구들이 다음 맵으로 들어오는 중이에요') : ko('친구가 QR을 찍거나 방 코드를 넣으면 들어와요'), 'ok'); drawMenu();
-    resume.online = null; // (한 번만 — 나중에 방을 나온 뒤 메뉴로 와도 다시 안 엶)
-  }
-  if (resume && resume.start) { resume.start = false; resumeStart(GPW.until || performance.now() + 9000); } // (v0.067 맵 바꾼 뒤 바로 출발)
-}
-
-// 맵을 바꾼 뒤 바로 출발: 바꾸기 전에 붙어 있던 폰이 다시 붙고 나서 (껍데기에선 안 끊기니 바로, 길어도 9초)
-function resumeStart(until) {
-  const w = resume.phones || [], phones = (!w[0] || resume.input !== 'phone' || P1.zeroed) && (!w[1] || (P2.link && P2.zeroed)), friends = !GPW.until || onlineBack(), back = phones && friends && KITW.ok, left = until - performance.now();
-  if (!back && left > 0) {
-    if (!friends) { const n = GPW.expect.filter((p) => onlineNet.guestPeers.includes(p)).length; showTip(ko`친구들이 다시 들어오는 중 (${n}/${GPW.expect.length})\n늦어도 ${Math.ceil(left / 1000)}초 뒤에 출발해요`, 1); } // (v0.148)
-    else if (!phones && (!$('tip').classList.contains('on') || left < 8200)) showTip(ko('폰이 다시 연결되는 중이에요'), 1);
-    setTimeout(() => { if (screen === 'menu') resumeStart(until); }, phones && friends ? 80 : 300); return;
-  }
-  GPW.until = 0;
-  setTimeout(() => { if (screen === 'menu') startGame(!!resume.tut); }, LOADHOLD.on ? 150 : 700); // (v0.156 로딩 화면 뒤라 메뉴를 보여 줄 까닭이 없음)
 }
 
 // 처음 화면으로 (v0.119 사용자 요청 "메인화면으로 갈 수 있게 … 제일 처음 화면"): 메뉴 오른쪽 위 '처음 화면'·Esc → 어떻게 할지(이 폰·키보드·폰 핸들)부터 다시 고름
@@ -422,46 +401,32 @@ const ruleNow = () => (['race', 'split', 'online'].includes(menu.mode) ? menu.ru
 const pkGo = () => (ruleNow() === 'gp' ? ko('출발') : ko('맵 고르기'));
 // 그랑프리: i번째 맵, tot 지난 맵까지 점수, cars 나오는 차들 (맵이 바뀌어도 같은 AI·탈것·색), next 이번 맵까지 점수
 const GP = { on: false, i: 0, maps: [], tot: {}, next: {}, cars: null };
-if (resume && resume.gp) Object.assign(GP, resume.gp, { on: true });
 const gpMore = () => !!race && race.rule === 'gp' && GP.on && GP.i < GP.maps.length - 1;
 function gpStart() { Object.assign(GP, { on: true, i: 0, maps: gpMaps(PLAY_MAPS, MAP.id, menu.gpn), tot: {}, next: {}, cars: null }); }
 // (v0.156 사용자 요청 "결과 화면에 다음 맵 버튼") 고른 탈것·설정 그대로 다음 맵으로 바로 출발 (온라인·그랑프리 중간은 빼고 — 거긴 첫 단추가 다음 맵)
 const canNextMap = () => !!race && !race.online && !gpMore();
 function nextMapPress() {
   if (screen !== 'score' || !SC.done || !canNextMap() || GP.going) return;
-  GP.on = false; GP.going = true; RESUME_START = true;
-  changeMap(nextMapId(MAP.id));
+  GP.on = false; GP.going = true;
+  changeMap(nextMapId(MAP.id), () => startGame());
 }
 function againPress() { // 점수 화면의 첫 단추: 그랑프리 중간이면 다음 맵, 아니면 다시 하기
   if (race && race.online && onlineNet.role !== 'host') return; // (온라인 친구: 방장이 정함)
   if (!gpMore()) { GP.on = false; startGame(); return; }
   if (GP.going) return;
-  GP.going = true; GP.i++; GP.tot = GP.next; RESUME_START = true;
+  GP.going = true; GP.i++; GP.tot = GP.next;
   const map = GP.maps[GP.i];
-  if (!race.online) { changeMap(map); return; }
-  // (v0.148 온라인 그랑프리) 방장: 다들 다음 맵으로 → 다시 불러온 뒤 친구들이 같은 방 코드로 다시 들어옴 (자리는 그대로), 다 오면(늦어도 GPW_T초) 출발
-  onlineNet.broadcast({ t: 'gpnext', map, gp: { i: GP.i, maps: GP.maps, tot: GP.tot } });
-  ONLINE_RESUME = { seats: onlineNet.seats, expect: onlineNet.guestPeers };
-  showTip(ko`다음은 ${josa(MAPS[map].name, '이에요', '예요')}. 다 같이 가요`, 3);
-  setTimeout(() => changeMap(map), 400); // (친구들에게 소식이 먼저 가게)
+  if (race.online) onlineNet.broadcast({ t: 'map', map, gp: { i: GP.i, maps: GP.maps, tot: GP.tot } }); // (친구들도 같이 다음 맵으로 — 방은 그대로)
+  changeMap(map, () => startGame());
 }
-// (v0.148 온라인 그랑프리) 다음 맵으로 다시 불러온 뒤: 방장은 친구들이 돌아오길 기다림, 친구는 방장 방에 다시 들어감 (방장이 아직 맵을 만드는 중이면 몇 번 더)
-const GPW_T = 25; // 방장이 기다리는 최대 초 (내가 정한 값)
-let ONLINE_RESUME = null; // 방장이 다시 불러오기 전에 남김: { seats, expect }
-let GPJOIN = false; // 친구가 다시 불러오기 전에 남김
-// (v0.187 사용자 "맵 바꿀 때 좀 버그 생겨 온라인") 방장이 메뉴에서 맵·그래픽을 바꾸면 페이지를 다시 불러오는데, 예전엔 방이 그냥 사라지고 친구는
-//   '방장과 연결이 끊겼어요'만 보고 남았음 → 친구들에게 먼저 알리고(맵이 바뀌면 친구도 그 맵으로 다시 불러옴), 불러온 뒤 같은 방을 다시 열어 친구들이 저절로 다시 들어옴
-let GFXGO = false, GFXJOIN = null, MAPGO = false;
-function hostReload(map, then = null) {
-  if (onlineNet.role !== 'host' || menu.mode !== 'online' || (race && race.online)) return false; // (v0.188 방을 연 채 레이스 탭으로 가서 맵을 고르면 혼자 레이스가 온라인으로 바뀌던 것)
-  onlineNet.broadcast({ t: 'reload', map: map || MAP.id });
-  ONLINE_RESUME = { seats: onlineNet.seats, expect: onlineNet.guestPeers };
-  setTimeout(() => (then ? then() : changeMap(map)), 400); // (친구들에게 소식이 먼저 가게)
-  return true;
+// (v0.202) 온라인에서 방장이 맵을 바꿈: 방을 그대로 둔 채 다들 맵만 갈아 끼우고, 다 만들면 방장에게 알림(ready). 방장은 다 될 때까지 기다렸다 같이 출발 (늦어도 FRIENDS_T초)
+//   (v0.148~v0.201은 페이지를 다시 불러와서, 방을 다시 열고 친구들이 다시 들어와야 했음)
+const FRIENDS_T = 25; // 방장이 기다리는 최대 초 (내가 정한 값)
+function friendsReady(fn, t0 = performance.now()) {
+  if (onlineNet.ready(MAP.id) || performance.now() - t0 > FRIENDS_T * 1000) { fn(); return; }
+  showTip(ko('친구들이 맵을 준비하는 중이에요'), 1);
+  setTimeout(() => { if (onlineNet.role === 'host' && menu.mode === 'online') friendsReady(fn, t0); }, 150);
 }
-const GPW = { until: 0, expect: [] };
-const JOINR = { until: resume && resume.gpJoin ? performance.now() + 60000 : 0 }; // 친구: 이때까지는 못 들어가도 다시 해 봄
-const onlineBack = () => allBack(GPW.expect, onlineNet.guestPeers);
 // 서바이벌: 바퀴마다 꼴찌가 펑 → 한 대 남으면 우승
 //   (v0.148 온라인) 방장만 정하고 {t:'surv'}로 알림 — 친구 기기는 받은 대로 (기기마다 따로 정하면 어긋날 수 있어서)
 function survTick() {
@@ -508,10 +473,11 @@ function drawElim(el, c) {
   if (el._t !== t) { el._t = t; el.textContent = t; el.hidden = !t; }
 }
 
-// (v0.160 사용자 요청 "서킷은 튜토리얼용으로") 튜토리얼은 연습 서킷에서: 다른 맵이면 서킷을 불러와 바로 시작, 끝나면 하던 맵의 메뉴로
-function tutLeave() { paused = true; TUTGO = false; RESUME_START = false; changeMap(TUTBACK); }
+// (v0.160 사용자 요청 "서킷은 튜토리얼용으로") 튜토리얼은 연습 서킷에서: 다른 맵이면 서킷으로 바꿔 바로 시작, 끝나면 하던 맵의 메뉴로
+let TUTBACK = ''; // 튜토리얼이 끝나면 돌아갈 맵 (연습 서킷에 있는 동안만)
 function startGame(tut = false) { // tut: (v0.075) 튜토리얼 — 자유 주행처럼 혼자, 그 위에 할 일 판
-  if (tut && !MAP.tut) { TUTGO = true; TUTBACK = MAP.id; RESUME_START = true; changeMap('circuit'); return; }
+  if (!W3.ok) { needWorld(() => startGame(tut)); return; }
+  if (tut && !MAP.tut) { TUTBACK = MAP.id; changeMap('circuit', () => startGame(true)); return; }
   if (!tut && menu.mode === 'online' && onlineNet.role !== 'host') return; // 온라인: 방장만 시작
   if (tut || ruleNow() !== 'gp') GP.on = false; else if (!GP.on) gpStart();
   GP.going = false;
@@ -550,7 +516,7 @@ function startGame(tut = false) { // tut: (v0.075) 튜토리얼 — 자유 주�
       : kbMode ? ko`WASD로 달리고 스페이스로 드리프트해요\nF는 ${boostName(player.kind)}, R은 복귀${shifts() ? ko(', E와 Q는 변속') : ''}` : ko('오른쪽 엄지로 가속, 왼쪽 엄지로 브레이크\n둘 다 누르면 드리프트예요'), 6);
     return;
   }
-  if (menu.mode === 'online') { onlineStart(); return; }
+  if (menu.mode === 'online') { friendsReady(onlineStart); return; }
   // 레이스: 내 자리는 무작위, 나머지 자리는 AI
   const mySlot = Math.floor(Math.random() * (AI_COUNT + 1));
   const slots = [...Array(AI_COUNT + 1).keys()].filter((k) => k !== mySlot), rest = freeColors(menu.color);
@@ -749,7 +715,7 @@ function setMenu(key, value) {
     return;
   } else if (key === 'map' && PLAY_MAPS.includes(value)) {
     if (guest) { showTip(ko('맵은 방장이 골라요'), 2); return; }
-    if (value !== menu.map) { if (!hostReload(value)) changeMap(value); }
+    if (value !== menu.map) { if (guestsSee()) onlineNet.broadcast({ t: 'map', map: value }); changeMap(value); }
     return;
   } else if (key === 'music' && ['on', 'off'].includes(value)) {
     menu.music = value;
@@ -785,46 +751,51 @@ function setMenu(key, value) {
   drawMenu();
   sendUi();
 }
-// 다시 불러오기 전 상태 저장 (그래픽·맵을 바꿀 때): 메뉴 값·조작 방식·방 코드·핸들 가운데, join = 불러온 뒤 들어갈 친구 방 코드
-let TUTGO = false, TUTBACK = (resume && PLAY_MAPS.includes(resume.back) && resume.back) || PLAY_MAPS[0]; // (v0.160)
-let RESUME_START = false; // (v0.067) 맵 고르기에서 다른 맵을 골라 다시 불러옴 → 메뉴에 오면 바로 출발
-function saveResume(join = null) {
-  if (!netKept()) net.bye(); // (껍데기가 없으면 폰에 알리고 방을 비움 → 같은 방으로 다시 붙음)
-  sessionStorage.setItem('steerfone.resume', JSON.stringify({
-    phones: [P1.link ? 1 : 0, P2.link ? 1 : 0], // (불러온 뒤 이 폰들이 다시 붙을 때까지 잠깐 기다림)
-    start: RESUME_START, tut: TUTGO, back: TUTBACK, // (v0.160 tut: 연습 서킷으로 튜토리얼을 하러 감 · back: 끝나고 돌아갈 맵)
-    menu: { mode: menu.mode, rule: menu.rule, gpn: menu.gpn, laps: menu.laps, level: menu.level, aifill: menu.aifill, ai2: menu.ai2 }, gp: GP.on ? { i: GP.i, maps: GP.maps, tot: GP.tot, cars: GP.cars } : null,
-    input: SOLO.on ? 'solo' : kbMode ? 'kb' : 'phone', code: net.code, key: net.key, zero: SOLO.zero, join,
-    online: ONLINE_RESUME, gpJoin: GPJOIN, // (v0.148 온라인 그랑프리 다음 맵: 방장 = 친구 자리·기다릴 친구, 친구 = 다시 들어가기)
-  }));
-}
-// 맵 바꾸기 (v0.044): 기억하고 다시 불러옴 (주소에 ?map= 이 있으면 지움 — 주소 값이 기억보다 앞서서)
-function changeMap(v, join = null) {
-  try { if (!MAPS[v].tut) localStorage.setItem(MAP_KEY, v); } catch (e) { /* 저장 안 되면 그냥 다시 불러옴 */ }
-  try { saveResume(join); } catch (e) { /* (v0.193 따로: 맵 기억이 안 써져도 그랑프리·튜토리얼 이어 하기는 남게) */ }
-  menu.map = v;
-  drawMenu();
-  sendUi();
-  showTip(join ? ko`방장이 고른 ${josa(MAPS[v].name, '으로', '로')} 가는 중이에요` : MAPS[v].tut ? ko('연습 서킷으로 가는 중이에요') : ko`${josa(MAPS[v].name, '으로', '로')} 가는 중이에요`, 5);
-  const u = new URL(location.href);
-  u.searchParams.delete('map');
-  try { // (v0.123) 껍데기 페이지 안이면 맨 위 주소에서도 ?map= 을 지움 (나중에 새로고침해도 고른 맵 그대로)
-    if (window.top !== window) { const t = new URL(window.top.location.href); if (t.searchParams.has('map')) { t.searchParams.delete('map'); window.top.history.replaceState(window.top.history.state, '', t.href); } }
-  } catch (e) { /* 다른 주소 안이면 그냥 둠 */ }
-  setTimeout(() => { if (u.href !== location.href) location.replace(u.href); else location.reload(); }, 150);
+// 온라인 방장이 메뉴에 있나 (맵을 바꾸면 친구들도 같이 — v0.188 방을 연 채 레이스 탭에서 혼자 하는 건 빼고)
+const guestsSee = () => onlineNet.role === 'host' && menu.mode === 'online';
+// 맵 바꾸기 (v0.044, v0.202 페이지를 다시 안 불러오고 맵만 갈아 끼움): 고른 맵을 기억하고, 다 되면 then() (없으면 메뉴로)
+function changeMap(v, then = enterMenu) {
+  try { if (!MAPS[v].tut) localStorage.setItem(MAP_KEY, v); } catch (e) { /* 저장 안 되는 브라우저 */ }
+  const u = new URL(location.href); if (u.searchParams.has('map')) { u.searchParams.delete('map'); history.replaceState(history.state, '', u.href); } // (주소 값이 기억보다 앞서서 — 나중에 새로고침해도 고른 맵 그대로)
+  swapMap(v, then);
 }
 function changeGfx(v) {
-  if (!GFXGO && hostReload(null, () => { GFXGO = true; changeGfx(v); })) return; // (v0.187 방장: 친구들에게 먼저 알림)
-  if (onlineNet.role === 'guest' && onlineNet.hostCode) { GPJOIN = true; GFXJOIN = onlineNet.hostCode; } // (v0.187 친구: 불러온 뒤 같은 방에 다시 들어감)
-  try {
-    if (v === 'auto') { localStorage.removeItem(QUALITY_KEY); saveCap(null); } else localStorage.setItem(QUALITY_KEY, v); // (자동을 다시 고르면 '느려서 낮춤' 기억도 지움)
-    saveResume(GFXJOIN);
-  } catch (e) { /* 저장 안 되면 그냥 다시 불러옴 */ }
+  try { if (v === 'auto') { localStorage.removeItem(QUALITY_KEY); saveCap(null); } else localStorage.setItem(QUALITY_KEY, v); } catch (e) { /* */ } // (자동을 다시 고르면 '느려서 낮춤' 기억도 지움)
   menu.gfx = v;
-  drawMenu();
-  sendUi();
-  showTip(ko('그래픽을 바꾸는 중이에요'), 5);
-  setTimeout(() => location.reload(), 150);
+  swapMap(MAP.id, () => { show('menu'); });
+}
+// 맵 사진으로 덮고 → 하던 판을 치우고 → 새로 만들고(buildMap) → then() → 몇 장 그려진 뒤 덮개를 걷음. 여러 번 부르면 차례로 (SWP.q)
+//   on: 덮개가 있음(그동안 출발 신호·튜토리얼은 기다림), n: then() 뒤에 그린 장 수, until: 이때까지는 메뉴여도 안 걷음 (온라인 친구: 방장이 출발할 때까지)
+const SWP = { on: false, n: 0, until: 0, q: null, id: '', t0: 0, ms: 1200 };
+function swapMap(id, then) {
+  curtain(id);
+  SWP.q = SWP.q.then(async () => {
+    curtain(id); W3.ok = false; await new Promise((f) => setTimeout(f, 30)); // (덮개가 먼저 보이게)
+    if (PZ.on) { PZ.on = false; $('pzBox').hidden = true; }
+    LOST.clear(); paused = false; $('pause').hidden = true;
+    clearGame(); if (MP.open) mapPicker(false);
+    if (screen !== 'menu') show('menu'); else if (PK.live) PK.close();
+    await buildMap(id);
+    await Promise.race([world.propsReady().catch(() => {}), new Promise((f) => setTimeout(f, 2500))]); // (주유소·선인장 같은 맵 소품 모양 — 늦으면 그냥 시작)
+    GP.going = false; if (onlineNet.role === 'guest') onlineNet.sayReady(id);
+    then(); await warmFrame(); restKits();
+  });
+}
+// 다음 프레임에 나올 셰이더를 한꺼번에 나란히 준비한 뒤에 그리기 시작 (js/warm.js — 그리는 시늉 한 번)
+async function warmFrame() { const W = world; W3.busy = true; await prepare(W.renderer, () => tickFrame(last)); W.fresh(); W3.busy = false; last = performance.now(); }
+// 세상이 다 되면 fn. 아직이면(켜자마자 아주 빨리 '시작'까지 눌렀을 때만) 덮고 기다림
+function needWorld(fn) { if (W3.ok) { fn(); return; } curtain(MAP.id); SWP.q = SWP.q.then(async () => { fn(); await warmFrame(); }); }
+function curtain(id) {
+  const L = $('load'), C = $('ldCar').style; SWP.n = 0; if (SWP.on && SWP.id === id) return;
+  SWP.on = true; SWP.id = id; SWP.t0 = performance.now();
+  $('ldName').textContent = MAPS[id].name; $('ldTxt').textContent = ''; $('ldBg').src = asset(MAPS[id].tut ? 'img/maps/circuit.jpg' : `img/ui/map-${id}.webp`);
+  L.hidden = false; L.classList.remove('done'); C.transition = 'none'; C.transform = 'translateX(-100%)'; void L.offsetWidth;
+  C.transition = `transform ${SWP.ms}ms linear`; C.transform = 'translateX(-8%)'; // (지난번에 걸린 만큼에 맞춰 달림 — 화면 합성 쪽 움직임이라 만드는 동안에도 안 끊김)
+}
+function curtainTick(now) {
+  if (!SWP.on || (now < SWP.until && !driving()) || ++SWP.n <= 3) return;
+  SWP.on = false; SWP.until = 0; SWP.ms = Math.min(4000, Math.max(500, now - SWP.t0));
+  const L = $('load'); $('ldCar').style.transition = 'transform .15s linear'; $('ldCar').style.transform = 'none'; L.classList.add('done'); setTimeout(() => { if (!SWP.on) L.hidden = true; }, 450);
 }
 // 누르면 한 번, 누르고 있으면 계속 (바퀴 − +)
 function holdStep(btns, fn) {
@@ -840,12 +811,12 @@ function holdStep(btns, fn) {
 function paintMe() { if (!PK.live && (screen === 'menu' || screen === 'lobby')) world.setPlayerLivery(LIVERIES[myColor()]); }
 // 메뉴 뒤 그림 (v0.170): 모드마다 다른 게임 장면, 설정은 따로. 새 그림이 다 온 뒤에 바꿈 (맵 고르기는 카드가 다 덮음)
 const BG = { cur: '', im: {} };
-function bgLoad(k) { let i = BG.im[k]; if (!i) { i = BG.im[k] = new Image(); i.alt = ''; i.decoding = 'async'; i.src = `img/ui/${k}.webp`; $('mBg').append(i); i.addEventListener('load', () => { i.ok = true; if (BG.cur === k) bgShow(); }); } return i; }
+function bgLoad(k) { let i = BG.im[k]; if (!i) { i = BG.im[k] = new Image(); i.alt = ''; i.decoding = 'async'; i.src = asset(`img/ui/${k}.webp`); $('mBg').append(i); i.addEventListener('load', () => { i.ok = true; if (BG.cur === k) bgShow(); }); } return i; }
 function bgShow() { const i = BG.im[BG.cur]; if (i && i.ok) for (const k in BG.im) BG.im[k].classList.toggle('on', k === BG.cur); }
 function menuBg() { const k = !$('mSet').hidden ? 'set' : menu.mode; $('menu').classList.toggle('set', k === 'set'); if (BG.cur === k) return; $('menu').dataset.bg = k; BG.cur = k; bgLoad(k); bgShow(); }
 // 정지 그림이 화면을 다 덮는 동안(처음 화면·메뉴)은 뒤의 3D를 쉬게 함 — 안 보이는 걸 그리느라 폰·약한 PC가 뜨거워지지 않게
 const LOBBY_IMG = document.querySelector('#lobby .bgs img');
-const covered = () => !TEST.manual && loadFrames >= 4 && !PK.live && (screen === 'lobby' ? LOBBY_IMG.complete && LOBBY_IMG.naturalWidth > 0 : screen === 'menu' && !!(BG.im[BG.cur] && BG.im[BG.cur].ok));
+const covered = () => !TEST.manual && !PK.live && (screen === 'lobby' ? LOBBY_IMG.complete && LOBBY_IMG.naturalWidth > 0 : screen === 'menu' && !!(BG.im[BG.cur] && BG.im[BG.cur].ok));
 // 고르는 단추 (.opt, js/menuopt.js): 누르면 다음 값, 왼쪽 ‹ 를 누르면 앞 값. 그래픽은 바꾸면 다시 불러와야 해서 설정을 나갈 때 바뀜 (GFXP)
 const OPTB = [...document.querySelectorAll('#menu .opt[data-k]')], GFXP = { v: null }, SETC = { k: '' };
 for (const b of OPTB) b.innerHTML = b.closest('#mSet') ? `<span>${OPT[b.dataset.k].n}</span><i class="l"></i><b></b><i class="r"></i>` : `<small>${OPT[b.dataset.k].n}</small><i class="l"></i><b></b><i class="r"></i>`;
@@ -994,8 +965,8 @@ function pickMap(v) {
   if (v === 'random') { const ids = PLAY_MAPS; v = ids[Math.floor(Math.random() * ids.length)]; showTip(ko`${MAPS[v].name}에서 달려요`, 2.5); } // (v0.068)
   if (!MAPS[v]) return;
   if (v === menu.map) { mapPicker(false); startGame(); return; }
-  RESUME_START = menu.mode !== 'online'; // 다시 불러온 뒤 바로 출발
-  if (!hostReload(v)) changeMap(v);
+  if (guestsSee()) onlineNet.broadcast({ t: 'map', map: v });
+  changeMap(v, () => startGame());
 }
 $('mapCards').onclick = (e) => { const b = e.target.closest('[data-map]'); if (b) pickMap(b.dataset.map); };
 $('mapBack').onclick = () => mapBack();
@@ -1177,7 +1148,7 @@ function netWait(why, on) { if (net.wait) net.wait(why, on); } // (v0.168 중계
 const ROOM_KEY = 'steerfone.room';
 const roomWas = (() => { try { return JSON.parse(sessionStorage.getItem(ROOM_KEY) || 'null'); } catch (e) { return null; } })();
 const roomSave = () => { try { sessionStorage.setItem(ROOM_KEY, JSON.stringify({ code: net.code, key: net.key, used: !!(P1.link || P2.link || (roomWas && roomWas.used && roomWas.code === net.code)) })); } catch (e) { /* */ } };
-net.open((resume && resume.code) || (roomWas && roomWas.code), (resume && resume.input === 'phone') || (roomWas && roomWas.used) ? 10 : 3, (resume && resume.code ? resume.key : roomWas && roomWas.key) || null, !!((resume && resume.input === 'phone') || (roomWas && roomWas.used))).then(() => {
+net.open(roomWas && roomWas.code, roomWas && roomWas.used ? 10 : 3, (roomWas && roomWas.key) || null, !!(roomWas && roomWas.used)).then(() => {
   roomSave();
   if (onlineNet.role === 'host' && !onlineNet.hrl) { onlineNet._hostRelay(); drawMenu(); } // (v0.188 방 코드가 생기기 전에 방을 열었으면 중계 듣기를 이제 시작 — 예전엔 중계로 오는 친구가 못 들어옴)
   const url = net.phoneUrl(0), q1 = ko`<img alt="1P 폰 연결 QR" src="${qrImg(url)}">`, q2 = ko`<img alt="2P 폰 연결 QR" src="${qrImg(net.phoneUrl(1))}">`;
@@ -1187,9 +1158,8 @@ net.open((resume && resume.code) || (roomWas && roomWas.code), (resume && resume
   $('url').textContent = url;
   $('urlCopy').hidden = !navigator.clipboard; // (v0.045 긴 주소 대신 '주소 복사' — 카메라로 못 찍을 때)
   $('urlCopy').onclick = () => navigator.clipboard.writeText(url).then(() => { $('urlCopy').textContent = ko('복사했어요'); setTimeout(() => { $('urlCopy').textContent = ko('주소 복사'); }, 2000); }).catch(() => { $('url').hidden = false; $('urlCopy').hidden = true; });
-  if (resume && resume.input === 'phone' && !P1.link) { lobbyMsg(ko('다시 불러왔어요. 핸들 폰이 연결되는 중이에요')); lobbyQr(true); }
-  else if (!P1.link && !P2.link) lobbyMsg(ko('폰 카메라로 QR을 찍으세요. 둘이 하면 2P도 찍어요'));
-  if (pendingJoin && screen === 'menu') { const c = pendingJoin; pendingJoin = null; menu.mode = 'online'; drawMenu(); doJoin(c); } // (v0.044 방장 맵으로 바꿔 다시 불러온 뒤: 메뉴가 연결보다 먼저 떴으면 여기서 들어감)
+  if (!P1.link && !P2.link) lobbyMsg(ko('폰 카메라로 QR을 찍으세요. 둘이 하면 2P도 찍어요'));
+  if (pendingJoin && screen === 'menu') { const c = pendingJoin; pendingJoin = null; menu.mode = 'online'; drawMenu(); doJoin(c); } // (메뉴가 연결보다 먼저 떴으면 여기서 들어감)
 }).catch((e) => {
   lobbyMsg(ko`연결 서버에 접속할 수 없어요 (${e.type || e.message || e}). 새로고침해 주세요`, 'err');
 });
@@ -1197,7 +1167,7 @@ net.open((resume && resume.code) || (roomWas && roomWas.code), (resume && resume
 net.on('phone', (slot, link) => {
   if (slot === 1) { // (v0.042 2P 폰)
     P2.link = link; P2.zeroed = false; drawP2(); drawQr(); roomSave();
-    if (menu.mode !== 'split' && menu.mode !== 'online' && (screen === 'lobby' || (screen === 'menu' && !PK.on && !MP.open && !(resume && resume.start)))) { setMenu('mode', 'split'); showTip(ko('2P 폰이 연결돼서 2인용으로 바꿨어요'), 2.5); } // (v0.140)
+    if (menu.mode !== 'split' && menu.mode !== 'online' && (screen === 'lobby' || (screen === 'menu' && !PK.on && !MP.open))) { setMenu('mode', 'split'); showTip(ko('2P 폰이 연결돼서 2인용으로 바꿨어요'), 2.5); } // (v0.140)
     if (screen === 'lobby') { if (!P1.link) lobbyMsg(ko('2P 폰이 연결됐어요. 1P도 찍어 주세요'), 'ok'); lobbyQr(true); }
     sendUi(); return;
   }
@@ -1309,16 +1279,15 @@ net.on('event', (slot, ev) => {
 // ---------- 온라인 (v0.033): 방 만들기·코드로 들어가기, 방장이 출발 신호, 상태 주고받기 ----------
 const onlineNet = new Online(net, VERSION, MAP.id);
 onlineNet.set.laps = menu.laps; onlineNet.set.level = menu.level; onlineNet.car = menu.car; onlineNet.color = menu.color; // (v0.080 방에 알릴 내 차 · v0.103 색)
-let pendingJoin = new URLSearchParams(location.search).get('join') || (resume && resume.join) || null; // 친구가 보낸 링크로 열었으면(또는 방장 맵으로 바꿔 다시 불러왔으면) 메뉴에 들어가자마자 그 방으로
+let pendingJoin = new URLSearchParams(location.search).get('join') || null; // 친구가 보낸 링크로 열었으면 메뉴에 들어가자마자 그 방으로
 const ONQR = { code: '' };
 const onMsg = (t, cls = '') => { $('onMsg').textContent = t; $('onMsg').className = `hint online-only ${cls}`; };
 function doJoin(code) {
   code = codeText(code); // (v0.179 한글 자판·소문자·띄어 쓴 것도)
   onMsg(ko('방 찾는 중…'));
-  onlineNet.join(code).then(() => { const was = JOINR.was && GP.on; JOINR.until = 0; JOINR.was = false; onMsg(was ? ko('다시 들어왔어요. 방장이 곧 출발해요') : ko('들어갔어요. 방장이 시작하길 기다려요'), 'ok'); }).catch((e) => {
+  onlineNet.join(code).then(() => { onMsg(ko('들어갔어요. 방장이 시작하길 기다려요'), 'ok'); }).catch((e) => {
     if (e.cancel) return; // (v0.188 새로 누른 들어가기·방 만들기에 밀려 끝난 것)
-    if (e.map && MAPS[e.map] && e.map !== MAP.id) { onMsg(ko`방장이 고른 ${josa(MAPS[e.map].name, '으로', '로')} 바꿔서 들어가요`); if (JOINR.until > performance.now()) GPJOIN = true; changeMap(e.map, code); return; } // (v0.044) 맵이 다르면 방장 맵으로 (v0.187 다시 들어가는 중이어도 먼저)
-    if (JOINR.until > performance.now() && !onlineNet.inRoom && menu.mode === 'online') { JOINR.was = true; onMsg(GP.on ? ko('다음 맵으로 가는 중이에요. 방에 다시 들어가고 있어요') : ko('방장을 기다리는 중이에요. 방에 다시 들어가고 있어요')); setTimeout(() => { if (screen === 'menu' && !onlineNet.inRoom && menu.mode === 'online') doJoin(code); }, 1500); return; } // (v0.148 방장이 아직 맵을 만드는 중)
+    if (e.map && MAPS[e.map] && e.map !== MAP.id) { onMsg(ko`방장이 고른 ${josa(MAPS[e.map].name, '으로', '로')} 바꿔서 들어가요`); changeMap(e.map, () => { show('menu'); doJoin(code); }); return; } // (v0.044) 맵이 다르면 방장 맵으로
     onMsg(e.message, 'err');
   });
 }
@@ -1340,7 +1309,7 @@ function onlineStart() {
     for (const e of [...cars.filter(kept), ...cars.filter((e) => !kept(e))]) { if (seen.has(e.lv)) { const f = freeColors(...cars.map((c) => c.lv)); if (f.length) e.lv = f[0]; } seen.add(e.lv); } // (v0.188 새로 채운 AI가 남은 AI와 같은 색·번호이던 것)
     GP.cars = gpKeep(cars, null);
   }
-  const msg = { t: 'start', online: true, rule, laps: rule === 'surv' ? survLaps(cars.length) : rule === 'gp' ? GP_LAPS : menu.laps, level: menu.level, cars, out: lightsOutAt() }; // (v0.051 불이 꺼지는 때도 방장이 정해 다 같이)
+  const msg = { t: 'start', online: true, map: MAP.id, rule, laps: rule === 'surv' ? survLaps(cars.length) : rule === 'gp' ? GP_LAPS : menu.laps, level: menu.level, cars, out: lightsOutAt() }; // (v0.051 불이 꺼지는 때도 방장이 정해 다 같이)
   if (rule === 'gp') msg.gp = { i: GP.i, maps: GP.maps, tot: GP.tot };
   onlineNet.start(msg);
   beginRace(msg, 'p0');
@@ -1426,33 +1395,25 @@ function swapMsg(d) {
 }
 onlineNet.on('ctl', (d) => {
   if (d.t === 'dmg') { applyDmg(d.id, d.e); return; }
-  if (d.t === 'start') { menu.mode = 'online'; menu.laps = d.laps; menu.level = d.level; if (RULES[d.rule]) menu.rule = d.rule; startSound(menu.car); beginRace(d, `p${onlineNet.slot}`); }
+  if (d.t === 'start') { menu.mode = 'online'; menu.laps = d.laps; menu.level = d.level; if (RULES[d.rule]) menu.rule = d.rule; const go = () => { startSound(menu.car); beginRace(d, `p${onlineNet.slot}`); }; if (MAPS[d.map] && d.map !== MAP.id) changeMap(d.map, go); else needWorld(go); }
   else if (d.t === 'swap') swapMsg(d); // (v0.150 남의 자리 뺏기)
   else if (d.t === 'kick') kickMsg(d); // (남의 오토바이 발차기)
   else if (d.t === 'own') ownMsg(d); // (v0.160 남의 차가 RC카 조종하는 사람을 침)
   else if (d.t === 'surv') survMsg(d); // (v0.148 온라인 서바이벌: 방장이 정한 탈락·우승)
-  else if (d.t === 'gpnext') { // (v0.148 온라인 그랑프리: 방장이 다음 맵으로 → 나도 그 맵으로 다시 불러오고 같은 방에 다시 들어감)
-    if (onlineNet.role !== 'guest' || !MAPS[d.map] || GP.going || MAPGO) return; // (v0.188 결과에서 메뉴로 간 친구도 따라감 — 예전엔 그랑프리에서 떨어져 나감)
-    Object.assign(GP, d.gp, { on: true, going: true });
-    GPJOIN = true;
-    changeMap(d.map, onlineNet.hostCode);
-  }
-  else if (d.t === 'reload') { // (v0.187 방장이 메뉴에서 맵·그래픽을 바꿈 → 맵이 다르면 나도 그 맵으로, 같으면 방장이 돌아올 때까지 다시 들어가 봄)
-    if ((race && race.online) || MAPGO || !onlineNet.hostCode) return;
-    const code = onlineNet.hostCode;
-    MAPGO = true; JOINR.until = performance.now() + 60000;
-    if (MAPS[d.map] && !MAPS[d.map].tut && d.map !== MAP.id) { GPJOIN = true; changeMap(d.map, code); return; }
-    onlineNet.leave(true); drawMenu(); onMsg(ko('방 찾는 중…'));
-    setTimeout(() => { MAPGO = false; if (screen === 'menu' && !onlineNet.inRoom && menu.mode === 'online') doJoin(code); }, 1500);
+  else if (d.t === 'map') { // (v0.202 방장이 맵을 바꿈 → 나도 그 맵으로 갈아 끼우고 기다림. gp: 그랑프리 다음 맵)
+    if (onlineNet.role !== 'guest' || !MAPS[d.map] || (race && race.online && !d.gp)) return;
+    if (d.gp) { Object.assign(GP, d.gp, { on: true, going: true }); SWP.until = performance.now() + 9000; } // (방장이 출발하면 바로 이어지게 덮개를 그때까지)
+    onMsg(ko`방장이 고른 ${josa(MAPS[d.map].name, '으로', '로')} 바꿨어요`);
+    if (d.map !== MAP.id) changeMap(d.map, () => { menu.mode = 'online'; show('menu'); }); else onlineNet.sayReady(d.map);
   }
   else if (d.t === 'gone') { const c = race && race.online ? carById(d.id) : null; if (c && c.remote) { c.quit = true; goneCar(c); } } // (v0.188 나간 친구 차가 3초 동안 계속 달려와 부딪히던 것)
   else if (d.t === 'endAt') { if (race && race.online && !race.over) race.endAt = race.time + d.left; } // (v0.047 방장이 정한 남은 시간)
   else if (d.t === 'over') { if (race && race.online) raceOver(d.order); } // 레이스 끝 → 내 기록을 방장에게
   else if (d.t === 'score') { if (race && race.online && screen === 'score' && !SC.res) startReveal(d.res); } // 방장이 낸 점수로 발표
   else if (d.t === 'lobby') { if (race && race.online) { enterMenu(); onMsg(ko('방장이 방으로 돌아왔어요')); } }
-  else if (d.t === 'bye') { onlineNet.leave(true); if (race && race.online) enterMenu(); drawMenu(); onMsg(ko('방장이 방을 닫았어요'), 'err'); showTip(ko('방장이 방을 닫았어요'), 3); }
+  else if (d.t === 'bye') { SWP.until = 0; onlineNet.leave(true); if (race && race.online) enterMenu(); drawMenu(); onMsg(ko('방장이 방을 닫았어요'), 'err'); showTip(ko('방장이 방을 닫았어요'), 3); }
 });
-onlineNet.on('closed', (why) => { if (GP.going || MAPGO) return; if (race && race.online) enterMenu(); drawMenu(); onMsg(why, 'err'); showTip(why, 3); });
+onlineNet.on('closed', (why) => { SWP.until = 0; if (race && race.online) enterMenu(); drawMenu(); onMsg(why, 'err'); showTip(why, 3); });
 onlineNet.on('room', () => {
   if (onlineNet.role === 'guest') { menu.laps = onlineNet.set.laps; menu.level = onlineNet.set.level; menu.aifill = onlineNet.set.ai ? 'on' : 'off'; if (RULES[onlineNet.set.rule]) menu.rule = onlineNet.set.rule; if (GP_N.includes(onlineNet.set.gpn)) menu.gpn = onlineNet.set.gpn; } // (v0.148 방식·맵 수도)
   if (screen === 'menu') drawMenu();
@@ -1633,8 +1594,7 @@ async function keepAwake() {
   try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) { /* 지원 안 함 */ }
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && SOLO.on) keepAwake(); });
-// zero: 이미 맞춘 핸들 가운데(다시 불러온 뒤 이어서 할 때) → 가운데 맞추기 건너뜀
-async function soloBegin(zero = null) {
+async function soloBegin() {
   if (menu.steer === 'btn') { soloBtnStart(); return; } // (v0.066 버튼 운전: 센서·가운데 맞추기 없이 바로)
   const ok = await soloPermission();
   if (!ok) { lobbyMsg(ko('모션 센서 권한이 없어서 버튼으로 할게요. 설정에서 바꿀 수 있어요'), 'err'); menu.steer = 'btn'; try { localStorage.setItem('steerfone.steer', 'btn'); } catch (e) { /* */ } /* (v0.193 기억 — 예전엔 다음에 열면 또 기울이기·권한 묻기) */ soloBtnStart(); return; }
@@ -1642,42 +1602,11 @@ async function soloBegin(zero = null) {
   goFullscreen('landscape');
   keepAwake();
   $('lobby').hidden = true;
-  if (zero !== null) {
-    SOLO.zero = zero;
-    SOLO.on = true;
-    enterMenu();
-    return;
-  }
   soloZeroShow(steerTilt());
   setTimeout(() => { if (!SOLO.up && !$('soloZero').hidden) $('soloHint').textContent = ko('모션 센서 값이 안 들어와요. 이 기기는 센서가 없거나 권한이 꺼져 있어요'); }, 2500);
 }
 $('solo').onclick = () => soloBegin();
 $('soloPortrait').onclick = () => soloBegin(); // (v0.038 세로로 고정된 폰: 쥔 방향을 센서로 알아내 페이지를 돌려 세움)
-$('resumeSoloBtn').onclick = () => { $('resumeSolo').hidden = true; soloBegin(resume && typeof resume.zero === 'number' ? resume.zero : null); };
-// (v0.156 사용자 요청 "맵 바꿀 때 이어서 하기 누르지 말고 바로") 다시 불러온 뒤 폰 한 대: 누르지 않고 바로 이어서.
-//   누름이 필요했던 건 전체화면·센서 권한 — 전체화면은 껍데기가 잡고 있고(안 풀림), 센서는 이미 허락했으면 누르지 않아도 값이 옴
-//   (안드로이드는 권한이 없고, 아이폰은 한 번 허락하면 그 뒤로). 그래서 센서 값이 1.5초 안에 들어오면 바로 출발, 안 오면 예전처럼 한 번 누르기
-async function soloResume() {
-  const zero = resume && typeof resume.zero === 'number' ? resume.zero : null;
-  $('lobby').hidden = true;
-  if (menu.steer === 'btn') { soloBtnStart(); return; } // (버튼 운전: 센서가 필요 없음)
-  if (zero !== null) {
-    window.addEventListener('deviceorientation', soloOrient);
-    const t0 = performance.now();
-    while (!SOLO.up && performance.now() - t0 < 1500) await new Promise((r) => setTimeout(r, 100));
-    if (SOLO.up) {
-      goFullscreen('landscape');
-      keepAwake();
-      SOLO.zero = zero;
-      SOLO.on = true;
-      enterMenu();
-      return;
-    }
-    window.removeEventListener('deviceorientation', soloOrient);
-  }
-  loadRelease();
-  $('resumeSolo').hidden = false;
-}
 function soloSetZero() {
   if (!SOLO.up) { $('soloHint').textContent = ko('모션 센서 값이 아직 안 들어왔어요'); return false; }
   if (upright(SOLO.up) < 0.4) { $('soloHint').textContent = ko('폰을 핸들처럼 세워서 쥔 채로 눌러 주세요'); return false; }
@@ -2486,7 +2415,7 @@ function tutAgain(key, rdt) {
 const tutSpot = () => TUT.on && TUT.end < 0 && TUT_STEPS[TUT.i].key === 'light' && TUT.ok < 0 && !TUT.outAt;
 // (v0.093) '길게 드리프트'는 성공하기 쉬운 커브 앞에서 시작 (시속 75km로 굴러 옴 — 자리는 여러 곳을 물리로 몰아 보고 고름).
 //   부딪혀 BAD가 되거나 드리프트하다 멈춰 서면 저절로 다시 그 자리로, 이 단계에선 복귀(R)도 그 자리로
-const TUT_RUN = { s: track.open ? 880 : 540, kmh: 75, again: 1.1 };
+const TUT_RUN = { get s() { return track.open ? 880 : 540; }, kmh: 75, again: 1.1 };
 function tutRunUp() {
   const i = Math.round(TUT_RUN.s / track.seg) % track.count;
   player.reset(track.x[i], track.y[i], Math.atan2(track.ty[i], track.tx[i]), track.z[i]);
@@ -2535,7 +2464,7 @@ function tutStop() {
   try { localStorage.setItem('steerfone.tut', '1'); } catch (e) { /* */ }
 }
 function tutTick(rdt, now) {
-  if (screen !== 'free' || paused || LOADHOLD.on) return;
+  if (screen !== 'free' || paused || SWP.on) return;
   const dev = tutDev(), st = TUT_STEPS[TUT.i];
   if (TUT.end >= 0) { if ((TUT.end -= rdt) <= 0) enterMenu(); return; }
   if (dev !== TUT.dev) { TUT.dev = dev; tutDraw(); } // (조작 방법이 바뀌면 문구·그림도)
@@ -2585,7 +2514,6 @@ function tutTick(rdt, now) {
 // (v0.071 처음 화면) 차 바깥 낮은 카메라 — 차는 화면 왼쪽, 노을은 뒤로 (js/scene.js SHOW)
 const LOBBY_CAM = { show: true };
 const COV = { on: false }, REST = { n: 0, w: 0, h: 0, was: false };
-let loadFrames = 0; // (v0.071 로딩 화면: 처음 몇 프레임(셰이더 준비)을 그린 뒤 걷음)
 // (v0.113) 한 번 오류가 나도 게임이 통째로 멈추지 않게: 다음 프레임은 늘 이어짐 (v0.110~0.112에서 '결과 보기'를 누르면 얼어붙던 일)
 // (v0.175 사용자 "노트북으로 해봤는데 발열이 심했어") 화면이 1초에 120·144·165·240번 바뀌는 노트북·폰에서는 그만큼 다 그리느라 그래픽이 쉬질 못함
 //   → 화면이 바뀌는 박자에 맞춰 두세 번에 한 번만 그려서 1초에 60~82장. 60·75·90·100Hz는 그대로. 설정 '프레임'(그런 화면에서만 나옴)을 최대로 하면 예전처럼 다 그림
@@ -2597,8 +2525,7 @@ function paceSkip(now) {
 }
 function frame(now) { try { if (TEST.manual || !paceSkip(now)) tickFrame(now); } finally { if (!TEST.manual) requestAnimationFrame(frame); } }
 function tickFrame(now) {
-  if (loadFrames < 4 && (loadFrames < 3 || now > KITW.props) && ++loadFrames === 4) { if (window.__load && !LOADHOLD.on) window.__load(1, 0.5); if (!resume) sfx.prepare(); } // (v0.161 맵 소품이 온 뒤에 걷음 · 소리는 누르기 전에 미리 받아 둠)
-  if (LOADHOLD.on && ((['grid', 'race', 'free'].includes(screen) && ++LOADHOLD.n > 4) || now > LOADHOLD.until)) loadRelease(); // (v0.156 · v0.161 출발 자리를 몇 장 그려 셰이더까지 준비된 뒤에)
+  curtainTick(now);
   if (PZ.on && !paused && !pzOnline()) paused = true; // (v0.158 일시정지 판이 열려 있는 동안 — 다른 곳에서 paused를 풀어도)
   const realMs = Math.max(0, now - last); // (첫 프레임 시각이 앞설 때 음수가 되지 않게)
   const rdt = TEST.rdt ?? Math.min(0.1, realMs / 1000);
@@ -2608,6 +2535,7 @@ function tickFrame(now) {
   // 신호가 1.5초 넘게 안 오면 끊긴 걸로 봄 (빠른 채널은 끊김 알림이 늦을 수 있음)
   if (!paused && !kbMode && !SOLO.on && P1.link && now - P1.link.last > 1500) phoneLost();
   if (P2.link && now - P2.link.last > 2500) p2Lost(); // (v0.042 2P 폰)
+  if (!W3.ok || (W3.busy && !world.renderer.warm)) { onlineTick(rdt); if (tipTimer > 0 && (tipTimer -= rdt) <= 0) $('tip').classList.add('off'); return; } // (v0.202 아직 세상을 만드는 중: 메뉴와 연결만)
   // 키보드 조향: 누르면 서서히 끝까지, 떼면 가운데로 (2인용에서 1P가 폰이면 WASD는 2P 것)
   const p1kb = !isSplit() || !p1Phone();
   const ar = !isSplit(); // (v0.129 사용자 요청 "방향키로도") 2인용에선 방향키가 2P 것
@@ -2640,9 +2568,9 @@ function tickFrame(now) {
     if (world.winterView) snowmenTick(dt, race ? allCars : SOLO_CAR); // (v0.143)
     if (world.cityW) cityTick(dt, race ? allCars : SOLO_CAR);
     if (screen === 'grid') {
-      if (!TEST.hold && !LOADHOLD.on) lightsT += dt;
+      if (!TEST.hold && !SWP.on) lightsT += dt;
       const n = Math.min(5, Math.floor(lightsT) + 1);
-      if (n > SND.beepN && lightsT < ST.out && !LOADHOLD.on) { SND.beepN = n; sfx.play('start-beep', MIX.beep); } // 빨간 불 하나마다 삐
+      if (n > SND.beepN && lightsT < ST.out && !SWP.on) { SND.beepN = n; sfx.play('start-beep', MIX.beep); } // 빨간 불 하나마다 삐
       if (lightsT >= ST.out) lightsOut(now); // (v0.051 다섯째 불 뒤 무작위로 꺼짐)
       else if (lightsT > START.grace) for (const m of ST.me) if (!m.jumped && gasOf(m.k) > 0.5) jumpStart(m, lightsT - ST.out); // 부정 출발
     } else if (screen === 'race' && ST.outAt) startTick();
@@ -3732,13 +3660,21 @@ $('scNextMap').onclick = () => nextMapPress(); // (v0.156)
 $('scMenu').onclick = () => enterMenu();
 
 show('lobby');
-lobbyPlace();
-await loadStep(0.97, 3.5); // (v0.071) 첫 그림(셰이더 준비)도 몇 초 걸려서 그동안 막대 끝 가까이까지
 requestAnimationFrame(frame);
-// 그래픽을 바꿔 다시 불러왔으면 이어서: 키보드는 바로 메뉴, 폰 한 대는 한 번 눌러서(전체화면·센서), 핸들 폰은 같은 방으로 다시 붙기를 기다림
-if (resume && resume.input === 'kb') { kbMode = true; enterMenu(); }
-else if (resume && resume.input === 'solo') soloResume(); // (v0.156 예전엔 늘 '이어서 하기'를 눌러야 했음)
-else if (resume && resume.input === 'phone') { lobbyMsg(ko('다시 불러왔어요. 핸들 폰이 연결되는 중이에요')); lobbyQr(true); }
-
-// 자동 테스트용 (게임에는 영향 없음): hold = 출발 신호를 멈춰 둠 (스크린샷)
-window.__sf = { TEST, frame, PK, PD, jc: JCS[0], jcs: JCS, tut: TUT, gridSpot, WATCH, car: player, bots, track, FX, get drivers() { return drivers; }, get online() { return onlineNet; }, get others() { return others; }, P1, KB, SOLO, net, menu, world, sfx, get race() { return race; }, get mode() { return screen; }, get paused() { return paused; }, get score() { return SC; }, BT1, input, slomo: SMS[0], slomos: SMS, DR, BTN1, BTN2 };
+// 처음 화면이 뜬 뒤에: 세상 → 탈것 모양 → 소리. 처음 하는 사람은 바로 튜토리얼로 가니까 연습 서킷부터
+if (!tutSeen() && !pendingJoin) { TUTBACK = MAP.id; MAP = MAPS.circuit; }
+SWP.q = (async () => {
+  await new Promise((f) => requestAnimationFrame(() => setTimeout(f, 0)));
+  await buildMap(MAP.id);
+  await world._loadRider(); await world[`_load${menu.car[0].toUpperCase()}${menu.car.slice(1)}`]?.();
+  // 자동 테스트용 (게임에는 영향 없음): hold = 출발 신호를 멈춰 둠 (스크린샷)
+  window.__sf = { TEST, frame, PK, PD, jc: JCS[0], jcs: JCS, tut: TUT, gridSpot, WATCH, car: player, bots, get track() { return track; }, FX, get drivers() { return drivers; }, get online() { return onlineNet; }, get others() { return others; }, P1, KB, SOLO, net, menu, get world() { return world; }, get ready() { return W3.ok && !SWP.on; }, sfx, get race() { return race; }, get mode() { return screen; }, get paused() { return paused; }, get score() { return SC; }, BT1, input, slomo: SMS[0], slomos: SMS, DR, BTN1, BTN2 };
+  restKits();
+})();
+// 나머지 탈것 모양과 셰이더, 효과음을 미리 (달리는 동안은 쉬었다가 메뉴에서)
+$('lobby').removeEventListener('click', window.__early); if (window.__press) window.__press.click(); // (코드가 오기 전에 누른 단추)
+async function restKits() {
+  const W = world, rest = async () => { while (world === W && (driving() || SWP.on)) await new Promise((f) => setTimeout(f, 400)); await nap(6); };
+  await rest(); await W.loadKits(menu.car, rest); await rest(); if (world !== W) return;
+  await prepare(W.renderer, () => W.drySpares()); sfx.prepare();
+}

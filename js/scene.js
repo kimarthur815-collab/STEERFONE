@@ -24,6 +24,7 @@ import { CityWorld } from './env/cityworld.js';
 import { Verlet } from './horse/verlet.js';
 import { reach, push, around, crashAngle } from './env/citycam.js';
 import { dprFor, pickQuality, DynRes } from './env/quality.js';
+import { GLQ } from './warm.js';
 import { makeLampUniforms, addLampPools, setCheapLight, setGlow, MAX_LAMPS } from './env/lamps.js';
 import { TreeKit } from './env/trees.js';
 import { Forest, plant, forestDensityTexture, FOREST } from './env/forest.js';
@@ -532,14 +533,36 @@ class CarLOD extends THREE.LOD {
   setLamps(a) { this.models[0].setLamps(a); } // 등 재질도 같이 씀
 }
 
+// 맵을 바꿔도 이어 쓰는 탈것 그물들
+const KEEP = ['riderKit', 'horseKit', 'classicKit', 'bikeKit', 'bitKit', 'rcKit', 'runKit', 'sledKit'];
+// root에 딸린 것을 모두 찾아 fn(것): 그물·재질·그림·그림판 (seen에 든 것은 안 들여다봄)
+function eachGpu(root, seen, fn) {
+  const st = [root];
+  while (st.length) {
+    const o = st.pop();
+    if (!o || typeof o !== 'object' || seen.has(o) || ArrayBuffer.isView(o) || o.nodeType) continue;
+    seen.add(o);
+    if (o.isBufferGeometry || o.isMaterial || o.isTexture || o.isRenderTarget || o.isInstancedMesh) fn(o);
+    if (o instanceof Map) st.push(...o.keys(), ...o.values()); else if (o instanceof Set) st.push(...o); else for (const k in o) st.push(o[k]);
+  }
+}
+
 const UP_Y = new THREE.Vector3(0, 1, 0); // (성능 피드백) 매 프레임 새로 만들지 않게 — 바꾸지 말 것
 
 export class World {
-  constructor(canvas, track, { phone = false } = {}) {
+  // 세상 만들기: 한꺼번에(new World — 시험용) 또는 World.make로 잘게 나눠서 (화면이 멈추지 않게 단계마다 쉼)
+  //   keep: 앞 맵의 세상 — 맵을 바꿀 때 그림판(renderer)과 차·탈것 그물은 그대로 이어 씀
+  constructor(canvas, track, o = {}) { if (!o.later) for (const _ of this._build(canvas, track, o)); }
+  static async make(canvas, track, o, rest) {
+    const w = new World(canvas, track, { ...o, later: true }); GLQ.on = true;
+    try { for (const k of w._build(canvas, track, o)) await rest(k); } finally { GLQ.on = false; }
+    return w;
+  }
+  *_build(canvas, track, { keep = null } = {}) {
     this.track = track;
     this.Q = pickQuality(); if (track.city) this.Q = CityWorld.tier(this.Q); // (도시: 해 그림자 없음 · 가는 네온이 안 깜빡이게 가장자리 다듬기)
-    setCheapLight(!!this.Q.cheap, !!this.Q.cheapNature); // (v0.102 아주 낮음: 길·땅·나무의 빛을 간단히 — 재질을 만들기 전에)
-    const r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    setGlow(null); setCheapLight(!!this.Q.cheap, !!this.Q.cheapNature); // (v0.102 아주 낮음: 길·땅·나무의 빛을 간단히 — 재질을 만들기 전에)
+    const r = keep ? keep.renderer : new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.baseDpr = dprFor(this.Q, window.devicePixelRatio || 1, window.innerWidth, window.innerHeight); // (v0.175 픽셀 수 한계)
     r.setPixelRatio(this.baseDpr);
     r.outputColorSpace = THREE.SRGBColorSpace;
@@ -556,7 +579,8 @@ export class World {
     // 하늘·해·구름 (조명용 큐브맵 포함)
     const Q = this.Q;
     this.shared = { uTime: { value: 0 } };
-    this.sky = new Sky(r, { envSize: Q.envSize, skySteps: Q.skySteps, cloudShadow: Q.cloudShadow, envStep: Q.envStep, pmremSize: Q.pmremSize, night: track.winter ? { ...NIGHT, aur: Q.name === 'min' ? 4 : Q.name === 'low' ? 6 : 10 } : null });
+    yield 0.06;
+    this.sky = new Sky(r, { envSize: Q.envSize, skySteps: Q.skySteps, cloudShadow: Q.cloudShadow, envStep: Q.envStep, pmremSize: Q.pmremSize, night: track.winter ? { ...NIGHT, aur: Q.name === 'min' ? 4 : Q.name === 'low' ? 6 : 10 } : null, share: keep && keep.sky });
     if (track.winter) { this.sky.uniforms.uGround.value.set(0.06, 0.09, 0.165); this.sky.uniforms.uSunR.value = 0.055; } // (v0.143 겨울: 눈밭에서 튀는 푸른 빛, 큰 보름달)
     scene.add(this.sky.dome);
     if (track.desert) { this.sky.uniforms.uGround.value.set(0.27, 0.125, 0.06); this.sky.uniforms.uLit.value = 1; } // (v0.116 사막: 차·그늘진 절벽에 비치는 땅도 붉은 모래빛, v0.117 조금 밝게 + 한낮 흰 구름)
@@ -564,8 +588,8 @@ export class World {
     this.sun = new THREE.DirectionalLight(0xffffff, 1);
     scene.add(this.sun, this.sun.target);
     // 해 그림자: 카메라 앞쪽 range m 사각형 (폰은 끔). 셰이더가 다시 만들어지지 않게 켠 채로 두고 밤엔 세기만 0
+    r.shadowMap.enabled = !!Q.shadow;
     if (Q.shadow) {
-      r.shadowMap.enabled = true;
       r.shadowMap.type = THREE.PCFShadowMap;
       const s = this.sun.shadow, R = Q.shadow.range;
       this.sun.castShadow = true;
@@ -577,7 +601,7 @@ export class World {
       s.radius = 2.5;
       // (v0.177 빠르게, 모습 그대로) 그림자 지도엔 차를 그림자 한 칸(높음 7cm)보다 잔 데가 없는 단계(그물 5.5cm)로 그림. 화면에 보이는 차는 그대로 자세히
       //   (사용자 PC 인텔 HD 4600 1080p: 내 차 그림자만 1.9ms였음 — 삼각형 18만 3천 → 6만 2천)
-      const sm = r.shadowMap, draw = sm.render.bind(sm);
+      const sm = r.shadowMap, draw = r._smDraw || (r._smDraw = sm.render.bind(sm));
       sm.render = (lights, sc, cam) => { const sw = this._shadowCars(); try { draw(lights, sc, cam); } finally { for (let i = 0; i < sw.length; i += 2) { sw[i].visible = true; sw[i + 1].visible = false; } sw.length = 0; } };
     }
 
@@ -589,14 +613,21 @@ export class World {
     Verlet.walls = this.city ? (x, z, r, out) => (track.obstacles ? track.obstacles.near(x, -z, r, out) : out) : null;
     fixSun(this.circuit ? SUN_FIXED : this.winter ? WINTER.moon : this.city ? CityWorld.SUN : null);
     setDay(this.desert ? DESERT.sun : null);
+    yield 0.14;
     this.terrain = this.circuit ? buildCircuitTerrain(track, track.edge) : buildTerrain(track, track.terrainOpts || {});
-    this._buildLand();
-    this._buildTrack();
-    this._buildTrees();
-    this._buildCar();
+    yield 0.2;
+    yield* this._buildLand();
+    yield 0.32;
+    yield* this._buildTrack();
+    yield 0.5;
+    yield* this._buildTrees();
+    yield 0.66;
+    yield* this._buildCar(keep);
+    yield 0.86;
     this.post = new Post(r, scene, this.camera, this.sky, {
       samples: Q.samples, fxaa: Q.fxaa, flat: true, meterMinY: 0.3, bloomDiv: Q.bloomDiv || 1, look: this.city ? 'CITY' : '',
     });
+    yield 0.9;
     this._buildNav();
     this.rigs = [{}]; this.rigIdx = 0; this.split = false; // (v0.042) 카메라·미니맵 묶음: 0 = 1P, 1 = 2P (한 화면 2인용)
     this.dyn = new DynRes(Q, () => this.resize(), true);
@@ -608,17 +639,33 @@ export class World {
     this._v1 = new THREE.Vector3();
     this._v2 = new THREE.Vector3();
     // 부서짐 (v0.034): 조각·연기·불꽃 (조각 그물은 지금 등급의 차에서 잘라 옴)
+    yield 0.94;
     const film = this.desert ? sandOnRoad(this.track) : null;
     this.wreck = new Wreck({ main: this.scene, kit: this.kit, track: this.track, sand: { k: Q.sand, wind: this.treeKit.uniforms.uWindDir.value, film: film && ((i) => film[i] || 0) } }); // (v0.118 모래 튐)
-    setTimeout(() => this._warm(), 1500); // 첫 화면이 뜬 뒤
-    setTimeout(() => this._loadHorse(), 1600); // (v0.095) 말도
-    setTimeout(() => this._loadRc(), 2200); // (v0.131) RC카도
-    setTimeout(() => this._loadSled(), 3400); // (v0.142) 썰매도
-    setTimeout(() => this._loadBike(), 4000); // (오토바이도)
-    setTimeout(() => this._loadBit(), 1200); // (v0.163 8비트 — 받을 파일이 없어 바로)
-    setTimeout(() => this._loadRunner(), 2800); // (v0.133) 마라토너도
-    setTimeout(() => this._loadClassic(), 1000); // (v0.080) 클래식 차·로봇 모양 — 첫 화면이 뜬 뒤 미리 (레이스 시작 때 멈칫하지 않게)
+    yield 0.98;
     this.resize();
+  }
+  // 탈것 모양을 다 받고, 내가 탈 것을 종류마다 한 대씩 만들어 둠 (고르기 화면에서 넘기거나 출발할 때 멈칫하지 않게). 지금 고른 것(first)부터, 하나마다 rest()로 쉼
+  async loadKits(first, rest) {
+    const L = ['classic', 'horse', 'bike', 'bit', 'rc', 'runner', 'sled'].sort((a, b) => (b === first) - (a === first));
+    await this._loadRider(); for (const k of L) { await rest(); if (this.gone) return; await this[`_load${k[0].toUpperCase()}${k.slice(1)}`](); await rest(); if (this.gone) return; this._spare(k); }
+  }
+  _spare(kind) { const k = this._myKind, m = this.meOut; this._myKind = kind; this._meOutside(); this._myKind = k; if (m) this._meOutside(); else { this.meOut.visible = false; this.meOut = null; } }
+  // 그리는 시늉(js/warm.js)으로: 만들어 둔 탈것이 다 보일 때 나올 셰이더 (하늘·후처리는 안 건드림 — 다른 화면을 그리는 중일 수 있어서)
+  drySpares() {
+    const L = [this._meSport, this._meCls, this._meHrs, this._meBk, this._meBt, this._meRc, this._meRn, this._meSl].filter(Boolean), v = L.map((g) => g.visible), r = this.renderer;
+    for (const g of L) g.visible = true;
+    r.setRenderTarget(this.post.composer.readBuffer); r.render(this.scene, this.camera); r.setRenderTarget(null); L.forEach((g, i) => { g.visible = v[i]; });
+  }
+  // 그리는 시늉(js/warm.js dry)만 한 뒤: 하늘·눈 밝기를 처음부터 다시 (시늉이라 실제로는 안 그려졌으므로)
+  fresh() { Object.assign(this.sky._env, { el: -999, time: -999, stage: -1 }); this.sky._view.h = -1; this._envJump = true; this.post.snap(); }
+
+  // 다른 맵으로 갈 때: 이 세상이 만든 그물·그림·그림판을 그래픽 카드에서 내림. 이어 쓸 것(그림판·탈것 그물·늘 같은 표 = _keep)은 남김
+  dispose() {
+    this.gone = true; if (this.renderer) this.renderer.setRenderTarget(null);
+    const skip = [this.renderer, this.track, window], kept = new Set(skip);
+    for (const k of ['kit', '_lodKits', ...KEEP]) eachGpu(this[k], kept, () => {});
+    eachGpu(this, kept, (o) => { if (!o._keep) o.dispose(); });
   }
 
   // 새 판: 길에 떨어진 조각·연기 치움 (차 모습은 각 차 손상이 처음으로 돌아갈 때 같이)
@@ -836,6 +883,7 @@ export class World {
   }
   // 클래식 모양을 다 불러옴: 지금 레이스의 클래식 차를 바꿔 그림
   _classicReady() {
+    if (this.gone) return;
     if (this._opp) this.setOpponents(this._opp.n, this._opp.liveries, this._opp.kinds);
     if (this.meOut) this._meOutside();
     if (this._ghKind && !this.ghost) this.setGhost(this._ghKind);
@@ -1213,7 +1261,7 @@ export class World {
   }
 
   // 땅(모래사장·덤불·바위 재질) + 먼 땅·산 + 바다
-  _buildLand() {
+  *_buildLand() {
     const Q = this.Q;
     this.lampU = makeLampUniforms();
     // 먼 숲 색 지도 (코스 가운데 기준)
@@ -1225,11 +1273,11 @@ export class World {
     FOREST.texSize = Q.trees.forestTex;
     const fcx = (bx0 + bx1) / 2, fcy = (by0 + by1) / 2;
     this.coastDist = this.circuit ? () => CIRCUIT_INLAND : this.desert || this.winter ? () => 0 : undefined; // (서킷: 늘 내륙 — 해송·사이프러스, 사막: 나무 없음)
-    const forestTex = forestDensityTexture(fcx, fcy, this.coastDist);
+    const forestTex = forestDensityTexture(fcx, fcy, this.coastDist); yield;
     this.forestInfo = { tex: forestTex, cx: fcx, cy: fcy, span: FOREST.texSpan, fade: [Q.trees.far * 0.75, Q.trees.far] };
     if (this.desert) this.desertTex = desertTextures(Math.min((Q.base || Q.name) === 'high' ? 8 : (Q.base || Q.name) === 'low' ? 2 : 4, this.renderer.capabilities.getMaxAnisotropy())); // (v0.117)
     const circ = this.circuit ? { cx: fcx, cy: fcy, r: Math.max(bx1 - bx0, by1 - by0) * 0.62 } : null;
-    if (this.winter) this._winterLand();
+    if (this.desert) yield; if (this.winter) { this._winterLand(); yield; }
     else this.groundMat = addLampPools(makeGroundMaterial(this.shared, { bump: Q.bump, forest: this.desert ? null : this.forestInfo, circuit: circ, desert: this.desert ? { floor: DESERT.floor, wash: DESERT.wash, tex: this.desertTex.uni, noise: this.sky.noise.texture, fine: (Q.base || Q.name) !== 'low' } : null }), this.lampU, 'lamp-ground'); if (Q.noiseTex && !this.winter) { bakeNoise(this.renderer); noiseTex(this.groundMat); }
     // 땅 (v0.029: 덩어리로 나눠 화면 밖 덩어리는 안 그림 — 점·법선은 같이 써서 모습은 그대로)
     //   자세한 땅(코스 둘레): 4×4 칸, 먼 땅: 코스 가운데 3km 안은 3×3 칸 + 그 밖은 방향별 8조각(폰은 4조각)
@@ -1237,9 +1285,9 @@ export class World {
     const center = [(T.x0 + X1) / 2, -(T.y0 + Y1) / 2];
     const grid = (x0, z0, x1, z1, k) => (x, z) => Math.min(k - 1, Math.max(0, Math.floor(((x - x0) / (x1 - x0)) * k))) + k * Math.min(k - 1, Math.max(0, Math.floor(((z - z0) / (z1 - z0)) * k)));
     this._tiles = (g, order) => { const t = new TileGroup().addTiles(splitGeometry(g, grid(T.x0, -Y1, X1, -T.y0, 4), center), this.groundMat); for (const m of t.children) m.renderOrder = order; return t; };
-    const tg = terrainGeometry(T); if (this.winter) this._iceAttr(tg);
+    const tg = terrainGeometry(T); if (this.winter) this._iceAttr(tg); yield;
     this.ground = this._tiles(tg, 5);
-    this.scene.add(this.ground);
+    this.scene.add(this.ground); yield;
     const [fine, mid, coarse] = Q.far;
     const R0 = 3000, nS = (Q.base || Q.name) === 'low' ? 4 : 8, inner = grid(center[0] - R0, center[1] - R0, center[0] + R0, center[1] + R0, 3);
     const farKey = (x, z) => {
@@ -1247,20 +1295,21 @@ export class World {
       if (Math.abs(dx) < R0 && Math.abs(dz) < R0) return inner(x, z);
       return 100 + (Math.floor(((Math.atan2(dz, dx) + PI) / (2 * PI)) * nS) % nS);
     };
-    this.farGround = new TileGroup().addTiles(splitGeometry(farTerrainGeometry(T, { fine, mid, coarse }), farKey, center), this.groundMat);
+    const fg = farTerrainGeometry(T, { fine, mid, coarse }); yield;
+    this.farGround = new TileGroup().addTiles(splitGeometry(fg, farKey, center), this.groundMat);
     this.scene.add(this.farGround);
     // (v0.101 빠르게, 모습 그대로) 넓고 무거운 땅은 차·길·나무 다음에 — 가려진 픽셀을 안 칠하게 (불투명한 것끼리라 순서가 바뀌어도 그림은 같음)
     for (const m of this.farGround.children) m.renderOrder = 6;
     if (this.circuit || this.desert || this.winter) { this.ocean = null; return; } // (서킷·사막: 바다 없음)
-    this.ocean = new Ocean(this.renderer, {
+    yield; this.ocean = new Ocean(this.renderer, {
       detailSize: Q.oceanDet, detailWaves: Q.oceanWaves, every: Q.oceanEvery, lace: Q.lace, fragWaves: Q.fragWaves, nearDeriv: Q.nearDeriv,
     });
     this.scene.add(this.ocean.mesh);
   }
 
-  _buildTrack() {
+  *_buildTrack() {
     if (this.city) { // 도시: 길·난간·건물·터널 (js/env/cityview.js)
-      this.cityW = new CityWorld(this); this.railView = this.cityW.view.rails;
+      this.cityW = new CityWorld(this); yield* this.cityW.build(); this.railView = this.cityW.view.rails;
       this.gantry = buildGantry(this.track, this.terrain, (o) => addLampPools(new THREE.MeshStandardMaterial(o), this.lampU)); this.scene.add(this.gantry); return;
     }
     if (this.circuit) { // (v0.044) 서킷: 아스팔트·연석·탈출로·자갈·벽·철망·관중석·피트·육교 (js/env/circuitview.js)
@@ -1273,12 +1322,12 @@ export class World {
       return;
     }
     const road = buildRoad(this.track, this.terrain, (o) => addLampPools(new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, ...o }), this.lampU));
-    road.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    yield; road.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     this.scene.add(road);
     road.children.slice(0, 3).forEach((m) => { m.renderOrder = 1; }); // (길 바닥·갓길: 차 다음에 — 차에 가린 픽셀을 안 칠하게)
     if (road.userData.verge) { this.verge = this._tiles(road.userData.verge, 5); this.verge.name = 'verge'; this.scene.add(this.verge); } // (v0.040) 갓길 → 땅 비탈
-    this.railView = road.userData.railView;
-    this._buildRoadside();
+    this.railView = road.userData.railView; yield;
+    this._buildRoadside(); yield;
     // 출발 신호 문 (v0.035): 출발선 위 F1식 철골 문 + 빨간 불
     this.gantry = buildGantry(this.track, this.terrain, (o) => addLampPools(new THREE.MeshStandardMaterial(o), this.lampU));
     this.scene.add(this.gantry);
@@ -1420,12 +1469,12 @@ export class World {
     };
   }
 
-  _buildTrees() {
+  *_buildTrees() {
     // (v0.161 사용자 "좀 늦게 불러와지는 버그") 사막·겨울 맵엔 숲 나무가 한 그루도 없는데 나무 모양·먼 나무 그림을 매번 다 만들고 있었음 → 안 만듦 (불러오기 약 40% 짧아짐)
     const Q = this.Q, QT = Q.trees, T = this.terrain, bare = !!(this.desert || this.winter || this.city);
     const kit = (this.treeKit = new TreeKit(this.renderer, { bare, leafTex: QT.leafTex, impCell: QT.impCell, a2c: Q.samples > 0, impBlend: QT.impBlend !== false, leafDensity: QT.leafDensity || 1, midDensity: QT.midDensity }));
     if (!bare) for (const m of [...Object.values(kit.bark), ...Object.values(kit.leaf), ...Object.values(kit.bark1), ...Object.values(kit.leaf1)]) addLampPools(m, this.lampU, 'lamp-tree');
-    const [fine, mid, coarse] = Q.far;
+    yield; const [fine, mid, coarse] = Q.far;
     const fh = farHeight(T, { fine, mid, coarse });
     const X1 = T.x0 + (T.nx - 1) * T.cell, Y1 = T.y0 + (T.ny - 1) * T.cell;
     const inside = (x, y) => x >= T.x0 && x <= X1 && y >= T.y0 && y <= Y1;
@@ -1435,7 +1484,7 @@ export class World {
     if (!bare) {
     const [bx0, bx1, by0, by1] = this.bbox, R = QT.far;
     const data = plant({ x0: bx0 - R, x1: bx1 + R, y0: by0 - R, y1: by1 + R }, heightAt, roadDist, this.track.wallHalf, this.coastDist, this._jumpClear());
-    this.forest = new Forest(kit, data, QT);
+    yield; this.forest = new Forest(kit, data, QT); yield;
     addLampPools(this.forest.impMat, this.lampU, 'lamp-imp');
     // 그림자: 가까운 나무 = 진짜 모양, 그림 나무 = 해 쪽을 보는 판 (둘 다 같은 바람·거리 섞임)
     this.forest.nearMeshes.forEach((m, k) => {
@@ -1462,24 +1511,24 @@ export class World {
       this.grass = null;
       this.props = new DesertPlants(kit, T, this.track.wallHalf, { ...Q.desert, a2c: Q.samples > 0, shadows: !!Q.shadow }); // (v0.117) 마른 덤불·풀
       for (const m of this.props.materials) addLampPools(m, this.lampU, 'lamp-prop');
-      this.scene.add(this.props.group);
-      this.desertList = desertProps(this.track, roadDist, heightAt);
+      this.scene.add(this.props.group); yield;
+      this.desertList = desertProps(this.track, roadDist, heightAt); yield;
       this.desertProps = buildDesertProps(this.desertList, heightAt, (m) => addLampPools(m, this.lampU, 'lamp-desert'), { shadows: !!Q.shadow, track: this.track, tex: this.desertTex.uni, noise: this.sky.noise.texture, fine: (Q.base || Q.name) !== 'low' });
-      this.scene.add(this.desertProps);
+      this.scene.add(this.desertProps); yield;
       const lamp = (m) => addLampPools(m, this.lampU, 'lamp-desert');
-      this.scene.add(buildDesertSide(desertSide(this.track, heightAt), lamp, { shadows: !!Q.shadow })); // (v0.117) 전봇대·표지판
+      this.scene.add(buildDesertSide(desertSide(this.track, heightAt), lamp, { shadows: !!Q.shadow })); yield; // (v0.117) 전봇대·표지판
       this.life = new DesertLife({ track: this.track, terrain: T, kit, lamp, noise: this.sky.noise.texture, low: (Q.base || Q.name) === 'low', min: Q.name === 'min' }); // (v0.117) 회전초·독수리·모래바람
       this.scene.add(this.life.group);
       return;
     }
     // 가까운 풀 (가드레일 바깥부터)
-    if (Q.grass) this.grass = new Grass(T, { roadClear: this.track.wallHalf + 0.4, grid: Q.grass.grid, cell: Q.grass.cell, forest: this.forestInfo, shared: this.shared });
+    yield; if (Q.grass) this.grass = new Grass(T, { roadClear: this.track.wallHalf + 0.4, grid: Q.grass.grid, cell: Q.grass.cell, forest: this.forestInfo, shared: this.shared });
     if (this.grass) {
-      noiseTex(addLampPools(this.grass.material, this.lampU, 'lamp-grass'));
+      { const m = addLampPools(this.grass.material, this.lampU, 'lamp-grass'); if (Q.noiseTex) noiseTex(m); }
       this.grass.mesh.receiveShadow = true; this.grass.mesh.renderOrder = 2;
       this.scene.add(this.grass.mesh);
     }
-    // 3D 덤불·바위 (가까운 것만)
+    yield; // 3D 덤불·바위 (가까운 것만)
     this.props = new Props(kit, T, this.track.wallHalf, { ...Q.props, leafDensity: QT.leafDensity || 1, a2c: Q.samples > 0, shadows: !!Q.shadow });
     for (const m of this.props.materials) addLampPools(m, this.lampU, 'lamp-prop');
     this.scene.add(this.props.group);
@@ -1498,7 +1547,7 @@ export class World {
   }
   _iceAttr(g) { const P = g.attributes.position, a = new Float32Array(P.count); for (let i = 0; i < P.count; i++) { const d = lakeDist(P.getX(i), -P.getZ(i)); a[i] = Math.min(1, Math.max(0, 0.5 - d / 12)); } g.setAttribute('aIce', new THREE.BufferAttribute(a, 1)); }
 
-  _buildCar() {
+  *_buildCar(keep) {
     // 바깥 세상 쪽: 카메라·내 헤드라이트만 (차 위치를 따라감)
     const car = new THREE.Group();
     car.rotation.order = 'YXZ'; // 방향(yaw) 다음 앞뒤 기울기(pitch)
@@ -1514,8 +1563,9 @@ export class World {
     car.add(this.headlight, this.headlight.target);
 
     // 차 그물·재질 (모든 스포츠카가 같이 씀) + 먼 모양들 (불러올 때 미리 — 레이스 시작할 때 멈칫하지 않게)
-    this.kit = new CarKit(this.renderer, { level: this.Q.base || this.Q.name });
-    this._lodKits = this._makeLodKits();
+    const lv = this.Q.base || this.Q.name; if (keep) for (const k of KEEP) this[k] = keep[k];
+    if (keep && keep.kit.level === lv) { this.kit = keep.kit; this._lodKits = keep._lodKits; }
+    else { if (keep) eachGpu([keep.kit, keep._lodKits], new Set([this.renderer]), (o) => o.dispose()); this.kit = new CarKit(this.renderer, { level: lv }); yield 0.78; this._lodKits = this._makeLodKits(); }
     this._myLv = LIVERIES[0];
     this._hbCam = 0; // (v0.050) 사이드 당기는 중 0→1 (3인칭 카메라가 차 방향을 조금 빨리 따라감)
     // 차 뒤쪽 시야: 화면 밖 뒤에 있는 나무·덤불도 이 안이면 그림자를 드리움 (해가 뒤에 있을 때 길 위 나무 그림자)

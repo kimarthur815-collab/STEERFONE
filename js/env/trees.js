@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { makeTree, SPECIES } from './treegen.js';
 import { drawLeafTextures } from './treetex.js';
 import { NOISE_GLSL } from './sky.js';
+import { bake } from '../warm.js';
 
 export const TREE = {
   variants: 5, // 종류마다 모양 수 (사용자 결정)
@@ -376,10 +377,11 @@ export class TreeKit {
       if (!mats[key]) mats[key] = bakeMaterial(kind, pass, kind === 'bark' ? null : this.tex[v.leafTex], SPECIES.indexOf(v.species));
       return mats[key];
     };
+    this.impInfo = this.variants.map((v) => { const y0 = -0.4, H = v.height - y0, k = 1 / (1 - 2 * TREE.pad), bot = y0 - (H * (k - 1)) / 2; return [v.radius * k, v.height + (H * (k - 1)) / 2 - bot, bot]; });
+    bake(() => {
     const prevRT = r.getRenderTarget(), prevAuto = r.autoClear, prevCC = r.getClearColor(new THREE.Color()), prevCA = r.getClearAlpha();
     r.autoClear = false;
-    for (const rt of [colRT, norRT]) { r.setRenderTarget(rt); r.setClearColor(0x000000, 0); r.clear(true, false, false); }
-    this.impInfo = [];
+    for (const rt of [colRT, norRT]) { rt.texture.generateMipmaps = false; r.setRenderTarget(rt); r.setClearColor(0x000000, 0); r.clear(true, false, false); }
     const passes = [[cellCol, colRT, 'color', new THREE.Color(0.035, 0.05, 0.025)], [cellNor, norRT, 'normal', new THREE.Color(0.5, 1.0, 0.5)]];
     const total = rows * F;
     let done = 0;
@@ -389,7 +391,6 @@ export class TreeKit {
       cam.left = -R * k; cam.right = R * k;
       cam.bottom = y0 - (H * (k - 1)) / 2; cam.top = v.height + (H * (k - 1)) / 2;
       cam.updateProjectionMatrix();
-      this.impInfo[row] = [R * k, cam.top - cam.bottom, cam.bottom];
       for (let f = 0; f < F; f++) {
         const a = (f / F) * Math.PI * 2;
         cam.position.set(Math.cos(a) * 60, 0, Math.sin(a) * 60);
@@ -416,11 +417,13 @@ export class TreeKit {
     r.setRenderTarget(prevRT);
     r.autoClear = prevAuto;
     r.setClearColor(prevCC, prevCA);
+    if (r.warm) return; // (셰이더만 시켜 두는 차례 — 진짜로 그린 뒤에 버림)
     for (const m of Object.values(mats)) m.dispose();
     copyMat.dispose();
     quad.geometry.dispose();
     cellCol.dispose();
     cellNor.dispose();
+    });
     this.impColor = colRT.texture;
     this.impNormal = norRT.texture;
     this.impRTs = [colRT, norRT];

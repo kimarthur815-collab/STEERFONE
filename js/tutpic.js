@@ -1,6 +1,7 @@
 // 튜토리얼 그림 (v0.146 사용자 결정 "큰 그림으로 보여 주기"): 왼쪽은 차가 어떻게 되는지, 오른쪽은 무엇을 누르는지 — 같은 박자로 되풀이되는 SVG
 // step: 'drive' | 'drift' | 'boost' | 'back' | 'light', dev: 'kb' 키보드 · 'wheel' 핸들 폰 · 'solo' 이 폰(기울이기) · 'wbtn'·'sbtn' 버튼, kind 탈것, color 탈것 색 번호
 import { ko } from './ko.js';
+import { asset } from './assets.js';
 const RED = '#d8222b', ON = '#ffc400', KEY = '#26282c', INK = '#f2f3f5'; // (v0.170 새 화면: 누르는 건 노랑, 글쇠는 흰색)
 // 켜졌다 꺼지는 덮개: ts = [[켜짐, 꺼짐], …] (0~1)
 const blink = (ts, dur) => {
@@ -50,7 +51,7 @@ export function tutPic(step, { dev = 'kb', kind = 'sport', color = 0, boost = ko
     const D = [[0.3, 0.72]]; R = control(dev, { gas: [[0, 1]], left: [[0.26, 0.74]], drift: D }, dur, { v: [0, 0, -32, -32, 0, 0], t: [0, 0.2, 0.32, 0.7, 0.84, 1] }, boost) + (dev === 'sbtn' ? '' : word(240, 13, ko('꺾으면서 같이!'), D, dur, ON, 14));
   } else if (step === 'boost') { // 능력: 스포츠카는 불꽃, 나머지는 그 탈것 그림
     dur = 3; const tap = dev === 'wheel' || dev === 'solo', hold = kind === 'sport' || kind === 'bike', on = tap ? [[0.2, 0.27], [0.34, hold ? 0.9 : 0.42]] : [[0.3, hold ? 0.9 : 0.42]], a = on[on.length - 1][0] + 0.03;
-    const img = (extra) => `<g transform="translate(80 84)"><g>${extra}<image href="img/vehicles/${kind}-${color}.webp" x="-62" y="-42" width="124" height="84"/></g></g>`;
+    const img = (extra) => `<g transform="translate(80 84)"><g>${extra}<image href="${asset(`img/vehicles/${kind}-${color}.webp`)}" x="-62" y="-42" width="124" height="84"/></g></g>`;
     L = `<g stroke="#5c6270" stroke-width="3">${[18, 44, 116, 142].map((x, i) => `<path d="M${x} -30V190" stroke-dasharray="26 34"><animate attributeName="stroke-dashoffset" dur="${(0.5 + i * 0.07).toFixed(2)}s" repeatCount="indefinite" values="0;-60"/></path>`).join('')}</g>`;
     if (kind === 'sport') L += `<g transform="translate(80 92)"><g>${anim('translate', dur, ['0 14', '0 14', '0 -26', '0 -26', '0 14'], [0, a, a + 0.2, 0.9, 1])}<g transform="scale(1.5)"><g opacity="0"><path d="M-6 16L-3 42L0 18L3 42L6 16Z" fill="#ffb02e"/><path d="M-3 16L0 32L3 16Z" fill="#fff3c4"/>${blink([[a, 0.9]], dur)}</g>${car}</g></g></g>`;
     else if (kind === 'bike') L += img(anim('rotate', dur, ['0 -34 30', '0 -34 30', '-26 -34 30', '-26 -34 30', '0 -34 30'], [0, a, a + 0.1, 0.9, 1]));
@@ -77,14 +78,14 @@ export function tutPic(step, { dev = 'kb', kind = 'sport', color = 0, boost = ko
 }
 // (v0.161 사용자 결정 '시작 누르면 그림 카드 한 번') 그랑프리·서바이벌 설명 그림. kind·color: 내 탈것, maps: 맵 id들 (그랑프리에서 도는 차례), n: 맵 수
 const CUP = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})"><path d="M-9 -11H9V-4A9 9 0 0 1 2 4V8H6V11H-6V8H-2V4A9 9 0 0 1 -9 -4Z" fill="#ffcf1a"/><path d="M-9 -8H-13A5 5 0 0 0 -8 0M9 -8H13A5 5 0 0 1 8 0" fill="none" stroke="#ffcf1a" stroke-width="2"/></g>`;
-const veh = (kind, color, w, h) => `<image href="img/vehicles/${kind}-${color}.webp" x="${-w / 2}" y="${-h}" width="${w}" height="${h}" preserveAspectRatio="xMidYMax meet"/>`;
+const veh = (kind, color, w, h) => `<image href="${asset(`img/vehicles/${kind}-${color}.webp`)}" x="${-w / 2}" y="${-h}" width="${w}" height="${h}" preserveAspectRatio="xMidYMax meet"/>`;
 export function rulePic(rule, { kind = 'sport', color = 0, maps = [], n = 3 } = {}) {
   const dur = 6.4; let s = '';
   if (rule === 'gp') { // 맵마다 등수 점수를 받아 합계에 쌓임
     const w = n === 2 ? 112 : 92, gap = n === 2 ? 20 : 10, x0 = (320 - (w * n + gap * (n - 1))) / 2, h = 54, pts = n === 2 ? [10, 8] : [10, 6, 8], pos = { 10: 1, 8: 2, 6: 3 }, W = 0.78 / n; let sum = 0; const cx = (i) => x0 + i * (w + gap) + w / 2;
     for (let i = 0; i < n; i++) {
       const a = 0.02 + i * W, b = a + W, m = maps[i % Math.max(1, maps.length)]; sum += pts[i];
-      s += `<g transform="translate(${cx(i) - w / 2} 10)"><clipPath id="rlC${i}"><rect width="${w}" height="${h}"/></clipPath><g clip-path="url(#rlC${i})"><image href="img/maps/${m}.jpg" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice"/><rect width="${w}" height="${h}" fill="#0b0c0f" opacity=".62"><animate attributeName="opacity" dur="${dur}s" repeatCount="indefinite" calcMode="discrete" values=".62;.08;.62" keyTimes="0;${a};${b > 0.97 ? 0.97 : b}"/></rect></g>`
+      s += `<g transform="translate(${cx(i) - w / 2} 10)"><clipPath id="rlC${i}"><rect width="${w}" height="${h}"/></clipPath><g clip-path="url(#rlC${i})"><image href="${asset(`img/maps/${m}.jpg`)}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice"/><rect width="${w}" height="${h}" fill="#0b0c0f" opacity=".62"><animate attributeName="opacity" dur="${dur}s" repeatCount="indefinite" calcMode="discrete" values=".62;.08;.62" keyTimes="0;${a};${b > 0.97 ? 0.97 : b}"/></rect></g>`
         + `<rect width="${w}" height="${h}" fill="none" stroke="${ON}" stroke-width="3" opacity="0">${blink([[a, b]], dur)}</rect><text x="6" y="12" class="tp-k" style="text-anchor:start">${ko`맵 ${i + 1}`}</text></g>`
         + word(cx(i), 78, ko`${pos[pts[i]]}등 +${pts[i]}점`, [[a + W * 0.55, 0.98]], dur, ON, 14)
         + word(150, 128, ko`합계 ${sum}점`, [[a + W * 0.55, i < n - 1 ? b + W * 0.55 : 0.98]], dur, INK, 22);

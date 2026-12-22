@@ -1,0 +1,41 @@
+// 기다리지 않게 준비하기 (v0.202)
+// 1) 셰이더: 그래픽 카드가 셰이더를 만드는 데 하나에 수십 ms가 걸리는데, 예전엔 그릴 때마다 하나씩 만들고 다 될 때까지 화면이 멈춰서 기다렸음
+//    → 한 화면을 '그리는 시늉'만 해서(dry) 나올 셰이더를 한꺼번에 시켜 두고, 나란히 만들어지는 동안 화면은 그대로 움직임 → 다 되면 진짜로 그림
+//    (three를 조금 고쳐 둠: tools/three-patch.py — renderer.warm이 있으면 그리기를 부를 때 셰이더만 시키고 넘어감)
+// 2) 만들면서 미리 구워 두는 그림들(하늘 표·나무 그림·도시 둘레 비침): 셰이더가 다 된 뒤에 몰아서 (GLQ)
+// 3) nap: 일을 잘게 나눠서 사이사이 쉼 — 만드는 동안에도 단추를 누르면 바로 반응하게
+import { Frustum } from 'three';
+
+const isTex = (v) => !!v && v.isTexture && !v.isRenderTargetTexture && !v.isFramebufferTexture;
+export function dry(r, fn) {
+  const P = new Set(), T = new Set(), seen = new Set(), see = Frustum.prototype.intersectsObject;
+  r.warm = (program, m) => { P.add(program); if (seen.has(m)) return; seen.add(m);
+    for (const k in m) if (isTex(m[k])) T.add(m[k]);
+    for (const k in m.uniforms || {}) { const v = m.uniforms[k] && m.uniforms[k].value; if (isTex(v)) T.add(v); else if (Array.isArray(v)) for (const t of v) if (isTex(t)) T.add(t); } };
+  Frustum.prototype.intersectsObject = () => true; // (화면 밖에 있는 것도)
+  try { fn(); } finally { r.warm = null; Frustum.prototype.intersectsObject = see; }
+  return { P, T };
+}
+export const GLQ = { on: false, list: [] };
+// 굽기 (그림판을 바꿔 가며 그리는 일). 잘게 나눠 만드는 중이면 모아 두고, 아니면 바로. fn은 시늉(dry)과 진짜로 두 번 불릴 수 있음
+export const bake = (fn) => { if (GLQ.on) GLQ.list.push(fn); else fn(); };
+
+const CH = new MessageChannel(), Q = []; let napT = 0;
+CH.port1.onmessage = () => { napT = performance.now(); for (const f of Q.splice(0)) f(); };
+const later = (f) => { Q.push(f); CH.port2.postMessage(0); };
+// 쉰 지 ms가 안 됐으면 그냥 이어서, 넘었으면 한 번 쉼 (0: 꼭 쉼)
+export const nap = (ms = 9) => (performance.now() - napT < ms ? null : new Promise(later));
+
+// 셰이더가 다 만들어질 때까지. 못 물어보는 브라우저(KHR_parallel_shader_compile 없음)면 바로 끝남
+async function ready(P, limit = 9000) {
+  const left = new Set(P), t0 = performance.now();
+  while (left.size && performance.now() - t0 < limit) { for (const p of left) if (p.isReady()) left.delete(p); if (left.size) await new Promise((f) => setTimeout(f, 8)); }
+}
+// r로 draw()를 그릴 준비: 셰이더를 나란히 만들고 · 자리 이름을 받아 두고 · 그림을 올리고 · 모아 둔 굽기를 함
+export async function prepare(r, draw) {
+  const jobs = GLQ.list.splice(0), { P, T } = dry(r, () => { for (const f of jobs) f(); draw(); });
+  await nap(0); await ready(P);
+  for (const p of P) { p.getUniforms(); p.getAttributes(); await nap(); }
+  for (const t of T) if (t.image && t.version > 0) { r.initTexture(t); await nap(); }
+  for (const f of jobs) { f(); await nap(); }
+}

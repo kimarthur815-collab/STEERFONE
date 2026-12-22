@@ -5,6 +5,7 @@
 // 공기에 잡히는 정도도 알갱이 크기대로 (굵은 건 멀리 포물선, 고운 건 금방 멈춰 바람을 탐)
 // 움직임은 셰이더가 "나온 때 + 처음 속도"로 바로 셈함 → 프레임마다 알갱이를 하나하나 안 옮기고, 새로 나온 것만 그래픽 카드로 보냄
 import * as THREE from 'three';
+import { asset } from '../assets.js';
 
 export const SAND = {
   rate: { sheet: 110, grain: 40, puff: 42, plume: 8 }, // 바퀴 하나가 1초에 내는 수 ('높음', 모래밭을 빨리 달릴 때): 줄기 · 굵은 알갱이 · 짙은 먼지 · 오래 남는 먼지
@@ -140,7 +141,7 @@ export class SandSpray {
     const w = wind ? Math.hypot(wind.x, wind.y) || 1 : 1;
     this.uni = { uSun: { value: new THREE.Vector3() }, uAmb: { value: new THREE.Vector3() }, uSunV: uni.uSunV, tS: { value: none }, uT: { value: 0 }, uShut: { value: SAND.shut }, uCamV: { value: new THREE.Vector3() },
       uWind: { value: wind ? new THREE.Vector3((wind.x / w) * SAND.wind, 0, (wind.y / w) * SAND.wind) : new THREE.Vector3() } };
-    this.ready = new Promise((ok) => new THREE.TextureLoader().load('assets/fx/sand.webp?v=118', (t) => { t.anisotropy = 1; this.uni.tS.value = t; ok(); }, undefined, () => { console.warn('sand texture'); ok(); }));
+    this.ready = new Promise((ok) => new THREE.TextureLoader().load(asset('assets/fx/sand.webp'), (t) => { t.anisotropy = 1; this.uni.tS.value = t; ok(); }, undefined, () => { console.warn('sand texture'); ok(); }));
     const m = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: this.uni, transparent: true, depthWrite: false });
     this.mesh = new THREE.Mesh(g, m);
     this.mesh.name = 'sand'; this.mesh.frustumCulled = false; this.mesh.renderOrder = 2; this.mesh.visible = false;

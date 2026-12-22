@@ -10,6 +10,7 @@ import { ko, josa } from './ko.js';
 import { VERSION } from './version.js';
 import { VEHICLES } from './vehicles.js';
 import { Hexagon, SkillCard } from './pick/hexagon.js';
+import { asset } from './assets.js';
 
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `v${VERSION}`; try { sessionStorage.removeItem('steerfone.again'); } catch (e) { /* */ }
@@ -234,7 +235,7 @@ function pCars(v) {
   $('carScreen').style.setProperty('--hc', v.hc); $('carScreen').classList.toggle('duo', !!v.tag); $('pcTag').textContent = v.tag;
   if (v.kind !== pCar.kind) { $('pcName').textContent = V.name; $('pcLine').textContent = V.line; pHex.set(v.kind); pSkill.set(v.kind); }
   pCols(v);
-  const src = `img/vehicles/${v.kind}-${v.paint}.webp`, im = $('pcImg');
+  const src = asset(`img/vehicles/${v.kind}-${v.paint}.webp`), im = $('pcImg');
   if (!im.src.endsWith(src)) { im.src = src; if (dir) { im.style.setProperty('--d', dir); im.classList.remove('sw'); void im.offsetWidth; im.classList.add('sw'); } }
   $('pcGo').textContent = v.next;
   $('pcWait').hidden = v.mine; $('pcWait').textContent = v.mine ? '' : ko`${v.who}P가 고르는 중이에요`; $('carScreen').classList.toggle('wait', !v.mine);
