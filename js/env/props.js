@@ -59,6 +59,9 @@ export function plantProps(T, wallHalf, kind) {
   return { n: out.x.length, ...out };
 }
 
+// 그래픽 카드에 다시 올릴 자리 (아직 안 올린 자리가 있으면 합침 — 올린 뒤에는 three가 비움)
+const outBy = (f, x, y, h) => { let m = Infinity; for (const { normal: q, constant: k } of f.planes) m = Math.min(m, q.x * x + q.y * h - q.z * y + k); return m; }; // 화면 안으로 얼마나 들어와 있나 (가장 가까운 면까지 m, 밖이면 −)
+function changed(t, a, k) { const [u] = t.updateRanges; if (u) { const e = Math.max(u.start + u.count, a + k); u.start = Math.min(u.start, a); u.count = e - u.start; } else t.addUpdateRange(a, k); t.needsUpdate = true; }
 // 가까운 것만 모양별 인스턴스로 (나무 Forest.update와 같은 방식). parts[v] = [{ geo, mat, depth }, ...], bound[v] = [반지름, 높이]
 // from: 이보다 가까운 건 안 담음 (가까운 쪽은 자세한 모양 세트가 맡음)
 export class NearSet {
@@ -75,13 +78,16 @@ export class NearSet {
       M.toArray(this.mats, i * 16);
       this.cols.set(tint(i), i * 3);
     }
-    this.G = 32;
-    this.grid = new Map();
+    // 32m 칸으로 묶음 (남북 → 동서 차례): 칸마다 든 것 번호와 다 들어가는 공 (x·y 가로 자리, h 세로 자리, w 가로 반지름, r 공 반지름)
+    const G = (this.G = 32), num = (gx, gy) => (gy + 4096) * 8192 + gx + 4096, E = (this.at = new Float64Array(n * 4)); this.num = num; this.grid = new Map();
     for (let i = 0; i < n; i++) {
-      const key = `${Math.floor(data.x[i] / this.G)},${Math.floor(data.y[i] / this.G)}`;
-      let a = this.grid.get(key);
-      if (!a) this.grid.set(key, (a = []));
-      a.push(i);
+      const [R, H] = bound[data.v[i]], s = data.s[i]; E.set([data.x[i], data.y[i], data.z[i] + H * 0.5 * s, Math.max(R, H) * s], i * 4);
+      const gx = Math.floor(data.x[i] / G), gy = Math.floor(data.y[i] / G); let c = this.grid.get(num(gx, gy)); if (!c) this.grid.set(num(gx, gy), (c = { gx, gy, list: [] })); c.list.push(i);
+    }
+    this.cells = [...this.grid.values()].sort((a, b) => a.gy - b.gy || a.gx - b.gx);
+    for (const c of this.cells) {
+      const mid = [0, 1, 2].map((k) => { const L = c.list.map((i) => E[i * 4 + k]); return (Math.min(...L) + Math.max(...L)) / 2; }); [c.x, c.y, c.h] = mid; c.w = c.r = 0;
+      for (const i of c.list) { const w = Math.hypot(E[i * 4] - c.x, E[i * 4 + 1] - c.y); c.w = Math.max(c.w, w); c.r = Math.max(c.r, Math.hypot(w, E[i * 4 + 2] - c.h) + E[i * 4 + 3]); }
     }
     this.meshes = parts.map((list) => list.map(({ geo, mat, depth }) => {
       const m = new THREE.InstancedMesh(geo, mat, nearMax);
@@ -95,46 +101,35 @@ export class NearSet {
       this.group.add(m);
       return m;
     }));
-    this._sph = new THREE.Sphere();
+    this.some = []; this.last = this.meshes.map(() => new Int32Array(nearMax).fill(-1)); this.n = this.meshes.map(() => 0); this.lo = this.n.slice(); this.hi = this.n.slice(); // 모양마다: 자리에 담긴 것 번호 · 담은 수 · 바뀐 자리 처음·끝
   }
+  redo() { for (const L of this.last) L.fill(-1); } // mats를 고쳤으면 (다음 장에 다시 담음)
 
+  // 화면에 드는 것만 골라 담음. (v0.202 빠르게, 담기는 것과 차례는 예전 그대로: 칸째로 먼저 보고, 지난 장에 그 자리에 있던 것이면 그대로 둠.
+  //   예전엔 1.5km까지 32m 빈칸 9천 개를 장마다 뒤져서 겨울 맵이 한 장에 6ms를 더 썼음)
   update(camPos, frustum) {
-    const d = this.data, G = this.G, reach = this.near + 2;
-    const cx = camPos.x, cy = -camPos.z, r2 = reach * reach, sph = this._sph;
-    for (const list of this.meshes) for (const m of list) m.count = 0;
-    for (let gy = Math.floor((cy - reach) / G); gy <= Math.floor((cy + reach) / G); gy++) {
-      for (let gx = Math.floor((cx - reach) / G); gx <= Math.floor((cx + reach) / G); gx++) {
-        const list = this.grid.get(`${gx},${gy}`);
-        if (!list) continue;
-        for (const i of list) {
-          const dx = d.x[i] - cx, dy = d.y[i] - cy, dd = dx * dx + dy * dy;
-          if (dd > r2 || dd < this.from2) continue;
-          const [R, H] = this.bound[d.v[i]];
-          if (frustum) {
-            sph.center.set(d.x[i], d.z[i] + H * 0.5 * d.s[i], -d.y[i]);
-            sph.radius = Math.max(R, H) * d.s[i];
-            if (!frustum.intersectsSphere(sph)) continue;
-          }
-          const ms = this.meshes[d.v[i]];
-          const k = ms[0].count;
-          if (k >= this.nearMax) continue;
-          const M = this.mats, C = this.cols;
-          for (const m of ms) { // (v0.029: subarray 없이 바로 복사 — 매 프레임 새 물건이 안 생기게)
-            const A = m.instanceMatrix.array, B = m.instanceColor.array;
-            for (let e = 0; e < 16; e++) A[k * 16 + e] = M[i * 16 + e];
-            B[k * 3] = C[i * 3]; B[k * 3 + 1] = C[i * 3 + 1]; B[k * 3 + 2] = C[i * 3 + 2];
-            m.count = k + 1;
-          }
-        }
-      }
-    }
-    for (const list of this.meshes) {
+    const G = this.G, reach = this.near + 2, V = [camPos.x, -camPos.z, reach, Math.sqrt(this.from2)], P = frustum ? frustum.any || [frustum] : [], C = this.cells; // (any: 여러 화면 — 하나에라도 들면 담음)
+    const x0 = Math.floor((V[0] - reach) / G), x1 = Math.floor((V[0] + reach) / G), y0 = Math.floor((V[1] - reach) / G), y1 = Math.floor((V[1] + reach) / G);
+    this.n.fill(0); this.lo.fill(1e9); this.hi.fill(-1);
+    if ((x1 - x0 + 1) * (y1 - y0 + 1) < C.length) { for (let gy = y0; gy <= y1; gy++) for (let gx = x0; gx <= x1; gx++) { const c = this.grid.get(this.num(gx, gy)); if (c) this._cell(c, V, P); } }
+    else for (const c of C) if (c.gx >= x0 && c.gx <= x1 && c.gy >= y0 && c.gy <= y1) this._cell(c, V, P);
+    this.meshes.forEach((list, v) => {
       for (const m of list) {
-        m.visible = m.count > 0;
-        if (!m.count) continue;
-        m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, m.count * 16); m.instanceMatrix.needsUpdate = true;
-        m.instanceColor.clearUpdateRanges(); m.instanceColor.addUpdateRange(0, m.count * 3); m.instanceColor.needsUpdate = true;
+        m.count = this.n[v]; m.visible = m.count > 0; if (this.hi[v] < 0) continue;
+        const a = this.lo[v], k = this.hi[v] - a + 1; changed(m.instanceMatrix, a * 16, k * 16); changed(m.instanceColor, a * 3, k * 3);
       }
+    });
+  }
+  _cell(c, [cx, cy, reach, from], P) {
+    const D = Math.hypot(c.x - cx, c.y - cy); if (D - c.w > reach || D + c.w < from) return;
+    const some = this.some; some.length = 0; let all = !P.length; for (const f of P) { const m = outBy(f, c.x, c.y, c.h); if (m > c.r) all = true; else if (m >= -c.r) some.push(f); } if (!all && !some.length) return; // 칸째로: 다 안 · 걸침 · 다 밖
+    const near = D + c.w < reach && D - c.w > from, E = this.at, r2 = reach * reach, vs = this.data.v;
+    for (const i of c.list) {
+      const o = i * 4, x = E[o], y = E[o + 1]; if (!near) { const dx = x - cx, dy = y - cy, dd = dx * dx + dy * dy; if (dd > r2 || dd < this.from2) continue; }
+      if (!all) { let ok = false; for (const f of some) if (outBy(f, x, y, E[o + 2]) >= -E[o + 3]) ok = true; if (!ok) continue; }
+      const v = vs[i], k = this.n[v], L = this.last[v]; if (k >= this.nearMax) continue; this.n[v] = k + 1; if (L[k] === i) continue;
+      L[k] = i; if (k < this.lo[v]) this.lo[v] = k; if (k > this.hi[v]) this.hi[v] = k; const M = this.mats, C = this.cols;
+      for (const m of this.meshes[v]) { const A = m.instanceMatrix.array, B = m.instanceColor.array; for (let e = 0; e < 16; e++) A[k * 16 + e] = M[i * 16 + e]; for (let e = 0; e < 3; e++) B[k * 3 + e] = C[i * 3 + e]; }
     }
   }
 }

@@ -1,6 +1,6 @@
 // 받은 파일을 기기에 저장해 두고 다음부터는 그것으로 바로 엶 (v0.202 사용자 "로딩시간 1초로 아예 기다릴 일 없게")
 //   주소 뒤에 ?v=내용값이 붙은 파일(코드·모델·그림·소리): 내용이 바뀌면 값도 바뀌므로 저장한 것을 그대로 씀. 저장하기 전에 내용값이 맞는지 봄 (tools/build.mjs와 같은 셈)
-//   페이지(html): 새 판이 있을 수 있어 먼저 서버에 물어보고, 0.8초 안에 답이 없거나 인터넷이 끊겼으면 저장해 둔 것
+//   페이지(html): 새 판이 있을 수 있어 먼저 서버에 물어보고, 0.5초 안에 답이 없거나 인터넷이 끊겼으면 저장해 둔 것
 const NAME = 'steerfone';
 addEventListener('install', () => skipWaiting());
 addEventListener('activate', (e) => e.waitUntil(Promise.all([clients.claim(), registration.navigationPreload && registration.navigationPreload.enable()])));
@@ -13,7 +13,7 @@ async function page(e, u) {
   const c = await caches.open(NAME), key = u.origin + u.pathname, old = await c.match(key);
   const net = (async () => { const a = (await e.preloadResponse) || (await fetch(e.request)); if (a.ok && !a.redirected) await c.put(key, a.clone()); return a.ok || !old ? a : old; })();
   e.waitUntil(net.catch(() => {}));
-  return old ? Promise.race([net.catch(() => old), new Promise((f) => setTimeout(() => f(old), 800))]) : net;
+  return old ? Promise.race([net.catch(() => old), new Promise((f) => setTimeout(() => f(old), 500))]) : net;
 }
 async function kept(e) {
   const url = e.request.url, c = await caches.open(NAME), had = await c.match(url); if (had) return had;

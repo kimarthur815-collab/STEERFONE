@@ -95,6 +95,7 @@ export class CityWorld {
     for (const g of w.opponents) g.setLamps(amt); if (w.classicKit) w.classicKit.setLamps(amt); if (w.meOut && !w.meOut.classic) w.meOut.setLamps(amt);
     w.treeKit.uniforms.uTime.value = w.time; w.treeKit.uniforms.uViewPos.value.copy(cam);
     this.view.update(second ? 0 : dt, cam); this._ghost(this.follow || w.meOut, at.x, at.y, at.z); this.view.reflect(w.camera, at);
-    const p = w.post, u = p.grade.uniforms; u.uRange.value.set(0, 0); p.exposure = 0.96; p.night = 0; u.uLift.value = 1; p.bloom.strength = 0.13; p.bloom.radius = 0.42; p.bloom.threshold = 1.3; p.render(dt);
+    const p = w.post, u = p.grade.uniforms; u.uRange.value.set(0, 0); p.exposure = 0.96; p.night = 0; u.uLift.value = 1; p.bloom.strength = 0.13; p.bloom.radius = 0.42; p.bloom.threshold = 1.3;
+    w.scene.matrixWorldAutoUpdate = !this.view.mirror; p.render(dt); w.scene.matrixWorldAutoUpdate = true; // (물체 자리는 길 거울을 그리며 이미 맞춤)
   }
 }

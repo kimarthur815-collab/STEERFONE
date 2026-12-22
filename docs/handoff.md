@@ -27,10 +27,24 @@
 
 ## 성능을 잴 때 (v0.177)
 
-- 소프트웨어 그래픽(이 작업 공간)으론 비율만 봄. 진짜 숫자는 사용자 PC(인텔 HD 4600)에서: Claude 데스크톱 앱 브라우저로 게임을 열고(`?q=high&map=…`, 껍데기 페이지면 iframe 안의 `__sf`) 소리 끈 채 JS로 레이스를 시작 → `tools/dev/gpu-prof.js`를 넣고 `PERF.full()` · `PERF.prof()`. 끝나면 보기 크기·localStorage를 되돌릴 것
+- 소프트웨어 그래픽(이 작업 공간)으론 비율만 봄. 진짜 숫자는 사용자 PC(인텔 HD 4600)에서: Claude 데스크톱 앱 브라우저로 게임을 열고(`?q=high&map=…`) 소리 끈 채 JS로 레이스를 시작 → `tools/dev/gpu-prof.js`를 넣고 `PERF.full()` · `PERF.prof()`. 끝나면 보기 크기·localStorage를 되돌릴 것
 - 그래픽 등급 (v0.178): 아주 낮음 · 낮음 · 중간 · 높음 · 매우 높음(ultra). 매우 높음 = 높음 + MSAA 4배 (`base: 'high'` — 등급 이름으로 고르는 곳은 `(Q.base || Q.name)`으로 볼 것). 자동은 높음까지만
 - HD 4600 1080p 높음 사막(v0.177): 한 장 36ms — 땅 6.8 · 길 6.6 · 내 차 6.5 · 후처리 5.2 · MSAA 풀기·지우기 ~4 · 그림자 ~2. MSAA를 끄면 −8.5ms, 빛 셈 전체가 ~8ms, 환경맵 읽기 ~2ms, 이방성 거르기 0.5ms 밑
 - HD 4600 1080p 사막(v0.178): 매우 높음 37.5ms · 높음 30.8ms (FXAA 단계가 MSAA 풀기보다 6.7ms 쌈)
+
+## 불러오기 (v0.202, 사용자 "이제 최적화좀 최대한 해주고 로딩시간 1초로 아예 기다릴 일 없게 하고싶어")
+
+- **흐름**: 처음 화면(그림 + 단추)이 바로 뜸 → `js/main.js` 맨 끝 `SWP.q` 첫 일이 뒤에서 지금 맵을 만듦(`mapJob` → `makeMap` → `World.make`) → `enterMap` → 탈것 모양 → `spareTime`(나머지 탈것·셰이더·효과음 → `keepFiles` 저장 → 다른 맵). 그새 단추를 누르면 기억했다가 눌러 주고(`__early`), '시작'까지 갔는데 아직이면 맵 사진으로 덮고 기다림(`needWorld`)
+- **맵 바꾸기**: `changeMap` → `swapMap` (페이지는 그대로). `MADE`에 만들어 둔 맵이 있으면 바로, 없으면 만듦. 여러 번 눌러도 `inTurn`으로 차례대로. 덮개는 실제로 세 장 그린 뒤에 걷힘(`curtainTick`)
+- **맵을 여러 개 들고 있는 기기**(`ROOMY`, 내가 정한 것): PC 메모리 8GB 이상 · 폰은 메모리 8GB 이상 + 와이파이(아이폰은 메모리를 알 수 없어서 하나만). 폰에서 여러 맵을 들고 있다 꺼지면 그 뒤로는 하나만(`steerfone.many`). 하나만 드는 기기는 결과 화면을 보는 동안 다음 맵을 미리 만듦(`upNext`)
+- **만드는 코드를 고칠 때**
+  - `World`의 `*_build…`는 잘게 나눠 도는 함수: 오래 걸리는 일 사이에 `yield`. 다른 코어에 맡긴 일은 `yield 약속` (`js/crew.js` `ask`, 하는 쪽은 `js/work.js`). 일꾼이 없으면 그 자리에서 셈
+  - 맵 여러 개가 같이 살아 있으니 **모듈에 하나뿐인 값을 맵마다 바꾸면 안 됨** → 꼭 필요하면 `World.use()`에 넣기
+  - 그림판에 미리 그려 두는 일은 `bake(fn)`(`js/warm.js`), 맵을 치울 때는 `dispose()`가 `this`를 훑어 그래픽 메모리를 내림 (이어 쓸 것은 `_keep`)
+  - 소품·나무처럼 많은 것(`NearSet`, `js/env/props.js`)은 칸째로 거름 — 놓인 자리를 바꿨으면 `redo()`
+- **파일**: `js/`·`css/`를 고치면 `python3 tools/stamp.py`로 `dist/`를 다시 묶음 (안 하면 `npm test`의 dist 시험이 막음. `DBG=1`은 안 줄인 것 — 재기 용이라 올리면 안 됨). 그림·모양 주소는 `asset()`(`js/assets.js`)으로 — 주소의 `?v=`가 내용과 맞아야 `sw.js`가 저장함
+- **three.js**는 `tools/three-patch.py`로 조금 고쳐 둔 것(`renderer.warm` = 그리는 시늉, 셰이더 글에서 안 쓰는 줄 지우기 `tools/three-text.js`). three를 올리면 다시 돌릴 것
+- **재기**: 사용자 PC의 앱 안 브라우저로 `…/STEERFONE/tools/dev/pc.html?q=low&map=desert` (창이 가려져 있어도 도는 시험 페이지, 게임은 그대로) → `await __until(__all)` · `__rep()` · `await __swap('city', 'race')`. 한 번에 45초 안에 끝나게
 
 ## 사용자 규칙 (꼭 지킬 것)
 - 한국어로 짧게. 동영상은 시킬 때만 (2026-12-20에 홍보영상 하나를 시킴).
@@ -58,18 +72,18 @@
 ## 화면 만들 때 지킬 것 (v0.170 사용자 결정)
 - 사용자가 싫어한 것: **장난스러움 · 너무 센 색 · 게임 화면을 가림 · "ai티가 나고 대충 만듬"**. 좋아한 것: 발로란트 · 그란 투리스모 · 포르자 호라이즌, 처음 화면의 **노란 큰 글자 STEERFONE**(꼭 남길 것).
 - 진짜 게임 장면을 화면 가득 깔고 글자는 가장자리에만. 판·둥근 모서리·그림자 상자·네온·기울인 글자·빨간 장식 없음. 노랑 `--y`는 고른 것과 시작 단추에만.
-- **말 두 가지 (v0.171)**: 코드에 한국어를 그대로 쓰고 `ko('시작')` · ``ko`${n}초 뒤` ``로 감싼 뒤 `js/lang/en.js`에 영어를 적음 (`js/ko.js`가 기기 말을 보고 저절로 고름, 고르는 단추는 사용자가 원하지 않음). 빠뜨리면 `tests/lang.test.mjs`가 알려 줌. 페이지에 적힌 글도 같은 표에서 찾고, 어순이 다르면 `data-en`. `js/net.js`는 껍데기도 쓰는 파일이라 감싸지 않음. 볼 때는 주소에 `?lang=en` / `?lang=ko` (시험 브라우저는 locale을 ko-KR로). (v0.173) 폰 QR 주소에 게임 화면의 말(`lang=`)을 붙여서 폰 핸들도 같은 말. (v0.174) 영어면 js/ko.js가 페이지를 계속 지켜보다 한국어 글 조각이 생기면 바로 바꿈(MutationObserver) + 페이지에 translate="no"·notranslate (브라우저 번역이 끼어들지 않게)
+- **말 두 가지 (v0.171)**: 코드에 한국어를 그대로 쓰고 `ko('시작')` · ``ko`${n}초 뒤` ``로 감싼 뒤 `js/lang/en.js`에 영어를 적음 (`js/ko.js`가 기기 말을 보고 저절로 고름, 고르는 단추는 사용자가 원하지 않음). 빠뜨리면 `tests/lang.test.mjs`가 알려 줌. 페이지에 적힌 글도 같은 표에서 찾고, 어순이 다르면 `data-en`. 볼 때는 주소에 `?lang=en` / `?lang=ko` (시험 브라우저는 locale을 ko-KR로). (v0.173) 폰 QR 주소에 게임 화면의 말(`lang=`)을 붙여서 폰 핸들도 같은 말. (v0.174) 영어면 js/ko.js가 페이지를 계속 지켜보다 한국어 글 조각이 생기면 바로 바꿈(MutationObserver) + 페이지에 translate="no"·notranslate (브라우저 번역이 끼어들지 않게)
 - 글은 짧은 말로 (명사 나열 말고 '~해요'). 글 사이에 `·` `—` `→`를 넣지 않음. 유치하지 않게.
 
 ## 지금 있는 것
 - 고르는 맵 4 (이 차례): 사막 협곡 `desert`(처음 맵) · 해안 고가 `coast` · 겨울 산장 `winter` · 도시 `city`(v0.195, `docs/handoff-city.md`) — `js/maps.js` `PLAY_MAPS`. 연습 서킷 `circuit`은 튜토리얼 전용 (`tut: true`, v0.160에 1.4km로 새로 그림, 시험은 `?map=circuit`)
 - 탈것 8: 8비트 `bit`(글리치 · 컨티뉴 · 도트 화면, `docs/handoff-bit.md`) · 오토바이 `bike`(윌리 · 공중 회전 · 발차기, `docs/handoff-bike.md`) · 스포츠카 `sport` · 클래식 `classic`(로봇 변신) · 말 `horse`(점프) · 마라토너 `runner`(자리 뺏기) · 루돌프 썰매 `sled`(하늘 날기) · RC카 `rc`(거대화)
 - 방식: 기본 · 그랑프리(맵 2·3개) · 서바이벌 (혼자·2인용·온라인 — 온라인은 `docs/handoff-online-modes.md`), 자유 주행
-- 튜토리얼 (v0.160): 시작하면 연습 서킷을 불러와(`startGame(true)` → `saveResume`의 `tut`·`back`) 달리기 · 드리프트 · 부스트 · 복귀 · 출발 신호 5단계, 단계마다 배울 자리(`js/circuit.js` `TUT_AT`)에 놓음, 끝나면 하던 맵의 메뉴로 다시 불러옴
+- 튜토리얼 (v0.160): 시작하면 연습 서킷을 불러와(`startGame(true)`, 돌아갈 맵은 `TUTBACK`) 달리기 · 드리프트 · 부스트 · 복귀 · 출발 신호 5단계, 단계마다 배울 자리(`js/circuit.js` `TUT_AT`)에 놓음, 끝나면 하던 맵의 메뉴로
 - 배경 음악: 맵마다 한 곡 (`js/music.js`, `audio/bgm/`)
 - 그래픽 자동·아주 낮음·낮음·중간·높음 (자동: PC 높음 · 태블릿과 좋은 폰 중간 · 그 밖의 폰 낮음 — 좋은 폰인지는 `js/env/quality.js` `phoneGood()`가 그래픽 칩 이름으로), 폰 핸들(QR)·폰 한 대·버튼·키보드
 - 처음 하는 사람 (v0.161): AI 실력 쉬움 · 2바퀴 · 조종 방법은 '버튼으로' 추천 · 그랑프리·서바이벌은 처음 시작할 때 그림 카드 한 번. 기억하는 이름: `steerfone.level` `steerfone.steer` `steerfone.ruleSeen` (핸들 폰은 `steerfone.padTilt`)
-- 껍데기 `play.html`이 들고 있는 것 (맵을 바꿔 안쪽 페이지를 새로 불러와도 이어짐): 폰·온라인 연결 `__net` · 전체화면 · 효과음 판 `__snd` · 배경 음악 `__bgm` (`js/audio.js` `SHELL`)
+- 껍데기 페이지는 v0.202에 없앰 (페이지를 다시 안 불러오니 필요 없음). `play.html`은 예전 주소로 들어온 사람을 게임으로 보내기만 함
 
 ## 코드 길잡이
 | 무엇 | 어디 |
@@ -84,7 +98,8 @@
 | 탈것 고르기 무대·능력 시범 | `js/pick/stage.js` (`DEMO`, 마라토너는 `_steal`) |
 | 방식 설명 카드 | `js/main.js` `RULEC`·`ruleCard`, 그림 `js/tutpic.js` `rulePic` |
 | AI·레이스·점수·방식 | `js/ai.js` `js/race.js` `js/score.js` `js/modes.js` |
-| 폰·온라인 | `js/phone.js` `js/net.js` `js/online.js`, 껍데기 `play.html` |
+| 폰·온라인 | `js/phone.js` `js/net.js` `js/online.js` |
+| 불러오기·맵 갈아 끼우기 (v0.202) | `js/main.js` `MADE`·`mapJob`·`makeMap`·`enterMap`·`swapMap`·`spareTime`, `js/warm.js`, `js/crew.js`·`js/work.js`, `sw.js`, `tools/build.mjs` (아래 '불러오기') |
 | 인스타·카톡 안에서 열렸을 때 | `open.html` (앱 이름·여는 방법 `APPS`·`way`, 글), 거기로 보내는 곳은 `index.html` 맨 위 `open-gate`, 시험 `tests/open.test.mjs`. 자동 테스트에서 켜려면 `?openpage` |
 | 아이폰 '주소창 없이 하기'(홈 화면에 추가) | `js/homeadd.js`, 카드 `index.html` `#haBox`, 아이콘 `img/icon-180.png` |
 | 홍보영상 (게임엔 안 들어감) | `tools/promo/`, 만드는 법 `docs/handoff-promo.md` |

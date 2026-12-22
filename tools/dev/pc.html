@@ -1,0 +1,6 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="robots" content="noindex"><title>STEERFONE 재기</title>
+<script>
+// 게임 페이지(index.html)를 그대로 가져와 재는 도구(load-prof.js)만 먼저 넣고 엶 — 창이 가려져 있어도 돎
+history.replaceState(null, '', '../../index.html' + location.search);
+fetch('index.html', { cache: 'no-store' }).then((r) => r.text()).then((t) => { document.open(); document.write(t.replace('<meta charset', '<script src="tools/dev/load-prof.js"><\/script><meta charset')); document.close(); });
+</script></html>

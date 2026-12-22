@@ -124,14 +124,14 @@ if (ROOMY && TOUCH) { document.addEventListener('visibilitychange', () => many(!
 const STOP = new Error('stop'); // 만들던 맵을 그만둠 (그래픽을 바꿨을 때)
 let HERE = null; // 지금 맵 { id, M, def, T 코스, W 세상, D AI, stage 탈것 고르기 무대, podium 시상대 }
 const sleep = (ms) => new Promise((f) => setTimeout(f, ms));
-const idle = async () => { while (driving() || SWP.on || document.hidden) await sleep(300); await nap(6); }; // (달리는 동안은 안 만듦)
+const idle = async (j = null) => { while ((driving() || SWP.on || document.hidden) && !(j && j.hurry)) await sleep(100); await nap(6); }; // (달리는 동안은 안 만듦. j: 기다리던 중에 그 맵을 고르면 바로 이어서)
 function mapJob(id, hurry = false) {
   let j = MADE.get(id); if (j) { j.hurry ||= hurry; return j; }
   MADE.set(id, j = { id, hurry, dead: false, e: null });
-  j.p = makeMap(id, async () => { if (!j.hurry) await idle(); else await nap(); if (j.dead) throw STOP; }, j).then((e) => (j.e = e), (e) => { if (MADE.get(id) === j) MADE.delete(id); throw e; });
+  j.p = makeMap(id, async () => { if (!j.hurry) await idle(j); else await nap(); if (j.dead) throw STOP; }, j).then((e) => (j.e = e), (e) => { if (MADE.get(id) === j) MADE.delete(id); throw e; });
   j.p.catch(() => {}); return j;
 }
-function dropMaps(keep = null) { for (const j of [...MADE.values()]) { if (j.e === keep && keep) continue; MADE.delete(j.id); j.dead = true; if (j.e) j.e.W.dispose(); } }
+function dropMaps(keep = '') { for (const j of [...MADE.values()]) { if (j.id === keep) continue; MADE.delete(j.id); j.dead = true; if (j.e) j.e.W.dispose(); } }
 async function makeMap(id, rest, j) {
   const M = MAPS[id], def = M.def(), from = HERE && HERE.W; await rest();
   mark(`map ${id}`); const T = makeTrack(M, def), ai = ask('ai', id); await rest();
@@ -428,6 +428,8 @@ const gpMore = () => !!race && race.rule === 'gp' && GP.on && GP.i < GP.maps.len
 function gpStart() { Object.assign(GP, { on: true, i: 0, maps: gpMaps(PLAY_MAPS, MAP.id, menu.gpn), tot: {}, next: {}, cars: null }); }
 // (v0.156 사용자 요청 "결과 화면에 다음 맵 버튼") 고른 탈것·설정 그대로 다음 맵으로 바로 출발 (온라인·그랑프리 중간은 빼고 — 거긴 첫 단추가 다음 맵)
 const canNextMap = () => !!race && !race.online && !gpMore();
+// 하나씩만 두는 기기(폰)도 결과 화면에 있는 동안 다음 맵은 미리 만들어 둠 (v0.202)
+function upNext() { const id = gpMore() ? GP.maps[GP.i + 1] : canNextMap() ? nextMapId(MAP.id) : ''; if (id && !ROOMY) mapJob(id); }
 function nextMapPress() {
   if (screen !== 'score' || !SC.done || !canNextMap() || GP.going) return;
   GP.on = false; GP.going = true;
@@ -790,16 +792,17 @@ function changeGfx(v) {
 // 맵 사진으로 덮고 → 하던 판을 치우고 → 그 맵으로(없으면 만들고) → then() → 몇 장 그려진 뒤 덮개를 걷음. 여러 번 부르면 차례로 (SWP.q)
 //   on: 덮개가 있음(그동안 출발 신호·튜토리얼은 기다림), n: then() 뒤에 그린 장 수, until: 이때까지는 메뉴여도 안 걷음 (온라인 친구: 방장이 출발할 때까지)
 const SWP = { on: false, n: 0, until: 0, q: null, id: '', t0: 0, ms: 1200 };
+const inTurn = (fn) => { SWP.q = SWP.q.then(fn).catch((e) => { console.error(e); W3.busy = false; }); }; // (하나가 잘못돼도 다음 것은 돌게)
 function swapMap(id, then, regear = false) {
   curtain(id);
-  SWP.q = SWP.q.then(async () => {
+  inTurn(async () => {
     curtain(id); W3.ok = false; await sleep(30); // (덮개가 먼저 보이게)
     if (PZ.on) { PZ.on = false; $('pzBox').hidden = true; }
     LOST.clear(); paused = false; $('pause').hidden = true;
     clearGame(); if (MP.open) mapPicker(false);
     if (screen !== 'menu') show('menu'); else if (PK.live) PK.close();
-    if (regear) dropMaps(); else if (!ROOMY && HERE.id !== id) dropMaps();
-    try { enterMap(await mapJob(id, true).p); } catch (e) { console.error(e); glFail(GL_MSG.none); await new Promise(() => {}); }
+    if (regear || (!ROOMY && !MADE.has(id))) dropMaps(); // (하나씩만 두는 기기: 먼저 치우고 만듦)
+    try { enterMap(await mapJob(id, true).p); if (!ROOMY) dropMaps(id); } catch (e) { console.error(e); location.reload(); await new Promise(() => {}); } // (고른 맵은 기억해 둠)
     GP.going = false; if (onlineNet.role === 'guest') onlineNet.sayReady(id);
     then(); await warmFrame(); spareTime();
   });
@@ -807,7 +810,7 @@ function swapMap(id, then, regear = false) {
 // 다음 프레임에 나올 셰이더를 한꺼번에 나란히 준비한 뒤에 그리기 시작 (js/warm.js — 그리는 시늉 한 번)
 async function warmFrame() { const W = world; W3.busy = true; await prepare(W, () => tickFrame(last)); W.fresh(); W3.busy = false; last = performance.now(); }
 // 세상이 다 되면 fn. 아직이면(켜자마자 아주 빨리 '시작'까지 눌렀을 때만) 덮고 기다림
-function needWorld(fn) { if (W3.ok) { fn(); return; } curtain(MAP.id); SWP.q = SWP.q.then(async () => { fn(); await warmFrame(); }); }
+function needWorld(fn) { if (W3.ok) { fn(); return; } curtain(MAP.id); inTurn(async () => { fn(); await warmFrame(); }); }
 function curtain(id) {
   const L = $('load'), C = $('ldCar').style; SWP.n = 0; if (SWP.on && SWP.id === id) return;
   SWP.on = true; SWP.id = id; SWP.t0 = performance.now();
@@ -3646,6 +3649,7 @@ function scoreFinal() {
   CEL.delay = $('score').classList.contains('rp') ? 0 : PARTY_T.orbit; // (v0.057 판이 이미 왼쪽이면 둘레 카메라를 곧바로)
   SC.shift = boardShift(); // (v0.112)
   if (pod) podiumOpen(); // (v0.115)
+  upNext();
   replayStart(null); // (v0.057 리플레이 끝)
   const guest = race && race.online && onlineNet.role === 'guest';
   $('scAgain').disabled = guest;
@@ -3696,12 +3700,12 @@ SWP.q = (async () => {
   try { enterMap(await mapJob(MAP.id, true).p); } catch (e) { console.error(e); glFail(GL_MSG.none); await new Promise(() => {}); }
   if (covered()) { world.update(viewOf(player, 1), 0, [], { kmh: 0, hit: 0, driving: false, rdt: 0 }, LOBBY_CAM); world.render(0); world.fresh(); } // (첫 장은 그림 뒤에서 미리 — 그래픽 카드가 처음 그릴 때 더 걸려서)
   await world._loadRider(); await world[`_load${menu.car[0].toUpperCase()}${menu.car.slice(1)}`]?.();
+  try { sessionStorage.removeItem('steerfone.again'); } catch (e) { /* */ } // (다 받음 — index.html __again)
   // 자동 테스트용 (게임에는 영향 없음): hold = 출발 신호를 멈춰 둠 (스크린샷)
   window.__sf = { TEST, frame, PK, PD, MADE, jc: JCS[0], jcs: JCS, tut: TUT, gridSpot, WATCH, car: player, bots, get track() { return track; }, FX, get drivers() { return drivers; }, get online() { return onlineNet; }, get others() { return others; }, P1, KB, SOLO, net, menu, get world() { return world; }, get ready() { return W3.ok && !SWP.on; }, sfx, get race() { return race; }, get mode() { return screen; }, get paused() { return paused; }, get score() { return SC; }, BT1, input, slomo: SMS[0], slomos: SMS, DR, BTN1, BTN2 };
   spareTime();
 })();
 $('lobby').removeEventListener('click', window.__early); if (window.__press) window.__press.click(); // (코드가 오기 전에 누른 단추)
-try { sessionStorage.removeItem('steerfone.again'); } catch (e) { /* */ } // (파일을 다 받음 — index.html __again)
 // 받은 파일을 기기에 저장해 두고 다음부터 바로 엶 (sw.js). 와이파이인 폰이면 아직 안 받은 다른 맵 것도. 자동 테스트는 빼고 (?sw면 함)
 function keepFiles() {
   if (!navigator.serviceWorker || (navigator.webdriver && !/[?&]sw\b/.test(location.search))) return;
@@ -3715,10 +3719,11 @@ function keepFiles() {
 const SPARE = { on: false };
 async function spareTime() {
   if (SPARE.on) return; SPARE.on = true;
-  for (let W = null; W !== world;) { // (그새 맵이 바뀌면 그 맵에서도)
-    W = world; await idle(); await W.loadKits(menu.car, idle); await idle(); if (W.gone || W !== world) continue;
-    await prepare(W, () => {}, idle, true); sfx.prepare();
+  for (let W = null; W !== world || W.gone;) { // (그새 맵이 바뀌면 그 맵에서도)
+    await idle(); W = world; const rest = async () => { await idle(); if (W.gone) throw STOP; };
+    try { await W.loadKits(menu.car, rest); await rest(); if (W === world) await prepare(W, () => {}, rest, true); } catch (e) { if (e !== STOP) console.warn('spare', e); }
   }
+  sfx.prepare();
   keepFiles(); for (const id of PLAY_MAPS) new Image().src = asset(`img/ui/map-${id}.webp`); // (덮개 사진)
   if (ROOMY) for (const id of PLAY_MAPS) { await idle(); if (TOUCH) many('try'); try { await mapJob(id).p; } catch (e) { if (e !== STOP) console.warn('map', id, e); } }
   crewDone(); SPARE.on = false;

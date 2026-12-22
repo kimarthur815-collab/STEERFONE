@@ -110,7 +110,7 @@ def main():
         pg = ctx.new_page()
         pg.on('pageerror', lambda e: errors.append(str(e)[:300]))
         pg.goto(URL.replace('&map=coast', ''), wait_until='domcontentloaded', timeout=180000)
-        pg.wait_for_function("document.querySelector('#qr img')", timeout=180000)
+        pg.wait_for_function("window.__sf && document.querySelector('#qr img')", timeout=180000)
         url = pg.evaluate('window.__sf.net.phoneUrl(0)')
         ph = b.new_context(locale='ko-KR', viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, device_scale_factor=2).new_page()
         ph.on('pageerror', lambda e: errors.append('phone ' + str(e)[:300]))

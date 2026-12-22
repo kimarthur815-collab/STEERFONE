@@ -575,7 +575,7 @@ export class World {
     } catch (e) { w.dispose(); throw e; }
   }
   *_build(canvas, track, { from = null, quiet = false, later = false } = {}) {
-    this.track = track; this._off = quiet; this._later = later;
+    this.track = track; this._off = quiet; this._later = later; this.opponents = [];
     this.Q = pickQuality(); if (track.city) this.Q = CityWorld.tier(this.Q); // (도시: 해 그림자 없음 · 가는 네온이 안 깜빡이게 가장자리 다듬기)
     // (v0.044) 서킷: 바다 없는 들판 + 벽 안쪽 평평 (js/circuit.js), 해는 낮에 고정 (사용자 결정 '낮 고정')
     this.circuit = !!track.edge;
@@ -594,6 +594,8 @@ export class World {
 
     const scene = new THREE.Scene();
     this.scene = scene;
+    // (v0.202 빠르게) 차고에 있는 탈것들(감춰 두고 이번 판엔 안 쓰는 것, 물체의 3분의 2)은 뼈·바퀴 자리를 안 셈
+    scene.updateMatrixWorld = () => { for (const o of scene.children) if (o.visible || o === this.meOut || this.opponents.includes(o)) o.updateMatrixWorld(true); };
     // 먼 산·바다까지 보이게 멀리 (가까운 쪽은 0.8m부터 — 깊이 정밀도)
     this.camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.8, 160000);
     this.hFov = 90; // 가로 시야각 (임시값)
@@ -639,7 +641,6 @@ export class World {
     this._buildNav();
     this.rigs = [{}]; this.rigIdx = 0; this.split = false; // (v0.042) 카메라·미니맵 묶음: 0 = 1P, 1 = 2P (한 화면 2인용)
     this.dyn = new DynRes(Q, () => this.resize(), true);
-    this.opponents = [];
     this.viewRoll = 0; // 폰 한 대 모드: 폰을 돌린 만큼 카메라를 같이 돌림 (rad)
     this.time = 0;
     this.tod = 0.47; // 하루 중 때 (0 늦은 오후 ~ 0.5 해가 수평선 ~ 1 푸른 저녁)
@@ -2018,7 +2019,7 @@ export class World {
     if (this.back) {
       this.back.updateMatrixWorld(true);
       back = this._backF.setFromProjectionMatrix(this._pv2.multiplyMatrices(this.backCam.projectionMatrix, this.backCam.matrixWorldInverse));
-      F = this._anyF || (this._anyF = { intersectsSphere: (sp) => this._frustum.intersectsSphere(sp) || this._backF.intersectsSphere(sp) });
+      F = this._anyF || (this._anyF = { any: [this._frustum, this._backF] });
     }
     if (this.forest) { this.forest.select(camPos, this._frustum, back); this.forest.layout('main'); }
     if (this.props) this.props.update(camPos, F);

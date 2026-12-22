@@ -67,7 +67,7 @@ def phone_part(b, errors):
         disp.on('console', lambda m: m.type == 'error' and errors.append(('display', m.text)))
         disp.on('pageerror', lambda e: errors.append(('display', str(e))))
         disp.goto(f'{BASE}/index.html?peer={PEER}&q=low')
-        disp.wait_for_function("document.querySelector('#qr img')", timeout=60000)
+        disp.wait_for_function("window.__sf && document.querySelector('#qr img')", timeout=60000)
         disp.screenshot(path=f'{OUT}/1-lobby.png')
         url = disp.evaluate('window.__sf.net.phoneUrl(0)')
         print('phone url', url)
@@ -225,7 +225,7 @@ def kb_part(b, errors):
         kb.on('console', lambda m: m.type == 'error' and errors.append(('keyboard', m.text)))
         kb.on('pageerror', lambda e: errors.append(('keyboard', str(e))))
         kb.goto(f'{BASE}/index.html?peer={PEER}&q=low')
-        kb.wait_for_function("document.querySelector('#qr img')", timeout=60000)
+        kb.wait_for_function("window.__sf && document.querySelector('#qr img')", timeout=60000)
         kb.click('#lobby .kb')
         kb.wait_for_function("window.__sf.mode === 'menu'", timeout=20000)
         kb.click('#mModes [data-v="free"]')
@@ -267,21 +267,21 @@ def kb_part(b, errors):
         kb.keyboard.press('KeyQ')
         kb.wait_for_function("window.__sf.car.gearLabel === '2'", timeout=20000)
         print('manual (keyboard): E E → 3, Q → 2 ok')
-        # 그래픽: 메뉴에서 '중간' → 기억하고 다시 불러온 뒤 키보드 메뉴로 이어짐 (변속·모드도 그대로) → '자동'으로 되돌림
+        # 그래픽: 메뉴에서 '중간' → 기억하고 세상만 새로 만들어 메뉴로 이어짐 (v0.202 페이지는 그대로. 변속·모드도) → '자동'으로 되돌림
         kb.keyboard.press('Escape'); kb.click('#pzMenu', timeout=20000)
         kb.wait_for_function("window.__sf.mode === 'menu'", timeout=20000)
-        kb.evaluate('window.__old = true')  # 다시 불러온 새 페이지인지 구분
+        kb.evaluate('window.__old = window.__sf.world')  # 같은 페이지인지 + 새로 만든 세상인지
         kb.click('#setBtn')
-        opt(kb, '#mSet .opt[data-k=gfx]', '중간'); kb.click('#setDone')  # (v0.170 설정을 나갈 때 한 번만 다시 불러옴)
-        kb.wait_for_function("!window.__old && window.__sf && window.__sf.mode === 'menu' && window.__sf.menu.gfx === 'mid'", timeout=240000)
+        opt(kb, '#mSet .opt[data-k=gfx]', '중간'); kb.click('#setDone')  # (v0.170 설정을 나갈 때 한 번만)
+        kb.wait_for_function("window.__old && window.__sf.ready && window.__sf.world !== window.__old && window.__sf.mode === 'menu' && window.__sf.menu.gfx === 'mid'", timeout=240000)
         assert kb.evaluate("localStorage.getItem('steerfone.quality')") == 'mid'
         assert kb.evaluate("window.__sf.menu.mode") == 'free' and kb.evaluate("window.__sf.menu.gearbox") == 'manual'
-        kb.evaluate('window.__old = true')
+        kb.evaluate('window.__old = window.__sf.world')
         kb.click('#setBtn')
         opt(kb, '#mSet .opt[data-k=gfx]', '자동'); kb.click('#setDone')
-        kb.wait_for_function("!window.__old && window.__sf && window.__sf.mode === 'menu' && window.__sf.menu.gfx === 'auto'", timeout=240000)
+        kb.wait_for_function("window.__old && window.__sf.ready && window.__sf.world !== window.__old && window.__sf.mode === 'menu' && window.__sf.menu.gfx === 'auto'", timeout=240000)
         assert kb.evaluate("localStorage.getItem('steerfone.quality')") is None
-        print('graphics menu: mid → reload → menu (settings kept) → auto ok')
+        print('graphics menu: mid → new world, same page → menu (settings kept) → auto ok')
         kb.close()
 
 
@@ -293,7 +293,7 @@ def solo_part(b, errors):
         so.on('console', lambda m: m.type == 'error' and errors.append(('solo', m.text)))
         so.on('pageerror', lambda e: errors.append(('solo', str(e))))
         so.goto(f'{BASE}/index.html?peer={PEER}&q=low')
-        so.wait_for_function("document.querySelector('#qr img')", timeout=60000)
+        so.wait_for_function("window.__sf && document.querySelector('#qr img')", timeout=60000)
         assert so.is_visible('#solo')
         so.screenshot(path=f'{OUT}/12-solo-lobby.png')
         so.click('#solo')

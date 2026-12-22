@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { shapeGeo, SHAPES } from './cityshape.js';
 import { CRACK_GLSL } from './citycrack.js';
+import { LEDC } from './citygeo.js';
 
 // 그물로: 이름·자세함 → BufferGeometry (한 번 만들면 기억)
 const made = new Map();
@@ -41,10 +42,10 @@ vec3 cityFog(vec3 c, vec3 w) {
 const VERT = /* glsl */ `
 #include <batching_pars_vertex>
 attribute vec4 aP; uniform sampler2D uInst; uniform float uPxH; // uPxH 지금 그리는 그림의 세로 픽셀
-varying vec3 vW, vN; varying vec4 vP; flat varying vec4 vA, vB;
+varying vec3 vW, vN; varying vec4 vP; flat varying vec4 vA, vB, vC;
 void main() {
   #include <batching_vertex>
-  int id = int(getIndirectIndex(gl_DrawID)) * 2; vA = texelFetch(uInst, ivec2(id, 0), 0); vB = texelFetch(uInst, ivec2(id + 1, 0), 0);
+  int id = int(getIndirectIndex(gl_DrawID)) * 3; vA = texelFetch(uInst, ivec2(id, 0), 0); vB = texelFetch(uInst, ivec2(id + 1, 0), 0); vC = texelFetch(uInst, ivec2(id + 2, 0), 0);
   mat3 M = mat3(batchingMatrix); vec4 w = batchingMatrix * vec4(position, 1.); vW = w.xyz;
   vN = normalize(M * (normal / vec3(dot(M[0], M[0]), dot(M[1], M[1]), dot(M[2], M[2]))));
   vec3 t = vec3(-normal.z, 0., normal.x); float l = length(t), ny = floor(vA.z / 256.) / 24., nx = floor(mod(vA.z, 256.) / 16.); vA.z = mod(vA.z, 16.); vP = aP; // (유리 칸 너비는 건물을 늘린 만큼 같이)
@@ -56,11 +57,13 @@ void main() {
 }`;
 
 // vA: 난수 · 층 높이 m · 방 하나가 유리 몇 장 · 켜진 몫  /  vB: 네온 색 둘 · 벽 모습(0 통유리 1 가로 띠 2 둥근 창 3 집) · 네온 세기 0~1 (+2면 hero: 길 옆)
+// vC: 그 네온 색들을 미리 셈해 숫자 하나에 담은 것 — 색 둘 · 방에 물드는 색 둘 (v0.202: 점마다 색 표를 뒤지면 인텔 내장 그래픽에서 한 장에 1ms쯤 더 걸림)
 // vP: 유리 = 유리 칸 번호·층 번호·칸 너비 m / 나머지 = 길이 m·가로지른 몫·LED 번진 몫, w = 부분 번호 (js/env/citygeo.js PART)
 const FRAG = /* glsl */ `
 ${CITY_GLSL}
 uniform samplerCube uEnv; uniform sampler2D uMir; uniform vec2 uRes; uniform float uMirK, uMirF, uEnvK, uTime; uniform sampler2D uSign;
-varying vec3 vW, vN; varying vec4 vP; flat varying vec4 vA, vB;
+varying vec3 vW, vN; varying vec4 vP; flat varying vec4 vA, vB, vC;
+vec3 unpk(float v) { return fract(v * vec3(3.90625e-3, 1.52587890625e-5, 5.9604644775390625e-8)) * 1.00392157; }
 vec3 envAt(vec3 r, float l) { return min(textureLod(uEnv, r, l).rgb, 7.) * uEnvK; }
 vec3 roomCol(float k) { return k < .40 ? vec3(1., .64, .82) : k < .64 ? vec3(.52, .70, 1.) : k < .78 ? vec3(.16, .48, 1.) : k < .90 ? vec3(.62, .20, 1.) : vec3(1., .66, .46); }
 #ifndef LOW
@@ -169,7 +172,7 @@ vec3 glass(vec3 V, vec3 N, vec3 lc, vec3 l2, bool shop, vec2 dP) {
   vec2 id = vec2(rx + floor(sd * 317.), fl), q = vec2((vP.x - rx * nr) * pw, (y - pn.y) * FH);
   // 방의 불: 층 전체가 같은 불인 데도 있고 방마다 다른 데도 있음
   float same = step(h11(fl * 3.7 + 1.), st == 3 ? .1 : .5), on = step(mix(h12(id), h11(fl * 5.3), same), shop ? .93 : vA.w), k = mix(h12(id + 7.3), h11(fl * 3.1 + sd * 9.), .75 * same + .1); if (st == 3) k = fract(k * 1.7);
-  vec3 C = mix(roomCol(k), ledCol(fract(vB.x + .12 * step(.7, h12(id + 4.)))) * 1.5 + .06, shop ? .15 : (1. - hero) * mix(.15, .62, fract(sd * 41.))) * on * mix(.45, 1.6, h12(id + 1.9)) * (shop ? 1.4 : hero > .5 ? .62 : .9), avg = C * .30; // (건물마다 파랑·보라로 물듦)
+  vec3 C = mix(roomCol(k), unpk(h12(id + 4.) < .7 ? vC.z : vC.w) * 1.5 + .06, shop ? .15 : (1. - hero) * mix(.15, .62, fract(sd * 41.))) * on * mix(.45, 1.6, h12(id + 1.9)) * (shop ? 1.4 : hero > .5 ? .62 : .9), avg = C * .30; // (건물마다 파랑·보라로 물듦)
   int kd = shop ? int(h12(id + 77.) * 5.999) : 0; vec3 W = shop ? shopLight(kd, lc) * mix(.7, 1.15, h12(id + 1.9)) : vec3(0.); if (shop) avg = W * (kd == 2 ? .30 : .19);
   float kp = smoothstep(.55, 1.3, max(g.x, g.y)); if (!shop) { float h = h12(pn + sd * 91.); h *= h; avg *= mix(.30 + 5.2 * h * h, 1.35, kp); } // 멀리서는 유리 한 장마다 밝기가 다른 자잘한 불빛
   float far = max(g.x * .4, g.y), nl = fract(vB.w * .5) * 2., nl2 = .55 + .45 * nl, k1 = smoothstep(.10, .30, far), k2 = smoothstep(.5, 1.3, max(g.x / nr, g.y)); vec3 col = avg;
@@ -219,7 +222,7 @@ vec3 glass(vec3 V, vec3 N, vec3 lc, vec3 l2, bool shop, vec2 dP) {
 // 박은 자리 둘레의 네온은 지직거림
 float flick() { float k = 1.; if (vB.z > 99.) for (int i = 0; i < uHitN; i++) if (distance(vW, uHitA[i].xyz) < 2. + uHitB[i].w * 2.) k = min(k, step(.62, h11(floor(uTime * 17.) + float(i) * 5.)) * .9 + .04); return k; }
 void main() {
-  vec3 V = normalize(vW - cameraPosition), N = normalize(vN), la = ledCol(vB.x), lb = ledCol(vB.y), col; int k = int(vP.w + .5); vec2 dP = fwidth(vP.xy); float fw = length(fwidth(vW)) * .5; // (화면 미분은 맨 앞에서 한 번만: 갈림길·반복문 안에서 쓰면 윈도우 그래픽 변환이 느려지거나 실패함)
+  vec3 V = normalize(vW - cameraPosition), N = normalize(vN), la = unpk(vC.x), lb = unpk(vC.y), col; int k = int(vP.w + .5); vec2 dP = fwidth(vP.xy); float fw = length(fwidth(vW)) * .5; // (화면 미분은 맨 앞에서 한 번만: 갈림길·반복문 안에서 쓰면 윈도우 그래픽 변환이 느려지거나 실패함)
   if (k == 0 || k == 8) col = glass(V, N, la, lb, k == 8, dP);
   else if (k == 3 || k == 4 || k == 12) { // 네온 관: 건물마다 움직임이 다름 (그대로 · 흐르는 빛 · 토막토막 달림 · 두 색이 번갈아 · 천천히 숨쉼)
     vec3 c = k == 3 ? la : k == 4 ? lb : vec3(1., .84, .94); float s = fract(vA.x * 13.7), x = vP.x, p = 1.;
@@ -238,6 +241,8 @@ void main() {
   gl_FragColor = vec4(cityFog(col, vW), 1.);
 }`;
 
+// 네온 색 (위 ledCol과 같은 표) → 숫자 하나 (빨강 + 초록·256 + 파랑·65536)
+const packLed = (k) => (k > 1.5 ? [1, 0.74, 0.42] : k > 0.999 ? [1, 0.9, 1] : LEDC[Math.floor(Math.min(0.999, Math.max(0, k)) * 10)]).reduce((v, c, i) => v + Math.round(c * 255) * 256 ** i, 0);
 export function instanced(base, list, attrs) {
   const g = new THREE.InstancedBufferGeometry(); g.index = base.index; for (const k of ['position', 'normal', 'uv']) g.setAttribute(k, base.attributes[k]);
   for (const [k, n, fn] of attrs) { const a = new Float32Array(list.length * n); list.forEach((o, i) => a.set(fn(o), i * n)); g.setAttribute(k, new THREE.InstancedBufferAttribute(a, n)); }
@@ -249,7 +254,7 @@ export class CityTowers {
   constructor(list, U, { lod = [100, 320], top = 2, low = false } = {}) {
     this.lod = lod; this.top = top; this.list = list; const G = new Map(), get = (b) => { const key = b.geo || b.k; if (!G.has(key)) G.set(key, [2, 1, 0].map((q) => (q > top ? null : b.geo ? toGeometry(b.geo[2 - q]) : shapeGeometry(b.k, q)))); return G.get(key); };
     let v = 0, i = 0; for (const b of list) get(b); for (const L of G.values()) for (const g of L) if (g) { v += g.attributes.position.count; i += g.index.count; }
-    const data = (this.data = new Float32Array(list.length * 8)), tex = (this.tex = new THREE.DataTexture(data, list.length * 2, 1, THREE.RGBAFormat, THREE.FloatType)); tex.needsUpdate = true;
+    const data = (this.data = new Float32Array(list.length * 12)), tex = (this.tex = new THREE.DataTexture(data, list.length * 3, 1, THREE.RGBAFormat, THREE.FloatType)); tex.needsUpdate = true;
     const mat = new THREE.ShaderMaterial({ defines: low ? { LOW: 1 } : {}, uniforms: { uAir: AIR, uInst: { value: tex }, uEnv: U.uEnv, uMir: U.uMir, uRes: U.uRes, uPxH: U.uPxH, uMirK: U.uMirK, uMirF: U.uMirF, uEnvK: U.uEnvK, uTime: U.uTime, uHitA: U.uHitA, uHitB: U.uHitB, uHitM: U.uHitM, uHitN: U.uHitN, uSign: U.uSign }, vertexShader: VERT, fragmentShader: FRAG });
     const m = (this.mesh = new THREE.BatchedMesh(list.length, v, i, mat)); m.frustumCulled = false; m.renderOrder = 2; m.sortObjects = true; const ids = new Map(); for (const [k, L] of G) ids.set(k, L.map((g) => (g ? m.addGeometry(g) : -1)));
     const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0); this.spins = [];
@@ -257,19 +262,19 @@ export class CityTowers {
       const L = ids.get(b.geo || b.k), S = b.geo ? null : SHAPES[b.k], sx = S ? b.w / S.W : 1, sz = S ? b.d / S.D : 1, sy = S ? b.h / S.H : 1, id = m.addInstance(L[2]);
       M.compose(S ? new THREE.Vector3(b.x, b.z, -b.y) : new THREE.Vector3(), S ? Q.setFromAxisAngle(Y, b.a + Math.PI / 2) : Q.identity(), new THREE.Vector3(sx, sy, sz)); m.setMatrixAt(id, M); if (b.spin) this.spins.push({ id, M: M.clone(), v: b.spin, y: b.axis === 'y' });
       const f0 = ((S && S.fh) || b.fh || 4.2) * sy, ny = f0 < 2.7 ? 1 / Math.min(4, Math.round(3.5 / f0)) : f0 > 7 ? Math.min(4, Math.round(f0 / 4.6)) : 1, nx = Math.max(1, Math.min(6, Math.round(Math.max(sx, sz) / 1.5)));
-      b.nx = nx; b.ny = ny; data.set([b.seed, f0 / ny, ((S ? S.rooms : b.rooms) || 4) + 16 * nx + 256 * Math.round(24 * ny), b.lit ?? 0.55, b.hue ?? 0.2, b.hue2 ?? 0.7, (S ? S.style : b.style || 0) + 10 * (b.media || 0), Math.min(0.999, b.neon ?? 0.8) + (b.hero ? 2 : 0)], id * 8);
+      b.nx = nx; b.ny = ny; data.set([b.seed, f0 / ny, ((S ? S.rooms : b.rooms) || 4) + 16 * nx + 256 * Math.round(24 * ny), b.lit ?? 0.55, b.hue ?? 0.2, b.hue2 ?? 0.7, (S ? S.style : b.style || 0) + 10 * (b.media || 0), Math.min(0.999, b.neon ?? 0.8) + (b.hero ? 2 : 0), ...[b.hue ?? 0.2, b.hue2 ?? 0.7, (b.hue ?? 0.2) % 1, ((b.hue ?? 0.2) + 0.12) % 1].map(packLed)], id * 12);
       return (b.item = { id, L, x: b.x, z: -b.y, r: b.r ?? Math.max(b.w, b.d) / 2, q: 0, y1: b.z + b.h, ls: b.ls || 1 });
     });
   }
   // 깨진 데가 있는 건물만 셰이더가 깨진 자리를 셈 (벽 모습 번호에 100을 더해 둠)
-  mark(b, on) { const i = b.item.id * 8 + 6, v = (this.data[i] % 100) + (on ? 100 : 0); if (v !== this.data[i]) { this.data[i] = v; this.tex.needsUpdate = true; } }
+  mark(b, on) { const i = b.item.id * 12 + 6, v = (this.data[i] % 100) + (on ? 100 : 0); if (v !== this.data[i]) { this.data[i] = v; this.tex.needsUpdate = true; } }
   // 화면 자리 P에서 가장 가까운 벽 (n: 벽에서 나오는 쪽, only: 유리만) → { d 거리, p 벽 위 자리, n, t 옆쪽, part 부분, u·v 창 번호, w·h 창 크기 m } 또는 null
   probe(b, P, n, only) {
     const g = this.mesh.geometry, A = g.attributes, R = this.mesh.getGeometryRangeAt(b.item.L.find((id) => id >= 0)), M = new THREE.Matrix4(); this.mesh.getMatrixAt(b.item.id, M); const e = M.elements, V = [0, 1, 2].map(() => new THREE.Vector3()), q = new THREE.Vector3(), N = new THREE.Vector3(), bc = new THREE.Vector3(), F = new THREE.Vector3(), T = new THREE.Triangle(), I = g.index.array; let best = null;
     for (let i = R.indexStart; i < R.indexStart + R.indexCount; i += 3) {
       const k = [I[i], I[i + 1], I[i + 2]], y = k.map((j) => A.position.getY(j) * e[5] + e[13]); if (Math.min(...y) > P.y + 1.5 || Math.max(...y) < P.y - 1.5) continue; const part = A.aP.getW(k[0]); if (part === 3 || part === 4 || part === 6 || part === 9 || part === 10 || part === 12 || (only && part !== 0 && part !== 8)) continue;
       k.forEach((j, o) => V[o].fromBufferAttribute(A.position, j).applyMatrix4(M)); T.set(V[0], V[1], V[2]); T.closestPointToPoint(P, q); const d = q.distanceTo(P); if (best && d >= best.d) continue; T.getNormal(F); if (F.dot(n) < 0) F.negate(); if (F.dot(n) < 0.35) continue;
-      THREE.Triangle.getBarycoord(q, V[0], V[1], V[2], bc); const at = (o) => A.aP.getComponent(k[0], o) * bc.x + A.aP.getComponent(k[1], o) * bc.y + A.aP.getComponent(k[2], o) * bc.z; N.fromBufferAttribute(A.normal, k[0]); const lx = -N.z, lz = N.x, l = Math.hypot(lx, lz) || 1, sx = Math.hypot(e[0], e[1], e[2]), sz = Math.hypot(e[8], e[9], e[10]), h = this.data[b.item.id * 8 + 1], shop = part === 8;
+      THREE.Triangle.getBarycoord(q, V[0], V[1], V[2], bc); const at = (o) => A.aP.getComponent(k[0], o) * bc.x + A.aP.getComponent(k[1], o) * bc.y + A.aP.getComponent(k[2], o) * bc.z; N.fromBufferAttribute(A.normal, k[0]); const lx = -N.z, lz = N.x, l = Math.hypot(lx, lz) || 1, sx = Math.hypot(e[0], e[1], e[2]), sz = Math.hypot(e[8], e[9], e[10]), h = this.data[b.item.id * 12 + 1], shop = part === 8;
       best = { d, p: q.clone(), n: new THREE.Vector3(F.x, 0, F.z).normalize(), part, u: at(0) * (shop ? 1 : b.nx), v: at(1) * b.ny * (shop ? h / 5.2 : 1), w: (at(2) * Math.hypot((lx / l) * sx, (lz / l) * sz)) / (shop ? 1 : b.nx), h: shop ? 5.2 : h };
     }
     if (best) best.t = new THREE.Vector3(-best.n.z, 0, best.n.x); return best;
