@@ -21,6 +21,8 @@ import { makeSnowGround, NIGHT, SOFT_GLSL } from './env/winterground.js';
 import { WinterView } from './env/winterview.js';
 import { winterRoad } from './env/winterroad.js';
 import { CityWorld } from './env/cityworld.js';
+import { Verlet } from './horse/verlet.js';
+import { reach, crashAngle } from './env/citycam.js';
 import { dprFor, pickQuality, DynRes } from './env/quality.js';
 import { makeLampUniforms, addLampPools, setCheapLight, setGlow, MAX_LAMPS } from './env/lamps.js';
 import { TreeKit } from './env/trees.js';
@@ -103,7 +105,7 @@ const CHASE_FEEL = { kmh: [40, 230], back: 0.6, up: -0.65, fov: 18, vMax: 78, bl
 // (v0.042 한 화면 2인용) 사람마다 따로인 것: 카메라·미니맵·카메라 흔들림 상태
 const AXIS_Z = new THREE.Vector3(0, 0, 1);
 const RIG_KEYS = ['car', 'cam', 'camera', '_camYaw', '_hbCam', '_camX', '_camY', '_camLift', '_spd3', '_bkK', '_flK', '_cs', '_bst', '_flash', '_ca', '_fovKick', '_hbWas', '_glWas', '_hNow', '_vMax',
-  'navCanvas', '_navI', '_small', '_rdK', '_rdT', '_rdD', '_rdL', '_ln', '_lnV'];
+  'navCanvas', '_navI', '_cwK', '_cwA', '_small', '_rdK', '_rdT', '_rdD', '_rdL', '_ln', '_lnV'];
 // 코스 지도 (v0.170 사용자가 고른 새 화면: 판 없이 코스 전체를 선으로): 캔버스 크기, 커브로 칠 반지름·합칠 거리, 급커브 반지름, 선 굵기
 const NAV = { w: 480, h: 360, curveR: 110, merge: 40, hairpinR: 50, pad: 20, line: 9 };
 
@@ -584,6 +586,7 @@ export class World {
     this.desert = !!track.desert; // (v0.116) 사막 협곡: 바다·숲·풀 없음, 땅은 js/desert.js, 해는 한낮 → 노을 (사용자 결정)
     this.winter = !!track.winter; // (v0.143) 겨울 산장: 밝은 밤 (달을 해 자리에 고정)
     this.city = !!track.city; // 도시: 비 오는 밤 — 땅·길·건물·하늘 모두 js/env/cityworld.js
+    Verlet.walls = this.city ? (x, z, r, out) => (track.obstacles ? track.obstacles.near(x, -z, r, out) : out) : null;
     fixSun(this.circuit ? SUN_FIXED : this.winter ? WINTER.moon : this.city ? CityWorld.SUN : null);
     setDay(this.desert ? DESERT.sun : null);
     this.terrain = this.circuit ? buildCircuitTerrain(track, track.edge) : buildTerrain(track, track.terrainOpts || {});
@@ -713,7 +716,7 @@ export class World {
     this.scene.add(g);
     return g;
   }
-  _warm() { if (this._warmed) return; this._warmed = true; this.wreck.warm((this._meSport || (this._meSport = this._carOutside(this._myLv))).models[0].paint); }
+  _warm() { if (this._warmed) return; this._warmed = true; this.wreck.warm((this._meSport || (this._meSport = this._carOutside(this._myLv))).models[0].paint); if (this.cityW) this.cityW.view.life.brk.warm(); }
   // (v0.161 사용자 "맵 바꾸고 시작할 때 … 좀 늦게 불러와지는 버그") 맵을 바꿔 바로 출발할 때: 이번 판에 나올 탈것(kinds)·사람·맵 소품을 바로 받고, 다 오면 끝나는 약속
   //   (예전엔 첫 화면 뒤 1~4초에 하나씩 받아서, 출발하고도 오토바이·썰매가 늦게 나타났음)
   readyFor(kinds) {
@@ -1747,10 +1750,13 @@ export class World {
       this.cam.position.copy(this.car.worldToLocal(wp));
       this._camLift = 0;
     } else if (opt.crash && !(fm && fm.bike && fm.down)) { // (v0.049 큰 사고 슬로모션) 차 옆 앞에서 차를 보며 천천히 돎 — 왼쪽·오른쪽은 사고마다
-      const CC = CRASH_FEEL.cam, th = opt.crash.side * (CC.from + CC.turn * opt.crash.k);
+      const CC = CRASH_FEEL.cam; if (this.city && !(this._cwA && this._cwA.k <= opt.crash.k)) this._cwA = crashAngle((a) => this._wallFree((this._cwV || (this._cwV = new THREE.Vector3())).set(CC.r * Math.sin(a), CC.h, CC.r * Math.cos(a))), opt.crash.side, CC.from, CC.turn); if (this._cwA) this._cwA.k = opt.crash.k; // (도시: 빌딩 밖에서 깨진 창이 보이게)
+      const th = this._cwA ? this._cwA.from + this._cwA.turn * opt.crash.k : opt.crash.side * (CC.from + CC.turn * opt.crash.k);
       this.cam.position.set(CC.r * Math.sin(th), CC.h, CC.r * Math.cos(th)); // (차 기준: 각 0 = 바로 뒤)
       this.cam.rotation.set(-Math.atan2(CC.h - 0.6, CC.r), th, 0); // 차 가운데를 봄
     }
+    if (!opt.crash) this._cwA = null;
+    if (this.city && !opt.jump && !opt.show && !opt.pick) this._wallCam(dt);
     const own = !opt.pick && opt.own && this._ownCam(opt.own.slot, dt); // (v0.160)
     if (!own && !opt.pick && !opt.jump && !opt.orbit && !opt.show) this._riderCam(fm && fm.bike ? fm : null, dt); else this._rdK = 0; // (v0.161)
     if (opt.pick) this._pickCam(opt.pick); // (v0.098 탈것 고르기 무대)
@@ -1782,6 +1788,14 @@ export class World {
     }
   }
 
+  // (도시) 차에서 카메라 자리(차 기준)까지 벽에 안 막힌 비율 0~1
+  _wallFree(v) { this.car.updateMatrixWorld(true); const a = this.car.position, p = this.car.localToWorld((this._cwW || (this._cwW = new THREE.Vector3())).copy(v)); return reach(this.track.obstacles, [a.x, -a.z, a.y + 1], [p.x, -p.z, p.y], this._cwB || (this._cwB = [])); }
+  // (도시) 카메라와 차 사이에 건물 벽이 있으면 벽 앞까지 당기고, 가까운 만큼 위에서 내려다봄. 당길 땐 바로, 풀 땐 천천히
+  _wallCam(dt) {
+    const p = this.cam.position, k = Math.max(0.25, this._wallFree(p)), was = this._cwK ?? 1; this._cwK = k < was ? k : was + (k - was) * (1 - Math.exp(-dt * 3)); if (this._cwK > 0.995) return;
+    const e = this._cwK, d = Math.hypot(p.x, p.z), y = p.y; p.set(p.x * e, 1 + (y - 1) * e + (1 - e) * 1.7, p.z * e); this.cam.rotation.x += 0.75 * (Math.atan2(y - 0.6, d) - Math.atan2(p.y - 0.6, d * e));
+  }
+
   // (v0.161 사용자 "오토바이 사람 날아갈 때 사람 쪽으로 시점 가게") 넘어진 오토바이 대신 튕겨 나가 구르는 레이서를 뒤에서 따라 봄 → 다시 올라타면 오토바이 뒤로
   _riderCam(g, dt) {
     const C = BIKE_CAM, rag = g && g.down && g.rider ? g.rider.rag : null, was = this._rdK || 0, k = (this._rdK = g ? Math.max(0, Math.min(1, was + (rag ? dt / C.in : -dt / C.out))) : 0);
@@ -1794,7 +1808,9 @@ export class World {
     this.car.updateMatrixWorld(true);
     if (D.lengthSq() < 0.01) D.set(0, 0, -1).transformDirection(this.car.matrixWorld); D.y = 0; D.normalize();
     const cp = this.cam.getWorldPosition(this._rdC || (this._rdC = new THREE.Vector3())), cq = this.cam.getWorldQuaternion(this._rdQ || (this._rdQ = new THREE.Quaternion())), e = k * k * (3 - 2 * k);
-    p.copy(T).addScaledVector(D, -C.back); p.y = Math.max(T.y + C.up, this.terrain.heightAt(p.x, -p.z) + 1.0); cp.lerp(p, e);
+    p.copy(T).addScaledVector(D, -C.back); p.y = Math.max(T.y + C.up, this.terrain.heightAt(p.x, -p.z) + 1.0);
+    if (this.city) { const f = Math.max(0.3, reach(this.track.obstacles, [T.x, -T.z, T.y + 0.5], [p.x, -p.z, p.y], this._cwB || (this._cwB = []))); if (f < 1) { p.sub(T).multiplyScalar(f).add(T); p.y += (1 - f) * 1.6; } } // (도시: 벽에 부딪혀 튕겨 나온 사람을 볼 때 카메라가 빌딩 안에 안 들어가게)
+    cp.lerp(p, e);
     const qw = (this._jcQ || (this._jcQ = new THREE.Quaternion())).setFromRotationMatrix((this._jcM || (this._jcM = new THREE.Matrix4())).lookAt(cp, w.copy(T).setY(T.y + 0.15), UP_Y));
     cq.slerp(qw, e);
     this.cam.quaternion.copy(this.car.getWorldQuaternion(this._jcQ2 || (this._jcQ2 = new THREE.Quaternion())).invert().multiply(cq)); this.cam.position.copy(this.car.worldToLocal(cp));

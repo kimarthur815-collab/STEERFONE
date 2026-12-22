@@ -17,9 +17,9 @@
   for (const k of ['ground', 'farGround', 'verge', 'desertProps', '_meSport']) mark(W[k], k);
   (W.opponents || []).forEach((o) => mark(o, 'opp')); W.scene.children.forEach((o, i) => mark(o, `#${i}${o.name ? ':' + o.name : ''}`));
   P.prof = async (N = 3) => {
-    const A = new Map(), rb = r.renderBufferDirect.bind(r), qs = [];
+    const A = new Map(), rb0 = r.renderBufferDirect, rb = rb0.bind(r), qs = [];
     r.renderBufferDirect = (c, sc, geo, mat, o, gr) => { const q = gl.createQuery(); gl.beginQuery(ext.TIME_ELAPSED_EXT, q); rb(c, sc, geo, mat, o, gr); gl.endQuery(ext.TIME_ELAPSED_EXT); qs.push([(mat.isMeshDepthMaterial ? '그림자 ' : '') + (tag.get(o) || '후처리') + ' | ' + (mat.name || mat.type), q]); };
-    try { for (let i = 0; i < N; i++) { P.R0(1 / 60, 16.7); gl.flush(); } } finally { delete r.renderBufferDirect; }
+    try { for (let i = 0; i < N; i++) { P.R0(1 / 60, 16.7); gl.flush(); } } finally { r.renderBufferDirect = rb0; }
     for (const [k, q] of qs) A.set(k, (A.get(k) || 0) + (await read(q)) / N);
     return [...A].map(([k, v]) => [k, +v.toFixed(2)]).sort((a, b) => b[1] - a[1]);
   };

@@ -1351,6 +1351,10 @@ export class Wreck {
     FX.sparks.length = 0;
     const tr = this.track, R = tr.rails;
     this.debris.update(dt, (x, z, y) => this.ground(x, z, y), (d) => {
+      if (tr.city && tr.obstacles && d.v.x * d.v.x + d.v.z * d.v.z > 0.2) for (const b of tr.obstacles.near(d.c.x, -d.c.z, 0.2, this._ob || (this._ob = []))) { // (도시 v0.197) 건물 벽에 튕김 — 예전엔 떨어진 부품이 벽 속으로 사라졌음
+        const ex = d.c.x - b.x, ez = d.c.z + b.y, l = Math.hypot(ex, ez) || 1e-6, vn = (d.v.x * ex + d.v.z * ez) / l; if (d.c.y < b.z || d.c.y > b.z + b.h || vn >= 0) continue;
+        const f = (b.r + 0.2) / l; d.c.x = b.x + ex * f; d.c.z = ez * f - b.y; d.v.x -= (1.4 * vn * ex) / l; d.v.z -= (1.4 * vn * ez) / l;
+      }
       // 가드레일 안쪽에서 굴러가다 가드레일에 막힘 (뚫린 자리는 그냥 나감)
       const q = tr.closest(d.c.x, -d.c.z, this._hint ?? -1, d.c.y, this._q);
       const lim = tr.wallHalf - 0.25;

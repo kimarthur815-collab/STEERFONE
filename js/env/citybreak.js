@@ -111,6 +111,11 @@ export class CityBreak {
       for (let i = 0; i < 26 * k; i++) { const q = put(rnd(-0.8, 0.8), rnd(0.2, 1.8), {}), a = rnd(-1, 1); dust.add(q.x, q.y, q.z, t + (i % 3) * rnd(0.05, 0.9), n.x * rnd(0.3, 3) + T.x * a * 2.4, rnd(0.2, 3.4), n.z * rnd(0.3, 3) + T.z * a * 2.4, f, rnd(0.008, 0.014), 1.3, 1); } } // 끊긴 전선의 불꽃
     else if (glass) for (let i = 0; i < 24 * k; i++) { const a = rnd(-1, 1), q = put(rnd(-0.15, 0.15), rnd(-0.15, 0.15), {}); dust.add(q.x, q.y, q.z, t, n.x * rnd(0.3, 2) + T.x * a, rnd(-0.2, 1.6), n.z * rnd(0.3, 2) + T.z * a, f, rnd(0.006, 0.012), 10); }
   }
-  update(dt) { this.bits.update(dt, this.land); this.dust.update(this.U.uTime.value); }
+  // 처음 박을 때 화면이 끊기지 않게: 메뉴에서 네 번 크기 0으로 그려 셰이더를 미리 만듦 (사용자 PC에서 처음 부술 때 한 장이 190ms였음)
+  warm() { this.wm = 4; this.dust.mesh.onBeforeRender = () => { if (this.wm > 0) this.wm--; }; }
+  update(dt) {
+    this.bits.update(dt, this.land); this.dust.update(this.U.uTime.value);
+    if (this.wm > 0) { const g = this.dust.mesh.geometry; g.instanceCount = Math.max(1, g.instanceCount); this.bits.mesh.visible = this.dust.mesh.visible = true; }
+  }
   reset() { for (const h of this.H) if (h) this.towers.mark(h.b, false); this.H.fill(null); this.n = 0; this.U.uHitN.value = 0; this.bits.clear(); this.dust.clear(); }
 }

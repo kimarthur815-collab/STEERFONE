@@ -10,6 +10,7 @@ import { CITY, cityDef, alleyAt } from '../js/city.js';
 import { cityScene, PROPS } from '../js/env/cityplan.js';
 import { ZONES, LAP, zoneAt, airAt } from '../js/env/cityzone.js';
 import { SHAPES, shapeGeo } from '../js/env/cityshape.js';
+import { reach, crashAngle } from '../js/env/citycam.js';
 
 const def = cityDef(), tr = new Track(def), T = buildTerrain(tr, tr.terrainOpts), N = tr.count, dt = 1 / 240;
 tr.rails = new Rails(tr); tr.groundAt = T.heightAt; tr.ground = makeGround(tr, T);
@@ -52,7 +53,7 @@ for (const [s, st] of [[300, 0.5], [1100, -0.6], [1700, 0.6], [2000, 0.4]]) {
   console.log(`건물·네온 ${D.list.length} · 부딪히는 자리 ${D.solids.length} · 간판 ${D.signs.length} · 부서지는 물건 ${D.props.length} · 전광판 ${D.ads.length}`);
 }
 { // 8) 길 밖 (v0.196): 고가 밑을 지나가도 위로 안 튀어 오름 · 터널 위는 땅 · 고가에서 떨어지고 복귀하면 떨어진 자리로 · 골목에서 뜬 썰매는 낮게 · 갓길도 포장
-  const D = cityScene(tr); tr.obstacles = buildObstacles(tr, T, {}); for (const p of D.solids) tr.obstacles.add(p.x, p.y, p.r, p.z, p.h); tr.rails.reset();
+  const D = cityScene(tr); tr.obstacles = buildObstacles(tr, T, {}); for (const p of D.solids) tr.obstacles.add(p.x, p.y, p.r, p.z, p.h).it = p.it; tr.rails.reset();
   assert.equal(tr.obstacles.list.length - D.solids.length, 2, '고가 밑에 안 보이는 기둥이 없음 (출발 문 기둥 둘만)');
   const of = new Map(); for (const o of D.solids) if (o.it) of.set(o.it, (of.get(o.it) || []).concat(o)); // 부딪히는 기둥: 건물마다 있고, 건물 둘레 밖으로 안 나감
   for (const b of D.list) if (!b.geo && !b.still && !b.prop && b.k !== 'lamp' && b.z < CITY.street + 1) { assert.ok(of.has(b), `그냥 통과되는 건물 ${b.k}`); for (const o of of.get(b)) assert.ok(Math.hypot(o.x - b.x, o.y - b.y) - o.r < Math.hypot(b.w, b.d) / 2 + 3, `안 보이는 벽 ${b.k}`); }
@@ -66,5 +67,9 @@ for (const [s, st] of [[300, 0.5], [1100, -0.6], [1700, 0.6], [2000, 0.4]]) {
     for (let t = 0; t < 7 && c.y < 262; t += dt) { const a = alleyAt(c.x, c.y), k = P.findIndex((p, i) => i && p[1] > c.y + 10), q = P[k < 0 ? P.length - 1 : k], g = P[(k < 0 ? P.length - 1 : k) - 1], m = Math.min(1, (c.y + 14 - g[1]) / (q[1] - g[1])), h = Math.atan2(14, g[0] + (q[0] - g[0]) * m - c.x), e = Math.atan2(Math.sin(h - c.heading), Math.cos(h - c.heading)); c.step(dt, { steer: Math.max(-1, Math.min(1, -2.4 * e)) + 0.25 * Math.sin(t * 3), gas: 1, brake: 0, boost: a.s > 20 && a.s < 60 }, tr); hi = Math.max(hi, c.z); if (c.sky > 0) air += dt; }
     assert.ok(air > 1 && hi < CITY.street + 4.6, `골목 썰매 ${hi} ${air}`); console.log(`골목에서 뜬 썰매: 가장 높이 ${(hi - CITY.street).toFixed(1)}m`); }
   assert.equal(tr.surface(5.4, 0), 0);
+  // 카메라 (v0.197): 길 위에선 안 당겨짐 · 빌딩 쪽으로는 벽 앞에서 막힘 · 빌딩에 박으면 사고 카메라가 빌딩 밖
+  for (let i = 0; i < N; i += 3) assert.equal(reach(tr.obstacles, [tr.x[i], tr.y[i], tr.z[i] + 1], [tr.x[i] - tr.tx[i] * 6.4, tr.y[i] - tr.ty[i] * 6.4, tr.z[i] + 3]), 1, `길 위 카메라 ${i}`);
+  let hit = 0, out = 0; const W0 = D.solids.filter((o) => o.it && o.it.k !== 'lamp' && o.it.k !== 'pier' && o.z < CITY.street + 1); for (let k = 0; k < W0.length; k += 97) { const o = W0[k], h = Math.atan2(o.y - o.it.y, o.x - o.it.x), c = [o.x + Math.cos(h) * (o.r + 2.4), o.y + Math.sin(h) * (o.r + 2.4), 10.7], see = (a) => reach(tr.obstacles, c, [c[0] + Math.cos(h + a) * 7.2, c[1] + Math.sin(h + a) * 7.2, 11.7]), A = crashAngle(see, 1, 1.9, 0.75); hit++; if (see(Math.PI) < 0.6 && see(A.from) > 0.5) out++; } // (차는 벽을 보고 섬: 각 0 = 차 뒤 = 벽 반대쪽)
+  assert.ok(hit > 100 && out / hit > 0.85, `사고 카메라 ${out}/${hit}`);
 }
 console.log('도시 테스트 통과');
