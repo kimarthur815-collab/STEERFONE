@@ -34,6 +34,7 @@ import { Props } from './env/props.js';
 import { CarKit } from './carmodel/kit.js';
 import { LEVELS as CAR_LEVELS, carMeshSteps } from './carmodel/car.js';
 import { run } from './steps.js';
+import { ask } from './crew.js';
 import { RailView } from './env/railview.js';
 import { buildGantry } from './env/gantry.js';
 import { Wreck, DamageLook, flatScale } from './env/wreck.js';
@@ -557,22 +558,24 @@ function eachGpu(root, seen, fn) {
 let CUR = null; // 지금 모듈 값들이 맞춰져 있는 세상 (World.use)
 const UP_Y = new THREE.Vector3(0, 1, 0); // (성능 피드백) 매 프레임 새로 만들지 않게 — 바꾸지 말 것
 
+const CAR_ORDER = ['high', 'mid', 'low', 'far'];
+export const carLevels = (Q) => CAR_ORDER.slice(CAR_ORDER.indexOf(Q.base || Q.name)); // 이 등급에서 쓰는 차 모양들 (자세한 것부터)
 export class World {
   // 세상 만들기: 한꺼번에(new World — 시험용) 또는 World.make로 잘게 나눠서 (화면이 멈추지 않게 단계마다 쉼)
   //   from: 이미 있는 세상 — 그림판(renderer)과 차·탈것 그물, 하늘 표는 나눠 씀. quiet: 화면에는 아직 안 나옴 (다른 맵을 보는 동안 뒤에서 만듦 → wake로 켬)
   constructor(canvas, track, o = {}) { if (!o.later) run(this._build(canvas, track, o)); }
   static async make(canvas, track, o, rest) {
-    const w = new World(canvas, track, { ...o, later: true }), it = w._build(canvas, track, o); w.jobs = [];
+    const w = new World(canvas, track, { ...o, later: true }), it = w._build(canvas, track, { ...o, later: true }); w.jobs = [];
     try {
-      for (;;) {
+      for (let got; ;) {
         if (w.renderer) w.use(); // (쉬는 동안 다른 세상이 그려졌을 수 있음)
-        GLQ.on = true; GLQ.list = w.jobs; let r; try { r = it.next(); } finally { GLQ.on = false; }
-        if (r.done) return w; await rest(r.value);
+        GLQ.on = true; GLQ.list = w.jobs; let r; try { r = it.next(got); } finally { GLQ.on = false; }
+        if (r.done) return w; got = null; if (r.value instanceof Promise) got = await r.value; else await rest(r.value); // (약속을 내놓으면 = 일꾼에게 맡긴 것 — 다 될 때까지 기다렸다가 돌려줌)
       }
     } catch (e) { w.dispose(); throw e; }
   }
-  *_build(canvas, track, { from = null, quiet = false } = {}) {
-    this.track = track; this._off = quiet;
+  *_build(canvas, track, { from = null, quiet = false, later = false } = {}) {
+    this.track = track; this._off = quiet; this._later = later;
     this.Q = pickQuality(); if (track.city) this.Q = CityWorld.tier(this.Q); // (도시: 해 그림자 없음 · 가는 네온이 안 깜빡이게 가장자리 다듬기)
     // (v0.044) 서킷: 바다 없는 들판 + 벽 안쪽 평평 (js/circuit.js), 해는 낮에 고정 (사용자 결정 '낮 고정')
     this.circuit = !!track.edge;
@@ -1132,11 +1135,12 @@ export class World {
 
   // 이 등급 아래 단계 모양들 (재질은 같이 씀): 높음 → 중간·낮음·먼, 중간 → 낮음·먼, 낮음 → 먼
   *_makeLodKits() {
-    const order = ['high', 'mid', 'low', 'far'], from = order.indexOf(this.kit.level);
     const kits = [this.kit];
-    for (const lv of order.slice(from + 1)) { kits.push(new CarKit(this.renderer, { level: lv, materials: this.kit.materials, mesh: yield* carMeshSteps({ level: lv }) })); yield; }
+    for (const lv of carLevels(this.Q).slice(1)) { kits.push(new CarKit(this.renderer, { level: lv, materials: this.kit.materials, mesh: yield* this._carMesh(lv) })); yield; }
     return kits;
   }
+  // 차 그물 셈: 일꾼에게 맡기고, 못 맡기면 여기서
+  *_carMesh(level) { return (this._later && (yield ask('car', level))) || (yield* carMeshSteps({ level })); }
 
   // (v0.177) 그림자를 그리는 동안만 차 모양 단계를 바꿈: 그림자 한 칸보다 그물이 잔 단계 중 가장 거친 것 ('먼' 모양은 빼고).
   //   반환 [원래 보이던 것, 대신 보이는 것, …] — 그림자를 그린 뒤 되돌림. 화면에 그릴 목록은 그 전에 이미 정해져서 그대로
@@ -1593,7 +1597,7 @@ export class World {
     // 차 그물·재질 (모든 스포츠카가 같이 씀) + 먼 모양들 (불러올 때 미리 — 레이스 시작할 때 멈칫하지 않게)
     const lv = this.Q.base || this.Q.name; if (from) for (const k of KEEP) this[k] = from[k];
     if (from && from.kit.level === lv) { this.kit = from.kit; this._lodKits = from._lodKits; }
-    else { if (from) eachGpu([from.kit, from._lodKits], new Set([this.renderer]), (o) => o.dispose()); this.kit = new CarKit(this.renderer, { level: lv, mesh: yield* carMeshSteps({ level: lv }) }); yield 0.78; this._lodKits = yield* this._makeLodKits(); }
+    else { if (from) eachGpu([from.kit, from._lodKits], new Set([this.renderer]), (o) => o.dispose()); this.kit = new CarKit(this.renderer, { level: lv, mesh: yield* this._carMesh(lv) }); yield 0.78; this._lodKits = yield* this._makeLodKits(); }
     this._myLv = LIVERIES[0];
     this._hbCam = 0; // (v0.050) 사이드 당기는 중 0→1 (3인칭 카메라가 차 방향을 조금 빨리 따라감)
     // 차 뒤쪽 시야: 화면 밖 뒤에 있는 나무·덤불도 이 안이면 그림자를 드리움 (해가 뒤에 있을 때 길 위 나무 그림자)

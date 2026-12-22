@@ -21,9 +21,9 @@ if (isMain) {
   rmSync(at('dist'), { recursive: true, force: true }); mkdirSync(at('dist'));
   const three = { name: 'three', setup(b) { b.onResolve({ filter: /^three$/ }, () => ({ path: at('vendor/three.module.min.js') })); } };
   const out = {};
-  for (const [name, entry] of [['game', 'js/main.js'], ['phone', 'js/phone.js']]) {
-    const r = await build({ entryPoints: [at(entry)], bundle: true, format: 'esm', minify: !process.env.DBG, target: 'es2022', charset: 'utf8', legalComments: 'none', write: false, plugins: [three], define: { __HASH__: JSON.stringify(files) } });
-    const code = r.outputFiles[0].contents, f = `dist/${name}.js`; writeFileSync(at(f), code); out[f] = h8(code);
+  for (const [name, entry] of [['work', 'js/work.js'], ['game', 'js/main.js'], ['phone', 'js/phone.js']]) { // (work: 다른 코어에서 셈하는 일꾼 — 게임이 불러서 먼저 묶음)
+    const r = await build({ entryPoints: [at(entry)], bundle: true, format: name === 'work' ? 'iife' : 'esm', minify: !process.env.DBG, target: 'es2022', charset: 'utf8', legalComments: 'none', write: false, plugins: [three], define: { __HASH__: JSON.stringify(files) } });
+    const code = r.outputFiles[0].contents, f = `dist/${name}.js`; writeFileSync(at(f), code); out[f] = h8(code); if (name === 'work') files[f] = out[f];
   }
   // 모양: 글꼴 정의와 세 파일을 하나로 (주소는 dist 기준으로)
   const css = async (list) => (await transform(list.map((f) => readFileSync(at(f), 'utf8').replace(/url\((['"]?)(?!data:|#)([^'")]+)\1\)/g, (m, q, u) => { const p = relative(ROOT, resolve(at(dirname(f)), u)).replace(/\\/g, '/'); return `url(../${p}?v=${h8(readFileSync(at(p.split('?')[0])))})`; })).join('\n'), { loader: 'css', minify: true, charset: 'utf8' })).code;

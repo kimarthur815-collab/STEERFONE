@@ -6,7 +6,7 @@ import { musicFor } from './music.js';
 import { tutPic, tutPicLight, rulePic, ctrlPic } from './tutpic.js';
 import { ko, josa } from './ko.js';
 import { makeGround } from './terrain.js';
-import { circuitLayout, makeCircuitGround } from './circuit.js';
+import { makeCircuitGround } from './circuit.js';
 import { gantrySpan } from './env/circuitview.js';
 import { MAPS, PLAY_MAPS, MAP_KEY, mapChoice, nextMapId } from './maps.js';
 import { PROP_SIZE } from './desert.js';
@@ -17,7 +17,8 @@ import { TREE } from './env/trees.js';
 import { bitUi, drawBitCar } from './bit/hud.js'; // (v0.163 8비트 화면)
 import { OPT, optLabel, optNext, optHelp } from './menuopt.js'; // (v0.170 메뉴·설정의 고르는 단추)
 import { KINDS, Online, packCar, applyCar, proxyStep, MAX_PLAYERS } from './online.js';
-import { Track } from './track.js';
+import { makeTrack } from './maketrack.js';
+import { ask, soon, crewDone } from './crew.js';
 import { Rails } from './rails.js';
 import { sfx, MIX, PASS_PEAK, pageShown } from './audio.js';
 import { towView, towHit } from './sled/tow.js'; // (v0.149)
@@ -28,7 +29,7 @@ import { OWNER, ownerAll, ownerHit, ownerSlots, ownerSpot } from './rc/owner.js'
 import { START, lightsOutAt, launchFor, aiReact, reactWord } from './start.js';
 import { Recorder, replayFor, showPlan } from './replay.js';
 import { LapTape, loadBest, saveBest } from './ghost.js';
-import { World, LIVERIES, SHOW } from './scene.js';
+import { World, LIVERIES, SHOW, carLevels } from './scene.js';
 import { sunAngles } from './env/daytime.js';
 import { Podium } from './pick/podium.js';
 import { Picker, hexColor } from './pick/picker.js';
@@ -43,7 +44,7 @@ import { PHONE_DISPLAY, autoFullscreen, goFullscreen, fullscreenAuto, setFullscr
 import { upFromBetaGamma, rollAngle, steerAngle, upright, holdFromUp, uiRotation, makeSteerFilter, STEER_SENS, STEER_SENS_KEY, sensOf } from './steer.js';
 import { VERSION } from './version.js';
 import { homeAdd } from './homeadd.js';
-import { paceOf, qualityChoice, autoTier, QUALITY_KEY, probeGL, qualitySource, saveCap, tierBelow } from './env/quality.js';
+import { paceOf, qualityChoice, pickQuality, autoTier, QUALITY_KEY, probeGL, qualitySource, saveCap, tierBelow } from './env/quality.js';
 import qrcode from '../vendor/qrcode.js';
 import { codeText } from './roomcode.js'; // (v0.179 방 코드 칸)
 import { asset, FILES } from './assets.js';
@@ -110,9 +111,16 @@ function glLostWait() {
 $('gl').addEventListener('webglcontextlost', (e) => { e.preventDefault(); GL_LOST.at = performance.now(); glLostWait(); });
 $('gl').addEventListener('webglcontextrestored', () => { GL_LOST.at = 0; clearTimeout(GL_LOST.timer); const d = document.getElementById('glLost'); if (d) d.remove(); });
 // ---------- 맵(코스)과 세상 만들기 (v0.202) ----------
-// MADE: 만들어 둔 맵들 (id → 일감). 컴퓨터(메모리 8GB 이상)는 처음 화면·메뉴에 있는 동안 다른 맵도 뒤에서 하나씩 만들어 둬서 맵을 바꿔도 안 기다림.
-//   폰·태블릿은 지금 맵 하나만 (메모리) — 바꿀 때 앞 맵을 치우고 만듦
-const MADE = new Map(), ROOMY = /[?&]all\b/.test(location.search) || (!TOUCH && !navigator.webdriver && (navigator.deviceMemory || 8) >= 8);
+// MADE: 만들어 둔 맵들 (id → 일감). 메모리가 넉넉하면(8GB 이상 — 폰은 와이파이일 때만) 처음 화면·메뉴에 있는 동안 다른 맵도 뒤에서 하나씩 만들어 둬서 맵을 바꿔도 안 기다림.
+//   아니면(아이폰은 메모리를 알 수 없어서 여기) 지금 맵 하나만 — 바꿀 때 앞 맵을 치우고 만듦
+//   폰에서 여러 맵을 들고 있다가 화면을 보는 중에 꺼지면(표시 'try'가 안 지워지고 남음) 그 뒤로는 하나씩만 ('no')
+const MADE = new Map(), MANY = 'steerfone.many', many = (v) => { try { const was = localStorage.getItem(MANY) || ''; if (was !== 'no' && was !== v) localStorage.setItem(MANY, v); } catch (e) { /* */ } };
+const ROOMY = /[?&]all\b/.test(location.search) || (!navigator.webdriver && (() => {
+  if (!TOUCH) return (navigator.deviceMemory || 8) >= 8;
+  let was = ''; try { was = localStorage.getItem(MANY); } catch (e) { return false; } if (was === 'try') { many('no'); was = 'no'; }
+  return was !== 'no' && navigator.deviceMemory >= 8 && !!navigator.connection && navigator.connection.type === 'wifi' && !navigator.connection.saveData;
+})());
+if (ROOMY && TOUCH) { document.addEventListener('visibilitychange', () => many(!document.hidden && MADE.size > 1 ? 'try' : '')); window.addEventListener('pagehide', () => many('')); $('gl').addEventListener('webglcontextlost', () => { if (!document.hidden && MADE.size > 1) many('no'); }); }
 const STOP = new Error('stop'); // 만들던 맵을 그만둠 (그래픽을 바꿨을 때)
 let HERE = null; // 지금 맵 { id, M, def, T 코스, W 세상, D AI, stage 탈것 고르기 무대, podium 시상대 }
 const sleep = (ms) => new Promise((f) => setTimeout(f, ms));
@@ -126,17 +134,16 @@ function mapJob(id, hurry = false) {
 function dropMaps(keep = null) { for (const j of [...MADE.values()]) { if (j.e === keep && keep) continue; MADE.delete(j.id); j.dead = true; if (j.e) j.e.W.dispose(); } }
 async function makeMap(id, rest, j) {
   const M = MAPS[id], def = M.def(), from = HERE && HERE.W; await rest();
-  mark(`map ${id}`); const T = new Track(def); T.ownSide = M.ownSide; await rest();
-  if (T.open) T.edge = circuitLayout(T, def); // 서킷: 연석·탈출로·자갈·벽 (js/circuit.js)
+  mark(`map ${id}`); const T = makeTrack(M, def), ai = ask('ai', id); await rest();
   T.rails = T.open ? null : new Rails(T); // 가드레일 (v0.027: 세게 박으면 찌그러지고 뚫림, 이번 판 동안 남음) — 서킷은 없음
-  const L = racingLine(T); await rest(); const pl = speedPlan(T, L); await rest();
-  const W = await World.make($('gl'), T, { from, quiet: !!from }, (k) => { if (k) mark(`world ${k}`); return rest(); });
+  const W = await World.make($('gl'), T, { from, quiet: !!from }, (k) => { if (k > 0) mark(`world ${k}`); return rest(); });
   mark('rules'); mapRules(T, W); await rest(); W._warm(); await rest();
   if (j.hurry && from) await Promise.race([W.propsReady().catch(() => {}), sleep(2500)]); // (주유소·선인장 같은 맵 소품 모양 — 늦으면 그냥 시작)
   const s = T.start(), at = { ...viewOf(player, 1), x: s.x, y: s.y, z: s.z, heading: s.heading, pitch: 0, roll: 0, out: null };
   const view = () => W.update(at, 0, [], { kmh: 0, hit: 0, driving: false, rdt: 0 }, {}); view(); await rest();
   await prepare(W, () => { view(); W.render(0); }, rest, true);
-  return { id, M, def, T, W, D: bots.map((c, k) => new Driver(c, T, L, pl, { seed: k + 1 })), stage: null, podium: null };
+  let { line, plan } = (await ai) || {}; if (!plan) { line = racingLine(T); plan = speedPlan(T, line); }
+  return { id, M, def, T, W, D: bots.map((c, k) => new Driver(c, T, line, plan, { seed: k + 1 })), stage: null, podium: null };
 }
 // 만들어 둔 맵으로
 function enterMap(e) {
@@ -1139,7 +1146,8 @@ function qrImg(url) {
   const q = qrcode(0, 'M');
   q.addData(url);
   q.make();
-  return q.createDataURL(6, 2);
+  const n = q.getModuleCount(); let d = ''; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${x} ${y}h1v1h-1z`; // (v0.202 GIF 대신 선 그림: 만드는 시간이 1/20, 더 또렷함)
+  return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-.35 -.35 ${n + 0.7} ${n + 0.7}" shape-rendering="crispEdges"><path fill="#fff" d="M-1-1h${n + 2}v${n + 2}h-${n + 2}z"/><path d="${d}"/></svg>`)}`;
 }
 function lobbyMsg(text, cls = '') {
   $('lobbyMsg').textContent = text;
@@ -3684,6 +3692,7 @@ if (!tutSeen() && !pendingJoin) { TUTBACK = MAP.id; MAP = MAPS.circuit; }
 SWP.q = (async () => {
   await Promise.race([new Promise((f) => requestAnimationFrame(() => setTimeout(f, 0))), sleep(300)]);
   const G = probeGL(); if (G && (!G.webgl2 || !G.half)) { glFail(G.webgl2 ? GL_MSG.half : GL_MSG.none); await new Promise(() => {}); } // (여기서 멈춤)
+  for (const lv of carLevels(pickQuality())) soon('car', lv); // (일꾼이 다른 코어에서 — 세상을 만드는 동안 같이 끝남)
   try { enterMap(await mapJob(MAP.id, true).p); } catch (e) { console.error(e); glFail(GL_MSG.none); await new Promise(() => {}); }
   if (covered()) { world.update(viewOf(player, 1), 0, [], { kmh: 0, hit: 0, driving: false, rdt: 0 }, LOBBY_CAM); world.render(0); world.fresh(); } // (첫 장은 그림 뒤에서 미리 — 그래픽 카드가 처음 그릴 때 더 걸려서)
   await world._loadRider(); await world[`_load${menu.car[0].toUpperCase()}${menu.car.slice(1)}`]?.();
@@ -3711,6 +3720,6 @@ async function spareTime() {
     await prepare(W, () => {}, idle, true); sfx.prepare();
   }
   keepFiles(); for (const id of PLAY_MAPS) new Image().src = asset(`img/ui/map-${id}.webp`); // (덮개 사진)
-  if (ROOMY) for (const id of PLAY_MAPS) { await idle(); try { await mapJob(id).p; } catch (e) { if (e !== STOP) console.warn('map', id, e); } }
-  SPARE.on = false;
+  if (ROOMY) for (const id of PLAY_MAPS) { await idle(); if (TOUCH) many('try'); try { await mapJob(id).p; } catch (e) { if (e !== STOP) console.warn('map', id, e); } }
+  crewDone(); SPARE.on = false;
 }
