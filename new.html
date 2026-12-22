@@ -22,7 +22,7 @@ window.__again = function () {
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="STEERFONE">
 <meta name="color-scheme" content="dark">
-<link rel="apple-touch-icon" href="img/icon-180.png?v=d11e111c">
+<link rel="apple-touch-icon" href="img/icon-180.png?v=1491a0f5">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%2212%22 fill=%22none%22 stroke=%22%23f1f1ee%22 stroke-width=%224%22/%3E%3Cpath d=%22M4 16h24M16 16v12%22 stroke=%22%23f1f1ee%22 stroke-width=%224%22/%3E%3C/svg%3E">
 <meta name="robots" content="noindex"><title>STEERFONE 시험</title>
 <script id="open-gate">
@@ -39,18 +39,18 @@ window.__again = function () {
   location.replace(new URL('open.html' + q + location.hash, location.href).href);
 })();
 </script>
-<link rel="stylesheet" href="dist/game.css?v=af8bad81">
-<link rel="preload" as="image" href="img/ui/lobby.webp?v=2e49a606">
-<script defer src="vendor/peerjs.min.js?v=a1470acb"></script>
-<script type="module" src="dist/game.js?v=6f5f8489" onerror="__again()"></script>
-<link rel="stylesheet" href="fonts/pretendard/pretendardvariable-dynamic-subset.css?v=61bd5f2d" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="dist/game.css?v=0b1e5436">
+<link rel="preload" as="image" href="img/ui/lobby.webp?v=a5804194">
+<script defer src="vendor/peerjs.min.js?v=7604d8c3"></script>
+<script type="module" src="dist/game.js?v=a1c60bc3" onerror="__again()"></script>
+<link rel="stylesheet" href="fonts/pretendard/pretendardvariable-dynamic-subset.css?v=2973bcae" media="print" onload="this.media='all'">
 </head>
 <body>
 <!-- 덮개 (v0.202): 맵을 갈아 끼우는 1초쯤 동안 그 맵 사진과 이름, 밑에 차가 길을 달림 (v0.071 사용자 결정 "옆에서 본 차가 로딩바를 따라 달림"). 처음 열 때는 안 나옴 — 바로 처음 화면이 뜨고 3D는 뒤에서 준비 (js/main.js curtain) -->
 <div id="load" hidden>
   <img id="ldBg" alt="">
   <b id="ldName"></b>
-  <div class="ld-road" aria-hidden="true"><div id="ldCar"><div class="ld-car"><img src="img/ui/side.webp?v=df6f6f22" alt=""><i></i><i></i></div></div></div>
+  <div class="ld-road" aria-hidden="true"><div id="ldCar"><div class="ld-car"><img src="img/ui/side.webp?v=074561b7" alt=""><i></i><i></i></div></div></div>
   <p class="ld-txt" id="ldTxt"></p>
 </div>
 <canvas id="gl"></canvas>
@@ -169,7 +169,7 @@ window.__again = function () {
 
 <!-- 처음 화면 (v0.170 사용자 결정 "노란 큰 글자 처음 화면만 맘에 드는데 일단 킵해"): 노을 사진 위 큰 글자 + 오른쪽 아래 하기 단추. 폰 핸들 연결 QR은 두 번째 단추를 눌러야 나옴 (v0.071 사용자 결정) -->
 <section id="lobby" class="overlay">
-  <div class="bgs"><img src="img/ui/lobby.webp?v=2e49a606" alt=""></div>
+  <div class="bgs"><img src="img/ui/lobby.webp?v=a5804194" alt=""></div>
   <h1 class="mark">STEERFONE</h1>
   <div id="lbMain" class="stk">
     <button id="lbPhone" class="go" hidden>연결된 폰으로 하기</button>
@@ -177,7 +177,7 @@ window.__again = function () {
     <button class="go kb">키보드로 하기</button>
     <button id="lbSetBtn" class="go alt">폰을 핸들로 쓰기</button>
   </div>
-  <button class="ha-open" hidden><img src="img/icon-180.png?v=d11e111c" alt=""><span><b>앱으로 설치하기</b><small>주소창 없이 화면에 꽉 차요</small></span></button>
+  <button class="ha-open" hidden><img src="img/icon-180.png?v=1491a0f5" alt=""><span><b>앱으로 설치하기</b><small>주소창 없이 화면에 꽉 차요</small></span></button>
   <div id="lbSet" class="lb-qr" hidden>
     <button id="lbBack" class="back"><b>폰을 핸들로 쓰기</b></button>
     <div id="qr"></div>
@@ -307,7 +307,7 @@ if (window.__lang === 'en') { var W = { '연결된 폰으로 하기': 'Play with
 </section>
 
 <section id="soloZero" class="overlay" hidden>
-  <div class="bgs"><img src="img/ui/lobby.webp?v=2e49a606" alt="" loading="lazy"></div>
+  <div class="bgs"><img src="img/ui/lobby.webp?v=a5804194" alt="" loading="lazy"></div>
   <!-- (v0.161 사용자 요청 "처음할 때 나오는 가운데 맞추기 그거 빨간색으로 크게 추천하지말고 버튼으로를 좀 추천하게해줘") 처음이면 '버튼으로'가 먼저. 기울이기로 해 본 사람(.tilt)은 예전처럼 '가운데 맞추기'가 먼저 -->
   <div class="sheet"><h2 id="soloZT">어떻게 조종할까요?</h2><p id="soloHint">나중에 설정에서 바꿀 수 있어요</p></div>
   <div class="stk ctl">
@@ -320,11 +320,11 @@ if (window.__lang === 'en') { var W = { '연결된 폰으로 하기': 'Play with
 
 <!-- 세로로 들고 있을 때 (v0.170): 처음 화면이 통째로 옆으로 누워 있어서 폰을 돌리면 바로 섬 -->
 <div id="rotate" class="overlay">
-  <div class="ro-bg"><img src="img/ui/lobby.webp?v=2e49a606" alt="" loading="lazy"></div>
+  <div class="ro-bg"><img src="img/ui/lobby.webp?v=a5804194" alt="" loading="lazy"></div>
   <div class="ro-mark" aria-hidden="true">STEERFONE</div>
   <div class="ro-in"><b>폰을 가로로 돌려 주세요</b>
     <p class="rot-solo">화면이 안 돌아가면 폰을 가로로 쥔 채 아래를 누르세요. 화면을 대신 돌려 줘요.</p></div>
-  <button class="ha-open" hidden><img src="img/icon-180.png?v=d11e111c" alt=""><span><b>앱으로 설치하기</b><small>주소창 없이 화면에 꽉 차요</small></span></button>
+  <button class="ha-open" hidden><img src="img/icon-180.png?v=1491a0f5" alt=""><span><b>앱으로 설치하기</b><small>주소창 없이 화면에 꽉 차요</small></span></button>
   <button id="soloPortrait" class="go rot-solo">이 폰으로 하기</button>
 </div>
 
@@ -334,7 +334,7 @@ if (window.__lang === 'en') { var W = { '연결된 폰으로 하기': 'Play with
     <ol class="numl">
       <li><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 10H6.2v10.5h11.6V10h-2.3M12 14.5V3.6M8.4 7 12 3.4 15.6 7"/></svg><span data-en="Tap <b>Share</b>"><b>공유</b>를 눌러요</span><small id="haWhere"></small></span></li>
       <li><span><span data-en="Tap <b>Add to Home Screen</b>, then <b>Add</b>"><b>홈 화면에 추가</b>를 누르고 <b>추가</b></span><small>안 보이면 목록을 아래로 내려 보세요</small></span></li>
-      <li><span><img src="img/icon-180.png?v=d11e111c" alt=""><span data-en="Open it from <b>STEERFONE</b>"><b>STEERFONE</b>으로 열어요</span><small>홈 화면에 생긴 아이콘이에요</small></span></li>
+      <li><span><img src="img/icon-180.png?v=1491a0f5" alt=""><span data-en="Open it from <b>STEERFONE</b>"><b>STEERFONE</b>으로 열어요</span><small>홈 화면에 생긴 아이콘이에요</small></span></li>
     </ol>
   </div>
   <div class="stk"><button id="haOk" class="go">알겠어요</button></div>
