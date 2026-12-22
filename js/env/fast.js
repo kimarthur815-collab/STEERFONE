@@ -15,7 +15,7 @@ export function bakeNoise(renderer) {
   const rt = new THREE.WebGLRenderTarget(N, N, { format: THREE.RedFormat, type: THREE.UnsignedByteType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, depthBuffer: false, generateMipmaps: false });
   const m = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: `${NOISE_GLSL}\nvoid main() { gl_FragColor = vec4(hash12(floor(gl_FragCoord.xy)), 0.0, 0.0, 1.0); }` });
   const s = new THREE.Scene(), q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m); q.frustumCulled = false; s.add(q);
-  bake(() => { const was = renderer.getRenderTarget(); renderer.setRenderTarget(rt); renderer.render(s, new THREE.Camera()); renderer.setRenderTarget(was); });
+  bake(() => { const was = renderer.getRenderTarget(); renderer.setRenderTarget(rt); renderer.render(s, new THREE.Camera()); renderer.setRenderTarget(was); }, true);
   VN.value = rt.texture; rt._keep = rt.texture._keep = true;
 }
 export function noiseTex(material) {

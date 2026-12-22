@@ -939,7 +939,7 @@ export class Car {
     if (tb.air) o.airT = (o.airT || 0) + dt;
     else { if ((o.airT || 0) > JUMP.airT) o.landT = o.jump ? JUMP.landT : JUMP.other.landT; o.airT = 0; }
     o.landT = Math.max(0, (o.landT || 0) - dt);
-    tb.onRail = this._railCb || (this._railCb = (side, s, vn, csp, info) => this._railHit3d(track, side, s, vn, csp, info));
+    this._railT = track; tb.onRail = this._railCb || (this._railCb = (side, s, vn, csp, info) => this._railHit3d(this._railT, side, s, vn, csp, info)); // (v0.205 _railT: 맵을 바꾼 뒤에도 처음 맵의 가드레일을 부수던 것)
     const v0x = tb.v[0], v0y = tb.v[1];
     this.railHit = null; this.hit = 0; // (v0.192 여기서 지움 — 예전엔 아래에서 지워서 점프 틈 벽·맵 밖 가드레일에 박아도 흔들림·소리가 없었음)
     tb.step(dt, track, this.p.mass);

@@ -24,7 +24,7 @@ import { CityWorld } from './env/cityworld.js';
 import { Verlet } from './horse/verlet.js';
 import { reach, push, around, crashAngle } from './env/citycam.js';
 import { dprFor, pickQuality, DynRes } from './env/quality.js';
-import { GLQ } from './warm.js';
+import { GLQ, rebake } from './warm.js';
 import { makeLampUniforms, addLampPools, setCheapLight, setGlow, MAX_LAMPS } from './env/lamps.js';
 import { TreeKit } from './env/trees.js';
 import { Forest, plant, forestDensityTexture, FOREST } from './env/forest.js';
@@ -570,7 +570,7 @@ export class World {
       for (let got; ;) {
         if (w.renderer) w.use(); // (쉬는 동안 다른 세상이 그려졌을 수 있음)
         GLQ.on = true; GLQ.list = w.jobs; let r; try { r = it.next(got); } finally { GLQ.on = false; }
-        if (r.done) return w; got = null; if (r.value instanceof Promise) got = await r.value; else await rest(r.value); // (약속을 내놓으면 = 일꾼에게 맡긴 것 — 다 될 때까지 기다렸다가 돌려줌)
+        if (r.done) { w.baked = w.jobs.slice(); return w; } got = null; if (r.value instanceof Promise) got = await r.value; else await rest(r.value); // (약속을 내놓으면 = 일꾼에게 맡긴 것 — 다 될 때까지 기다렸다가 돌려줌)
       }
     } catch (e) { w.dispose(); throw e; }
   }
@@ -674,6 +674,9 @@ export class World {
   // 그리는 시늉(js/warm.js dry)만 한 뒤: 하늘·눈 밝기를 처음부터 다시 (시늉이라 실제로는 안 그려졌으므로)
   fresh() { Object.assign(this.sky._env, { el: -999, time: -999, stage: -1 }); this.sky._view.h = -1; this._envJump = true; this.post.snap(); }
 
+  // 그래픽이 꺼졌다 돌아온 뒤: 그물·그림은 three가 다시 올리지만 구워 둔 것(하늘 표·먼 나무·도시 둘레 비침)은 사라져서 다시 구움 — 안 하면 하늘과 그늘이 까맣게 됨
+  async revive(draw) { CUR = null; this.use(); await rebake(this, draw); this.fresh(); }
+
   // 다른 맵으로 갈 때: 이 세상이 만든 그물·그림·그림판을 그래픽 카드에서 내림. 이어 쓸 것(그림판·탈것 그물·늘 같은 표 = _keep)은 남김
   dispose() {
     this.gone = true; if (!this.renderer) return; this.renderer.setRenderTarget(null); if (CUR === this) CUR = null;
@@ -685,7 +688,7 @@ export class World {
   // 모듈에 하나씩만 있는 값들(해 자리·빛 셈·그림자 켜기 …)을 이 세상 것으로. 맵을 여러 개 만들어 두고 오가므로, 만드는 단계마다·그릴 때마다 확인
   use() {
     if (CUR === this) return; CUR = this;
-    const Q = this.Q, tr = this.track, sm = this.renderer.shadowMap, draw = this.renderer._smDraw || (this.renderer._smDraw = sm.render.bind(sm));
+    const Q = this.Q, tr = this.track, sm = this.renderer.shadowMap, draw = sm._draw || (sm._draw = sm.render.bind(sm));
     setGlow(this._glow); setCheapLight(!!Q.cheap, !!Q.cheapNature); // (v0.102 아주 낮음: 길·땅·나무의 빛을 간단히 — 재질을 만들기 전에)
     fixSun(this._fix); setDay(this.desert ? DESERT.sun : null); FOREST.texSize = Q.trees.forestTex;
     Verlet.walls = this.city ? (x, z, r, out) => (tr.obstacles ? tr.obstacles.near(x, -z, r, out) : out) : null;
@@ -696,7 +699,7 @@ export class World {
   }
   // 화면에 나옴 (from: 지금까지 보던 세상) · 쉼: 화면 크기만 한 그림판을 비움
   wake(from) {
-    this._off = false; if (from && from !== this && !from.gone) { for (const k of KEEP) this[k] = this[k] || from[k]; this.dyn.i = from.dyn.i; }
+    this._off = false; if (from && from !== this && !from.gone) { for (const k of KEEP) this[k] = this[k] || from[k]; this.dyn.i = Math.min(from.dyn.i, this.dyn.steps.length - 1); }
     this.use(); this._buf = null; this.resize(); this.fresh();
   }
   sleep() { this._off = true; this._buf = null; this.post.setSize(4, 4); if (this.cityW) this.cityW.setSize(16, 16); const s = this.sun.shadow; if (s.map) { s.map.dispose(); s.map = null; } }

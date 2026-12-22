@@ -160,4 +160,16 @@ const offAt = (i, d, yaw, kmh = 0, auto = false) => {
   assert.ok(fg.r < fr.r && fs.r < fg.r && fs.r > 12, `끝까지: 도로 ${fr.r.toFixed(0)} 풀 ${fg.r.toFixed(0)} 모래 ${fs.r.toFixed(0)}`);
   assert.ok(fg.b < 8 && fs.b < 8, `안 돎 ${fg.b.toFixed(1)}° ${fs.b.toFixed(1)}°`);
 }
+// (v0.205) 같은 차로 맵을 바꿔도 (v0.202부터 페이지를 다시 안 불러옴) 맵 밖에서 박은 가드레일은 지금 맵 것이 찌그러지고 뚫림 — 예전엔 처음 맵 것이 부서지고 지금 맵 것은 멀쩡해 보였음
+{
+  tr.rails.reset();
+  const t2 = new Track(); t2.rails = new Rails(t2); t2.groundAt = T.heightAt; t2.ground = makeGround(t2, T); t2.obstacles = buildObstacles(t2, T, {});
+  const bent = (t) => t.rails.dent.concat(t.rails.broken).reduce((n, a) => n + a.reduce((m, v) => m + (v > 0), 0), 0), b0 = [bent(tr), bent(t2)];
+  const c = offAt(1400, 20, -Math.PI / 2, 20); for (let i = 0; i < 0.2 / dt; i++) c.step(dt, { steer: 0, gas: 0, brake: 0 }, tr); // 첫 맵에서 맵 밖을 달려 봄
+  assert.equal(bent(tr), b0[0], '아직 가드레일에 안 닿음');
+  const d = offAt(1400, 9, -Math.PI / 2, 170); c.reset(d.x, d.y, d.heading, d.z); c.hint = 1400; c.goOut(t2.s[1400], t2, false); c.tumble.v = [...d.tumble.v];
+  for (let i = 0; i < 1 / dt; i++) c.step(dt, { steer: 0, gas: 1, brake: 0 }, t2);
+  assert.equal(bent(tr), b0[0], '앞 맵 가드레일은 그대로');
+  assert.ok(bent(t2) > b0[1], '지금 맵 가드레일이 찌그러짐');
+}
 console.log('offmap ok');

@@ -440,7 +440,7 @@ export class Online extends Emitter {
   // (v0.160) 내 기기가 모는 차 a가 RC카 b를 조종하는 사람을 침 (v = 치던 빠르기 x·y m/s)
   sendOwn(m) { const x = { t: 'own', a: m.a, b: m.b, v: vec2(m.v) }; if (this.role === 'guest') this.toHost(x); else this.broadcast(x); }
   // (v0.047 점수 합산) 방장 → 다들: 남은 시간·레이스 끝(최종 순위)·점수 / 친구 → 방장: 내 차 기록
-  broadcast(msg) { if (msg.t === 'map') this.calm = performance.now() + CALM; if (this.role === 'host') for (const L of this.links.values()) this._send(L.ctl, msg); }
+  broadcast(msg) { if (msg.t === 'map') { this.calm = performance.now() + CALM; this.map = msg.map; } if (this.role === 'host') for (const L of this.links.values()) this._send(L.ctl, msg); }
   toHost(msg) { if (this.role === 'guest' && this.host) this._send(this.host.ctl, msg); }
 
   // 친구: 내가 완주했다고 방장에게 (방장이 결과를 모아 다시 알림)

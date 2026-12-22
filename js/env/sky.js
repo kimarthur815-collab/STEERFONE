@@ -409,7 +409,7 @@ export class Sky {
         magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, depthBuffer: false,
       });
       const L = [[fullscreen(TRANS_FRAG, {}), this.trans], [fullscreen(MS_FRAG, { uTrans: { value: this.trans.texture } }), this.ms], [fullscreen(NOISE_FRAG, {}), this.noise]];
-      bake(() => { for (const [pass, rt] of L) run(pass, rt); });
+      bake(() => { for (const [pass, rt] of L) run(pass, rt); }, true);
       for (const rt of [this.trans, this.ms, this.noise]) rt._keep = rt.texture._keep = true; // (맵이 바뀌어도 안 버림)
     }
     this.illum = ILLUM_E;

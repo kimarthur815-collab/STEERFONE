@@ -17,9 +17,11 @@ export function dry(r, fn, P = new Set(), T = new Set()) {
   try { fn(); } finally { r.warm = null; Frustum.prototype.intersectsObject = see; }
   return { P, T };
 }
-export const GLQ = { on: false, list: null }; // (js/scene.js World.make가 만드는 단계마다 켬 → 그 세상의 jobs에 모임)
+export const GLQ = { on: false, list: null, keep: [] }; // (js/scene.js World.make가 만드는 단계마다 켬 → 그 세상의 jobs에 모임. keep: 맵이 바뀌어도 이어 쓰는 것을 굽는 일)
 // 굽기 (그림판을 바꿔 가며 그리는 일). 잘게 나눠 만드는 중이면 모아 두고, 아니면 바로. fn은 시늉(dry)과 진짜로 두 번 불릴 수 있음
-export const bake = (fn) => { if (GLQ.on) GLQ.list.push(fn); else fn(); };
+export const bake = (fn, keep = false) => { if (keep) GLQ.keep.push(fn); if (GLQ.on) GLQ.list.push(fn); else fn(); };
+// 그래픽이 꺼졌다 돌아온 뒤 (폰에서 다른 앱에 갔다 왔을 때 등): 구운 그림은 그래픽 카드에만 있어서 사라졌음 → 세상 w가 만들 때 구운 것(w.baked)을 다시 구움
+export const rebake = (w, draw) => { w.jobs = [...new Set([...GLQ.keep, ...w.baked])]; return prepare(w, draw); };
 
 const CH = new MessageChannel(), Q = []; let napT = 0;
 CH.port1.onmessage = () => { napT = performance.now(); for (const f of Q.splice(0)) f(); };
