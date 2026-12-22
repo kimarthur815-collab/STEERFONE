@@ -93,7 +93,7 @@ export class CityBreak {
   _break(b, S, v, f, cv) {
     const t = this.U.uTime.value, glass = S.part === 0 || S.part === 8, part = glass ? S.part : 1, A = this.U.uHitA.value, C = this.U.uHitB.value, M = this.U.uHitM.value;
     let i = this.H.findIndex((h) => h && h.b === b && h.part === part && t - h.t < B.merge[1] && h.p.distanceTo(S.p) < B.merge[0]); const again = i >= 0;
-    if (!again) { i = this.n % HITS; this.n++; const old = this.H[i]; if (old) { this.H[i] = null; if (!this.H.some((h) => h && h.b === old.b)) this.towers.mark(old.b, false); } } const h = again ? { ...this.H[i], v } : { b, part, t, p: S.p, v, m: 0 }; this.H[i] = h; this.towers.mark(b, true); this.U.uHitN.value = Math.min(HITS, this.n);
+    if (!again) { i = this.n % HITS; this.n++; const old = this.H[i]; if (old) { this.H[i] = null; if (!this.H.some((h) => h && h.b === old.b)) this.towers.mark(old.b, false); } } const h = again ? { ...this.H[i], v } : { b, part, t, p: S.p, n: S.n, v, m: 0 }; this.H[i] = this.last = h; this.towers.mark(b, true); this.U.uHitN.value = Math.min(HITS, this.n);
     const pu = Math.floor(S.u), pv = Math.floor(S.v), Rg = Math.min(B.max, 0.1 + (v - B.gone) * B.near), Rc = B.crack[0] + v * B.crack[1]; let gone = 0, crack = 0, cells = [];
     if (glass) for (let y = 0; y < 4; y++) for (let x = 0; x < 7; x++) { const cx = (pu + x - 3 + 0.5 - S.u) * S.w, cy = (pv + y - 1 + 0.5 - S.v) * S.h, rd = Math.hypot(Math.max(Math.abs(cx) - S.w / 2, 0), Math.max(Math.abs(cy) - S.h / 2, 0)), bit = 1 << (y * 7 + x); if ((v >= B.gone && rd < Rg * rnd(0.55, 1.15)) || h.m & bit) { gone |= bit; if (!(h.m & bit)) cells.push({ cx, cy, rd, wait: rd * DELAY[0] + DELAY[1] * Math.max(y - 1, 0) }); } else if (rd < Rc * rnd(0.6, 1.2)) crack |= bit; }
     h.m = gone; A[i].set(h.p.x, h.p.y, h.p.z, h.t); C[i].set(pu, pv, part, Math.min(3, 0.4 + v * 0.12)); M[i * 2] = gone >>> 0; M[i * 2 + 1] = crack >>> 0;
@@ -117,5 +117,5 @@ export class CityBreak {
     this.bits.update(dt, this.land); this.dust.update(this.U.uTime.value);
     if (this.wm > 0) { const g = this.dust.mesh.geometry; g.instanceCount = Math.max(1, g.instanceCount); this.bits.mesh.visible = this.dust.mesh.visible = true; }
   }
-  reset() { for (const h of this.H) if (h) this.towers.mark(h.b, false); this.H.fill(null); this.n = 0; this.U.uHitN.value = 0; this.bits.clear(); this.dust.clear(); }
+  reset() { this.last = null; for (const h of this.H) if (h) this.towers.mark(h.b, false); this.H.fill(null); this.n = 0; this.U.uHitN.value = 0; this.bits.clear(); this.dust.clear(); }
 }

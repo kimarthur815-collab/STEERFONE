@@ -10,7 +10,7 @@ import { CITY, cityDef, alleyAt } from '../js/city.js';
 import { cityScene, PROPS } from '../js/env/cityplan.js';
 import { ZONES, LAP, zoneAt, airAt } from '../js/env/cityzone.js';
 import { SHAPES, shapeGeo } from '../js/env/cityshape.js';
-import { reach, crashAngle } from '../js/env/citycam.js';
+import { reach, push, around, crashAngle } from '../js/env/citycam.js';
 
 const def = cityDef(), tr = new Track(def), T = buildTerrain(tr, tr.terrainOpts), N = tr.count, dt = 1 / 240;
 tr.rails = new Rails(tr); tr.groundAt = T.heightAt; tr.ground = makeGround(tr, T);
@@ -69,7 +69,9 @@ for (const [s, st] of [[300, 0.5], [1100, -0.6], [1700, 0.6], [2000, 0.4]]) {
   assert.equal(tr.surface(5.4, 0), 0);
   // 카메라 (v0.197): 길 위에선 안 당겨짐 · 빌딩 쪽으로는 벽 앞에서 막힘 · 빌딩에 박으면 사고 카메라가 빌딩 밖
   for (let i = 0; i < N; i += 3) assert.equal(reach(tr.obstacles, [tr.x[i], tr.y[i], tr.z[i] + 1], [tr.x[i] - tr.tx[i] * 6.4, tr.y[i] - tr.ty[i] * 6.4, tr.z[i] + 3]), 1, `길 위 카메라 ${i}`);
-  let hit = 0, out = 0; const W0 = D.solids.filter((o) => o.it && o.it.k !== 'lamp' && o.it.k !== 'pier' && o.z < CITY.street + 1); for (let k = 0; k < W0.length; k += 97) { const o = W0[k], h = Math.atan2(o.y - o.it.y, o.x - o.it.x), c = [o.x + Math.cos(h) * (o.r + 2.4), o.y + Math.sin(h) * (o.r + 2.4), 10.7], see = (a) => reach(tr.obstacles, c, [c[0] + Math.cos(h + a) * 7.2, c[1] + Math.sin(h + a) * 7.2, 11.7]), A = crashAngle(see, 1, 1.9, 0.75); hit++; if (see(Math.PI) < 0.6 && see(A.from) > 0.5) out++; } // (차는 벽을 보고 섬: 각 0 = 차 뒤 = 벽 반대쪽)
+  let hit = 0, out = 0; const W0 = D.solids.filter((o) => o.it && o.it.k !== 'lamp' && o.it.k !== 'pier' && o.z < CITY.street + 1); for (let k = 0; k < W0.length; k += 97) { const o = W0[k], h = Math.atan2(o.y - o.it.y, o.x - o.it.x), c = [o.x + Math.cos(h) * (o.r + 2.4), o.y + Math.sin(h) * (o.r + 2.4), 10.7], see = (a) => reach(tr.obstacles, c, [c[0] + Math.cos(h + a) * 7.2, c[1] + Math.sin(h + a) * 7.2, 11.7]), A = crashAngle(see, 1, 1.9, 0.75, 0); hit++; if (see(Math.PI) < 0.6 && see(A.from) > 0.5 && see(A.from + A.turn) > 0.5) out++;
+    const w = around(tr.obstacles, c, -Math.cos(h) * 4, -Math.sin(h) * 4, 12, 0); assert.ok(Math.abs(w) > 0.5, '사람 보는 카메라가 벽을 돌아감'); }
+  { const O = new tr.obstacles.constructor(); O.add(0, 0, 3, 0, 10).it = { k: 'x' }; assert.ok(push(O, [2.6, 0, 5])[0] > 3.2 && push(O, [1, 0, 5])[0] === 1 && push(O, [2.6, 0, 12])[0] === 2.6, '살짝 묻힌 카메라만 옆으로 밀려남'); assert.ok(reach(O, [6, 0, 5], [0, 0, 5]) < 0.5 && reach(O, [6, 0, 5], [6, 6, 5]) === 1); } // (차는 벽을 보고 섬: 각 0 = 차 뒤 = 벽 반대쪽)
   assert.ok(hit > 100 && out / hit > 0.85, `사고 카메라 ${out}/${hit}`);
 }
 console.log('도시 테스트 통과');

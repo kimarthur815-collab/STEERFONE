@@ -36,7 +36,7 @@
   - `citycrack.js` 깨진 창의 모습(셰이더): 박은 자리 12곳까지. 창 7×4칸마다 '떨어져 나감·금' 비트 → 틀에 남은 유리 조각, 안쪽 방(바닥 유리·천장 등·전선·진열대), 옆 창 거미줄 금. 유리가 아닌 벽은 파인 자국. 건물 자료의 모습 번호에 100을 더한 건물만 계산 (`CityTowers.mark`)
   - `citybreak.js` 박은 자리 찾기(`CityTowers.probe`)와 튀는 조각 640개(유리·종이·물건, 바닥에 누워 남음)·반짝이는 가루 1400개. 기둥에 세게 박아도 옆 유리가 깨짐
   - `cityprops.js` 길가 물건이 통째로 날아가 구름(상자 한 덩이 물리: 바닥·건물 벽·난간), 다시 치면 또 날아감. 네온 나무는 쓰러짐. 12~18초 뒤 둘레에 차가 없으면 제자리로
-  - `citycam.js` (v0.197) 카메라가 빌딩 속으로 안 들어가게: 사고 카메라는 빌딩 밖 각을 고르고(깨진 창이 보임), 벽을 등지면 카메라를 차 위로 당김 (`scene.js` `_wallCam`). 튕겨 나간 레이서(`horse/verlet.js` walls)와 떨어진 부품(`env/wreck.js`)도 벽에 튕김
+  - `citycam.js` (v0.197) 카메라가 빌딩 속으로 안 들어가게: 사고 카메라는 방금 깬 벽을 비스듬히 마주 보는 각을 고르고(차와 깨진 창이 같이 보임), 벽에 살짝 묻히면 옆으로 밀고 벽을 등지면 차 위로 당김 (`scene.js` `_crashAngle`·`_wallCam`, 튕긴 레이서를 볼 땐 `_riderCam`이 트인 쪽으로 돌아감). 튕겨 나간 레이서(`horse/verlet.js` walls)와 떨어진 부품(`env/wreck.js`)도 벽에 튕김
   - 처음 부술 때 끊기지 않게 조각 셰이더를 메뉴에서 미리 만듦 (`citybreak.js` warm)
 - 층 높이 (v0.196): 모양을 줄이거나 늘려 세운 건물도 층이 2.7~7m, 창이 1~2m쯤이 되게 묶거나 나눔 (`cityglass.js` ny·nx). 예전엔 낮은 원통 건물의 층이 1.3m라 창이 띠에 다 가려 까맣게 보였음
 - 게임 쪽: `scene.js`(cityW) · `post.js`(look 'CITY') · `main.js`(부딪힘 자리·cityTick) · `tumble.js`(onSmash) · `car.js` `_glide`(나는 썰매는 길 위·골목만, 터널에선 낮게) · `maps.js`·`mapart.js`·`lang/en.js`·`music.js`

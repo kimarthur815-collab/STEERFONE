@@ -22,7 +22,7 @@ import { WinterView } from './env/winterview.js';
 import { winterRoad } from './env/winterroad.js';
 import { CityWorld } from './env/cityworld.js';
 import { Verlet } from './horse/verlet.js';
-import { reach, crashAngle } from './env/citycam.js';
+import { reach, push, around, crashAngle } from './env/citycam.js';
 import { dprFor, pickQuality, DynRes } from './env/quality.js';
 import { makeLampUniforms, addLampPools, setCheapLight, setGlow, MAX_LAMPS } from './env/lamps.js';
 import { TreeKit } from './env/trees.js';
@@ -105,7 +105,7 @@ const CHASE_FEEL = { kmh: [40, 230], back: 0.6, up: -0.65, fov: 18, vMax: 78, bl
 // (v0.042 한 화면 2인용) 사람마다 따로인 것: 카메라·미니맵·카메라 흔들림 상태
 const AXIS_Z = new THREE.Vector3(0, 0, 1);
 const RIG_KEYS = ['car', 'cam', 'camera', '_camYaw', '_hbCam', '_camX', '_camY', '_camLift', '_spd3', '_bkK', '_flK', '_cs', '_bst', '_flash', '_ca', '_fovKick', '_hbWas', '_glWas', '_hNow', '_vMax',
-  'navCanvas', '_navI', '_cwK', '_cwA', '_small', '_rdK', '_rdT', '_rdD', '_rdL', '_ln', '_lnV'];
+  'navCanvas', '_navI', '_cwK', '_cwA', '_small', '_rdK', '_rdT', '_rdD', '_rdL', '_rdA', '_ln', '_lnV'];
 // 코스 지도 (v0.170 사용자가 고른 새 화면: 판 없이 코스 전체를 선으로): 캔버스 크기, 커브로 칠 반지름·합칠 거리, 급커브 반지름, 선 굵기
 const NAV = { w: 480, h: 360, curveR: 110, merge: 40, hairpinR: 50, pad: 20, line: 9 };
 
@@ -1750,7 +1750,7 @@ export class World {
       this.cam.position.copy(this.car.worldToLocal(wp));
       this._camLift = 0;
     } else if (opt.crash && !(fm && fm.bike && fm.down)) { // (v0.049 큰 사고 슬로모션) 차 옆 앞에서 차를 보며 천천히 돎 — 왼쪽·오른쪽은 사고마다
-      const CC = CRASH_FEEL.cam; if (this.city && !(this._cwA && this._cwA.k <= opt.crash.k)) this._cwA = crashAngle((a) => this._wallFree((this._cwV || (this._cwV = new THREE.Vector3())).set(CC.r * Math.sin(a), CC.h, CC.r * Math.cos(a))), opt.crash.side, CC.from, CC.turn); if (this._cwA) this._cwA.k = opt.crash.k; // (도시: 빌딩 밖에서 깨진 창이 보이게)
+      const CC = CRASH_FEEL.cam; if (this.city && !(this._cwA && this._cwA.k <= opt.crash.k)) this._cwA = this._crashAngle(CC, opt.crash.side); if (this._cwA) this._cwA.k = opt.crash.k; // (도시: 빌딩 밖에서 깨진 창이 보이게)
       const th = this._cwA ? this._cwA.from + this._cwA.turn * opt.crash.k : opt.crash.side * (CC.from + CC.turn * opt.crash.k);
       this.cam.position.set(CC.r * Math.sin(th), CC.h, CC.r * Math.cos(th)); // (차 기준: 각 0 = 바로 뒤)
       this.cam.rotation.set(-Math.atan2(CC.h - 0.6, CC.r), th, 0); // 차 가운데를 봄
@@ -1788,12 +1788,22 @@ export class World {
     }
   }
 
-  // (도시) 차에서 카메라 자리(차 기준)까지 벽에 안 막힌 비율 0~1
-  _wallFree(v) { this.car.updateMatrixWorld(true); const a = this.car.position, p = this.car.localToWorld((this._cwW || (this._cwW = new THREE.Vector3())).copy(v)); return reach(this.track.obstacles, [a.x, -a.z, a.y + 1], [p.x, -p.z, p.y], this._cwB || (this._cwB = [])); }
+  // (도시) 차에서 카메라 자리(차 기준)까지 벽에 안 막힌 비율 0~1. fix: 벽에 살짝 묻힌 자리는 v를 옆으로 밀어냄
+  _wallFree(v, fix = false) {
+    const B = this._cwB || (this._cwB = []), a = this.car.position, p = (this._cwW || (this._cwW = new THREE.Vector3())).copy(v), ob = this.track.obstacles; this.car.updateMatrixWorld(true); this.car.localToWorld(p); const b = [p.x, -p.z, p.y];
+    if (fix) { push(ob, b, B); v.copy(this.car.worldToLocal(p.set(b[0], b[2], -b[1]))); } return reach(ob, [a.x, -a.z, a.y + 1], b, B);
+  }
+  // (도시) 사고 카메라: 방금 깬 벽이 있으면 그 벽을 마주 보는 쪽에서
+  _crashAngle(CC, side) {
+    const v = this._cwV || (this._cwV = new THREE.Vector3()), h = this.cityW.view.life.brk.last; let wall = null; this.car.updateMatrixWorld(true);
+    if (h && this.cityW.U.uTime.value - h.t < 1.5 && h.p.distanceTo(this.car.position) < 9) { v.copy(h.n).transformDirection(new THREE.Matrix4().copy(this.car.matrixWorld).invert()); wall = Math.atan2(v.x, v.z); }
+    return crashAngle((a) => this._wallFree(v.set(CC.r * Math.sin(a), CC.h, CC.r * Math.cos(a))), side, CC.from, CC.turn, wall);
+  }
   // (도시) 카메라와 차 사이에 건물 벽이 있으면 벽 앞까지 당기고, 가까운 만큼 위에서 내려다봄. 당길 땐 바로, 풀 땐 천천히
   _wallCam(dt) {
-    const p = this.cam.position, k = Math.max(0.25, this._wallFree(p)), was = this._cwK ?? 1; this._cwK = k < was ? k : was + (k - was) * (1 - Math.exp(-dt * 3)); if (this._cwK > 0.995) return;
-    const e = this._cwK, d = Math.hypot(p.x, p.z), y = p.y; p.set(p.x * e, 1 + (y - 1) * e + (1 - e) * 1.7, p.z * e); this.cam.rotation.x += 0.75 * (Math.atan2(y - 0.6, d) - Math.atan2(p.y - 0.6, d * e));
+    const p = this.cam.position, d = Math.hypot(p.x, p.z), y = p.y, a = Math.atan2(p.x, p.z), k = Math.max(0.06, this._wallFree(p, true)), was = this._cwK ?? 1; this.cam.rotation.y += Math.atan2(p.x, p.z) - a; // (옆으로 밀린 만큼 차 쪽으로 돌아봄)
+    this._cwK = k < was ? k : was + (k - was) * (1 - Math.exp(-dt * 3)); if (this._cwK > 0.995) return;
+    const e = this._cwK; p.set(p.x * e, 1 + (y - 1) * e + (1 - e) * 1.7, p.z * e); this.cam.rotation.x += 0.75 * (Math.atan2(y - 0.6, d) - Math.atan2(p.y - 0.6, d * e));
   }
 
   // (v0.161 사용자 "오토바이 사람 날아갈 때 사람 쪽으로 시점 가게") 넘어진 오토바이 대신 튕겨 나가 구르는 레이서를 뒤에서 따라 봄 → 다시 올라타면 오토바이 뒤로
@@ -1803,13 +1813,17 @@ export class World {
     const T = this._rdT || (this._rdT = new THREE.Vector3()), D = this._rdD || (this._rdD = new THREE.Vector3()), w = this._rdW || (this._rdW = new THREE.Vector3()), p = this._rdP || (this._rdP = new THREE.Vector3());
     if (rag) { w.set(0, 0, 0); for (let i = 0; i < 4; i++) w.addScaledVector(rag.x[i], 0.25); } else w.copy(g.position).y += 1.0; // 몸 가운데 (어깨·엉덩이)
     const W0 = this._rdL || (this._rdL = new THREE.Vector3()); // (지난 프레임 자리: 사람이 움직인 만큼은 바로 따라가고 남은 차이만 부드럽게 — 빠를 때 멀어지지 않게)
-    if (was <= 0) { T.copy(w); D.set(0, 0, 0); } else { if (W0.distanceToSquared(w) < 9) T.add(w).sub(W0); T.lerp(w, 1 - Math.exp(-dt * (rag ? 12 : 6))); } W0.copy(w);
+    if (was <= 0 || T.distanceToSquared(w) > 900) { T.copy(w); D.set(0, 0, 0); } else { // (30m 넘게 멀면 복귀로 옮겨진 것 — 예전엔 카메라가 옛 자리에서 날아왔음)
+      if (W0.distanceToSquared(w) < 9) T.add(w).sub(W0); T.lerp(w, 1 - Math.exp(-dt * (rag ? 12 : 6))); } W0.copy(w);
     if (rag) { p.set(0, 0, 0); for (let i = 0; i < 4; i++) p.add(rag.x[i]).sub(rag.o[i]); p.y = 0; const L = p.length(); if (L > 0.06) D.lerp(p.divideScalar(L), D.lengthSq() ? 1 - Math.exp(-dt * 3) : 1); } // 날아가는 쪽 (거의 멈추면 그대로)
     this.car.updateMatrixWorld(true);
     if (D.lengthSq() < 0.01) D.set(0, 0, -1).transformDirection(this.car.matrixWorld); D.y = 0; D.normalize();
     const cp = this.cam.getWorldPosition(this._rdC || (this._rdC = new THREE.Vector3())), cq = this.cam.getWorldQuaternion(this._rdQ || (this._rdQ = new THREE.Quaternion())), e = k * k * (3 - 2 * k);
     p.copy(T).addScaledVector(D, -C.back); p.y = Math.max(T.y + C.up, this.terrain.heightAt(p.x, -p.z) + 1.0);
-    if (this.city) { const f = Math.max(0.3, reach(this.track.obstacles, [T.x, -T.z, T.y + 0.5], [p.x, -p.z, p.y], this._cwB || (this._cwB = []))); if (f < 1) { p.sub(T).multiplyScalar(f).add(T); p.y += (1 - f) * 1.6; } } // (도시: 벽에 부딪혀 튕겨 나온 사람을 볼 때 카메라가 빌딩 안에 안 들어가게)
+    if (this.city) { // (도시) 벽에 부딪혀 튕겨 나온 사람: 카메라 자리가 빌딩 안이면 트인 쪽으로 돌아가서 봄
+      const ob = this.track.obstacles, B = this._cwB || (this._cwB = []), a = [T.x, -T.z, T.y + 0.3], ox = p.x - T.x, oy = T.z - p.z, w = around(ob, a, ox, oy, p.y, was > 0 ? this._rdA || 0 : 0, B), g = Math.atan2(Math.sin(w - (this._rdA || 0)), Math.cos(w - (this._rdA || 0)));
+      this._rdA = was > 0 ? this._rdA + g * (1 - Math.exp(-dt * 7)) : w; const c = Math.cos(this._rdA), s = Math.sin(this._rdA), b = push(ob, [a[0] + ox * c - oy * s, a[1] + ox * s + oy * c, p.y], B), f = Math.max(0.12, reach(ob, a, b, B)); p.set(T.x + (b[0] - T.x) * f, p.y + (1 - f) * 0.9, T.z - (b[1] + T.z) * f);
+    }
     cp.lerp(p, e);
     const qw = (this._jcQ || (this._jcQ = new THREE.Quaternion())).setFromRotationMatrix((this._jcM || (this._jcM = new THREE.Matrix4())).lookAt(cp, w.copy(T).setY(T.y + 0.15), UP_Y));
     cq.slerp(qw, e);
