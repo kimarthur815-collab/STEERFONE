@@ -38,13 +38,8 @@ export const MIX = {
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-// (v0.161 사용자 "맵 바꾸고 시작할 때 잠깐 소리 안나는 버그") 맵을 바꾸면 안쪽 게임 페이지(iframe)를 새로 불러오는데, 그때마다 소리 판을 새로 만들고
-//   첫 키를 누른 뒤에야 파일을 다시 받아서 한동안 조용했음 → 소리 판과 받아 둔 소리를 껍데기 페이지(play.html)에 두고 이어 씀.
-//   껍데기가 없으면(아이폰 사파리 등): 누르기 전에 미리 받아 풀어 두고, 누르는 순간 바로 남
-export const SHELL = (() => { try { const p = typeof window !== 'undefined' && window.parent; return p && p !== window && p.__netWait !== undefined && p.document ? p : null; } catch (e) { return null; } })();
-
-// 화면이 보이고 있나 (껍데기 기준): 맵을 바꾸느라 안쪽 페이지만 사라질 때도 안쪽은 '안 보임'이 돼서 음악이 끊겼음
-export const pageShown = () => (SHELL ? SHELL.document : document).visibilityState === 'visible';
+// 화면이 보이고 있나
+export const pageShown = () => document.visibilityState === 'visible';
 
 class Sfx {
   constructor() {
@@ -58,29 +53,20 @@ class Sfx {
   // 소리 판 만들고 파일 받아 풀어 둠 (누르기 전에 불러도 됨 — 그땐 잠든 채로 준비만)
   prepare() {
     if (this.ctx) return;
-    const W = SHELL || window, AC = W.AudioContext || W.webkitAudioContext;
+    const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
-    let K = SHELL && SHELL.__snd;
-    if (!K || !K.ctx || K.ctx.state === 'closed') { K = { ctx: new AC(), buf: {}, out: null }; if (SHELL) SHELL.__snd = K; }
-    if (K.out) try { K.out.disconnect(); } catch (e) { /* 앞 페이지가 남긴 소리 */ }
-    this.ctx = K.ctx; this.buf = K.buf;
-    this.out = K.out = this.ctx.createGain();
+    this.ctx = new AC();
+    this.out = this.ctx.createGain();
     this.out.gain.value = MIX.master;
     this.out.connect(this.ctx.destination);
     const ready = (f) => { if (LOOP[f]) for (const v of this._allVoices()) this._startLoop(f, v); };
     for (const f of FILES) { // (v0.088 파일 주소는 이 파일 기준 — preview/sfx.html에서도)
-      if (this.buf[f]) { ready(f); continue; }
       fetch(asset(`${BASE}audio/sfx/${f}.mp3`)).then((r) => r.arrayBuffer()).then((a) => new Promise((ok, no) => this.ctx.decodeAudioData(a, ok, no)))
         .then((b) => { this.buf[f] = b; ready(f); })
         .catch(() => { /* 못 불러오면 그 소리만 빠짐 */ });
     }
-    if (SHELL) window.addEventListener('pagehide', () => this._leave()); // (맵을 바꿔 이 페이지가 사라질 때: 돌던 엔진·바람 소리를 끔 — 소리 판은 껍데기에 그대로)
   }
-  _leave() {
-    try { this.out.disconnect(); } catch (e) { /* */ }
-    for (const v of this.voices) if (v) for (const L of Object.values(v.loops)) try { L.src.stop(); } catch (e) { /* */ }
-  }
-  // 누를 때마다: 자고 있으면 깨움 (맵을 바꾼 뒤엔 이미 깨어 있음)
+  // 누를 때마다: 자고 있으면 깨움
   unlock() {
     this.prepare();
     if (this.ctx && this.ctx.state !== 'running' && this.ctx.state !== 'closed' && pageShown()) this.ctx.resume().catch(() => {});

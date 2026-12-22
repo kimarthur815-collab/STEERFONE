@@ -7,7 +7,7 @@ import { join, relative, dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const at = (...p) => join(ROOT, ...p), h8 = (b) => createHash('md5').update(b).digest('hex').slice(0, 8);
+const at = (...p) => join(ROOT, ...p), h8 = (b) => createHash('sha256').update(b).digest('hex').slice(0, 8); // (sw.js도 같은 셈으로 확인함)
 export const walk = (d) => (existsSync(at(d)) ? readdirSync(at(d)).sort().flatMap((n) => { const p = `${d}/${n}`; return statSync(at(p)).isDirectory() ? walk(p) : [p]; }) : []);
 // 묶는 데 들어가는 것 전체의 값 (dist/src.txt에 적어 두고, 시험이 지금 파일과 견줌)
 export const srcHash = () => h8([...walk('js').filter((f) => !/\/preview-/.test(f)), ...walk('vendor').filter((f) => f.endsWith('.js')), ...walk('css'), ...walk('assets'), ...walk('audio'), ...walk('img'), ...walk('fonts')].map((f) => `${f}:${h8(readFileSync(at(f)))}`).join('\n'));
@@ -21,8 +21,8 @@ if (isMain) {
   rmSync(at('dist'), { recursive: true, force: true }); mkdirSync(at('dist'));
   const three = { name: 'three', setup(b) { b.onResolve({ filter: /^three$/ }, () => ({ path: at('vendor/three.module.min.js') })); } };
   const out = {};
-  for (const [name, entry] of [['game', 'js/main.js'], ['phone', 'js/phone.js'], ['net', 'js/net.js']]) {
-    const r = await build({ entryPoints: [at(entry)], bundle: true, format: 'esm', minify: !process.env.DBG, target: 'es2022', charset: 'utf8', legalComments: 'none', write: false, plugins: [three], define: { __HASH__: JSON.stringify(name === 'net' ? {} : files) } });
+  for (const [name, entry] of [['game', 'js/main.js'], ['phone', 'js/phone.js']]) {
+    const r = await build({ entryPoints: [at(entry)], bundle: true, format: 'esm', minify: !process.env.DBG, target: 'es2022', charset: 'utf8', legalComments: 'none', write: false, plugins: [three], define: { __HASH__: JSON.stringify(files) } });
     const code = r.outputFiles[0].contents, f = `dist/${name}.js`; writeFileSync(at(f), code); out[f] = h8(code);
   }
   // 모양: 글꼴 정의와 세 파일을 하나로 (주소는 dist 기준으로)

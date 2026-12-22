@@ -36,14 +36,14 @@ async function ready(P, limit = 9000) {
 //   parts: 한꺼번에 시키면 길게 멈추니 그물을 하나씩 올리고, 셰이더도 장면의 덩어리마다 나눠서 시킴 (처음 만들 때)
 export async function prepare(w, draw, rest = nap, parts = false) {
   const r = w.renderer, jobs = w.jobs || [], P = new Set(), T = new Set(), try1 = (f) => { w.use(); dry(r, f, P, T); }; w.jobs = [];
-  mark('올리기'); if (parts) for (const o of w.meshes()) { r.upload(o); await rest(); }
-  mark('시늉'); if (parts) for (const o of w.scene.children.slice()) { try1(() => w.dryOnly(o)); await rest(); }
+  mark('upload'); if (parts) for (const o of w.meshes()) { r.upload(o); await rest(); }
+  mark('dry'); if (parts) for (const o of w.scene.children.slice()) { try1(() => w.dryOnly(o)); await rest(); }
   for (const f of jobs) { try1(f); await rest(); } try1(draw);
-  mark('셰이더'); await nap(0); await ready(P);
-  mark('자리 이름'); for (const p of P) { p.getUniforms(); p.getAttributes(); await rest(); }
-  mark('그림 올리기'); for (const t of T) if (t.image && t.version > 0) { r.initTexture(t); await rest(); }
-  mark('굽기'); for (const f of jobs) { w.use(); f(); await rest(); }
-  mark('끝');
+  mark('link'); await nap(0); await ready(P);
+  mark('names'); for (const p of P) { p.getUniforms(); p.getAttributes(); await rest(); }
+  mark('tex'); for (const t of T) if (t.image && t.version > 0) { r.initTexture(t); await rest(); }
+  mark('bake'); for (const f of jobs) { w.use(); f(); await rest(); }
+  mark('done');
 }
 // 얼마나 걸리는지 재기 (개발자 도구의 '성능'에서 보임)
 export const mark = (n) => performance.mark(n);

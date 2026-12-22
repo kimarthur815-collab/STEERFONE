@@ -7,13 +7,13 @@ import hashlib, json, pathlib, re, subprocess
 
 root = pathlib.Path(__file__).resolve().parent.parent
 subprocess.run(['node', str(root / 'tools/build.mjs')], check=True)
-md5 = lambda p: hashlib.md5((root / p).read_bytes()).hexdigest()[:8]
+val = lambda p: hashlib.sha256((root / p).read_bytes()).hexdigest()[:8]  # (tools/build.mjs·sw.js와 같은 셈)
 
 # 게임·핸들 폰: 묶은 파일
 for page in ('index.html', 'phone.html'):
     p = root / page
     s = p.read_text()
-    s = re.sub(r'(src|href)="((?:dist|vendor|fonts|img)/[^"?]+)(?:\?v=\w+)?"', lambda m: f'{m[1]}="{m[2]}?v={md5(m[2])}"', s)
+    s = re.sub(r'(src|href)="((?:dist|vendor|fonts|img)/[^"?]+)(?:\?v=\w+)?"', lambda m: f'{m[1]}="{m[2]}?v={val(m[2])}"', s)
     p.write_text(s)
 
 mods = sorted((root / 'js').rglob('*.js')) + [root / 'vendor/qrcode.js'] + sorted((root / 'vendor/addons').rglob('*.js'))
@@ -32,4 +32,4 @@ for page, entry in (('background', 'preview-bg'), ('trees', 'preview-trees'), ('
     s = re.sub(r'<script type="importmap" id="vmap">.*?</script>', lambda m: b, s, flags=re.S)
     s = re.sub(r'src="\.\./js/' + entry + r'\.js(\?v=\w+)?"', f'src="../js/{entry}.js?v={v}"', s)
     p.write_text(s)
-print('version', md5('dist/game.js'))
+print('version', val('dist/game.js'))

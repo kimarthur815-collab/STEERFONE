@@ -50,5 +50,3 @@ export function seatFor(seats, peer, used, max) {
   for (let k = 1; k < max; k++) if (!used.has(k)) return k;
   return max;
 }
-// 다음 맵으로 넘어간 뒤 기다리던 친구(peer)가 다 돌아왔나
-export const allBack = (expect, have) => expect.every((p) => have.includes(p));

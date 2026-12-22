@@ -122,9 +122,9 @@ export class Online extends Emitter {
   get code() { return this.role === 'guest' ? this.hostCode : this.net.code; }
 
   // 방 만들기: 내 방 코드 그대로 (친구는 이 코드로 들어옴)
-  create(seats = null) {
+  create() {
     this.leave(true);
-    this.seats = seats && typeof seats === 'object' ? { ...seats } : {};
+    this.seats = {};
     this.role = 'host';
     this.slot = 0;
     this.players = [{ slot: 0, car: this.car, color: this.color }];

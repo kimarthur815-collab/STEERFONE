@@ -1,6 +1,6 @@
 // 게임 화면 (PC·노트북·TV·폰·태블릿, 가로만)
 // QR로 폰 연결(또는 키보드) → 메뉴(레이스/자유 주행, 바퀴 수, AI 실력) → 출발 신호 → 레이스 → 결과
-import { displayNet } from './net.js';
+import { DisplayNet } from './net.js';
 import { RULES, GP_N, GP_LAPS, gpMaps, survivalOut, gpScores, survScores, survLaps, gpKeep } from './modes.js';
 import { musicFor } from './music.js';
 import { tutPic, tutPicLight, rulePic, ctrlPic } from './tutpic.js';
@@ -113,24 +113,25 @@ $('gl').addEventListener('webglcontextrestored', () => { GL_LOST.at = 0; clearTi
 // MADE: 만들어 둔 맵들 (id → 일감). 컴퓨터(메모리 8GB 이상)는 처음 화면·메뉴에 있는 동안 다른 맵도 뒤에서 하나씩 만들어 둬서 맵을 바꿔도 안 기다림.
 //   폰·태블릿은 지금 맵 하나만 (메모리) — 바꿀 때 앞 맵을 치우고 만듦
 const MADE = new Map(), ROOMY = /[?&]all\b/.test(location.search) || (!TOUCH && !navigator.webdriver && (navigator.deviceMemory || 8) >= 8);
+const STOP = new Error('stop'); // 만들던 맵을 그만둠 (그래픽을 바꿨을 때)
 let HERE = null; // 지금 맵 { id, M, def, T 코스, L 레코드 라인, pl 빠르기, W 세상, D AI, stage 탈것 고르기 무대, podium 시상대 }
 const sleep = (ms) => new Promise((f) => setTimeout(f, ms));
 const idle = async () => { while (driving() || SWP.on || document.hidden) await sleep(300); await nap(6); }; // (달리는 동안은 안 만듦)
 function mapJob(id, hurry = false) {
   let j = MADE.get(id); if (j) { j.hurry ||= hurry; return j; }
   MADE.set(id, j = { id, hurry, dead: false, e: null });
-  j.p = makeMap(id, async () => { if (!j.hurry) await idle(); else await nap(); if (j.dead) throw new Error('그만둠'); }, j).then((e) => (j.e = e), (e) => { if (MADE.get(id) === j) MADE.delete(id); throw e; });
+  j.p = makeMap(id, async () => { if (!j.hurry) await idle(); else await nap(); if (j.dead) throw STOP; }, j).then((e) => (j.e = e), (e) => { if (MADE.get(id) === j) MADE.delete(id); throw e; });
   j.p.catch(() => {}); return j;
 }
 function dropMaps(keep = null) { for (const j of [...MADE.values()]) { if (j.e === keep && keep) continue; MADE.delete(j.id); j.dead = true; if (j.e) j.e.W.dispose(); } }
 async function makeMap(id, rest, j) {
   const M = MAPS[id], def = M.def(), from = HERE && HERE.W; await rest();
-  mark(`맵 ${id}`); const T = new Track(def); T.ownSide = M.ownSide; await rest();
+  mark(`map ${id}`); const T = new Track(def); T.ownSide = M.ownSide; await rest();
   if (T.open) T.edge = circuitLayout(T, def); // 서킷: 연석·탈출로·자갈·벽 (js/circuit.js)
   T.rails = T.open ? null : new Rails(T); // 가드레일 (v0.027: 세게 박으면 찌그러지고 뚫림, 이번 판 동안 남음) — 서킷은 없음
   const L = racingLine(T); await rest(); const pl = speedPlan(T, L); await rest();
-  const W = await World.make($('gl'), T, { from, quiet: !!from }, (k) => { if (k) mark(`세상 ${k}`); return rest(); });
-  mark('규칙'); mapRules(T, W); await rest(); W._warm(); await rest();
+  const W = await World.make($('gl'), T, { from, quiet: !!from }, (k) => { if (k) mark(`world ${k}`); return rest(); });
+  mark('rules'); mapRules(T, W); await rest(); W._warm(); await rest();
   if (j.hurry && from) await Promise.race([W.propsReady().catch(() => {}), sleep(2500)]); // (주유소·선인장 같은 맵 소품 모양 — 늦으면 그냥 시작)
   const s = T.start(), at = { ...viewOf(player, 1), x: s.x, y: s.y, z: s.z, heading: s.heading, pitch: 0, roll: 0, out: null };
   const view = () => W.update(at, 0, [], { kmh: 0, hit: 0, driving: false, rdt: 0 }, {}); view(); await rest();
@@ -862,7 +863,7 @@ function drawOpts() {
     b.classList.toggle('cur', k === SETC.k);
   }
   const k = SETC.k, g = k === 'gfx' && GFXP.v && GFXP.v !== menu.gfx;
-  $('setHelp').textContent = !k ? '' : k === 'gfx' ? (g ? ko('설정을 나가면 화면을 다시 불러와서 바뀌어요') : menu.gfx === 'auto' ? ko`이 기기에는 '${GFX_NAME[autoTier()]}'이 맞아요` : ko('느리면 낮게, 넉넉하면 높게 해 보세요')) : k === 'fs' && !FULL_OK ? ko('아이폰은 홈 화면에 추가하면 주소창이 없어져요') : optHelp(k, menu[k]);
+  $('setHelp').textContent = !k ? '' : k === 'gfx' ? (g ? ko('설정을 나가면 바뀌어요') : menu.gfx === 'auto' ? ko`이 기기에는 '${GFX_NAME[autoTier()]}'이 맞아요` : ko('느리면 낮게, 넉넉하면 높게 해 보세요')) : k === 'fs' && !FULL_OK ? ko('아이폰은 홈 화면에 추가하면 주소창이 없어져요') : optHelp(k, menu[k]);
 }
 function drawMenu() {
   paintMe();
@@ -1157,8 +1158,8 @@ function lobbyQr(on) { netWait('qr', on); $('lbMain').hidden = on; $('lbSet').hi
 $('lbSetBtn').onclick = () => lobbyQr(true);
 $('lbBack').onclick = () => lobbyQr(false);
 
-const net = displayNet();
-function netWait(why, on) { if (net.wait) net.wait(why, on); } // (v0.168 중계로도 폰을 기다림. 예전 껍데기가 잡고 있는 연결엔 없음)
+const net = new DisplayNet();
+function netWait(why, on) { net.wait(why, on); } // (v0.168 중계로도 폰을 기다림)
 // (v0.140) 이 탭의 방 코드를 기억: 새로고침해도 같은 방이라 폰이 저절로 다시 붙음 (QR을 다시 안 찍음)
 const ROOM_KEY = 'steerfone.room';
 const roomWas = (() => { try { return JSON.parse(sessionStorage.getItem(ROOM_KEY) || 'null'); } catch (e) { return null; } })();
@@ -3689,6 +3690,13 @@ SWP.q = (async () => {
   spareTime();
 })();
 $('lobby').removeEventListener('click', window.__early); if (window.__press) window.__press.click(); // (코드가 오기 전에 누른 단추)
+// 받은 파일을 기기에 저장해 두고 다음부터 바로 엶 (sw.js). 자동 테스트는 빼고 (?sw면 함)
+function keepFiles() {
+  if (!navigator.serviceWorker || (navigator.webdriver && !/[?&]sw\b/.test(location.search))) return;
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(() => navigator.serviceWorker.ready).then((r) => {
+    r.active.postMessage([location.origin + location.pathname, ...performance.getEntriesByType('resource').map((x) => x.name).filter((n) => n.startsWith(location.origin) && /[?&]v=/.test(n) && !/\/bgm\//.test(n))]); // (저장꾼이 생기기 전에 받은 것들)
+  }).catch(() => { /* 저장이 안 되는 브라우저 — 그냥 매번 받음 */ });
+}
 // 남는 시간에 미리 (처음 화면·메뉴에 있는 동안만): 나머지 탈것 모양과 셰이더 → 효과음 → 다른 맵들
 const SPARE = { on: false };
 async function spareTime() {
@@ -3697,6 +3705,7 @@ async function spareTime() {
     W = world; await idle(); await W.loadKits(menu.car, idle); await idle(); if (W.gone || W !== world) continue;
     await prepare(W, () => {}, idle, true); sfx.prepare();
   }
-  if (ROOMY) for (const id of PLAY_MAPS) { await idle(); try { await mapJob(id).p; } catch (e) { if (e.message !== '그만둠') console.warn('맵을 미리 못 만듦', id, e); } }
+  keepFiles();
+  if (ROOMY) for (const id of PLAY_MAPS) { await idle(); try { await mapJob(id).p; } catch (e) { if (e !== STOP) console.warn('map', id, e); } }
   SPARE.on = false;
 }

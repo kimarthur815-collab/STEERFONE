@@ -14,21 +14,6 @@ export function randomCode(n = 5) {
   return s;
 }
 
-// (v0.140 사용자 "맵 선택하면 새로고침 돼서 QR 다시 찍는 것도 불편") 연결은 껍데기 페이지(play.html)가 잡고 있고, 맵·그래픽을 바꿀 때 다시 불러오는 건
-//   안쪽 게임(iframe)뿐 → 폰은 끊긴 줄도 모름. 껍데기가 없는 곳(아이폰 화면 등)은 예전처럼 여기서 열고, 폰이 같은 방으로 저절로 다시 붙음
-let kept = null;
-if (typeof window !== 'undefined' && window.parent !== window) {
-  try { for (let i = 0; i < 60 && window.parent.__netWait && !window.parent.__net; i++) await new Promise((r) => setTimeout(r, 50)); kept = window.parent.__net || null; } catch (e) { /* 다른 주소 안 */ }
-}
-export function displayNet() {
-  if (!kept) return new DisplayNet();
-  const net = kept;
-  net.detach(); net.attach(() => performance.now());
-  window.addEventListener('pagehide', () => { try { net.detach(); } catch (e) { /* */ } });
-  return net;
-}
-export const netKept = () => !!kept;
-
 // (v0.168) PeerJS에 기본으로 들어 있던 공짜 전달 서버(eu-0·us-0.turn.peerjs.com)는 주소가 사라져서 뺌. 전달 서버가 생기면 TURN에 넣으면 됨:
 //   { urls: ['turn:주소:포트'], username, credential }
 const TURN = [];
@@ -204,26 +189,11 @@ export class DisplayNet extends Emitter {
     this.key = randomCode(12); // (v0.168 중계 열쇠: QR에만 들어 있음)
     this.waits = new Set(); this.until = 0; this.rl = null; this.rc = new Map(); // 중계: 켜 둘 까닭 · 이때까지 켬 · 중계 · 폰 번호 → 연결
     this.phones = new Map(); // slot → link (2인용 대비: slot 0 = 1P, 1 = 2P)
-    this.clock = () => performance.now(); // (link.last의 시계 — 쓰는 게임 페이지 것)
   }
-  // 게임 페이지가 떠남 · 새로 불러온 게임 페이지가 이어받음: 폰 연결만 남기고 옛 페이지 것은 모두 놓음
-  detach() {
-    this._h = {}; this.clock = () => performance.now();
-    if (!this.peer) return;
-    const keep = new Set([...this.phones.values()].map((l) => l.conn));
-    for (const list of Object.values(this.peer.connections || {})) for (const c of [...list]) if (!keep.has(c)) try { c.close(); } catch (e) { /* */ }
-  }
-  attach(clock) { this.clock = clock; for (const l of this.phones.values()) l.last = clock(); }
-
   // prefer: 이 방 코드를 먼저 (그래픽을 바꿔 다시 불러왔을 때 핸들 폰이 같은 방으로 다시 붙게)
   //   tries: 그 코드로 몇 번까지 (폰이 기다리고 있으면 오래 — 코드가 바뀌면 QR을 다시 찍어야 함)
   //   key·used: 그 방의 중계 열쇠 · 폰이 붙어 있던 방인지 (v0.168)
   async open(prefer = null, tries = 3, key = null, used = false) {
-    if (this.peer && !this.peer.destroyed && this.code) { // (v0.140 껍데기가 잡고 있던 연결)
-      await null;
-      for (const [slot, link] of this.phones) this.emit('phone', slot, link);
-      return this.code;
-    }
     const n = prefer ? tries : 0;
     if (prefer && key) this.key = key;
     if (prefer && key && used) { this.code = prefer; this.until = performance.now() + RELAY.keep; this._relayTick(); } // (중계로 붙어 있던 폰이 바로 돌아오게)
@@ -312,13 +282,10 @@ export class DisplayNet extends Emitter {
   // (v0.140) 같은 QR(1P)을 두 폰이 찍으면: 1P 자리에 다른 폰이 살아 있으면 새 폰은 2P로
   // (v0.168) 처음 화면의 QR 두 개 중 2P 것을 혼자 찍으면 게임이 1P를 기다리며 멈춰 있었음 → 처음 온 폰은 어느 QR이든 1P (was: 전에 붙어 있던 폰은 제자리)
   _slotFor(m) {
-    const a = this.phones.get(0), live = (l) => l && l.open && this.clock() - l.last < 3000;
+    const a = this.phones.get(0), live = (l) => l && l.open && performance.now() - l.last < 3000;
     if (m.slot === 1) return this.waits.has('qr') && !m.was && !live(a) ? 0 : 1;
     return live(a) && m.id && a.id && a.id !== m.id && !live(this.phones.get(1)) ? 1 : 0;
   }
-  // 다시 불러오기 전에 (껍데기가 없을 때): 폰에 알리고 방을 바로 비움 → 같은 코드로 다시 열 수 있음
-  bye() { for (const s of this.phones.keys()) this.send(s, { t: 'bye' }); const p = this.peer; setTimeout(() => { try { if (p) p.destroy(); } catch (e) { /* */ } }, 60); }
-
   _addPhone(conn, m) {
     let slot = m.slot === 1 ? 1 : 0;
     const link = { id: m.id || null, slot, conn, relay: !!conn.relay, state: null, seq: -1, rtt: 0, last: 0, open: false, evSeen: new Set() };
@@ -327,7 +294,7 @@ export class DisplayNet extends Emitter {
       slot = link.slot = this._slotFor(m);
       const old = this.phones.get(slot);
       link.open = true;
-      link.last = this.clock();
+      link.last = performance.now();
       this.phones.set(slot, link);
       if (old && old.conn !== conn) { clearInterval(old.timer); old.conn.close(); } // (새 것을 먼저 넣고 옛 것을 닫음 — '끊김' 알림이 안 뜨게)
       this.send(slot, { t: 'slot', slot });
@@ -339,7 +306,7 @@ export class DisplayNet extends Emitter {
         if (d[0] !== 'c' || d[1] <= link.seq) return; // 늦게 도착한 옛 묶음은 버림
         link.seq = d[1];
         link.state = unpackState(d);
-        link.last = this.clock();
+        link.last = performance.now();
         this.emit('input', slot, link.state);
         return;
       }

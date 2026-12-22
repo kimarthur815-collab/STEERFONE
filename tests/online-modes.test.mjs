@@ -1,6 +1,6 @@
-// (v0.148) 온라인 그랑프리·서바이벌: 방장이 방식을 정해 다들에게 · 맵이 바뀌어 다시 들어와도 같은 자리 · 서바이벌 탈락은 방장 순서대로
+// (v0.148) 온라인 그랑프리·서바이벌: 방장이 방식을 정해 다들에게 · 맵이 바뀌면 방은 그대로 두고 다들 만들 때까지 기다림 · 끊겼다 다시 들어와도 같은 자리 · 서바이벌 탈락은 방장 순서대로
 import assert from 'node:assert/strict';
-import { survLaps, gpKeep, seatFor, allBack, survivalOut } from '../js/modes.js';
+import { survLaps, gpKeep, seatFor, survivalOut } from '../js/modes.js';
 import { Online, MAX_PLAYERS } from '../js/online.js';
 import { Race } from '../js/race.js';
 import { Track } from '../js/track.js';
@@ -20,7 +20,6 @@ assert.equal(survLaps(4), 3); assert.equal(survLaps(2), 1); assert.equal(survLap
   assert.equal(seatFor(S, 'C', new Set([0, 2]), 4), 1);
   assert.equal(seatFor(S, 'A', new Set([0, 1, 2]), 4), 3);
   assert.equal(seatFor({}, 'X', new Set([0, 1, 2, 3]), 4), 4);
-  assert.ok(allBack(['a', 'b'], ['b', 'c', 'a'])); assert.ok(!allBack(['a', 'b'], ['a'])); assert.ok(allBack([], []));
 }
 
 // 가짜 PeerJS 연결 (방장 쪽에 들어오는 친구)
@@ -30,7 +29,7 @@ function fakeConn(peer, meta) {
 }
 const fakeNet = () => { const h = {}; return { code: 'HOST1', on(ev, fn) { h[ev] = fn; }, racer(conn) { h.racer(conn); } }; };
 const join = (net, peer) => { const c = fakeConn(peer, { role: 'racer', ch: 'ctl', ver: '9', map: 'desert', car: 'sport', color: 0 }); net.racer(c); c.fire('open'); return c; };
-{ // 방장이 고른 방식·맵 수가 친구에게 감 · 맵이 바뀌어 다시 들어와도 같은 자리
+{ // 방장이 고른 방식·맵 수가 친구에게 감 · 맵이 바뀌면 다들 만들 때까지 기다림 · 끊겼다 다시 들어와도 같은 자리
   const net = fakeNet(), on = new Online(net, '9', 'desert');
   on.create();
   const a = join(net, 'steerfone-AAA'), b = join(net, 'steerfone-BBB');
@@ -38,11 +37,12 @@ const join = (net, peer) => { const c = fakeConn(peer, { role: 'racer', ch: 'ctl
   on.setOption('rule', 'gp'); on.setOption('gpn', 4);
   const last = (c) => c.sent.filter((m) => m.t === 'room').at(-1);
   assert.equal(last(a).set.rule, 'gp'); assert.equal(last(b).set.gpn, 4); assert.equal(last(b).you, 2);
-  assert.deepEqual(on.guestPeers.sort(), ['steerfone-AAA', 'steerfone-BBB']);
-  const seats = on.seats; on.leave(true);
-  // 다음 맵: 새로 불러온 방장, B가 먼저 들어와도 자리 2, A는 1
-  const net2 = fakeNet(), on2 = new Online(net2, '9', 'winter');
-  on2.create(seats);
+  // (v0.202) 다음 맵: 방은 그대로, 친구마다 다 만들었다고 알리면 출발할 수 있음
+  assert.ok(on.ready('desert')); on.map = 'winter'; assert.ok(!on.ready('winter'));
+  a.fire('data', { t: 'ready', map: 'winter' }); assert.ok(!on.ready('winter')); b.fire('data', { t: 'ready', map: 'winter' }); assert.ok(on.ready('winter'));
+  // 둘 다 끊겼다가 B가 먼저 들어와도 자리 2, A는 1
+  a.fire('close'); b.fire('close'); assert.equal(on.players.length, 1);
+  const net2 = net, on2 = on;
   const b2 = fakeConn('steerfone-BBB', { role: 'racer', ch: 'ctl', ver: '9', map: 'winter', car: 'rc', color: 2 }); net2.racer(b2); b2.fire('open');
   const a2 = fakeConn('steerfone-AAA', { role: 'racer', ch: 'ctl', ver: '9', map: 'winter', car: 'sport', color: 1 }); net2.racer(a2); a2.fire('open');
   assert.equal(b2.sent.find((m) => m.t === 'room').you, 2); assert.equal(a2.sent.filter((m) => m.t === 'room').at(-1).you, 1);
