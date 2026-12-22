@@ -2,7 +2,7 @@
 // 비스듬한 길은 거의 못 밝혀서). 내 차 + AI 차 최대 4대. 도로·땅 재질에 끼워 넣음
 import * as THREE from 'three';
 
-export const MAX_LAMPS = 4;
+export const MAX_LAMPS = 4; // (셰이더가 네 대를 vec4 하나로 셈 — 늘리려면 lampRel도)
 
 // (v0.101 빠르게, 모습 그대로) 내 차 스포트라이트: 빛이 안 닿는 픽셀(낮엔 전부)은 재질 셈을 건너뜀 — three 기본은 꺼진 등도 다 셈함
 {
@@ -31,20 +31,20 @@ export const LAMP_GLSL = /* glsl */ `
 uniform vec4 uLampP[${MAX_LAMPS}];
 uniform vec4 uLampD[${MAX_LAMPS}];
 uniform vec3 uLampCol;
+// (v0.203 빠르게, 같은 셈) 네 대를 벡터 하나로 한꺼번에: along 앞으로 m · side 옆으로 m · up 등보다 높은 m
+void lampRel(vec3 wp, out vec4 along, out vec4 side, out vec4 up) {
+  vec4 X = wp.x - vec4(uLampP[0].x, uLampP[1].x, uLampP[2].x, uLampP[3].x), Z = wp.z - vec4(uLampP[0].z, uLampP[1].z, uLampP[2].z, uLampP[3].z);
+  vec4 dx = vec4(uLampD[0].x, uLampD[1].x, uLampD[2].x, uLampD[3].x), dz = vec4(uLampD[0].z, uLampD[1].z, uLampD[2].z, uLampD[3].z);
+  along = X * dx + Z * dz; side = X * dz - Z * dx; up = wp.y - vec4(uLampP[0].y, uLampP[1].y, uLampP[2].y, uLampP[3].y);
+}
 vec3 lampPools(vec3 wp) {
   vec3 E = glowAt(wp);
-  for (int i = 0; i < ${MAX_LAMPS}; i++) {
-    float a = uLampP[i].w;
-    if (a <= 0.0) continue;
-    vec3 v = wp - uLampP[i].xyz;
-    vec2 d = uLampD[i].xz;
-    float along = dot(v.xz, d);
-    vec2 side = v.xz - d * along;
-    float w = 1.6 + 0.3 * max(along, 0.0); // 멀수록 넓게 퍼짐
-    float lat = exp(-dot(side, side) / (w * w));
-    float fall = smoothstep(1.0, 6.0, along) * exp(-max(0.0, along - 10.0) / 26.0);
-    float low = 1.0 - smoothstep(1.0, 3.5, v.y); // 등보다 많이 높은 곳은 안 비춤
-    E += uLampCol * (a * lat * fall * low);
+  vec4 on = vec4(uLampP[0].w, uLampP[1].w, uLampP[2].w, uLampP[3].w);
+  if (on.x + on.y + on.z + on.w > 0.0) {
+    vec4 along, side, up; lampRel(wp, along, side, up);
+    vec4 w = 1.6 + 0.3 * max(along, 0.0); // 멀수록 넓게 퍼짐
+    vec4 fade = exp(-side * side / (w * w) - max(vec4(0.0), along - 10.0) / 26.0);
+    E += uLampCol * dot(on * fade, smoothstep(1.0, 6.0, along) * (1.0 - smoothstep(1.0, 3.5, up))); // (등보다 많이 높은 곳은 안 비춤)
   }
   return E;
 }

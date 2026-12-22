@@ -133,7 +133,8 @@ vec4 triSample(sampler2D tex, vec3 p, vec3 n, float scale) {
 
 // ---------- 그림들 ----------
 // 탄소 2×2 능직: 실 다발이 엇갈리며 빛을 다르게 받음
-function carbonTex() {
+// (비스듬한 거르기 aniso: 8이면 사용자 PC에서 내 차 뒤쪽 탄소만 한 장에 1ms 더 걸리는데, 결이 한 칸 3.5mm라 게임 거리에선 티가 안 남)
+function carbonTex(aniso) {
   return canvasTex(256, 256, (g, w, h) => {
     const n = 16, s = w / n;
     for (let i = 0; i < n; i++) {
@@ -148,7 +149,7 @@ function carbonTex() {
         g.fillRect(i * s, j * s, s, s);
       }
     }
-  });
+  }, { aniso });
 }
 // 벌집 그릴
 function honeyTex() {
@@ -219,7 +220,7 @@ function ledTex() {
 export function makeCarMaterials(renderer, { level = 'high' } = {}) {
   const high = level === 'high';
   const inside = high || level === 'fp'; // 차 안에서 볼 수 있음 → 몸통 안쪽 면도 그림
-  const T = { carbon: carbonTex(), honey: honeyTex(), honeyA: honeyAlpha(), tire: tireTex(), disc: discTex(), led: ledTex() };
+  const T = { carbon: carbonTex(inside ? 2 : 1), honey: honeyTex(), honeyA: honeyAlpha(), tire: tireTex(), disc: discTex(), led: ledTex() };
   T.blank = new THREE.DataTexture(new Uint8Array(4), 1, 1);
   T.blank.needsUpdate = true;
   T.banner = new THREE.CanvasTexture(drawBanner(512));

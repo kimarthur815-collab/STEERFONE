@@ -44,7 +44,7 @@ vec4 glowAt(vec2 p) { vec2 u = (vec2(p.x, -p.y) - uGlowR.xy) * uGlowR.zw; vec4 g
 vec3 glowAt(vec3 w) { return vec3(0.); }
 ${LAMP_GLSL}
 // 헤드라이트가 비춘 바닥 + 차 밑 그늘 (uLampP: 차 앞 끝, uLampD.w: 차 반쪽 너비 m)
-float carShade(vec3 w) { float k = 1.; for (int i = 0; i < 4; i++) { float hw = uLampD[i].w; if (hw <= 0.) continue; vec3 v = w - uLampP[i].xyz; vec2 d = uLampD[i].xz; float a = dot(v.xz, d) + hw * 2.3, b = length(v.xz - d * dot(v.xz, d)), h = v.y + .7; k *= 1. - .82 * exp(-powp(b / (hw * 1.08), 4.) - powp(abs(a) / (hw * 2.55), 4.)) * smoothstep(1.4, .1, abs(h)); } return k; }
+float carShade(vec3 w) { vec4 a, b, h, hw = vec4(uLampD[0].w, uLampD[1].w, uLampD[2].w, uLampD[3].w), i = 1. / max(hw, .01); lampRel(w, a, b, h); a = (a + hw * 2.3) * i / 2.55; b *= i / 1.08; a *= a; b *= b; vec4 k = 1. - .82 * exp(-b * b - a * a) * smoothstep(1.4, .1, abs(h + .7)) * step(1e-4, hw); k.xy *= k.zw; return k.x * k.y; }
 // 빗방울이 물에 떨어져 퍼지는 고리 (기울기)
 #ifdef LOW
 #define DROPS 1
@@ -56,12 +56,13 @@ float carShade(vec3 w) { float k = 1.; for (int i = 0; i < 4; i++) { float hw = 
 #define BLUR 4.2
 #endif
 vec2 drops(vec2 p, float t) { vec2 g = vec2(0.); for (int i = 0; i < DROPS; i++) { vec2 c = floor(p), e = fract(p) - .5; float k = h12(c + float(i) * 17.), q = t * (1.1 + k * .5) + k * 9., a = fract(q); e -= (h22(c + floor(q) * 3.1) - .5) * .5; float r = length(e), w = sin((r - a * .42) * 60.) * smoothstep(.06, .0, abs(r - a * .42)) * (1. - a); g += e / (r + 1e-3) * w; p = p * 1.7 + 3.3; } return g; }
+// 흐린 단계는 표본마다 위아래 중 한 단계만 골라 읽음 (넷을 더하면 두 단계를 섞어 읽은 것과 같음 — 반정밀 그림은 두 단계를 섞어 읽으면 인텔 내장 그래픽에서 두 배 걸림)
 vec3 wetRefl(vec3 V, float L, vec2 dn, float rough, float wet) {
   if (uRain > .01) dn += drops(vW.xz * 2.6, uTime) * .020 * uRain * wet * smoothstep(34., 6., L);
   float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))), k = 0., cv = 0.; vec3 r = vec3(0.), e = vec3(0.);
 #ifdef MIRROR
   k = smoothstep(1.5, .5, abs(dot(vW, uReflP.xyz) - uReflP.w));
-  if (k > 0.) { vec2 uv = vR.xy / vR.w; float ws = 0.; for (int i = 0; i < TAPS; i++) { float t = (float(i) + jit) / float(TAPS) - .42, w = exp(-t * t * 5.); vec4 m = textureLod(uRefl, uv + vec2(dn.x, dn.y + t * (.03 + rough * .34)), rough * BLUR); r += w * min(m.rgb, 9.); cv += w * min(m.a, 1.); ws += w; } r /= ws; cv *= k / ws; }
+  if (k > 0.) { vec2 uv = vR.xy / vR.w; float ws = 0.; for (int i = 0; i < TAPS; i++) { float t = (float(i) + jit) / float(TAPS) - .42, w = exp(-t * t * 5.); vec4 m = textureLod(uRefl, uv + vec2(dn.x, dn.y + t * (.03 + rough * .34)), floor(rough * BLUR + (float(i) + jit) / float(TAPS))); r += w * min(m.rgb, 9.); cv += w * min(m.a, 1.); ws += w; } r /= ws; cv *= k / ws; }
 #endif
 #ifdef LOW
   if (cv < .99) e = min(textureLod(uEnv, vec3(V.x + dn.x * 9., -V.y + .10 * rough, V.z + dn.y * 9.), 1.7 + rough * 3.6).rgb, 7.) * uEnvK; // (낮음: 거울엔 가까운 것만 그림 — 빈 데(먼 건물·하늘)는 둘레 비침으로)
@@ -72,10 +73,11 @@ vec3 wetRefl(vec3 V, float L, vec2 dn, float rough, float wet) {
 }`;
 
 // ---------- 노면 ----------
-const ROAD_VERT = 'varying vec3 vW; varying vec2 vUv; varying vec4 vR; uniform mat4 uReflM; void main() { vUv = uv; vW = position; vR = uReflM * vec4(position, 1.); gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }';
+// 구역 색 둘은 2m마다 있는 정점에서 셈 (12m에 걸쳐 천천히 바뀜)
+const ROAD_VERT = `${ZONE_GLSL} varying vec3 vW, vZa, vZb; varying vec2 vUv; varying vec4 vR; uniform mat4 uReflM; uniform vec2 uTun; void main() { vUv = uv; vW = position; vR = uReflM * vec4(position, 1.); float s = uv.x, tun = smoothstep(uTun.x - 12., uTun.x + 14., s) * smoothstep(uTun.y + 12., uTun.y - 14., s); vZa = mix(zoneA(s), tunCol((s - uTun.x) / (uTun.y - uTun.x)), tun); vZb = zoneB(s); gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }`;
 const ROAD_FRAG = /* glsl */ `
-${CITY_GLSL} ${WET_GLSL} ${ZONE_GLSL}
-uniform float uHalf, uLen; uniform vec2 uTun; varying vec2 vUv;
+${CITY_GLSL} ${WET_GLSL}
+uniform float uHalf, uLen; uniform vec2 uTun; varying vec2 vUv; varying vec3 vZa, vZb;
 void main() {
   vec3 V = vW - cameraPosition; float L = length(V); V /= L;
   float d = vUv.y - uHalf, s = vUv.x, ad = abs(d); vec2 fw = fwidth(vec2(d, s)); float tun = smoothstep(uTun.x - 12., uTun.x + 14., s) * smoothstep(uTun.y + 12., uTun.y - 14., s);
@@ -92,7 +94,7 @@ void main() {
   // 물 밑 아스팔트: 가로등·벽 LED·가게 불빛
   vec3 alb = mix(vec3(.020, .021, .026) * (.55 + .9 * c.a), vec3(.30, .31, .36), line);
   float ls = (fract((s - 14.) / 34. + .5) - .5) * 4., lamp = exp(-ls * ls) * (1. - tun);
-  vec3 za = mix(zoneA(s), tunCol((s - uTun.x) / (uTun.y - uTun.x)), tun), zb = zoneB(s);
+  vec3 za = vZa, zb = vZb;
   vec3 E = za * mix(.16, .55, tun) + vec3(.10, .08, .22) + mix(vec3(.90, .86, 1.), zb, .35) * lamp * .55 + mix(za, vec3(1.), .3) * .8 * exp(-max(uHalf - ad, 0.) * .8) + glowAt(vW.xz).rgb * step(vW.y, 11.5) * step(9., vW.y) * .8 + lampPools(vW) * 4.;
   float sh = carShade(vW); vec3 col = alb * E * (1. - .6 * joint) * (1. - F) * sh + r * F * mix(sh, 1., .35);
   // 노면에 박힌 빛 토막: 앞으로 달려 나감

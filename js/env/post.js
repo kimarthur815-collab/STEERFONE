@@ -314,7 +314,7 @@ ${BLUR_GLSL}
 varying vec2 vUv;
 void main() {
   vec3 col = textureLod(tDiffuse, vUv, 0.0).rgb;
-  float e = blurE(vUv);
+  float e = uBlur > 0.001 ? blurE(vUv) : 0.0;
   if (e > 0.003) {
     vec2 st = (uBlurC - vUv) * uBlur * e * 0.05;
     float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
@@ -362,6 +362,9 @@ void main() {
     gl_FragColor.rgb = c * (1.0 - 0.28 * pow(length((vUv - 0.5) * vec2(1.15, 1.0)) * 1.25, 2.6));
   }
 #endif
+#ifdef LUMA
+  gl_FragColor.a = dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11)); // (FXAA가 읽을 밝기)
+#endif
 }`;
 const BRIGHT_FRAG = /* glsl */ `
 uniform sampler2D tDiffuse;
@@ -374,44 +377,47 @@ void main() {
   gl_FragColor = vec4(c * a, a);
 }`;
 // FXAA (three.js FXAAShader와 같은 셈, MIT): 밋밋한 픽셀(대부분)은 다섯 번만 읽고 끝냄 (예전엔 늘 열 번)
+// (v0.203 빠르게, 같은 결과) 밝기는 앞 단계가 알파에 넣어 둔 것을 읽음. 가장자리 끝 찾기는 양쪽을 나란히 가다가 한쪽 끝이 나오면,
+//   그 끝이 이 픽셀과 상관없는 쪽이면 바로 그만두고(섞을 게 없음) 아니면 반대쪽만 더 감. 이미 더 많이 섞을 픽셀은 안 찾음 (찾아도 0.4535까지라)
 const FXAA_FRAG = /* glsl */ `
 uniform sampler2D tDiffuse;
 uniform vec2 resolution;
 varying vec2 vUv;
-const float ST[6] = float[6](1.0, 1.5, 2.0, 2.0, 2.0, 4.0);
-float lum(vec2 p) { return dot(textureLod(tDiffuse, p, 0.0).rgb, vec3(0.3, 0.59, 0.11)); }
+float lum(vec2 p) { return textureLod(tDiffuse, p, 0.0).a; }
 void main() {
   vec2 t = resolution, uv = vUv;
   vec4 c0 = textureLod(tDiffuse, uv, 0.0);
-  float m = dot(c0.rgb, vec3(0.3, 0.59, 0.11));
+  float m = c0.a;
   float n = lum(uv + vec2(0.0, t.y)), e = lum(uv + vec2(t.x, 0.0)), s = lum(uv - vec2(0.0, t.y)), w = lum(uv - vec2(t.x, 0.0));
   float hi = max(max(max(max(n, e), s), w), m), lo = min(min(min(min(n, e), s), w), m), con = hi - lo;
   if (con >= max(0.0312, 0.063 * hi)) {
     float ne = lum(uv + t), nw = lum(uv + vec2(-t.x, t.y)), se = lum(uv + vec2(t.x, -t.y)), sw = lum(uv - t);
     float f = clamp(abs((2.0 * (n + e + s + w) + ne + nw + se + sw) / 12.0 - m) / con, 0.0, 1.0);
     f = smoothstep(0.0, 1.0, f);
-    float pixelBlend = f * f;
+    float fb = f * f; // 이 픽셀을 옆과 섞을 몫
     bool hz = abs(n + s - 2.0 * m) * 2.0 + abs(ne + se - 2.0 * e) + abs(nw + sw - 2.0 * w) >= abs(e + w - 2.0 * m) * 2.0 + abs(ne + nw - 2.0 * n) + abs(se + sw - 2.0 * s);
     float pL = hz ? n : e, nL = hz ? s : w, pG = abs(pL - m), nG = abs(nL - m), stp = hz ? t.y : t.x, opp = pL, grad = pG;
     if (pG < nG) { stp = -stp; opp = nL; grad = nG; }
-    vec2 ue = uv, es;
-    if (hz) { ue.y += stp * 0.5; es = vec2(t.x, 0.0); } else { ue.x += stp * 0.5; es = vec2(0.0, t.y); }
-    float eL = (m + opp) * 0.5, gT = grad * 0.25;
-    vec2 pu = ue + es * ST[0], nu = ue - es * ST[0];
-    float pD = lum(pu) - eL, nD = lum(nu) - eL;
-    bool pE = abs(pD) >= gT, nE = abs(nD) >= gT;
-    for (int i = 1; i < 6 && !pE; i++) { pu += es * ST[i]; pD = lum(pu) - eL; pE = abs(pD) >= gT; }
-    if (!pE) pu += es * 8.0;
-    for (int i = 1; i < 6 && !nE; i++) { nu -= es * ST[i]; nD = lum(nu) - eL; nE = abs(nD) >= gT; }
-    if (!nE) nu -= es * 8.0;
-    float pd = hz ? pu.x - uv.x : pu.y - uv.y, nd = hz ? uv.x - nu.x : uv.y - nu.y;
-    bool near = pd <= nd;
-    float edge = ((near ? pD : nD) >= 0.0) == (m - eL >= 0.0) ? 0.0 : 0.5 - (near ? pd : nd) / (pd + nd);
-    float fb = max(pixelBlend, edge);
+    if (fb < 0.4535) {
+      vec2 ue = uv, es;
+      if (hz) { ue.y += stp * 0.5; es = vec2(t.x, 0.0); } else { ue.x += stp * 0.5; es = vec2(0.0, t.y); }
+      float eL = (m + opp) * 0.5, gT = grad * 0.25, d = 1.0, pD = lum(ue + es) - eL, nD = lum(ue - es) - eL;
+      bool pE = abs(pD) >= gT, nE = abs(nD) >= gT;
+#define BOTH(k) if (!pE && !nE) { d = k; pD = lum(ue + es * d) - eL; nD = lum(ue - es * d) - eL; pE = abs(pD) >= gT; nE = abs(nD) >= gT;
+      BOTH(2.5) BOTH(4.5) BOTH(6.5) BOTH(8.5) BOTH(12.5) } } } } }
+      if (pE != nE && ((pE ? pD : nD) >= 0.0) != (m - eL >= 0.0)) {
+        float r = d; bool go = true; // r 반대쪽 끝까지
+        if (pE) es = -es;
+#define FAR(k) if (go && r < k) { r = k; go = abs(lum(ue + es * r) - eL) < gT; }
+        FAR(2.5) FAR(4.5) FAR(6.5) FAR(8.5) FAR(12.5)
+        if (go) r = 20.5;
+        fb = max(fb, 0.5 - d / (d + r));
+      }
+    }
     if (hz) uv.y += stp * fb; else uv.x += stp * fb;
     c0 = textureLod(tDiffuse, uv, 0.0);
   }
-  gl_FragColor = c0;
+  gl_FragColor = vec4(c0.rgb, 1.0);
 }`;
 class FinalPass extends Pass {
   // haze·grade: 값(uniforms)을 같이 쓰는 예전 패스들, bloom: 번짐 패스 (더하기 앞까지만 씀), fxaa: 가장자리 다듬기 할지
@@ -430,7 +436,7 @@ class FinalPass extends Pass {
     this.hq = quad({ ...blur, tDiffuse: { value: null } }, QUAD_VERT, HALF_FRAG);
     this.u = { ...expo, ...blur, tDiffuse: { value: null }, tHalf: { value: this.half.texture }, tBloom: { value: bloom.renderTargetsHorizontal[0].texture }, toneMappingExposure: { value: 1 } };
     this.quad = quad(this.u, EXPO_VERT, FINAL_FRAG);
-    if (!fxaa) this.quad.material.defines.SHARP_BLUR = 1; if (look) this.quad.material.defines[`LOOK_${look}`] = 1;
+    this.quad.material.defines[fxaa ? 'LUMA' : 'SHARP_BLUR'] = 1; if (look) this.quad.material.defines[`LOOK_${look}`] = 1;
     if (fxaa) {
       this.ldr = new THREE.WebGLRenderTarget(4, 4, { type: THREE.UnsignedByteType, depthBuffer: false });
       this.fx = quad({ tDiffuse: { value: this.ldr.texture }, resolution: { value: new THREE.Vector2(1, 1) } }, QUAD_VERT, FXAA_FRAG);
