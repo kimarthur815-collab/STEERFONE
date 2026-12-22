@@ -54,7 +54,7 @@ export function cityDef() {
   // 골목 두 끝: 골목 선이 가드레일을 지나는 자리
   const P = CITY.alley.path, hole = (p, from) => { let best = 1e9, s = 0; for (let k = 0; k <= 60; k++) { const x = p[0] + ((from[0] - p[0]) * k) / 60, y = p[1] + ((from[1] - p[1]) * k) / 60, q = t.closest(x, y, -1, null, {}), e = Math.abs(Math.abs(q.d) - t.wallHalf); if (e < best && k > 0) { best = e; s = q.s; } } return s; };
   const s0 = hole(P[0], P[1]), s1 = hole(P[P.length - 1], P[P.length - 2]), h = CITY.railHole / 2;
-  _def = { ...base, decks: [[t.s[a], t.s[b]]], tunnel: [t.s[c], t.s[d]], skyIn: true,
+  _def = { ...base, decks: [[t.s[a], t.s[b]]], tunnel: [t.s[c], t.s[d]], skyIn: (x, y) => alleyAt(x, y).d < CITY.alley.half + 1, roof: CITY.roof,
     railGaps: [{ side: 0, s0: s0 - h * 1.3, s1: s0 + h * 0.9 }, { side: 0, s0: s1 - h, s1: s1 + h }],
     terrain: { base: cityBase, kindOf: cityKind, reachAt: cityReach(t), cell: 4, margin: 420, reach: 30 } };
   return _def;

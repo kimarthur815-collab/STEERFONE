@@ -16,7 +16,7 @@ const RIDE = { v: 36, lane: 1.0 }, NAME = { main: '큰길', market: '시장 골�
 const VIEWS = { back: { b: 3.7, d: -0.5, h: 1.02, la: 11, ld: -3.4, lh: 2.7, fov: 72 }, glass: { b: 3.1, d: 3.6, h: 1.5, la: 3.4, ld: -3.4, lh: 1.55, fov: 70 }, high: { b: 11, d: 3.4, h: 6.2, la: 16, ld: -2.0, lh: 1.2, fov: 66 } };
 
 const renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: false, powerPreference: 'high-performance' }); renderer.toneMapping = THREE.NoToneMapping; renderer.info.autoReset = false;
-const camera = new THREE.PerspectiveCamera(70, 1, 0.12, 3000), track = new Track(cityDef()), city = new CityView(track, renderer), U = city.U, scene = city.scene;
+const camera = new THREE.PerspectiveCamera(70, 1, 0.12, 3000), track = new Track(cityDef()), city = new CityView(track, renderer, PHONE ? { lod: [70, 230], life: { rain: 1400, fire: 70 } } : {}), U = city.U, scene = city.scene;
 
 // ---------- 화면 마무리: 번짐 → 가장자리 속도 흐림 → 톤 ----------
 const main = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, samples: PHONE ? 2 : 4 }), mir = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, samples: 2 }), bloom = new UnrealBloomPass(new THREE.Vector2(8, 8), 0.13, 0.42, 1.3);
@@ -52,8 +52,9 @@ function pose(dt) {
 let zones = null, zoneNow = -1;
 function district(s) { const L = track.length; s = ((s % L) + L) % L; airTo(AIR, s); const k = zoneAt(s), tun = ZONES[k].id === 'tunnel'; U.uRain.value = tun ? 0 : Math.min(1, Math.max(0, (L * 0.42 - s) / 60)) || 0; if (!zones || k === zoneNow) return; zoneNow = k; U.uEnv.value = zones[k].cube; scene.environment = mirS.environment = zones[k].env; $('zone').textContent = NAME[ZONES[k].id]; }
 let roll = 0;
+const TALL = { back: { b: 5.0, d: -0.1, h: 1.5, la: 9, ld: 0.2, lh: 2.0, fov: 72 }, glass: { b: 4.6, d: 4.4, h: 1.7, la: 1.2, ld: -1.2, lh: 1.5, fov: 70 }, high: { b: 11, d: 1.4, h: 6.2, la: 12, ld: 0, lh: 1.2, fov: 66 } }; // 세로로 든 폰: 오토바이가 가운데 오게
 function look(dt) {
-  const V = VIEWS[state.view], a = sample(state.s - V.b, state.d + V.d), b = sample(state.s + V.la, state.d + V.ld), P = new THREE.Vector3(a.x, a.z + V.h, -a.y), T = new THREE.Vector3(b.x, b.z + V.lh, -b.y);
+  const V = (camera.aspect < 1 ? TALL : VIEWS)[state.view], a = sample(state.s - V.b, state.d + V.d), b = sample(state.s + V.la, state.d + V.ld), P = new THREE.Vector3(a.x, a.z + V.h, -a.y), T = new THREE.Vector3(b.x, b.z + V.lh, -b.y);
   if (state.yaw || state.pitch) { const c = sample(state.s, state.d), C = new THREE.Vector3(c.x, c.z + 1.0, -c.y), o = P.clone().sub(C).applyAxisAngle(new THREE.Vector3(0, 1, 0), state.yaw), side = new THREE.Vector3(o.z, 0, -o.x).normalize(); o.applyAxisAngle(side, -state.pitch); P.copy(C).add(o); P.y = Math.max(P.y, a.z + 0.4); T.sub(C).applyAxisAngle(new THREE.Vector3(0, 1, 0), state.yaw).add(C); }
   const k = curv(state.s) * RIDE.v * RIDE.v; roll += ((state.view === 'back' ? Math.max(-0.07, Math.min(0.07, k * 0.007)) : 0) - roll) * (dt ? 1 - Math.exp(-dt * 2.5) : 1);
   camera.position.copy(P); camera.up.set(0, 1, 0); camera.lookAt(T); camera.rotateZ(roll); const asp = camera.aspect; camera.fov = asp < 1 ? 82 : V.fov - (asp > 1.9 ? 6 : 0); camera.updateProjectionMatrix(); camera.updateMatrixWorld();

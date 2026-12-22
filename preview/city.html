@@ -12,6 +12,7 @@
   #ui { position:fixed; left:50%; bottom:calc(14px + env(safe-area-inset-bottom)); transform:translateX(-50%); display:flex; gap:6px; }
   button { font:inherit; font-weight:700; color:#eef0ff; background:rgba(10,10,28,.6); border:1px solid rgba(255,255,255,.22); border-radius:8px; min-height:44px; padding:0 14px; white-space:nowrap; cursor:pointer; touch-action:manipulation; }
   #zone { position:fixed; left:50%; top:calc(12px + env(safe-area-inset-top)); transform:translateX(-50%); font-weight:800; font-size:17px; text-shadow:0 1px 8px rgba(0,0,0,.8); white-space:nowrap; }
+  @media (max-width:430px) { #ui { gap:4px; } #ui button { padding:0 9px; font-size:14px; } }
   button.on { background:#eef0ff; color:#0a0a1c; }
   button:focus-visible { outline:2px solid #fff; }
   #load { position:fixed; inset:0; display:grid; place-content:center; background:#05050c; transition:opacity .6s; text-align:center; padding:24px; }
@@ -23,7 +24,7 @@
 <body>
 <canvas id="gl"></canvas>
 <div id="zone"></div>
-<div id="ui"><button id="go">멈춤</button><button id="next">다음 구역</button><button data-view="back" class="on">뒤에서</button><button data-view="glass">유리 쪽</button><button data-view="high">위에서</button></div>
+<div id="ui"><button id="go">멈춤</button><button id="next">다음 구역</button><button data-view="back" class="on">뒤에서</button><button data-view="glass">옆에서</button><button data-view="high">위에서</button></div>
 <div id="load"><div id="loadMsg">도시를 짓는 중이에요</div></div>
 </body>
 </html>

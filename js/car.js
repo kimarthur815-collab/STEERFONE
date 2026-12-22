@@ -411,7 +411,8 @@ export class Car {
     if (Math.abs(f - this.skyB) < 0.02 && want <= fv + 0.1) { this.skyB = f; this._skyV = fv; } else this.skyB += this._skyV * dt;
     const lo = f - S.h * k * 0.8; if (this.skyB < lo) { this.skyB = lo; this._skyV = Math.max(this._skyV, fv); }
     this.z = this.skyB + S.h * k;
-    const far = TUMBLE.far * 0.9; if (Math.abs(q.d) > far) { const s = Math.sign(q.d), o = (vx * q.nx + vy * q.ny) * s; if (o > 0) { const a = vx - q.nx * s * o, b = vy - q.ny * s * o; this.u = a * ch + b * sh; this.v = -a * sh + b * ch; } } // (너무 멀리는 못 감)
+    if (track.roof && track.tunnel) { const a = track.tunnel[0] - q.s, b = q.s - track.tunnel[1], e = Math.max(a, b); if (e < 40) this.z = Math.min(this.z, track.roof - 3 + Math.max(0, e) * 0.15); } // (도시 터널: 천장 밑으로)
+    const far = track.skyIn ? (track.skyIn(x0, y0) ? 1e9 : track.wallHalf - w + 0.4) : TUMBLE.far * 0.9; if (Math.abs(q.d) > far) { const s = Math.sign(q.d), o = (vx * q.nx + vy * q.ny) * s; if (o > 0) { const a = vx - q.nx * s * o, b = vy - q.ny * s * o; this.u = a * ch + b * sh; this.v = -a * sh + b * ch; } } // (너무 멀리는 못 감)
     if (this.skyT > 0) return false;
     this.skyB = null; if (on && this.z < q.z + 0.6) return false;
     this.goOut(q.s, track, false); this.tumble.v[2] = Math.min(0, this._skyV); return true;

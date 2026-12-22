@@ -67,7 +67,7 @@ export class Track {
     this.desert = !!def.desert;
     this.winter = !!def.winter; // (v0.143) 겨울 산장
     this.city = !!def.city; this.decks = def.decks || []; this.tunnel = def.tunnel || null; // (도시) decks: 고가 구간 [[s0, s1]], tunnel: 천장이 있는 구간 [s0, s1]
-    this.skyIn = !!def.skyIn; // (도시) 썰매가 코스 밖(빌딩)으로는 못 날아감
+    this.skyIn = def.skyIn || null; this.roof = def.roof || 0; // (도시) skyIn(x, y): 나는 썰매는 길 위와 여기가 참인 데(뒷골목)만 — 빌딩 속으로 못 날아감. roof: 터널 천장 높이
     this.railGaps = def.railGaps || [];
     this.terrainOpts = def.terrain || null;
     // 1) 촘촘한 꺾은선 (높이 없으면 0)
