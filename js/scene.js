@@ -565,6 +565,7 @@ export class World {
     const r = keep ? keep.renderer : new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.baseDpr = dprFor(this.Q, window.devicePixelRatio || 1, window.innerWidth, window.innerHeight); // (v0.175 픽셀 수 한계)
     r.setPixelRatio(this.baseDpr);
+    r.debug.checkShaderErrors = typeof navigator !== 'undefined' && !!navigator.webdriver; // (셰이더가 잘 만들어졌나 물어보면 그래픽 카드가 다 만들 때까지 멈춤 — 시험할 때만)
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.toneMappingExposure = 1; // 노출은 후처리(번짐 전)에서

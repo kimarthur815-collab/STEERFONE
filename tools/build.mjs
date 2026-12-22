@@ -22,7 +22,7 @@ if (isMain) {
   const three = { name: 'three', setup(b) { b.onResolve({ filter: /^three$/ }, () => ({ path: at('vendor/three.module.min.js') })); } };
   const out = {};
   for (const [name, entry] of [['game', 'js/main.js'], ['phone', 'js/phone.js'], ['net', 'js/net.js']]) {
-    const r = await build({ entryPoints: [at(entry)], bundle: true, format: 'esm', minify: true, target: 'es2022', charset: 'utf8', legalComments: 'none', write: false, plugins: [three], define: { __HASH__: JSON.stringify(name === 'net' ? {} : files) } });
+    const r = await build({ entryPoints: [at(entry)], bundle: true, format: 'esm', minify: !process.env.DBG, target: 'es2022', charset: 'utf8', legalComments: 'none', write: false, plugins: [three], define: { __HASH__: JSON.stringify(name === 'net' ? {} : files) } });
     const code = r.outputFiles[0].contents, f = `dist/${name}.js`; writeFileSync(at(f), code); out[f] = h8(code);
   }
   // 모양: 글꼴 정의와 세 파일을 하나로 (주소는 dist 기준으로)

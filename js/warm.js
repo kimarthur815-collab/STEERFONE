@@ -33,9 +33,12 @@ async function ready(P, limit = 9000) {
 }
 // r로 draw()를 그릴 준비: 셰이더를 나란히 만들고 · 자리 이름을 받아 두고 · 그림을 올리고 · 모아 둔 굽기를 함
 export async function prepare(r, draw) {
-  const jobs = GLQ.list.splice(0), { P, T } = dry(r, () => { for (const f of jobs) f(); draw(); });
-  await nap(0); await ready(P);
-  for (const p of P) { p.getUniforms(); p.getAttributes(); await nap(); }
-  for (const t of T) if (t.image && t.version > 0) { r.initTexture(t); await nap(); }
-  for (const f of jobs) { f(); await nap(); }
+  mark('시늉'); const jobs = GLQ.list.splice(0), { P, T } = dry(r, () => { for (const f of jobs) f(); draw(); });
+  mark('셰이더'); await nap(0); await ready(P);
+  mark('자리 이름'); for (const p of P) { p.getUniforms(); p.getAttributes(); await nap(); }
+  mark('그림 올리기'); for (const t of T) if (t.image && t.version > 0) { r.initTexture(t); await nap(); }
+  mark('굽기'); for (const f of jobs) { f(); await nap(); }
+  mark('끝');
 }
+// 얼마나 걸리는지 재기 (개발자 도구의 '성능'에서 보임)
+export const mark = (n) => performance.mark(n);

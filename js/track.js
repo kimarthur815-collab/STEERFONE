@@ -144,13 +144,15 @@ export class Track {
     }
     // 다리: 다른 구간 위를 지나가는 곳 (수평으로는 가깝고 높이는 4m 넘게 위)
     this.bridge = new Uint8Array(N);
-    for (let i = 0; i < N; i++) {
-      for (let j = 0; j < N; j++) {
-        const ds = Math.abs(this.s[i] - this.s[j]);
-        if (Math.min(ds, total - ds) < 150) continue;
-        if (this.z[i] > this.z[j] + 4 && Math.hypot(this.x[i] - this.x[j], this.y[i] - this.y[j]) < this.wallHalf + 26) {
-          this.bridge[i] = 1;
-          break;
+    { // (높이·가로 거리를 먼저 견줌 — 거의 다 여기서 걸러져서 훨씬 빠름, 결과는 같음)
+      const X = this.x, Y = this.y, Z = this.z, S = this.s, R = this.wallHalf + 26;
+      for (let i = 0; i < N; i++) {
+        const x = X[i], y = Y[i], z = Z[i] - 4, s = S[i];
+        for (let j = 0; j < N; j++) {
+          if (!(z > Z[j])) continue;
+          const dx = x - X[j], dy = y - Y[j]; if (dx >= R || dx <= -R || dy >= R || dy <= -R || dx * dx + dy * dy >= R * R) continue;
+          const ds = Math.abs(s - S[j]); if (Math.min(ds, total - ds) < 150) continue;
+          this.bridge[i] = 1; break;
         }
       }
     }

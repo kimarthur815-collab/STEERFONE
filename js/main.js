@@ -47,7 +47,7 @@ import { paceOf, qualityChoice, autoTier, QUALITY_KEY, probeGL, qualitySource, s
 import qrcode from '../vendor/qrcode.js';
 import { codeText } from './roomcode.js'; // (v0.179 방 코드 칸)
 import { asset } from './assets.js';
-import { nap, prepare } from './warm.js';
+import { nap, prepare, mark } from './warm.js';
 
 const $ = (id) => document.getElementById(id);
 if (window.__toShell) await new Promise(() => {}); // (v0.165) 앱 안 브라우저 → open.html로 넘어가는 중이면 여기서 게임을 만들지 않음
@@ -111,9 +111,9 @@ $('gl').addEventListener('webglcontextlost', (e) => { e.preventDefault(); GL_LOS
 $('gl').addEventListener('webglcontextrestored', () => { GL_LOST.at = 0; clearTimeout(GL_LOST.timer); const d = document.getElementById('glLost'); if (d) d.remove(); });
 // ---------- 맵(코스)과 세상 만들기 (v0.202) ----------
 // 처음 한 번은 처음 화면·메뉴 뒤에서, 맵을 바꿀 땐 덮개(맵 사진) 뒤에서. 단계마다 쉬어서(js/warm.js nap) 그동안에도 단추가 바로 눌림
-async function buildMap(id) {
+async function buildMap(id, props = false) {
   const old = world === NOWORLD ? null : world;
-  W3.ok = false; world = NOWORLD; if (old) old.dispose();
+  mark('맵 시작'); W3.ok = false; world = NOWORLD; if (old) old.dispose();
   MAP = MAPS[id]; menu.map = onlineNet.map = PK.map = id; PK.stage = PD.s = null; mapDef = MAP.def(); bgmMap();
   if (!old) { const G = probeGL(); if (G && (!G.webgl2 || !G.half)) { glFail(G.webgl2 ? GL_MSG.half : GL_MSG.none); return new Promise(() => {}); } await nap(0); } // (여기서 멈춤)
   const T = new Track(mapDef); T.ownSide = MAP.ownSide; await nap();
@@ -121,14 +121,15 @@ async function buildMap(id) {
   T.rails = T.open ? null : new Rails(T); // 가드레일 (v0.027: 세게 박으면 찌그러지고 뚫림, 이번 판 동안 남음) — 서킷은 없음
   const L = racingLine(T); await nap();
   const pl = speedPlan(T, L); await nap();
-  let W; try { W = await World.make($('gl'), T, { keep: old }, () => nap()); } catch (e) { console.error(e); glFail(GL_MSG.none); return new Promise(() => {}); }
+  mark('세상'); let W; try { W = await World.make($('gl'), T, { keep: old }, (k) => { if (k) mark(`세상 ${k}`); return nap(); }); } catch (e) { console.error(e); glFail(GL_MSG.none); return new Promise(() => {}); }
   track = T; line = L; plan = pl; world = PK.world = W; drivers = bots.map((c, k) => new Driver(c, T, L, pl, { seed: k + 1 }));
   worldRules(); await nap();
-  W.camK = CAMK[menu.camk]; W.setPlayerKind(player.kind); W.setPlayerLivery(LIVERIES[myColor()]); // (v0.080 메뉴 뒤 배경 차도 고른 차로)
+  mark('규칙'); W.camK = CAMK[menu.camk]; W.setPlayerKind(player.kind); W.setPlayerLivery(LIVERIES[myColor()]); // (v0.080 메뉴 뒤 배경 차도 고른 차로)
   W.setOpponents(0); W.setTime(FREE_TOD, true); W.lobbySun(screen === 'lobby'); if (screen === 'lobby') lobbyPlace(); else placeAtStart();
   W._warm(); await nap();
+  if (props) await Promise.race([W.propsReady().catch(() => {}), new Promise((f) => setTimeout(f, 2500))]); // (주유소·선인장 같은 맵 소품 모양 — 늦으면 그냥 시작)
   const draw = () => { W.update(viewOf(player, 1), 0, [], { kmh: 0, hit: 0, driving: false, rdt: 0 }, {}); W.render(0); };
-  await prepare(W.renderer, draw); W.fresh(); draw(); W3.ok = true; last = performance.now();
+  await prepare(W.renderer, draw); W.fresh(); { const n = new Set(W.renderer.info.programs); draw(); const L = W.renderer.info.programs.filter((p) => !n.has(p)); if (L.length) console.warn('준비에서 빠진 셰이더', L.map((p) => { const f = p.cacheKey.split(','); let b = null, bd = 1e9; for (const o of n) { const g = o.cacheKey.split(','); if (g.length !== f.length) continue; const D = f.map((x, i) => (x !== g[i] ? i + ':' + g[i].slice(0, 40) + '→' + x.slice(0, 40) : '')).filter(Boolean); if (D.length < bd) { bd = D.length; b = D; } } return p.name + ' ' + (b || ['같은 길이 없음 ' + f.length]).join(' | '); }).join('\n')); } W3.ok = true; last = performance.now();
   return W;
 }
 // 세상에 맞춘 규칙: 맵 밖 땅 · 부딪히는 것들
@@ -775,8 +776,7 @@ function swapMap(id, then) {
     LOST.clear(); paused = false; $('pause').hidden = true;
     clearGame(); if (MP.open) mapPicker(false);
     if (screen !== 'menu') show('menu'); else if (PK.live) PK.close();
-    await buildMap(id);
-    await Promise.race([world.propsReady().catch(() => {}), new Promise((f) => setTimeout(f, 2500))]); // (주유소·선인장 같은 맵 소품 모양 — 늦으면 그냥 시작)
+    await buildMap(id, true);
     GP.going = false; if (onlineNet.role === 'guest') onlineNet.sayReady(id);
     then(); await warmFrame(); restKits();
   });
