@@ -3,7 +3,7 @@
 D=$(cd "$(dirname "$0")" && pwd); R=$(cd "$D/../.." && pwd); SNAP=/tmp/steerfone-film
 rm -rf "$SNAP.new"; mkdir -p "$SNAP.new" "$SNAP"; tar --exclude=.git -C "$R" -cf - . | tar -xf - -C "$SNAP.new"; rm -rf "${SNAP:?}"/*; mv "$SNAP.new"/* "$SNAP"/; rm -rf "$SNAP.new"
 cat >> $SNAP/js/main.js <<'J'
-window.__fx = { beginRace, setOthers, allCars, others, Car, LIVERIES, show, lightsOut, viewOf, ST, SM, JC, MIX, Damage, OFF, FX, hud, kickHit, swapStart, get screen() { return screen; }, set tod(v) { todMax = v; } };
+window.__fx = { beginRace, setOthers, allCars, others, Car, LIVERIES, show, lightsOut, viewOf, ST, SM: SMS[0], JC: { done: JDONE }, MIX, Damage, OFF, FX, hud, kickHit, swapStart, get screen() { return screen; }, set tod(v) { todMax = v; } };
 J
 curl -s -o /dev/null localhost:8126/index.html || (cd $SNAP && nohup python3 -m http.server 8126 --bind 127.0.0.1 >/dev/null 2>&1 &)
 sleep 1; curl -s -o /dev/null -w "8126: %{http_code}\n" localhost:8126/index.html

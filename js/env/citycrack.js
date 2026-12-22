@@ -5,7 +5,7 @@ export const HITS = 12; // 한 판에 남아 있는 깨진 자리 수 (넘으면
 export const DELAY = [0.055, 0.13]; // 맞은 자리에서 멀수록, 위층일수록 늦게 떨어짐 (초/m, 초/층)
 export const CRACK_GLSL = /* glsl */ `
 uniform vec4 uHitA[${HITS}], uHitB[${HITS}]; uniform uvec2 uHitM[${HITS}]; uniform int uHitN; // A 맞은 자리·때 / B 창 번호·부분(0 유리 1 벽 8 가게)·세기 m / M 떨어진 칸·금 간 칸 (가로 7 × 세로 4 비트)
-// 이 창의 상태: x 0 멀쩡 1 금 2 떨어짐, yz 맞은 자리에서 본 이 점 m, w 세기. pn 창 번호, lp 창 안 자리 m, sz 창 크기 m
+// 이 창의 상태: x 0 멀쩡 1 금 2 떨어짐, yz 맞은 자리에서 본 이 점 m, w 깨진 지 몇 초. pn 창 번호, lp 창 안 자리 m, sz 창 크기 m
 vec4 hurt(vec2 pn, vec2 lp, vec2 sz, float part, vec3 T) {
   vec4 o = vec4(0.); float best = 1e9;
   for (int i = 0; i < uHitN; i++) {
@@ -13,7 +13,7 @@ vec4 hurt(vec2 pn, vec2 lp, vec2 sz, float part, vec3 T) {
     if (dot(dv, dv) > 600. || abs(B.z - part) > .5 || c.x < -.5 || c.x > 6.5 || c.y < -.5 || c.y > 3.5) continue;
     uint bit = 1u << uint(c.y * 7. + c.x + .5); vec2 h = vec2(dot(dv, T), dv.y); float rd = length(max(abs(h + lp - sz * .5) - sz * .5, 0.)), age = uTime - A.w, s = 0.;
     if ((uHitM[i].x & bit) != 0u) s = age > rd * ${DELAY[0]} + ${DELAY[1]} * max(c.y - 1., 0.) ? 2. : 1.; else if ((uHitM[i].y & bit) != 0u && age > rd * .03) s = 1.;
-    float r = length(h); if (s > o.x || (s > .5 && s > o.x - .5 && r < best)) { o = vec4(s, -h, B.w); best = r; }
+    float r = length(h); if (s > o.x || (s > .5 && s > o.x - .5 && r < best)) { o = vec4(s, -h, age); best = r; }
   }
   return o;
 }

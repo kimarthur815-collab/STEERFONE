@@ -192,7 +192,7 @@ vec3 glass(vec3 V, vec3 N, vec3 lc, vec3 l2, bool shop, vec2 dP) {
       float aw = max(f.x, f.y) * .7, sp = h12(pn + sd * 31.), r = length(hu.yz), rim; vec2 ce; vec4 w = web(hu.yz, sp, aw, ce, rim); hs = hu.x; Nr = normalize(N + (T * w.y + vec3(0., w.z, 0.)) * .40); ln = w.x * .9 + (hs < 1.5 ? .45 * exp(-r * 6.) : 0.);
       if (hs > 1.5) { // 떨어져 나감: 틀에 닿은 조각만 드문드문 남음. torn 맞은 자리의 창틀은 뜯김
         vec2 c = lp + ce - hu.yz; float k = smoothstep(.35, 1.8, length(ce)), ed = min(min(c.x, sz.x - c.x), min(c.y, sz.y - c.y)); open = step(mix(-.4, .03 + .46 * w.w * w.w, k), ed); torn = smoothstep(1.0, .5, r + .3 * h11(floor(lp.y / .3) + pn.x));
-        vec3 D = den(vec2(q.x, min(q.y, sz.y - .01)), d, vec3(RW, sz.y, shop ? 5.5 : 6.5), id, max(shop ? W * .45 : C * .6, roomCol(fract(sp * 7.)) * .32), max(f.x, f.y), shop); vec2 pz = lp + d.xy / d.z * .16; // (.16: 벽 두께)
+        vec3 D = den(vec2(q.x, min(q.y, sz.y - .01)), d, vec3(RW, sz.y, shop ? 5.5 : 6.5), id, max(shop ? W * .45 : C * .6, roomCol(fract(sp * 7.)) * .32) * (1. + 3.4 * exp(-hu.w * .9) * step(.55 * smoothstep(.5, 1.6, hu.w), h11(floor(uTime * 16.) + sp * 9.))), max(f.x, f.y), shop); vec2 pz = lp + d.xy / d.z * .16; // (.16: 벽 두께)
         if (torn < .5 && (pz.x < 0. || pz.x > pw || pz.y < 0. || pz.y > sz.y)) D = pz.y < 0. ? vec3(.04, .045, .06) + vec3(.5, .65, .75) * step(.7, h12(floor(vec2(lp.x + d.x / d.z * .16, pz.y) / .014))) * .28 : envAt(N, 6.) * .10 + vec3(.010, .011, .016);
         col = mix(col, D, open); ln = mix(ln * .8 + rim * (.35 + .9 * w.w), 0., open);
       }

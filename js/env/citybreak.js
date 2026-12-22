@@ -31,10 +31,10 @@ void main() { vec3 n0 = cross(dFdx(vW), dFdy(vW)); float ek = fwidth(vK.x), l0 =
     this.mesh = still(new THREE.InstancedMesh(g, m, N)); this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.mesh.visible = false; this.mesh.renderOrder = 3;
     this.m = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.v = new THREE.Vector3(); this.s = new THREE.Vector3(); this.z = new THREE.Vector3(); this.O = new THREE.Matrix4().makeScale(0, 0, 0); for (let i = 0; i < N; i++) this.mesh.setMatrixAt(i, this.O);
   }
-  // o: 자리(화면) x y z · 속도 vx vy vz · 크기 s [가로, 세로, 두께] · 색 c · 종류 a · 바닥 높이 f · wait 이만큼 초 뒤 떨어지기 시작
+  // o: 자리(화면) x y z · 속도 vx vy vz · 크기 s [가로, 세로, 두께] · 색 c · 종류 a · 바닥 높이 f · wait 이만큼 초 뒤 떨어지기 시작 (show면 그동안 제자리에 보임)
   add(o) {
     const i = this.i, k = o.a > 0.75 && o.a < 0.9 ? 3 : 11; this.i = (i + 1) % N; const b = (this.p[i] = { q: new THREE.Quaternion().setFromEuler(new THREE.Euler(R() * TAU, R() * TAU, R() * TAU)), w: new THREE.Vector3(rnd(-k, k), rnd(-k, k), rnd(-k, k)), t: -(o.wait || 0), life: rnd(7, 12), n: 0, rest: false, flat: rnd(0.93, 0.995), ...o });
-    this.col.setXYZW(i, b.c[0], b.c[1], b.c[2], b.a); this.sd.setX(i, R()); this.col.needsUpdate = this.sd.needsUpdate = true; this.mesh.setMatrixAt(i, this.O); this.mesh.instanceMatrix.needsUpdate = true; return b;
+    this.col.setXYZW(i, b.c[0], b.c[1], b.c[2], b.a); this.sd.setX(i, R()); this.col.needsUpdate = this.sd.needsUpdate = true; this.mesh.setMatrixAt(i, o.show ? this.m.compose(this.v.set(b.x, b.y, b.z), b.q, this.s.set(b.s[0], b.s[1], b.s[2])) : this.O); this.mesh.instanceMatrix.needsUpdate = true; return b;
   }
   update(dt, land) {
     let n = 0, moved = false; const M = this.mesh;
@@ -81,7 +81,7 @@ void main() { float t = uTime - iP.w, D = 1.3, y0 = iP.y - iD.x, k = iV.w, g = 9
 export class CityBreak {
   // k: 조각 수 배 (약한 기기는 적게)
   constructor(U, towers, k = 1) {
-    this.U = U; this.towers = towers; this.k = k; this.n = 0; this.on = new Map(); this.bits = new Bits(U); this.dust = new Dust(U); this.group = new THREE.Group(); this.group.add(this.bits.mesh, this.dust.mesh);
+    this.U = U; this.towers = towers; this.k = k; this.n = 0; this.on = new Map(); this.zq = new THREE.Quaternion(); this.bits = new Bits(U); this.dust = new Dust(U); this.group = new THREE.Group(); this.group.add(this.bits.mesh, this.dust.mesh);
     this.H = Array.from({ length: HITS }, () => null); this.land = (b, hit) => { if (b.a > 0.75 || hit < 3 || Math.max(b.s[0], b.s[1]) < 0.26) return; const w = Math.max(b.s[0], b.s[1]); b.s = [b.s[0] * 0.6, b.s[1] * 0.6, b.s[2]]; for (let i = 0; i < 2; i++) this.bits.add({ x: b.x, y: b.y + 0.05, z: b.z, vx: b.vx * 0.5 + rnd(-1.6, 1.6), vy: rnd(0.6, 1.8), vz: b.vz * 0.5 + rnd(-1.6, 1.6), s: [w * rnd(0.2, 0.45), w * rnd(0.2, 0.45), 0.01], c: b.c, a: b.a, f: b.f, life: b.life - b.t, n: 1 }); const t = this.U.uTime.value; for (let i = 0; i < 5 * this.k; i++) this.dust.add(b.x, b.y + 0.03, b.z, t, rnd(-2.4, 2.4), rnd(0.8, 2.6), rnd(-2.4, 2.4), b.f, rnd(0.008, 0.016), 12); }; // 큰 조각은 떨어지며 한 번 더 깨짐
   }
   // 건물 b를 자리 P(화면)에서 n(벽에서 나오는 쪽)으로, 초속 v로 박음. f 바닥 높이, cv 차의 속도(화면) → { glass, gone 떨어져 나간 창 수, fresh 새 자리 } 또는 null
@@ -103,7 +103,12 @@ export class CityBreak {
     const k = this.k, T = S.t, n = S.n, t = this.U.uTime.value, bits = this.bits, dust = this.dust, stay = () => rnd(...B.stay), kick = Math.min(9, 0.8 + v * 0.30), put = (x, y, o) => ({ x: S.p.x + T.x * x + n.x * 0.10, y: Math.max(S.p.y + y, f + 0.05), z: S.p.z + T.z * x + n.z * 0.10, f, ...o });
     if (!glass) { // 껍질 벽: 돌 조각과 먼지
       for (let i = 0; i < (8 + v) * k; i++) { const s = 0.04 + 0.2 * R() ** 2, a = rnd(-1, 1); bits.add(put(rnd(-0.3, 0.3), rnd(-0.3, 0.4), { vx: n.x * rnd(0.6, kick) + T.x * a * 2.4, vy: rnd(0.4, 2.6), vz: n.z * rnd(0.6, kick) + T.z * a * 2.4, s: [s, s * rnd(0.6, 1), s * rnd(0.4, 0.8)], c: [0.05, 0.05, 0.056], a: 1, life: stay() })); } }
-    for (const c of cells) { const H = S.h - 0.5, near = Math.exp(-c.rd * 0.55), m = Math.round(Math.min(90, 14 + S.w * H * 4) * k * (0.35 + 0.65 * near));
+    const Q0 = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(T, new THREE.Vector3(0, 1, 0), n)), Zv = new THREE.Vector3(0, 0, 1);
+    for (const c of cells) { const H = S.h - 0.5, near = Math.exp(-c.rd * 0.55), m = Math.round(Math.min(90, 14 + S.w * H * 4) * k * 0.55 * (0.35 + 0.65 * near));
+      // 유리판이 있던 자리를 조각들로 채워 두고 맞은 데부터 떨어져 나가게 (느린 화면에서도 판이 '뿅' 사라지지 않고 갈라져 흩어짐)
+      const g = (0.34 + 0.1 * Math.min(2, c.rd)) / Math.sqrt(k), nx = Math.max(3, Math.min(9, Math.round(S.w / g))), ny = Math.max(4, Math.min(11, Math.round(H / g)));
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const x = c.cx + ((i + 0.5 + rnd(-0.32, 0.32)) / nx - 0.5) * S.w, y = c.cy + ((j + 0.5 + rnd(-0.32, 0.32)) / ny - 0.5) * H, r = Math.hypot(x, y) + 0.25, nr = Math.exp(-r * 0.55), o = kick * nr * rnd(0.35, 1.15) + rnd(0.15, 0.7), a = 1.2 + 9 * nr, z = rnd(1.05, 1.6); if (S.p.y + y < f) continue;
+        bits.add(put(x, y, { show: 1, wait: c.wait + 0.016 * r + rnd(0, 0.03) + Math.max(0, y) * rnd(0, 0.05), vx: n.x * o + T.x * ((x / r) * kick * 0.32 * nr + rnd(-0.3, 0.3)) + cv[0] * 0.12 * nr, vy: (y / r) * kick * 0.26 * nr + rnd(-0.2, 0.4), vz: n.z * o + T.z * ((x / r) * kick * 0.32 * nr + rnd(-0.3, 0.3)) + cv[1] * 0.12 * nr, s: [(S.w / nx) * z, (H / ny) * z * rnd(0.8, 1.1), 0.012], c: [0.1, 0.14, 0.2], a: 0.5, life: stay(), q: Q0.clone().multiply(this.zq.setFromAxisAngle(Zv, rnd(-3, 3))), w: new THREE.Vector3(rnd(-a, a), rnd(-a, a) * 0.6, rnd(-a, a)) })); }
       for (let i = 0; i < m; i++) { const x = c.cx + rnd(-0.5, 0.5) * S.w, y = c.cy + rnd(-0.5, 0.5) * H, r = Math.hypot(x, y) + 0.3, e = R(), big = e < 0.72 ? 0 : e < 0.94 ? rnd(0.15, 0.4) : rnd(0.5, 1), s = big ? 0.06 + 0.6 * big : rnd(0.03, 0.12), o = kick * near * R() * (1 - 0.6 * big) / (0.6 + r * 0.35) + rnd(0.15, 0.7); bits.add(put(x, y, { wait: c.wait + 0.02 * r, vx: n.x * o + T.x * ((x / r) * kick * 0.35 * near + rnd(-0.6, 0.6)) + cv[0] * 0.12, vy: (y / r) * kick * 0.25 * near + rnd(-0.4, 0.9), vz: n.z * o + T.z * ((x / r) * kick * 0.35 * near + rnd(-0.6, 0.6)) + cv[1] * 0.12, s: [s, s * rnd(0.45, 1), 0.01], c: [0.1, 0.14, 0.2], a: 0.5, life: stay() })); }
       for (let i = 0; i < m * 2.2; i++) { const x = c.cx + rnd(-0.5, 0.5) * S.w, y = c.cy + rnd(-0.5, 0.5) * H, a = rnd(-1, 1), o = kick * near * R() + 0.3; const q = put(x, y, {}); dust.add(q.x, q.y, q.z, t + c.wait, n.x * o + T.x * a * kick * 0.4, rnd(-0.5, kick * 0.45), n.z * o + T.z * a * kick * 0.4, f, rnd(0.007, 0.018), rnd(14, 24)); } }
     if (cells.length) { const shop = S.part === 8; // 안에서 쏟아져 나오는 것: 사무실 종이 · 가게 물건
