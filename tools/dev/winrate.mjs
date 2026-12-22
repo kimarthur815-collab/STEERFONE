@@ -1,0 +1,55 @@
+// 탈것 승률·난이도 재기 (v0.206): 게임과 같은 규칙으로 레이스를 화면 없이 돌림 (한 판 4초쯤)
+//   node tools/dev/winrate.mjs <맵,맵|all> <맵마다 판수> [난이도 easy|normal|hard] [씨앗] [사람 실력]
+//   사람 실력을 적으면 첫 차를 그 실력(한계 속도의 몇 배, 0.74 서툼 · 0.86 보통 · 0.97 잘함)으로 모는 사람으로 치고 그 사람의 순위를 알려 줌
+//   승률은 판수가 적으면 많이 흔들림: 탈것마다 100번쯤 나와야 ±4% (맵마다 45판 = 11분쯤)
+import { MAPS, PLAY_MAPS } from '../../js/maps.js';
+import { makeTrack } from '../../js/maketrack.js';
+import { Car, collideCars, draftAll, rideAll, swapAll, kickAll } from '../../js/car.js';
+import { Rails } from '../../js/rails.js';
+import { buildTerrain, makeGround } from '../../js/terrain.js';
+import { buildObstacles } from '../../js/obstacles.js';
+import { racingLine, speedPlan, Driver, parkInput } from '../../js/ai.js';
+import { Race, gridSpot } from '../../js/race.js';
+import { CarStats, scoreRace } from '../../js/score.js';
+import { ownerAll } from '../../js/rc/owner.js';
+import { towHit } from '../../js/sled/tow.js';
+import { aiReact, launchFor } from '../../js/start.js';
+import { VEHICLES } from '../../js/vehicles.js';
+
+const [maps = 'all', num = '10', level = 'normal', seed = '1', me = '0'] = process.argv.slice(2), ME = +me, dt = 1 / 240, held = { steer: 0, gas: 0, brake: 1 }, K = Object.keys(VEHICLES);
+let s = +seed * 7919 + 13; const rnd = () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; Math.random = rnd;
+const W = Object.fromEntries(K.map((k) => [k, { n: 0, win: 0, pos: 0 }])), A = { n: 0, chg: 0, still: 0, mePos: 0, meWin: 0, meLast: 0, near: 0 };
+for (const id of maps === 'all' ? PLAY_MAPS : maps.split(',')) {
+  const tr = makeTrack(MAPS[id]), T = buildTerrain(tr, tr.terrainOpts || undefined); tr.rails = new Rails(tr); tr.groundAt = T.heightAt; tr.ground = makeGround(tr, T); tr.obstacles = buildObstacles(tr, T, {});
+  const line = racingLine(tr), plan = speedPlan(tr, line);
+  for (let g = 0; g < +num; g++) {
+    tr.rails.reset(); const slots = [0, 1, 2, 3].sort(() => rnd() - 0.5), park = [{}, {}, {}, {}];
+    const cars = slots.map((slot, k) => { const c = new Car(), q = gridSpot(tr, slot); c.kind = K[Math.floor(rnd() * K.length)]; c.abs = c.autoReturn = true; c.meta = { id: (ME && !k ? 'm' : 'a') + k }; c.reset(q.x, q.y, q.heading, q.z); c.hint = q.hint; c.step(0, held, tr); c.stats = new CarStats(); c.boostReset(); c.kind0 = c.kind; return c; });
+    const D = cars.map((c, k) => { const d = new Driver(c, tr, line, plan, { seed: k + 1 }), hum = ME && !k; d.setLevel(hum ? 'normal' : level, { fit: !!ME && !hum }); if (hum) { d.factor = ME; d.personal = 1; d.duel = false; } d.react = hum ? 0.3 + rnd() * 0.25 : aiReact(level, rnd); return d; });
+    const race = new Race(tr, cars, 2); let end = Infinity, lead = -1, chg = 0, near = 0, tot = 0;
+    for (let n = 0; !race.racers.every((r) => r.done) && race.time < end; n++) {
+      const P = race.racers.map((r) => race.progress(r));
+      cars.forEach((c, k) => {
+        const d = D[k];
+        if (c.dmg.dead) { if ((c.deadT += dt) < (c.canContinue ? 1.1 : 5)) { c.step(dt, parkInput(c, tr, park[k]), tr); return; } c.deadT = 0; if (c.canContinue) c.continueHere(tr); else { c.resetToTrack(tr); c.dmg.revive(); c.safeT = 2; } d.stuckT = d.backT = 0; d.side = 0; }
+        if (race.racers[k].done) { c.step(dt, parkInput(c, tr, park[k]), tr); return; }
+        if (!d.go) { if (race.time < d.react) { c.step(dt, held, tr); return; } d.go = true; c.launchT = launchFor(d.react); c.stats.react = d.react; }
+        c.step(dt, d.control(ME && k ? P[0] - P[k] : 0, cars), tr); if (!(c.ownT > 0)) d.watchdog(dt, race.time);
+      });
+      draftAll(cars);
+      for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++) if (collideCars(cars[a], cars[b]) > 0.3) { cars[a].stats.contact(cars[b].meta.id, race.time); cars[b].stats.contact(cars[a].meta.id, race.time); }
+      for (const c of cars) if (c.tow) for (const o of cars) if (o !== c) towHit(c, o);
+      rideAll(cars, tr); swapAll(cars, tr, dt, null, []); kickAll(cars, dt, null, []); ownerAll(cars, tr, dt, []);
+      race.update(dt); race.racers.forEach((r, k) => { if (r.done) cars[k].stats.finish(); else cars[k].stats.update(dt, cars[k], race.time, tr); });
+      if (n % 24 === 0 && race.time > 8 && !race.racers.some((r) => r.done)) { const f = P.indexOf(Math.max(...P)); if (lead >= 0 && f !== lead) chg++; lead = f; tot++; if (P.some((p, k) => k && Math.abs(p - P[0]) < 40)) near++; }
+      if (end === Infinity && race.racers.some((r) => r.finish !== null)) end = race.time + 15;
+    }
+    const st = race.standings(), res = scoreRace(st.map((r, k) => ({ id: r.car.meta.id, order: k + 1, finished: r.finish !== null, best: r.best, stats: (r.car.stats.finish(), r.car.stats.pack()) })), tr.length * 2);
+    cars.forEach((c, k) => { const w = W[c.kind0]; w.n++; w.win += res.winner === c.meta.id; w.pos += st.findIndex((r) => r.car === c) + 1; });
+    A.n++; A.chg += chg; A.still += !chg; A.near += near / Math.max(1, tot); { const p = st.findIndex((r) => r.car === cars[0]) + 1; A.mePos += p; A.meWin += p === 1; A.meLast += p === 4; }
+  }
+}
+const pc = (v) => `${Math.round(100 * v)}%`;
+if (ME) console.log(`사람(${ME}) ${level} ${A.n}판: 평균 ${(A.mePos / A.n).toFixed(1)}등 · 1등 ${pc(A.meWin / A.n)} · 꼴찌 ${pc(A.meLast / A.n)} · 40m 안에 누가 있는 시간 ${pc(A.near / A.n)}`);
+else for (const k of K) { const w = W[k], p = w.win / Math.max(1, w.n); console.log(`${VEHICLES[k].name}: ${w.n}번 중 ${pc(p)} 이김 (±${Math.round(100 * Math.sqrt((p * (1 - p)) / Math.max(1, w.n)))}) · 평균 ${(w.pos / Math.max(1, w.n)).toFixed(1)}등`); }
+console.log(`${A.n}판 · 선두가 바뀐 횟수 판마다 ${(A.chg / A.n).toFixed(1)}번 · 한 번도 안 바뀐 판 ${pc(A.still / A.n)}`);

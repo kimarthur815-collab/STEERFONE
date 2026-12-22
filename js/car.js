@@ -97,7 +97,7 @@ export function torqueCurve(p, rpm) {
 // 부스트 (v0.048 사용자 결정: 가속을 두 번 누르면 · 게이지 + 다시 채우기 · 적당히(미는 힘 1.5배, 최고 속도 +25km/h) · 누르고 있는 동안 · AI도)
 //   두 번째로 누른 채로 있는 동안 게이지가 닳을 때까지 (가속을 떼거나·브레이크·사이드면 끝). 게이지는 드리프트·슬립스트림·점프·시간으로 참
 export const BOOST = {
-  force: 1.5, rev: 1.045, // 미는 힘 배율 · 회전 제한 배율 (6단 레드라인 283 → 약 296km/h, 공기 저항과 만나 최고 속도 약 +25km/h)
+  force: 1.5, sport: 2.1, rev: 1.045, // 미는 힘 배율 · 회전 제한 배율 (6단 레드라인 283 → 약 296km/h, 공기 저항과 만나 최고 속도 약 +25km/h)
   dur: 3.5, // 가득 찬 게이지로 이만큼(초) 씀
   start: 0.4, // 레이스·자유 주행 처음 게이지
   min: 0.06, // 이보다 적으면 새로 못 켬
@@ -167,13 +167,13 @@ export const BIKE = { dur: 3, force: 1.7, rise: 0.25, push: 7.5, over: 0.45, hop
 //   글리치: 가속 두 번 → 게이지 cost를 쓰고 t초 동안 네모 조각으로 흩어져 코스를 따라 dist m 앞자리로 (차선은 그대로). 그동안과 뒤 pass초는 안 부딪히고 안 다침
 //     minV 이보다 느리면(m/s) 안 됨 · gap 점프대 앞 이만큼 m 안에선 안 됨 (끊긴 길 위에 나타나지 않게) · 길 밖에서도 안 됨
 //   컨티뉴 (기본 효과): 한 판에 한 번, 부서져도 wait초 뒤 그 자리에서 내구도 hp%로 바로 이어서 달림 (리타이어로 안 침 — js/main.js respawnTick · js/score.js)
-export const BIT = { cost: 0.5, t: 0.36, dist: 22, pass: 0.45, minV: 8, gap: 70, wait: 1.1, hp: 60 };
+export const BIT = { cost: 0.5, t: 0.36, dist: 18, pass: 0.45, minV: 8, gap: 70, wait: 1.1, hp: 60 };
 const LIGHT = { rc: 30, runner: 14, bike: 4 }; // 부딪힐 때 가벼운 탈것
 const KIND_P = {
   runner: { drag: 0.91, mu: 1.58, brakeForce: 17500, brakeManual: 26000, halfLength: 0.35, halfWidth: 0.3, offGrip: 1, offDrag: 0, offRoll: 2.2 },
   rc: { drag: 0.708, peakTorque: 600, tractionShare: 1.1, brakeForce: 14900, brakeManual: 20500, halfLength: 0.5, halfWidth: 0.335, offRoll: 0.35 },
   classic: { drag: 0.6916, brakeForce: 14600, brakeManual: 19000, offRoll: 1.3 },
-  sled: { drag: 0.686, mu: 1.36, brakeForce: 13900, brakeManual: 17900, halfLength: 1.15, halfWidth: 0.45, offRoll: 1.15 }, // (v0.149 몸은 루돌프만 — 썰매는 줄로 따로, js/sled/tow.js)
+  sled: { drag: 0.84, mu: 1.42, peakTorque: 650, tractionShare: 1.12, brakeForce: 13900, brakeManual: 17900, halfLength: 1.15, halfWidth: 0.45, offRoll: 1.15 }, // (v0.149 몸은 루돌프만 — 썰매는 줄로 따로, js/sled/tow.js)
   bike: { drag: 0.606, mu: 1.5, brakeForce: 17000, brakeManual: 25500, halfLength: 1.05, halfWidth: 0.38 },
   bit: { drag: 0.64, brakeForce: 16300, brakeManual: 23500, offRoll: 0.86 },
   horse: { drag: 0.7444, brakeForce: 13700, brakeManual: 17480, halfLength: 1.5, halfWidth: 0.5, offGrip: 1, offDrag: 0, offRoll: 2.8 },
@@ -221,6 +221,9 @@ export class Car {
     this.deadT = 0; this.safeT = 0; // (v0.110) 부서져 있은 초 (main.js respawnTick) · 다시 나온 뒤 안 부딪히는 남은 초
     this.reset(0, 0, 0);
   }
+
+  // 부스트 중에 미는 힘 배율 (출발 부스트는 다 같음) (v0.206 스포츠카는 더 세게)
+  get _bst() { return !this.boost.on ? 1 : this.launchT > 0 ? BOOST.force : this._kind === 'bike' ? BIKE.force : this._kind === 'sport' ? BOOST.sport : BOOST.force; }
 
   // (v0.095) 탈것 종류: 'sport' | 'classic' | 'horse' — 말은 몸 크기·땅 성질이 다르고, 떨어질 부품이 없음
   get kind() { return this._kind; }
@@ -721,7 +724,7 @@ export class Car {
     if (this.gear === -1 && !this.manual) { const t = throttle; throttle = brake; brake = t; }
     if (hbOn) { this.hbRev = throttle; throttle = 0; brake = 0; } // 사이드: 엔진 끊김(헛돎, 소리·회전수만), 발 브레이크 안 걸림
     this._boost(dt, !!inp.boost, !dead && !inp.hold && !hbOn && throttle > 0.5 && brake < 0.3 && this.gear >= 1, sp); // (v0.048)
-    const bst = this.boost.on ? (this._kind === 'bike' && !(this.launchT > 0) ? BIKE.force : BOOST.force) : 1, bRev = this.boost.on ? BOOST.rev : 1;
+    const bst = this._bst, bRev = this.boost.on ? BOOST.rev : 1;
     const pwr = pw * (this.penT > 0 ? LAUNCH.pen : 1), lGrip = this.launchT > 0 && this.boost.on ? LAUNCH.grip : 1; // (v0.051 출발)
 
     // --- 엔진·변속 ---
@@ -1035,7 +1038,7 @@ export class Car {
     if (hbOn) { this.hbRev = throttle; throttle = 0; brake = 0; }
     this._boost(dt, !!inp.boost, !dead && !inp.hold && !hbOn && throttle > 0.5 && brake < 0.3 && this.gear >= 1, sp); // (v0.048)
     if (tb.air && !this.boost.on && !(this.out && this.out.hop && !this.out.jump)) this.boost.g = Math.min(1, this.boost.g + BOOST.air * dt); // 점프: 공중에 뜬 만큼
-    const bst = this.boost.on ? (this._kind === 'bike' && !(this.launchT > 0) ? BIKE.force : BOOST.force) : 1, bRev = this.boost.on ? BOOST.rev : 1;
+    const bst = this._bst, bRev = this.boost.on ? BOOST.rev : 1;
     const ratio = this.ratio(), rpmWheels = (sp / p.wheelRadius) * (60 / (2 * Math.PI)) * ratio * p.finalDrive;
     // (v0.040) 자동 변속은 엔진 회전수로: 모래·흙에서 바퀴가 헛돌면 차는 느려도 엔진은 높게 돎 → 실제 자동처럼 올림
     // (예전엔 차 속도로만 봐서 모래에서 회전수 막대가 끝까지 차도 1단에 머물렀음). 바꾼 뒤 1초는 반대로 안 바꿈 (1↔2단 왔다 갔다 막기)

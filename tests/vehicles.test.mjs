@@ -21,6 +21,8 @@ for (const id of ids) {
   assert.ok(VEHICLES[id].line && VEHICLES[id].skill.text && (id === 'classic' ? VEHICLES[id].base === null : !!VEHICLES[id].base.name)); for (let i = 0; i < 6; i++) assert.ok(existsSync(new URL(`../img/vehicles/${id}-${i}.webp`, import.meta.url)), `${id}-${i} 그림`);
   console.log(`${VEHICLES[id].name}: ${line.join(' · ')} → ${AXES.map((x) => `${x.name} ${p[x.key]}`).join(' · ')}`);
 }
+// (v0.206) 스포츠카 부스트: 곧은 길에서 가득 찬 게이지 한 통으로 버는 거리 (예전 약 31m)
+{ const far = (use) => { const c = mk('sport'); c.u = 130 / 3.6; c.gear = 3; c.boost.g = 1; for (let t = 0; t < 9; t += dt) c.step(dt, { steer: 0, gas: 1, brake: 0, boost: use && c.boost.g > 0.01 }); return c.x; }, d = far(true) - far(false); console.log(`스포츠카 부스트 한 통 +${d.toFixed(0)}m`); assert.ok(d > 50 && d < 75); }
 // 말의 값이 스포츠카로 되돌아올 때 남지 않음
 { const c = new Car(); c.kind = 'horse'; c.kind = 'classic'; assert.equal(c.dmg.tough, 1.3); c.kind = 'sport'; assert.equal(c.dmg.tough, 1); assert.equal(c.p.drag, new Car().p.drag); assert.equal(c.p.offRoll, undefined); }
 console.log('탈것 고르기 테스트 통과');

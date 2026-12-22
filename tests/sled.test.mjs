@@ -62,7 +62,7 @@ const put = (c, s, kmh, d = 0) => { const i = ((Math.round(s / tr.seg) % tr.coun
   const u3 = c.u; assert.ok(maxT > 500 && u3 < s0.u - 0.05, `끌림 ${maxT} ${u3} ${s0.u}`);
   const v = {}; towView(c, v); assert.ok(v.tdx < -(TOW.deer + TOW.hook) && Math.abs(v.tdy) < 0.5, `자리 ${v.tdx} ${v.tdy}`);
   put(c, 1150, 70); c.tow = null; for (let t = 0; t < 1; t += dt) c.step(dt, { steer: 0, gas: 0.5, brake: 0 }, tr); let sw = 0, late = 0; // (곧은 길, 점프대 앞)
-  for (let t = 0; t < 3; t += dt) { c.step(dt, { steer: t < 0.4 ? 0.4 : 0, gas: 0.5, brake: 0 }, tr); const a = Math.abs(Math.atan2(Math.sin(c.tow.h - c.heading), Math.cos(c.tow.h - c.heading))); sw = Math.max(sw, a); if (t > 2.5) late = Math.max(late, a); }
+  for (let t = 0; t < 1.3; t += dt) { c.step(dt, { steer: t < 0.4 ? 0.4 : 0, gas: 0.5, brake: 0 }, tr); const a = Math.abs(Math.atan2(Math.sin(c.tow.h - c.heading), Math.cos(c.tow.h - c.heading))); sw = Math.max(sw, a); if (t > 1) late = Math.max(late, a); } // (v0.206 가드레일에 닿기 전까지만 — 예전엔 1.4초에 닿아 다시 흔들린 것까지 쟀음)
   assert.ok(sw > 0.05 && late < sw * 0.5, `흔들림 ${sw} → ${late}`);
   const n = mk('sled'); n.remote = true; applyCar(n, JSON.parse(JSON.stringify(packCar(c, null)))); for (let t = 0; t < 1; t += dt) proxyStep(n, dt, tr); assert.ok(n.tow && hd(n) < TOW.len + 0.5, '온라인 줄');
   console.log(`줄: 출발 때 가장 센 장력 ${(maxT / 1000).toFixed(1)}kN · 3초 뒤 ${(u3 * 3.6).toFixed(1)}km/h (줄 없으면 ${(s0.u * 3.6).toFixed(1)}) · 꺾을 때 썰매 각 ${(sw * 57.3).toFixed(0)}° → ${(late * 57.3).toFixed(0)}°`);

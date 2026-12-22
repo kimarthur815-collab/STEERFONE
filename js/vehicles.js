@@ -47,7 +47,7 @@ export const VEHICLES = {
   sled: {
     id: 'sled', name: ko('루돌프 썰매'), short: ko('썰매'), // (short: 작은 카드에 쓰는 이름 — 길면 그림을 가림)
     line: ko('루돌프가 끄는 썰매예요. 급하면 하늘로 날아요'),
-    real: { speed: 237, brake: 123, sand: 46, tough: 110 }, feel: { style: 10, hard: 8 }, // (v0.149 줄에 끌려오는 썰매라 더 어려움: 6 → 8)
+    real: { speed: 243, brake: 122, sand: 46, tough: 110 }, feel: { style: 10, hard: 8 }, // (v0.206 끄는 힘을 올림: 237 → 243 · v0.149 줄에 끌려오는 썰매라 더 어려움: 6 → 8)
     base: { name: ko('눈길 전문'), short: ko('눈길에서 안 미끄러져요'), text: ko('눈과 얼음에서 안 미끄러져요') },
     skill: { name: ko('하늘 날기'), short: ko('꾹 누르는 동안 하늘을 날아요'), text: ko('꾹 누르는 동안 차와 가드레일, 나무 위를 날아요. 게이지가 가득 차면 4.5초쯤 날아요'), gauge: 1 },
     note: { style: ko('코가 빛나는 루돌프와 반짝이는 썰매'), hard: ko('어려워요. 조종하는 건 루돌프고, 썰매는 헐렁한 줄에 끌려와 코너에서 바깥으로 쓸려요. 멈출 땐 일찍 줄여야 해요') },
@@ -70,7 +70,7 @@ export const VEHICLES = {
     id: 'bit', name: ko('8비트'), line: ko('해상도는 낮게, 속도는 높게'), // (이름은 사용자가 고름)
     real: { speed: 255, brake: 94, sand: 72, tough: 90 }, feel: { style: 10, hard: 5 },
     base: { name: ko('컨티뉴'), short: ko('한 번은 바로 다시 달려요'), text: ko('부서져도 한 판에 한 번은 그 자리에서 바로 다시 달려요') },
-    skill: { name: ko('글리치'), short: ko('흩어졌다가 앞차를 지나서 나타나요'), text: ko('게이지 절반으로 조각조각 흩어졌다가 앞차를 지나 22m 앞에 다시 나타나요'), gauge: 1 / 2 },
+    skill: { name: ko('글리치'), short: ko('흩어졌다가 앞차를 지나서 나타나요'), text: ko('게이지 절반으로 조각조각 흩어졌다가 앞차를 지나 18m 앞에 다시 나타나요'), gauge: 1 / 2 },
     note: { style: ko('옛날 게임에서 그대로 튀어나온 도트 자동차'), hard: ko('보통이에요. 부딪히면 네모가 우수수 떨어지지만 한 번은 다시 살아나요') },
   },
 };
