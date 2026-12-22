@@ -43,7 +43,11 @@ export class Geo {
       F.push([p, a, cross(d, a), len]);
     }
     if (closed) F.push([F[0][0], F[0][1], F[0][2], len + 1]);
-    this.grid(sides, F.length - 1, (i, j) => { const [p, x, y, l] = F[j], t = (i / sides) * TAU, c = Math.cos(t), s = Math.sin(t), nn = [x[0] * c + y[0] * s, x[1] * c + y[1] * s, x[2] * c + y[2] * s], k = R(j / (F.length - 1)); return [[p[0] + nn[0] * k, p[1] + nn[1] * k, p[2] + nn[2] * k], nn, [l, i / sides, W(j / (F.length - 1)), part]]; });
+    if (this.q < 2 && (part === PART.led || part === PART.led2 || part === PART.white)) { // 조금만 멀어도 네온 관은 늘 카메라를 보는 띠 하나로 (셰이더가 폄: js/env/cityglass.js VERT). 법선 = 관이 가는 쪽, 둘째 값 = ±(10 + 굵기 m)
+      const b = this.P.length / 3, m = F.length - 1, k = this.q ? 0.95 : 0.82; for (let j = 0; j <= m; j++) { const [p, x, y, l] = F[j], d = cross(x, y), r = 10 + R(j / m) * k, g = W(j / m); this.pt(p, d, [l, -r, g, part]); this.pt(p, d, [l, r, g, part]); if (j) { const e = b + j * 2; this.I.push(e - 2, e, e - 1, e, e + 1, e - 1); } } return;
+    }
+    const lit = part === PART.led || part === PART.led2 || part === PART.white ? 6 : 0; // (6을 더해 두면 셰이더가 둥근 관인 줄 앎)
+    this.grid(sides, F.length - 1, (i, j) => { const [p, x, y, l] = F[j], t = (i / sides) * TAU, c = Math.cos(t), s = Math.sin(t), nn = [x[0] * c + y[0] * s, x[1] * c + y[1] * s, x[2] * c + y[2] * s], k = R(j / (F.length - 1)); return [[p[0] + nn[0] * k, p[1] + nn[1] * k, p[2] + nn[2] * k], nn, [l, lit + i / sides, W(j / (F.length - 1)), part]]; });
   }
   // 상자 (y = 바닥, 밑면 없음), 원기둥·원뿔 (y = 바닥)
   box(x, y, z, w, h, d, yaw = 0, part = PART.metal, glow = 0, bottom = false) {

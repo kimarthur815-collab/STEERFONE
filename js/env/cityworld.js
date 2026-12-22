@@ -25,7 +25,7 @@ export class CityWorld {
   constructor(w) {
     const coarse = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches, T = (this.T = { ...TIER[w.Q.name] }); if (T.low && coarse) T.mirror = 0; // (폰은 실제로 재 보기 전까지 길 거울 없이)
     this.w = w; w.sky.dome.visible = false; w.sky.uniforms.uSunDir.value.set(-0.86, 0.3, 0.42).normalize();
-    this.view = new CityView(w.track, w.renderer, { scene: w.scene, terrain: w.terrain, lamps: w.lampU, mirror: T.mirror > 0, top: T.top, low: !!T.low, lod: T.lod, bytes: coarse, life: { rain: T.rain, drones: w.Q.name !== 'min', fire: w.Q.name === 'min' ? 0 : T.low ? 60 : 110, bits: w.Q.name === 'min' ? 0.4 : T.low ? 0.6 : 1 } }); this.solids = this.view.data.solids; this.U = this.view.U;
+    this.view = new CityView(w.track, w.renderer, { scene: w.scene, terrain: w.terrain, lamps: w.lampU, mirror: T.mirror > 0, top: T.top, low: !!T.low, flat: w.Q.name === 'min' || (!!T.low && coarse), lod: T.lod, bytes: coarse, life: { rain: T.rain, drones: w.Q.name !== 'min', fire: w.Q.name === 'min' ? 0 : T.low ? 60 : 110, bits: w.Q.name === 'min' ? 0.4 : T.low ? 0.6 : 1 } }); this.solids = this.view.data.solids; this.U = this.view.U;
     // 둘레 비침: 차가 아직 없을 때 구간마다 찍어 둠 → 유리·길은 상자 그림, 탈것은 흐린 단계까지 있는 그림(PMREM)
     const pm = new THREE.PMREMGenerator(w.renderer); this.zones = ZONES.map((z) => { airTo(AIR, z.cap[0]); const cube = this.view.capture(T.env, z.cap[0], T.low ? 1 : 2, z.cap[1]); return { id: z.id, sun: z.sun[0], k: z.sun[1], lamp: z.lamp, cube, env: pm.fromCubemap(cube).texture }; }); pm.dispose(); this.U.uEnvK.value = 1; this.zone(this.zones[0]); this.airS = [null, null]; // 밤공기 색이 따라가는 코스 자리 (화면마다)
     this.pts = Array.from({ length: T.pt }, () => { const l = new THREE.PointLight(0xefe8ff, 90, 24, 2); w.scene.add(l); return l; });
@@ -64,7 +64,7 @@ export class CityWorld {
     const M = this.view.towers.mesh; for (const p of this.view.data.props) p.gone = 0; this.props.clear(); for (const d of this.down) { if (d.m0) M.setMatrixAt(d.b.item.id, d.m0); d.o.off = false; d.o.h = d.o.h0; } this.down.length = 0; this.hits = 0; this.sounds.length = 0; this.view.life.reset();
   }
   zone(z) { if (this.now === z) return; this.now = z; this.U.uEnv.value = z.cube; this.w.scene.environment = z.env; }
-  setSize(x, y) { const k = this.T.mirror; this.U.uRes.value.set(x, y); if (!k) return; this.view.mirror.setSize(x * k, y * k); if (this.mir) this.mir.setSize(Math.max(4, x >> 1), Math.max(4, y >> 1)); }
+  setSize(x, y) { const k = this.T.mirror; this.U.uRes.value.set(x, y); this.U.uPxH.value = y; if (!k) return; this.view.mirror.setSize(x * k, y * k); if (this.mir) this.mir.setSize(Math.max(4, x >> 1), Math.max(4, y >> 1)); }
   // 유리에 비친 탈것: 긴 유리 건물 옆을 지날 때만. 보는 탈것 하나를 뒤집힌 자리의 카메라로 따로 그림 (좌우가 바뀐 그림 → 셰이더가 다시 뒤집어 읽음)
   _ghost(g, x, y, z) {
     const U = this.U, H = LOOK.hero, k = g && g.visible && z > 20 ? Math.max(0, Math.min(1, (H.y0 + 14 - y) / 14, (y - H.y1 + 6) / 14, (40 - Math.abs(x - H.x)) / 20)) : 0; U.uMirK.value = k; if (!k || !this.mir) return;

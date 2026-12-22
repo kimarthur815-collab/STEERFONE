@@ -193,7 +193,8 @@ export class CityRail {
 
 // 거울 카메라: 점 p·법선 n 평면에 비친 화면 (three Reflector와 같은 계산, 길 기울기에 맞게 평면을 매 장 받음)
 export class Mirror {
-  constructor(U, bytes = false) { this.U = U; this.cam = new THREE.PerspectiveCamera(); this.rt = new THREE.WebGLRenderTarget(8, 8, { type: bytes ? THREE.UnsignedByteType : THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); U.uRefl.value = this.rt.texture; }
+  constructor(U, bytes = false, far = 0.2) { this.U = U; this.cam = new THREE.PerspectiveCamera(); this.cam.zoom = far; // (zoom은 THREE.LOD가 거리를 1/zoom배로 치게 함: 흐리게 비치는 탈것은 간단한 모양으로)
+    this.rt = new THREE.WebGLRenderTarget(8, 8, { type: bytes ? THREE.UnsignedByteType : THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); U.uRefl.value = this.rt.texture; }
   setSize(w, h) { this.rt.setSize(Math.max(8, w | 0), Math.max(8, h | 0)); }
   render(renderer, scene, camera, p, n) {
     const V = THREE.Vector3, cp = new V().setFromMatrixPosition(camera.matrixWorld), rot = new THREE.Matrix4().extractRotation(camera.matrixWorld), c = this.cam;
@@ -204,6 +205,6 @@ export class Mirror {
     const pl = new THREE.Plane().setFromNormalAndCoplanarPoint(n, p).applyMatrix4(c.matrixWorldInverse), k = new THREE.Vector4(pl.normal.x, pl.normal.y, pl.normal.z, pl.constant), e = c.projectionMatrix.elements;
     const q = new THREE.Vector4((Math.sign(k.x) + e[8]) / e[0], (Math.sign(k.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]); k.multiplyScalar(2 / k.dot(q));
     e[2] = k.x; e[6] = k.y; e[10] = k.z + 1 - 0.003; e[14] = k.w; c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
-    this.U.uReflP.value.set(n.x, n.y, n.z, n.dot(p)); const was = renderer.getRenderTarget(); const al = renderer.getClearAlpha(); renderer.setClearAlpha(0); renderer.setRenderTarget(this.rt); renderer.clear(); renderer.render(scene, c); renderer.setRenderTarget(was); renderer.setClearAlpha(al);
+    this.U.uReflP.value.set(n.x, n.y, n.z, n.dot(p)); const was = renderer.getRenderTarget(); const al = renderer.getClearAlpha(); renderer.setClearAlpha(0); renderer.setRenderTarget(this.rt); renderer.clear(); const px = this.U.uPxH.value; this.U.uPxH.value = this.rt.height; renderer.render(scene, c); this.U.uPxH.value = px; renderer.setRenderTarget(was); renderer.setClearAlpha(al);
   }
 }

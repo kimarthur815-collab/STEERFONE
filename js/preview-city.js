@@ -61,7 +61,7 @@ function look(dt) {
   const c = sample(state.s + 60, 0), pr = new THREE.Vector3(c.x, c.z + 1.5, -c.y).project(camera); fin.material.uniforms.uC.value.set(pr.z < 1 ? pr.x * 0.5 + 0.5 : 0.5, pr.z < 1 ? pr.y * 0.5 + 0.5 : 0.5);
 }
 let pr = Math.min(devicePixelRatio || 1, PHONE ? 1.5 : 1.6), W = 0, H = 0;
-function size() { W = innerWidth; H = innerHeight; renderer.setPixelRatio(pr); renderer.setSize(W, H, false); const w = Math.round(W * pr), h = Math.round(H * pr); main.setSize(w, h); ldr.setSize(w, h); fxaa.setSize(w, h); mir.setSize(w >> 1, h >> 1); bloom.setSize(w, h); city.mirror.setSize(w * 0.5, h * 0.5); U.uRes.value.set(w, h); camera.aspect = W / H; fin.material.uniforms.uAsp.value = W / H; }
+function size() { W = innerWidth; H = innerHeight; renderer.setPixelRatio(pr); renderer.setSize(W, H, false); const w = Math.round(W * pr), h = Math.round(H * pr); main.setSize(w, h); ldr.setSize(w, h); fxaa.setSize(w, h); mir.setSize(w >> 1, h >> 1); bloom.setSize(w, h); city.mirror.setSize(w * 0.5, h * 0.5); U.uRes.value.set(w, h); U.uPxH.value = h; camera.aspect = W / H; fin.material.uniforms.uAsp.value = W / H; }
 function draw() {
   renderer.info.reset();
   if (U.uMirK.value) { renderer.setRenderTarget(mir); renderer.setClearColor(0, 0); renderer.clear(); renderer.render(mirS, camera); }
