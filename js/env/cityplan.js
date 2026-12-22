@@ -1,6 +1,7 @@
 // 도시 맵에 무엇을 어디에: 건물(모양 고르기)·구름다리·가로등·기둥·전광판·바닥 불빛·부딪히는 자리 (자리의 바탕은 js/city.js cityLayout). 순수 JS
 import { CITY, cityLayout, alleyAt } from '../city.js';
 import { SHAPES, shapeGeo, tubeBridge } from './cityshape.js';
+import { wallPosts } from './citysolid.js';
 import { Geo, PART, HUE, LEDC, sampler } from './citygeo.js';
 import { ZONES, zoneAt } from './cityzone.js';
 
@@ -19,15 +20,15 @@ export const LOOK = {
 };
 const TALL = ['twist', 'pine', 'sail', 'lobes', 'gate', 'crystal', 'needle', 'tubes', 'moons', 'brace', 'saucer'], HIGH = ['twist', 'dancer', 'pine', 'sail', 'saucer', 'moons', 'flag', 'stack', 'crystal', 'tubes', 'brace', 'gate'], MID = ['dancer', 'flag', 'stack', 'drum', 'tubes', 'twist', 'capsule', 'brace'], LOW = ['corner', 'terrace', 'vault', 'capsule', 'drum'];
 
-// 부서지는 거리 물건: 반지름 m · 치었을 때 남는 속도 · 조각 수 · 무거움 (사용자 결정 "물건에 따라 다름" — 숫자는 내가 정한 임시값)
-export const PROPS = { cone: { r: 0.26, keep: 0.996, n: 4 }, trash: { r: 0.55, keep: 0.992, n: 9 }, crate: { r: 0.55, keep: 0.982, n: 10 }, barrel: { r: 0.36, keep: 0.975, n: 8 }, kiosk: { r: 0.32, keep: 0.95, n: 10 }, stall: { r: 1.15, keep: 0.86, n: 22, hard: 3 }, willow: { r: 0.4, keep: 0.88, n: 26, hard: 3 }, bloom: { r: 0.4, keep: 0.88, n: 26, hard: 3 }, npalm: { r: 0.4, keep: 0.86, n: 26, hard: 4 }, vending: { r: 0.62, keep: 0.8, n: 20, hard: 5 } };
+// 부서지는 거리 물건: 반지름 m · 치었을 때 남는 속도 · 무거움 (사용자 결정 "물건에 따라 다름" — 숫자는 내가 정한 임시값)
+export const PROPS = { cone: { r: 0.26, keep: 0.996 }, trash: { r: 0.55, keep: 0.992 }, crate: { r: 0.55, keep: 0.982 }, barrel: { r: 0.36, keep: 0.975 }, kiosk: { r: 0.32, keep: 0.95 }, stall: { r: 1.15, keep: 0.86, hard: 3 }, willow: { r: 0.4, keep: 0.88, hard: 3 }, bloom: { r: 0.4, keep: 0.88, hard: 3 }, npalm: { r: 0.4, keep: 0.86, hard: 4 }, vending: { r: 0.62, keep: 0.8, hard: 5 } };
 // 건물 앞면이 가운데에서 옆으로 lx m 간 자리에서 얼마나 앞에 있나 (모양의 유리 점에서 잼, 키 40m까지)
 const FR = new Map();
 export function frontOf(b, lx) {
   const S = SHAPES[b.k]; if (!FR.has(b.k)) { const G = shapeGeo(b.k, 1), n = 24, A = new Float32Array(n + 1).fill(-1); for (let i = 0; i < G.P.length / 3; i++) { const pr = G.A[i * 4 + 3], y = G.P[i * 3 + 1], z = G.P[i * 3 + 2]; if ((pr !== 0 && pr !== 8) || y > 40 || z < 0) continue; const k = Math.round((G.P[i * 3] / S.W + 0.5) * n); if (k >= 0 && k <= n) A[k] = Math.max(A[k], z); } for (let k = 1; k <= n; k++) if (A[k] < 0) A[k] = A[k - 1]; for (let k = n - 1; k >= 0; k--) if (A[k] < 0) A[k] = A[k + 1]; FR.set(b.k, A); }
   const A = FR.get(b.k), q = Math.min(24, Math.max(0, (lx / b.w + 0.5) * 24)), i = Math.min(23, Math.floor(q)); return ((A[i] + (A[i + 1] - A[i]) * (q - i)) * b.d) / S.D;
 }
-export function cityScene(track) {
+export function cityScene(track, fine = 2) { // fine: 화면에 그리는 가장 자세한 그물 (부딪히는 벽도 같은 그물로)
   const H = LOOK.hero, O = LOOK.over, base = CITY.street - 0.3, list = [], ads = [], L = cityLayout(track), at = sampler(track); let seed = 41; const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
   const side = (s, d) => { const p = at(s); return { x: p.x - p.ty * d, y: p.y + p.tx * d, z: p.z, a: p.a }; }, ZN = (s) => ZONES[zoneAt(s)], any = Object.values(HUE);
   // 구역 색에서 네온 짝 하나 (열에 하나는 아무 색이나 섞어 지루하지 않게)
@@ -93,16 +94,17 @@ export function cityScene(track) {
   // 바닥에 번지는 불빛: 상가·낮은 건물은 제 네온 색과 가게 불빛, 가로등은 흰 보라
   const lc = (k) => (k > 1.5 ? [1, 0.74, 0.42] : k > 0.999 ? [1, 0.9, 1] : LEDC[Math.floor(k * 10)]), lights = [];
   for (const b of list) { if (b.geo || b.still || b.prop || b.z > base + 1 || b.k === 'pier' || b.k === 'hero') continue; if (b.k === 'lamp') { lights.push({ x: b.x + Math.cos(b.a) * 3, y: b.y + Math.sin(b.a) * 3, r: 1, R: 15, col: lc(b.hue).map((x) => 0.3 + x * 1.35) }); continue; } const c = lc(b.hue), w = lc(b.hue2), r = Math.min(b.w, b.d) * 0.46; lights.push({ x: b.x, y: b.y, r, R: r + 12, col: [0.5 + c[0] * 1.3 + w[0] * 0.7, 0.34 + c[1] * 1.3 + w[1] * 0.7, 0.55 + c[2] * 1.3 + w[2] * 0.7] }); }
-  // 부딪히는 자리: 건물 둘레를 둥근 기둥으로 이어 붙임 (it: 부서질 유리벽의 건물). 기둥·가로등·터널 벽도
+  // 부딪히는 자리: 보이는 벽을 따라 둥근 기둥 (js/env/citysolid.js, it: 부서질 유리벽의 건물). 기둥·가로등·터널 벽도
   const solids = [], solid = (x, y, z, r, h, it = null) => solids.push({ x, y, z, r, h, it });
   for (const b of list) {
-    if (b.geo || b.still || b.prop) continue; const q = track.closest(b.x, b.y, -1, null, {}); if (b.k !== 'hero' && Math.abs(q.d) > 95 + Math.max(b.w, b.d) / 2) continue;
+    if (b.geo || b.still || b.prop) continue;
     if (b.k === 'lamp') { if (b.z < CITY.street + 1) solid(b.x, b.y, b.z - 0.5, 0.16, 8, b); continue; } if (b.k === 'pier') { solid(b.x, b.y, b.z - 0.5, 1.5, b.h, b); continue; }
-    if (b.z > base + 16 && b.k !== 'hero') continue; const slim = { crystal: 0.94, saucer: 0.42, needle: 0.34, halo: 0.45, lobes: 0.62, capsule: 0.72 }[b.k] || 0.93, e = b.k === 'hero' ? 9 : ['podium', 'corner', 'brace', 'stack', 'vault'].includes(b.k) ? 4.6 : 2.6, w = (b.w / 2) * slim, d = (b.d / 2) * slim, r = Math.min(3, w * 0.8, d * 0.8), c = Math.cos(b.a), sn = Math.sin(b.a), n = Math.max(6, Math.ceil(((w + d) * 3.4) / (r * 0.9)));
-    for (let i = 0; i < n; i++) { const t = (i / n) * Math.PI * 2, C1 = Math.cos(t), S1 = Math.sin(t), l = Math.sign(C1) * Math.abs(C1) ** (2 / e) * (w - r), f = Math.sign(S1) * Math.abs(S1) ** (2 / e) * (d - r); solid(b.x + f * c - l * sn, b.y + f * sn + l * c, b.z - 1, r, Math.min(b.h, 60) + 1, b); }
+    const q = track.closest(b.x, b.y, -1, null, {}), gap = Math.abs(q.d) - Math.max(b.w, b.d) / 2, top = b.z + b.h, high = gap < 45 && track.z[q.i] > CITY.street + 6 && b.z < base + 14 && top > base + 15; // high: 고가 옆 — 떨어지며 부딪히는 높이의 벽도 따로
+    if (b.z < base + 1.5) for (const [x, y, r] of wallPosts(b, base + 0.8, fine, gap > 95)) solid(x, y, base - 1, r, (high ? 6 : Math.min(top - base, 60)) + 1, b);
+    if (high) for (const [x, y, r] of wallPosts(b, base + 14, fine)) solid(x, y, base + 6, r, Math.min(top - base, 40) - 6, b);
   }
   for (const b of list) if (b.k === 'mgate') for (const l of [-7.8, 7.8]) solid(b.x - Math.sin(b.a) * l, b.y + Math.cos(b.a) * l, b.z - 0.5, 0.7, 9, b);
-  for (let i = 0; i < track.count; i += 2) if (track.z[i] < CITY.street - 0.7) for (const e of [1, -1]) { const d = e * (CITY.tunnel.wall + 3); solid(track.x[i] - track.ty[i] * d, track.y[i] + track.tx[i] * d, track.z[i] - 0.5, 3, 12); }
+  for (let i = 0; i < track.count; i++) if (track.z[i] < CITY.street - 0.7) for (const e of [1, -1]) { const d = e * (CITY.tunnel.wall + 1), z = track.z[i] - 0.5, top = track.s[i] > track.tunnel[0] && track.s[i] < track.tunnel[1] ? CITY.roof - 0.2 : CITY.street + 0.75; solid(track.x[i] - track.ty[i] * d, track.y[i] + track.tx[i] * d, z, 1, top - z); }
   // 불꽃놀이(비가 그친 뒤)가 터지는 하늘 [x, y, 높이, 퍼진 반지름] · 하늘을 훑는 빛기둥 [x, y, 밑 높이, 색]
   const fires = [[LOOK.wheel[0] - 20, LOOK.wheel[1], 100, 90], [LOOK.globe[0] + 30, LOOK.globe[1], 124, 90]], beams = [[404, -60, 40, HUE.cyan], [404, 44, 40, HUE.gold], [120, 420, 20, HUE.pink], [-160, 330, 20, HUE.violet], [-250, 60, 60, HUE.cyan], [-560, -240, 20, HUE.orange], [-530, -110, 20, HUE.pink], [-420, 120, 30, HUE.green], [470, 200, 30, HUE.red]];
   return { list, ads, L, lights, solids, props, signs, drones, holos, fires, beams };

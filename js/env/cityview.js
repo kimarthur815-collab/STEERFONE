@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { CITY } from '../city.js';
 import { AIR, CITY_GLSL, CityTowers, instanced } from './cityglass.js';
+import { dropShapes } from './cityshape.js';
+import { HITS } from './citycrack.js';
 import { LOOK, cityScene } from './cityplan.js';
 import { CityLife } from './citylife.js';
 import { groundMesh, tunnelMesh, bakeGlow, GLOW } from './cityground.js';
@@ -79,9 +81,9 @@ export { LOOK };
 // opt: { scene 게임 장면 (없으면 혼자 쓰는 새 장면), mirror 젖은 길 거울 (약한 기기는 끔), top 자세함 2·1, low 방 계산 없이 }
 export class CityView {
   constructor(track, renderer, { scene = null, terrain = null, lamps = null, mirror = true, top = 2, low = false, lod, bytes = false, life = {} } = {}) {
-    const U = (this.U = { uEnv: { value: null }, uEnvK: { value: 0 }, uMir: { value: null }, uMirK: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uRefl: { value: null }, uReflP: { value: new THREE.Vector4(0, 1, 0, -1e6) }, uGlow: { value: null }, uGlowC: { value: null }, uTun: { value: new THREE.Vector2(...(track.tunnel || [1e9, 2e9])) }, uGlowR: { value: new THREE.Vector4(GLOW.x0, GLOW.y0, 1 / GLOW.w, 1 / GLOW.h) }, uReflM: { value: new THREE.Matrix4() }, uNoise: { value: noiseTex() }, uTime: { value: 0 }, uAd: { value: null }, uSign: { value: (() => { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); t.needsUpdate = true; return t; })() }, uRain: { value: 0 }, uMirF: { value: 0 }, uHit: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uHitN: { value: 0 }, lamps: lamps || noLamps() });
-    this.track = track; this.renderer = renderer; this.scene = scene || new THREE.Scene(); const S = (this.group = new THREE.Group()), D = cityScene(track), O = LOOK.over, [d0, d1] = track.decks[0]; this.scene.add(S); this.data = D;
-    this.towers = new CityTowers(D.list, U, { top, low, lod }); [U.uGlow.value, U.uGlowC.value] = bakeGlow(track, D.lights); this.ground = groundMesh(track, terrain || buildTerrain(track, track.terrainOpts), U, mirror, low); S.add(citySky(U), this.ground, tunnelMesh(track, U, this.ground.userData.low), this.towers.mesh, boards(D.ads, U));
+    const U = (this.U = { uEnv: { value: null }, uEnvK: { value: 0 }, uMir: { value: null }, uMirK: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uRefl: { value: null }, uReflP: { value: new THREE.Vector4(0, 1, 0, -1e6) }, uGlow: { value: null }, uGlowC: { value: null }, uTun: { value: new THREE.Vector2(...(track.tunnel || [1e9, 2e9])) }, uGlowR: { value: new THREE.Vector4(GLOW.x0, GLOW.y0, 1 / GLOW.w, 1 / GLOW.h) }, uReflM: { value: new THREE.Matrix4() }, uNoise: { value: noiseTex() }, uTime: { value: 0 }, uAd: { value: null }, uSign: { value: (() => { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); t.needsUpdate = true; return t; })() }, uRain: { value: 0 }, uMirF: { value: 0 }, uHitA: { value: Array.from({ length: HITS }, () => new THREE.Vector4()) }, uHitB: { value: Array.from({ length: HITS }, () => new THREE.Vector4()) }, uHitM: { value: new Uint32Array(HITS * 2) }, uHitN: { value: 0 }, lamps: lamps || noLamps() });
+    this.track = track; this.renderer = renderer; this.scene = scene || new THREE.Scene(); const S = (this.group = new THREE.Group()), D = cityScene(track, top), O = LOOK.over, [d0, d1] = track.decks[0]; this.scene.add(S); this.data = D;
+    this.towers = new CityTowers(D.list, U, { top, low, lod }); dropShapes(); [U.uGlow.value, U.uGlowC.value] = bakeGlow(track, D.lights); this.ground = groundMesh(track, terrain || buildTerrain(track, track.terrainOpts), U, mirror, low); S.add(citySky(U), this.ground, tunnelMesh(track, U, this.ground.userData.low), this.towers.mesh, boards(D.ads, U));
     this.road = roadMesh(track, 0, track.length, U, mirror, low); S.add(this.road);
     const mat = wallMaterial(U), add = (g) => { const m = new THREE.Mesh(g, mat); m.frustumCulled = false; S.add(m); return m; }, W = track.wallHalf; add(ribbon(track, d0 - 8, d1 + 8, deckProf(W + 0.5), { step: 3 }));
     this.rails = new CityRail(track, U, track.rails || null, { fine: !low }); S.add(this.rails.group);

@@ -32,7 +32,7 @@ void main() {
   float sh = carShade(vW); vec3 col = alb * E * (1. - F) * sh + r * F * mix(sh, 1., .35);
   col += texture2D(uGlowC, (vec2(p.x, -p.y) - uGlowR.xy) * uGlowR.zw).rgb * 4.5 * bar(dr - 7.1, 50., .07, fd) * near;
   // 멀리(고가에서 내려다보는 데): 길거리 불빛과 오가는 차
-  col += (cars(p.y, mod(p.x + 31., 62.) - 31., f.yx) + cars(p.x, mod(p.y + 24., 48.) - 24., f) + (mix(uAir[1], vec3(.7, .15, 1.), .35) * 2.2 * bar(p.x, 62., 9., f.x) * bar(p.y, 7., 2., f.y) + mix(uAir[0], vec3(.1, .35, 1.), .35) * 2.2 * bar(p.y, 48., 8., f.y) * bar(p.x, 9., 2.4, f.x)) * .16 * (.4 + n0)) * (1. - near);
+  col += (cars(p.y, mod(p.x + 31., 62.) - 31., f.yx) + cars(p.x, mod(p.y + 24., 48.) - 24., f) + (mix(uAir[1], vec3(.7, .15, 1.), .35) * 2.2 * bar(p.x, 62., 9., f.x) * bar(p.y, 7., 2., f.y) + mix(uAir[0], vec3(.1, .35, 1.), .35) * 2.2 * bar(p.y, 48., 8., f.y) * bar(p.x, 9., 2.4, f.x)) * .16 * (.4 + n0)) * (1. - near) * smoothstep(45., 120., L);
   gl_FragColor = vec4(cityFog(col, vW), 1.);
 }`;
 

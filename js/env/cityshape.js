@@ -38,7 +38,9 @@ export function tubeBridge(G, a, b, rx, ry, { rib = 3.4, led = PART.led2, np = 0
 // 시장 문 현판 글씨 '야 시 장' (한 글자 = 가로세로 1 네모 안의 획들)
 const ring = (x, y, r) => [seq(12, (i) => [x + r * C((i / 12) * TAU), y + r * S((i / 12) * TAU)]), 1];
 const HAN = [[ring(-0.2, 0.05, 0.2), [[[0.2, 0.46], [0.2, -0.44]]], [[[0.2, 0.18], [0.42, 0.18]]], [[[0.2, -0.08], [0.42, -0.08]]]], [[[[-0.16, 0.38], [-0.22, 0.05], [-0.44, -0.34]]], [[[-0.2, 0.08], [0.08, -0.34]]], [[[0.3, 0.46], [0.3, -0.44]]]], [[[[-0.42, 0.42], [0.04, 0.42]]], [[[-0.18, 0.42], [-0.24, 0.26], [-0.44, 0.06]]], [[[-0.2, 0.28], [0.06, 0.06]]], [[[0.24, 0.48], [0.24, 0]]], [[[0.24, 0.25], [0.44, 0.25]]], ring(0.02, -0.27, 0.17)]];
-export const shapeGeo = (name, q) => { const G = new Geo(q); SHAPES[name].build(G); return G; };
+const MADE = new Map(); // (그리기와 부딪힘 셈이 같이 씀 — 다 만든 뒤 dropShapes로 비움)
+export const shapeGeo = (name, q) => { const key = name + q; let G = MADE.get(key); if (!G) { G = new Geo(q); SHAPES[name].build(G); MADE.set(key, G); } return G; };
+export const dropShapes = () => MADE.clear();
 export const SHAPES = {
   // 비틀린 탑: 둥근 네모가 돌며 좁아짐, 비스듬히 잘린 꼭대기
   twist: { W: 35, D: 35, H: 152, style: 0, rooms: 4, build(G) {

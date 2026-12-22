@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 import { loadGLB } from '../classic/tripo.js';
 import { AIR, CITY_GLSL, instanced } from './cityglass.js';
-import { PROPS } from './cityplan.js';
-import { LEDC as NEON, sampler } from './citygeo.js';
+import { CityBreak } from './citybreak.js';
+import { sampler } from './citygeo.js';
 
 const TAU = Math.PI * 2, R = Math.random;
 const still = (m) => { m.frustumCulled = false; return m; };
@@ -74,32 +74,13 @@ function beamMesh(beams, U) {
   const o = still(new THREE.Mesh(g, m)); o.renderOrder = 901; return o;
 }
 
-// ---------- 조각: 유리·껍질·빛나는 조각이 튀고 구르다 사라짐 ----------
-const BITS = 260;
-class Bits {
-  constructor(U) {
-    this.n = 0; this.p = Array.from({ length: BITS }, () => null); this.i = 0; const base = new THREE.BufferGeometry(), A = [[-0.5, -0.4], [0.55, -0.25], [0.05, 0.6]], P = [], N = []; const tri = (a, b, c) => { const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n); for (const q of [a, b, c]) { P.push(...q); N.push(n[0] / l, n[1] / l, n[2] / l); } };
-    const F = A.map(([x, y]) => [x, y, 0.5]), K = A.map(([x, y]) => [x, y, -0.5]); tri(F[0], F[1], F[2]); tri(K[0], K[2], K[1]); for (let k = 0; k < 3; k++) { const q = (k + 1) % 3; tri(F[k], K[k], F[q]); tri(F[q], K[k], K[q]); } base.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); base.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
-    this.mesh = still(new THREE.InstancedMesh(base, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uAir: AIR, uEnv: U.uEnv, uEnvK: U.uEnvK }, vertexShader: 'attribute vec4 iC; varying vec3 vW, vN; varying vec4 vC; void main() { vec4 w = instanceMatrix * vec4(position, 1.); vW = w.xyz; vN = normalize(mat3(instanceMatrix) * normal); vC = iC; gl_Position = projectionMatrix * viewMatrix * w; }',
-      fragmentShader: `${CITY_GLSL} uniform samplerCube uEnv; uniform float uEnvK; varying vec3 vW, vN; varying vec4 vC; void main() { vec3 V = normalize(vW - cameraPosition), N = normalize(vN); if (dot(V, N) > 0.) N = -N; float F = .10 + .9 * powp(1. - max(-dot(V, N), 0.), 4.); vec3 e = min(textureLod(uEnv, reflect(V, N), 1.).rgb, 7.) * uEnvK; bool glass = vC.a < .75; vec3 c = glass ? vC.rgb * .25 + e * (F + .15) * 1.6 : vC.rgb + e * F * .6; gl_FragColor = vec4(cityFog(c, vW), glass ? clamp(.25 + F, 0., .95) : 1.); }` }), BITS));
-    this.col = new THREE.InstancedBufferAttribute(new Float32Array(BITS * 4), 4); this.mesh.geometry.setAttribute('iC', this.col); this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.mesh.count = 0; this.m = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.e = new THREE.Euler();
-  }
-  // o: 자리(화면) x y z · 속도 · 크기 [가로, 세로, 두께] · 색 [r, g, b] · 종류 a (1 껍질·빛, 0.5 유리) · 바닥 높이 f
-  add(o) { this.p[this.i] = { rx: R() * TAU, ry: R() * TAU, rz: R() * TAU, wx: (R() - 0.5) * 16, wy: (R() - 0.5) * 10, wz: (R() - 0.5) * 16, t: 0, life: 1.8 + R() * 1.6, ...o }; this.i = (this.i + 1) % BITS; }
-  update(dt) {
-    let n = 0; const m = this.m, C = this.col.array; for (let i = 0; i < BITS; i++) { const b = this.p[i]; if (!b) continue; b.t += dt; if (b.t > b.life) { this.p[i] = null; continue; } b.vy -= 9.81 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; if (b.y < b.f + 0.03) { b.y = b.f + 0.03; if (b.vy < 0) b.vy *= -0.32; const k = Math.exp(-dt * 5); b.vx *= k; b.vz *= k; b.wx *= k; b.wy *= k; b.wz *= k; } b.rx += b.wx * dt; b.ry += b.wy * dt; b.rz += b.wz * dt; const s = Math.min(1, (b.life - b.t) * 3);
-      m.makeRotationFromQuaternion(this.q.setFromEuler(this.e.set(b.rx, b.ry, b.rz))).scale(new THREE.Vector3(b.s[0] * s, b.s[1] * s, b.s[2])).setPosition(b.x, b.y, b.z); this.mesh.setMatrixAt(n, m); C.set([b.c[0], b.c[1], b.c[2], b.a], n * 4); n++; }
-    this.mesh.count = n; if (n || this.n) { this.mesh.instanceMatrix.needsUpdate = true; this.col.needsUpdate = true; } this.n = n;
-  }
-}
-
 export class CityLife {
-  // n: { rain 비 줄 수, drones } · view: CityView
-  constructor(view, { rain = 2600, drones = true, fire = 110 } = {}) {
+  // { rain 비 줄 수, drones, fire 불꽃, bits 부서진 조각 수 배 } · view: CityView
+  constructor(view, { rain = 2600, drones = true, fire = 110, bits = 1 } = {}) {
     const U = view.U, D = view.data, G = (this.group = new THREE.Group()); this.view = view; this.at = sampler(view.track); this.data = D; const tl = new THREE.TextureLoader(), wait = [];
     wait.push(tl.loadAsync('assets/city/signs.webp').then((t) => { t.anisotropy = 4; U.uSign.value = t; this.signs = signMesh(D.signs, U, t); G.add(this.signs); }).catch((e) => console.warn('간판 그림을 못 불러옴', e)));
     wait.push(tl.loadAsync('assets/city/ad.webp').then((t) => { U.uAd.value = t; }).catch((e) => console.warn('전광판 그림을 못 불러옴', e))); // 전광판에 나오는 이 게임 오토바이
-    if (rain) { this.rain = rainMesh(rain, U); G.add(this.rain); } this.bits = new Bits(U); G.add(this.bits.mesh); if (fire) { this.fire = fireMesh(D.fires, U, fire); G.add(this.fire, beamMesh(D.beams, U)); } this.holos = []; this.drones = D.drones.map((d) => ({ ...d }));
+    if (rain) { this.rain = rainMesh(rain, U); G.add(this.rain); } this.brk = new CityBreak(U, view.towers, bits); this.bits = this.brk.bits; G.add(this.brk.group); if (fire) { this.fire = fireMesh(D.fires, U, fire); G.add(this.fire, beamMesh(D.beams, U)); } this.holos = []; this.drones = D.drones.map((d) => ({ ...d }));
     for (const name of ['koi', 'dragon']) wait.push(loadGLB(`assets/city/${name}.glb`).then((g) => { g.scene.updateMatrixWorld(true); const geo = plain(g.scene.getObjectByName('hi')), map = g.scene.getObjectByName('hi').material.map; for (const h of D.holos) if (h.m === name) { const u = { uTime: U.uTime, uPh: { value: h.k }, uT: { value: map }, uA: { value: new THREE.Color(...(name === 'koi' ? (h.k < 0.5 ? [1, 0.16, 0.42] : [0.1, 0.55, 1]) : [0.08, 0.62, 1])) }, uB: { value: new THREE.Color(...(name === 'koi' ? [1, 0.45, 0.75] : [0.55, 0.16, 1])) } }, o = new THREE.Group(); const pre = still(new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: { uAir: AIR, ...u }, vertexShader: HOLO_V(name === 'koi'), fragmentShader: 'void main() { gl_FragColor = vec4(0., 0., .004, .72); }', transparent: true }))), m = still(new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: { uAir: AIR, ...u }, vertexShader: HOLO_V(name === 'koi'), fragmentShader: HOLO_F, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, depthFunc: THREE.LessEqualDepth }))); pre.renderOrder = 902; m.renderOrder = 903; o.add(pre, m); o.scale.setScalar(h.size); o.position.set(h.x, h.z, -h.y); o.userData = h; this.holos.push(o); G.add(o); } }).catch((e) => console.warn('빛 그림을 못 불러옴', e)));
     if (drones) wait.push(loadGLB('assets/city/drone.glb').then((g) => { g.scene.updateMatrixWorld(true); const s = g.scene.getObjectByName('lo'), n = D.drones.length, mat = s.material.clone(); mat.emissive = new THREE.Color(0.5, 0.55, 0.8); mat.emissiveMap = mat.map; mat.emissiveIntensity = 0.35; this.dm = still(new THREE.InstancedMesh(plain(s), mat, n)); G.add(this.dm);
       // 탐조등 원뿔과 깜빡이는 등
@@ -113,16 +94,9 @@ export class CityLife {
     for (const o of this.holos) { const h = o.userData; if (h.m === 'dragon') { o.position.y = h.z + 2.5 * Math.sin(t * 0.4); o.rotation.y = -Math.PI / 2 + h.a + 0.16 * Math.sin(t * 0.23); continue; } const a = t * h.w + h.k * TAU, s = Math.sign(h.w); o.position.set(h.x + h.R * Math.cos(a), h.z + 3 * Math.sin(t * 0.5 + h.k * 9), -(h.y + h.R * 0.62 * Math.sin(a))); o.rotation.y = Math.atan2(s * h.R * 0.62 * Math.cos(a), -s * h.R * Math.sin(a)); o.rotation.z = 0.06 * Math.sin(t * 0.7); }
     if (this.dm) { const m = this._m || (this._m = new THREE.Matrix4()), q = this._q || (this._q = new THREE.Quaternion()), e = this._e || (this._e = new THREE.Euler()), P = this._p || (this._p = new THREE.Vector3()), S = this._s || (this._s = new THREE.Vector3()); this.drones.forEach((d, i) => { d.s += d.v * dt; const p = this.at(d.s), tn = this.view.track.tunnel, L = this.view.track.length, s = ((d.s % L) + L) % L, up = d.up + (s > tn[0] - 40 && s < tn[1] + 40 ? 12 : 0) + 0.7 * Math.sin(t * 1.3 + d.k * 20), o = d.d + 1.5 * Math.sin(t * 0.6 + d.k * 11); d.y = d.y === undefined ? p.z + up : d.y + (p.z + up - d.y) * Math.min(1, dt * 1.5); P.set(p.x - p.ty * o, d.y, -(p.y + p.tx * o)); q.setFromEuler(e.set(0.06 * Math.sin(t * 2 + d.k * 9), p.a + (d.v < 0 ? Math.PI : 0) - Math.PI / 2, 0.08 * Math.cos(t * 0.6 + d.k * 11), 'YXZ')); m.compose(P, q, S.set(2.1, 2.1, 2.1)); this.dm.setMatrixAt(i, m);
       for (const k of [0, 1]) { const on = (t * 1.1 + d.k * 3 + k * 0.5) % 1 < 0.35 ? 1 : 0.001; m.compose(S.set(P.x + (k ? 1 : -1) * Math.cos(p.a + 1.57) * 0.95, P.y + 0.95, P.z - (k ? 1 : -1) * Math.sin(p.a + 1.57) * 0.95), q, new THREE.Vector3(on, on, on)); this.dl.setMatrixAt(i * 2 + k, m); } q.identity(); m.compose(P.setY(P.y + 0.2), q.setFromEuler(e.set(0.18 * Math.sin(t * 0.8 + d.k * 5), 0, 0.18 * Math.cos(t * 0.7 + d.k * 8))), S.set(2.3, up + 0.5, 2.3)); this.db.setMatrixAt(i, m); }); this.dm.instanceMatrix.needsUpdate = this.db.instanceMatrix.needsUpdate = this.dl.instanceMatrix.needsUpdate = true; }
-    this.bits.update(dt);
+    this.brk.update(dt);
   }
   // 박은 자리 둘레 r m의 간판이 한쪽만 매달려 덜렁거림
   dropSigns(x, y, r, t) { if (!this.signs) return; const A = this.signs.geometry.attributes.iK; this.data.signs.forEach((s, i) => { if (!s.off && Math.hypot(s.x - x, s.y - y) < r) { s.off = true; A.setW(i, Math.max(t, 0.01)); A.needsUpdate = true; } }); }
-  reset() { this.bits.p.fill(null); if (this.signs) { const A = this.signs.geometry.attributes.iK; this.data.signs.forEach((s, i) => { if (s.off) { s.off = false; A.setW(i, 0); A.needsUpdate = true; } }); } }
-  // 물건이 부서짐: p = 자리 계획의 물건, vx·vy 치고 간 속도 (게임 좌표)
-  smash(p, vx, vy) {
-    const S = PROPS[p.k], sp = Math.hypot(vx, vy), tree = p.k === 'willow' || p.k === 'bloom' || p.k === 'npalm', shell = { cone: [0.5, 0.16, 0.05], crate: [0.05, 0.055, 0.08], barrel: [0.09, 0.05, 0.16], trash: [0.03, 0.03, 0.04], vending: [0.12, 0.13, 0.17], stall: [0.14, 0.13, 0.17], kiosk: [0.1, 0.11, 0.15] }[p.k] || [0.04, 0.042, 0.06];
-    for (let i = 0; i < S.n; i++) { const a = R() * TAU, o = 1 + R() * 3, k = 0.35 + 0.6 * R(), lit = p.k !== 'trash' && R() < (tree ? 0.8 : 0.24), gl = (p.k === 'vending' || p.k === 'kiosk') && R() < 0.45, N = tree ? NEON[Math.floor((R() < 0.6 ? p.hue : p.hue2) * 10)] : NEON[Math.floor(R() * 10)], w = (p.k === 'vending' || p.k === 'stall' ? 0.42 : 0.24) * (0.5 + R()); this.bits.add({ x: p.x + Math.cos(a) * S.r * 0.6 * R(), y: p.z + p.h * (0.2 + 0.7 * R()), z: -(p.y + Math.sin(a) * S.r * 0.6 * R()), vx: vx * k + Math.cos(a) * o, vy: 1.6 + R() * (2.4 + sp * 0.1), vz: -(vy * k + Math.sin(a) * o), s: [w, w * (0.5 + R()), gl ? 0.012 : 0.05], c: lit ? N.map((x) => x * 3.5) : shell, a: gl && !lit ? 0.5 : 1, f: p.z }); }
-  }
-  // 유리벽이 깨짐: 화면 자리 P, 벽에서 나오는 쪽 n (게임 좌표 [x, y]), 세기 초속 m
-  glass(x, y, z, nx, ny, v) { const n = Math.min(70, 14 + v * 2.2); for (let i = 0; i < n; i++) { const l = (R() - 0.5) * 3.4, h = R() ** 1.4 * 3.6, w = 0.10 + R() ** 2 * 0.5; this.bits.add({ x: x - ny * l + nx * 0.2, y: z + 0.2 + h, z: -(y + nx * l + ny * 0.2), vx: nx * (0.8 + R() * v * 0.22) + (R() - 0.5) * 2.5, vy: 0.5 + R() * 2.4, vz: -(ny * (0.8 + R() * v * 0.22) + (R() - 0.5) * 2.5), s: [w, w * (0.7 + R()), 0.012], c: [0.10, 0.14, 0.22], a: 0.5, f: z, life: 2.2 + R() * 2 }); } }
+  reset() { this.brk.reset(); if (this.signs) { const A = this.signs.geometry.attributes.iK; this.data.signs.forEach((s, i) => { if (s.off) { s.off = false; A.setW(i, 0); A.needsUpdate = true; } }); } }
 }

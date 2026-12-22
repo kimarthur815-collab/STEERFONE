@@ -144,10 +144,10 @@ function snowmenTick(dt, cars) {
   V.respawn(dt, menCars);
 }
 // 도시: 거리 물건·유리벽 부수기 (js/env/cityworld.js). 기기마다 따로 셈
-function cityTick(dt, cars) { const W = world.cityW; if (!W) return; W.tick(dt, cars); if (W.sounds.length) S_men.push(...W.sounds.splice(0, 8)); }
+function cityTick(dt, cars) { const W = world.cityW; if (!W) return; W.tick(dt, cars); if (W.sounds.length) S_men.push(...W.take()); }
 const S_men = [], SOLO_CAR = [player];
 // 길 밖 (덜컹 소리·진동·화면 떨림): 해안은 도로 밖(갓길 포함), 서킷은 풀(연석·아스팔트 탈출로는 도로) — 맵 밖은 땅 종류로 따로
-const offRoad = (c) => !(c.sky > 0.2) && (track.edge ? (c.out ? c.out.kind > 0 : c.surface === 1) : Math.abs(c.trackD) > track.roadHalf + (track.wide && c.hint >= 0 ? track.wide[c.hint] : 0));
+const offRoad = (c) => !(c.sky > 0.2) && !track.city && (track.edge ? (c.out ? c.out.kind > 0 : c.surface === 1) : Math.abs(c.trackD) > track.roadHalf + (track.wide && c.hint >= 0 ? track.wide[c.hint] : 0));
 // 하루 중 때: 레이스는 내 진행에 맞춰 늦은 오후(0) → 중간에 노을(0.5) → 푸른 저녁(1). 자유 주행·메뉴는 노을 무렵 고정
 const FREE_TOD = 0.47; // (임시값: 해가 수평선에 막 닿는 무렵)
 const RACE_TOD_END = 0.5; // 레이스 끝 = 해가 수평선에 닿는 노을 (밤 없음, 사용자 결정 v0.017)
@@ -1944,13 +1944,15 @@ const STUCK = { kmh: 4, t: 1.5, s: [{ t: 0, on: false }, { t: 0, on: false }] };
 function stuckTick(k, c, inp, dt) {
   const S = STUCK.s[k], live = ['race', 'free'].includes(screen) && !paused && !c.dmg.dead && !c.ride && !c.down && !(c.ownT > 0) && !(c.swap && !c.swap.thief) && !(race && race.racer(c) && race.racer(c).done) && !(TUT.on && TUT.hold);
   S.t = live && (inp.gas || 0) > 0.5 && Math.abs(c.kmh) < STUCK.kmh ? S.t + dt : 0;
-  const o = c.out, tb = k === 0 && TUT.on && TUT.ok < 0 && TUT.end < 0 && TUT_STEPS[TUT.i].key === 'back', on = tb || live && (S.t > STUCK.t || (!!o && (o.stuckT > 1.5 || !!o.far)));
+  const o = c.out, fell = live && !!c.fell, far = !!o && (o.stuckT > 1.5 || !!o.far), tb = k === 0 && TUT.on && TUT.ok < 0 && TUT.end < 0 && TUT_STEPS[TUT.i].key === 'back', on = tb || live && (S.t > STUCK.t || fell || far); // fell: (도시) 고가에서 밑의 다른 길로 떨어짐 · far: 뒤집히거나 너무 멂 (알림은 offTick)
   if (on === S.on) return;
   S.on = on;
   if (k === 0) $('soloReset').classList.toggle('rescue', on);
   if (tb) return; // (튜토리얼 판이 알려 줌)
-  if (on && (k === 1 ? !p2Phone() : !o && kbMode && !SOLO.on)) showTip(ko`${k ? ko('2P가 ') : ''}걸렸어요. ${k ? '/' : 'R'}를 누르면 돌아와요`, 2.5); // (폰은 단추가 빛나서 알림 없음, 1P 맵 밖은 offTick 알림 · v0.191 키보드 2P는 맵 밖도 여기서 — 예전엔 아무 알림 없었음)
-  else if (on && !o && k === 0 && SOLO.on) showTip(ko('걸렸어요. 깜빡이는 복귀를 누르세요'), 2.5);
+  if (on && fell && (k === 1 ? !p2Phone() : kbMode && !SOLO.on)) showTip(ko`${k ? ko('2P가 ') : ''}아래 길로 떨어졌어요. ${k ? '/' : 'R'}를 누르면 고가로 돌아가요`, 3.5);
+  else if (on && fell && k === 0 && SOLO.on) showTip(ko('아래 길로 떨어졌어요. 깜빡이는 복귀를 누르세요'), 3.5);
+  else if (on && (k === 1 ? !p2Phone() : !far && kbMode && !SOLO.on)) showTip(ko`${k ? ko('2P가 ') : ''}걸렸어요. ${k ? '/' : 'R'}를 누르면 돌아와요`, 2.5); // (폰은 단추가 빛나서 알림 없음, 1P가 뒤집히거나 너무 멀면 offTick 알림 · v0.196 맵 밖에서 벽에 끼어도 알림 · v0.191 키보드 2P는 맵 밖도 여기서 — 예전엔 아무 알림 없었음)
+  else if (on && !far && k === 0 && SOLO.on) showTip(ko('걸렸어요. 깜빡이는 복귀를 누르세요'), 2.5);
 }
 const stuckOn = (k) => STUCK.s[k].on;
 

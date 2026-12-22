@@ -57,7 +57,7 @@ export function buildObstacles(track, terrain, { trees = null, treeVariants = 5,
   // 다리 기둥 (js/scene.js buildRoad와 같은 자리: 다리 구간 14m마다, 아래 도로를 막지 않는 곳)
   const W = track.wallHalf;
   let last = -1e9;
-  for (let i = 0; i < track.count; i++) {
+  for (let i = 0; i < track.count && !track.city; i++) { // (도시: 고가 기둥은 js/env/cityplan.js 'pier' — 보이는 자리 그대로)
     if (!track.bridge[i] || track.s[i] - last < 14 || (track.inGap && track.inGap(track.s[i]))) continue; // (v0.074 틈엔 기둥 없음 — 그림과 같게)
     let clear = true;
     for (let j = 0; j < track.count && clear; j++) if (track.z[j] < track.z[i] - 4 && Math.hypot(track.x[j] - track.x[i], track.y[j] - track.y[i]) < W + 2.5) clear = false;

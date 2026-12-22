@@ -67,7 +67,7 @@ export class Track {
     this.desert = !!def.desert;
     this.winter = !!def.winter; // (v0.143) 겨울 산장
     this.city = !!def.city; this.decks = def.decks || []; this.tunnel = def.tunnel || null; // (도시) decks: 고가 구간 [[s0, s1]], tunnel: 천장이 있는 구간 [s0, s1]
-    this.skyIn = def.skyIn || null; this.roof = def.roof || 0; // (도시) skyIn(x, y): 나는 썰매는 길 위와 여기가 참인 데(뒷골목)만 — 빌딩 속으로 못 날아감. roof: 터널 천장 높이
+    this.skyIn = def.skyIn || null; this.roof = def.roof || 0; // (도시) skyIn: 나는 썰매는 길 위와 골목 안으로만 (js/city.js citySky) — 빌딩 속으로 못 날아감. roof: 터널 천장 높이
     this.railGaps = def.railGaps || [];
     this.terrainOpts = def.terrain || null;
     // 1) 촘촘한 꺾은선 (높이 없으면 0)
@@ -250,7 +250,7 @@ export class Track {
   // 노면: 0 = 도로, 1 = 도로 밖(벽 안쪽). i(표본)를 주면 서킷 연석·아스팔트 탈출로도 도로
   surface(d, i = -1) {
     const ad = Math.abs(d);
-    if (ad <= this.roadHalf) return 0;
+    if (ad <= this.roadHalf || this.city) return 0; // (도시: 갓길도 포장 — 안 미끄럽고 흙도 없음)
     if (this.wide && i >= 0 && this.wide[i] > 0 && ad <= this.roadHalf + this.wide[i]) return 0; // (v0.143 얼음길)
     const e = this.edge;
     if (e && i >= 0) { const side = d >= 0 ? 0 : 1; if (ad <= this.roadHalf + Math.max(e.kerb[side][i], e.asph[side][i])) return 0; }

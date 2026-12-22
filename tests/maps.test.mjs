@@ -1,5 +1,6 @@
 // (v0.156) 결과 화면 '다음 맵': 맵 목록 순서로 하나씩, 끝에서 처음으로 — node tests/maps.test.mjs
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { MAPS, PLAY_MAPS, nextMapId } from '../js/maps.js';
 
 const ids = PLAY_MAPS;
@@ -15,4 +16,5 @@ for (let k = 0; k < ids.length; k++) {
 }
 assert.equal(seen.size, ids.length, '모든 맵을 한 번씩 돌아 처음으로');
 assert.equal(nextMapId(ids[ids.length - 1]), ids[0], '마지막 다음은 처음');
+for (const m of ids) for (const f of [`img/maps/${m}.jpg`, `img/ui/map-${m}.webp`]) assert.ok(existsSync(new URL(`../${f}`, import.meta.url)), `맵 그림 ${f}`); // (v0.196 그랑프리 설명 · 맵 고르기)
 console.log('maps ok');

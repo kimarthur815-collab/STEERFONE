@@ -6,7 +6,6 @@
 import { Track } from './track.js';
 
 const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
-const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 // 전부 임시값 (사용자가 바꿀 수 있게 한곳에)
 export const CITY = {
@@ -27,14 +26,22 @@ const POINTS = [
   [-492, 16, 7.2], [-440, 27, 9.7], [-380, 20, 10], [-310, 5, 10],
 ];
 
-// 선까지 거리 (꺾은선), 골목 안쪽 위치
+// 선까지 거리 (꺾은선), 골목 안쪽 위치, 선에서 바깥쪽 (nx, ny)
 export function alleyAt(x, y) {
-  const P = CITY.alley.path; let best = 1e9, at = 0, run = 0;
+  const P = CITY.alley.path; let best = 1e9, at = 0, run = 0, nx = 0, ny = 0;
   for (let i = 0; i < P.length - 1; i++) {
     const [ax, ay] = P[i], ex = P[i + 1][0] - ax, ey = P[i + 1][1] - ay, L = Math.hypot(ex, ey), k = clamp(((x - ax) * ex + (y - ay) * ey) / (L * L), 0, 1), d = Math.hypot(ax + ex * k - x, ay + ey * k - y);
-    if (d < best) { best = d; at = run + k * L; } run += L;
+    if (d < best) { best = d; at = run + k * L; nx = (x - ax - ex * k) / (d || 1); ny = (y - ay - ey * k) / (d || 1); } run += L;
   }
-  return { d: best, s: at };
+  return { d: best, s: at, nx, ny };
+}
+// 나는 썰매가 다니는 자리 = 길 위와 골목 안. q: track.closest, w: 썰매 반폭 + 여유, z: 지금 높이 (고가 밑·터널 위는 길 위가 아님)
+// → { e: 넘어선 만큼 m (0 밑이면 안쪽), nx, ny: 바깥쪽 }
+const SK = { e: 0, nx: 0, ny: 0 };
+export function citySky(track, x, y, q, w, z) {
+  const A = alleyAt(x, y), g = Math.sign(q.d) || 1, r = q.z > z + 3 || (q.z < CITY.lid + 0.1 && z > CITY.roof - 0.6) ? 1e9 : Math.abs(q.d) - (track.wallHalf - w + 0.4), a = A.d - (CITY.alley.half - w + 0.4);
+  if (r < a) { SK.e = r; SK.nx = q.nx * g; SK.ny = q.ny * g; } else { SK.e = a; SK.nx = A.nx; SK.ny = A.ny; }
+  return SK;
 }
 // 기본 지형: 평평한 도시 (길 판은 땅보다 30cm 높음 — terrain.js와 같게)
 export const cityBase = () => CITY.street - 0.3;
@@ -54,7 +61,7 @@ export function cityDef() {
   // 골목 두 끝: 골목 선이 가드레일을 지나는 자리
   const P = CITY.alley.path, hole = (p, from) => { let best = 1e9, s = 0; for (let k = 0; k <= 60; k++) { const x = p[0] + ((from[0] - p[0]) * k) / 60, y = p[1] + ((from[1] - p[1]) * k) / 60, q = t.closest(x, y, -1, null, {}), e = Math.abs(Math.abs(q.d) - t.wallHalf); if (e < best && k > 0) { best = e; s = q.s; } } return s; };
   const s0 = hole(P[0], P[1]), s1 = hole(P[P.length - 1], P[P.length - 2]), h = CITY.railHole / 2;
-  _def = { ...base, decks: [[t.s[a], t.s[b]]], tunnel: [t.s[c], t.s[d]], skyIn: (x, y) => alleyAt(x, y).d < CITY.alley.half + 1, roof: CITY.roof,
+  _def = { ...base, decks: [[t.s[a], t.s[b]]], tunnel: [t.s[c], t.s[d]], skyIn: citySky, roof: CITY.roof,
     railGaps: [{ side: 0, s0: s0 - h * 1.3, s1: s0 + h * 0.9 }, { side: 0, s0: s1 - h, s1: s1 + h }],
     terrain: { base: cityBase, kindOf: cityKind, reachAt: cityReach(t), cell: 4, margin: 420, reach: 30 } };
   return _def;

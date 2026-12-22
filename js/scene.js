@@ -1613,7 +1613,7 @@ export class World {
     this._flash = (this._flash || 0) * Math.exp(-fdt * CF2.flashFade);
     this._ca = (this._ca || 0) * Math.exp(-fdt * CF2.caFade);
     const gu = this.post.grade.uniforms;
-    gu.uFlash.value = this._flash > 0.003 ? this._flash : 0;
+    gu.uFlash.value = this._flash > 0.003 ? this._flash : 0; if (this.city) gu.uFlash.value = 0; // (도시는 어두워서 번쩍이 화면을 뿌옇게 만들어 끔)
     gu.uCA.value = this._ca > 0.003 ? this._ca : 0;
   }
 

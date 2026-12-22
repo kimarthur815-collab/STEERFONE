@@ -4,6 +4,7 @@ import { Car } from '../js/car.js';
 import { Track } from '../js/track.js';
 import { Rails } from '../js/rails.js';
 import { buildTerrain, makeGround, KIND } from '../js/terrain.js';
+import { buildObstacles } from '../js/obstacles.js';
 import { racingLine, speedPlan, Driver } from '../js/ai.js';
 import { CITY, cityDef, alleyAt } from '../js/city.js';
 import { cityScene, PROPS } from '../js/env/cityplan.js';
@@ -49,5 +50,21 @@ for (const [s, st] of [[300, 0.5], [1100, -0.6], [1700, 0.6], [2000, 0.4]]) {
   for (const p of D.props) assert.ok(PROPS[p.k] && Number.isFinite(p.x + p.y + p.z), p.k); for (const b of D.list) if (!b.geo) assert.ok(SHAPES[b.k] && b.w > 0 && b.h > 0 && b.hue >= 0 && Number.isFinite(b.x + b.y + b.z + b.a), b.k);
   for (const k of Object.keys(SHAPES)) for (const q of [2, 1, 0]) { const G = shapeGeo(k, q); assert.ok(G.tris > 0 && G.P.every(Number.isFinite) && G.N.every(Number.isFinite) && G.A.every(Number.isFinite), `${k} ${q}`); }
   console.log(`건물·네온 ${D.list.length} · 부딪히는 자리 ${D.solids.length} · 간판 ${D.signs.length} · 부서지는 물건 ${D.props.length} · 전광판 ${D.ads.length}`);
+}
+{ // 8) 길 밖 (v0.196): 고가 밑을 지나가도 위로 안 튀어 오름 · 터널 위는 땅 · 고가에서 떨어지고 복귀하면 떨어진 자리로 · 골목에서 뜬 썰매는 낮게 · 갓길도 포장
+  const D = cityScene(tr); tr.obstacles = buildObstacles(tr, T, {}); for (const p of D.solids) tr.obstacles.add(p.x, p.y, p.r, p.z, p.h); tr.rails.reset();
+  assert.equal(tr.obstacles.list.length - D.solids.length, 2, '고가 밑에 안 보이는 기둥이 없음 (출발 문 기둥 둘만)');
+  const of = new Map(); for (const o of D.solids) if (o.it) of.set(o.it, (of.get(o.it) || []).concat(o)); // 부딪히는 기둥: 건물마다 있고, 건물 둘레 밖으로 안 나감
+  for (const b of D.list) if (!b.geo && !b.still && !b.prop && b.k !== 'lamp' && b.z < CITY.street + 1) { assert.ok(of.has(b), `그냥 통과되는 건물 ${b.k}`); for (const o of of.get(b)) assert.ok(Math.hypot(o.x - b.x, o.y - b.y) - o.r < Math.hypot(b.w, b.d) / 2 + 3, `안 보이는 벽 ${b.k}`); }
+  const across = (k, s, d, at = 0) => { const i = Math.round(s / tr.seg), nx = -tr.ty[i], ny = tr.tx[i], x = tr.x[i] + nx * d + tr.tx[i] * at, y = tr.y[i] + ny * d + tr.ty[i] * at, h = Math.atan2(-ny, -nx), c = mk(k); c.autoReturn = false; c.reset(x, y, h, T.heightAt(x, y)); c.hint = i; c.goOut(tr.s[i], tr, false); c.tumble.v = [Math.cos(h) * 15, Math.sin(h) * 15, 0]; let hi = 0, lo = 99, end = d; for (let t = 0; t < 2.2; t += dt) { c.step(dt, { steer: 0, gas: 0.5, brake: 0 }, tr); hi = Math.max(hi, c.z); lo = Math.min(lo, c.z); end = (c.x - tr.x[i]) * nx + (c.y - tr.y[i]) * ny; } return { hi, lo, end }; };
+  for (const k of ['sport', 'horse', 'sled']) for (const s of [1380, 1422]) { const r = across(k, s, 25, -10); assert.ok(r.hi < CITY.street + 1 && r.end < 0, `고가 밑 ${k} ${s} ${JSON.stringify(r)}`); }
+  for (const k of ['sport', 'horse', 'sled']) { const r = across(k, 2040, 22); assert.ok(r.lo > CITY.street - 1 && r.hi < CITY.street + 1 && r.end < 0, `터널 위 ${k} ${JSON.stringify(r)}`); }
+  const fall = (k, at, e) => { tr.rails.reset(); const c = mk(k); c.autoReturn = false; put(c, at, e * 2); c.heading += e * 0.75; c.u = 45; for (let t = 0; t < 6; t += dt) c.step(dt, { steer: t < 0.6 ? -e * 0.3 : 0, gas: t < 1.2 ? 1 : 0, brake: 0 }, tr); return c; };
+  for (const k of ['sport', 'horse', 'sled']) for (const [at, e] of [[1500, 1], [1300, 1], [1100, -1]]) { const c = fall(k, at, e); assert.ok((c.out || c.fell) && c.z < CITY.street + 2, `고가에서 떨어짐 ${k} ${at}`); c.resetToTrack(tr); assert.ok(Math.abs(c.trackS - at - 7) < 20 && c.z > 20 && !c.out && !c.fell, `복귀 ${k} ${c.trackS}`); }
+  for (const wait of [1, 13]) { tr.rails.reset(); const c = mk('sport'), i = Math.round(200 / tr.seg); c.autoReturn = false; c.reset(tr.x[i], tr.y[i], Math.atan2(tr.ty[i], tr.tx[i]), tr.z[i] + 1.5); c.hint = i; c.goOut(1506, tr, false); for (let t = 0; t < 1.6; t += dt) c.step(dt, { steer: 0, gas: 0, brake: 1 }, tr); assert.ok(!c.out && c.fell, '밑의 큰길에 떨어져 그대로 달림'); for (let t = 0; t < wait; t += dt) c.step(dt, { steer: 0, gas: 0, brake: 0 }, tr); c.resetToTrack(tr); assert.ok(wait < 12 ? c.z > 30 && Math.abs(c.trackS - 1506) < 5 : c.z < 12 && c.trackS < 260, `밑의 길에서 복귀 ${wait} ${c.trackS}`); }
+  { const P = CITY.alley.path, c = mk('sled'); c.autoReturn = false; tr.rails.reset(); c.reset(P[0][0], P[0][1] - 4, Math.PI / 2, 10); c.hint = tr.closest(P[0][0], P[0][1], -1, 10, {}).i; c.u = 26; c.boost.g = 1; let hi = 0, air = 0;
+    for (let t = 0; t < 7 && c.y < 262; t += dt) { const a = alleyAt(c.x, c.y), k = P.findIndex((p, i) => i && p[1] > c.y + 10), q = P[k < 0 ? P.length - 1 : k], g = P[(k < 0 ? P.length - 1 : k) - 1], m = Math.min(1, (c.y + 14 - g[1]) / (q[1] - g[1])), h = Math.atan2(14, g[0] + (q[0] - g[0]) * m - c.x), e = Math.atan2(Math.sin(h - c.heading), Math.cos(h - c.heading)); c.step(dt, { steer: Math.max(-1, Math.min(1, -2.4 * e)) + 0.25 * Math.sin(t * 3), gas: 1, brake: 0, boost: a.s > 20 && a.s < 60 }, tr); hi = Math.max(hi, c.z); if (c.sky > 0) air += dt; }
+    assert.ok(air > 1 && hi < CITY.street + 4.6, `골목 썰매 ${hi} ${air}`); console.log(`골목에서 뜬 썰매: 가장 높이 ${(hi - CITY.street).toFixed(1)}m`); }
+  assert.equal(tr.surface(5.4, 0), 0);
 }
 console.log('도시 테스트 통과');

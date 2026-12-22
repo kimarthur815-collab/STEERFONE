@@ -922,14 +922,14 @@ export class Wreck {
 
   // (v0.081) 로봇 발 디딤: 발밑에서 먼지가 낮게 퍼지고 작은 부스러기가 튐 (길은 회색, 맵 밖은 모랫빛 — 4.6m 로봇이라 무겁게)
   _steps(look, v, vel) {
-    const hs = !!look.horse, S = hs ? HOOF : STEP, fx = this.fx.main.smoke, chip = this.fx.main.chip, c = this.track.winter ? [0.84, 0.89, 0.97] : v.offmap ? (this.track.desert ? S.red : S.sand) : S.road; // (v0.095 말발굽: 작고 가볍게)
+    const hs = !!look.horse, S = hs ? HOOF : STEP, fx = this.fx.main.smoke, chip = this.fx.main.chip, soft = v.offmap && !this.track.city, c = this.track.winter ? [0.84, 0.89, 0.97] : soft ? (this.track.desert ? S.red : S.sand) : S.road; // (v0.095 말발굽: 작고 가볍게)
     const spd = Math.hypot(v.u || 0, v.v || 0);
     for (const p of look.steps) {
       if (look.runner) { if (spd > 2) this.sounds.push({ k: 'horse-step-soft', x: p.x, y: -p.z, gain: Math.min(0.75, 0.3 + spd / 50), rate: 1.35 + Math.random() * 0.25 }); } // (v0.133 운동화)
-      else if (hs) this.sounds.push({ k: v.offmap ? 'horse-step-soft' : Math.random() < 0.5 ? 'horse-step' : 'horse-step-b', x: p.x, y: -p.z, gain: Math.min(1, 0.4 + spd / 25), rate: 0.9 + Math.random() * 0.2 });
+      else if (hs) this.sounds.push({ k: soft ? 'horse-step-soft' : Math.random() < 0.5 ? 'horse-step' : 'horse-step-b', x: p.x, y: -p.z, gain: Math.min(1, 0.4 + spd / 25), rate: 0.9 + Math.random() * 0.2 });
       else this.sounds.push({ k: 'robot-step', x: p.x, y: -p.z, gain: 1, rate: 0.9 + Math.random() * 0.15 }); // (v0.086 쿵)
       if (hs && spd < 4) continue;
-      if ((look.runner || look.sled) && !v.offmap) continue; // (도로에선 먼지 없음)
+      if ((look.runner || look.sled) && !soft) continue; // (도로에선 먼지 없음)
       if (this._far(p, 160)) continue;
       const g = this.ground(p.x, p.z, p.y);
       for (let i = 0; i < S.n; i++) {
@@ -1053,7 +1053,7 @@ export class Wreck {
   // 갓길(흙길) 바퀴 (v0.043 사용자 요청 "흙길 … 사이드 브레이크 안밟아도 … 모래 나오게"): 도로 끝~가드레일 1.5m에 걸친 바퀴마다
   // 뒤로 자갈 + 먼지 (빠를수록, 미끄러지거나 세게 밟으면 더). 바퀴 하나만 걸쳐도 그 바퀴에서만
   _shoulder(look, v, pos, vel, dt, ch, sh, sp, slide) {
-    if (this.track.desert || this.track.winter || v.out || v.gone || v.sky > 0.15 || sp < 2 || this._far(pos, 140)) return; // (v0.118 사막은 _sandFx)
+    if (this.track.desert || this.track.winter || this.track.city || v.out || v.gone || v.sky > 0.15 || sp < 2 || this._far(pos, 140)) return; // (v0.118 사막은 _sandFx · 도시는 갓길도 포장)
     const tr = this.track, R = tr.roadHalf + 0.05, Wo = tr.wallHalf + 0.35;
     const D = this.fx.main.dirt, S = this.fx.main.smoke;
     const acc = look._sAcc || (look._sAcc = new Float32Array(8));
@@ -1245,7 +1245,7 @@ export class Wreck {
     if (look.fire > 0) this._burn(look, v, pos, vel, dt); // (v0.049) 부서진 차 불길
     if (look.steps && look.steps.length) this._steps(look, v, vel); // (v0.081 클래식 로봇 발 디딤 먼지)
     if (look.slide && look.slide.length) { // (v0.145 드리프트 자세: 버티는 발밑에서 먼지)
-      const c = this.track.winter ? [0.84, 0.89, 0.97] : v.offmap ? (this.track.desert ? STEP.red : STEP.sand) : STEP.road, z = look.horse ? 1 : 1.7;
+      const c = this.track.winter ? [0.84, 0.89, 0.97] : v.offmap && !this.track.city ? (this.track.desert ? STEP.red : STEP.sand) : STEP.road, z = look.horse ? 1 : 1.7;
       for (const p of look.slide) if (!this._far(p, 160)) this.fx.main.smoke.emit(p.x + rand(-0.15, 0.15), p.y + 0.08, p.z + rand(-0.15, 0.15), vel.x * 0.35 + rand(-0.8, 0.8), rand(0.3, 1.1), vel.z * 0.35 + rand(-0.8, 0.8), rand(0.5, 1), 0.3 * z, rand(0.9, 1.6) * z, c[0], c[1], c[2], 0.2, -0.02);
       look.slide.length = 0;
     }
