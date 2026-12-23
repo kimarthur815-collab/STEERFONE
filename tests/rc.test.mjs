@@ -1,4 +1,5 @@
 // RC카 (v0.131): 큰 차와 부딪히면 날아갔다 저절로 바로 서서 다시 달림 (상대는 거의 안 흔들림) · 잘 부서짐 · 가드레일을 안 뚫음 · 맵 밖에서도 달림 · 거대화 방해
+import './_seed.mjs';
 import assert from 'node:assert/strict';
 import { Track } from '../js/track.js';
 import { Rails } from '../js/rails.js';

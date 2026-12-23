@@ -1,4 +1,5 @@
 // 연습 서킷 (v0.044 "F1 느낌에 레이스장 맵" → v0.160 사용자 요청 "서킷은 튜토리얼용으로 다시 만들고"): 모양·둘레(연석·탈출로·자갈·벽)·물리 (AI 한 바퀴, 자갈밭, 벽, 돌아오기, 연석)·튜토리얼 자리
+import './_seed.mjs';
 import assert from 'node:assert/strict';
 import { Track } from '../js/track.js';
 import { Car } from '../js/car.js';

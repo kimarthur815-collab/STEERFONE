@@ -637,7 +637,7 @@ export class Car {
     } else {
       const a = -Math.sign(s) * ang * k * (2 - k) * Math.min(1, V / P.full); // 핸들이 바라는 각 (꽁무니는 도는 바깥쪽으로)
       L.a = Math.abs(a) >= Math.abs(L.a) || (a * L.a < 0 && k > 0.25) ? a : a + (L.a - a) * Math.exp(-dt / P.keep); // 더 꺾으면 바로, 풀면 천천히
-      const g = this._bend(track, V, s, this.heading + b), cap = Math.min(lim, (P.turn * aMax) / V), over = g.far > 0 ? V - Math.sqrt((P.turn * aMax * 0.95) / g.far) : 0; // cap: 가장 많이 꺾이는 빠르기, over: 앞길을 돌기엔 넘치는 빠르기
+      const g = this._bend(track, V, s, this.heading + b), cap = Math.min(lim, (P.turn * aMax) / V), over = g.far > 0 ? V - Math.sqrt((P.turn * aMax * 0.95) / g.far) : 0; L.cap = cap; // cap: 가장 많이 꺾이는 빠르기, over: 앞길을 돌기엔 넘치는 빠르기
       let w1 = Math.max(k * cap, Math.min(cap, clamp((k - 0.1) / 0.35, 0, 1) * P.follow * g.near * V)); const par = g.near * V - P.along * g.skew; // par: 길과 나란히 가는 빠르기
       w1 += (Math.min(w1, par) - w1) * g.inn; w1 += (Math.max(w1, Math.min(cap * (1 + P.edge[0]), par)) - w1) * g.out; // 벽 가까이에선 벽을 따라감 (안쪽이면 덜, 바깥이면 더 꺾임)
       L.w += (Math.sign(s) * w1 - L.w) * (1 - Math.exp(-dt / P.way));
@@ -733,7 +733,7 @@ export class Car {
       if (sp > p.hbMinSpeed) this.kickL = (this.kickL || 0) - Math.min(2.2, sp * 0.07);
     }
     this.hb = hbOn;
-    if (hb && !(this.sl && !this.sl.out)) this.sl = { a: Math.atan2(this.v, this.u), w: this.r + (this.sl ? this.sl.bd : 0), bd: 0, q: 0, dir: 0, out: false, r: 0, b: 0, du: 0, dv: 0, dr: 0, along: 0, side: 0 };
+    if (hb && !(this.sl && !this.sl.out)) this.sl = { a: Math.atan2(this.v, this.u), w: this.r + (this.sl ? this.sl.bd : 0), bd: 0, q: 0, dir: 0, out: false, r: 0, b: 0, du: 0, dv: 0, dr: 0, along: 0, side: 0, cap: 0 };
     else if (!hb && this.sl && !this.sl.out) this._slideOut(track, sIn);
     this.driftT = hb ? p.driftHold : Math.max(0, this.driftT - dt);
 

@@ -547,7 +547,8 @@ class CarLOD extends THREE.LOD {
 }
 
 // 맵을 바꿔도 이어 쓰는 탈것 그물들
-const KEEP = ['riderKit', 'horseKit', 'classicKit', 'bikeKit', 'bitKit', 'rcKit', 'runKit', 'sledKit'];
+const KITS = { classic: ['classicKit', '_loadClassic'], horse: ['horseKit', '_loadHorse'], bike: ['bikeKit', '_loadBike'], bit: ['bitKit', '_loadBit'], rc: ['rcKit', '_loadRc'], runner: ['runKit', '_loadRunner'], sled: ['sledKit', '_loadSled'] }; // 탈것 → 모양이 든 곳 · 받는 일 (스포츠카는 세상과 같이 만듦)
+const KEEP = ['riderKit', ...Object.values(KITS).map((k) => k[0])];
 // root에 딸린 것을 모두 찾아 fn(것): 그물·재질·그림·그림판 (seen에 든 것은 안 들여다봄)
 function eachGpu(root, seen, fn) {
   const st = [root];
@@ -660,10 +661,10 @@ export class World {
     yield 0.98;
     this.resize();
   }
-  // 탈것 모양을 다 받고, 내가 탈 것을 종류마다 한 대씩 만들어 둠 (고르기 화면에서 넘기거나 출발할 때 멈칫하지 않게). 지금 고른 것(first)부터, 하나마다 rest()로 쉼
+  // 탈것 모양을 다 받고, 내가 탈 것을 종류마다 한 대씩 만들어 둠 (고르기 화면에서 넘기거나 출발할 때 멈칫하지 않게). first(지금 고른 것 · 다음 판에 나올 AI)부터, 하나마다 rest()로 쉼
   async loadKits(first, rest) {
-    const L = ['classic', 'horse', 'bike', 'bit', 'rc', 'runner', 'sled'].sort((a, b) => (b === first) - (a === first));
-    await this._loadRider(); for (const k of L) { await rest(); if (this.gone) return; await this[`_load${k[0].toUpperCase()}${k.slice(1)}`](); await rest(); if (this.gone) return; this._spare(k); }
+    const at = (k) => (first.includes(k) ? first.indexOf(k) : first.length), L = Object.keys(KITS).sort((a, b) => at(a) - at(b));
+    await this._loadRider(); for (const k of L) { await rest(); if (this.gone) return; await this[KITS[k][1]](); await rest(); if (this.gone) return; this._spare(k); }
   }
   _spare(kind) { const k = this._myKind, m = this.meOut; this._myKind = kind; this._meOutside(); this._myKind = k; if (m) this._meOutside(); else { this.meOut.visible = false; this.meOut = null; } }
   // ---- 그릴 준비를 조금씩 (js/warm.js prepare가 부름) ----
@@ -773,6 +774,7 @@ export class World {
     for (const g of [...this._oppPool, ...this._clsPool, ...this._hrsPool, ...this._rcPool, ...this._rnPool, ...this._slPool, ...this._bkPool, ...this._btPool]) if (g) g.visible = this.opponents.includes(g);
     // 색·번호 (v0.033 온라인: 사람·AI마다 자리 색) — 주면 그걸로, 안 주면 처음 정한 대로
     if (liveries) this.opponents.forEach((g, k) => { if (liveries[k] && g.userData.lv !== liveries[k]) { g.setLivery(liveries[k]); g.userData.lv = liveries[k]; g.userData.look.color = new THREE.Color(liveries[k].base).toArray(); } });
+    if (kinds) for (const k of this.missing(kinds)) this[KITS[k][1]](); // (v0.215 아직 없는 모양은 바로 받기 시작 — 오면 _classicReady가 이 함수를 다시 부름)
   }
 
   // 바깥에서 보는 차 한 대 (AI 차·내 차 바깥 모습): 등급별 모양 + 부서진 모습
@@ -811,10 +813,10 @@ export class World {
   // (v0.161 사용자 "맵 바꾸고 시작할 때 … 좀 늦게 불러와지는 버그") 맵을 바꿔 바로 출발할 때: 이번 판에 나올 탈것(kinds)·사람·맵 소품을 바로 받고, 다 오면 끝나는 약속
   //   (예전엔 첫 화면 뒤 1~4초에 하나씩 받아서, 출발하고도 오토바이·썰매가 늦게 나타났음)
   readyFor(kinds) {
-    const L = { classic: '_loadClassic', horse: '_loadHorse', rc: '_loadRc', sled: '_loadSled', bike: '_loadBike', runner: '_loadRunner', bit: '_loadBit' };
     this._warm();
-    return Promise.all([this._loadRider(), ...[...new Set(kinds)].map((k) => L[k] && this[L[k]]()), this.propsReady()]);
+    return Promise.all([this._loadRider(), ...this.missing(kinds).map((k) => this[KITS[k][1]]()), this.propsReady()]);
   }
+  missing(kinds) { return [...new Set(kinds)].filter((k) => KITS[k] && !this[KITS[k][0]]); } // 아직 모양이 없는 탈것
   propsReady() { return Promise.all([this.desertTex && this.desertTex.ready, this.desertProps && this.desertProps.userData.ready, this.winterView && this.winterView.ready, this.cityW && this.cityW.ready]); } // 맵 소품 (주유소·선인장 / 집·교회)
   _loadRider() { return this._rdrP || this._loadHorse() && this._rdrP; }
   _loadHorse() {

@@ -1,4 +1,5 @@
 // (도시) 코스 모양 · 고가·터널 · 지름길(가드레일 구멍·길이·안 느려짐) · AI 한 바퀴 — node tests/city.test.mjs
+import './_seed.mjs';
 import assert from 'node:assert/strict';
 import { Car } from '../js/car.js';
 import { Track } from '../js/track.js';

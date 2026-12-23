@@ -1,4 +1,5 @@
 // 8비트 (v0.163): 네모 모양 · 글리치(게이지 절반, 코스를 따라 앞으로, 앞차 통과, 점프대 앞·길 밖에선 안 됨) · 컨티뉴(한 판에 한 번) · 온라인 표시 · 손상에 따라 떨어질 네모 · AI
+import './_seed.mjs';
 import assert from 'node:assert/strict';
 import { Track } from '../js/track.js';
 import { Rails } from '../js/rails.js';

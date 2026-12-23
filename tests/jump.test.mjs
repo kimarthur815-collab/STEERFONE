@@ -1,5 +1,6 @@
 // (v0.074) 해안 맵 점프대 — (v0.081 사용자 결정 '많이 크게') 다리 건너 곧은 길, 끝이 위로 휘어(15°) 높이 날고 틈 35m,
 // 착지 손상은 거의 없게 (시속 200km도 4% 밑), 못 넘으면 3초 뒤 틈 앞 도로로 복귀, AI도 넘음 (직선 끝 커브 밖에 안 떨어지게 시속 150km 밑으로)
+import './_seed.mjs';
 import assert from 'node:assert/strict';
 import { Car, JUMP } from '../js/car.js';
 import { Track } from '../js/track.js';

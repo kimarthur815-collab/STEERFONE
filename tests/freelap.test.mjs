@@ -1,5 +1,6 @@
 // (v0.182) 자유 주행: 결승선을 지나 한 바퀴가 되면 출발선에 멈춘 채로 다시 놓이는지 — node tests/freelap.test.mjs
 //   js/main.js의 바퀴 재기 부분(lapClock ~ lapTick)을 그대로 떼어 와 브라우저 없이 돌림
+import './_seed.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Car } from '../js/car.js';

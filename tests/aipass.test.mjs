@@ -1,4 +1,5 @@
 // (v0.206 탈것 승률 고르게) AI 스포츠카·말·썰매는 앞이 막히면 곧은 길에서 제침 (예전엔 끝까지 뒤만 따라감) · 사람 차는 예전처럼 뒤에서 따라감 — node tests/aipass.test.mjs
+import './_seed.mjs';
 import assert from 'node:assert/strict';
 import { Car, collideCars, draftAll } from '../js/car.js';
 import { MAPS } from '../js/maps.js';

@@ -1,4 +1,5 @@
 // 그래픽 등급 테스트 (성능 피드백): node tests/quality.test.mjs
+import './_seed.mjs';
 import assert from 'node:assert/strict';
 import { gpuCap, phoneGood, lowerTier, tierBelow, autoTier, pickQuality, probeGL, DynRes, paceOf, dprFor, MAX_PIX, TIERS } from '../js/env/quality.js';
 

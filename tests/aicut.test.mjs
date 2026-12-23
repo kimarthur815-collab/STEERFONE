@@ -1,4 +1,5 @@
 // (v0.207 사용자 "6.해") 지름길: AI가 가끔 가고(안 걸리고 도로로 돌아옴), 사막·도시 이득이 비슷함 — node tests/aicut.test.mjs
+import './_seed.mjs';
 import assert from 'node:assert/strict';
 import { MAPS } from '../js/maps.js';
 import { makeTrack } from '../js/maketrack.js';

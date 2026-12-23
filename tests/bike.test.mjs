@@ -1,4 +1,5 @@
 // 오토바이: 윌리(가속 두 번 꾹 · 급가속 · 앞차를 밟고 넘음) · 발차기(3초 옆에 있으면 저절로) · 사고(레이서가 튕겨 나갔다 다시 탐) · 다른 탈것과 부딪힘 · AI · 온라인 표시
+import './_seed.mjs';
 import assert from 'node:assert/strict';
 import { Track } from '../js/track.js';
 import { Rails } from '../js/rails.js';

@@ -1,4 +1,5 @@
 // (v0.116) 사막 협곡 맵: 코스 모양 · 땅 맞춤 · 지름길 가드레일 구멍 · 점프 · AI 한 바퀴 — node tests/desert.test.mjs
+import './_seed.mjs';
 import assert from 'node:assert/strict';
 import { Car } from '../js/car.js';
 import { Track } from '../js/track.js';

@@ -22,6 +22,9 @@ export const AI = {
   //   한 번 나면 rest초, 출발하고 start초는 안 남
   oops: { slow: 0.35, slowT: 0.7, keep: 12, far: 30, lost: 70, near: 14, acc: 5, delay: [0.1, 1.8], spin: [0.35, 0.8], turn: 2.4, wait: 9, rest: 6, start: 8 },
   cut: 0.2, // (v0.207 사용자 "6.해": AI도 가끔) 지름길 앞을 지날 때마다 그리로 갈 확률
+  // (v0.215 사용자가 고른 7번 "AI가 드리프트를 안 함") AI도 코너에 들어설 때 p 확률로 드리프트 (코너 하나에 한 번만 정함, 탈것 여덟 가지 다 — 점수가 한쪽으로 안 쏠리게).
+  //   반지름 r m보다 좁은 코너가 len초 뒤에도 이어지고, 앞뒤 gap m 안에 다른 차가 없고, 빠르기가 v(m/s) 사이일 때만. 길어야 max초, 코너가 끝나면 놓음
+  drift: { p: 0.4, r: 170, len: 0.8, v: [13, 50], gap: 9, max: 1.2 },
   margin: 1.4, // 레이싱 라인이 도로 끝에서 떨어지는 거리 (m)
   brake: 10, // 속도 계획에 쓰는 제동 감속 (m/s²)
   // (v0.206 사용자 "1만 일단 고치고": 탈것 승률이 한쪽으로 쏠림) 앞차를 바로 제치는 능력이 없던 셋(need: 있어야 하는 게이지)은 곧은 길에서 옆으로 side m 나가 제침.
@@ -153,6 +156,7 @@ export class Driver {
     this.fit = fit; this.pass = null; // (새 판: 지난 판에 제치던 차를 잊음)
     this.duel = this.base > AI.levels.easy; // (v0.206) 다른 AI를 제치려고 함
     this.cutP = cut; this.cut = this.at = null; // (v0.207 지름길) 지금 가는 길 { p, j 지금 칸, slow 서 있은 초, tp } · 갈지 말지 이미 정한 입구
+    this.dr = null; this.cor = false; // (v0.215 드리프트) 지금 하는 것 { s 도는 쪽, t 초 } · 이 코너는 이미 정했나
     this.oops = null; this.oo = { s: 0, v: 0, bad: 0, on: 0, rest: AI.oops.start, in: -1 }; // (v0.207 사고) 사람의 코스 자리·빠르기·느린 시간 · 사고를 기억하는 초 · 쉬는 초 · 몇 초 뒤에 날까
   }
 
@@ -277,8 +281,30 @@ export class Driver {
     else if (err < -1.2) brake = clamp(-err / 4, 0.2, 1);
     const out = this._out || (this._out = { steer: 0, gas: 0, brake: 0, boost: false }); // 스텝마다 새로 만들지 않게 (v0.029)
     out.steer = steer; out.gas = gas; out.brake = brake; out.boost = boost && gas > 0.5;
+    const dr = boost || hop || P || follow < Infinity ? (this.dr = null) : this._drift(others, i, v, tx, ty);
+    if (dr !== null) { out.steer = dr; out.gas = out.brake = 1; }
     if (hop) { if (c.kind !== 'sled') { out.gas = 1; out.brake = 0; } out.boost = true; } // (v0.193 사용자 "고쳐주고": AI 썰매는 나는 동안에도 코너 앞에서 브레이크)
     return out;
+  }
+
+  // (v0.215) 코너에서 가끔 드리프트 → 이번 스텝 핸들 (+ = 오른쪽), 안 하면 null. (tx, ty): 레이싱 라인에서 지금 따라갈 점
+  _drift(others, i, v, tx, ty) {
+    const c = this.car, t = this.track, S = AI.drift, N = t.count, m = Math.max(1, Math.round(10 / t.seg)), D = this.dr;
+    const bend = (s) => { const a = (i + Math.round((s * v) / t.seg)) % N, b = (a + m) % N; return (t.tx[a] * t.ty[b] - t.ty[a] * t.tx[b]) / (m * t.seg); }; // s초 뒤 자리에서 길이 꺾인 정도 (1/m, + = 왼쪽)
+    const busy = () => c.out || c.downT > 0 || c.robotOn || c.big || c.glitch || c.skyT > 0 || c.whK > 0 || c.swap || c.ride || others.some((o) => o !== c && !o.gone && Math.abs(o.z - c.z) < 4 && Math.abs(this._ahead(o)) < S.gap);
+    if (!D) {
+      const near = bend(0.15), far = bend(S.len);
+      if (Math.abs(near) < 1 / S.r) { if (Math.abs(near) < 0.6 / S.r) this.cor = false; return null; }
+      if (this.cor) return null;
+      this.cor = true;
+      if (v < S.v[0] || v > S.v[1] || near * far < 0 || Math.abs(far) < 0.8 / S.r || Math.abs(c.trackD) > t.roadHalf || Math.random() > S.p || busy()) return null;
+      this.dr = { s: Math.sign(near), t: 0 };
+      return -this.dr.s * 0.7;
+    }
+    D.t += 1 / 240;
+    if (D.t > S.max || v < 9 || c.touched || bend(0.45) * D.s < 0.5 / S.r || -D.s * c.trackD > t.roadHalf - 0.3 || D.s * c.trackD > t.roadHalf - 1.1 || busy()) { this.dr = null; return null; } // 코너가 끝남 · 바깥으로 밀림 · 안쪽 난간이 가까움 (비스듬히 서서 코가 먼저 닿음) · 부딪힘 · 옆에 차
+    const V = Math.hypot(c.u, c.v), a = c.heading + Math.atan2(c.v, c.u), dx = tx - c.x, dy = ty - c.y, w = (2 * (dy * Math.cos(a) - dx * Math.sin(a)) * V) / (dx * dx + dy * dy || 1); // 가는 쪽에서 봐야 할 만큼 꺾임 (차는 비스듬히 서 있음)
+    return -D.s * clamp((w * D.s) / ((c.sl && c.sl.cap) || 0.6), 0.35, 1);
   }
 
   // (v0.207) 쉬움: 사람이 사고로 뒤처졌으면 앞서던 AI도 사고가 남 → 이번 스텝 조종 (사고 중이 아니면 null)

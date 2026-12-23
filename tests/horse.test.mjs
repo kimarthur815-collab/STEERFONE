@@ -1,4 +1,5 @@
 // 말 (v0.095): 점프(게이지 1/3 · 높이 · 가드레일 넘기) · 험지에서 안 느려짐 · 세게 부딪히면 쓰러졌다 일어남 · 떨어질 부품 없음 · AI 점프 · 온라인 표시
+import './_seed.mjs';
 import assert from 'node:assert/strict';
 import { Track } from '../js/track.js';
 import { Rails } from '../js/rails.js';

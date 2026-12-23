@@ -256,7 +256,8 @@ const freeColors = (...used) => [1, 2, 3, 4, 5, 0].filter((i) => !used.includes(
 const uiColor = (lv) => (['#16171a', '#0f5b3e'].includes(lv.base) ? hexColor(lv) : lv.base);
 const myColor = () => (menu.mode === 'online' && onlineNet.inRoom ? onlineNet.myColor : menu.color);
 const AIQ = []; // (v0.161) 다음 판 AI 탈것을 미리 뽑아 둔 것 (모양을 먼저 받아 두려고)
-const aiCar = () => AIQ.shift() || KINDS[Math.floor(Math.random() * KINDS.length)]; // (v0.095 사용자 결정 '세 가지를 똑같이 섞기' — 지금은 다섯)
+const fillAI = () => { while (AIQ.length < AI_COUNT) AIQ.push(KINDS[Math.floor(Math.random() * KINDS.length)]); return AIQ; };
+const aiCar = () => fillAI().shift(); // (v0.095 사용자 결정 '세 가지를 똑같이 섞기' — 지금은 다섯)
 const manual = () => menu.gearbox === 'manual';
 // 그래픽 등급 (메뉴): 자동 · 아주 낮음 · 낮음 · 중간 · 높음 · 매우 높음 (v0.178). 바꾸면 기기에 기억하고 화면을 다시 불러옴 (나무·그림자 등을 새로 만들어야 해서)
 menu.gfx = qualityChoice();
@@ -443,7 +444,7 @@ function gpStart() { Object.assign(GP, { on: true, i: 0, maps: gpMaps(PLAY_MAPS,
 // (v0.156 사용자 요청 "결과 화면에 다음 맵 버튼") 고른 탈것·설정 그대로 다음 맵으로 바로 출발 (온라인·그랑프리 중간은 빼고 — 거긴 첫 단추가 다음 맵)
 const canNextMap = () => !!race && !race.online && !gpMore();
 // 하나씩만 두는 기기(폰)도 결과 화면에 있는 동안 다음 맵은 미리 만들어 둠 (v0.202)
-function upNext() { const id = gpMore() ? GP.maps[GP.i + 1] : canNextMap() ? nextMapId(MAP.id) : ''; if (id && !ROOMY && !SWP.regear) mapJob(id); }
+function upNext() { world.readyFor(fillAI()).catch(() => {}); const id = gpMore() ? GP.maps[GP.i + 1] : canNextMap() ? nextMapId(MAP.id) : ''; if (id && !ROOMY && !SWP.regear) mapJob(id); }
 function nextMapPress() {
   if (screen !== 'score' || !SC.done || !canNextMap() || GP.going) return;
   GP.on = false; GP.going = true;
@@ -563,7 +564,7 @@ function startGame(tut = false) { // tut: (v0.075) 튜토리얼 — 자유 주�
     const cars = [{ id: 'me', grid: grid[0], lv: menu.color, car: menu.car }, { id: 'p1', grid: grid[1], lv: c2, car: menu.car2 }];
     for (let a = 0; a < n - 2; a++) cars.push({ id: `a${a}`, grid: grid[a + 2], lv: rest[a], car: aiCar() });
     startSound(menu.car);
-    beginRace({ laps: menu.laps, level: menu.level, cars, split: true }, 'me');
+    kitsThen(cars, () => beginRace({ laps: menu.laps, level: menu.level, cars, split: true }, 'me'));
     return;
   }
   wrongT = 0;
@@ -595,10 +596,15 @@ function startGame(tut = false) { // tut: (v0.075) 튜토리얼 — 자유 주�
   // 레이스: 내 자리는 무작위, 나머지 자리는 AI
   const mySlot = Math.floor(Math.random() * (AI_COUNT + 1));
   const slots = [...Array(AI_COUNT + 1).keys()].filter((k) => k !== mySlot), rest = freeColors(menu.color);
-  beginRace({
-    laps: menu.laps, level: menu.level,
-    cars: [{ id: 'me', grid: mySlot, lv: menu.color, car: menu.car }, ...bots.map((c, k) => ({ id: `a${k}`, grid: slots[k], lv: rest[k], car: aiCar() }))],
-  }, 'me');
+  const cars = [{ id: 'me', grid: mySlot, lv: menu.color, car: menu.car }, ...bots.map((c, k) => ({ id: `a${k}`, grid: slots[k], lv: rest[k], car: aiCar() }))];
+  kitsThen(cars, () => beginRace({ laps: menu.laps, level: menu.level, cars }, 'me'));
+}
+// (v0.215) 이번 판에 나올 탈것 모양이 아직이면(켜자마자 빨리 출발했을 때) 맵 사진으로 덮고 받은 뒤에 출발, 늦어도 2.5초.
+//   v0.161에 넣었는데 v0.202에서 빠져서, 그 뒤로 일찍 출발하면 말·오토바이·썰매 같은 AI가 그 판 내내 스포츠카로 보였음
+function kitsThen(cars, fn) {
+  const kinds = (ruleNow() === 'gp' && GP.cars ? GP.cars : cars).map((c) => c.car), was = screen; if (!world.missing(kinds).length) { fn(); return; }
+  curtain(MAP.id); SWP.until = performance.now() + 2600;
+  Promise.race([world.readyFor(kinds).catch(() => {}), sleep(2500)]).then(() => { SWP.until = 0; if (screen === was) fn(); });
 }
 
 // 시작 소리: 차는 시동, 말은 울음 (v0.095)
@@ -3787,7 +3793,7 @@ async function spareTime() {
   if (SPARE.on) return; SPARE.on = true; let W = null;
   const kits = async () => { while (W !== world || W.gone) { // (그새 맵이 바뀌면 그 맵에서도)
     await idle(); const w = W = world, rest = async () => { await idle(); if (w.gone) throw STOP; };
-    try { await w.loadKits(menu.car, rest); await rest(); if (w === world) await prepare(w, () => {}, rest, true); } catch (e) { if (e !== STOP) console.warn('spare', e); }
+    try { await w.loadKits([menu.car, ...fillAI(), menu.car2], rest); await rest(); if (w === world) await prepare(w, () => {}, rest, true); } catch (e) { if (e !== STOP) console.warn('spare', e); }
   } };
   await kits(); sfx.prepare();
   keepFiles(); for (const f of [...PLAY_MAPS.map((id) => `map-${id}`), 'lobby', 'lobby2', 'lobby3']) new Image().src = asset(`img/ui/${f}.webp`); // (덮개 사진 · 다음에 들어올 때 나올 처음 화면 사진)

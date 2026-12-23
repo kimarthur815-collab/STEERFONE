@@ -1,4 +1,5 @@
 // RC카를 조종하는 사람 치기 (v0.160): 서는 자리 · 탈것마다 칠 수 있음 · 5초 동안 조종이 안 됨 · 또 안 치이는 시간 · 온라인 전하기 · 리플레이
+import './_seed.mjs';
 import assert from 'node:assert/strict';
 import { Track } from '../js/track.js';
 import { Rails } from '../js/rails.js';

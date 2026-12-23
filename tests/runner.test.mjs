@@ -1,4 +1,5 @@
 // 마라토너 (v0.133): 러너스 하이(안 부딪히면 점점 빨라짐) · (v0.150) 자리 뺏기 · 부딪히면 나뒹굴다 일어남 · 온라인 표시 · AI
+import './_seed.mjs';
 import assert from 'node:assert/strict';
 import { Track } from '../js/track.js';
 import { Rails } from '../js/rails.js';

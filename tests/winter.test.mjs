@@ -1,4 +1,5 @@
 // (v0.143) 겨울 산장: 코스 모양 · 땅 · 얼음길(접지·넓이·가드레일 없음) · 얼음에서 살살/세게 꺾기 · 썰매 기본 효과 · AI 한 바퀴 · 눈사람 — node tests/winter.test.mjs
+import './_seed.mjs';
 import assert from 'node:assert/strict';
 import { Car } from '../js/car.js';
 import { Track } from '../js/track.js';

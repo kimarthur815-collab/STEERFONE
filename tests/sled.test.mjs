@@ -1,4 +1,5 @@
 // (v0.142) 루돌프 썰매: 하늘 날기(v0.152 꾹 눌러서 · 높이·시간·게이지·차 위로 지나감·가드레일·나무 위로·끊긴 자리 건너기) · 온라인 · AI — node tests/sled.test.mjs
+import './_seed.mjs';
 import assert from 'node:assert/strict';
 import { Car, SLED, collideCars } from '../js/car.js';
 import { Track } from '../js/track.js';

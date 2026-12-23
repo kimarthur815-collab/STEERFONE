@@ -1,4 +1,5 @@
 // 레이스·AI·차끼리 충돌 테스트: node tests/race.test.mjs
+import './_seed.mjs';
 import assert from 'node:assert/strict';
 import { Car, collideCars } from '../js/car.js';
 import { Track } from '../js/track.js';
