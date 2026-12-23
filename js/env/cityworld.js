@@ -24,7 +24,7 @@ const HALF = { runner: 0.28, rc: 0.34, horse: 0.45, sled: 0.75, bike: 0 }; // �
 
 export class CityWorld {
   static SUN = { el: 62, az: 250 };
-  static tier(Q) { const T = TIER[Q.name]; return { ...Q, shadow: null, samples: T.samples, fxaa: true, quick: !!T.low, slowMs: Math.min(Q.slowMs, 21), fastMs: Math.min(Q.fastMs, 17.6) }; } // (slowMs: 1초에 48장이 안 되면 해상도를 낮춤 — 다른 맵은 폰·중간이 33장까지 참았음)
+  static tier(Q) { const T = TIER[Q.name]; return { ...Q, shadow: null, samples: T.samples, fxaa: true, quick: !!T.low, slowMs: Math.min(Q.slowMs, 19), fastMs: Math.min(Q.fastMs, 17.5), sixty: 17.6 }; } // (slowMs: 1초에 52장이 안 되면 해상도를 낮춤 — 다른 맵은 폰·중간이 33장까지 참음. sixty: 컴퓨터의 낮음은 57장. v0.212 해상도를 바꿔도 안 멈추게 돼서 더 부지런히)
   static early(Q) { cityFile(TIER[Q.name].top, false); } // (맵을 만들기 시작할 때 먼저 받아 둠)
   constructor(w) { this.w = w; }
   *build() {

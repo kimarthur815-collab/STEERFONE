@@ -197,7 +197,7 @@ export class DynRes {
     this.gap = 0; // 1초 넘는 프레임이 이어진 수
     this.hz = Infinity; // 지금까지 본 가장 짧은 간격(ms) = 화면이 한 번 바뀌는 시간 (60Hz 16.7, 50Hz 20)
     const pc = !(typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches), sixty = pc && (q.base === 'low' || q.name === 'low');
-    this.slowMs = sixty ? 18.6 : q.slowMs; this.fastMs = sixty ? 17.3 : q.fastMs;
+    this.slowMs = sixty ? q.sixty || 18.6 : q.slowMs; this.fastMs = sixty ? 17.3 : q.fastMs;
     this.path = []; // 내려온 자리들 [{ i, avg }] (안 빨라졌으면 그리로 되돌림)
     this.back = 0; // 되돌리기 바로 전의 시간(ms)
     this.noDown = 0; this.still = 120; this.floor = 0; // 안 내릴 시간(초), 다음번엔 두 배, 그때의 시간(ms): 이보다 훨씬 느려지면 바로 내림
