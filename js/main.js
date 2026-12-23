@@ -3208,10 +3208,10 @@ const TW = { rows: new Map(), best: Infinity };
 const TW_T = { arrow: 2.5, fl: 3 };
 function towerReset() { TW.rows.clear(); TW.best = Infinity; $('tRows').innerHTML = ''; }
 const twSet = (R, key, el, v) => { if (R.txt[key] !== v) { R.txt[key] = v; el.textContent = v; } };
-// (v0.170) 왼쪽 위에는 내 순위 크게, 줄은 내 바로 앞뒤 셋만 (차이는 나와의 시간). 관전이면 보는 차 앞뒤
+// (v0.170) 왼쪽 위에는 내 순위 크게, 줄은 넷 다 (v0.214 사용자 결정 "1" — 예전엔 앞뒤 셋만 두려다 넷이 나와서 맨 윗줄이 화면 끝에 붙었음). 차이는 나(관전이면 보는 차)와의 시간
 function drawTower() {
   const st = race.standings(), ol = $('tRows'), now = performance.now() / 1000, fc = screen === 'watch' && WATCH.car ? WATCH.car : player;
-  const mi = Math.max(0, st.findIndex((r) => r.car === fc)), top = Math.max(0, Math.min(st.length - 3, mi - 1)), meR = st[mi];
+  const mi = Math.max(0, st.findIndex((r) => r.car === fc)), meR = st[mi];
   for (const r of st) if (r.best !== null && r.best < TW.best - 1e-6) { TW.best = r.best; const R = TW.rows.get(r.car); if (R && r.finish === null) { R.flT = now; R.flTime = r.best; } }
   const seen = new Set();
   st.forEach((r, k) => {
@@ -3230,15 +3230,14 @@ function drawTower() {
     const right = w.gone ? ko('나감') : r.out !== null ? ko('탈락') : ret ? (r.car.legs ? ko('쓰러짐') : ko('리타이어')) : fl ? fmt(R.flTime) : r.finish !== null ? ko('완주') : gap === null ? '' : gap < 60 ? gap.toFixed(1) : fmt(gap);
     twSet(R, 'pos', R.pos, String(k + 1)); twSet(R, 'name', R.name, w.name); twSet(R, 'num', R.num, String(w.num)); twSet(R, 'gap', R.gap, right);
     if (R.txt.c !== w.color) { R.txt.c = w.color; R.col.style.setProperty('--c', w.color); }
-    li.classList.toggle('me', r.car === fc); li.classList.toggle('txt', !!(w.gone || r.out !== null || ret || (r.finish !== null && !fl))); // (v0.188 영어일 때도 '완주·탈락' 글은 글 모양으로 — 예전엔 한글만 알아봄) li.classList.toggle('far', k < top || k > top + 2);
+    li.classList.toggle('me', r.car === fc); li.classList.toggle('txt', !!(w.gone || r.out !== null || ret || (r.finish !== null && !fl))); // (v0.188 영어일 때도 '완주·탈락' 글은 글 모양으로 — 예전엔 한글만 알아봄)
     li.classList.toggle('ret', ret);
     li.classList.toggle('watched', screen === 'watch' && r.car === WATCH.car);
     li.classList.toggle('fl', fl);
     if (R.k !== k) {
       if (R.k >= 0 && !ret && !w.gone) { li.classList.remove('gain', 'lose'); void li.offsetWidth; li.classList.add(k < R.k ? 'gain' : 'lose'); R.arrT = now; }
-      R.k = k;
+      R.k = k; li.style.setProperty('--k', k);
     }
-    if (R.top !== k - top) { R.top = k - top; li.style.setProperty('--k', Math.max(-1, Math.min(3, k - top))); }
     if (R.arrT && now - R.arrT > TW_T.arrow) { li.classList.remove('gain', 'lose'); R.arrT = 0; }
   });
   for (const [car, R] of TW.rows) if (!seen.has(car)) { R.li.remove(); TW.rows.delete(car); }
