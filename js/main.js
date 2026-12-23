@@ -299,7 +299,7 @@ const TEST = { hold: false, lights: null, botsHeld: false, rdt: null, manual: fa
 // 볼 차는 버튼으로, 온라인에서는 내가 끝난 뒤 친구 차도). car = 보는 차 (null = 내 차), t = 그 차가 끝난 뒤 지난 시간
 const WATCH = { car: null, t: 0 };
 const AFTER = { finish: 4, next: 3 }; // 완주 뒤 3인칭으로 보는 시간, 보던 차가 끝나면 다음 차로 넘어가기까지 (초, 임시값) // (테스트: lights = 출발 신호 켜진 줄 수 고정)
-let tipTimer = 0, wrongT = 0, wrongT2 = 0;
+let tipTimer = 0, tipAt = 0, wrongT = 0, wrongT2 = 0;
 
 function placeAtStart() {
   if (!track) return; // (아직 맵을 만드는 중 — 다 되면 enterMap이 세움)
@@ -330,7 +330,10 @@ function lobbyPlace() {
 }
 
 // ---------- 화면 전환 ----------
+let shownAt = 0; // 화면이 바뀐 때
 function show(name) {
+  const left = !['menu', 'lobby'].includes(screen) && ['menu', 'lobby'].includes(name) && performance.now() - tipAt > 300; // 달리다 메뉴로 나옴
+  if (screen !== name) shownAt = performance.now();
   screen = name;
   if (RULEC.on && name !== 'menu') ruleDone(false); // (v0.161)
   if (PZ.on && !pauseable(name)) pauseClose(); // (v0.158 레이스가 끝나거나 화면이 바뀌면 일시정지 판도 닫힘)
@@ -347,7 +350,7 @@ function show(name) {
   $('hud').hidden = !['grid', 'race', 'free', 'finish', 'watch'].includes(name);
   $('raceHud').hidden = !['grid', 'race', 'finish', 'watch'].includes(name);
   $('watchBar').hidden = name !== 'watch';
-  if (name === 'watch') { tipTimer = 0; $('tip').classList.add('off'); } // (운전하는 법 안내가 남아 있지 않게)
+  if (name === 'watch' || left) { tipTimer = 0; $('tip').classList.add('off'); } // (운전하는 법 안내가 남아 있지 않게 · v0.216 메뉴에도 — 출발하고 바로 나오면 '빨간 불이 다 꺼지면…'이 메뉴 위에 떠 있었음)
   $('freeHud').hidden = name !== 'free';
   soloPads();
   $('soloBtns').hidden = !(SOLO.on && ['race', 'free'].includes(name));
@@ -1133,6 +1136,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyR' && !e.repeat) (p1kb ? doReset : doReset2)();
   if (!e.repeat && isSplit() && (e.code === 'Slash' || e.code === 'Numpad0' || e.code === 'NumpadDecimal')) doReset2();
   if (!e.repeat && isSplit() && (e.code === 'Period' || e.code === 'Comma')) doShift2(e.code === 'Period' ? 1 : -1);
+  if (['watch', 'finish', 'score'].includes(screen) && performance.now() - shownAt < 700 && ['Enter', 'NumpadEnter', 'Space'].includes(e.code)) { e.preventDefault(); return; } // (v0.216) 결승선에서 마구 누르던 드리프트·부스트 글쇠가 결과까지 넘기지 않게
   if (screen === 'watch' && !e.repeat) { // 관전: ←·→(A·D) 차 바꾸기, Enter 결과
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') watchStep(-1);
     else if (e.code === 'ArrowRight' || e.code === 'KeyD') watchStep(1);
@@ -1611,7 +1615,7 @@ function phoneHud(now) {
 function showTip(text, secs) {
   $('tip').textContent = text;
   $('tip').classList.remove('off');
-  tipTimer = secs;
+  tipTimer = secs; tipAt = performance.now();
 }
 
 // ---------- 폰 한 대 모드 ----------

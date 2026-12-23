@@ -2,6 +2,7 @@
 // 동작은 전부 셈: 서기(몸 풀기) · 걷기 · 달리기(빠를수록 보폭·발 빠르기·숙임이 커짐) · 뛰어오르기 · 차 지붕 위 서핑 · 나뒹굴기(레그돌) · 일어나기 · 시상대 춤
 import * as THREE from 'three';
 import { loadPeople, Rider, RiderRag } from '../horse/rider.js';
+import { once } from '../assets.js';
 import { PARTS } from '../carmodel/partlist.js';
 import { BPM } from '../classic/dance.js';
 import { DriftPose } from '../driftpose.js';
@@ -11,8 +12,7 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z), Q = THREE.Quaternion, AX = V(
 const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const mix = (a, b, k) => a + (b - a) * k, clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 export const RUN_LOOK = { getUp: 0.6, jump: 0.5 }; // (car.js RUNNER.upT·jump와 같게)
-let kitP = null;
-export const loadRunnerKit = () => kitP || (kitP = loadPeople(URLS).then((k) => Object.assign(k, { matte: true })));
+export const loadRunnerKit = once(() => loadPeople(URLS).then((k) => Object.assign(k, { matte: true })));
 
 class RunnerLook {
   constructor(car) { this.car = car; this.horse = true; this.runner = true; this.state = new Uint8Array(PARTS.length); this.color = [0.8, 0.1, 0.1]; this.steps = []; this.reset(); } // (horse: 떨어질 부품·불·배기가 없는 몸)

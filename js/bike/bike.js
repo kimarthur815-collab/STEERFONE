@@ -4,6 +4,7 @@
 //   눕기(코너) · 윌리(앞바퀴 들기) · 발차기 · 사고: 오토바이는 옆으로 쓰러져 미끄러지고 레이서는 튕겨 나가 구름(RiderRag) → 다시 올라탐
 import * as THREE from 'three';
 import { loadGLB } from '../classic/tripo.js';
+import { once } from '../assets.js';
 import { PART, PARTS } from '../carmodel/partlist.js';
 import { RULES, LOOSE, OFF } from '../damage.js';
 import { MeshBuilder } from '../carmodel/mesh.js';
@@ -43,8 +44,7 @@ const SWING = {
 const NAMES = ['body', 'steer', 'splitter', 'door_l', 'door_r', 'hood', 'mirror_l', 'mirror_r', 'skirt_r', 'bumperR', 'wheel_f', 'wheel_r'], LOOK_IDS = [...new Set(RULES.map((r) => r.id))];
 const FALLS = new Set(['splitter', 'door_l', 'door_r', 'hood', 'mirror_l', 'mirror_r', 'skirt_r', 'bumperR']);
 
-let kitP = null;
-export function loadBikeKit() { return kitP || (kitP = buildKit()); }
+export const loadBikeKit = once(() => buildKit());
 
 // 칠: 그림의 알파 = 빨간 칠이었던 정도 → 자리 색으로. 타이어는 무광
 const PAINT = '#ifdef USE_MAP\n vec4 rt = texture2D( map, vMapUv ); float bkK = clamp( ( rt.a - 0.19 ) / 0.78, 0.0, 1.0 );\n diffuseColor.rgb *= mix( rt.rgb * 1.1, uTint * ( 0.5 + 0.62 * rt.r ) * smoothstep( 0.0, 0.24, rt.r ), bkK );\n#endif';

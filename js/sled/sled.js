@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { DriftPose } from '../driftpose.js';
 import { loadGLB } from '../classic/tripo.js';
+import { once } from '../assets.js';
 import { PARTS } from '../carmodel/partlist.js';
 import { Rider } from '../horse/rider.js';
 import { VERSION } from '../version.js';
@@ -38,13 +39,12 @@ const SPHERE = new THREE.Sphere(new V(0, 1, 2.4), 7.5), AX = new V(1, 0, 0), AY 
 const ease = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const mix = (a, b, k) => a + (b - a) * k, clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
-let kitP = null;
-export function loadSledKit() { return kitP || (kitP = loadGLB(`${SLED_LOOK.url}?v=${VERSION}`).then((g) => {
+export const loadSledKit = once(() => loadGLB(`${SLED_LOOK.url}?v=${VERSION}`).then((g) => {
   const m = {}; let map = null; g.scene.traverse((o) => { if (o.isMesh) { m[o.name] = o.geometry; map = o.material.map; } });
   map.anisotropy = 8; for (const k of ['hi', 'lo']) m[k].boundingSphere = SPHERE.clone();
   for (const k of ['hi', 'lo']) pinHarness(m[k]);
   return { geo: [m.hi, m.lo], map };
-})); }
+}));
 
 // (v0.151) 루돌프 엉덩이 뒤 마구(엉덩이 + 썰매 반반에 묶인 점)는 루돌프에게만 — 썰매가 줄 끝에서 따로 움직이면서 엉덩이·뒷다리 쪽이 늘어나 뒤틀려 보였음 (사용자 "루돌프 뒷다리도 이상하게 뒤틀려있음")
 export function pinHarness(g) {

@@ -3,6 +3,7 @@
 // 뼈는 모두 한 겹 (부모 없이 자리 + 돌림을 바로 넣음): 손·발이 닿을 곳을 정하면 팔꿈치·무릎이 따라옴
 import * as THREE from 'three';
 import { loadGLB } from '../classic/tripo.js';
+import { once } from '../assets.js';
 import { COCKPIT as CK, WHEEL } from '../carmodel/layout.js';
 import { Verlet } from './verlet.js';
 import { VERSION } from '../version.js';
@@ -30,8 +31,7 @@ function riderMaterial(src, matte = false) { // matte (마라토너): 검은 반
   return m;
 }
 
-let kitP = null;
-export const loadRiderKit = () => kitP || (kitP = loadPeople(URLS));
+export const loadRiderKit = once(() => loadPeople(URLS));
 // 사람 모양 불러오기 (기수·마라토너가 같이 씀 — 뼈 17개가 같은 차례)
 export function loadPeople(urls) {
   return Promise.all(urls.map((u) => loadGLB(`${u}?v=${VERSION}`))).then((gs) => {

@@ -3,6 +3,7 @@
 //   레이서(주인)는 js/rc/operator.js — 레이스에선 출발점에, 고르기 무대·시상대에선 차 옆에 섬 (showOp)
 import * as THREE from 'three';
 import { loadGLB } from '../classic/tripo.js';
+import { once } from '../assets.js';
 import { PART, PARTS } from '../carmodel/partlist.js';
 import { RULES, LOOSE, OFF } from '../damage.js';
 import { MeshBuilder } from '../carmodel/mesh.js';
@@ -27,8 +28,7 @@ const SWING = {
 };
 const LOOK_IDS = [...new Set(RULES.map((r) => r.id))];
 
-let kitP = null;
-export function loadRcKit() { return kitP || (kitP = buildKit()); }
+export const loadRcKit = once(() => buildKit());
 
 // 칠: 그림의 알파 = 빨간 칠이었던 정도 → 자리 색으로. 유리·검은 플라스틱·타이어는 어두운 만큼·뼈 번호로 거칠기를 나눔
 function rcMaterial(map, tires) {

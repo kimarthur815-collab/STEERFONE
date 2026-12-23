@@ -25,6 +25,7 @@ export const STAGE = {
   view: { sport: { top: 1.3, eye: 1.35 }, classic: { top: 1.5, eye: 1.4 }, horse: { top: 2.8, eye: 1.4 }, robot: { top: 5.5, eye: 1.5 }, jump: { top: 5.05, eye: 1.6 }, rc: { top: 1.95, eye: 1.15 }, runner: { top: 2.1, eye: 1.2 }, steal: { top: 2.3, eye: 1.5 }, giant: { top: 3.9, eye: 1.5 }, sled: { top: 2.9, eye: 1.5 }, soar: { top: 5.4, eye: 1.6 }, bike: { top: 1.85, eye: 1.2 }, wheelie: { top: 2.55, eye: 1.3 }, bit: { top: 1.45, eye: 1.35 } },
   wide: 1.12, // 빈자리 폭보다 이만큼 넓어도 됨
   swap: { off: 0.13, on: 0.5 }, // 바꿀 때 조명이 꺼지고 켜지는 시간 (초)
+  wait: 60, // 모양이 오길 기다리는 시간 (초)
 };
 // 능력 시범 (초)
 const DEMO = {
@@ -71,7 +72,7 @@ export class PickStage {
     W.pick = this; W.lobbySun(true); W._hNow = -1;
     this._env = W.scene.environmentIntensity; this._ang = W.headlight.angle; W.headlight.angle = STAGE.keyAng; W.headlight.penumbra = 0.9;
     this.setColor(lv); W.setPlayerKind(kind);
-    this.kind = kind; this.next = null; this.demo = null; this.light = 0; this.swT = -0.35; // (어둠에서 밝아짐)
+    this.kind = kind; this.next = null; this.demo = null; this.light = 0; this.swT = -0.35; this.waitT = 0; // (어둠에서 밝아짐)
     this.warm = 2; // 처음 두 장은 조명을 켠 채로 눈 밝기(노출)를 맞춤 — 화면은 그동안 까맣게 (main.js fadeV)
     this.y0 = this.S.yaw ?? STAGE.yaw; this.yaw = this.y0 - 0.5; this.yawT = this.y0; this.vy = 0; this.idle = 0; this.gauge = 1; this.drag = null;
     this.cam = { ...STAGE.view[kind] }; this.camV = null; this.blur = this.shake = 0;
@@ -118,15 +119,16 @@ export class PickStage {
     if (this.next) {
       this.swT += dt; this.light = Math.max(0, 1 - this.swT / S.swap.off);
       if (this.swT >= S.swap.off) {
-        this.kind = this.next; this.next = null; this.swT = 0; this.world.setPlayerKind(this.kind);
+        this.kind = this.next; this.next = null; this.swT = this.waitT = 0; this.world.setPlayerKind(this.kind);
         if (this.nextLv) { this.setColor(this.nextLv); this.nextLv = null; }
         this.yawT = this.y0; this.yaw = this.y0 - this.dir * (still ? 0 : 0.35); this.vy = 0; this.idle = 0; this.gauge = 1; this.appeared = true;
         this.cam = { ...S.view[this.kind] };
       }
     } else {
-      this.swT += dt;
-      const k = ease(0, S.swap.on, this.swT);
-      this.light = k;
+      // (v0.216) 고른 탈것을 아직 받는 중이면 어둡게 두고 기다림 (예전엔 스포츠카가 대신 서 있었음). 끝내 못 받으면 예전처럼 스포츠카
+      this.wait = this.world.coming(this.kind) && (this.waitT += dt) < S.wait;
+      if (this.wait) this.swT = Math.min(0, this.swT); else this.swT += dt;
+      this.light = ease(0, S.swap.on, this.swT);
     }
     if (this.warm > 0) { this.warm--; this.light = 1; this.world.post.snap(); }
     if (this.demo) this._demo(dt); else { this.gauge = Math.min(1, this.gauge + dt * 0.9); this.blur = damp(this.blur, 0, 5, dt); this.shake = damp(this.shake, 0, 8, dt); }

@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { DriftPose } from '../driftpose.js';
 import { loadGLB } from '../classic/tripo.js';
+import { once } from '../assets.js';
 import { HorseMotion, LEGS } from './motion.js';
 import { Verlet } from './verlet.js';
 import { Rider } from './rider.js';
@@ -22,8 +23,7 @@ const SPHERE = new THREE.Sphere(new THREE.Vector3(0, 1.1, 0), 3.4);
 const AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), AZ = new THREE.Vector3(0, 0, 1);
 
 const ease = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-let kitP = null;
-export function loadHorseKit() { return kitP || (kitP = buildKit()); }
+export const loadHorseKit = once(() => buildKit());
 
 // 털: 색 그림의 알파 = 거칠기 (눈은 반짝, 털은 은은하게) — 텍스처 한 장을 아낌
 function horseMaterial(src) {

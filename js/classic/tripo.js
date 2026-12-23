@@ -4,10 +4,10 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../../vendor/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from '../../vendor/addons/libs/meshopt_decoder.module.js';
-import { asset } from '../assets.js';
+import { asset, again } from '../assets.js';
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-export const loadGLB = (url, onProgress) => new Promise((ok, no) => loader.load(asset(url), ok, onProgress, no));
+export const loadGLB = (url, onProgress) => again(() => new Promise((ok, no) => loader.load(asset(url), ok, onProgress, no)));
 
 // fit: { length } (앞뒤 길이를 맞춤) 또는 { height } (키를 맞춤). base: 다른 GLB에서 구한 맞춤 행렬을 그대로 (같은 모델의 먼 모양 — v0.080)
 export function partsOf(gltf, fit, base = null) {

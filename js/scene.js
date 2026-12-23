@@ -547,7 +547,7 @@ class CarLOD extends THREE.LOD {
 }
 
 // 맵을 바꿔도 이어 쓰는 탈것 그물들
-const KITS = { classic: ['classicKit', '_loadClassic'], horse: ['horseKit', '_loadHorse'], bike: ['bikeKit', '_loadBike'], bit: ['bitKit', '_loadBit'], rc: ['rcKit', '_loadRc'], runner: ['runKit', '_loadRunner'], sled: ['sledKit', '_loadSled'] }; // 탈것 → 모양이 든 곳 · 받는 일 (스포츠카는 세상과 같이 만듦)
+const KITS = { classic: ['classicKit', '_loadClassic', '_clsP'], horse: ['horseKit', '_loadHorse', '_hrsP'], bike: ['bikeKit', '_loadBike', '_bkP'], bit: ['bitKit', '_loadBit', '_btP'], rc: ['rcKit', '_loadRc', '_rcP'], runner: ['runKit', '_loadRunner', '_rnP'], sled: ['sledKit', '_loadSled', '_slP'] }; // 탈것 → 모양이 든 곳 · 받는 일 · 받는 중인 약속 (스포츠카는 세상과 같이 만듦)
 const KEEP = ['riderKit', ...Object.values(KITS).map((k) => k[0])];
 // root에 딸린 것을 모두 찾아 fn(것): 그물·재질·그림·그림판 (seen에 든 것은 안 들여다봄)
 function eachGpu(root, seen, fn) {
@@ -817,29 +817,30 @@ export class World {
     return Promise.all([this._loadRider(), ...this.missing(kinds).map((k) => this[KITS[k][1]]()), this.propsReady()]);
   }
   missing(kinds) { return [...new Set(kinds)].filter((k) => KITS[k] && !this[KITS[k][0]]); } // 아직 모양이 없는 탈것
+  coming(kind) { const K = KITS[kind]; return !!K && !this[K[0]] && !!this[K[2]]; } // 지금 받는 중 (못 받으면 약속이 지워짐)
   propsReady() { return Promise.all([this.desertTex && this.desertTex.ready, this.desertProps && this.desertProps.userData.ready, this.winterView && this.winterView.ready, this.cityW && this.cityW.ready]); } // 맵 소품 (주유소·선인장 / 집·교회)
   _loadRider() { return this._rdrP || this._loadHorse() && this._rdrP; }
   _loadHorse() {
-    if (!this._rdrP) this._rdrP = loadRiderKit().then((kit) => { this.riderKit = kit; for (const g of [...(this._oppPool || []), ...(this._hrsPool || []), ...(this._rcPool || []), ...(this._slPool || []), ...(this._bkPool || []), this._meSport, this._meHrs, this._meRc, this._meSl, this._meBk]) if (g) g.setRider(kit, g.userData.lv); }).catch((e) => console.warn('사람 모양을 못 불러옴', e));
-    return this._hrsP || (this._hrsP = loadHorseKit().then((kit) => { this.horseKit = kit; this._classicReady(); return kit; }).catch((e) => console.warn('말 모양을 못 불러옴', e)));
+    if (!this._rdrP) this._rdrP = loadRiderKit().then((kit) => { this.riderKit = kit; for (const g of [...(this._oppPool || []), ...(this._hrsPool || []), ...(this._rcPool || []), ...(this._slPool || []), ...(this._bkPool || []), this._meSport, this._meHrs, this._meRc, this._meSl, this._meBk]) if (g) g.setRider(kit, g.userData.lv); }).catch((e) => { this._rdrP = null; console.warn('사람 모양을 못 불러옴', e); });
+    return this._hrsP || (this._hrsP = loadHorseKit().then((kit) => { this.horseKit = kit; this._classicReady(); return kit; }).catch((e) => { this._hrsP = null; console.warn('말 모양을 못 불러옴', e); }));
   }
   _loadClassic() {
-    return this._clsP || (this._clsP = loadClassicKit().then((kit) => { this.classicKit = kit; this._classicReady(); return kit; }).catch((e) => console.warn('클래식 모양을 못 불러옴', e)));
+    return this._clsP || (this._clsP = loadClassicKit().then((kit) => { this.classicKit = kit; this._classicReady(); return kit; }).catch((e) => { this._clsP = null; console.warn('클래식 모양을 못 불러옴', e); }));
   }
   _loadRc() {
-    return this._rcP || (this._rcP = loadRcKit().then((kit) => { this.rcKit = kit; this._classicReady(); return kit; }).catch((e) => console.warn('RC카 모양을 못 불러옴', e)));
+    return this._rcP || (this._rcP = loadRcKit().then((kit) => { this.rcKit = kit; this._classicReady(); return kit; }).catch((e) => { this._rcP = null; console.warn('RC카 모양을 못 불러옴', e); }));
   }
   _loadSled() {
-    return this._slP || (this._slP = loadSledKit().then((kit) => { this.sledKit = kit; this._classicReady(); return kit; }).catch((e) => console.warn('썰매 모양을 못 불러옴', e)));
+    return this._slP || (this._slP = loadSledKit().then((kit) => { this.sledKit = kit; this._classicReady(); return kit; }).catch((e) => { this._slP = null; console.warn('썰매 모양을 못 불러옴', e); }));
   }
   _loadBike() {
-    return this._bkP || (this._bkP = loadBikeKit().then((kit) => { this.bikeKit = kit; this._classicReady(); return kit; }).catch((e) => console.warn('오토바이 모양을 못 불러옴', e)));
+    return this._bkP || (this._bkP = loadBikeKit().then((kit) => { this.bikeKit = kit; this._classicReady(); return kit; }).catch((e) => { this._bkP = null; console.warn('오토바이 모양을 못 불러옴', e); }));
   }
   _loadBit() {
     return this._btP || (this._btP = loadBitKit().then((kit) => { this.bitKit = kit; this._classicReady(); return kit; }).catch((e) => console.warn('8비트 모양을 못 만듦', e)));
   }
   _loadRunner() {
-    return this._rnP || (this._rnP = loadRunnerKit().then((kit) => { this.runKit = kit; this._classicReady(); return kit; }).catch((e) => console.warn('마라토너 모양을 못 불러옴', e)));
+    return this._rnP || (this._rnP = loadRunnerKit().then((kit) => { this.runKit = kit; this._classicReady(); return kit; }).catch((e) => { this._rnP = null; console.warn('마라토너 모양을 못 불러옴', e); }));
   }
   // (v0.131) RC카를 조종하는 레이서: 출발선 조금 앞 길가에 서서 제 RC카를 봄. cars: 이번 프레임의 [그림, 보이는 상태] (내 차 먼저)
   // (v0.160 사용자 요청 "칠 수 있게" · 결정 '도로 안쪽 길가') 가드레일 안쪽 (js/rc/owner.js). 치이면(v.own) 튕겨 나갔다 일어나 조종기를 주움 (js/rc/operator.js FALL)
@@ -1131,6 +1132,7 @@ export class World {
   }
   setPlayerKind(kind) {
     this._myKind = kind;
+    for (const k of this.missing([kind])) this[KITS[k][1]](); // (v0.216 고른 탈것부터 바로 받음 — 느린 인터넷에서 차례가 올 때까지 스포츠카가 서 있었음)
     if (this.meOut) this._meOutside();
   }
 

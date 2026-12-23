@@ -4,6 +4,7 @@
 // 차 한 대 = THREE.LOD (스포츠카 CarLOD처럼 scene.js가 자리·방향·바퀴·색·등을 넣음) + drive()로 변신·부서짐
 import * as THREE from 'three';
 import { loadGLB, partsOf } from './tripo.js';
+import { once } from '../assets.js';
 import { CLASSIC, tagParts, classicMaterial, makeTransform } from './classic.js';
 import { PART, PARTS } from '../carmodel/partlist.js';
 import { RULES, LOOSE, OFF } from '../damage.js';
@@ -83,8 +84,7 @@ const STAND = new THREE.Quaternion();
 const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
 
 // ---------- 모든 클래식이 같이 쓰는 것 (한 번만 불러옴) ----------
-let kitP = null;
-export function loadClassicKit() { return kitP || (kitP = buildKit()); }
+export const loadClassicKit = once(() => buildKit());
 
 // 부품들을 뼈 하나씩에 묶은 그물 하나 (재질 종류마다 묶음). rig: 클래식 좌표 → 차 모양 좌표 (뼈 쉰 자세와 같은 자리)
 function bake(lod, recs, kinds, kindOf, rig, debris = null) {

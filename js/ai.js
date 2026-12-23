@@ -172,8 +172,8 @@ export class Driver {
     const g = clamp(gap / (E ? E.gap : W ? W.gap : AI.bandGap), -1, 1);
     const band = 1 + g * (!this.fit ? AI.band : E ? (g < 0 ? E.behind : E.ahead) : W ? W.behind : g < 0 ? AI.bandBehind : AI.bandAhead);
     const k = Math.min(0.99, this.factor * this.personal * band);
-    if (E) { const w = this._oops(gap, others, i, v); if (w) return w; }
-    if (t.cuts && this.cutP) { const w = this._short(others, v, k, gap); if (w) return w; }
+    if (E) { const w = this._oops(gap, others, i, v); if (w) { this.dr = null; return w; } }
+    if (t.cuts && this.cutP) { const w = this._short(others, v, k, gap); if (w) { this.dr = null; return w; } }
 
     // 앞차 피하기: 30m 안 앞에 있고 옆으로 겹치면 옆으로 비킴
     let wantSide = 0, follow = Infinity, blk = null, blkA = 1e9; // (blk: 바로 앞을 막은 차 — 말이 뛰어넘음)
