@@ -1,6 +1,6 @@
 // 리플레이 (v0.057): 기록·섞기·항목마다 장면 고르기
 import assert from 'node:assert/strict';
-import { Recorder, replayFor, showPlan, REPLAY, SHOW } from '../js/replay.js';
+import { Recorder, replayFor, clearCam, showPlan, REPLAY, SHOW } from '../js/replay.js';
 import { CATS, revealPlan } from '../js/score.js';
 
 const r = new Recorder(); r.reset(2);
@@ -43,6 +43,17 @@ import { Damage } from '../js/damage.js';
   }
   assert.ok(rec.evs[0].length > 3 && snap[11].parts.some((p, i) => p !== snap[2].parts[i]), '부서짐이 시간에 따라 바뀜');
   console.log('replay damage ok', rec.evs[0].length, '일');
+}
+
+// (v0.215) 리플레이 카메라: 난간이 차를 가리면 반대쪽에서, 차가 난간 밖이면 위에서 넘겨다봄. 안 가리면 그대로
+{
+  const track = { wallHalf: 8.25, obstacles: null, railGone: () => false, closest: (x, y) => ({ d: y, s: x, z: 0 }) }, R = { a: 10, b: 13, speed: 1, cam: { from: 1.2, turn: 0.14, r: 7, h: 1.4 } };
+  const cam = (y, tr = track) => clearCam(R, (t) => ({ x: t * 30, y, z: 0, heading: 0, hint: 0, d: y }), tr); // 곧은 길을 달림 (y + 왼쪽)
+  assert.deepEqual(cam(0), R.cam, '길 가운데면 그대로');
+  assert.deepEqual(cam(6.5), R.cam, '카메라가 길 안쪽(오른쪽)이면 그대로');
+  { const c = cam(-6.5); assert.ok(c.from === -1.2 && c.turn === -0.14 && c.h === 1.4, '오른쪽 난간 옆이면 왼쪽에서'); }
+  { const c = cam(9.6); assert.ok(c.from < 0 || c.h > 2, '난간 바로 밖이면 난간이 사이에 안 끼게'); }
+  assert.deepEqual(cam(-6.5, { ...track, obstacles: null, railGone: () => true }).h, 1.4);
 }
 
 // (v0.176) 짧게: 볼만한 세 장면과 결승선만 제대로, 나머지 장면은 짧게, 볼 게 없는 항목은 점수만 한 번에 — 합계는 그대로

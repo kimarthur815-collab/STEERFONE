@@ -2,6 +2,7 @@
 // 레이스 동안 모든 차의 모습(자리·방향·바퀴·불빛…)을 1초에 hz번 적어 두었다가, 점수 발표 때 항목마다 그 항목 1등의 장면을 다시 보여 줌.
 // 순수 JS (게임·시험이 같이 씀). 값은 임시값 — README '임의로 정한 것'
 import { SCORE } from './score.js';
+import { reach } from './env/citycam.js';
 import { ko } from './ko.js';
 
 export const REPLAY = {
@@ -123,6 +124,29 @@ export function replayFor(cat, res, rec, quick = false) {
   a = Math.max(rec.from, a); b = Math.min(rec.to, b);
   if (b - a < 0.4) return null;
   return { id: (focus || r).id, rid: r.id, a, b, speed: S.speed, cam: S.cam, who: r.name }; // (v0.064 rid: 기록을 세운 차 — 완전히 부순 차는 보여 주는 차와 다름)
+}
+
+// ---------- 난간·기둥이 차를 안 가리게 (v0.215) ----------
+// 차를 도는 카메라가 난간 바깥이나 바로 옆에 놓이면 난간 기둥과 흰 유도봉이 차를 가렸음 → 장면 내내 미리 따라가 보고 가장 덜 가리는 자리를 고름:
+//   원래 자리 · 차의 반대쪽 · 조금 높이 · 반대쪽 조금 높이 (비슷하면 앞의 것)
+const CLEAR = { post: 1.3, up: 2.7, look: 0.8, out: 0.4, step: 0.1, tail: 1.5, like: [0, 0.04, 0.06, 0.1] }; // post: 난간·유도봉 높이 m · out: 차는 길 안인데 카메라만 난간 밖(나무·비탈)일 때 매기는 벌
+// R = replayFor 결과, pose(시각) → { x, y, z, heading, hint, d } → 고친 cam { from, turn, r, h }
+export function clearCam(R, pose, track, buf = []) {
+  const C = CLEAR, W = track.wallHalf, Q = {}, end = (R.b - R.a) / R.speed + C.tail;
+  const cost = (side, h) => {
+    let sum = 0, n = 0;
+    for (let ct = 0; ct <= end; ct += C.step, n++) {
+      const p = pose(Math.min(R.b + C.tail * R.speed, R.a + ct * R.speed)); if (!p) return 0;
+      const th = side * (R.cam.from + R.cam.turn * ct), c = Math.cos(p.heading), s = Math.sin(p.heading), l = R.cam.r * Math.sin(th), b = R.cam.r * Math.cos(th);
+      const x = p.x - c * b + s * l, y = p.y - s * b - c * l, q = track.closest(x, y, p.hint, p.z, Q); let bad = reach(track.obstacles, [p.x, p.y, p.z + C.look], [x, y, p.z + h], buf) < 0.97;
+      for (const e of [W, -W]) if ((p.d - e) * (q.d - e) < 0 && !(track.railGone && track.railGone(e > 0 ? 0 : 1, q.s))) { const u = (e - p.d) / (q.d - p.d); bad ||= p.z + C.look + (h - C.look) * u < q.z + C.post; }
+      sum += bad ? 1 : Math.abs(p.d) < W && Math.abs(q.d) > W ? C.out : 0;
+    }
+    return sum / n;
+  };
+  const up = Math.max(R.cam.h, C.up), L = [[1, R.cam.h], [-1, R.cam.h], [1, up], [-1, up]]; let best = 0, low = Infinity;
+  L.forEach(([side, h], i) => { if (low <= C.like[i]) return; const v = cost(side, h) + C.like[i]; if (v < low) { low = v; best = i; } });
+  return { ...R.cam, from: L[best][0] * R.cam.from, turn: L[best][0] * R.cam.turn, h: L[best][1] };
 }
 
 // ---------- 무엇을 얼마나 보여 줄까 (v0.176) ----------

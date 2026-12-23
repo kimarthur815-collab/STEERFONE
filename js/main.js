@@ -27,7 +27,7 @@ import { bindBtnPad, btnRamp } from './btnpad.js';
 import { trackFingers, pressNow } from './fingers.js'; // (v0.175 · v0.183 pressNow)
 import { OWNER, ownerAll, ownerHit, ownerSlots, ownerSpot } from './rc/owner.js'; // (v0.160)
 import { START, lightsOutAt, launchFor, aiReact, reactWord, startCam } from './start.js';
-import { Recorder, replayFor, showPlan } from './replay.js';
+import { Recorder, replayFor, clearCam, showPlan } from './replay.js';
 import { LapTape, loadBest, saveBest } from './ghost.js';
 import { World, LIVERIES, SHOW, carLevels } from './scene.js';
 import { sunAngles } from './env/daytime.js';
@@ -735,11 +735,11 @@ function skillTip(k = player.kind) {
 }
 // (v0.170) 키보드로 할 때 출발 전에만: 화면 아래에 키 (예전엔 왼쪽 위에 늘 작은 글로 있었음)
 function keyHint() {
-  const on = screen === 'grid' && !SOLO.on && !TUT.on, row = (a) => a.map(([k, t]) => `<span>${k.split(' ').map((x) => `<kbd>${x}</kbd>`).join('')}${t}</span>`).join('');
+  const on = screen === 'grid' && !SOLO.on && !TUT.on, row = (a) => a.map(([k, t]) => `<span>${(Array.isArray(k) ? k : k.split(' ')).map((x) => `<kbd>${x}</kbd>`).join('')}${t}</span>`).join('');
   const one = on && (isSplit() ? !p1Phone() : kbMode), two = on && isSplit() && !p2Phone(), b = boostName(player.kind);
   $('keys').hidden = !one; $('keys2').hidden = !two;
   if (one) $('keys').innerHTML = row([['W', ko('가속')], ['S', ko('브레이크')], ['A D', ko('조향')], [ko('스페이스'), ko('드리프트')], ['F', b], ['R', ko('복귀')], ...(shifts() ? [['Q E', ko('변속')]] : [])]);
-  if (two) { const k2 = p2car ? p2car.kind : menu.car2; $('keys2').innerHTML = row([['↑', ko('가속')], ['↓', ko('브레이크')], ['← →', ko('조향')], ['↑ ↓', ko('같이 누르면 드리프트')], ['↑ ↑', boostName(k2)], ['/', ko('복귀')], ...(manual() && !['horse', 'runner', 'sled'].includes(k2) ? [[', .', ko('변속')]] : [])]); } // (v0.193 2P 능력(↑ 두 번)·수동 변속 키도 알려 줌)
+  if (two) { const k2 = p2car ? p2car.kind : menu.car2; $('keys2').innerHTML = row([['↑', ko('가속')], ['↓', ko('브레이크')], ['← →', ko('조향')], [[ko('오른쪽 Shift')], ko('드리프트')], ['Enter', boostName(k2)], ['/', ko('복귀')], ...(manual() && !['horse', 'runner', 'sled'].includes(k2) ? [[', .', ko('변속')]] : [])]); } // (v0.193 2P 능력·수동 변속 키도 알려 줌 · v0.215 드리프트·능력은 글쇠 하나씩. ↑↓ 같이, ↑ 두 번도 그대로 됨)
 }
 // 반응 판: 가운데 위 (2인용은 그 사람 반쪽)
 const RX = { t: [0, 0, 0] };
@@ -1119,7 +1119,9 @@ window.addEventListener('keydown', (e) => {
   if (!e.repeat && (e.code === 'Space' || e.code === 'KeyF')) PRESS[!isSplit() || !p1Phone() ? 1 : 2] = e.timeStamp; // (출발 반응: 이것도 가속)
   if (KEYS[e.code]) KB[KEYS[e.code]] = true;
   if (KEYS2[e.code]) KB2[KEYS2[e.code]] = true; // (v0.042 2인용은 2P, v0.129 혼자면 내 차)
-  if (driving() && (KEYS2[e.code] || e.code === 'Space')) e.preventDefault();
+  const act2 = isSplit() && !paused && (KEYS2[e.code] === 'sp' || KEYS2[e.code] === 'f'); // (v0.215 사용자가 고른 2번: 2P도 드리프트·부스트 글쇠를 따로)
+  if (!e.repeat && act2) PRESS[2] = e.timeStamp;
+  if (driving() && (e.code.startsWith('Arrow') || e.code === 'Space' || act2)) e.preventDefault(); // (Enter는 2인용으로 달릴 때만 막음 — 일시정지 판의 단추는 눌려야 함)
   const p1kb = !isSplit() || !p1Phone(); // 2인용에서 1P가 폰이면 WASD·R·E·Q는 2P 것
   if (!e.repeat && (e.code === 'KeyE' || e.code === 'KeyQ')) (p1kb ? doShift : doShift2)(e.code === 'KeyE' ? 1 : -1);
   if (e.code === 'KeyR' && !e.repeat) (p1kb ? doReset : doReset2)();
@@ -1144,7 +1146,7 @@ window.addEventListener('blur', () => {
   const t = performance.now();
   if (KB.w) gasEdge(!isSplit() || !p1Phone() ? 1 : 2, false, t);
   if (KB2.up) gasEdge(isSplit() ? 2 : 1, false, t);
-  KB.w = KB.a = KB.s = KB.d = KB.sp = KB.f = false; KB2.up = KB2.down = KB2.left = KB2.right = false;
+  KB.w = KB.a = KB.s = KB.d = KB.sp = KB.f = false; KB2.up = KB2.down = KB2.left = KB2.right = KB2.sp = KB2.f = false;
 });
 for (const b of document.querySelectorAll('.kb')) {
   b.onclick = () => {
@@ -1194,7 +1196,7 @@ function drawP2() {
   el.textContent = P2.link ? (P2.zeroed ? ko('2P 폰 핸들 연결됨') : ko("2P 폰 연결됨. 폰에서 '가운데 맞추기'를 누르세요")) : ko`2P는 ${p1Phone() ? ko('WASD나 방향키') : ko('방향키')}로 달려요`;
   el.classList.toggle('ok', !!P2.link);
   $('p2Help').innerHTML = P2.link ? ko('폰을 돌려서 꺾고, 오른쪽 엄지로 가속, 왼쪽 엄지로 브레이크') + (p1Phone() ? '' : ko('<br>1P는 키보드 WASD, 복귀는 R'))
-    : ko`${p1Phone() ? ko('↑ ↓를 같이 누르면 드리프트, 복귀는 R') : ko('↑ ↓를 같이 누르면 드리프트, 복귀는 /. 1P는 WASD와 R')}<br>2P도 폰을 핸들로 쓰려면 두 번째 폰으로 이 QR을 찍으세요`;
+    : ko`${p1Phone() ? ko('드리프트는 스페이스, 부스트는 F, 복귀는 R') : ko('드리프트는 오른쪽 Shift, 부스트는 Enter, 복귀는 /. 1P는 WASD와 R')}<br>2P도 폰을 핸들로 쓰려면 두 번째 폰으로 이 QR을 찍으세요`;
 }
 
 // ---------- 폰 연결 ----------
@@ -1797,8 +1799,8 @@ const held = { steer: 0, gas: 0, brake: 1, hold: true }; // 출발 전·완주 �
 // ---------- 한 화면 2인용 (v0.042 사용자 결정: 좌우 반반 · 폰 두 대 / 폰 하나 + 키보드 / 키보드 하나에 둘 · AI는 메뉴에서 · 시점은 각자) ----------
 // 2P = 두 번째 폰(자리 1) 또는 키보드 방향키 (1P가 폰이면 WASD도 2P). 2P 차는 AI 자리 하나(bots[0])를 씀
 const P2 = { link: null, angle: 0, gas: false, brake: false, zeroed: false };
-const KB2 = { up: false, down: false, left: false, right: false, steer: 0 };
-const KEYS2 = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
+const KB2 = { up: false, down: false, left: false, right: false, sp: false, f: false, steer: 0 }; // (sp·f: v0.215 2P 드리프트·부스트 — 2인용에서만 씀)
+const KEYS2 = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', ShiftRight: 'sp', Enter: 'f', NumpadEnter: 'f' };
 const input2 = { steer: 0, gas: 0, brake: 0, boost: false };
 // (v0.163 오토바이 공중 회전 더 돌기) 가속이나 능력(키보드 F)을 뗐다 다시 누른 횟수. 진짜 시간으로 셈 — 첫 점프 슬로모션에서는 게임 시간이 느려서 물리 쪽에서 세면 놓침. 0.04초보다 짧게 뗀 건 손가락이 떨린 것
 function pressTick(i, rdt) {
@@ -2277,9 +2279,10 @@ function p2Input(dt) {
   if (kt2 !== 0 || KB2.steer !== 0 || !ph) { input2.steer = KB2.steer; }
   else if (b2) { BTN2.st = btnRamp(BTN2.st, BTN2.left, BTN2.right, dt); input2.steer = btnSteer(BTN2, p2car ? p2car.kmh : 0); }
   else { input2.steer = steerFeel(phoneToSteer(P2.angle), p2car ? p2car.kmh : 0); }
-  input2.gas = (ph && P2.gas) || KB2.up || (wasd && (KB.w || KB.sp || KB.f)) || (b2 && (BTN2.boost || BTN2.side)) ? 1 : 0;
-  input2.brake = (ph && P2.brake) || KB2.down || (wasd && (KB.s || KB.sp)) || (b2 && BTN2.side) ? 1 : 0;
-  input2.boost = (BT2.arm || (wasd && KB.f) || (b2 && BTN2.boost)) && input2.gas > 0.5; // (v0.048 두 번 누름은 신호가 올 때 boostTap으로)
+  const sp = KB2.sp || (wasd && KB.sp), f = KB2.f || (wasd && KB.f);
+  input2.gas = (ph && P2.gas) || KB2.up || sp || f || (wasd && KB.w) || (b2 && (BTN2.boost || BTN2.side)) ? 1 : 0;
+  input2.brake = (ph && P2.brake) || KB2.down || sp || (wasd && KB.s) || (b2 && BTN2.side) ? 1 : 0;
+  input2.boost = (BT2.arm || f || (b2 && BTN2.boost)) && input2.gas > 0.5; // (v0.048 두 번 누름은 신호가 올 때 boostTap으로)
 }
 const p2Done = () => !!(race && p2car) && race.racer(p2car).done;
 const navGone = (c) => { const r = race && race.racer(c); return r ? r.cross > 0 : screen === 'free' && c.trackS < track.length * 0.97; }; // (v0.170 지도에서 달려온 길: 출발선을 넘은 뒤부터)
@@ -2897,7 +2900,7 @@ function hud() {
       const el = $('lapBox'), last = race.laps > 1 && race.lapOf(player) >= race.laps && !race.racer(player).done;
       if (last !== el.classList.contains('last')) { el.classList.toggle('last', last); $('lapT').textContent = last ? ko('마지막 바퀴') : ko('바퀴'); }
     }
-    drawTower();
+    drawTower(TW, $('tRows'), screen === 'watch' && WATCH.car ? WATCH.car : player);
     if (screen === 'watch') drawWatch();
   } else {
     $('lapNow').textContent = lapClock.on ? fmt2(lapClock.t) : '-';
@@ -2958,7 +2961,7 @@ function hud2() {
     if (dz.hp - d.hp >= 3) { box.classList.remove('hit'); void box.offsetWidth; box.classList.add('hit'); }
     dz.hp = d.hp;
   }
-  if (race) { $('p2Rank').textContent = race.rankOf(c); $('p2Of').textContent = `/${race.racers.length}`; $('p2Lap').textContent = race.lapOf(c); $('p2LapOf').textContent = `/${race.laps}`; }
+  if (race) { drawTower(TW2, $('tRows2'), c); $('p2Rank').textContent = race.rankOf(c); $('p2Of').textContent = `/${race.racers.length}`; $('p2Lap').textContent = race.lapOf(c); $('p2LapOf').textContent = `/${race.laps}`; }
 }
 
 // 부스트 게이지 (v0.048): 남은 양 · 쓰는 중 · 새로 켤 만큼 없음 (온라인 남의 차를 관전하면 숨김 — 게이지는 그 기기에만)
@@ -3204,19 +3207,19 @@ function sendUiSoon() { const t = performance.now(); if (t - uiSoonT > 500) { ui
 
 // 순위표 (v0.065 사용자 요청 "UI 더 화려하게" — 순위표·알림): 줄은 그대로 두고 자리만 미끄러지듯 바뀜 (예전엔 줄을 새로 그림),
 //   순위가 오르면 초록 ▲·내리면 빨강 ▼ + 줄이 번쩍 (2.5초), 레이스 전체에서 가장 빠른 바퀴를 새로 세우면 그 줄 시간 칸이 보라 (F1 중계처럼, 3초)
-const TW = { rows: new Map(), best: Infinity };
+const TW = { rows: new Map(), best: Infinity }, TW2 = { rows: new Map(), best: Infinity }; // TW2: 2인용 오른쪽 반 (v0.215)
 const TW_T = { arrow: 2.5, fl: 3 };
-function towerReset() { TW.rows.clear(); TW.best = Infinity; $('tRows').innerHTML = ''; }
+function towerReset() { for (const [T, id] of [[TW, 'tRows'], [TW2, 'tRows2']]) { T.rows.clear(); T.best = Infinity; $(id).innerHTML = ''; } }
 const twSet = (R, key, el, v) => { if (R.txt[key] !== v) { R.txt[key] = v; el.textContent = v; } };
 // (v0.170) 왼쪽 위에는 내 순위 크게, 줄은 넷 다 (v0.214 사용자 결정 "1" — 예전엔 앞뒤 셋만 두려다 넷이 나와서 맨 윗줄이 화면 끝에 붙었음). 차이는 나(관전이면 보는 차)와의 시간
-function drawTower() {
-  const st = race.standings(), ol = $('tRows'), now = performance.now() / 1000, fc = screen === 'watch' && WATCH.car ? WATCH.car : player;
+function drawTower(T, ol, fc) {
+  const st = race.standings(), now = performance.now() / 1000;
   const mi = Math.max(0, st.findIndex((r) => r.car === fc)), meR = st[mi];
-  for (const r of st) if (r.best !== null && r.best < TW.best - 1e-6) { TW.best = r.best; const R = TW.rows.get(r.car); if (R && r.finish === null) { R.flT = now; R.flTime = r.best; } }
+  for (const r of st) if (r.best !== null && r.best < T.best - 1e-6) { T.best = r.best; const R = T.rows.get(r.car); if (R && r.finish === null) { R.flT = now; R.flTime = r.best; } }
   const seen = new Set();
   st.forEach((r, k) => {
     seen.add(r.car);
-    let R = TW.rows.get(r.car);
+    let R = T.rows.get(r.car);
     if (!R) {
       const li = document.createElement('li');
       li.className = 'tRow';
@@ -3224,7 +3227,7 @@ function drawTower() {
       ol.appendChild(li);
       const c = li.children;
       R = { li, pos: c[0], col: c[1], name: c[2], num: c[3], gap: c[4], k: -1, arrT: 0, flT: -9, flTime: 0, txt: {} };
-      TW.rows.set(r.car, R);
+      T.rows.set(r.car, R);
     }
     const li = R.li, w = who(r.car), gap = k === mi ? null : k < mi ? gapTo(meR, r) : gapTo(r, meR), ret = (r.car.dmg.dead && r.finish === null && !r.car.canContinue) || r.out !== null, fl = now - R.flT < TW_T.fl; // (v0.110 ret: 부서져서 새 차를 기다리는 중)
     const right = w.gone ? ko('나감') : r.out !== null ? ko('탈락') : ret ? (r.car.legs ? ko('쓰러짐') : ko('리타이어')) : fl ? fmt(R.flTime) : r.finish !== null ? ko('완주') : gap === null ? '' : gap < 60 ? gap.toFixed(1) : fmt(gap);
@@ -3240,8 +3243,8 @@ function drawTower() {
     }
     if (R.arrT && now - R.arrT > TW_T.arrow) { li.classList.remove('gain', 'lose'); R.arrT = 0; }
   });
-  for (const [car, R] of TW.rows) if (!seen.has(car)) { R.li.remove(); TW.rows.delete(car); }
-  if (TW.n !== st.length) { TW.n = st.length; ol.style.setProperty('--n', st.length); }
+  for (const [car, R] of T.rows) if (!seen.has(car)) { R.li.remove(); T.rows.delete(car); }
+  if (T.n !== st.length) { T.n = st.length; ol.style.setProperty('--n', st.length); }
 }
 
 function drawResults() {
@@ -3271,10 +3274,10 @@ function drawResults() {
 // ---------- 리플레이 (v0.057 사용자 요청 "점수 종목에 따라 리플레이 — 드리프트 점수 때 그 사람 드리프트, 빠른 출발 때 빠르게 출발한 것") ----------
 // 레이스 동안 모든 차 모습을 적어 두고(REC), 점수 발표 때 항목마다 그 항목 1등 장면을 느리게 다시 보여 줌 (js/replay.js REPLAY), 장면이 짧으면 다시 처음부터
 const REC = new Recorder();
-const RPL = { on: null, views: [], dm: [] };
+const RPL = { on: null, views: [], dm: [], cp: {} };
 function replayStart(cat) {
   const R = cat ? replayFor(cat, SC.res, REC, cat.show === 'quick') : null, k = R ? REC.list.findIndex((c) => c.meta && c.meta.id === R.id) : -1;
-  RPL.on = R && k >= 0 ? { ...R, k, t: R.a, ct: 0, cam: { look: 0.8, ...R.cam, shift: boardShift() } } : null;
+  RPL.on = R && k >= 0 ? { ...R, k, t: R.a, ct: 0, cam: { look: 0.8, ...clearCam(R, (t) => REC.pose(k, t, RPL.cp), track), shift: boardShift() } } : null;
   RPL.dm = []; // (v0.058 장면이 바뀌면 부서짐도 처음부터)
   const tag = $('rpTag');
   if (tag) tag.hidden = !RPL.on;
