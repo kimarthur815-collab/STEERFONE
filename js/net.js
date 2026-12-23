@@ -16,9 +16,9 @@ export function randomCode(n = 5) {
 
 // (v0.207 사용자 "9.해": 공개 시험 서버 말고 Cloudflare로) 바로 못 닿는 망이면 Cloudflare 전달 서버(TURN)가 가운데서 전달해 줌.
 //   거기 들어갈 하루짜리 이름·비밀번호는 우리 작은 서버(server/relay.js)에서 받음. 못 받거나 그래도 안 붙으면 예전처럼 아래 '중계'로
-//   PASS: 그 서버 주소 'https://relay.steerfone.workers.dev' — 아직 안 켜져서 비워 둠 (비어 있으면 예전 그대로)
+//   PASS: 그 서버 주소 (v0.208에 켬. 비우면 예전 그대로)
 //   테스트용: ?turn=http://localhost:포트 → 거기서 받고, 바로 닿더라도 꼭 전달 서버로만 붙음
-const PASS = '', ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }]; // (ICE는 연결을 만들 때마다 읽음 — 비밀번호가 늦게 와도 다음 연결부터 들어감)
+const PASS = 'https://relay.steerfone.workers.dev', ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }]; // (ICE는 연결을 만들 때마다 읽음 — 비밀번호가 늦게 와도 다음 연결부터 들어감)
 const testTurn = () => (new URLSearchParams(location.search).get('turn') || '').match(/^http:\/\/localhost:\d+$/)?.[0];
 let pass = null;
 export function turnReady() { // 비밀번호 받기: 한 번만, 1.5초 넘게는 안 기다림

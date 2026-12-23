@@ -89,6 +89,9 @@ body:has(#hud:not([hidden])) #ver, body:has(#pick:not([hidden])) #ver, body:has(
 #ldName { position:absolute; z-index:2; left:var(--sl); bottom:6.75rem; font:400 clamp(2.5rem, calc(var(--vw) * 6), 5rem)/1 var(--fh); letter-spacing:-.035em; }
 .ld-road { position:absolute; z-index:2; left:0; right:0; bottom:3.25rem; height:.125rem; background:rgba(255,255,255,.45); animation:ldIn .25s .4s both; } /* (금방 끝나면 안 보임) */
 @keyframes ldIn { from { opacity:0; } }
+/* (v0.208) 온라인 방: 덮개 위의 방식 설명 — 방식 설명 카드(#ruleCard)와 같은 자리 */
+#ldRule { position:absolute; inset:0; z-index:1; background:linear-gradient(90deg, rgba(10,10,10,.74), rgba(10,10,10,.5) 60%, rgba(10,10,10,.3)); } #ldRule .sheet { width:min(21.875rem, 43%); bottom:auto; } #ldRule .tu-pic { position:absolute; right:var(--sr); top:1.75rem; width:min(25rem, 48%); } #ldRule .tu-pic svg { max-height:none; }
+#lrOk { position:absolute; right:0; bottom:6.25rem; width:min(19rem, 48%); }
 #ldCar { position:absolute; left:0; right:0; bottom:0; transform:translateX(-100%); will-change:transform; }
 #ldCar::before { content:''; position:absolute; right:calc(var(--vw) * 2.4 + 8rem); left:0; bottom:0; height:.125rem; background:var(--y); }
 .ld-car { position:absolute; right:calc(var(--vw) * 2.4); bottom:-.0625rem; width:9.75rem; aspect-ratio:600 / 173; }

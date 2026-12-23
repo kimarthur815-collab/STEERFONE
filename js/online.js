@@ -115,6 +115,7 @@ export class Online extends Emitter {
   get inRoom() { return this.role !== null; }
   // (v0.202) 맵을 바꿔도 방은 그대로: 친구는 새 맵을 다 만들면 알리고(sayReady), 방장은 다들 됐는지 봄(ready)
   ready(map) { return [...this.links.values()].every((l) => l.map === map); }
+  unready() { for (const l of this.links.values()) l.map = ''; } // (v0.208 출발할 때마다 새로 물어봄 — 방식 설명을 보고 나서 답함)
   sayReady(map) { if (this.role === 'guest' && this.host) this._send(this.host.ctl, { t: 'ready', map }); }
   // (v0.103 사용자 결정 '먼저 고른 사람 색') 다른 사람이 쓰는 색 { 색 번호: 자리 }, 지금 내 색 (방에 들어와 있으면 방장이 정한 것)
   takenColors(slot = this.slot) { const o = {}; for (const p of this.players) if (p.slot !== slot) o[p.color] = p.slot; return o; }

@@ -2,6 +2,7 @@
 // step: 'drive' | 'drift' | 'boost' | 'back' | 'light', dev: 'kb' 키보드 · 'wheel' 핸들 폰 · 'solo' 이 폰(기울이기) · 'wbtn'·'sbtn' 버튼, kind 탈것, color 탈것 색 번호
 import { ko } from './ko.js';
 import { asset } from './assets.js';
+import { SCORE } from './score.js';
 const RED = '#d8222b', ON = '#ffc400', KEY = '#26282c', INK = '#f2f3f5'; // (v0.170 새 화면: 누르는 건 노랑, 글쇠는 흰색)
 // 켜졌다 꺼지는 덮개: ts = [[켜짐, 꺼짐], …] (0~1)
 const blink = (ts, dur) => {
@@ -93,6 +94,11 @@ export function rulePic(rule, { kind = 'sport', color = 0, maps = [], n = 3 } = 
     const k = [0], p = [`${cx(0) - w} 62`]; for (let i = 0; i < n; i++) { const a = 0.02 + i * W; k.push(a, a + W * 0.4, a + W * 0.98); p.push(`${cx(i) - w * 0.9} 62`, `${cx(i)} 62`, `${cx(i)} 62`); } k.push(1); p.push(`${cx(n - 1)} 62`);
     s += `<g>${anim('translate', dur, p, k.map((x) => +x.toFixed(3)))}${veh(kind, color, 58, 40)}</g><path d="M18 98H302" stroke="#3a3d45" stroke-width="2"/>`
       + `<g opacity="0">${CUP(76, 128, 1.3)}${blink([[0.84, 0.98]], dur)}</g>` + word(252, 129, ko('가장 높으면 우승'), [[0.84, 0.98]], dur, '#ffcf1a', 13);
+  } else if (rule === 'race') { // 기본 (v0.208): 늦게 들어와도 기술 점수를 더해 이김
+    const [p1, p2] = SCORE.pos, add = p1 - p2 + 30, foe = kind === 'classic' ? ['sport', 3] : ['classic', 3], row = (y, k, c, t) => `<g transform="translate(0 ${y})"><g>${anim('translate', dur, ['-60 0', '-60 0', '52 0', '52 0'], [0, 0.02, t, 1])}${veh(k, c, 68, 44)}</g></g>`;
+    s = `<path d="M0 66H320M0 136H320" stroke="#3a3d45" stroke-width="2"/><path d="M98 10V140" stroke="#f2f3f5" stroke-width="5" stroke-dasharray="6 6"/>` + row(62, ...foe, 0.14) + row(132, kind, color, 0.24)
+      + word(168, 40, ko`${1}등 +${p1}점`, [[0.16, 0.98]], dur, INK, 14) + word(168, 98, ko`${2}등 +${p2}점`, [[0.26, 0.98]], dur, INK, 14) + word(168, 121, `${ko('드리프트')} +${add}`, [[0.44, 0.98]], dur, ON, 14)
+      + word(270, 40, ko`합계 ${p1}점`, [[0.62, 0.98]], dur, INK, 15) + word(270, 98, ko`합계 ${p2 + add}점`, [[0.62, 0.98]], dur, ON, 15) + word(270, 121, ko('가장 높으면 우승'), [[0.76, 0.98]], dur, '#ffcf1a', 11);
   } else { // 서바이벌: 한 바퀴마다 맨 뒤가 펑
     const K = [['classic', 3], ['horse', 2], ['bike', 1]].filter(([q]) => q !== kind), list = [[kind, color], ...K, ['rc', 5]].slice(0, 4), at = [262, 188, 116, 46], T = [0.72, 0.48, 0.24];
     s = `<rect x="-160" y="44" width="640" height="72" fill="#3a3d45"/><path d="M-160 46H480M-160 114H480" stroke="#f2f3f5" stroke-width="2"/><path d="M-200 80H520" stroke="#f2f3f5" stroke-width="2.5" stroke-dasharray="22 18" opacity=".7"><animate attributeName="stroke-dashoffset" dur=".4s" repeatCount="indefinite" values="0;40"/></path>`;

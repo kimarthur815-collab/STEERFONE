@@ -45,6 +45,13 @@ def main():
         guest.screenshot(path=f'{OUT}/on-1-guest-room.png')
 
         host.click('#startBtn'); host.click('#pkNext'); host.click('#mapCards .mapcard.on', timeout=120000)
+        # (v0.208) 이 방식이 처음인 사람은 맵이 그대로여도 설명부터 보고, 다들 '알겠어요'를 누르면 같이 출발
+        for pg in pages:
+            pg.wait_for_selector('#lrOk', state='visible', timeout=30000)
+        print('room rule', [pg.inner_text('#lrTitle') for pg in pages], guest.inner_text('#lrLines').split('\n'))
+        guest.screenshot(path=f'{OUT}/on-1-guest-rule.png')
+        for pg in pages:
+            pg.click('#lrOk')
         for pg in pages:
             pg.wait_for_function("window.__sf.mode === 'grid'", timeout=30000)
         ids = [pg.evaluate("window.__sf.others.map((c) => c.meta.id + (c.remote ? '*' : ''))") for pg in pages]
