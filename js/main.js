@@ -299,7 +299,7 @@ const TEST = { hold: false, lights: null, botsHeld: false, rdt: null, manual: fa
 // 볼 차는 버튼으로, 온라인에서는 내가 끝난 뒤 친구 차도). car = 보는 차 (null = 내 차), t = 그 차가 끝난 뒤 지난 시간
 const WATCH = { car: null, t: 0 };
 const AFTER = { finish: 4, next: 3 }; // 완주 뒤 3인칭으로 보는 시간, 보던 차가 끝나면 다음 차로 넘어가기까지 (초, 임시값) // (테스트: lights = 출발 신호 켜진 줄 수 고정)
-let tipTimer = 0, wrongT = 0;
+let tipTimer = 0, wrongT = 0, wrongT2 = 0;
 
 function placeAtStart() {
   if (!track) return; // (아직 맵을 만드는 중 — 다 되면 enterMap이 세움)
@@ -567,7 +567,7 @@ function startGame(tut = false) { // tut: (v0.075) 튜토리얼 — 자유 주�
     kitsThen(cars, () => beginRace({ laps: menu.laps, level: menu.level, cars, split: true }, 'me'));
     return;
   }
-  wrongT = 0;
+  wrongT = wrongT2 = 0;
   SND.startT = 0; SND.beepN = 0; SND.fin = false; SND.pass.clear(); SND.brk = 0; SND.wallT = 0; SND.gear = '';
   startSound(menu.car); // 시동
   if (world.winterView) world.winterView.resetMen(); if (world.cityW) world.cityW.reset();
@@ -617,7 +617,7 @@ function beginRace(msg, myId) {
   else if (rule === 'gp') GP.cars = gpKeep(msg.cars, GP.cars);
   if (rule === 'surv') msg.laps = survLaps(msg.cars.length); // (한 바퀴에 한 대씩)
   else if (rule === 'gp') msg.laps = GP_LAPS; // (v0.157 그랑프리는 맵마다 한 바퀴)
-  wrongT = 0;
+  wrongT = wrongT2 = 0;
   if (TUT.on) tutStop(); // (v0.075 온라인 방장이 출발하면 튜토리얼은 끝)
   ghostStop();
   jumpReset(); // (v0.074 레이스: 첫 바퀴 첫 점프)
@@ -2690,7 +2690,7 @@ function tickFrame(now) {
     if (race && !race.over && ['race', 'finish', 'watch'].includes(screen)) endTick(dt);
     if (screen === 'score') scoreTick(rdt);
     if (race && ['race', 'finish', 'watch', 'score'].includes(screen)) partyTick(rdt);
-    wrongT = ['race', 'free'].includes(screen) && player.vAlong < -2 && !player.out ? wrongT + dt : 0; // 코스 반대 방향 (맵 밖에선 안 셈)
+    { const back = (c, t) => (['race', 'free'].includes(screen) && c.vAlong < -2 && !c.out ? t + dt : 0); wrongT = back(player, wrongT); wrongT2 = isSplit() && p2car ? back(p2car, wrongT2) : 0; } // 코스 반대 방향 (맵 밖에선 안 셈) (v0.216 2P도 — 1P 쪽에만 '역주행'이 떴음)
     offTick(dt);
     stuckTick(0, player, input, dt); if (isSplit() && p2car) stuckTick(1, p2car, input2, dt); // (v0.158)
     if (TUT.on) tutTick(rdt, now); // (v0.075)
@@ -2877,8 +2877,7 @@ function hud() {
   noteTick();
   const nowR = performance.now() / 1000, dtR = Math.min(0.2, nowR - (DR.at || nowR)); DR.at = nowR;
   if (isSplit() && p2car && $('notes2')) { noteTick(p2car.dmg, $('notes2')); hud2(); rateTick(2, driving() ? p2car : null, dtR); }
-  $('wrong').hidden = wrongT < 1;
-  $('wrong').classList.toggle('small', wrongT >= 2.5); // (v0.053 사용자 요청 "역주행 한번 크게 뜬 다음에 작게, 화면 덜 가리게": 1.5초 크게 → 위로 작게)
+  for (const [el, t] of [[$('wrong'), wrongT], [$('wrong2'), wrongT2]]) if (el) { el.hidden = t < 1; el.classList.toggle('small', t >= 2.5); } // (v0.053 사용자 요청 "역주행 한번 크게 뜬 다음에 작게, 화면 덜 가리게": 1.5초 크게 → 위로 작게)
   if (!driving()) { rateHide(); return; }
   rateTick(1, focusCar(), dtR);
   drawDamage();
@@ -2932,6 +2931,7 @@ function p2Hud() {
   const n2 = $('notes').cloneNode(false); n2.id = 'notes2'; $('notes').after(n2);
   const r2 = $('retire').cloneNode(true); r2.id = 'retire2'; r2.hidden = true; $('retire').after(r2);
   const o2 = $('own').cloneNode(true); o2.id = 'own2'; o2.hidden = true; $('own').after(o2);
+  const w2 = $('wrong').cloneNode(true); w2.id = 'wrong2'; w2.hidden = true; $('wrong').after(w2);
   H2.q = (sel) => rb2.querySelector(sel);
   H2.zones = [...rb2.querySelectorAll('.d-z')]; H2.parts = [...rb2.querySelectorAll('[data-p]')];
 }

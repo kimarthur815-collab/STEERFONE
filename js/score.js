@@ -236,7 +236,7 @@ const TITLES = [
   { key: 'back', name: ko('최고의 오뚝이'), v: (x) => (x.st.deaths || []).length || null, show: (x) => ko`${x.st.deaths.length}번 부서져도 다시 달림` },
   { key: 'dealt', name: ko('최고의 몸싸움'), two: ko('몸싸움'), v: (x) => (x.dealt >= 15 ? x.dealt : null), show: (x) => ko`내구도 ${Math.round(x.dealt)}% 깎음` },
   { key: 'clean', name: ko('최고의 모범 운전'), two: ko('모범 운전'), v: (x) => (x.st.clean >= 200 ? x.st.clean : null), show: (x) => ko`안 부딪히고 ${x.st.clean >= 1000 ? `${(x.st.clean / 1000).toFixed(1)}km` : `${Math.round(x.st.clean)}m`}` },
-  { key: 'safe', name: ko('가장 멀쩡함'), v: (x) => (x.st.taken != null && x.st.taken < 60 && !(x.st.deaths || []).length ? -x.st.taken : null), show: (x) => ko`내구도 ${Math.round(x.st.taken)}%만 깎임` },
+  { key: 'safe', name: ko('가장 멀쩡함'), v: (x) => (x.st.taken != null && x.st.taken < 60 && !(x.st.deaths || []).length ? -x.st.taken : null), show: (x) => (Math.round(x.st.taken) ? ko`내구도 ${Math.round(x.st.taken)}%만 깎임` : ko('하나도 안 깎임')) },
   { key: 'tough', name: ko('최고의 맷집'), v: (x) => (x.st.taken >= 40 ? x.st.taken : null), show: (x) => ko`내구도 ${Math.round(x.st.taken)}% 맞고도 달림` },
   { key: 'first', name: ko('가장 먼저 완주'), v: (x) => (x.e.finished && x.e.order === 1 ? 1 : null), show: () => '' },
 ];
