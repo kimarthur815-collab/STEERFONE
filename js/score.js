@@ -12,7 +12,7 @@ export const SCORE = {
   start: [150, 100, 60, 30], jumpStart: 150, // (v0.051 사용자 결정 '반응 순서대로') 빠른 출발: 반응이 빠른 차례대로, 부정 출발은 빼기 (js/start.js)
   top: { from: 100, k: 2, max: 360 }, // 최고 속도: 시속 100km 넘은 만큼 × 2
   lap: [200, 130, 70, 30], // 가장 빠른 바퀴: 빠른 차례대로
-  drift: { minDeg: 10, endDeg: 6, endT: 0.35, minKmh: 30, base: 8, k: 0.1, max: 400, // 한 번 드리프트: (옆으로 미끄러진 각 − 8°) × 속도(m/s) × 초 × 0.1
+  drift: { minDeg: 10, endDeg: 6, endT: 0.35, minKmh: 30, base: 8, k: 0.05, max: 400, // 한 번 드리프트: (옆으로 미끄러진 각 − 8°) × 속도(m/s) × 초 × 0.05 (v0.209 누르는 동안 버티게 바뀌어 길게 하기 쉬워진 만큼 0.1 → 0.05: 시속 100km에서 끝까지 꺾어 1초 GOOD · 2초 GREAT · 4초쯤 PERFECT 점수)
   // (v0.060 사용자 요청 "드리프트 하는 거에 따라 bad·great·perfect, 잘하면 점수 높게" — 사용자 결정: 점수 + 깔끔함, PERFECT ×2 · GREAT ×1.5 · GOOD ×1 · BAD 0)
   //   끝날 때 쌓인 점수로 GOOD(min 넘게)·GREAT·PERFECT → 각 흔들림(처음 hold초·마지막 lag초 빼고 각의 표준편차)이 steady° 이하면 한 단계 위, sloppy° 넘으면 한 단계 아래 (GOOD~PERFECT, 잰 시간 measure초 밑이면 그대로),
   //   min 넘게 쌓였는데 벽·차에 닿거나 구르거나 복귀하거나 스핀(뒤로 미끄러짐)하면 BAD = 그 드리프트 0점. min 밑은 평가 없이 그대로

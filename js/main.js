@@ -2127,7 +2127,7 @@ function feel(now, offroad, hit) {
   if (offroad && kmh > 20 && now - VIB.road > 130) { buzz(22); VIB.road = now; return; } // 길 밖 (갓길·흙)
   if (player.kerb && kmh > 25 && now - VIB.road > 85) { buzz(12); VIB.road = now; return; } // (v0.044 서킷) 연석: 잘게 드르륵
   if ((player.hbPulled || 0) !== (VIB.hb || 0)) { const same = VIB.hbCar === player; VIB.hb = player.hbPulled || 0; VIB.hbCar = player; if (same) { buzz(35); return; } } // 사이드 당김 (v0.039)
-  if (player.hb && kmh > 10 && now - VIB.slip > 60) { buzz(16); VIB.slip = now; return; } // 사이드로 뒷바퀴 미끄러짐
+  if (player.hb && Math.abs(player.v) > 1.5 && now - VIB.slip > 60) { buzz(16); VIB.slip = now; return; } // 사이드로 뒷바퀴 미끄러짐
   const slip = Math.abs(player.v) > 2.5 && kmh > 30;
   if (slip && now - VIB.slip > 110) { buzz(10); VIB.slip = now; return; } // 옆으로 미끄러짐
   if (player.gearLabel !== VIB.gear) { if (VIB.gear && kmh > 5) buzz(8); VIB.gear = player.gearLabel; } // 변속
@@ -2162,7 +2162,7 @@ function sounds(now, dt, offroad, hit) {
   if (!mine) offroad = offRoad(fc);
   const kmh = fc.kmh;
   const hbOn = fc.remote ? (fc.inGas || 0) > 0.5 && (fc.inBrk || 0) > 0.5 : fc.hb;
-  const slip = fc.out || offroad || kmh < 12 ? 0 : hbOn ? 1 : Math.max(0, Math.min(1, (Math.abs(fc.v) - 1.5) / 4));
+  const slip = fc.out || offroad || kmh < 12 ? 0 : hbOn ? Math.min(1, Math.abs(fc.v) / (kmh / 12)) : Math.max(0, Math.min(1, (Math.abs(fc.v) - 1.5) / 4)); // (v0.209 드리프트: 17° 넘게 빠지면 가장 크게)
   if ((fc.hbPulled || 0) !== (SND.hbN ?? -1)) { if (SND.hbN !== undefined && SND.hbFc === fc && !fc.legs && fc.kind !== 'rc' && fc.kind !== 'bit') sfx.play('handbrake', MIX.hb, 0.95 + Math.random() * 0.1); SND.hbN = fc.hbPulled || 0; SND.hbFc = fc; } // 사이드 당기는 소리 (v0.039)
   SND.wallT -= dt;
   const scrape = mine && SND.wallT > 0 && !player.out ? Math.max(0.25, Math.min(1, kmh / 120)) : 0;
@@ -2173,7 +2173,7 @@ function sounds(now, dt, offroad, hit) {
   { const bo = boostOf(fc) && !fc.legs; if (bo && !SND.boost && SND.boostFc === fc && active) sfx.play('boost-start', MIX.boost, 0.95 + Math.random() * 0.1); SND.boost = bo; SND.boostFc = fc; } // (v0.086 부스트 켤 때 쉬익)
   if (isSplit() && p2car) { // (v0.042 2인용) 2P 엔진·타이어·바람은 오른쪽 귀, 사이드 소리·벽 충돌도
     const c = p2car, k2 = c.kmh, off2 = offRoad(c), ok2 = c.out && c.out.upright ? c.out.kind : -1;
-    const slip2 = c.out || off2 || k2 < 12 ? 0 : c.hb ? 1 : Math.max(0, Math.min(1, (Math.abs(c.v) - 1.5) / 4));
+    const slip2 = c.out || off2 || k2 < 12 ? 0 : c.hb ? Math.min(1, Math.abs(c.v) / (k2 / 12)) : Math.max(0, Math.min(1, (Math.abs(c.v) - 1.5) / 4));
     const rough2 = (off2 && !c.out) || ok2 > 0 ? (k2 > 5 ? Math.max(0.25, Math.min(1, k2 / 80)) : 0) : 0;
     sfx.update({ active, rpm: c.kind === 'bike' ? c.rpm * 1.35 : c.rpm, redline: c.p.redline, throttle: screen === 'race' && !p2Done() ? input2.gas : 0, kmh: k2, slip: slip2, scrape: 0, offroad: rough2, startT: SND.startT, engineOff: c.dmg.dead, boost: boostOf(c), horse: c.legs, rc: c.kind === 'rc' && (c.big ? 2 : 1), /* (v0.191 2P 거대화 RC도 큰 소리) */ sled: c.kind === 'sled' && (c.sky > 0.02 ? 2 : 1), bit: c.kind === 'bit' }, 1);
     { const bo = boostOf(c) && !c.legs; if (bo && !P2.boost && active) sfx.play('boost-start', MIX.boost, 0.95 + Math.random() * 0.1, 0.55); P2.boost = bo; }

@@ -185,7 +185,7 @@ console.log('car ok');
   for (let i = 0; i < 200; i++) draftAll([lead, tail, side]);
   assert.ok(tail.draft > 0.5 && lead.draft < 0.01 && side.draft < 0.01, `slipstream ${tail.draft} ${lead.draft} ${side.draft}`);
 }
-// v0.039 사이드브레이크 (가속+브레이크 같이): 꽁무니가 빠져 드리프트 → 역핸들로 돌아옴, 사이드 없으면 거의 안 미끄러짐, 서 있으면 안 움직임
+// v0.039 드리프트 (가속+브레이크 같이): 꽁무니가 빠졌다가 놓으면 똑바로, 안 누르면 거의 안 미끄러짐, 서 있으면 안 움직임
 {
   const drive = (hb) => {
     const c = new Car(); c.reset(0, 0, 0, 0); c.u = 25; c.gear = 3;
@@ -195,49 +195,67 @@ console.log('car ok');
       const inp = t < 0.3 ? { steer: -0.6, gas: 1, brake: 0 } : t < 0.75 ? { steer: -0.7, gas: 1, brake: hb ? 1 : 0 } : t < 2.6 ? { steer: 0.35, gas: 1, brake: 0 } : { steer: 0, gas: 1, brake: 0 };
       c.step(1 / 240, inp, null);
       if (c.hb) pulled = c.hbPulled;
-      const b = Math.abs(Math.atan2(c.v, Math.abs(c.u))) * 57.3;
+      const b = slip(c);
       maxB = Math.max(maxB, b); endB = b;
     }
     return { maxB, endB, pulled, kmh: c.kmh };
   };
   const h = drive(true), n = drive(false);
-  assert.ok(h.maxB > 20 && h.maxB < 70, `사이드 최대 각 ${h.maxB}`);
-  assert.ok(h.endB < 8, `역핸들로 돌아옴 ${h.endB}`);
-  assert.ok(n.maxB < 10, `사이드 없으면 ${n.maxB}`);
+  assert.ok(h.maxB > 20 && h.maxB < 40, `드리프트 최대 각 ${h.maxB}`);
+  assert.ok(h.endB < 8, `놓으면 똑바로 ${h.endB}`);
+  assert.ok(n.maxB < 10, `안 누르면 ${n.maxB}`);
   assert.equal(h.pulled, 1);
   const s = new Car(); s.reset(0, 0, 0, 0);
   for (let i = 0; i < 240; i++) s.step(1 / 240, { steer: 0, gas: 1, brake: 1 }, null);
   assert.ok(Math.abs(s.u) < 0.05 && s.rpm > s.p.shiftUpRpm * 0.8, `서서 둘 다 ${s.u} ${s.rpm}`);
 }
-// v0.040 사용자 결정 "돌린 방향 유지": 사이드로 돌리고 놓으면 역핸들을 꺾어도 원래 방향으로 크게 되돌아 돌지 않고, 가는 방향이 차 방향을 따라감
+// v0.209 사용자 "누르는 동안 버텨 주기" · "거의 안 느려짐": 얼마나 오래 눌러도 30°쯤에서 버티고(스핀 없음), 탈것마다 같고, 시속 130km에서 1초에 10km 남짓만 느려짐
 {
-  const turn = (cs) => {
-    const c = new Car(); c.reset(0, 0, 0, 0); c.u = 60 / 3.6; c.gear = 2;
-    let hRel = null;
-    for (let i = 0; i < 3 * 240; i++) {
-      const t = i / 240, inp = t < 0.25 ? { steer: -1, gas: 0.3, brake: 0 } : t < 0.75 ? { steer: -1, gas: 1, brake: 1 } : t < 1.35 ? { steer: cs, gas: 1, brake: 0 } : { steer: 0, gas: 1, brake: 0 };
-      c.step(1 / 240, inp, null);
-      if (hRel === null && t >= 0.75) hRel = c.heading;
-    }
-    return { hRel: hRel * 57.3, h: c.heading * 57.3, beta: Math.abs(Math.atan2(c.v, c.u)) * 57.3, hold: c.hbExitT };
-  };
-  const a = turn(1), b = turn(0);
-  assert.ok(a.h > a.hRel - 12, `역핸들 꺾어도 덜 되돌아감 ${a.hRel.toFixed(0)}° → ${a.h.toFixed(0)}°`);
-  assert.ok(Math.abs(b.h - b.hRel) < 25 && b.beta < 3, `핸들 가운데: 그 방향 그대로 ${b.hRel.toFixed(0)}° → ${b.h.toFixed(0)}°, 미끄러짐 ${b.beta.toFixed(1)}°`);
+  const { VEHICLES } = await import('../js/vehicles.js');
+  for (const kind of Object.keys(VEHICLES)) for (const kmh of [60, 130, 200]) for (const side of [1, -1]) {
+    const c = new Car(); c.kind = kind; c.reset(0, 0, 0, 0); c.u = kmh / 3.6; c.gear = 4;
+    let lo = 99, hi = 0, v1 = 0;
+    for (let i = 0; i < 6 * 240; i++) { c.step(1 / 240, { steer: side, gas: 1, brake: 1 }, null); const b = slip(c); hi = Math.max(hi, b); if (i > 0.7 * 240) lo = Math.min(lo, b); if (i === 240) v1 = Math.hypot(c.u, c.v) * 3.6; assert.ok(c.u > 0, `${kind} 뒤로 돎`); }
+    assert.ok(lo > 24 && hi < (kind === 'sled' ? 42 : 36), `${kind} ${kmh}km/h 6초 내내 ${lo.toFixed(0)}~${hi.toFixed(0)}°`);
+    assert.ok(Math.sign(c.heading) === -side, '꺾은 쪽으로 돎');
+    if (kmh === 130) assert.ok(v1 > (kind === 'sled' ? 112 : 117) && v1 < 126, `${kind} 1초 뒤 시속 ${v1.toFixed(0)}km`);
+  }
+  // 핸들만큼: 반만 꺾으면 덜 빠지고, 가운데로 풀면 천천히 줄고, 반대로 꺾으면 반대쪽으로 넘어감. 안 꺾고 누르기만 하면 똑바로
+  const at = (f, sec) => { const c = new Car(); c.reset(0, 0, 0, 0); c.u = 30; c.gear = 4; for (let i = 0; i < sec * 240; i++) c.step(1 / 240, { steer: f(i / 240), gas: 1, brake: 1 }, null); return Math.atan2(c.v, c.u) * 57.3; };
+  const full = at(() => 1, 1.5), half = at(() => 0.4, 1.5), free = at((t) => (t < 1.5 ? 1 : 0), 1.7), gone = at((t) => (t < 1.5 ? 1 : 0), 4), flip = at((t) => (t < 1.5 ? 1 : -1), 2.5), none = at(() => 0, 1.5);
+  assert.ok(half > 15 && half < full - 6, `반만 꺾음 ${half.toFixed(0)}° < ${full.toFixed(0)}°`); assert.ok(free > 15 && gone < 3, `풀면 ${free.toFixed(0)}° → ${gone.toFixed(1)}°`);
+  assert.ok(flip < -28, `반대로 ${flip.toFixed(0)}°`); assert.ok(Math.abs(none) < 0.5, `안 꺾으면 ${none}`);
 }
-// v0.069 사용자 결정 "현실처럼 조금만 원래 방향으로": 핸들 가운데로 놓으면 당긴 때부터 돈 각도의 약 10%만 되돌아 돌고 그 방향 그대로
+// v0.040 사용자 결정 "돌린 방향 유지" · v0.069 "현실처럼 조금만 원래 방향으로": 놓으면 역핸들을 꺾고 있어도 돌린 방향을 거의 지키고(각의 10%쯤만 되돌아옴), 가는 쪽이 차가 보는 쪽을 따라감
 {
-  for (const [kmh, hbT] of [[60, 0.3], [60, 0.8], [100, 0.5]]) {
-    const c = new Car(); c.reset(0, 0, 0, 0); c.u = kmh / 3.6; c.gear = 2;
-    let h0 = null, peak = -1e9;
-    for (let i = 0; i < 4 * 240; i++) {
-      const t = i / 240, inp = t < 0.25 ? { steer: -1, gas: 0.3, brake: 0 } : t < 0.25 + hbT ? { steer: -1, gas: 1, brake: 1 } : { steer: 0, gas: 1, brake: 0 };
-      if (h0 === null && t >= 0.25) h0 = c.heading;
-      c.step(1 / 240, inp, null);
-      peak = Math.max(peak, c.heading);
+  for (const cs of [0, 1]) for (const [kmh, hbT] of [[60, 0.4], [60, 1.2], [100, 0.7], [150, 2]]) {
+    const c = new Car(); c.reset(0, 0, 0, 0); c.u = kmh / 3.6; c.gear = 3;
+    let rel = 0, b0 = 0, peak = -1e9;
+    const N = Math.round((hbT + 0.5) * 240);
+    for (let i = 0; i < N; i++) { const on = i < hbT * 240; if (!on && !rel) { rel = c.heading; b0 = slip(c); } c.step(1 / 240, { steer: on ? -1 : cs, gas: 1, brake: on ? 1 : 0 }, null); peak = Math.max(peak, c.heading); }
+    const back = (peak - c.heading) * 57.3;
+    assert.ok(back < 0.16 * b0 + 1, `${kmh}km/h ${hbT}초 핸들 ${cs}: ${b0.toFixed(0)}°에서 ${back.toFixed(1)}° 되돌아옴`); assert.ok(c.heading > rel - 0.1, '돌린 방향 그대로'); assert.ok(slip(c) < 5, `가는 쪽이 따라감 ${slip(c).toFixed(1)}°`);
+  }
+}
+// v0.209 길에서: 커브 앞에서 일찍·늦게 눌러도 벽에 안 박음 (핸들을 풀면서 놓으면 앞길 쪽으로 섬)
+{
+  const N = 720, R = 40, t = { open: false, wallHalf: 6, roadHalf: 4.5, seg: 1, count: N, length: N, x: [], y: [], tx: [], ty: [], wallAt: () => 6, surface: () => 0, gripAt: () => 1 }; // 곧은 길 300m → 반지름 40m로 90° 왼쪽 → 곧은 길
+  let x = 0, y = 0, h = 0; for (let i = 0; i < N; i++) { t.x.push(x); t.y.push(y); t.tx.push(Math.cos(h)); t.ty.push(Math.sin(h)); x += Math.cos(h); y += Math.sin(h); if (i >= 300 && i < 300 + Math.round(R * Math.PI / 2)) h += 1 / R; }
+  t.closest = (px, py, hint, z, q = {}) => { let b = 1e9, k = 0; for (let i = Math.max(0, hint - 12); i < Math.min(N, hint + 12); i++) { const d = (t.x[i] - px) ** 2 + (t.y[i] - py) ** 2; if (d < b) { b = d; k = i; } } return Object.assign(q, { i: k, s: k, tx: t.tx[k], ty: t.ty[k], nx: -t.ty[k], ny: t.tx[k], cx: t.x[k], cy: t.y[k], z: 0, gz: 0, d: -(px - t.x[k]) * t.ty[k] + (py - t.y[k]) * t.tx[k] }); };
+  for (const kmh of [70, 85, 100]) for (const early of [-6, 0, 8]) for (const late of [-0.15, 0, 0.2]) {
+    const c = new Car(); c.reset(t.x[260], t.y[260], 0, 0); c.hint = 260; c.collide = () => {}; c.u = kmh / 3.6; c.gear = 3; let mx = 0, on = false, off = 0;
+    for (let i = 0; i < 6 * 240 && c.hint < 420; i++) {
+      const V = Math.hypot(c.u, c.v), j = Math.min(N - 1, Math.round(c.hint + 9 + 0.5 * V)), e = Math.atan2(t.y[j] - c.y, t.x[j] - c.x) - c.heading - 0.6 * Math.atan2(c.v, c.u), st = Math.max(-1, Math.min(1, -2.6 * e));
+      if (c.hint > 296 - early && !off) on = true; if (on && c.hint > 300 + 63 - V * 0.45 + late * V) { on = false; off = 1; }
+      c.step(1 / 240, { steer: st, gas: 1, brake: on ? 1 : 0 }, t); mx = Math.max(mx, Math.abs(c.trackD));
     }
-    const back = (peak - c.heading) / (peak - h0);
-    assert.ok(back > 0.06 && back < 0.14, `${kmh}km/h ${hbT}초: 돈 각도의 ${(back * 100).toFixed(0)}% 되돌아옴`);
+    assert.ok(mx < 3.4, `${kmh}km/h ${early}m 일찍 ${late}초 늦게: 가운데에서 ${mx.toFixed(1)}m`);
+  }
+  // 핸들을 끝까지 꺾은 채 누르고만 있어도(키보드 초보) 안쪽 벽에 안 박고 따라감
+  for (const [kmh, from] of [[60, 298], [60, 304], [80, 298], [80, 304], [100, 298]]) {
+    const c = new Car(); c.reset(t.x[270], t.y[270], 0, 0); c.hint = 270; c.collide = () => {}; c.u = kmh / 3.6; c.gear = 3; let mx = 0;
+    for (let i = 0; i < 6 * 240 && c.hint < 358; i++) { const on = c.hint > from; c.step(1 / 240, { steer: on ? -1 : 0, gas: 1, brake: on ? 1 : 0 }, t); mx = Math.max(mx, Math.abs(c.trackD)); }
+    assert.ok(mx < 4.2, `${kmh}km/h ${from}m부터 꾹: ${mx.toFixed(1)}m`);
   }
 }
 // v0.043 사용자 요청 "급 브레이크해도 사이드 브레이크처럼 자국남게": 꽉 밟으면 자국 세기가 생기고, 살살 밟거나 사이드·느릴 땐 안 생김
@@ -256,7 +274,7 @@ console.log('car ok');
   for (let i = 0; i < 60; i++) h.step(1 / 240, { steer: 0, gas: 1, brake: 1 }, null);
   assert.equal(h.brkSkid, 0, '사이드는 따로 (뒷바퀴 자국)');
 }
-console.log('car brake·draft·sidebrake·brake marks ok');
+console.log('car brake·draft·drift·brake marks ok');
 
 // (v0.048) 부스트: 가속 두 번 누름 알아보기 · 힘 1.5배 · 최고 속도 +25km/h 안팎 · 게이지 (가득 3.5초 · 새로 켜려면 6% · 드리프트·슬립스트림으로 참)
 {
@@ -295,10 +313,10 @@ console.log('car brake·draft·sidebrake·brake marks ok');
   assert.ok(!c.boost.on, '브레이크(사이드)면 안 켬');
   st(false); st(true, 0, true); st(true);
   assert.ok(!c.boost.on, '출발 전(멈춤)에 두 번 누른 건 출발해도 안 켜짐');
-  // 드리프트로 참: 옆으로 30° 초속 25m 1초 → (30−8)×25×0.1×0.0025 ≈ +14% (+ 시간 1.5%)
+  // 드리프트로 참: 옆으로 30° 초속 25m 1초 → (30−8)×25×0.05×0.0025 ≈ +7% (+ 시간 1.5%)
   const d = new Car(); d.reset(0, 0, 0, 0); d.boost.g = 0;
   const a = (30 * Math.PI) / 180;
   for (let t = 0; t < 1; t += 1 / 240) { d.u = 25 * Math.cos(a); d.v = 25 * Math.sin(a); d.r = 0; d._boost(1 / 240, false, false, 25); }
-  assert.ok(d.boost.g > 0.12 && d.boost.g < 0.2, `드리프트로 ${d.boost.g.toFixed(3)}`);
+  assert.ok(d.boost.g > 0.07 && d.boost.g < 0.11, `드리프트로 ${d.boost.g.toFixed(3)}`);
   console.log(`boost ok: 최고 속도 ${t0.toFixed(0)} → ${t1.toFixed(0)}km/h, 가득 ${on.toFixed(1)}초`);
 }

@@ -76,7 +76,7 @@ const PI = Math.PI;
 const SUN_FIXED = { el: 52, az: 200 }, CIRCUIT_INLAND = 600;
 // (v0.050 사용자 요청 "사이드 브레이크 할 때 카메라 진짜 조금만 빠르게 차 보는 쪽으로"): 3인칭 카메라가 차 방향을 따라가는 빠르기(1/s)와
 //   드리프트 때 가는 쪽을 섞는 몫 — 사이드를 당기는 동안(hbIn초에 걸쳐) rate → hbRate, mix → hbMix (차가 도는 만큼 약 4° 덜 늦게 따라감)
-const CAM_YAW = { rate: 7, mix: 0.55, hbRate: 9.5, hbMix: 0.45, hbIn: 0.15, fast: [60, 200, 0.3] }; // (v0.054 사용자 요청 "빠르게 달릴 때 카메라가 살짝 더 빨리 좌우로 쫓아가게": 시속 fast[0] → fast[1]km에 빠르기 +fast[2]배까지, 메뉴 감도 world.camK를 곱함)
+const CAM_YAW = { rate: 7, mix: 0.55, hbRate: 9.5, hbMix: 0.7, hbIn: 0.15, fast: [60, 200, 0.3] }; // (v0.209 hbMix 0.45 → 0.7: 드리프트를 길게 하니 차 앞보다 가는 길이 화면 가운데에 오게) (v0.054 사용자 요청 "빠르게 달릴 때 카메라가 살짝 더 빨리 좌우로 쫓아가게": 시속 fast[0] → fast[1]km에 빠르기 +fast[2]배까지, 메뉴 감도 world.camK를 곱함)
 const RC_CAM = { back: 3.0, up: 1.35, pitch: 0.06 };
 const SLED_CAM = { back: 4.6, up: 1.1, pitch: 0.02 }; // (v0.149 사용자 "루돌프가 폰체고 시점이 가게": 카메라는 루돌프를 따라가고, 줄 끝 썰매(약 5m 뒤)를 넘겨 보게 더 뒤·위로) // (v0.131) RC카를 따라가는 카메라 (CHASE와 같은 뜻, pitch는 더함)
 const CHASE = { back: 5.8, up: 2.8, pitch: -0.27 };

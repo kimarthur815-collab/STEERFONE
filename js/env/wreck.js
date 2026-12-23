@@ -800,7 +800,7 @@ export class Wreck {
   _tires(look, v, pos, vel, dt) {
     if (v.offmap || v.sky > 0.15) { for (const k of look._skidKeys || []) this.skids.cut(k); return; } // 맵 밖은 _offFx (모래·흙·물)
     const sp = Math.hypot(v.u || 0, v.v || 0), lat = Math.abs(v.v || 0);
-    const rear = v.out || v.gone || sp < 3 ? 0 : v.hb ? Math.min(1, sp / 18) : Math.max(0, Math.min(1, (lat - 2.5) / 6));
+    const rear = v.out || v.gone || sp < 3 ? 0 : v.hb ? Math.min(1, sp / 18) * Math.min(1, lat / (0.3 * sp)) : Math.max(0, Math.min(1, (lat - 2.5) / 6)); // (v0.209 누르고만 있고 안 꺾으면 안 미끄러지니 연기도 없음)
     const bk = v.out || v.gone || sp < 3 ? 0 : (v.brk || 0) * TIRE.brakeMark;
     const ch = Math.cos(v.heading), sh = Math.sin(v.heading);
     const wheel = (lx, ly) => [v.x + lx * ch - ly * sh, v.y + lx * sh + ly * ch]; // 차 기준 앞 lx·왼쪽 ly → 게임 좌표

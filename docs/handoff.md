@@ -1,10 +1,11 @@
-# STEERFONE 인수인계 (v0.208, 2026-12-23)
+# STEERFONE 인수인계 (v0.209, 2026-12-23)
 
 새 대화에서 작업을 이어 갈 때 먼저 읽는 문서. 판마다의 자세한 기록과 사용자 결정은 `README.md` (맨 위 '지금은' 줄, '기록').
 
 ## 다음에 할 것 (v0.181, 2026-12-21 사용자 "인수인계 할 거 잇음 해")
 
 - **문제점 10개 (2026-12-23, 사용자 "게임의 문제점이랑 피드백을 10개정도 엄선해서 깊이 생각해 말해")**: 목록·근거·사용자 결정은 `docs/feedback-10.md`. 1번 v0.206, 4·5·6·8번 v0.207, 9번 v0.208에 올림. 남은 것: **3번 시안**(보여 주고 고르면 만들기). 2·7번은 "하지마", 10번은 사용자가 직접
+- **드리프트 (v0.209, 사용자 "그리고 드리프트가 너무 힘들어 특히 미끄러지는 거 좀 메커니즘 좀 바꾸자" → '누르는 동안 버텨 주기' · '거의 안 느려짐')**: `js/car.js` `_slide`(누르는 동안 타이어 힘 대신 각과 가는 길을 정함) · `_bend`(앞길 굽이와 벽까지 거리) · `_slideOut`(놓을 때 어디로 설지), 값은 `CAR.slide`. 상태는 `this.sl`(없으면 null, `out`이면 놓고 서는 중). 맵 밖은 `js/tumble.js` `ctl.slip`(버틸 각)·`TUMBLE.slide`. 시험 `tests/car.test.mjs`·`tests/offmap.test.mjs`. `tools/tut-e2e.py`는 예전 8단계 튜토리얼에 맞춘 것이라 지금은 2단계에서 멈춤 (고치지 않음)
 - **9번 Cloudflare 중계 (사용자 "9.해" · "응", v0.208에 켬)**: 사용자 계정에 만들어도 된다고 한 것은 전달 열쇠(TURN key) 하나 'STEERFONE', 작은 서버(Worker) 하나 'relay', 주소 이름 steerfone — 이 셋만 만듦. 서버 코드 `server/relay.js`, 게임 쪽 `js/net.js` `PASS`·`turnReady`. 서버 설정: `TURN_KEY_ID`(글), `TURN_KEY_TOKEN`(비밀), `LIMIT`(한 인터넷에서 1분 30번). 코드만 고쳐 다시 올릴 땐 비밀이 지워지지 않게 metadata에 `keep_bindings: ['secret_text', 'plain_text']`를 넣을 것(PUT /workers/scripts/relay). 열쇠의 비밀은 만들 때 한 번만 나오므로 채팅·저장소에 남기지 말 것. 잘 되나 보는 법: 게임 주소의 콘솔에서 `iceTransportPolicy: 'relay'`로 RTCPeerConnection 둘을 이어 보기
 - **온라인 방식 설명 (v0.208, 사용자 "맵 바꿀 때 온라인 방 사람 다 모드 설명 나오게좀")**: `js/main.js` `LDR`·`roomRule`·`roomOk`·`sayMap`·`friendsReady`. 방장의 `{t:'map', go:1}`에 친구가 설명을 다 본 뒤 `ready`로 답함. 출발할 때마다 `onlineNet.unready()`로 새로 물어봄 (다들 같은 맵이면 최대 10초, 맵이 다르면 25초만 기다림)
 - **쉬움에서 AI 사고 · 지름길로 가는 AI (v0.207)**: `js/ai.js` `_oops`(값은 `AI.oops`) · `_short`(값은 `AI.cut`, 길은 맵 정의의 `cuts` — `js/desert.js` `wash.path`, `js/city.js` `alley.drive`). `Driver`의 `cut` 기본값은 0이라 시험에서는 안 가고, 게임(`js/main.js`)만 `AI.cut`을 줌. 지름길에 있는 동안만 AI의 `autoReturn`을 끔

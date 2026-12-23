@@ -49,6 +49,16 @@ const offAt = (i, d, yaw, kmh = 0, auto = false) => {
   run(a, 8, { steer: 0, gas: 0, brake: 0 });
   assert.ok(!a.out, 'AI는 저절로 복귀');
 }
+// 2-1) 드리프트 (v0.209): 맵 밖에서도 누르는 동안 30°쯤에서 버티고 안 돌아감, 놓으면 바로 섬 (예전: 2초면 90° 넘게 돌고 시속 120km에선 뒤집힘)
+for (const kmh of [60, 100, 130]) for (const st of [1, -1]) {
+  tr.rails.reset();
+  const c = offAt(1400, 26, st > 0 ? 0.6 : 0, kmh); let lo = 99, hi = 0; // (도로 쪽으로 꺾을 땐 바깥을 보고 시작 — 가드레일에 안 닿게)
+  run(c, 0.2, { steer: 0, gas: 1, brake: 0 });
+  for (let i = 0; i < 1.4 / dt; i++) { c.step(dt, { steer: st, gas: 1, brake: 1 }, tr); if (!c.out) break; const b = st * Math.atan2(c.v, c.u) * 57.3; if (i > 0.6 / dt) { lo = Math.min(lo, b); hi = Math.max(hi, b); } }
+  assert.ok(lo > 22 && hi < 38, `맵 밖 ${kmh}km/h 각 ${lo.toFixed(0)}~${hi.toFixed(0)}°`);
+  run(c, 0.7, { steer: 0, gas: 1, brake: 0 });
+  assert.ok(Math.abs(Math.atan2(c.v, c.u)) * 57.3 < 4 && (!c.out || c.out.upright), '놓으면 바로 섬');
+}
 // 3) 바다: 얕은 곳은 느려지며 달리고, 깊어지면 떠서 멈춤 (R로만 복귀)
 {
   tr.rails.reset(); gap(60, 1);

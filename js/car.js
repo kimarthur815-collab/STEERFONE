@@ -60,18 +60,19 @@ export const CAR = {
   wallSpin: 0.35, // 벽에 부딪혔을 때 차가 도는 정도 (1 = 실제대로, 작을수록 벽을 따라 미끄러짐)
   // v0.038 사용자 요청 "자동차끼리 부딫혀도 부딫힌 느낌이랑 실감이 안나": 차끼리는 더 실제대로 (예전엔 벽처럼 0.35 · 튕김 0.2 · 마찰 0.3)
   carSpin: 0.8, carBounce: 0.3, carFric: 0.5, // 차끼리 부딪힐 때 도는 정도 · 튕김 · 옆으로 긁히는 마찰 (밀려 돌거나 엉덩이를 치면 돎)
-  // v0.039 사이드브레이크 (사용자 결정: 가속·브레이크를 같이 누르면): 뒷바퀴가 잠겨 미끄러짐(옆 접지 30%) → 뒤가 돌아 드리프트 시작.
-  // 거는 동안 엔진은 끊김(헛돎), 발 브레이크는 안 걸림. 떼면 드리프트 시간(driftHold초, 가속하며 옆으로 미끄러지는 동안 이어짐) 동안
-  // 자세 보조를 거의 끄고(10%), 뒷바퀴로 힘을 더 줄 수 있고(115%), 역핸들을 더 꺾을 수 있음(28°)
-  hbLock: 0.8, hbLat: 0.45, driftHold: 1.0, driftAssist: 0.1, driftTraction: 1.15, driftSteer: 28, hbMinSpeed: 3,
-  driftMax: 38, driftStab: 70000, // 드리프트 각이 이보다 커지면(도) 넘은 만큼 되돌리는 힘 (N·m/rad) — 끝없이 돌아 스핀하지 않게
-  // v0.040 사용자 결정 "돌린 방향 유지 (게임 느낌)": 사이드를 놓은 뒤 hbExit초 동안 차가 돌린 쪽을 계속 보고 (도는 빠르기가 초당 hbHold로
-  // 핸들이 원하는 만큼 — 돈 쪽으로 꺾었을 때만, 아니면 0 — 으로 맞춰지고, 되돌리는 자세 보조는 끔) 가는 방향도 차 방향으로 빨리 따라감
-  // (옆으로 미끄러지는 각이 초당 hbAlign로 줄어듦). 마지막 0.3초는 서서히 끝남
-  hbExit: 1.0, hbAlign: 4, hbHold: 7, hbHoldBack: 30,
-  // v0.069 사용자 결정 "현실처럼 조금만 원래 방향으로": 놓은 뒤 도는 게 멈추면, 당긴 때부터 돈 각도의 hbBack(10%)만큼 원래 방향으로
-  // 되돌아 돎 (남은 각을 hbBackT초 시간 상수로 줄여 0.4초쯤에 끝남) → 그 뒤엔 그 방향 그대로
-  hbBack: 0.1, hbBackT: 0.13,
+  // 드리프트 (v0.039 사용자 결정: 가속·브레이크를 같이 누르면). driftHold: 놓은 뒤에도 드리프트로 치는 초 (화면 표시·연기), hbMinSpeed(m/s) 넘게 앞으로 달릴 때만
+  // (v0.209 사용자 "드리프트가 너무 힘들어 특히 미끄러지는 거 좀 메커니즘 좀 바꾸자" → 고름: "누르는 동안 버텨 주기" · "거의 안 느려짐")
+  //   v0.208까지는 뒷바퀴가 잠겨 미끄러지는 진짜 같은 셈이라 0.5~0.7초만 눌러야 30°쯤이고, 1초면 옆으로 서고 1.5초면 돌아서 멈췄음
+  //   이제 누르는 동안은 타이어 셈 대신 _slide: 꽁무니가 빠진 각이 핸들만큼(끝까지 = ang°) 벌어져 거기서 버팀 — 저절로 더 돌지 않아 스핀이 없음. 가는 길은 핸들대로, 보통 코너보다 turn배 꺾임.
+  //     커브 쪽으로 꺾고 있으면 적어도 길이 꺾이는 만큼의 follow배는 저절로 따라 돎 (바깥으로 덜 밀림)
+  //   w·rate: 각이 벌어지는 빠르기(1/s)·한도(°/s) · keep: 핸들을 풀었을 때 각이 줄어드는 초 · way: 가는 길이 핸들을 따라오는 초 · full: 이 빠르기(m/s)부터 각이 다 벌어짐
+  //   v0(m/s)보다 빠르면 loss(1/s)로 천천히 느려지고(시속 130km에서 1초에 약 10km) 느리면 push(m/s²)까지 밂
+  //   look초 뒤에 벽이 near m 안이면 벽과 나란히 가게 도와줌(along: 길과 벌어진 각을 바로잡는 1/s) — 계속 꺾고 있어도 안쪽 벽에 안 박고, 바깥이면 edge[0]배까지 더 꺾이고 edge[1]m/s²까지 더 느려짐. 뚫린 자리(지름길 입구)는 안 막음
+  //   slow: 두 페달을 다 누르고 있어 브레이크를 못 밟으니, 앞길이 못 돌 만큼 좁으면 넘치는 빠르기 × 1/s로 [0], 많아야 [1]m/s² 느려짐
+  //   놓으면 out(1/s) 빠르기로 똑바로 섬: 가는 쪽이 차가 보는 쪽을 따라감, back만큼만 차가 원래 방향으로 (사용자 결정 v0.040 "돌린 방향 유지" · v0.069 "현실처럼 조금만 원래 방향으로").
+  //     핸들을 풀면서 놓으면 그 사이에 있는 앞길 쪽으로 섬 (적어도 aim만큼은 차가 보는 쪽으로)
+  driftHold: 1.0, hbMinSpeed: 3,
+  slide: { ang: 34, turn: 1.25, follow: 0.9, w: 9, rate: 170, keep: 0.5, way: 0.18, full: 11, v0: 22, loss: 0.19, push: 2.5, near: [4.2, 2.4], look: 0.35, along: 3.5, edge: [0.5, 5], slow: [1.5, 8], out: 8, back: 0.1, aim: 0.1, hold: 0.5, back2: 0.7 },
   // v0.043 사용자 요청 "급 브레이크해도 사이드 브레이크처럼 자국남게": 발 브레이크로 skidBrakeG(g)보다 세게 서면 네 바퀴에 자국
   // (skidBrakeSpan g 더 세면 가장 진하게, 초속 skidBrakeSpeed m 밑에선 안 남음). ABS 차 꽉 = 약 1.17g, 내 차(ABS 없음) 꽉 = 약 1.4~1.6g
   skidBrakeG: 0.8, skidBrakeSpan: 0.4, skidBrakeSpeed: 6,
@@ -102,7 +103,7 @@ export const BOOST = {
   start: 0.4, // 레이스·자유 주행 처음 게이지
   min: 0.06, // 이보다 적으면 새로 못 켬
   time: 0.015, // 1초에 저절로 (가득 = 약 67초)
-  drift: 0.0025, // 드리프트 점수 1점마다 (점수 합산과 같은 셈: (옆 미끄럼 각 − 8°) × 속도 × 초 × 0.1 → 100점 = 25%)
+  drift: 0.0025, // 드리프트 점수 1점마다 (점수 합산과 같은 셈: (옆 미끄럼 각 − 8°) × 속도 × 초 × 0.05 → 100점 = 25%. v0.209 드리프트가 쉬워진 만큼 0.1 → 0.05)
   draft: 0.08, // 슬립스트림 1초에 (가장 셀 때)
   air: 0.25, // 맵 밖에서 공중에 뜬 1초에
 };
@@ -288,7 +289,7 @@ export class Car {
     if (B.on) { B.g = Math.max(0, B.g - dt / (this._kind === 'bike' ? BIKE.dur : BOOST.dur)); return; }
     let add = BOOST.time + BOOST.draft * (this.draft || 0);
     const beta = sp > 3 ? Math.abs(Math.atan2(this.v, Math.abs(this.u))) * (180 / Math.PI) : 0;
-    if (beta > 10 && sp > 8.3) add += (beta - 8) * sp * 0.1 * BOOST.drift;
+    if (beta > 10 && sp > 8.3) add += (beta - 8) * sp * 0.05 * BOOST.drift;
     B.g = Math.min(1, B.g + add * dt);
   }
 
@@ -319,7 +320,7 @@ export class Car {
     B.on = B.was = this.robotOn = false; B.reqWas = req;
     let add = BOOST.draft * (this.draft || 0);
     const beta = sp > 3 ? Math.abs(Math.atan2(this.v, Math.abs(this.u))) * (180 / Math.PI) : 0;
-    if (beta > 10 && sp > 8.3) add += (beta - 8) * sp * 0.1 * BOOST.drift;
+    if (beta > 10 && sp > 8.3) add += (beta - 8) * sp * 0.05 * BOOST.drift;
     B.g = Math.min(1, B.g + add * dt);
   }
 
@@ -331,7 +332,7 @@ export class Car {
     B.reqWas = req;
     let add = BOOST.time + BOOST.draft * (this.draft || 0);
     const beta = sp > 3 ? Math.abs(Math.atan2(this.v, Math.abs(this.u))) * (180 / Math.PI) : 0;
-    if (beta > 10 && sp > 8.3) add += (beta - 8) * sp * 0.1 * BOOST.drift;
+    if (beta > 10 && sp > 8.3) add += (beta - 8) * sp * 0.05 * BOOST.drift;
     B.g = Math.min(1, B.g + add * dt);
   }
   // (v0.135) RC카 거대화: 가득 차야 쓰고, 거대한 동안 게이지가 닳음. 평소엔 부스트와 같은 법으로 참
@@ -434,7 +435,7 @@ export class Car {
     const B = this.boost;
     let add = BOOST.time + BOOST.draft * (this.draft || 0);
     const beta = sp > 3 ? Math.abs(Math.atan2(this.v, Math.abs(this.u))) * (180 / Math.PI) : 0;
-    if (beta > 10 && sp > 8.3) add += (beta - 8) * sp * 0.1 * BOOST.drift;
+    if (beta > 10 && sp > 8.3) add += (beta - 8) * sp * 0.05 * BOOST.drift;
     B.g = Math.min(1, B.g + add * k * dt);
   }
   // 거대한 RC카에 튕긴 뒤: 옆으로 비켜난 뒤 끌리듯 느려짐 (핸들은 그대로)
@@ -540,8 +541,7 @@ export class Car {
     this.abs = this.abs !== false; // AI식 브레이크 (사람 차는 false: 더 세고 페달이 서서히)
     this.brakeIn = 0; // ABS 없을 때 실제 페달 (0.3초에 걸쳐 들어감)
     this.brkSkid = 0; // 급브레이크 자국 세기 (v0.043)
-    this.hb = false; this.driftT = 0; this.hbRev = 0; this.hbExitT = 0; this.hbDir = 0; // 사이드브레이크 (v0.039), 놓은 뒤 방향 유지 (v0.040)
-    this.hbYaw = 0; this.hbBack = 0; // (v0.069) 당긴 뒤 돈 각도 · 되돌아 돌 남은 각 (−1 = 아직 도는 중)
+    this.hb = false; this.driftT = 0; this.hbRev = 0; this.sl = null; // 드리프트 (sl: v0.209 버티는 중이거나 놓고 서는 중의 셈)
     this.draft = 0; // 슬립스트림 세기 0~1 (draftAll이 정함)
     this.roll = 0; // 옆으로 기운 각 (rad, 맵 밖으로 날아갈 때만)
     this.breach = null; // 방금 가드레일을 뚫음 { side, t: 남은 초 }
@@ -624,6 +624,48 @@ export class Car {
     this._step(dt, inp, track);
     if (this._kind === 'sled') towStep(this, dt, track, true); else if (this.tow) this.tow = null;
   }
+  // (v0.209) 드리프트 한 걸음: 앞·옆·도는 빠르기의 변화와 화면에 쓸 가속도. s: 핸들(-1..1, + = 왼쪽), aMax: 이 땅에서 옆으로 버티는 가속도, pull: 가는 쪽으로 밀거나 당기는 가속도
+  _slide(dt, s, aMax, pull, track) {
+    const P = this.p.slide, L = this.sl, V = Math.hypot(this.u, this.v), b = Math.atan2(this.v, this.u), k = Math.abs(s), ang = P.ang * D2R, lim = V / 7; // lim: 가장 작게 도는 반지름 7m
+    let bd, w; // 각이 벌어지는 빠르기 · 가는 길이 꺾이는 빠르기
+    if (L.out) { // 놓음: 각이 0으로
+      if (V < 2 || Math.abs(this.r - L.r) > 0.05 || Math.abs(b - L.b) > 0.03) { this.sl = null; return null; } // (느리거나 부딪혔으면 그냥 타이어에 맡김)
+      const g = this._bend(track, V, L.dir, this.heading + b); let w1 = Math.min(lim, (Math.max(0, s * L.dir) * aMax * 0.95) / V); // (서는 동안 역핸들은 안 먹음 — v0.040 "돌린 방향 유지")
+      w1 += (Math.min(w1, g.near * V - P.along * g.skew) - w1) * g.inn; L.w += (L.dir * w1 - L.w) * (1 - Math.exp((-2 * dt) / P.way));
+      bd = L.bd + (-P.out * P.out * b - 2 * P.out * L.bd) * dt; w = L.w + L.q * (1 - g.inn) * bd; L.along = pull; // (안쪽 벽이 가까우면 가던 쪽 그대로)
+      if (Math.abs(b) < 1 * D2R && Math.abs(bd) < 0.1) this.sl = null;
+    } else {
+      const a = -Math.sign(s) * ang * k * (2 - k) * Math.min(1, V / P.full); // 핸들이 바라는 각 (꽁무니는 도는 바깥쪽으로)
+      L.a = Math.abs(a) >= Math.abs(L.a) || (a * L.a < 0 && k > 0.25) ? a : a + (L.a - a) * Math.exp(-dt / P.keep); // 더 꺾으면 바로, 풀면 천천히
+      const g = this._bend(track, V, s, this.heading + b), cap = Math.min(lim, (P.turn * aMax) / V), over = g.far > 0 ? V - Math.sqrt((P.turn * aMax * 0.95) / g.far) : 0; // cap: 가장 많이 꺾이는 빠르기, over: 앞길을 돌기엔 넘치는 빠르기
+      let w1 = Math.max(k * cap, Math.min(cap, clamp((k - 0.1) / 0.35, 0, 1) * P.follow * g.near * V)); const par = g.near * V - P.along * g.skew; // par: 길과 나란히 가는 빠르기
+      w1 += (Math.min(w1, par) - w1) * g.inn; w1 += (Math.max(w1, Math.min(cap * (1 + P.edge[0]), par)) - w1) * g.out; // 벽 가까이에선 벽을 따라감 (안쪽이면 덜, 바깥이면 더 꺾임)
+      L.w += (Math.sign(s) * w1 - L.w) * (1 - Math.exp(-dt / P.way));
+      const b0 = L.w - this.r; bd = clamp(b0 + (P.w * P.w * (L.a - b) - 2 * P.w * b0) * dt, -P.rate * D2R, P.rate * D2R); w = L.w; // 각은 넘치지 않는 스프링으로 버팀
+      L.along = pull + (V > P.v0 ? -P.loss * (V - P.v0) * (0.4 + 0.6 * Math.min(1, Math.abs(b) / ang)) - P.edge[1] * g.out * clamp(0.3 - 5 * g.skew, 0, 1) - clamp(over * P.slow[0], 0, P.slow[1]) : Math.min(P.push, 0.4 * (P.v0 - V)));
+    }
+    const b1 = b + bd * dt, V1 = Math.max(0, V + L.along * dt);
+    L.bd = bd; L.b = b1; L.r = w - bd; L.side = V * L.w;
+    L.du = (V1 * Math.cos(b1) - this.u) / dt; L.dv = (V1 * Math.sin(b1) - this.v) / dt; L.dr = (L.r - this.r) / dt;
+    return L;
+  }
+  // 꺾은 쪽(s)에서 본 길: near 지금 달릴 데(0.2~0.5초 앞)가 꺾인 정도(1/m), far 1.1초 앞까지 가장 센 데, inn·out 안쪽·바깥 벽에 가까운 정도(0~1, 벽이 뚫린 자리는 0), skew 가는 쪽(dir)이 길보다 안쪽을 보는 각
+  _bend(track, V, s, dir) {
+    const o = this._bd || (this._bd = { near: 0, far: 0, inn: 0, out: 0, skew: 0 }); o.near = o.far = o.inn = o.out = o.skew = 0; if (!track || !track.tx || Math.abs(s) < 0.1) return o;
+    const P = this.p.slide, T = track, N = T.count, n = Math.max(1, Math.round(8 / T.seg)), sg = Math.sign(s), h = this.hint, d = sg * this.trackD, W = T.wallAt(h), R = T.rails;
+    for (let k = 0; k < 4; k++) { const i = (h + Math.round(((0.2 + 0.3 * k) * V) / T.seg)) % N, j = (i + n) % N, c = ((T.tx[i] * T.ty[j] - T.ty[i] * T.tx[j]) * sg) / (n * T.seg); if (k < 2) o.near = Math.max(o.near, c); o.far = Math.max(o.far, c); }
+    const gone = (side) => !!R && (R.broken[side][R.panelAt(this.trackS)] || R.broken[side][R.panelAt(this.trackS + 0.4 * V)]), at = (m) => clamp((P.near[0] - m) / (P.near[0] - P.near[1]), 0, 1), left = s > 0 ? 0 : 1;
+    o.skew = sg * Math.asin(clamp(T.tx[h] * Math.sin(dir) - T.ty[h] * Math.cos(dir), -1, 1)); const d1 = d + P.look * V * Math.sin(o.skew); // d1: look초 뒤에 있을 데
+    if (W - d1 < P.near[0] && !gone(left)) o.inn = at(W - d1); if (W + d1 < P.near[0] && !gone(1 - left)) o.out = at(W + d1); return o;
+  }
+  // 드리프트를 놓음: 가던 쪽(q 0)과 차가 보는 쪽(q 1) 사이 어디로 설지 정함
+  _slideOut(track, s) {
+    const P = this.p.slide, L = this.sl, V = Math.hypot(this.u, this.v), b = Math.atan2(this.v, this.u), dir = L.dir = -Math.sign(b) || 1; L.out = true; L.q = 1 - P.back;
+    if (!track || !track.tx || !track.wallAt || Math.abs(b) < 0.05 || Math.abs(this.trackD) > track.wallAt(this.hint)) return;
+    const i = (this.hint + Math.round((6 + 0.5 * V) / track.seg)) % track.count, d = this.trackD * 0.5; // 앞길에서 볼 곳 (지금 옆으로 비킨 만큼의 반)
+    const to = Math.atan2(track.y[i] + track.tx[i] * d - this.y, track.x[i] - track.ty[i] * d - this.x) - this.heading - b, go = (Math.atan2(Math.sin(to), Math.cos(to)) * dir) / Math.abs(b);
+    const hold = clamp((s * dir - 0.35) / 0.4, 0, 1) * P.hold, q = clamp(go, P.aim, L.q); L.q = q + (L.q - q) * hold; // (핸들을 돈 쪽으로 꺾은 채 놓으면 차가 보는 쪽으로 좀 더)
+  }
   _step(dt, inp, track) {
     if (this.passT > 0) this.passT = Math.max(0, this.passT - dt); // (v0.133 막 뛰어내림: 잠깐 안 부딪힘)
     if (this.ride) { this._riding(dt, inp); return; } // (남의 차 위 — 자리는 rideAll이 옮김)
@@ -682,29 +724,22 @@ export class Car {
     const df = dfF + dfR;
     const aMax = mu * (G + df / m); // 이 속도에서 옆으로 버틸 수 있는 가속도
 
-    // --- 사이드브레이크·드리프트 (v0.039): 가속 + 브레이크 같이 (자동 후진 바꿔치기 전 원래 페달로) ---
-    const rawGas = clamp(+inp.gas || 0, 0, 1), rawBrk = clamp(+inp.brake || 0, 0, 1);
+    // --- 드리프트 (v0.039): 가속 + 브레이크 같이 (자동 후진 바꿔치기 전 원래 페달로) ---
+    const rawGas = clamp(+inp.gas || 0, 0, 1), rawBrk = clamp(+inp.brake || 0, 0, 1), sIn = -clamp(inp.steer || 0, -1, 1); // sIn: 핸들 (+ = 왼쪽)
     const hbOn = !dead && !inp.hold && rawGas > 0.5 && rawBrk > 0.5;
-    const hb = hbOn && sp > p.hbMinSpeed;
-    if (hbOn && !this.hb) { // 당김: 횟수(소리·진동·화면) + 앞이 살짝 숙여짐 (화면 출렁임)
+    const hb = hbOn && this.u > p.hbMinSpeed;
+    if (hbOn && !this.hb) { // 누름: 횟수(소리·진동·화면) + 앞이 살짝 숙여짐 (화면 출렁임)
       this.hbPulled = (this.hbPulled || 0) + 1;
       if (sp > p.hbMinSpeed) this.kickL = (this.kickL || 0) - Math.min(2.2, sp * 0.07);
-      this.hbYaw = 0; this.hbBack = -1; // (v0.069)
     }
-    if (!hbOn && this.hb && sp > p.hbMinSpeed && Math.abs(this.r) > 0.15) { this.hbExitT = p.hbExit; this.hbDir = Math.sign(this.r); } // 놓음: 돈 쪽 기억 (v0.040)
-    if (hbOn) this.hbExitT = 0;
     this.hb = hbOn;
-    if (hb) this.driftT = p.driftHold;
-    else if (this.driftT > 0) {
-      const betaNow = sp > 3 ? Math.abs(Math.atan2(this.v, Math.abs(this.u))) : 0;
-      if (rawGas > 0.3 && betaNow > 10 * D2R) this.driftT = Math.max(this.driftT, 0.5); // 가속하며 옆으로 가는 동안 이어짐
-      this.driftT = Math.max(0, this.driftT - dt);
-    }
-    const drift = clamp((this.driftT || 0) / 0.5, 0, 1); // 0 보통 ~ 1 드리프트
+    if (hb && !(this.sl && !this.sl.out)) this.sl = { a: Math.atan2(this.v, this.u), w: this.r + (this.sl ? this.sl.bd : 0), bd: 0, q: 0, dir: 0, out: false, r: 0, b: 0, du: 0, dv: 0, dr: 0, along: 0, side: 0 };
+    else if (!hb && this.sl && !this.sl.out) this._slideOut(track, sIn);
+    this.driftT = hb ? p.driftHold : Math.max(0, this.driftT - dt);
 
-    // --- 조향: 폰 끝까지 = 이 속도에서 타이어 한계로 도는 각 (드리프트 중엔 역핸들을 더 꺾을 수 있음) ---
-    const muT = (mu / ig) * this.muS, steerMax = this.maxSteerAngle(muT) + (Math.max(this.maxSteerAngle(muT), p.driftSteer * D2R) - this.maxSteerAngle(muT)) * drift;
-    const target = -clamp(inp.steer || 0, -1, 1) * steerMax * (1 - BIKE.turn * (this.whK || 0));
+    // --- 조향: 폰 끝까지 = 이 속도에서 타이어 한계로 도는 각 ---
+    let target = sIn * this.maxSteerAngle((mu / ig) * this.muS) * (1 - BIKE.turn * (this.whK || 0));
+    if (hb) target = clamp(Math.atan2(this.v, this.u) + 0.3 * target, -p.maxSteer * D2R, p.maxSteer * D2R); // (드리프트 중 앞바퀴는 가는 쪽을 봄 — 보이는 것만)
     const dmax = p.steerRate * dt;
     this.delta += clamp(target - this.delta, -dmax, dmax);
 
@@ -722,7 +757,7 @@ export class Car {
       this.gear = 1;
     }
     if (this.gear === -1 && !this.manual) { const t = throttle; throttle = brake; brake = t; }
-    if (hbOn) { this.hbRev = throttle; throttle = 0; brake = 0; } // 사이드: 엔진 끊김(헛돎, 소리·회전수만), 발 브레이크 안 걸림
+    if (hbOn) { this.hbRev = throttle; throttle = 0; brake = this.u < -0.5 ? 1 : 0; } // 드리프트: 엔진 헛돎(소리·회전수만), 발 브레이크 안 걸림 (뒤로 가던 중이면 섬)
     this._boost(dt, !!inp.boost, !dead && !inp.hold && !hbOn && throttle > 0.5 && brake < 0.3 && this.gear >= 1, sp); // (v0.048)
     const bst = this._bst, bRev = this.boost.on ? BOOST.rev : 1;
     const pwr = pw * (this.penT > 0 ? LAUNCH.pen : 1), lGrip = this.launchT > 0 && this.boost.on ? LAUNCH.grip : 1; // (v0.051 출발)
@@ -749,8 +784,8 @@ export class Car {
     let drive = 0;
     if (throttle > 0 && this.shiftT <= 0 && !limiter) {
       drive = (throttle * pwr * bst * torqueCurve(p, rpmEff) * ratio * p.finalDrive * p.efficiency) / p.wheelRadius;
-      drive = Math.min(drive, (p.tractionShare + (p.driftTraction - p.tractionShare) * drift) * capR * lGrip) * dir;
-      if (p.assist > 0) drive *= clamp(1 - slipOver / ((10 + 16 * this.iceK) * D2R), 0.3, 1) * (1 - drift) + drift; // 미끄러지면 힘 줄임 (드리프트 중엔 안 줄임)
+      drive = Math.min(drive, p.tractionShare * capR * lGrip) * dir;
+      if (p.assist > 0 && !this.sl) drive *= clamp(1 - slipOver / ((10 + 16 * this.iceK) * D2R), 0.3, 1); // 미끄러지면 힘 줄임 (드리프트를 놓고 서는 동안엔 안 줄임)
     }
     const sgnU = this.u > 0.05 ? 1 : this.u < -0.05 ? -1 : 0;
     const eb = -sgnU * (1 - throttle) * p.engineBrake * clamp(rpmWheels / p.redline, 0, 1);
@@ -768,7 +803,6 @@ export class Car {
       const bf = Math.min(wf, capFx * p.brakeGrip), br = Math.min(want - wf, capRx * p.brakeGrip);
       brakeFf = -sgnU * bf; brakeFr = -sgnU * br;
     }
-    if (hb) brakeFr = -sgnU * capR * p.hbLock; // 사이드: 뒷바퀴 잠김 (미끄러지는 마찰)
     const brakeF = brakeFf + brakeFr;
     // 급브레이크 자국 세기 0..1 (화면: 네 바퀴 자국)
     this.brkSkid = hb || sp < p.skidBrakeSpeed ? 0 : clamp((Math.abs(brakeF) / (m * G) - p.skidBrakeG) / p.skidBrakeSpan, 0, 1);
@@ -785,24 +819,17 @@ export class Car {
     const fc = p.frictionCircle;
     const capFlat = capF * Math.sqrt(Math.max(0, 1 - fc * Math.min(1, (brakeFf / capF) ** 2)));
     const fxR = drive + brakeFr + eb;
-    const capRlat = capR * Math.sqrt(Math.max(0, 1 - fc * Math.min(1, (fxR / capR) ** 2))) * (hb ? p.hbLat : 1); // 잠기면 옆으로도 미끄러짐
+    const capRlat = capR * Math.sqrt(Math.max(0, 1 - fc * Math.min(1, (fxR / capR) ** 2)));
     const Fyf = -tire(alphaF, capFlat, p.peakSlipFront, p.tireShape);
     const Fyr = -tire(alphaR, capRlat, p.peakSlipRear, p.tireShape);
 
     // --- 아케이드 자세 보조: 핸들이 원하는 것보다 더 돌면(오버스티어) 되돌림 ---
     let Mesc = 0;
-    if (p.assist > 0 && slipOver > 0 && !hb) {
+    if (p.assist > 0 && slipOver > 0) {
       const rMax = aMax / Math.max(sp, 1);
       const rDes = clamp((this.u * Math.tan(this.delta)) / L, -rMax, rMax);
       const over = this.r - rDes;
-      if (Math.sign(over) === Math.sign(this.r)) Mesc = -p.assist * (1 - (1 - p.driftAssist) * drift) * (1 - 1.3 * this.iceK) * over * p.yawInertia;
-    }
-    const exitK = this.hbExitT > 0 ? Math.min(1, this.hbExitT / 0.3) : 0; // (v0.040 사이드 놓은 뒤: 돌린 방향 유지)
-    if (exitK > 0 && Mesc * this.hbDir < 0) Mesc *= 1 - exitK; // 원래 방향으로 되돌리는 자세 보조는 끔 (역핸들을 꺾고 있어도)
-    if (drift > 0 && !hb && sp > 3) { // 드리프트 각 한도: 넘은 만큼 되돌림
-      const lim = p.driftMax * D2R;
-      if (beta < -lim) Mesc += p.driftStab * drift * (beta + lim);
-      else if (beta > lim) Mesc += p.driftStab * drift * (beta - lim);
+      if (Math.sign(over) === Math.sign(this.r)) Mesc = -p.assist * (1 - 1.3 * this.iceK) * over * p.yawInertia;
     }
 
     // --- 운동 방정식 ---
@@ -810,41 +837,26 @@ export class Car {
     const Fy = Fyf * cd + Fyr;
     const Mz = p.a * Fyf * cd - p.b * Fyr + Mesc;
     const uOld = this.u;
-    const du = Fx / m + this.v * this.r;
-    const dv = Fy / m - this.u * this.r;
+    let du = Fx / m + this.v * this.r, dv = Fy / m - this.u * this.r, dr = Mz / p.yawInertia;
+    const S = this.sl ? this._slide(dt, sIn, aMax, hb ? -(G * grade) / Math.sqrt(1 + grade * grade) - (off ? p.offDrag / m : 0) : (drive + eb + brakeF + resist) / m, track) : null; // (v0.209 드리프트)
+    if (S) { du = S.du; dv = S.dv; dr = S.dr; }
     this.u += du * dt;
     this.v += dv * dt;
-    this.r += (Mz / p.yawInertia) * dt;
+    this.r += dr * dt;
     // 브레이크로 멈췄으면 반대로 가지 않게 (비탈에서도 브레이크를 밟고 있으면 멈춰 있음)
     const holding = brake > 0.5 && throttle < 0.05;
     if (holding && Math.sign(this.u) !== Math.sign(uOld) && uOld !== 0) this.u = 0;
     if (holding && Math.abs(this.u) < 0.05) { this.u = 0; }
     // 거의 멈췄을 때 미세하게 떠는 것 정리
     if (sp < 0.3 && throttle < 0.05) { this.v *= 0.9; this.r *= 0.9; }
-    // 사이드 놓은 뒤 (v0.040 "돌린 방향 유지"): 되돌아 도는 회전 줄이고, 가는 방향을 차 방향으로 돌림 (빠르기는 그대로)
-    if (exitK > 0) {
-      this.hbExitT -= dt;
-      // 회전: 핸들이 돈 쪽으로 꺾여 있으면 그만큼만 돌고(보통 코너처럼), 아니면 멈춤 — 원래 방향으로 되돌아 돌지도, 계속 돌아 스핀하지도 않게
-      const rMax = aMax / Math.max(Math.abs(this.u), 1), rDes = clamp((this.u * Math.tan(this.delta)) / L, -rMax, rMax);
-      let want = rDes * this.hbDir > 0 ? rDes : 0;
-      // (v0.069) 도는 게 멈추면 돈 각도의 10%만 원래 방향으로 되돌아 돎 (끝날 때까지 세게 붙잡는 시간을 늘림)
-      if (this.hbBack < 0 && this.r * this.hbDir < 0.05) { this.hbBack = p.hbBack * Math.max(0, this.hbYaw * this.hbDir); this.hbExitT = Math.max(this.hbExitT, 0.3 + 5 * p.hbBackT); }
-      if (this.hbBack > 0.003) want = -this.hbDir * this.hbBack / p.hbBackT;
-      this.r = want + (this.r - want) * Math.exp(-(this.r * this.hbDir < 0 ? p.hbHoldBack : p.hbHold) * exitK * dt); // 되돌아 도는 건 세게 막음 (정한 만큼만)
-      if (this.hbBack > 0) this.hbBack = Math.max(0, this.hbBack - Math.max(0, -this.r * this.hbDir) * dt);
-      const spd = Math.hypot(this.u, this.v);
-      if (spd > 2 && this.u > 0) { const b = Math.atan2(this.v, this.u) * Math.exp(-p.hbAlign * exitK * dt); this.u = spd * Math.cos(b); this.v = spd * Math.sin(b); }
-    }
-
-    this.accLong = du - this.v * this.r;
-    this.accLat = dv + this.u * this.r;
+    this.accLong = S ? S.along : du - this.v * this.r;
+    this.accLat = S ? S.side : dv + this.u * this.r;
 
     // --- 위치 ---
     const ch = Math.cos(this.heading), sh = Math.sin(this.heading);
     this.x += (this.u * ch - this.v * sh) * dt;
     this.y += (this.u * sh + this.v * ch) * dt;
     this.heading += this.r * dt;
-    if (this.hb || (this.hbExitT > 0 && this.hbBack < 0)) this.hbYaw += this.r * dt; // (v0.069) 당긴 때부터 도는 게 멈출 때까지 돈 각도
 
     // --- 엔진 회전수 (화면 표시용) ---
     let shown = dead ? 0 : this.gear >= 1 ? Math.max(rpmWheels, throttle > 0.05 ? Math.min(launch, rpmWheels + 2500) : p.idleRpm) : rpmWheels;
@@ -1020,12 +1032,14 @@ export class Car {
     //  → 도로와 같은 각도: 살짝 돌릴 땐 도로처럼 돌고, 끝까지 돌리면 접지가 모자라 바깥으로 밀림)
     this.muS = 1;
     const steerMax = this.maxSteerAngle(p.mu * (dg ? dg.grip : 1));
-    const target = -clamp(inp.steer || 0, -1, 1) * steerMax, dmax = p.steerRate * dt;
+    const rawGas = clamp(+inp.gas || 0, 0, 1), rawBrk = clamp(+inp.brake || 0, 0, 1), sIn = -clamp(inp.steer || 0, -1, 1);
+    const hbOn = !dead && !inp.hold && rawGas > 0.5 && rawBrk > 0.5, hb = hbOn && this.u > p.hbMinSpeed; let slip = null; // slip: 드리프트로 버틸 각 (v0.209 맵 밖에서도 안 돌아감 — tumble.js)
+    if (hb || this.sl) tb.slT = p.slide.back2; else if (tb.slT > 0) tb.slT -= dt;
+    if (hb) { const k = Math.abs(sIn); slip = -Math.sign(sIn) * p.slide.ang * D2R * k * (2 - k) * Math.min(1, Math.hypot(this.u, this.v) / p.slide.full); } else if (tb.slT > 0 && !hbOn) slip = 0; // (놓으면 잠깐 바로 세워 줌)
+    let target = sIn * steerMax; const dmax = p.steerRate * dt; if (hb) target = clamp(Math.atan2(this.v, this.u) + 0.3 * target, -p.maxSteer * D2R, p.maxSteer * D2R);
     this.delta += clamp(target - this.delta, -dmax, dmax);
-    const rawGas = clamp(+inp.gas || 0, 0, 1), rawBrk = clamp(+inp.brake || 0, 0, 1);
-    const hbOn = !dead && !inp.hold && rawGas > 0.5 && rawBrk > 0.5;
     if (hbOn && !this.hb) this.hbPulled = (this.hbPulled || 0) + 1;
-    this.hb = hbOn; this.driftT = 0; this.skid = 0; this.brkSkid = 0;
+    this.hb = hbOn; this.driftT = 0; this.sl = null; this.skid = 0; this.brkSkid = 0;
     let throttle = dead ? 0 : rawGas, brake = rawBrk;
     this.inGas = throttle; this.inBrk = brake;
     if (!this.manual) {
@@ -1035,7 +1049,7 @@ export class Car {
       } else if (this.gear === -1 && throttle > 0.5 && this.u > -0.5) this.gear = 1;
       if (this.gear === -1) { const t = throttle; throttle = brake; brake = t; }
     }
-    if (hbOn) { this.hbRev = throttle; throttle = 0; brake = 0; }
+    if (hbOn) { this.hbRev = throttle; if (!hb) throttle = 0; brake = 0; }
     this._boost(dt, !!inp.boost, !dead && !inp.hold && !hbOn && throttle > 0.5 && brake < 0.3 && this.gear >= 1, sp); // (v0.048)
     if (tb.air && !this.boost.on && !(this.out && this.out.hop && !this.out.jump)) this.boost.g = Math.min(1, this.boost.g + BOOST.air * dt); // 점프: 공중에 뜬 만큼
     const bst = this._bst, bRev = this.boost.on ? BOOST.rev : 1;
@@ -1063,7 +1077,7 @@ export class Car {
     this.rpm += (Math.min(shown, p.redline + 100) - this.rpm) * Math.min(1, dt * (dead ? 3 : 14));
     const df0 = p.downforce * this.u * this.u, aF = dg ? dg.aeroF : 1, aR = dg ? dg.aeroR : 1;
     const c = this._ctl || (this._ctl = {});
-    c.delta = this.delta; c.drive = drive; c.brake = brake * p.brakeForce; c.hb = hbOn && sp > p.hbMinSpeed;
+    c.delta = this.delta; c.drive = drive; c.brake = brake * p.brakeForce; c.slip = slip;
     c.df = [df0 * p.downforceFront * aF, df0 * (1 - p.downforceFront) * aR]; c.drag = p.drag * dragK; c.grip = dg ? dg.grip : 1;
     return c;
   }
@@ -1280,7 +1294,7 @@ export function swapTarget(c, cars, len, ok = null) {
   return best;
 }
 // 몸(움직임) — 뺏는 쪽이 그대로 이어받음
-const BODY = ['tow', 'x', 'y', 'z', 'heading', 'pitch', 'roll', 'u', 'v', 'r', 'delta', 'gear', 'rpm', 'shiftT', 'revHold', 'surface', 'hint', 'trackD', 'trackS', 'vAlong', 'accLong', 'accLat', 'brakeIn', 'brkSkid', 'hb', 'driftT', 'hbRev', 'hbExitT', 'hbDir', 'hbYaw', 'hbBack', 'draft'];
+const BODY = ['tow', 'x', 'y', 'z', 'heading', 'pitch', 'roll', 'u', 'v', 'r', 'delta', 'gear', 'rpm', 'shiftT', 'revHold', 'surface', 'hint', 'trackD', 'trackS', 'vAlong', 'accLong', 'accLat', 'brakeIn', 'brkSkid', 'hb', 'driftT', 'hbRev', 'sl', 'draft'];
 // 지금 빠르기에 맞는 단 (탈것이 사람 밑으로 돌아왔을 때 레드라인을 넘지 않게)
 function fitGear(c) {
   const p = c.p; if (!p.gears || !p.wheelRadius) return;
@@ -1324,7 +1338,7 @@ export function swapEnd(c, track = null, crash = false, now = false) {
   v.swap = { mate: null, thief: false, come: true, t: STEAL.come, kind: V.kind, u: V.u || 0 };
   if (now) swapCome(v); else { v.kind = 'runner'; v.high = vh; } // (kind를 다시 넣음: 돌아온 탈것 손상 판을 사람 몸에 맞춤)
   if (!t.remote) {
-    t.passT = STEAL.pass; t.gear = 1; t.rpm = t.p.idleRpm; t.hb = false; t.driftT = 0; t.tow = null;
+    t.passT = STEAL.pass; t.gear = 1; t.rpm = t.p.idleRpm; t.hb = false; t.driftT = 0; t.sl = null; t.tow = null;
     const sg = (t.trackD || 0) > 0 ? -1 : 1, lx = -Math.sin(t.heading), ly = Math.cos(t.heading);
     t.x += lx * sg * STEAL.door; t.y += ly * sg * STEAL.door; t.trackD = (t.trackD || 0) + sg * STEAL.door; t.v += sg * STEAL.kick;
     if (crash) { t.downT = RUNNER.down; t.downCd = 0; t.u *= 0.5; }

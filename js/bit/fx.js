@@ -117,7 +117,7 @@ function puff(B, x, y, z, vx, vy, vz, s0, s1, g, life, col) { const j = 0.94 + R
 function run(W, B, L, v, pos, vel, dt, ch, sh, sp, focus) {
   const E = L._e || (L._e = { sm: 0, du: 0, ex: 0, tr: 0, bad: 0, gear: 1, fire: 0, keys: ['rl', 'rr', 'fl', 'fr'].map((k) => ({ k })) }), lat = Math.abs(v.v || 0), on = !v.out && !v.gone && !v.air && !L.hide && !L.dead, road = on && !v.off && !v.offmap, T = W.track;
   const at = (f, l, h, o) => o.set(v.x + ch * f - sh * l, v.z + h, -(v.y + sh * f + ch * l));
-  const rear = !on || sp < 3 ? 0 : v.hb ? Math.min(1, sp / 18) : Math.max(0, Math.min(1, (lat - 2.5) / 6)), bk = !on || sp < 3 ? 0 : (v.brk || 0);
+  const rear = !on || sp < 3 ? 0 : v.hb ? Math.min(1, sp / 18) * Math.min(1, lat / (0.3 * sp)) : Math.max(0, Math.min(1, (lat - 2.5) / 6)), bk = !on || sp < 3 ? 0 : (v.brk || 0);
   for (let i = 0; i < 4; i++) { const s = road ? (i < 2 ? Math.max(rear, bk) : bk) : 0, k = E.keys[i]; if (s <= 0.05) { W.skids.cut(k); continue; } at(i < 2 ? -1.25 : 1.25, i & 1 ? -0.87 : 0.87, 0, _a); W.skids.add(k, _a.x, _a.y, _a.z, Math.min(1, 0.35 + s), sp * dt * 2 + 0.5); }
   if (rear > 0.05 && road) { E.sm += rear * Math.min(80, 20 + sp * 1.5) * dt; while (E.sm >= 1) { E.sm--; at(-1.3 + (R() - 0.5) * 0.3, R() < 0.5 ? 0.85 : -0.85, 0.12, _a); puff(B, _a.x, _a.y, _a.z, vel.x * 0.25 + (R() - 0.5) * 1.6, 0.5 + R() * 1.3, vel.z * 0.25 + (R() - 0.5) * 1.6, S * 0.8, S * (1.5 + ((R() * 3) | 0) * 0.5), 0.42 + R() * 0.2, 0.4 + R() * 0.5); } }
   if (on && !road && sp > 3) { // 흙·모래·눈·풀: 땅 색 네모가 바퀴 뒤로

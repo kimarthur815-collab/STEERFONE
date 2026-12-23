@@ -28,6 +28,7 @@ export const TUMBLE = {
   // (v0.043 사용자 질문 "맵 밖에서 커브 불편" → 도로 물리와 같은 타이어 모양·자세 보조: 미끄럼 각 peak에서 가장 세고 넘으면 조금 빠짐)
   peak: [0.12, 0.11], shape: 1.2, // 앞·뒤 타이어 힘이 최대가 되는 미끄럼 각 (rad), 모양 (CAR와 같음)
   assist: 6, assistSlip: 4, // 자세 보조 (CAR와 같음): 뒤가 4° 넘게 미끄러지며 핸들보다 더 돌면 되돌림 (1/s)
+  slide: [5, 14, 25], // (v0.209 드리프트) 바라는 각으로 가는 빠르기 1/s, 도는 힘 1/s (최대 rad/s²)
   circle: 0.25, // 운전 중 가속·제동이 옆 접지를 줄이는 정도 (CAR.frictionCircle과 같음 — 예전엔 원 전체라 가속하면 뒤가 쉽게 빠졌음)
   mu: [1.35, 0.8, 0.62, 0.55, 0.5, 0.5, 0.62], // 접지 (도로·풀·모래·물속 모래·자갈 — v0.044 서킷 자갈밭)
   rollRes: [0.015, 0.035, 0.11, 0.08, 0.18, 0.012, 0.1], // 굴림 저항 (바퀴 무게 비율) — 모래는 푹푹 빠져 무거움
@@ -148,7 +149,7 @@ export class Tumble {
     return (x, y, out) => { const h = g ? g(x, y) : -1e9; out.h = h; out.kind = h < 0 ? 3 : 1; out.d = Infinity; out.rz = 0; return out; };
   }
 
-  // dt초 (물리 1/240초 그대로). this.ctl = 운전 { delta 앞바퀴 각, drive 뒷바퀴 미는 힘 N, brake 브레이크 힘 N, hb 사이드, df [앞, 뒤] 다운포스 N, drag } — 없으면 굴러가기만
+  // dt초 (물리 1/240초 그대로). this.ctl = 운전 { delta 앞바퀴 각, drive 뒷바퀴 미는 힘 N, brake 브레이크 힘 N, slip 드리프트로 버틸 각(없으면 null), df [앞, 뒤] 다운포스 N, drag } — 없으면 굴러가기만
   step(dt, track, m) {
     const { WB, ALL, BOX } = this.shape, horse = this.horse;
     const rc = this.rc ? this.shape : null, lowU = rc ? rc.lowU : TUMBLE.lowU, roofU = rc ? rc.roofU : TUMBLE.roofU;
@@ -197,6 +198,7 @@ export class Tumble {
     const upDot = dot(A[2], n);
     const wc = this.wc || (this.wc = WB.map(() => ({ on: false, kind: 1, sub: 0, slip: 0, x: 0, y: 0, h: 0 })));
     this.wheelsOn = 0; this.wheelsRoad = 0;
+    const hold = !!ctl && ctl.slip !== null && ctl.slip !== undefined; // (v0.209) 드리프트로 버티는 중 (바퀴가 땅에 안 파고듦 → 안 걸려 넘어감)
     for (let i = 0; i < 4; i++) {
       const Pi = P[i], w = wc[i];
       w.x = Pi.pt[0]; w.y = Pi.pt[1]; w.h = Pi.h; w.kind = Pi.kind; w.sub = Pi.h < 0 ? Math.max(0, -Pi.pt[2]) : 0; w.slip = 0;
@@ -212,14 +214,13 @@ export class Tumble {
       const d = norm(add(fw, n, -dot(fw, n))), lat = cross(n, d);
       const arm = rc ? add(Pi.r, A[0], rc.arm[i < 2 ? 0 : 1] - ALL[i][0]) : null, vq = rc ? add(this.v, cross(this.w, arm)) : vp; // (RC카: 큰 차 바퀴 자리의 빠르기)
       const vt = add(vq, n, rc ? -dot(vq, n) : -vn), vl = dot(vt, d), vy = dot(vt, lat), kind = horse && !this.bike && (!this.sled || Pi.kind > 4) && Pi.kind !== 3 && (this.sled || Pi.kind !== 5) ? 0 : Pi.kind; // (v0.095 말: 풀·모래·자갈도 도로처럼)
-      const cap = (T.mu[kind] + (kind && kind !== 5 ? Math.min(T.plowMax, T.plow * Math.max(0, Math.abs(vy) - T.plowFrom)) * (this.landK || 1) : 0)) * Fn * (ctl && ctl.grip ? ctl.grip : 1);
-      let Fx = -Math.sign(vl) * Math.min(T.rollRes[kind] * (Pi.kind ? this.offRoll : 1) * Fn, 4000 * Math.abs(vl)), capY = cap;
+      const cap = (T.mu[kind] + (kind && kind !== 5 ? Math.min(T.plowMax, T.plow * Math.max(0, Math.abs(vy) - T.plowFrom)) * (hold ? 0 : this.landK || 1) : 0)) * Fn * (ctl && ctl.grip ? ctl.grip : 1);
+      let Fx = -Math.sign(vl) * Math.min(T.rollRes[kind] * (Pi.kind ? this.offRoll : 1) * Fn, 4000 * Math.abs(vl));
       if (kind === 4) Fx -= Math.sign(vl) * Math.min(T.gravelDrag * Math.abs(vl), cap);
       if (ctl) {
         const rear = i >= 2;
         if (rear) Fx += ctl.drive / 2;
         Fx -= Math.sign(vl) * Math.min((ctl.brake * (rear ? 0.35 : 0.65)) / 2, 30000 * Math.abs(vl));
-        if (ctl.hb && rear) { Fx = -Math.sign(vl) * Math.min(cap * 0.8, 30000 * Math.abs(vl)); capY = cap * 0.45; }
       }
       // 운전 중엔 미끄러운 땅일수록 최대 힘이 작은 각에서 나옴 (접지 비율만큼, 반까지) → 살짝 돌릴 땐 도로처럼 돌고 한계만 낮음
       const pk = T.peak[i < 2 ? 0 : 1] * (ctl ? Math.max(0.5, Math.min(1, T.mu[kind] / T.mu[0])) : 1);
@@ -227,12 +228,12 @@ export class Tumble {
       let Fy;
       if (ctl) { // 운전 중: 도로 물리처럼 — 구르는 힘은 접지까지(넘으면 헛돎), 옆 접지는 그만큼 조금만 줄어듦
         const ux = Math.min(1, Math.abs(Fx) / cap);
-        Fy = -capY * Math.sqrt(Math.max(0, 1 - T.circle * ux * ux)) * Math.sin(T.shape * Math.atan(B * al));
+        Fy = -cap * Math.sqrt(Math.max(0, 1 - T.circle * ux * ux)) * Math.sin(T.shape * Math.atan(B * al));
         if (Math.abs(Fx) > cap) { w.slip = 1 - cap / Math.abs(Fx); Fx = Math.sign(Fx) * cap; }
         const ov = Math.abs(al) / pk; if (ov > 1.5) w.slip = Math.max(w.slip, Math.min(1, (ov - 1.5) / 3)); // 옆으로 크게 미끄러짐 (모래 튐 세기)
       } else {
-        Fy = -capY * Math.sin(T.shape * Math.atan(B * al));
-        const e2 = (Fx / cap) ** 2 + (Fy / capY) ** 2;
+        Fy = -cap * Math.sin(T.shape * Math.atan(B * al));
+        const e2 = (Fx / cap) ** 2 + (Fy / cap) ** 2;
         if (e2 > 1) { const k = 1 / Math.sqrt(e2); Fx *= k; Fy *= k; w.slip = 1 - k; } // 한계 넘음: 헛돎·미끄러짐 (모래 튐 세기)
       }
       const f = add(add(scl(n, Fn), d, Fx), lat, Fy);
@@ -240,11 +241,14 @@ export class Tumble {
       if (rc) mo = add(mo, n, dot(cross(arm, f), n) * (I[2] / rc.yawI) - dot(mo, n)); // (도는 힘만 큰 차처럼)
       tau = add(tau, mo);
     }
-    // 자세 보조 (도로 물리와 같게): 운전 중 바로 서서 바퀴가 닿아 있고, 사이드가 아닐 때 — 뒤가 미끄러지며 핸들이 원하는 것보다 더 돌면 되돌림
-    if (ctl && !ctl.hb && this.wheelsOn >= 3 && upDot > 0.8) {
+    // 자세 보조 (도로 물리와 같게): 운전 중 바로 서서 바퀴가 닿아 있을 때 — 뒤가 미끄러지며 핸들이 원하는 것보다 더 돌면 되돌림. 드리프트 중엔 그 각에서 버팀 (v0.209)
+    if (ctl && this.wheelsOn >= 3 && upDot > 0.8) {
       const fw = norm(add(A[0], n, -dot(A[0], n))), lt = cross(n, fw), vf = dot(this.v, fw), vlat = dot(this.v, lt), sp2 = Math.hypot(vf, vlat);
       const beta = sp2 > 2 ? Math.atan2(vlat, Math.abs(vf)) : 0, rN = dot(this.w, n);
-      if (Math.abs(beta) > (T.assistSlip * Math.PI) / 180 && sp2 > 2) {
+      if (hold && sp2 > 2) {
+        const S = T.slide, turn = dot(F, cross(n, scl(this.v, 1 / sp))) / (m * sp); // 가는 길이 꺾이는 빠르기
+        tau = add(tau, n, Math.max(-S[2], Math.min(S[2], S[1] * (turn + S[0] * (beta - ctl.slip) - rN))) * I[2]);
+      } else if (Math.abs(beta) > (T.assistSlip * Math.PI) / 180 && sp2 > 2) {
         const mu = T.mu[horse && !this.bike && !this.sled && this.kind !== 3 ? 0 : this.kind ?? 1], rMax = (mu * 9.81) / Math.max(sp2, 1), rDes = Math.max(-rMax, Math.min(rMax, (vf * Math.tan(ctl.delta || 0)) / 2.6)), over = rN - rDes;
         if (Math.sign(over) === Math.sign(rN)) tau = add(tau, n, -T.assist * over * I[2]);
       }
