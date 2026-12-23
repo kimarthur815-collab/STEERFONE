@@ -86,7 +86,7 @@ body:has(#hud:not([hidden])) #ver, body:has(#pick:not([hidden])) #ver, body:has(
 /* ---------- 맵을 바꿀 때 덮개 (v0.202) ---------- */
 #load { position:fixed; inset:0; z-index:50; overflow:hidden; background:var(--k); }
 #load.done { opacity:0; pointer-events:none; transition:opacity .35s ease; }
-#ldBg { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+#ldBg { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; } #ldBg:not([src]) { display:none; }
 #load::before { content:''; position:absolute; inset:0; z-index:1; background:linear-gradient(180deg, rgba(10,10,10,.35) 0, rgba(10,10,10,.15) 45%, rgba(10,10,10,.88) 100%); }
 #ldName { position:absolute; z-index:2; left:var(--sl); bottom:6.75rem; font:400 clamp(2.5rem, calc(var(--vw) * 6), 5rem)/1 var(--fh); letter-spacing:-.035em; }
 .ld-road { position:absolute; z-index:2; left:0; right:0; bottom:3.25rem; height:.125rem; background:rgba(255,255,255,.45); animation:ldIn .25s .4s both; } /* (금방 끝나면 안 보임) */

@@ -939,7 +939,7 @@ function drawOpts() {
 function drawMenu() {
   paintMe();
   for (const b of $('mModes').children) { const on = b.dataset.v === menu.mode; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); }
-  for (const r of document.querySelectorAll('#menu .race-only')) r.hidden = menu.mode === 'free' || (r.classList.contains('laps-row') && ruleNow() !== 'race') || (r.classList.contains('gp-row') && ruleNow() !== 'gp');
+  for (const r of document.querySelectorAll('#menu .race-only')) r.hidden = menu.mode === 'free' || (r.classList.contains('laps-row') && ruleNow() !== 'race') || (r.classList.contains('gp-row') && ruleNow() !== 'gp') || (r.dataset.k === 'aifit' && menu.mode !== 'race'); // (v0.219 'AI 맞춤'은 혼자 하는 레이스에서만 먹음 — 온라인·2인용에선 켜도 끄도 그대로라 안 보임)
   $('ruleHelp').hidden = ruleNow() === 'race'; $('ruleHelp').textContent = ruleNow() === 'gp' ? ko`${MAP.name}부터 맵 ${menu.gpn}개를 한 바퀴씩 달려요. 등수 점수를 더해서 우승을 가려요` : ko('한 바퀴마다 꼴찌가 터져요. 마지막까지 남으면 우승이에요');
   for (const r of document.querySelectorAll('#menu .split-only')) r.hidden = menu.mode !== 'split';
   for (const r of document.querySelectorAll('#menu .solo-only')) r.hidden = !SOLO.on; // (v0.158 조향 감도: 핸들 폰은 폰 쪽 설정)

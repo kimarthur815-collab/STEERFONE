@@ -46,7 +46,7 @@ for (const f of ['index.html', 'phone.html']) {
   for (const m of s.matchAll(/>([^<>]*[가-힣][^<>]*)</g)) used.set(m[1].replace(/\s+/g, ' ').trim(), f);
   for (const m of s.matchAll(/(?:aria-label|placeholder|alt|title)="([^"]*[가-힣][^"]*)"/g)) used.set(m[1], f);
 }
-const miss = [...used].filter(([k]) => !(k in EN)), PART = new Set(['을', '를', '이에요', '예요', '으로', '로']), left = bare.filter(([f, k]) => !PART.has(k) && !/^js\/(circuit|city|desert|track|winter)\.js$/.test(f)); // (코스 파일의 이름은 화면에 안 나옴 — 보이는 이름은 js/maps.js)
+const miss = [...used].filter(([k]) => !(k in EN)), PART = new Set(['을', '를', '이에요', '예요', '으로', '로', '은', '이', '과']), left = bare.filter(([f, k]) => !PART.has(k) && !/^js\/(circuit|city|desert|track|winter)\.js$/.test(f)); // (코스 파일의 이름은 화면에 안 나옴 — 보이는 이름은 js/maps.js)
 assert.deepEqual(miss, [], 'js/lang/en.js에 없는 말'); assert.deepEqual(left, [], 'ko(…)로 안 감싼 한국어');
 const slots = (s) => [...s.matchAll(/\{(\d)\}/g)].map((m) => m[1]).sort().join();
 for (const [k, e] of Object.entries(EN)) {
@@ -57,3 +57,9 @@ for (const [k, e] of Object.entries(EN)) {
 assert.equal(LANG, 'ko'); assert.equal(ko('시작'), '시작'); assert.equal(ko`${3}위`, '3위'); assert.equal(ko`맵 ${2}개를 ${'x'}`, '맵 2개를 x'); assert.equal(josa('해안 고가', '으로', '로'), '해안 고가로'); assert.equal(josa('크롬', '을', '를'), '크롬을');
 assert.ok(read('js/net.js').includes("u.searchParams.set('lang', lg)"), '폰 QR 주소에 게임 화면의 말을 붙임'); // (v0.173)
 console.log(`lang ok (말 ${used.size}개)`);
+// (v0.219) 값 뒤에 붙는 말: 받침에 맞게
+{
+  const { ko: K } = await import('../js/ko.js'), T = [[K`${''}걸렸어요. ${'R'}를 누르면 돌아와요`, '걸렸어요. R을 누르면 돌아와요'], [K`걸렸어요. ${'/'}를 누르면`, '걸렸어요. /를 누르면'], [K`뒤집혔어요. ${'복귀 버튼'}로 돌아가세요`, '뒤집혔어요. 복귀 버튼으로 돌아가세요'], [K`뒤집혔어요. ${'R'}로 돌아가세요`, '뒤집혔어요. R로 돌아가세요'],
+    [K`${'<kbd>변신</kbd>'}를 누르면 ${'로봇'}`, '<kbd>변신</kbd>을 누르면 로봇'], [K`꺾으면서 ${'<kbd>스페이스</kbd>'}를 꾹`, '꺾으면서 <kbd>스페이스</kbd>를 꾹'], [K`${'2P '}가까이에 뺏을 탈것이 없어요`, '2P 가까이에 뺏을 탈것이 없어요'], [K`2P는 ${'방향키'}로 달려요`, '2P는 방향키로 달려요']];
+  for (const [a, b] of T) if (a !== b) throw new Error(`조사: ${a} (${b}여야 함)`); console.log('조사 ok');
+}

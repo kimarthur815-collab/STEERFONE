@@ -20,7 +20,14 @@ export function ko(s, ...v) {
     if (e === undefined) { let k = s[0]; for (let i = 0; i < v.length; i++) k += `{${i}}${s[i + 1]}`; e = EN[k] ?? null; TPL.set(s, e); }
     if (e !== null) return fill(e, v);
   }
-  let o = s[0]; for (let i = 0; i < v.length; i++) o += v[i] + s[i + 1]; return o;
+  let o = s[0]; for (let i = 0; i < v.length; i++) o += v[i] + fit(v[i], s[i + 1]); return o;
+}
+// (v0.219) 값 바로 뒤에 붙는 말을 받침에 맞춤: ko`${'R'}를 누르면` → 'R을 누르면' · '복귀 버튼' + 로 → '복귀 버튼으로' · '변신' + 를 → '변신을' (예전엔 'R를', '복귀 버튼로')
+const JOSA = { 를: '을', 로: '으로', 는: '은', 가: '이', 와: '과' }, READ = { l: 8, m: 1, n: 1, r: 8, 0: 1, 1: 8, 3: 1, 6: 1, 7: 8, 8: 8 }; // READ: 읽으면 받침이 있는 글자 (알 · 엘 · 일 …, 8 = ㄹ)
+function fit(v, s) {
+  const j = s[0]; if (!JOSA[j] || !/^.(?:[\s.,!?]|$)/.test(s)) return s;
+  const c = String(v).replace(/<[^>]*>/g, '').trim().slice(-1), k = c.charCodeAt(0) - 0xac00, n = k >= 0 && k < 11172 ? k % 28 : READ[c.toLowerCase()] || 0;
+  return n && !(n === 8 && j === '로') ? JOSA[j] + s.slice(1) : s;
 }
 // 받침에 따라 붙는 말: josa('해안 고가', '으로', '로') → '해안 고가로', josa('크롬', '을', '를') → '크롬을' (영어면 낱말만)
 export const josa = (w, a, b) => { if (EN) return w; const n = (w.charCodeAt(w.length - 1) - 0xac00) % 28; return w + (n === 0 || (n === 8 && b === '로') ? b : a); };
