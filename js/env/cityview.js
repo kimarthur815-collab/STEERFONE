@@ -65,7 +65,7 @@ void main() {
   gl_FragColor = vec4(cityFog(c, vW), 1.); }`;
 function boards(list, U) {
   const G = new THREE.Group(), base = new THREE.PlaneGeometry(1, 1, 24, 1);
-  for (const k of [1, 0]) { const g = instanced(base, list, [['iPos', 3, (b) => [b.x, b.z, -b.y]], ['iSize', 4, (b) => [b.w, b.h, b.a, b.bend || 0]], ['iK', 3, (b) => [b.k, b.t, k]]]), m = new THREE.Mesh(g, new THREE.ShaderMaterial({ defines: k ? { CASE: 1 } : {}, uniforms: { uAir: AIR, uAd: U.uAd, uSign: U.uSign, uTime: U.uTime }, vertexShader: AD_VERT, fragmentShader: AD_FRAG, side: THREE.DoubleSide })); m.frustumCulled = false; G.add(m); } return G;
+  for (const k of [1, 0]) { const g = instanced(base, list, [['iPos', 3, (b) => [b.x, b.z, -b.y]], ['iSize', 4, (b) => [b.w, b.h, b.a, b.bend || 0]], ['iK', 3, (b) => [b.k, b.t, k]]]), m = new THREE.Mesh(g, new THREE.ShaderMaterial({ defines: k ? { CASE: 1 } : {}, uniforms: { uAir: AIR, uAd: U.uAd, uSign: U.uSign, uTime: U.uTime }, vertexShader: AD_VERT, fragmentShader: AD_FRAG, side: THREE.DoubleSide })); m.frustumCulled = false; m.renderOrder = 2.5; G.add(m); } return G; // (2.5: 건물에 가려진 전광판을 안 칠하게 — v0.211, 유리 건물 옆에서 2ms)
 }
 
 // ---------- 밤하늘 ----------

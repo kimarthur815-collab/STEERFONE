@@ -19,6 +19,7 @@ const TIER = {
   min: { mirror: 0, lod: [0, 45], top: 1, env: 64, pt: 0, samples: 0, rain: 500, low: true },
 };
 const TUN = [[1.3, 0.6, 0.25], [1.3, 0.35, 0.8], [0.8, 0.4, 1.3], [0.35, 0.5, 1.3], [0.3, 0.9, 1.2], [0.4, 1.2, 0.8]]; // 터널 안에서 탈것을 비추는 빛 (토막마다)
+const GHOST = 5; // 유리에 비칠 탈것과 빛만 그리는 층 (THREE.Layers)
 const HALF = { runner: 0.28, rc: 0.34, horse: 0.45, sled: 0.75, bike: 0 }; // 차 밑 그늘 반쪽 너비 (오토바이는 제 그늘이 있음)
 
 export class CityWorld {
@@ -37,7 +38,7 @@ export class CityWorld {
     Z.forEach((o, i) => bake(() => { if (i && w.renderer.warm) { o.cube = Z[0].cube; o.env = Z[0].env; return; } shot(i); if (!i) { this.U.uEnvK.value = 1; this.now = null; this.zone(o); } })); bake(() => { if (!w.renderer.warm) pm.dispose(); }); yield; this.airS = [null, null]; // 밤공기 색이 따라가는 코스 자리 (화면마다)
     { const [a, b] = CITY.alley.path, k = CITY.alley.sign; w.scene.add((this.cut = cutSign({ x: a[0] + (b[0] - a[0]) * k, y: a[1] + (b[1] - a[1]) * k, z: CITY.street + 6.3, a: -1.85, w: 9 }))); } // (v0.207 지름길 간판)
     this.pts = Array.from({ length: T.pt }, () => { const l = new THREE.PointLight(0xefe8ff, 90, 24, 2); w.scene.add(l); return l; });
-    if (T.mirror && !T.low) { this.mir = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, samples: 2 }); this.U.uMir.value = this.mir.texture; this.mirS = new THREE.Scene(); this.mirS.matrixWorldAutoUpdate = false; this.mirL = new THREE.PointLight(0xefe8ff, 260, 30, 2); this.mirC = new THREE.PerspectiveCamera(); this.mirC.matrixAutoUpdate = false; this.U.uMirF.value = 1; }
+    if (T.mirror && !T.low) { this.mir = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, samples: 2 }); this.U.uMir.value = this.mir.texture; this.mirC = new THREE.PerspectiveCamera(); this.mirC.matrixAutoUpdate = false; this.mirC.layers.set(GHOST); this.U.uMirF.value = 1; }
     this.ready = this.view.ready; this.hits = 0; this.down = []; this.props = new CityProps(this.view.towers, w.track, this.view.life.brk); this.props.thud = (x, y, k) => { const light = k === 'cone' || k === 'trash'; this.sounds.push({ k: light ? 'part-light' : 'part-metal', x, y, gain: light ? 0.3 : 0.7, rate: (light ? 1 : 0.7) + Math.random() * 0.2 }); }; w.track.onSmash = (...a) => this.smash(...a); this.sounds = []; // 낼 소리 { k, x, y, gain, rate, at 이만큼 초 뒤 } (main.js가 take로 꺼내 감)
   }
   // 부서지는 거리 물건: 차가 닿으면 날아가 구름 (js/env/cityprops.js). 가벼운 건 거의 그대로, 자판기·노점은 느려지고 조금 다침 (js/env/cityplan.js PROPS)
@@ -74,11 +75,17 @@ export class CityWorld {
   zone(z) { if (this.now === z) return; this.now = z; this.U.uEnv.value = z.cube; this.w.scene.environment = z.env; }
   setSize(x, y) { const k = this.T.mirror; this.U.uRes.value.set(x, y); this.U.uPxH.value = y; if (!k) return; this.view.mirror.setSize(x * k, y * k); if (this.mir) this.mir.setSize(Math.max(4, x >> 1), Math.max(4, y >> 1)); }
   // 유리에 비친 탈것: 긴 유리 건물 옆을 지날 때만. 보는 탈것 하나를 뒤집힌 자리의 카메라로 따로 그림 (좌우가 바뀐 그림 → 셰이더가 다시 뒤집어 읽음)
+  // (v0.211 사용자 "도시 용 나오는 다음 구간에 렉이 너무 걸려") 게임 장면에서 층 GHOST(그 탈것과 빛)만 그림. 예전엔 따로 만든 장면에 넣어 그려서, 빛 묶음이 달라 탈것 재질 열다섯 가지를 처음 지날 때 새로 만들고 장마다 두 번씩 갈아 끼웠음
   _ghost(g, x, y, z) {
     const U = this.U, H = LOOK.hero, k = g && g.visible && z > 20 ? Math.max(0, Math.min(1, (H.y0 + 14 - y) / 14, (y - H.y1 + 6) / 14, (40 - Math.abs(x - H.x)) / 20)) : 0; U.uMirK.value = k; if (!k || !this.mir) return;
-    const r = this.w.renderer, C = this.w.camera, G = LOOK.ghost, e = C.matrixWorld.elements, c = this.mirC, i = this.view._h ?? 0, ty = this.w.track.ty[i], a = H.x - G.behind + G.k * x, b = z + G.up - G.k * z, d = -y - G.fwd * ty - G.k * -y; // 세상 → 유리 속: (−k·x + a, k·y + b, k·z + d)
+    const w = this.w, S = w.scene, r = w.renderer, C = w.camera, G = LOOK.ghost, e = C.matrixWorld.elements, c = this.mirC, i = this.view._h ?? 0, ty = w.track.ty[i], a = H.x - G.behind + G.k * x, b = z + G.up - G.k * z, d = -y - G.fwd * ty - G.k * -y; // 세상 → 유리 속: (−k·x + a, k·y + b, k·z + d)
     c.matrix.set(e[0], -e[4], -e[8], (a - e[12]) / G.k, -e[1], e[5], e[9], (e[13] - b) / G.k, -e[2], e[6], e[10], (e[14] - d) / G.k, 0, 0, 0, 1); c.matrixWorld.copy(c.matrix); c.matrixWorldInverse.copy(c.matrix).invert(); c.projectionMatrix.copy(C.projectionMatrix); c.projectionMatrixInverse.copy(C.projectionMatrixInverse);
-    this.mirL.position.set(x + 3, z + 4.5, -y + 3); this.mirL.updateMatrixWorld(); this.mirS.children.length = 0; this.mirS.children.push(g, this.mirL); this.mirS.environment = this.now.env; this.mirS.environmentIntensity = 3.2; const was = r.getRenderTarget(), al = r.getClearAlpha(), cl = r.getClearColor(new THREE.Color()); r.setRenderTarget(this.mir); r.setClearColor(0, 0); r.clear(); r.render(this.mirS, c); r.setRenderTarget(was); r.setClearColor(cl, al);
+    if (this.gho !== g) { if (this.gho) this.gho.traverse((o) => o.layers.disable(GHOST)); this.gho = g; } g.traverse((o) => o.layers.enable(GHOST)); S.traverse((o) => { if (o.isLight) o.layers.enable(GHOST); });
+    // 그동안만 빛을 탈것 옆으로 (빛의 가짓수는 그대로)
+    const [l, l2] = this.pts, was = [l.position.clone(), l.intensity, l.distance, l2 ? l2.intensity : 0, w.sun.intensity, S.environmentIntensity, S.matrixWorldAutoUpdate, r.getRenderTarget(), r.getClearAlpha(), r.getClearColor(new THREE.Color())];
+    l.position.set(x + 3, z + 4.5, -y + 3); l.intensity = 260; l.distance = 30; l.updateMatrixWorld(); if (l2) l2.intensity = 0; w.sun.intensity = 0; S.environmentIntensity = 3.2; S.matrixWorldAutoUpdate = false;
+    r.setRenderTarget(this.mir); r.setClearColor(0, 0); r.clear(); r.render(S, c);
+    l.position.copy(was[0]); l.intensity = was[1]; l.distance = was[2]; l.updateMatrixWorld(); if (l2) l2.intensity = was[3]; w.sun.intensity = was[4]; S.environmentIntensity = was[5]; S.matrixWorldAutoUpdate = was[6]; r.setRenderTarget(was[7]); r.setClearColor(was[9], was[8]);
   }
   // 한 화면 (second: 같은 프레임의 두 번째 화면 — 2인용)
   render(dt, second) {
