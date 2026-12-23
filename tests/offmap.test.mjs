@@ -28,8 +28,8 @@ const offAt = (i, d, yaw, kmh = 0, auto = false) => {
   const g = {}, i = 60, q = tr.ground.near(tr.x[i], tr.y[i], tr.z[i], i, {});
   const at = (d) => { const nx = -tr.ty[i], ny = tr.tx[i]; return tr.ground.at(tr.x[i] + nx * d, tr.y[i] + ny * d, q, g, tr.z[i]); };
   assert.equal(at(0).kind, KIND.road); assert.ok(Math.abs(at(0).h - tr.z[i] - 0.03) < 0.01, '도로 높이');
-  assert.equal(at(-6.2).kind, KIND.road, '갓길');
-  const v1 = at(-7).h, v2 = at(-8).h; assert.ok(v1 < tr.z[i] + 0.02 && v2 < v1, '갓길 끝 비탈은 땅 쪽으로 내려감');
+  const W = tr.wallHalf; assert.equal(at(-W - 0.2).kind, KIND.road, '갓길');
+  const v1 = at(-W - 1).h, v2 = at(-W - 2).h; assert.ok(v1 < tr.z[i] + 0.02 && v2 < v1, '갓길 끝 비탈은 땅 쪽으로 내려감');
   assert.equal(tr.ground.at(tr.x[i] - tr.ty[i] * 0 + 0, tr.y[i] - 30, null, g).kind, KIND.sand, '출발선 남쪽 30m는 모래');
   assert.equal(tr.ground.at(tr.x[i], tr.y[i] - 70, null, g).kind, KIND.sea, '더 남쪽은 바다');
 }

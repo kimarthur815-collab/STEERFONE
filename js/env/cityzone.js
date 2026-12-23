@@ -8,7 +8,7 @@ export const ZONES = [
   { id: 'main', s: 0, led: [[cyan, white], [blue, gold], [white, blue], [cyan, blue], [gold, cyan]], wall: [[0.08, 0.40, 1], [1, 0.90, 0.98]], air: [[0.014, 0.062, 0.235], [0.045, 0.045, 0.225], [0.004, 0.008, 0.034]], lamp: 1,
     media: 0.55, love: ['drum', 'stack', 'flag', 'tubes', 'brace'], art: ['a_robot', 'a_bolt', 'a_crown', 'a_moon'], ads: [0, 4, 5, 7, 9], cap: [60, 4], sun: [[0.80, 0.86, 1.2], 1.5] },
   { id: 'market', s: 505, led: [[red, gold], [orange, red], [red, teal], [gold, pink], [orange, gold], [pink, red]], wall: [[1, 0.13, 0.05], [1, 0.60, 0.16]], air: [[0.160, 0.040, 0.040], [0.115, 0.022, 0.095], [0.011, 0.005, 0.018]], lamp: 2,
-    media: 0, love: ['corner', 'terrace', 'capsule'], art: ['a_fish', 'a_bowl', 'a_cat', 'a_glass', 'a_fish', 'a_bowl'], ads: [8, 7, 9], cap: [720, 4], sun: [[1.15, 0.78, 0.72], 1.45] },
+    media: 0, love: ['corner', 'terrace', 'capsule'], art: ['a_fish', 'a_bowl', 'a_cat', 'a_glass', 'a_fish', 'a_bowl'], ads: [8, 7, 9], cap: [752, 4], sun: [[1.15, 0.78, 0.72], 1.45] },
   { id: 'climb', s: 925, led: [[pink, violet], [violet, pink], [pink, white], [violet, blue], [pink, blue]], wall: [[1, 0.07, 0.60], [0.40, 0.11, 1]], air: [[0.085, 0.020, 0.215], [0.185, 0.028, 0.180], [0.008, 0.004, 0.030]], lamp: 1,
     media: 0.3, love: ['pine', 'crystal', 'twist', 'moons'], art: ['a_heart', 'a_moon', 'a_flower'], ads: [1, 3, 2, 4], cap: [1120, 5], sun: [[1.05, 0.72, 1.15], 1.45] },
   { id: 'deck', s: 1285, led: [[cyan, blue], [blue, violet], [cyan, white], [blue, pink], [violet, cyan]], wall: [[0.05, 0.50, 1], [1, 0.14, 0.66]], air: [[0.013, 0.070, 0.235], [0.075, 0.036, 0.235], [0.003, 0.008, 0.036]], lamp: 1,

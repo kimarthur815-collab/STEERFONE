@@ -98,6 +98,9 @@ const BOOST_FEEL = { fov: 7, vMax: 4, blur: 0.55 };
 // (v0.074 해안 맵 점프대 첫 점프) 틈 가운데에서 해 반대쪽(수평)으로 r m, 높이 h m에 멈춰 선 카메라가 차를 봄 → 날아가는 차 뒤로 노을.
 //   해가 도로 방향과 가까우면 옆(도로와 직각)에서 maxAng rad까지만 돌림. 차 가운데보다 look m 위를 봄 (해가 높으면 차와 해 사이 쪽으로 lookMax m까지 더),
 //   시야 가로 fov° (속도감 흐림·넓힘 없이) (전부 임시값)
+// (v0.210) 출발 전 카메라: 신호판 둘의 가운데(d: 길 가운데에서 왼쪽 m, look: 높이)를 up 높이에서 봄 · 신호판 둘이 화면에 다 들게 wide m가 보이는 만큼 떨어짐(적어도 near) · 물러날 때 차들 위로 hop m 솟음
+//   차 뒤에서는 신호판 위 끝(high m)이 화면 위에서 top(화면 높이의 몫)만큼 아래로 오게 고개를 듦 (폰 맨 앞줄에서는 화면 꼭대기에 붙었음). top2: 2인용 — 위쪽에 글쇠 안내가 있어서 더 아래로
+const START_CAM = { d: 0.4, up: 3.3, look: 4.8, near: 4.4, wide: 10, hop: 1.7, high: 5.62, top: 0.12, top2: 0.26 };
 export const JUMP_CAM = { r: 18, h: 5.5, maxAng: 0.6, look: 0.5, lookMax: 2.5, fov: 65 }; // (v0.081 점프대가 커져서 18m 떨어져서, v0.086 사용자 "카메라 좀 더 위로 해서 노을 역광 받게" → 건너편 도로보다 5.5m 위 (솟은 끝 높이쯤))
 const JUMP_BIKE = { ...JUMP_CAM, r: JUMP_CAM.r * BIKE_CAM.jump, h: 3.6, look: 0.9, lookMax: 1.6 }; // (v0.162 오토바이: 작아서 더 가까이·낮게)
 // (v0.081 점프대를 다리 건너 곧은 길로 옮김) 점프대 고가·틈 둘레엔 나무를 안 심음 — 틈 앞 before m ~ 틈 뒤 after m, 중심선에서 side m 안
@@ -232,7 +235,7 @@ export function terrainGeometry(T) {
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   if (T.near) { // (v0.117 사막) 길에 가까운 정도 1 ~ 0 (길 옆 자갈·흙먼지)
     const near = new Float32Array(T.near.length);
-    for (let k = 0; k < near.length; k++) { const t = Math.min(1, Math.max(0, (T.near[k] - 8) / 20)); near[k] = 1 - t * t * (3 - 2 * t); }
+    for (let k = 0; k < near.length; k++) { const t = Math.min(1, Math.max(0, (T.near[k] - 10.25) / 20)); near[k] = 1 - t * t * (3 - 2 * t); }
     g.setAttribute('aRoad', new THREE.BufferAttribute(near, 1));
   }
   g.setIndex(new THREE.BufferAttribute(idx, 1));
@@ -360,23 +363,24 @@ function* desertRoadTextures(R) {
     const r = rng(117);
     g.fillStyle = '#57534f'; g.fillRect(0, 0, w, h);
     const wrapY = (f) => { for (const o of [-h, 0, h]) { g.save(); g.translate(0, o); f(); g.restore(); } };
-    for (let i = 0; i < 130; i++) { // 바랜 얼룩
+    for (let i = 0; i < 195; i++) { // 바랜 얼룩
       const x = r() * w, y = r() * h, rr = 20 + r() * 90, v = r() < 0.5 ? '110,102,94' : '58,54,52';
       wrapY(() => { const q = g.createRadialGradient(x, y, 0, x, y, rr); q.addColorStop(0, `rgba(${v},0.22)`); q.addColorStop(1, `rgba(${v},0)`); g.fillStyle = q; g.fillRect(x - rr, y - rr, rr * 2, rr * 2); });
     }
-    for (let i = 0; i < 26000; i++) { const v = 62 + r() * 62 | 0; g.fillStyle = `rgba(${v + 4},${v},${v - 5},0.55)`; g.fillRect(r() * w, r() * h, 1 + r() * 1.6, 1 + r() * 1.6); } // 돌 알갱이
-    for (const c of [0.17, 0.33, 0.67, 0.83]) { // 바퀴가 다닌 자리 (살짝 짙음)
-      const q = g.createLinearGradient((c - 0.055) * w, 0, (c + 0.055) * w, 0); q.addColorStop(0, 'rgba(40,37,36,0)'); q.addColorStop(0.5, 'rgba(40,37,36,0.26)'); q.addColorStop(1, 'rgba(40,37,36,0)');
-      g.fillStyle = q; g.fillRect((c - 0.055) * w, 0, 0.11 * w, h);
+    for (let i = 0; i < 39000; i++) { const v = 62 + r() * 62 | 0; g.fillStyle = `rgba(${v + 4},${v},${v - 5},0.55)`; g.fillRect(r() * w, r() * h, 1 + r() * 1.6, 1 + r() * 1.6); } // 돌 알갱이
+    for (const c of [0.07, 0.18, 0.32, 0.43, 0.57, 0.68, 0.82, 0.93]) { // 바퀴가 다닌 자리 (살짝 짙음)
+      const q = g.createLinearGradient((c - 0.037) * w, 0, (c + 0.037) * w, 0); q.addColorStop(0, 'rgba(40,37,36,0)'); q.addColorStop(0.5, 'rgba(40,37,36,0.26)'); q.addColorStop(1, 'rgba(40,37,36,0)');
+      g.fillStyle = q; g.fillRect((c - 0.037) * w, 0, 0.074 * w, h);
     }
     // 차선 (모래에 갈려 군데군데 벗겨짐)
     const lw = 0.18 * ppm, inset = 0.42 * ppm;
     g.fillStyle = '#dcd8cc'; g.fillRect(inset, 0, lw, h); g.fillRect(w - inset - lw, 0, lw, h);
+    for (const c of [0.25, 0.75]) for (let k = 0; k < 4; k++) g.fillRect(c * w - lw / 2, (k + 0.3) * 12 * ppm, lw, 4 * ppm); // (v0.210) 차로 사이 점선: 4m 긋고 8m 띄움
     g.fillStyle = '#d3a53a'; g.fillRect(w / 2 - lw * 0.62, 0, lw * 1.24, h);
-    for (const x of [inset, w - inset - lw, w / 2 - lw * 0.62]) for (let i = 0; i < 900; i++) { const v = 78 + r() * 22 | 0; g.fillStyle = `rgba(${v},${v - 4},${v - 8},${0.35 + r() * 0.5})`; g.fillRect(x - 2 + r() * (lw + 5), r() * h, 1 + r() * 2.5, 1 + r() * 4); }
+    for (const x of [inset, w - inset - lw, w / 2 - lw * 0.62, w * 0.25 - lw / 2, w * 0.75 - lw / 2]) for (let i = 0; i < 900; i++) { const v = 78 + r() * 22 | 0; g.fillStyle = `rgba(${v},${v - 4},${v - 8},${0.35 + r() * 0.5})`; g.fillRect(x - 2 + r() * (lw + 5), r() * h, 1 + r() * 2.5, 1 + r() * 4); }
     // 때운 금 (검은 타르): 가로·세로로 구불구불
     g.lineCap = 'round'; g.lineJoin = 'round';
-    for (let k = 0; k < 13; k++) {
+    for (let k = 0; k < 19; k++) {
       const cross = r() < 0.65; let x = cross ? -4 : w * (0.1 + 0.8 * r()), y = r() * h; const pts = [[x, y]], n = cross ? 34 : 46;
       let v = 0;
       for (let i = 0; i < n; i++) { v = v * 0.72 + (r() - 0.5) * 7; if (cross) { x += (w + 8) / n; y += v; } else { x += v; y += 8 + r() * 4; } pts.push([x, y]); }
@@ -411,12 +415,12 @@ export const buildRoad = (...a) => run(roadSteps(...a));
 export function* roadSteps(tr, terrain, mat) {
   const group = new THREE.Group();
   const R = tr.roadHalf, W = tr.wallHalf;
-  // 도로: 9m 폭 × 24m 길이 한 장 (가장자리 흰 실선, 가운데 노란 실선) — 회색 상자용
-  const ppm = 256 / (2 * R);
-  const road = canvasTex(256, Math.round(24 * ppm), (g, w, h) => {
+  // 도로: 폭 × 24m 길이 한 장 (가장자리 흰 실선, 가운데 노란 실선, 차로 사이 흰 점선)
+  const ppm = 384 / (2 * R);
+  const road = canvasTex(384, Math.round(24 * ppm), (g, w, h) => {
     g.fillStyle = '#4a4d52'; g.fillRect(0, 0, w, h);
     const r = rng(7);
-    for (let i = 0; i < 2500; i++) { // 살짝 얼룩 (속도감용)
+    for (let i = 0; i < 3750; i++) { // 살짝 얼룩 (속도감용)
       const v = 60 + r() * 30 | 0;
       g.fillStyle = `rgb(${v},${v + 2},${v + 6})`;
       g.fillRect(r() * w, r() * h, 2, 2);
@@ -425,6 +429,7 @@ export function* roadSteps(tr, terrain, mat) {
     const lw = 0.18 * ppm, inset = 0.3 * ppm;
     g.fillRect(inset, 0, lw, h);
     g.fillRect(w - inset - lw, 0, lw, h);
+    for (const c of [0.25, 0.75]) for (const y of [0, 0.5]) g.fillRect(c * w - lw / 2, (y + 0.08) * h, lw, h / 6); // (v0.210) 4m 긋고 8m 띄움
     g.fillStyle = '#d9b84a';
     g.fillRect(w / 2 - lw * 0.6, 0, lw * 1.2, h);
   });
@@ -1849,6 +1854,7 @@ export class World {
     if (this.city && !opt.jump && !opt.show && !opt.pick) this._wallCam(dt);
     const own = !opt.pick && opt.own && this._ownCam(opt.own.slot, dt); // (v0.160)
     if (!own && !opt.pick && !opt.jump && !opt.orbit && !opt.show) this._riderCam(fm && fm.bike ? fm : null, dt); else this._rdK = 0; // (v0.161)
+    if (opt.start < 2) this._startCam(opt.start); // (v0.210)
     if (opt.pick) this._pickCam(opt.pick); // (v0.098 탈것 고르기 무대)
     const film = this.film && this.film(this, fm, dt); if (film) this._filmCam(film); // (v0.163 시험·촬영용: 밖에서 정한 카메라)
     if (own) { const cp = this.cam.getWorldPosition(this._chaseP || (this._chaseP = new THREE.Vector3())); for (const g of opp) if (g && g.visible && g.position.distanceToSquared(cp) < 6) g.visible = false; } // (카메라를 뚫고 지나가는 차)
@@ -1876,6 +1882,21 @@ export class World {
         if (g.runner || g.bike ? Math.abs(lp.x) < 0.6 && lp.y < 2 && lp.y > -0.4 && Math.abs(lp.z) < 0.7 : g.rc ? Math.abs(lp.x) < 0.7 && lp.y < 0.8 && lp.y > -0.4 && Math.abs(lp.z) < 0.9 : Math.abs(lp.x) < 1.0 + 0.8 && lp.y < 1.25 + 0.8 && lp.y > -0.8 && Math.abs(lp.z) < 2.35 + 0.8) g.visible = false;
       }
     }
+  }
+
+  // (v0.210) 출발 전: 신호등을 크게 비추다가(k 0) 물러나 차들 위를 넘어 차 뒤로(k 1) — 늘 앞을 봐서 신호등이 화면에서 안 나감. 출발하면(k 1~2) 들었던 고개를 내림
+  _startCam(k) {
+    const C = START_CAM, t = this.track, c = this.cam, half = Math.tan((this.camera.fov * PI) / 360), sm = (v) => v * v * (3 - 2 * v), V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion(), o = this._stO || (this._stO = { p: V(), l: V(), w: V(), a: Q(), b: Q(), q: Q(), z: Q(), m: new THREE.Matrix4() });
+    this.car.updateMatrixWorld(true); this.car.localToWorld(o.w.copy(c.position));
+    const away = -((o.w.x - t.x[0]) * t.tx[0] - (o.w.z + t.y[0]) * t.ty[0]); // 출발선까지 (m)
+    if (away > 1) c.rotation.x += Math.max(0, Math.atan2(t.z[0] + C.high - o.w.y, away) - c.rotation.x - Math.atan(half * (1 - 2 * (this.split ? C.top2 : C.top)))) * (1 - sm(Math.max(0, k - 1)));
+    if (k >= 1) return;
+    // 길 가운데에서 d만큼 왼쪽, 출발선 back m 앞
+    const back = Math.max(C.near, C.wide / (2 * half * this.camera.aspect)), i = (t.count - Math.round(back / t.seg)) % t.count, at = (v, n, up) => v.set(t.x[n] - t.ty[n] * C.d, t.z[0] + up, -(t.y[n] + t.tx[n] * C.d)), e = sm(k);
+    this.car.getWorldQuaternion(o.a); o.b.copy(o.a).multiply(c.quaternion); at(o.p, i, C.up); at(o.l, 0, C.look);
+    o.q.setFromRotationMatrix(o.m.lookAt(o.p, o.l, c.up)).multiply(o.z.setFromAxisAngle(AXIS_Z, this.viewRoll)).slerp(o.b, e); // (폰 한 대: 폰을 돌려도 세상은 수평)
+    o.p.lerp(o.w, e); o.p.y += C.hop * Math.sin(PI * e);
+    c.position.copy(this.car.worldToLocal(o.p)); c.quaternion.copy(o.a.invert().multiply(o.q));
   }
 
   // (도시) 차에서 카메라 자리(차 기준)까지 벽에 안 막힌 비율 0~1. fix: 벽에 살짝 묻힌 자리는 v를 옆으로 밀어냄

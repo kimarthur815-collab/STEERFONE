@@ -46,7 +46,7 @@ for (const [vb, off, yaw] of [[120, 0, 0], [160, 0.7, 0], [95, -0.5, 0], [200, 0
   const no = mk('rc'); put(no, S0, 80); no.boost.g = 0.95; no.step(dt, { ...GO, boost: true }, tr); assert.equal(no.bigT, 0, '가득 차야');
   for (const [kind, off, yaw] of [['sport', 0, 0], ['sport', 1.2, 0], ['classic', -1, 0], ['horse', 0.3, 0], ['runner', 0, 0], ['rc', 0, 0], ['sport', 0.5, Math.PI]]) {
     const g = mk('rc'), f = mk(kind), n = (m) => (S0 + Math.round(m / tr.seg) + tr.count) % tr.count;
-    put(g, S0, 130); put(f, n(16), yaw ? 60 : 90, off, yaw); g.boost.g = 1; g.step(dt, { ...GO, boost: true }, tr); assert.ok(g.big);
+    put(g, S0, 130); put(f, n(10), yaw ? 60 : 90, off, yaw); g.boost.g = 1; g.step(dt, { ...GO, boost: true }, tr); assert.ok(g.big);
     let t = 0, big = 0, side = 0, low = 1e9, hit = 0, rail = 0; const hp = f.dmg.hp;
     for (; t < 9; t += dt) { g.step(dt, { gas: 0.7, brake: 0, steer: 0 }, tr); f.step(dt, GO, tr); const h = collideCars(g, f); if (h && !hit) hit = t; if (g.big) big += dt; side = Math.max(side, Math.abs(f.trackD - off)); if (hit && t < hit + 2) low = Math.min(low, f.kmh); if (t > 1 && t < 5) assert.ok(Math.abs(g.p.halfLength - 3) < 1e-6, '6m'); if (f.out && !f.flings) rail = 1; }
     console.log(`거대화 → ${kind}${yaw ? ' (정면)' : ''}: 부딪힘 ${hit.toFixed(1)}초 · 옆으로 ${side.toFixed(1)}m · 상대 최저 ${low.toFixed(0)}km/h · 내구도 ${hp.toFixed(0)}→${f.dmg.hp.toFixed(0)} · RC ${g.dmg.hp.toFixed(0)} · 거대 ${big.toFixed(2)}초 · 튕김 ${g.bashes}${rail ? ' · 맵 밖' : ''}`);

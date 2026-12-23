@@ -85,7 +85,7 @@ export function* terrainSteps(track, { cell = 6, margin = 500, reach = 32, base 
     }
   }
   const h = new Float32Array(nx * ny);
-  const inner = track.wallHalf + 1.5;
+  const inner = track.wallHalf + 1.5, edge = track.wallHalf + 0.3, cd = cell * 1.42; // cd: 칸 대각선
   for (let gy = 0; gy < ny; gy++) {
     if (gy % 6 === 0) yield;
     for (let gx = 0; gx < nx; gx++) {
@@ -95,6 +95,7 @@ export function* terrainSteps(track, { cell = 6, margin = 500, reach = 32, base 
         const R = reachAt && reachAt(x0 + gx * cell, y0 + gy * cell);
         const w = R ? smooth(R[0], R[1], near[k]) : smooth(inner, reach, near[k]);
         h[k] = (roadZ[k] - 0.3) * (1 - w) + b * w;
+        if (!R && near[k] < edge + cd) h[k] = Math.min(h[k], roadZ[k] - 0.3 + (0.25 * cd) / (edge + cd - near[k])); // (v0.210) 가파른 산비탈의 세모 그물이 갓길 위로 안 솟게
       } else h[k] = b;
     }
   }
@@ -139,7 +140,7 @@ export function makeGround(track, terrain) {
     const rz = q.z + q.gz * (ox * q.tx + oy * q.ty);
     out.d = d; out.rz = rz;
     if (zRef !== null && rz > zRef + 1.2) return out; // 도로가 머리 위 (다리 밑)
-    if (track.tunnel && zRef > track.roof - 0.6 && ad < 17) { const s = q.s + ox * q.tx + oy * q.ty; if (s > track.tunnel[0] && s < track.tunnel[1]) { out.h = Math.max(th, track.roof + 0.3); out.kind = KIND.road; return out; } } // (도시) 터널 뚜껑 위
+    if (track.tunnel && zRef > track.roof - 0.6 && ad < 19.25) { const s = q.s + ox * q.tx + oy * q.ty; if (s > track.tunnel[0] && s < track.tunnel[1]) { out.h = Math.max(th, track.roof + 0.3); out.kind = KIND.road; return out; } } // (도시) 터널 뚜껑 위
     if (q.gapS !== null && q.gapS !== undefined) { // (v0.074) 틈: 도로 없음 → 맨땅. 건너편 끝은 도로보다 많이 낮게 온 차에겐 벽 (위로 올려 주지 않음)
       const sa = q.gapS + ox * q.tx + oy * q.ty;
       if (track.inGap(sa) || (zRef !== null && track.inGap(sa - track.jump.edge) && rz > zRef + track.jump.face)) return out;

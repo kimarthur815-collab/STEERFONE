@@ -55,7 +55,7 @@ const POINTS = [
 let _def = null;
 export function winterDef() {
   if (_def) return _def;
-  const base = { name: '겨울 산장', roadHalf: 4.5, wallHalf: 6, points: POINTS, winter: true, groundReach: 20 };
+  const base = { name: '겨울 산장', roadHalf: 6.75, wallHalf: 8.25, points: POINTS, winter: true, groundReach: 20 };
   const t = new Track(base), N = t.count, I = WINTER.ice, on = new Uint8Array(N);
   for (let i = 0; i < N; i++) on[i] = lakeDist(t.x[i], t.y[i]) < -4 && t.z[i] < L.z + 0.7 ? 1 : 0;
   let a = 0; while (a < N && !on[a]) a++; let b = N - 1; while (b > 0 && !on[b]) b--;
@@ -90,29 +90,29 @@ export function winterProps(track, roadDistAt, heightAt) {
   solids.push({ x: P.x, y: P.y, r: 3.4, h: P.h });
   // 등불: { x, y, z, h, v(마을 큰 등) } + 전구 줄 [등 a, 등 b]
   const lamps = [], garlands = [], lamp = (s, d, v) => { const p = at(s, d); lamps.push({ x: p.x, y: p.y, z: p.z, v, a: p.a + (d > 0 ? -Math.PI / 2 : Math.PI / 2) }); solids.push({ x: p.x, y: p.y, r: 0.16, h: 5 }); return lamps.length - 1; };
-  for (let s = -84; s <= 196; s += 28) garlands.push([lamp(s, 7.9, 1), lamp(s, -7.9, 1)]);
-  for (let k = 0; k < 9; k++) lamp(238 + k * 21, -8.2, 1); // 광장 바깥 둘레
+  for (let s = -84; s <= 196; s += 28) garlands.push([lamp(s, 10.15, 1), lamp(s, -10.15, 1)]);
+  for (let k = 0; k < 9; k++) lamp(238 + k * 21, -10.45, 1); // 광장 바깥 둘레
   const turn = []; for (let k = 0; k < 8; k++) { const a = (k / 8) * 2 * Math.PI + 0.2, x = P.x + 21 * Math.cos(a), y = P.y + 21 * Math.sin(a); lamps.push({ x, y, z: heightAt(x, y), v: 1, a: a + Math.PI }); turn.push(lamps.length - 1); } for (let k = 0; k < 8; k++) garlands.push([turn[k], turn[(k + 1) % 8]]);
   const I = track.ice ? [track.s[track.ice.findIndex((v) => v > 0)], 0] : [0, 0]; for (let i = 0; i < N; i++) if (track.ice && track.ice[i] > 0) I[1] = track.s[i];
-  for (let s = 450, k = 0; s < I[0] - 10; s += 58, k++) lamp(s, k % 2 ? 8 : -8, 0);
+  for (let s = 450, k = 0; s < I[0] - 10; s += 58, k++) lamp(s, k % 2 ? 10.25 : -10.25, 0);
   for (let s = I[0] + 8; s < I[1]; s += 32) for (const e of [1, -1]) { const i = Math.round(s / track.seg) % N; lamp(s, e * (track.wallHalf + track.wide[i] + 1.9), 2); }
-  for (let s = I[1] + 24, k = 0; s < track.length - 110; s += 52, k++) lamp(s, k % 2 ? 8 : -8, 0);
+  for (let s = I[1] + 24, k = 0; s < track.length - 110; s += 52, k++) lamp(s, k % 2 ? 10.25 : -10.25, 0);
   // 선물 더미: 트리 둘레
   const gifts = []; for (let k = 0; k < 7; k++) { const a = (k / 7) * 2 * Math.PI + 0.35, R = 7.6 + (k % 2) * 1.5; gifts.push({ x: P.x + R * Math.cos(a), y: P.y + R * Math.sin(a), h: 1.5 + 0.7 * rnd(), r: rnd() * 6.28 }); }
   // 눈사람: 길가(갓길)와 얼음 위 — 치면 부서짐. 출발 자리는 비움
   const snowmen = []; let side = 1;
-  for (let s = 46; s < track.length - 90; s += 34 + rnd() * 44) { const i = Math.round(s / track.seg) % N, ice = track.ice && track.ice[i] > 0.9; side = rnd() < 0.7 ? -side : side; const d = ice ? (rnd() * 2 - 1) * (track.wallHalf + track.wide[i] - 2.6) : side * (5.1 + rnd() * 0.35), p = at(s, d); snowmen.push({ x: p.x, y: p.y, z: track.z[i] + 0.02, h: 1.65 + rnd() * 0.5, r: p.a + Math.PI + (rnd() - 0.5) * 1.2 + (d > 0 ? 0.5 : -0.5), s }); }
+  for (let s = 46; s < track.length - 90; s += 34 + rnd() * 44) { const i = Math.round(s / track.seg) % N, ice = track.ice && track.ice[i] > 0.9; side = rnd() < 0.7 ? -side : side; const d = ice ? (rnd() * 2 - 1) * (track.wallHalf + track.wide[i] - 2.6) : side * (7.35 + rnd() * 0.35), p = at(s, d); snowmen.push({ x: p.x, y: p.y, z: track.z[i] + 0.02, h: 1.65 + rnd() * 0.5, r: p.a + Math.PI + (rnd() - 0.5) * 1.2 + (d > 0 ? 0.5 : -0.5), s }); }
   for (const [x, y, d] of [[-45, 14, -80], [34, 13.5, -100], [70, 13.2, -70], [2, -13.5, 95], [84, -14, 80], [124, -13.5, 100], [222, 18, -70], [246, 45, 40], [-54, 322, -90]]) snowmen.push({ x, y, z: heightAt(x, y), h: 1.8 + rnd() * 0.5, r: faceYaw('snowman', d), s: -1 }); // 마당
   // 전나무: 길 둘레(빽빽) + 먼 언덕(듬성)
   const firs = { x: [], y: [], z: [], s: [], yaw: [], n: 0 }, grid = new Map(), K = 8;
   const free = (x, y, m) => { const gx = Math.floor(x / K), gy = Math.floor(y / K); for (let i = gx - 1; i <= gx + 1; i++) for (let j = gy - 1; j <= gy + 1; j++) for (const k of grid.get(`${i},${j}`) || []) if (Math.hypot(firs.x[k] - x, firs.y[k] - y) < m) return false; return true; };
   const tryFir = (x, y, dens, gap) => {
-    if (lakeDist(x, y) < 5 || roadDistAt(x, y) < 10.5 || Math.hypot(x - P.x, y - P.y) < 46) return; if (x > -100 && x < 205 && Math.abs(y - 1) < 33) return;
+    if (lakeDist(x, y) < 5 || roadDistAt(x, y) < 12.75 || Math.hypot(x - P.x, y - P.y) < 46) return; if (x > -100 && x < 205 && Math.abs(y - 1) < 33) return;
     const n = vnoise(x / 62 + 4, y / 62) * 0.65 + vnoise(x / 19, y / 19 + 8) * 0.35; if (n < 0.56 - dens * 0.22 + 0.1 * rnd()) return;
     for (const h of houses) if (Math.hypot(h.x - x, h.y - y) < h.R + 4) return; for (const l of lamps) if (Math.hypot(l.x - x, l.y - y) < 4) return; if (!free(x, y, gap)) return;
     const k = firs.n++; firs.x.push(x); firs.y.push(y); firs.s.push(8.5 + 10 * rnd() ** 1.5); firs.yaw.push(rnd() * 6.283); firs.z.push(heightAt(x, y) - 0.25); const key = `${Math.floor(x / K)},${Math.floor(y / K)}`; if (!grid.has(key)) grid.set(key, []); grid.get(key).push(k);
   };
-  for (let k = 0; k < 5200; k++) { const i = Math.floor(rnd() * N), d = (rnd() < 0.5 ? -1 : 1) * (11 + 120 * rnd() ** 1.5), x = track.x[i] - track.ty[i] * d, y = track.y[i] + track.tx[i] * d, wood = y > 110 || x < -230; tryFir(x, y, wood ? 1 : 0.35, 4.2); }
+  for (let k = 0; k < 5200; k++) { const i = Math.floor(rnd() * N), d = (rnd() < 0.5 ? -1 : 1) * (13.25 + 120 * rnd() ** 1.5), x = track.x[i] - track.ty[i] * d, y = track.y[i] + track.tx[i] * d, wood = y > 110 || x < -230; tryFir(x, y, wood ? 1 : 0.35, 4.2); }
   const near = firs.n; for (let k = 0; k < 4200; k++) { const a = rnd() * 6.283, R = 250 + 620 * Math.sqrt(rnd()); tryFir(-90 + R * Math.cos(a) * 1.15, 60 + R * Math.sin(a), 0.75, 9); }
   for (let k = 0; k < near; k++) solids.push({ x: firs.x[k], y: firs.y[k], r: 0.028 * firs.s[k], h: firs.s[k] * 0.8 });
   return { houses, lamps, garlands, snowmen, gifts, firs, solids };

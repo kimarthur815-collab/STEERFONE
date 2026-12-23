@@ -229,14 +229,14 @@ export const SHAPES = {
   } },
   // ---------- 거리 물건 ----------
   // 길 위를 건너는 빛 문: 둥근 아치 (앞은 다가오는 쪽)
-  arch: { W: 17, D: 2, H: 8.8, style: 0, rooms: 1, build(G) {
-    const m = G.pick(26, 16, 9), arc = (k, z, y = 0) => seq(m + 1, (i) => { const a = (i / m) * PI, c = C(a), q = Math.abs(S(a)); return [Math.sign(c) * Math.abs(c) ** (2 / 3) * 7.9 * k, q ** (2 / 2.5) * 8.3 * k + y, z]; });
+  arch: { W: 21.5, D: 2, H: 8.8, style: 0, rooms: 1, build(G) {
+    const m = G.pick(26, 16, 9), arc = (k, z, y = 0) => seq(m + 1, (i) => { const a = (i / m) * PI, c = C(a), q = Math.abs(S(a)); return [Math.sign(c) * Math.abs(c) ** (2 / 3) * 10.15 * k, q ** (2 / 2.5) * 8.3 * k + y, z]; });
     G.tube(arc(1, 0), (k) => 0.42 - 0.2 * S(PI * k), G.pick(8, 6, 4), { part: PART.shell, glow: 0.35 }); for (const e of [1, -1]) neon(G, arc(0.955, e * 0.2), 0.075, PART.led); neon(G, arc(1.045, 0), 0.06, PART.led2);
     if (G.q) { G.tube(arc(0.86, 0, 0.5).slice(Math.round(m * 0.24), Math.round(m * 0.76) + 1), 0.09, 5, { part: PART.metal }); for (let i = Math.round(m * 0.28); i <= m * 0.72; i += 2) { const a = arc(1, 0)[i], b = arc(0.86, 0, 0.5)[i]; G.tube([a, b], 0.05, 4); } }
-    for (const e of [1, -1]) { G.cyl(e * 7.9, 0, 0, 0.75, 0.55, 0.5, G.pick(14, 8, 5), PART.shell); if (G.q > 1) neon(G, circle(14, 0.66, 0.52, e * 7.9), 0.04, PART.led2, true); }
+    for (const e of [1, -1]) { G.cyl(e * 10.15, 0, 0, 0.75, 0.55, 0.5, G.pick(14, 8, 5), PART.shell); if (G.q > 1) neon(G, circle(14, 0.66, 0.52, e * 10.15), 0.04, PART.led2, true); }
   } },
-  // 줄에 매단 등불: 넓은 거리용(8개)과 골목용(4개)
-  string: { W: 21, D: 1, H: 2.4, style: 0, rooms: 1, build(G) { lanterns(G, 21, 8, 1.7); } },
+  // 줄에 매단 등불: 넓은 거리용(10개)과 골목용(4개)
+  string: { W: 25.5, D: 1, H: 2.4, style: 0, rooms: 1, build(G) { lanterns(G, 25.5, 10, 1.7); } },
   cable: { W: 10, D: 1, H: 2, style: 0, rooms: 1, build(G) { lanterns(G, 10, 4, 0.9); } },
   // 부서지는 물건들
   cone: { W: 0.5, D: 0.5, H: 0.78, style: 0, rooms: 1, build(G) { G.box(0, 0, 0, 0.46, 0.05, 0.46); G.cyl(0, 0.05, 0, 0.17, 0.035, 0.7, G.pick(12, 8, 5), PART.shell); G.cyl(0, 0.24, 0, 0.142, 0.115, 0.13, G.pick(12, 8, 5), PART.led, false, 1.2); G.cyl(0, 0.48, 0, 0.09, 0.066, 0.1, G.pick(12, 8, 5), PART.led, false, 1.2); } },
@@ -250,19 +250,19 @@ export const SHAPES = {
   } },
   kiosk: { W: 1, D: 1, H: 2.7, style: 0, rooms: 1, build(G) { const m = G.pick(20, 12, 7); G.cyl(0, 0, 0, 0.34, 0.24, 0.16, m, PART.shell); G.tube([[0, 0.1, 0], [0.04, 0.7, 0], [-0.03, 1.3, 0], [0, 1.72, 0]], (k) => 0.12 - 0.05 * k, G.pick(8, 6, 4), { part: PART.metal }); G.tube(circle(m, 0.42, 2.2).map(([x, , z]) => [x, 2.2 + z, 0]), 0.055, G.pick(6, 4, 3), { part: PART.shell, closed: true }); neon(G, circle(m, 0.36, 0).map(([x, , z]) => [x, 2.2 + z, 0]), 0.02, PART.led, true, 1.2); G.tube([[-0.14, 2.36, 0], [0.12, 2.2, 0], [-0.14, 2.04, 0]], 0.035, 5, { part: PART.led2, glow: 1.3 }); } },
   // 시장 문: 기둥 넷에 휜 기와지붕 두 겹, 처마 네온, 매달린 등불 (길을 가로지름)
-  mgate: { W: 17.6, D: 3.4, H: 11.6, style: 0, rooms: 1, build(G) {
-    for (const x of [-7.3, 7.3, -8.3, 8.3]) { G.cyl(x, 0, 0, 0.42, 0.34, 0.7, G.pick(14, 8, 6), PART.metal); G.cyl(x, 0.6, 0, 0.25, 0.22, Math.abs(x) > 8 ? 6.4 : 8.6, G.pick(12, 8, 5), PART.shell, true, 0.5); neon(G, seq(3, (i) => [x, 1 + i * 2.6, 0.27]), 0.035, x > 0 ? PART.led : PART.led2); }
-    for (const [y, w, h, d] of [[6.5, 17, 0.5, 0.5], [8.2, 15.4, 0.4, 0.44]]) { G.box(0, y, 0, w, h, d, 0, PART.shell, 0.5, true); for (const z of [1, -1]) neon(G, [[-w / 2, y + h * 0.5, z * (d / 2 + 0.03)], [w / 2, y + h * 0.5, z * (d / 2 + 0.03)]], 0.045, PART.led2); }
+  mgate: { W: 22.1, D: 3.4, H: 11.6, style: 0, rooms: 1, build(G) {
+    for (const x of [-9.55, 9.55, -10.55, 10.55]) { G.cyl(x, 0, 0, 0.42, 0.34, 0.7, G.pick(14, 8, 6), PART.metal); G.cyl(x, 0.6, 0, 0.25, 0.22, Math.abs(x) > 10 ? 6.4 : 8.6, G.pick(12, 8, 5), PART.shell, true, 0.5); neon(G, seq(3, (i) => [x, 1 + i * 2.6, 0.27]), 0.035, x > 0 ? PART.led : PART.led2); }
+    for (const [y, w, h, d] of [[6.5, 21.5, 0.5, 0.5], [8.2, 19.9, 0.4, 0.44]]) { G.box(0, y, 0, w, h, d, 0, PART.shell, 0.5, true); for (const z of [1, -1]) neon(G, [[-w / 2, y + h * 0.5, z * (d / 2 + 0.03)], [w / 2, y + h * 0.5, z * (d / 2 + 0.03)]], 0.045, PART.led2); }
     G.box(0, 7.0, 0, 4.4, 1.2, 0.7, 0, PART.metal, 0.4); for (const z of [0.38, -0.38]) { neon(G, [[-2.1, 7.08, z], [2.1, 7.08, z], [2.1, 8.12, z], [-2.1, 8.12, z]], 0.05, PART.led, true, 1.2); HAN.forEach((L, i) => { for (const [P, closed] of L) neon(G, P.map(([x, y]) => [Math.sign(z) * (x * 0.98 + (i - 1) * 1.2), 7.6 + y * 0.92, z]), 0.036, PART.white, !!closed, 1.3); }); }
     const roof = (w, y0, d, up, x0) => { const n = G.pick(28, 16, 8), m = G.pick(8, 5, 3), f = (dy) => (u, v) => { const k = Math.abs(2 * u - 1), e = Math.abs(2 * v - 1); return [x0 + (u - 0.5) * w * (1 + 0.05 * e), y0 + up * k ** 2.6 * (0.45 + 0.55 * e) + 0.95 * (1 - e ** 0.72) + dy, (0.5 - v) * d * (1 + 0.12 * k ** 3)]; }, F = f(0); G.surf(F, n, m, { part: PART.shell, np: w, glow: 0.35 }); G.surf(f(-0.13), n, m, { part: PART.shell, np: w, flip: -1, glow: 0.9 });
       for (const v of [0, 1]) neon(G, seq(n + 1, (i) => { const p = F(i / n, v); return [p[0], p[1] - 0.05, p[2] + (v ? -0.05 : 0.05)]; }), 0.06, PART.led); neon(G, seq(n + 1, (i) => { const p = F(i / n, 0.5); return [p[0], p[1] + 0.1, p[2]]; }), 0.055, PART.led2); if (G.q > 1) for (let i = 1; i < n; i++) for (const v of [0.04, 0.55]) G.tube([F(i / n, v), F(i / n, v + 0.2), F(i / n, v + 0.41)].map((p) => [p[0], p[1] + 0.03, p[2]]), 0.05, 3, { part: PART.shell });
       for (const e of [-1, 1]) { const p = F(e > 0 ? 1 : 0, 0.5); G.tube([[p[0], p[1], 0], [p[0] + e * 0.35, p[1] + 0.35, 0], [p[0] + e * 0.4, p[1] + 0.85, 0]], (k) => 0.14 - 0.1 * k, 5, { part: PART.metal }); } };
-    roof(15.2, 9.2, 3.0, 1.1, 0); roof(3.4, 6.95, 2.2, 0.55, -7.8); roof(3.4, 6.95, 2.2, 0.55, 7.8); for (const x of [-5.8, -4.2, -2.6, 2.6, 4.2, 5.8]) lantern(G, x, 5.85, 0, 0.42);
+    roof(19.7, 9.2, 3.0, 1.1, 0); roof(3.4, 6.95, 2.2, 0.55, -10.05); roof(3.4, 6.95, 2.2, 0.55, 10.05); for (const x of [-7.8, -6, -4.2, -2.6, 2.6, 4.2, 6, 7.8]) lantern(G, x, 5.85, 0, 0.42);
   } },
   // 고가를 감싸는 빛 고리 (가운데가 길 높이)
-  hoop: { W: 19.4, D: 1.4, H: 19.4, style: 0, rooms: 1, build(G) {
-    const n = G.pick(72, 40, 24), P = (r, z) => seq(n, (i) => { const a = (i / n) * TAU; return [r * C(a), 2.4 + r * S(a), z]; }); G.tube(P(9.3, 0), G.pick(0.24, 0.26, 0.34), G.pick(8, 5, 4), { part: PART.shell, closed: true, glow: 0.7 }); for (const z of G.q ? [0.3, -0.3] : [0]) neon(G, P(9.12, z), 0.085, PART.led, true, 1.2); if (G.q) neon(G, P(8.72, 0), 0.045, PART.led2, true);
-    for (const a of [0, PI, 0.5 * PI, 1.5 * PI]) { const x = 9.35 * C(a), y = 2.4 + 9.35 * S(a); G.surf((u, v) => { const t = u * TAU, q = (v - 0.5) * PI, k = C(q); return [x + 0.55 * k * C(t), y + 0.55 * S(q), 0.62 * k * S(t)]; }, G.pick(12, 8, 5), G.pick(6, 4, 3), { part: PART.metal, glow: 0.8 }); }
+  hoop: { W: 24, D: 1.4, H: 24, style: 0, rooms: 1, build(G) {
+    const n = G.pick(72, 40, 24), P = (r, z) => seq(n, (i) => { const a = (i / n) * TAU; return [r * C(a), 2.4 + r * S(a), z]; }); G.tube(P(11.6, 0), G.pick(0.24, 0.26, 0.34), G.pick(8, 5, 4), { part: PART.shell, closed: true, glow: 0.7 }); for (const z of G.q ? [0.3, -0.3] : [0]) neon(G, P(11.42, z), 0.085, PART.led, true, 1.2); if (G.q) neon(G, P(11.02, 0), 0.045, PART.led2, true);
+    for (const a of [0, PI, 0.5 * PI, 1.5 * PI]) { const x = 11.65 * C(a), y = 2.4 + 11.65 * S(a); G.surf((u, v) => { const t = u * TAU, q = (v - 0.5) * PI, k = C(q); return [x + 0.55 * k * C(t), y + 0.55 * S(q), 0.62 * k * S(t)]; }, G.pick(12, 8, 5), G.pick(6, 4, 3), { part: PART.metal, glow: 0.8 }); }
   } },
   // 도는 지구본 홀로그램: 가로세로 줄 + 육지 조각 + 기운 고리 둘 (반지름 1)
   globe: { W: 2, D: 2, H: 2, style: 0, rooms: 1, build(G) {

@@ -12,7 +12,7 @@ export const CITY = {
   street: 10, // 길거리 높이
   deck: 12.2, // 길이 이보다 높으면 고가 (기둥 위 상판), 낮으면 옹벽 위 오르막
   roof: 9.4, lid: 3.6, // 터널 천장 높이 · 길이 이보다 낮은 데만 천장을 덮음 (천장까지 5.8m 넘게)
-  tunnel: { wall: 7.3 }, // 터널 벽: 길 가운데에서 m
+  tunnel: { wall: 9.55 }, // 터널 벽: 길 가운데에서 m
   // 뒷골목 지름길: 가운데 선 (시장 거리 두 곳을 곧게 이음), 반폭. 가드레일은 양 끝만 끊김
   alley: { path: [[351, 66], [351, 110], [347, 160], [349, 210], [345, 268]], half: 4.2, sign: 0.12, // sign: 입구 간판 자리 (첫 토막의 비율)
     drive: [[300, 7], [318, 14], [333, 27], [343, 44], [348.5, 64], [350, 85], [349.5, 110], [347.5, 140], [347, 165], [348.5, 195], [349, 215], [348.8, 235], [347.5, 247], [343.5, 257], [335, 264], [322, 267], [302, 268.5], [285, 270]] }, // (v0.207) AI가 다니는 길
@@ -49,13 +49,13 @@ export const cityBase = () => CITY.street - 0.3;
 // 땅 종류: 맵 밖도 다 포장된 땅 (terrain.js KIND.road) — 골목에서 안 느려지고 안 미끄러움
 export const cityKind = () => 0;
 // 터널·옹벽 둘레는 길 바로 옆에서 곧게 (벽 모양이 땅을 가림)
-export const cityReach = (track) => (x, y) => { const q = track.closest(x, y, -1, null, Q); return track.z[q.i] < CITY.street - 0.6 || track.z[q.i] > CITY.street + 0.4 ? [8.2, 11.5] : null; };
+export const cityReach = (track) => (x, y) => { const q = track.closest(x, y, -1, null, Q); return track.z[q.i] < CITY.street - 0.6 || track.z[q.i] > CITY.street + 0.4 ? [10.45, 13.75] : null; };
 const Q = {};
 
 let _def = null;
 export function cityDef() {
   if (_def) return _def;
-  const base = { name: '도시', roadHalf: 4.5, wallHalf: 6, points: POINTS, city: true, groundReach: 20 }, t = new Track(base), N = t.count;
+  const base = { name: '도시', roadHalf: 6.75, wallHalf: 8.25, points: POINTS, city: true, groundReach: 20 }, t = new Track(base), N = t.count;
   // 고가 구간 [s0, s1]
   let a = -1, b = -1; for (let i = 0; i < N; i++) if (t.z[i] > CITY.deck) { if (a < 0) a = i; b = i; }
   let c = -1, d = -1; for (let i = 0; i < N; i++) if (t.z[i] < CITY.lid) { if (c < 0) c = i; d = i; }

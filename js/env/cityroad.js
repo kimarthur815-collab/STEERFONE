@@ -83,10 +83,10 @@ void main() {
   float d = vUv.y - uHalf, s = vUv.x, ad = abs(d); vec2 fw = fwidth(vec2(d, s)); float tun = smoothstep(uTun.x - 12., uTun.x + 14., s) * smoothstep(uTun.y + 12., uTun.y - 14., s);
   vec4 a = texture2D(uNoise, vW.xz * .021), b = texture2D(uNoise, vW.xz * .13 + .3), c = texture2D(uNoise, vW.xz * 1.9);
   // 물 고인 데(거울) ↔ 젖은 아스팔트(길게 번짐). 터널 안은 덜 젖음
-  float wet = smoothstep(.36, .60, a.r * .62 + b.r * .38 + .10 * smoothstep(3.2, 5.6, ad)) * (1. - .55 * tun), rough = mix(.62, .05, wet);
-  float edge = bar(ad - 4.28, 50., .14, fw.x), line = max(bar(d, 50., .13, fw.x) * step(.55, fract(s / 11.)), edge) * (.62 + .38 * smoothstep(.25, .5, c.a + b.g * .4));
+  float wet = smoothstep(.36, .60, a.r * .62 + b.r * .38 + .10 * smoothstep(uHalf - 3.1, uHalf - .7, ad)) * (1. - .55 * tun), rough = mix(.62, .05, wet);
+  float edge = bar(ad - uHalf + 2.02, 50., .14, fw.x), line = max(max(bar(d, 50., .13, fw.x), bar(ad - uHalf * .5 + .9, 50., .13, fw.x)) * step(.55, fract(s / 11.)), edge) * (.62 + .38 * smoothstep(.25, .5, c.a + b.g * .4));
   // 출발선 바둑무늬 · 앞쪽 화살표
-  float sa = s > uLen * .5 ? s - uLen : s; if (abs(sa) < .75 && ad < 4.5) line = mix(.04, 1., mod(floor(sa / .75 + 9.) + floor(d / .5625 + 40.), 2.));
+  float sa = s > uLen * .5 ? s - uLen : s; if (abs(sa) < .75 && ad < uHalf - 1.8) line = mix(.04, 1., mod(floor(sa / .75 + 9.) + floor(d / .5625 + 40.), 2.));
   rough = mix(rough, .30, line * .7);
   float joint = bar(s + .05 * step(.5, fract(d * 4.)), 24., .10, fw.y);
   vec2 dn = (c.gb - .5) * vec2(.45, 1.) * mix(.030, .0030, wet) + (b.gb - .5) * vec2(.35, 1.) * mix(.014, .0040, wet);
@@ -98,7 +98,7 @@ void main() {
   vec3 E = za * mix(.16, .55, tun) + vec3(.10, .08, .22) + mix(vec3(.90, .86, 1.), zb, .35) * lamp * .55 + mix(za, vec3(1.), .3) * .8 * exp(-max(uHalf - ad, 0.) * .8) + glowAt(vW.xz).rgb * step(vW.y, 11.5) * step(9., vW.y) * .8 + lampPools(vW) * 4.;
   float sh = carShade(vW); vec3 col = alb * E * (1. - .6 * joint) * (1. - F) * sh + r * F * mix(sh, 1., .35);
   // 노면에 박힌 빛 토막: 앞으로 달려 나감
-  { float fd = max(fw.y / 1.1, 0.), on = bar(ad - 4.66, 50., .075, fw.x) * bar(s, 3.2, 1.1, fw.y), g = smoothstep(.32, .0, abs(fract(s * .0125 - uTime * .62) - .5)); col += mix(za, zb, g * .6) * on * (.55 + 3.6 * g) * (1. - .5 * smoothstep(.6, 2., fd)); }
+  { float fd = max(fw.y / 1.1, 0.), on = bar(ad - uHalf + 1.64, 50., .075, fw.x) * bar(s, 3.2, 1.1, fw.y), g = smoothstep(.32, .0, abs(fract(s * .0125 - uTime * .62) - .5)); col += mix(za, zb, g * .6) * on * (.55 + 3.6 * g) * (1. - .5 * smoothstep(.6, 2., fd)); }
   gl_FragColor = vec4(cityFog(col, vW), 1.);
 }`;
 export function roadMesh(track, s0, s1, U, mirror = true, low = false) {

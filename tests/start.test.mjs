@@ -1,11 +1,15 @@
 // 출발 (v0.051): 불 꺼지는 때·출발 부스트 시간·AI 반응, 차: 부정 출발(엔진 힘 절반)·출발 부스트가 실제로 느리게·빠르게
 import assert from 'node:assert/strict';
-import { START, lightsOutAt, launchFor, aiReact, reactWord } from '../js/start.js';
+import { START, lightsOutAt, launchFor, aiReact, reactWord, startCam } from '../js/start.js';
 import { Car } from '../js/car.js';
 
 // 불: 다섯째 불(4초) 뒤 0.5~3초 무작위
 assert.equal(lightsOutAt(() => 0), 4.5); assert.equal(lightsOutAt(() => 1), 7);
 for (let i = 0; i < 200; i++) { const t = lightsOutAt(); assert.ok(t >= 4.5 && t <= 7, `불 꺼짐 ${t}`); }
+// (v0.210) 출발 카메라: 첫 불이 켜질 때까지 신호등 앞(0), 봐주는 시간이 끝나기 전에 차 뒤(1), 그사이엔 뒤로만
+assert.equal(startCam(-START.cam.hold), 0); assert.equal(startCam(0.1), 0); assert.equal(startCam(START.grace), 1);
+for (let t = 0; t < 2; t += 0.05) assert.ok(startCam(t + 0.05) >= startCam(t));
+assert.ok(START.grace < lightsOutAt(() => 0) - 2, '차 뒤로 온 뒤에도 불을 볼 시간이 있음');
 // 출발 부스트: 0.15초 안 2초 → 0.5초 0초 (사용자 결정 '공짜 부스트')
 assert.equal(launchFor(0.1), 2); assert.equal(launchFor(0.15), 2); assert.ok(Math.abs(launchFor(0.325) - 1) < 1e-9);
 assert.equal(launchFor(0.5), 0); assert.equal(launchFor(0.9), 0); assert.equal(launchFor(-0.1), 0); assert.equal(launchFor(null), 0);

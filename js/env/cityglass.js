@@ -154,7 +154,7 @@ vec3 solid(vec3 V, vec3 N, int k, vec3 la, float seam) {
   vec3 E = envAt(N, 6.) * 1.2 + vec3(.010, .012, .030) + vec3(.020, .018, .050) * (.5 + .5 * N.y);
   return alb * (1. - .45 * seam) * (E + la * vP.z * 1.1) + envAt(reflect(V, N), k == 2 ? 2.2 : 3.2) * F * (k == 9 ? .15 : .75) * (1. - .5 * seam);
 }
-// 건물 전체가 화면인 벽: m 종류, p 둘레·높이 m → 색
+// 건물 전체가 화면인 벽: m 종류, p 둘레(밖에서 볼 때 왼쪽으로 커짐)·높이 m → 색
 vec3 media(int m, vec2 p, float sd, vec3 a, vec3 b) {
   float t = uTime + sd * 60.;
   if (m == 1) { float w = .5 + .5 * sin(p.y * .16 + 1.6 * sin(p.x * .13 + t * .7) - t * 1.6); return mix(a, b, .5 + .5 * sin(p.x * .10 + sin(p.y * .07 - t) * 2.)) * smoothstep(.25, .95, w); }
@@ -162,7 +162,7 @@ vec3 media(int m, vec2 p, float sd, vec3 a, vec3 b) {
   if (m == 3) { float s = fract((p.x + p.y * .8) * .035 - t * .28); return mix(a, b, step(.5, fract((p.x + p.y * .8) * .0175 - t * .14))) * smoothstep(.0, .06, s) * smoothstep(.55, .48, s); }
   if (m == 4) { vec2 c = vec2(46., 58.), g = floor(p / c), e = (fract(p / c) - .5) * c; float r = length(e), q = fract(r * .055 - t * .42 + h12(g)); return mix(a, b, h12(g + 5.)) * smoothstep(.0, .25, q) * smoothstep(.62, .5, q) * smoothstep(30., 12., r) * 1.3; }
   if (m == 5) { float i = floor(p.x / 1.7), v = fract(p.y * .013 + t * (.12 + .25 * h11(i * 3.1)) + h11(i + 7.)); return mix(b, a, step(.5, h11(i * 5.3))) * powp(v, 7.) * 1.5 * step(.3, h11(i * 9.1 + 1.)); }
-  float row = floor(p.y / 13.), x = fract(p.x / 27. + t * .035 * (mod(row, 2.) * 2. - 1.) + h11(row) * .7), i = 16. + floor(h11(row * 3.7 + floor(t * .02)) * 15.99); vec4 r = vec4(mod(i, 4.) / 4., 1. - (512. + 256. * (floor((i - 16.) / 4.) + 1.)) / 2048., .25, .125); // 흐르는 큰 글자
+  float row = floor(p.y / 13.), x = fract(-p.x / 27. + t * .035 * (mod(row, 2.) * 2. - 1.) + h11(row) * .7), i = 16. + floor(h11(row * 3.7 + floor(t * .02)) * 15.99); vec4 r = vec4(mod(i, 4.) / 4., 1. - (512. + 256. * (floor((i - 16.) / 4.) + 1.)) / 2048., .25, .125); // 흐르는 큰 글자
   return mix(a, b, mod(row, 2.)) * textureLod(uSign, r.xy + vec2(clamp(x, .03, .97), clamp(fract(p.y / 13.), .05, .95)) * r.zw, 2.).r * 1.5;
 }
 vec3 glass(vec3 V, vec3 N, vec3 lc, vec3 l2, bool shop, vec2 dP) {

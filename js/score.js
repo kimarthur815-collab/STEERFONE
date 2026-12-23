@@ -12,11 +12,13 @@ export const SCORE = {
   start: [150, 100, 60, 30], jumpStart: 150, // (v0.051 사용자 결정 '반응 순서대로') 빠른 출발: 반응이 빠른 차례대로, 부정 출발은 빼기 (js/start.js)
   top: { from: 100, k: 2, max: 360 }, // 최고 속도: 시속 100km 넘은 만큼 × 2
   lap: [200, 130, 70, 30], // 가장 빠른 바퀴: 빠른 차례대로
-  drift: { minDeg: 10, endDeg: 6, endT: 0.35, minKmh: 30, base: 8, k: 0.05, max: 400, // 한 번 드리프트: (옆으로 미끄러진 각 − 8°) × 속도(m/s) × 초 × 0.05 (v0.209 누르는 동안 버티게 바뀌어 길게 하기 쉬워진 만큼 0.1 → 0.05: 시속 100km에서 끝까지 꺾어 1초 GOOD · 2초 GREAT · 4초쯤 PERFECT 점수)
+  drift: { minDeg: 10, endDeg: 6, endT: 0.35, minKmh: 30, base: 8, k: 0.05, max: 400, // 한 번 드리프트: (옆으로 미끄러진 각 − 8°) × 속도(m/s) × 초 × 0.05 (v0.209 누르는 동안 버티게 바뀌어 길게 하기 쉬워진 만큼 0.1 → 0.05)
   // (v0.060 사용자 요청 "드리프트 하는 거에 따라 bad·great·perfect, 잘하면 점수 높게" — 사용자 결정: 점수 + 깔끔함, PERFECT ×2 · GREAT ×1.5 · GOOD ×1 · BAD 0)
   //   끝날 때 쌓인 점수로 GOOD(min 넘게)·GREAT·PERFECT → 각 흔들림(처음 hold초·마지막 lag초 빼고 각의 표준편차)이 steady° 이하면 한 단계 위, sloppy° 넘으면 한 단계 아래 (GOOD~PERFECT, 잰 시간 measure초 밑이면 그대로),
-  //   min 넘게 쌓였는데 벽·차에 닿거나 구르거나 복귀하거나 스핀(뒤로 미끄러짐)하면 BAD = 그 드리프트 0점. min 밑은 평가 없이 그대로
-    rate: { min: 25, great: 70, perfect: 160, hold: 0.4, lag: 0.4, measure: 0.3, steady: 4, sloppy: 9, mult: { GOOD: 1, GREAT: 1.5, PERFECT: 2, BAD: 0 } } },
+  //   min 밑은 평가 없이 그대로
+  // (v0.210 사용자 "드리프트 좀 판정 좋게좀 베드나 그레이트 이런거") 커브 한 번(0.5초쯤) GOOD · 1초쯤 GREAT · 2초쯤(고르면 1.5초) PERFECT — 예전 25·70·160점은 열에 아홉이 아무 글자도 안 떴음
+  //   BAD(0점)는 사용자 결정 '세게 박거나 뒤집혔을 때만': 벽에 초속 hard m 넘게 · 한 번에 내구도 hurt% 넘게 닳음 · 구름 · 복귀. 살짝 스치면 이어지고, 끝날 때 한 단계만 내려감
+    rate: { min: 6, great: 15, perfect: 35, hold: 0.4, lag: 0.4, measure: 0.7, steady: 4, sloppy: 9, hard: 5, hurt: 1, mult: { GOOD: 1, GREAT: 1.5, PERFECT: 2, BAD: 0 } } },
   jump: { minT: 0.25, k: 4, max: 300 }, // 가장 긴 점프: 0.25초 넘게 공중에 뜬 동안 간 거리(m) × 4
   // (v0.073 사용자 결정 '지름길 보너스: 줄인 거리만큼, 1m에 2점, 한 판 최대 300점'): 도로(가드레일 + road m) 밖으로 나가 코스 앞쪽에서 다시 들어오면
   //   건너뛴 코스 거리 − 실제로 간 거리 = 줄인 거리 (min m 넘을 때만, 건너뛴 게 코스의 skip배 넘으면 지름길로 안 봄 — 거꾸로 간 것과 헷갈리지 않게). 복귀하면 없던 걸로
@@ -74,7 +76,7 @@ export class CarStats {
       if (!this.deadNow && !car.canContinue) { // (v0.163 8비트 컨티뉴: 바로 이어서 달리니 부서진 걸로 안 셈)
         this.deadNow = true;
         this.deaths.push({ t, by: this.by !== null && t - this.byT <= SCORE.killCredit ? this.by : null });
-        if (this.cur) this._badDrift('hit');
+        if (this.cur) this._badDrift();
         if (this.run > this.clean) this.clean = this.run;
         this.run = 0; this.air = null; this.off = null; this.lastS = null; this.by = null; this.byT = -1e9;
       }
@@ -84,21 +86,22 @@ export class CarStats {
     if (grounded && kmh > this.top) { this.top = kmh; this.ev.top = t; }
     // 깨끗한 주행: 벽·가드레일·차·나무에 닿거나, 구르거나, 복귀하면 끊김
     const tp = car.teleported || 0;
-    const hit = !!car.touched || (car.hit || 0) > 0.5 || (this.tp !== null && tp !== this.tp) || !grounded;
+    const lost = (this.tp !== null && tp !== this.tp) || !grounded, hit = !!car.touched || (car.hit || 0) > 0.5 || lost;
     this.tp = tp;
     if (hit) { if (this.run > this.clean) this.clean = this.run; this.run = 0; } else this.run += sp * dt;
-    // 드리프트: 옆으로 10° 넘게 미끄러지며 시속 30km 넘게 — 6° 밑으로 0.35초 지나면 끝, 부딪히면 그 드리프트는 없던 걸로
-    const D = SCORE.drift, beta = sp > 1 ? Math.abs(Math.atan2(car.v || 0, Math.abs(car.u || 0))) * (180 / Math.PI) : 0;
-    const can = grounded && !hit && kmh > D.minKmh;
+    // 드리프트: 옆으로 10° 넘게 미끄러지며 시속 30km 넘게 — 6° 밑으로 0.35초 지나면 끝, 세게 박으면 BAD
+    const D = SCORE.drift, crash = lost || (car.hit || 0) > D.rate.hard || d >= D.rate.hurt, beta = sp > 1 ? Math.abs(Math.atan2(car.v || 0, Math.abs(car.u || 0))) * (180 / Math.PI) : 0;
+    const can = !crash && kmh > D.minKmh;
     let c = this.cur;
+    if (c && hit) c.scrape = true;
     if (can && beta > D.minDeg) {
       if (!c) { c = this.cur = { pts: 0, sec: 0, deg: 0, low: 0, t0: t, s0: 0, s1: 0, s2: 0 }; this._qh = this._qn = 0; this._qT = 0; }
       c.pts += (beta - D.base) * sp * dt * D.k; c.sec += dt; c.low = 0;
       if (beta > c.deg) c.deg = beta;
       if (c.sec > D.rate.hold) this._wobble(c, beta, dt); // (v0.060) 각 흔들림
-      if ((car.u || 0) < -1) this._badDrift('spin'); // 스핀: 차가 뒤로 미끄러짐
+      if ((car.u || 0) < -1) { c.scrape = true; this._endDrift(); } // 스핀(차가 뒤로 미끄러짐): 거기까지만 치고 한 단계 아래
     } else if (c) {
-      if (hit) this._badDrift('hit'); // (v0.060 예전엔 조용히 없던 걸로 → 이제 BAD)
+      if (crash) this._badDrift();
       else if (!can || beta < D.endDeg || (c.low += dt) > D.endT) this._endDrift();
     }
     if (track) this._cut(car, t, track, sp, dt); // (v0.073 지름길)
@@ -155,14 +158,14 @@ export class CarStats {
     if (rate) this._rated(rate, pts, c.pts);
     if (pts > this.drift.pts) { this.drift = { pts, sec: c.sec, deg: c.deg, rate, raw: c.pts }; this.ev.d0 = c.t0; this.ev.d1 = this._t; }
   }
-  // 드리프트 실패 (부딪힘·구름·복귀·스핀): 조금만 했으면 그냥 없던 걸로, 많이 했으면 BAD
-  _badDrift(why) {
+  // 드리프트 실패 (세게 박음·구름·복귀): 조금만 했으면 그냥 없던 걸로, min 넘게 했으면 BAD
+  _badDrift() {
     const c = this.cur;
     this.cur = null;
-    if (c && c.pts >= SCORE.drift.rate.min) this._rated('BAD', 0, c.pts, why);
+    if (c && c.pts >= SCORE.drift.rate.min) this._rated('BAD', 0, c.pts);
   }
   // 화면에 띄울 평가 (main.js가 n이 바뀌면 띄움)
-  _rated(rate, pts, raw, why = null) { this.rated = { n: (this.rated ? this.rated.n : 0) + 1, rate, pts, raw, why }; }
+  _rated(rate, pts, raw) { this.rated = { n: (this.rated ? this.rated.n : 0) + 1, rate, pts, raw }; }
 
   // 완주·레이스 끝: 이어지던 것 마무리하고 더는 안 셈
   finish() {
@@ -184,14 +187,14 @@ export class CarStats {
   }
 }
 
-// (v0.060) 드리프트 평가: 쌓인 점수 단계 ± 고르게 (평가 없으면 null)
+// (v0.060) 드리프트 평가: 쌓인 점수 단계 ± 고르게 − 스침 (평가 없으면 null)
 export function driftRate(c) {
   const R = SCORE.drift.rate;
   if (!c || c.pts < R.min) return null;
   let k = c.pts >= R.perfect ? 2 : c.pts >= R.great ? 1 : 0;
   const w = driftWobble(c);
   if (w !== null) { if (w <= R.steady) k++; else if (w > R.sloppy) k--; }
-  return ['GOOD', 'GREAT', 'PERFECT'][Math.max(0, Math.min(2, k))];
+  return ['GOOD', 'GREAT', 'PERFECT'][Math.max(0, Math.min(2, k) - (c.scrape ? 1 : 0))];
 }
 // 각 흔들림 (표준편차 °) — 잰 시간이 짧으면 null
 export function driftWobble(c) {

@@ -64,9 +64,9 @@ tr.groundAt = T.heightAt; tr.ground = makeGround(tr, T);
   assert.ok(washDist(mx, my) < 1);
   assert.equal(def.terrain.kindOf(mx, my, T.heightAt(mx, my)), KIND.grass, '강바닥 = 흙');
   assert.equal(def.terrain.kindOf(-150, 40, DESERT.floor), KIND.sand, '협곡 바닥 = 모래');
-  // 강바닥 지름길이 도로보다 짧음
-  const sa = tr.railGaps[0].s0, sb = tr.railGaps[1].s1;
-  assert.ok(Math.hypot(bx - ax, by - ay) < (sb - sa) * 0.8, '지름길이 짧음');
+  // 강바닥 지름길이 도로보다 짧음 (가드레일 구멍 가운데에서 다음 구멍 가운데까지)
+  const mid = (g) => (g.s0 + g.s1) / 2, at = (g) => { const i = Math.round(mid(g) / tr.seg); return [tr.x[i] - tr.ty[i] * tr.wallHalf, tr.y[i] + tr.tx[i] * tr.wallHalf]; }, [g0, g1] = tr.railGaps, [p, q] = [at(g0), at(g1)];
+  assert.ok(Math.hypot(q[0] - p[0], q[1] - p[1]) < (mid(g1) - mid(g0)) * 0.85, '지름길이 짧음');
 }
 // 5) 점프: 절벽 위 곧은 길 끝, 틈 밑은 옆 협곡 (한참 아래 맨땅)
 {

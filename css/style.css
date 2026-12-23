@@ -105,6 +105,10 @@ body:has(#hud:not([hidden])) #ver, body:has(#pick:not([hidden])) #ver, body:has(
 
 /* ---------- 처음 화면 ---------- */
 #lobby .bgs img { object-position:50% 62%; }
+/* (v0.210) 처음 화면 사진 셋 중 하나 (index.html lobby-pick). 새 사진 둘에는 왼쪽 아래에 한 줄 + 글자가 읽히게 아래만 어둡게 */
+.lb2 #lobby .bgs img, .lb2 .ro-bg img { object-position:50% 55%; } .lb3 #lobby .bgs img, .lb3 .ro-bg img { object-position:50% 30%; } /* (세로 자리는 16:9보다 납작한 화면에서만 쓰임) */
+.lb2 #lobby .bgs::after, .lb3 #lobby .bgs::after { content:''; position:absolute; inset:0; background:linear-gradient(0deg, rgba(10,10,10,.6), rgba(10,10,10,0) 34%); }
+.say { position:absolute; left:var(--sl); bottom:1.875rem; font:400 2rem/1.16 var(--fh); letter-spacing:-.03em; text-shadow:0 1px 3px rgba(0,0,0,.5); } .lb1 .say, #lobby.qr .say { display:none; } .ha .say { left:calc(var(--sl) + 16.75rem); max-width:14rem; font-size:1.75rem; text-wrap:balance; } /* (.ha: 아이폰은 왼쪽 아래가 설치 막대라 그 오른쪽에 두 줄로) */
 .solo { display:none; } .touch .solo { display:flex; }
 .touch .stk .kb:not(.alt) { order:1; min-height:2.875rem; font-size:1.1875rem; background:var(--k); color:#fff; } .touch .stk .kb:not(.alt)::before { display:none; } /* (터치 기기는 '이 폰으로 하기'가 노랑) */
 #lbMain { display:flex; flex-direction:column; } #lbSetBtn { order:2; }

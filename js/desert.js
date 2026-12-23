@@ -36,9 +36,9 @@ export const DESERT = {
   island: { x: -415, y: 38, r: 24, h: 24 }, // 바위섬 (길이 북쪽으로 돌아감)
   // 마른 강바닥 지름길: 두 끝 (길에서 가드레일 구멍), 폭
   wash: { a: [-282, -5], b: [-548, 6], half: 9, depth: 0.8,
-    // (v0.207 사용자 "6.해": 지름길 이득 줄이기) 길을 번갈아 막는 바위 [x, y, 크기, 돌림]: 사이로 구불구불 지나감 — 곧게 달리던 4초 이득 → 2초쯤
-    rocks: [[-340, -1.3, 0.95, 0.4], [-336.5, 1.9, 0.75, 2.1], [-342.5, 4.5, 0.6, 4.4], [-398, -1.5, 0.95, 3.3], [-394.5, -4.7, 0.75, 5.2], [-400.5, -7.3, 0.6, 1.2], [-456, 3.5, 0.95, 5.7], [-452.5, 6.7, 0.75, 0.9], [-458.5, 9.3, 0.6, 2.8]],
-    path: [[-195, -3], [-225, -6.5], [-250, -9.5], [-282, -9], [-312, -7], [-340, -5.6], [-398, 2.8], [-456, -0.8], [-520, 4.5], [-548, 7], [-575, 10], [-605, 12]] }, // AI가 다니는 길
+    // (v0.207 사용자 "6.해": 지름길 이득 줄이기) 길을 번갈아 막는 바위 [x, y, 크기, 돌림]: 사이로 구불구불 지나감 — 곧게 달리던 4초 이득 → 2초쯤 (v0.210 길이 넓어져 길로도 1초 빨라진 만큼 바위 사이를 1m씩 벌림)
+    rocks: [[-340, -0.3, 0.95, 0.4], [-336.5, 2.9, 0.75, 2.1], [-342.5, 5.5, 0.6, 4.4], [-398, -2.5, 0.95, 3.3], [-394.5, -5.7, 0.75, 5.2], [-400.5, -8.3, 0.6, 1.2], [-456, 4.5, 0.95, 5.7], [-452.5, 7.7, 0.75, 0.9], [-458.5, 10.3, 0.6, 2.8]],
+    path: [[-195, -3], [-225, -6.5], [-250, -9.5], [-282, -8.6], [-312, -6.2], [-340, -4.4], [-398, 1.6], [-456, 0.4], [-520, 4], [-548, 7], [-575, 10], [-605, 12]] }, // AI가 다니는 길
   railHole: 18, // 가드레일 구멍 길이 (m)
   // 양 끝 원형 골짜기 (길이 말발굽으로 돌며 오르내림): 가운데, 반지름, 바닥이 북쪽으로 오르는 기울기
   bowls: [{ x: -615, y: 118, rx: 82, ry: 82, k: 0.15 }, { x: 440, y: 100, rx: 90, ry: 90, k: 0.15 }],
@@ -49,7 +49,7 @@ export const DESERT = {
   tier: { north: 300, south: 60, steps: [[14, 6], [7, 17], [13, 4], [7, 18], [13, 4], [7, 19]] },
   // (v0.117 사용자 결정 '둘 다 있게') 절벽 위 길에서 협곡이 내려다보이는 구간: x0~x1 사이는 길 남쪽 가드레일 바로 너머가 낭떠러지, 그 뒤는 예전처럼 평평한 땅
   //   코스 1040~1360m — 여기서 떨어져 바닥을 질러가도 코스 절반을 넘게 건너뛴 셈이라 바퀴로 안 쳐줌 (js/race.js)
-  overlook: { x0: -500, x1: -215, fade: 45, gap: 10, reach: [8.8, 13.5], steps: [[16, 7], [5, 14], [5, 1.5], [5, 14], [3, 1], [4, 10.5]] },
+  overlook: { x0: -500, x1: -215, fade: 45, gap: 12.25, reach: [11.05, 15.75], steps: [[16, 7], [5, 14], [5, 1.5], [5, 14], [3, 1], [4, 10.5]] },
   farMesas: 0.62, // 멀리 솟은 메사·뷰트 (노이즈 문턱, 낮을수록 많음)
   sun: { startEl: 64, endEl: -5, startAz: 175, endAz: 357, ease: 1.25 }, // 한낮(남쪽 높이) → 노을: 레이스는 흐름의 절반(0.5)에서 끝나니 그때 해가 협곡 서쪽 끝(266°)에 지게 (v0.117 — 예전엔 남쪽 절벽 뒤로 져서 안 보였음)
 };
@@ -104,7 +104,7 @@ export function desertReach(x, y) {
   const k = overlookAt(x);
   if (k <= 0 || y > topRoad(x, 1) || y < topRoad(x, 1) - 60) return null;
   const R = DESERT.overlook.reach;
-  return [7.5 + (R[0] - 7.5) * k, 40 + (R[1] - 40) * k];
+  return [9.75 + (R[0] - 9.75) * k, 40 + (R[1] - 40) * k];
 }
 
 // 기본 지형 높이 (지형 격자·먼 땅이 같이 씀)
@@ -190,13 +190,13 @@ const GAP_AT = [DESERT.gorge.x0 - 4, 215];
 let _def = null;
 export function desertDef() {
   if (_def) return _def;
-  const base = { name: '사막 협곡', roadHalf: 4.5, wallHalf: 6, points: POINTS, desert: true };
+  const base = { name: '사막 협곡', roadHalf: 6.75, wallHalf: 8.25, points: POINTS, desert: true };
   const t0 = new Track(base);
   const sAt = (x, y) => t0.closest(x, y).s;
   const jump = { ...JUMP, s: Math.round(sAt(...GAP_AT)) };
-  // 가드레일 구멍 (왼쪽 = 0: 서쪽으로 갈 때 남쪽): 강바닥 두 끝
+  // 가드레일 구멍 (왼쪽 = 0: 서쪽으로 갈 때 남쪽): 강바닥 두 끝에서 off m — 달리는 길이 가드레일 선을 지나는 자리 (v0.210 길이 넓어진 만큼 옮김)
   const H = DESERT.railHole;
-  const railGaps = [DESERT.wash.a, DESERT.wash.b].map(([x, y]) => { const s = sAt(x, y); return { side: 0, s0: s - H / 2, s1: s + H / 2 }; });
+  const railGaps = [[DESERT.wash.a, 9], [DESERT.wash.b, -2.5]].map(([p, off]) => { const s = sAt(...p) + off; return { side: 0, s0: s - H / 2, s1: s + H / 2 }; });
   _def = { ...base, jump, railGaps, cuts: [{ mu: 7, path: DESERT.wash.path }], terrain: { base: desertBase, kindOf: desertKind, cell: 5, margin: 420, reach: 40, reachAt: desertReach } };
   return _def;
 }
@@ -248,17 +248,17 @@ export function desertProps(track, roadDistAt, heightAt) {
       k++;
     }
   };
-  put('hoodoo', 22, { d0: 26, d1: 130, pow: 1, sMin: 0.55, sMax: 1.15, clear: 14, steep: 0.5, keep: 8 });
-  put('rocks', 46, { d0: 14, d1: 120, pow: 1.2, sMin: 0.45, sMax: 1.5, clear: 9, steep: 0.6, keep: 3 });
-  put('rocks', 120, { d0: 10, d1: 60, pow: 1.4, sMin: 0.12, sMax: 0.42, clear: 8, steep: 0.7, keep: 1 });
-  put('saguaro', 96, { d0: 10, d1: 150, pow: 1.5, sMin: 0.55, sMax: 1.25, clear: 8.5, steep: 0.3, keep: 3 });
+  put('hoodoo', 22, { d0: 28, d1: 132, pow: 1, sMin: 0.55, sMax: 1.15, clear: 16.25, steep: 0.5, keep: 8 });
+  put('rocks', 46, { d0: 16, d1: 122, pow: 1.2, sMin: 0.45, sMax: 1.5, clear: 11.25, steep: 0.6, keep: 3 });
+  put('rocks', 120, { d0: 12, d1: 62, pow: 1.4, sMin: 0.12, sMax: 0.42, clear: 10.25, steep: 0.7, keep: 1 });
+  put('saguaro', 96, { d0: 12, d1: 152, pow: 1.5, sMin: 0.55, sMax: 1.25, clear: 10.75, steep: 0.3, keep: 3 });
   return out;
 }
 
 // 길가 소품 자리: 나무 전봇대 줄 (코스 구간 · 어느 쪽 + 왼쪽) · 낡은 표지판. 그림은 env/desertside.js
-const POLES = [{ s0: 1030, s1: 1705, d: 11 }, { s0: 2335, s1: 2755, d: 11 }, { s0: 34, s1: 246, d: 11 }]; // 절벽 위 길 북쪽 · 결승선 앞 곧은 길 남쪽 · 출발선에서 아치 밑을 지나
-const SIGNS = [{ s: 705, d: -8.6, kind: 'rocks' }, { s: 985, d: -8.8, kind: 'view' }, { s: 1588, d: -8.6, kind: 'jump' }, { s: 2462, d: -8.9, kind: 'gas' },
-  { s: 226, d: 8.8, kind: 'cut' }, { s: 299, d: 8.6, kind: 'cut', k: 1.4 }]; // (v0.207 지름길: 들어가기 전 왼쪽 · 갈라지는 자리)
+const POLES = [{ s0: 1030, s1: 1705, d: 13.25 }, { s0: 2335, s1: 2755, d: 13.25 }, { s0: 34, s1: 246, d: 13.25 }]; // 절벽 위 길 북쪽 · 결승선 앞 곧은 길 남쪽 · 출발선에서 아치 밑을 지나
+const SIGNS = [{ s: 705, d: -10.85, kind: 'rocks' }, { s: 985, d: -11.05, kind: 'view' }, { s: 1588, d: -10.85, kind: 'jump' }, { s: 2462, d: -11.15, kind: 'gas' },
+  { s: 235, d: 11.05, kind: 'cut' }, { s: 308, d: 10.85, kind: 'cut', k: 1.4 }]; // (v0.207 지름길: 들어가기 전 왼쪽 · 갈라지는 자리)
 export function desertSide(track, heightAt) {
   let seed = 4409;
   const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296), N = track.count;

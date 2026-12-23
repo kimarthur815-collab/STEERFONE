@@ -14,6 +14,7 @@ for page in ('index.html', 'phone.html'):
     p = root / page
     s = p.read_text()
     s = re.sub(r'(src|href)="((?:dist|vendor|fonts|img)/[^"?]+)(?:\?v=\w+)?"', lambda m: f'{m[1]}="{m[2]}?v={val(m[2])}"', s)
+    s = re.sub(r"'(img/ui/lobby\d?\.webp)(?:\?v=\w+)?'", lambda m: f"'{m[1]}?v={val(m[1])}'", s)  # (처음 화면 사진 셋: 글로 적힌 주소)
     p.write_text(s)
 
 mods = sorted((root / 'js').rglob('*.js')) + [root / 'vendor/qrcode.js'] + sorted((root / 'vendor/addons').rglob('*.js'))

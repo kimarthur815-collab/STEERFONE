@@ -26,7 +26,7 @@ import { Car, BIKE, BIT, phoneToSteer, steerFeel, STEER_MAP, STEER_FEEL, collide
 import { bindBtnPad, btnRamp } from './btnpad.js';
 import { trackFingers, pressNow } from './fingers.js'; // (v0.175 · v0.183 pressNow)
 import { OWNER, ownerAll, ownerHit, ownerSlots, ownerSpot } from './rc/owner.js'; // (v0.160)
-import { START, lightsOutAt, launchFor, aiReact, reactWord } from './start.js';
+import { START, lightsOutAt, launchFor, aiReact, reactWord, startCam } from './start.js';
 import { Recorder, replayFor, showPlan } from './replay.js';
 import { LapTape, loadBest, saveBest } from './ghost.js';
 import { World, LIVERIES, SHOW, carLevels } from './scene.js';
@@ -663,7 +663,7 @@ function beginRace(msg, myId) {
   splitMode(race.split);
   P2.fin = false;
   GAP.log.clear(); towerReset(); // (v0.065 줄을 새로)
-  lightsT = 0; finishT = 0;
+  lightsT = -START.cam.hold; finishT = 0; // (v0.210 신호등부터 비추는 동안은 −)
   partyReset(); // (v0.055)
   REC.list = [player, ...others]; REC.reset(REC.list.length); RPL.on = null; RPL.dm = []; // (v0.057 리플레이 기록)
   REC.list.forEach((c, k) => { c.dmg.onEv = (e) => REC.dmg(k, screen === 'grid' ? lightsT - ST.out : race ? race.time : 0, e); }); // (v0.058 부서짐도)
@@ -684,6 +684,8 @@ function beginRace(msg, myId) {
 // ---------- 출발 (v0.051): 부정 출발·반응 시간·출발 부스트 ----------
 const ST = { out: 5, outAt: 0, me: [], tip: false };
 const gasOf = (k) => (k === 1 ? input.gas : input2.gas);
+// (v0.210) 출발 카메라: 0 신호등 앞 ~ 1 차 뒤 ~ 2 출발하고 제자리
+const gridCam = () => (TEST.hold || !race ? 2 : screen === 'grid' ? startCam(lightsT) : screen === 'race' ? 1 + Math.min(1, race.time / START.cam.out) : 2);
 // 빨간 불이 켜진 동안 가속: 앞으로 움찔(불이 꺼질 때까지는 세워 둠) + 엔진 고장 (불이 꺼진 때부터 5초 힘 절반, 보닛 연기)
 function jumpStart(m, early, lurch = true) {
   m.jumped = true;
@@ -2283,14 +2285,14 @@ function splitRender(dt, ms, meView) {
   const live = driving() && !paused;
   world.useRig(0);
   world.update(meView, dt, botViews, { kmh: player.kmh, hit: hitMax, driving: live, hb: player.hb, boost: player.boost.on, gl: player.glitch, rdt: realDt },
-    { crash: crashCam(player), jump: jumpCam(player), own: ownCam(player) });
+    { crash: crashCam(player), jump: jumpCam(player), own: ownCam(player), start: gridCam() });
   const mm1 = !playerDone() && !slomoOn(player) && !jumpOn(player), mm2 = !p2Done() && !slomoOn(c2) && !jumpOn(c2); // (v0.070 3인칭 미니맵, 반쪽마다)
   if (navT <= 0 && mm1) { world.drawNav(player, navOthers2(player), navGone(player)); mmCopy('mmap'); }
   mmShow('mmap', mm1);
   world.splitView(0); world.render(dt, ms, false);
   world.useRig(1);
   world.update(v2, dt, botViews, { kmh: c2.kmh, hit: hitMax2, driving: live, hb: c2.hb, boost: c2.boost.on, gl: c2.glitch, rdt: realDt },
-    { split: true, watch: j, me: meView, shared: false, crash: crashCam(c2), jump: jumpCam(c2), own: ownCam(c2) });
+    { split: true, watch: j, me: meView, shared: false, crash: crashCam(c2), jump: jumpCam(c2), own: ownCam(c2), start: gridCam() });
   if (navT <= 0 && mm2) { world.drawNav(c2, navOthers2(c2), navGone(c2)); mmCopy('mmap2'); }
   mmShow('mmap2', mm2);
   world.splitView(1); world.render(dt, ms, true);
@@ -2686,7 +2688,7 @@ function tickFrame(now) {
   onlineTick(dt);
   // 출발 신호 (v0.035: 출발선 위 3D 문): 1초마다 빨간 불 한 줄씩, 다 꺼지면 출발 (숫자는 없음)
   world.spotGantry(tutSpot(), rdt); // (v0.160)
-  world.setStartLights(TEST.lights ?? (screen === 'grid' ? Math.min(5, Math.floor(lightsT) + 1) : TUT.on ? TUT.lamps : 0));
+  world.setStartLights(TEST.lights ?? (screen === 'grid' ? Math.max(0, Math.min(5, Math.floor(lightsT) + 1)) : TUT.on ? TUT.lamps : 0));
   const alpha = driving() && !paused ? acc / STEP : 1;
   botViews.length = 0;
   if (race) for (const c of others) botViews.push(jolt(viewOf(c, alpha), c, dt));
@@ -2729,7 +2731,7 @@ function tickFrame(now) {
       { kmh: c.kmh, hit: 0, driving: !paused, hb: botViews[wk].hb, boost: botViews[wk].boost }, { watch: wk, me: meView, ...orb }); // (v0.080 관전도 3인칭: 그 차 뒤에서)
   } else {
     world.update(meView, dt, botViews, { kmh: player.kmh, hit: hitMax, driving: driving() && !paused, hb: player.hb, boost: player.boost.on, gl: player.glitch, rdt },
-      orb || (screen === 'lobby' ? LOBBY_CAM : { crash: crashCam(player), jump: jumpCam(player), own: ownCam(player), ghost: ghostView(meView) })); // (v0.080 1인칭 뺌: 메뉴 뒤 배경도 3인칭)
+      orb || (screen === 'lobby' ? LOBBY_CAM : { crash: crashCam(player), jump: jumpCam(player), own: ownCam(player), start: gridCam(), ghost: ghostView(meView) })); // (v0.080 1인칭 뺌: 메뉴 뒤 배경도 3인칭)
   }
   world.setTime(PK.live ? PK.stage.tod : PD.on ? PD.s.tod : timeOfDay());
   navT -= dt;
@@ -2844,7 +2846,7 @@ function rateTick(k, c, dt) {
     el.className = `drate ${r.rate.toLowerCase()}`;
     el.style.setProperty('--life', `${s.t}s`);
     el.querySelector('b').textContent = r.rate;
-    el.querySelector('i').textContent = r.rate === 'BAD' ? (r.why === 'spin' ? ko('스핀') : ko('부딪힘')) : r.rate === 'GOOD' ? '' : `×${SCORE.drift.rate.mult[r.rate]}`;
+    el.querySelector('i').textContent = r.rate === 'BAD' ? ko('부딪힘') : r.rate === 'GOOD' ? '' : `×${SCORE.drift.rate.mult[r.rate]}`;
     el.hidden = false; void el.offsetWidth; el.classList.add('pop');
     if (r.rate !== 'BAD') sfx.play('drift-rate', MIX.rate * (r.rate === 'PERFECT' ? 1.15 : r.rate === 'GREAT' ? 1 : 0.85), r.rate === 'PERFECT' ? 1.18 : r.rate === 'GREAT' ? 1.06 : 0.94, isSplit() ? (k === 1 ? -0.55 : 0.55) : 0); // (v0.086 평가 뜰 때 — 높을수록 높고 밝게)
   }
@@ -3121,10 +3123,10 @@ const tpView = () => ['grid', 'race', 'free', 'finish', 'watch', 'score'].includ
 //   내 차를 모는 동안만 (관전·사고 슬로모션·리플레이·점수 발표 땐 숨김). 그림은 world.navCanvas를 그대로 베낌
 const mmWant = () => tpView() && ['grid', 'race', 'free'].includes(screen) && !playerDone() && !SMS[0].car && !jumpOn(player);
 function mmCopy(id) { const c = $(id), g = c._g || (c._g = c.getContext('2d')); g.clearRect(0, 0, c.width, c.height); g.drawImage(world.navCanvas, 0, 0, c.width, c.height); }
-// 가운데 위: 다음 커브 방향과 남은 거리 (v0.170 — 예전엔 미니맵 안에 있었음). 급커브는 노랑
+// 가운데 위: 다음 커브 방향과 남은 거리 (v0.170 — 예전엔 미니맵 안에 있었음). 급커브는 노랑 · (v0.210) 출발하고 나서 — 신호등을 가렸음
 const CO = { on: null, t: '' };
 function cornerShow(nc) {
-  const el = $('corner'), on = !!nc && ['grid', 'race', 'free'].includes(screen) && !TUT.on; if (el.hidden === on) el.hidden = !on;
+  const el = $('corner'), on = !!nc && ['race', 'free'].includes(screen) && !TUT.on; if (el.hidden === on) el.hidden = !on;
   if (!on) return;
   const far = nc.dist >= 995, t = far ? (nc.dist / 1000).toFixed(1) : String(Math.max(10, Math.round(nc.dist / 10) * 10)), k = `${nc.dir > 0 ? 'l' : 'r'}${nc.hairpin ? ' hp' : ''}`;
   if (CO.t !== t) { CO.t = t; el.children[1].textContent = t; el.children[2].textContent = far ? 'km' : 'm'; }
@@ -3780,7 +3782,7 @@ async function spareTime() {
     try { await w.loadKits(menu.car, rest); await rest(); if (w === world) await prepare(w, () => {}, rest, true); } catch (e) { if (e !== STOP) console.warn('spare', e); }
   } };
   await kits(); sfx.prepare();
-  keepFiles(); for (const id of PLAY_MAPS) new Image().src = asset(`img/ui/map-${id}.webp`); // (덮개 사진)
+  keepFiles(); for (const f of [...PLAY_MAPS.map((id) => `map-${id}`), 'lobby', 'lobby2', 'lobby3']) new Image().src = asset(`img/ui/${f}.webp`); // (덮개 사진 · 다음에 들어올 때 나올 처음 화면 사진)
   if (ROOMY) for (const id of PLAY_MAPS) { await idle(); if (SWP.regear) break; if (TOUCH) many('try'); try { await mapJob(id).p; } catch (e) { if (e !== STOP) console.warn('map', id, e); } await kits(); }
   crewDone(); SPARE.on = false;
 }
