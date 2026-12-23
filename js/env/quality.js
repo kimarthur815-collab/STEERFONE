@@ -155,15 +155,17 @@ export function pickQuality() {
 }
 
 // (v0.212 사용자 "가끔 뚝 멈춰요") 그래픽 카드가 앞의 두 장을 아직 그리는 중이면 이번 박자는 건너뜀. 윈도우(Direct3D)에서만
-//   그래픽이 화면 박자보다 느릴 때 셋째 장까지 쌓이면, 드라이버가 셋이 다 끝날 때까지 한꺼번에 기다려서 1~2초마다 75ms씩 멈췄음 (사용자 PC에서 잼). 둘까지만 쌓으면 1초에 그리는 장수는 같고 안 멈춤
+//   그래픽이 화면 박자보다 느릴 때 넷째 장까지 쌓이면, 드라이버가 앞의 것이 다 끝날 때까지 한꺼번에 기다려서 1초에 세 번쯤 80~100ms씩 멈췄음 (사용자 PC에서 잼).
+//   셋까지만 쌓으면 1초에 그리는 장수는 같고 안 멈춤 → 브라우저가 화면에 얹는 몫을 남겨 두려고 둘까지만
 export class GpuQueue {
-  constructor(gl, on = true) { this.gl = gl; this.on = on; this.q = []; this.n = 0; this.bad = 0; }
+  constructor(gl, on = true) { this.gl = gl; this.on = on; this.q = []; this.t = 0; this.bad = 0; }
   static wants(gpu) { return /direct3d/i.test(gpu || ''); }
-  // 이번엔 건너뛸지 (신호가 안 와도 열 번이면 그냥 그리고, 세 번 내리 그러면 신호가 고장 난 기기라 끔)
-  full() {
+  // 이번엔 건너뛸지. 0.25초 동안 아무 신호가 없으면 한 장은 그냥 그림 (셰이더를 만드느라 오래 걸리는 중 등), 3초 내리 그러면 신호가 고장 난 기기라 끔
+  full(now) {
     const { gl, q } = this; if (!this.on) return false; if (gl.isContextLost()) q.length = 0;
-    while (q.length && gl.getSyncParameter(q[0], gl.SYNC_STATUS) === gl.SIGNALED) { gl.deleteSync(q.shift()); this.bad = 0; }
-    if (q.length < 2) { this.n = 0; return false; } if (++this.n <= 10) return true; this.n = 0; if (++this.bad > 2) this.on = false; return false;
+    while (q.length && gl.getSyncParameter(q[0], gl.SYNC_STATUS) === gl.SIGNALED) { gl.deleteSync(q.shift()); this.t = now; this.bad = 0; }
+    if (q.length < 2) { this.t = now; return false; } if (now - this.t < 250) return true;
+    this.t = now; if (++this.bad > 11) this.on = false; return false;
   }
   // 한 장을 다 시킨 뒤에
   mark() { if (!this.on) return; const { gl, q } = this, s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); if (s) q.push(s); gl.flush(); if (q.length > 4) gl.deleteSync(q.shift()); }
@@ -243,9 +245,9 @@ export class DynRes {
         if (++this.floorFor >= 5) { const f = this.onFloor; this.onFloor = null; f(this.fps); }
       } else this.floorFor = 0;
     }
-    // 바꿀 때마다 화면 버퍼를 새로 만들어서 잠깐 멈칫하니, 자주 바꾸지 않게: 내릴 땐 두 번 연속 느릴 때
+    // 화면이 자꾸 흐려졌다 또렷해졌다 하지 않게: 내릴 땐 두 번 연속 느릴 때 (v0.212 방금 올린 게 무리였으면 한 번 만에)
     // (처음 20초는 한 번만 느려도), 올릴 땐 네 번(8초) 연속 여유 있을 때, 바꾼 뒤 5초(처음엔 1초)는 그대로
-    const early = this.age < 20, quick = early || avg > slow * 1.5; // (v0.105 전체 화면으로 키웠을 때처럼 갑자기 많이 느려져도 빨리)
+    const early = this.age < 20, quick = early || avg > slow * 1.5 || (this.upT >= 0 && this.upT < 6); // (v0.105 전체 화면으로 키웠을 때처럼 갑자기 많이 느려져도 빨리)
     if (this.back) { // 되돌린 뒤 처음 잰 것: 그대로면 해상도 탓이 아님 → 한동안 안 내림. 더 느려졌으면 그사이 장면이 무거워졌던 것 → 바로 다시 내림
       if (avg < this.back * 1.12) { this.noDown = this.still; this.still = Math.min(1800, this.still * 2); this.floor = avg; } else this.slowFor = 9;
       this.back = 0;
@@ -269,7 +271,7 @@ export class DynRes {
     }
     this.slowFor = 0; this.path = [];
     if (avg < fast && this.i > 0 && this.lock <= 0) {
-      if (++this.fastFor >= 4) { this.fastFor = 0; this.upT = 0; this._set(this.i - 1, 5); }
+      if (++this.fastFor >= 4) { this.fastFor = 0; this.upT = 0; this._set(this.i - 1, 1); }
     } else this.fastFor = 0;
   }
 }

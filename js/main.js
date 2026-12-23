@@ -2609,9 +2609,9 @@ function paceSkip(now) {
   if (++P.k < P.n) return true;
   P.k = 0; return false;
 }
-let gpuQ = null; // (v0.212 그림이 셋 넘게 안 쌓이게 — js/env/quality.js GpuQueue)
-function gpuSkip() { if (!W3.ok) return false; if (!gpuQ) gpuQ = new GpuQueue(world.renderer.getContext(), GpuQueue.wants((probeGL() || {}).gpu)); if (!gpuQ.full()) return false; PACE.k = PACE.n; return true; } // (k: 다음 박자에 바로 다시 봄)
-function frame(now) { try { if (TEST.manual) tickFrame(now); else if (!paceSkip(now) && !gpuSkip()) { tickFrame(now); if (gpuQ) gpuQ.mark(); } } finally { if (!TEST.manual) requestAnimationFrame(frame); } }
+let gpuQ = null; // (v0.212 그림이 안 쌓이게 — js/env/quality.js GpuQueue)
+function gpuSkip(now) { if (!W3.ok) return false; if (!gpuQ) gpuQ = new GpuQueue(world.renderer.getContext(), GpuQueue.wants((probeGL() || {}).gpu)); if (!gpuQ.full(now)) return false; PACE.k = PACE.n; return true; } // (k: 다음 박자에 바로 다시 봄)
+function frame(now) { try { if (TEST.manual) tickFrame(now); else if (!paceSkip(now) && !gpuSkip(now)) { tickFrame(now); if (gpuQ) gpuQ.mark(); } } finally { if (!TEST.manual) requestAnimationFrame(frame); } }
 function tickFrame(now) {
   if (PZ.on && !paused && !pzOnline()) paused = true; // (v0.158 일시정지 판이 열려 있는 동안 — 다른 곳에서 paused를 풀어도)
   const realMs = Math.max(0, now - last); // (첫 프레임 시각이 앞설 때 음수가 되지 않게)
