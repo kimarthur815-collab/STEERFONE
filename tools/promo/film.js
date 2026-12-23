@@ -1,7 +1,7 @@
 // 촬영 도우미 (페이지 안에서 돎): 출연 차 놓기 · 몰기 · 카메라 · 느린 화면 · 소리 적기
 window.KBOUT = 5;
 window.filmInit = async () => {
-  const S = __sf, X = window.__fx, T = S.track, W = S.world, THREE = await import('three');
+  const S = __sf, X = window.__fx, T = S.track, W = S.world, THREE = window.__three || (await import('three')); // (묶은 뒤엔 serve.sh가 꺼내 둔 것)
   const F = window.F = { S, X, T, W, THREE, t: 0, k: 0, log: [], loops: [], shot: null, rate: 1, ctl: [], snd: 1 };
   const PI = Math.PI, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, k) => a + (b - a) * k;
   const ease = (k) => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };

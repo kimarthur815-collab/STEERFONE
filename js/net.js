@@ -14,14 +14,22 @@ export function randomCode(n = 5) {
   return s;
 }
 
-// (v0.168) PeerJS에 기본으로 들어 있던 공짜 전달 서버(eu-0·us-0.turn.peerjs.com)는 주소가 사라져서 뺌. 전달 서버가 생기면 TURN에 넣으면 됨:
-//   { urls: ['turn:주소:포트'], username, credential }
-const TURN = [];
+// (v0.207 사용자 "9.해": 공개 시험 서버 말고 Cloudflare로) 바로 못 닿는 망이면 Cloudflare 전달 서버(TURN)가 가운데서 전달해 줌.
+//   거기 들어갈 하루짜리 이름·비밀번호는 우리 작은 서버(server/relay.js)에서 받음. 못 받거나 그래도 안 붙으면 예전처럼 아래 '중계'로
+//   PASS: 그 서버 주소 'https://relay.steerfone.workers.dev' — 아직 안 켜져서 비워 둠 (비어 있으면 예전 그대로)
+//   테스트용: ?turn=http://localhost:포트 → 거기서 받고, 바로 닿더라도 꼭 전달 서버로만 붙음
+const PASS = '', ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }]; // (ICE는 연결을 만들 때마다 읽음 — 비밀번호가 늦게 와도 다음 연결부터 들어감)
+const testTurn = () => (new URLSearchParams(location.search).get('turn') || '').match(/^http:\/\/localhost:\d+$/)?.[0];
+let pass = null;
+export function turnReady() { // 비밀번호 받기: 한 번만, 1.5초 넘게는 안 기다림
+  const url = testTurn() || (new URLSearchParams(location.search).has('peer') ? '' : PASS);
+  return (pass ||= url ? Promise.race([fetch(url).then((r) => r.json()).then((j) => { ICE.push(...j.iceServers); }).catch(() => {}), new Promise((r) => setTimeout(r, 1500))]) : Promise.resolve());
+}
 export function peerOptions() {
   const q = new URLSearchParams(location.search).get('peer');
-  if (!q) return { debug: 1, config: { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }, ...TURN] } };
+  if (!q) return { debug: 1, config: { iceServers: ICE } };
   const [host, port] = q.split(':');
-  return { host, port: +port || 9000, path: '/', secure: false, debug: 1, config: { iceServers: [] } };
+  return { host, port: +port || 9000, path: '/', secure: false, debug: 1, config: testTurn() ? { iceServers: ICE, iceTransportPolicy: 'relay' } : { iceServers: [] } };
 }
 
 // 폰 상태 묶음: ['c', 순번, 핸들 각도(도), 플래그]
@@ -249,6 +257,7 @@ export class DisplayNet extends Emitter {
   }
 
   _openPeer(id) {
+    turnReady();
     return new Promise((resolve, reject) => {
       const p = new peerjs.Peer(id, peerOptions());
       let opened = false;
@@ -273,6 +282,7 @@ export class DisplayNet extends Emitter {
     if (q) u.searchParams.set('peer', q);
     const r = new URLSearchParams(location.search).get('relay');
     if (r) u.searchParams.set('relay', r);
+    if (testTurn()) u.searchParams.set('turn', testTurn());
     const lg = typeof window !== 'undefined' && window.__lang; // (v0.173 사용자 "영어로 한 링크 들어가봤는데 한국어가 좀 많아") 폰 핸들도 게임 화면과 같은 말로 — 폰이 한국어여도 게임이 영어면 영어
     if (lg === 'en' || lg === 'ko') u.searchParams.set('lang', lg);
     u.hash = `${PREFIX}${this.code}.${slot}.${this.key}`;
@@ -374,8 +384,9 @@ export class PhoneNet extends Emitter {
 
   // ---------- 직접 ----------
   _peer() {
+    turnReady();
     const p = this.peer = new peerjs.Peer(peerOptions());
-    p.on('open', () => { if (!this.open) this._direct(); }); // (연결 서버가 끊겼다 다시 붙은 것뿐이면 그대로)
+    p.on('open', () => turnReady().then(() => { if (!this.open) this._direct(); })); // (연결 서버가 끊겼다 다시 붙은 것뿐이면 그대로)
     p.on('error', (e) => {
       const gone = e.type === 'peer-unavailable'; // 화면이 새로고침 중이거나 연결 서버에서 빠져 있음
       if (gone) { if (this.open && this.more-- <= 0) return; this._relay(); }

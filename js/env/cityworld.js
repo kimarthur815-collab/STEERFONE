@@ -8,6 +8,7 @@ import { AIR } from './cityglass.js';
 import { CityProps } from './cityprops.js';
 import { ZONES, zoneAt, airTo } from './cityzone.js';
 import { bake } from '../warm.js';
+import { cutSign } from './cutsign.js';
 
 // 전부 임시값. mirror 길 거울 화면 크기 (0이면 거울 없이 둘레 비침만) · lod 자세한 모양/중간 모양 거리 m · env 둘레 비침 크기 · pt 따라다니는 등
 const TIER = {
@@ -34,6 +35,7 @@ export class CityWorld {
     const pm = new THREE.PMREMGenerator(w.renderer), Z = (this.zones = ZONES.map((z) => ({ id: z.id, sun: z.sun[0], k: z.sun[1], lamp: z.lamp, cube: null, env: null })));
     const shot = (i) => { const z = ZONES[i], o = Z[i]; if (o.rt) { o.rt.dispose(); o.crt.dispose(); } if (!i) this.U.uEnv.value = null; airTo(AIR, z.cap[0]); o.cube = this.view.capture(T.env, z.cap[0], T.low ? 1 : 2, z.cap[1]); o.crt = this.view.capRT; o.rt = pm.fromCubemap(o.cube); o.env = o.rt.texture; };
     Z.forEach((o, i) => bake(() => { if (i && w.renderer.warm) { o.cube = Z[0].cube; o.env = Z[0].env; return; } shot(i); if (!i) { this.U.uEnvK.value = 1; this.now = null; this.zone(o); } })); bake(() => { if (!w.renderer.warm) pm.dispose(); }); yield; this.airS = [null, null]; // 밤공기 색이 따라가는 코스 자리 (화면마다)
+    { const [a, b] = CITY.alley.path, k = CITY.alley.sign; w.scene.add((this.cut = cutSign({ x: a[0] + (b[0] - a[0]) * k, y: a[1] + (b[1] - a[1]) * k, z: CITY.street + 6.1, a: -1.85, w: 7.8 }))); } // (v0.207 지름길 간판)
     this.pts = Array.from({ length: T.pt }, () => { const l = new THREE.PointLight(0xefe8ff, 90, 24, 2); w.scene.add(l); return l; });
     if (T.mirror && !T.low) { this.mir = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, samples: 2 }); this.U.uMir.value = this.mir.texture; this.mirS = new THREE.Scene(); this.mirS.matrixWorldAutoUpdate = false; this.mirL = new THREE.PointLight(0xefe8ff, 260, 30, 2); this.mirC = new THREE.PerspectiveCamera(); this.mirC.matrixAutoUpdate = false; this.U.uMirF.value = 1; }
     this.ready = this.view.ready; this.hits = 0; this.down = []; this.props = new CityProps(this.view.towers, w.track, this.view.life.brk); this.props.thud = (x, y, k) => { const light = k === 'cone' || k === 'trash'; this.sounds.push({ k: light ? 'part-light' : 'part-metal', x, y, gain: light ? 0.3 : 0.7, rate: (light ? 1 : 0.7) + Math.random() * 0.2 }); }; w.track.onSmash = (...a) => this.smash(...a); this.sounds = []; // 낼 소리 { k, x, y, gain, rate, at 이만큼 초 뒤 } (main.js가 take로 꺼내 감)
@@ -95,7 +97,7 @@ export class CityWorld {
     for (let i = 0; i < MAX_LAMPS; i++) { const g = L[i]; if (!g || (i && !g.visible)) { P[i].w = 0; D[i].w = 0; continue; } const m = i ? g : w.meOut, f = w._v1.set(0, 0.7, -2.2).applyMatrix4(g.matrixWorld), d = w._v2.set(0, 0, -1).transformDirection(g.matrixWorld); d.y = 0; d.normalize(); const hw = m ? (m.bike ? 0 : m.rc ? 0.34 * (m.big || 1) : m.horse ? HALF.horse : m.runner ? HALF.runner : m.sled ? HALF.sled : 0.98) : 0.98; if (hw && hw !== 0.98) f.addScaledVector(d, -2.2 + hw * 2.3); P[i].set(f.x, f.y, f.z, amt); D[i].set(d.x, 0, d.z, i === 0 && m && !m.visible ? 0 : hw); }
     for (const g of w.opponents) g.setLamps(amt); if (w.classicKit) w.classicKit.setLamps(amt); if (w.meOut && !w.meOut.classic) w.meOut.setLamps(amt);
     w.treeKit.uniforms.uTime.value = w.time; w.treeKit.uniforms.uViewPos.value.copy(cam);
-    this.view.update(second ? 0 : dt, cam); this._ghost(this.follow || w.meOut, at.x, at.y, at.z); this.view.reflect(w.camera, at);
+    this.cut.userData.pulse(w.time); this.view.update(second ? 0 : dt, cam); this._ghost(this.follow || w.meOut, at.x, at.y, at.z); this.view.reflect(w.camera, at);
     const p = w.post, u = p.grade.uniforms; u.uRange.value.set(0, 0); p.exposure = 0.96; p.night = 0; u.uLift.value = 1; p.bloom.strength = 0.13; p.bloom.radius = 0.42; p.bloom.threshold = 1.3;
     w.scene.matrixWorldAutoUpdate = !this.view.mirror; p.render(dt); w.scene.matrixWorldAutoUpdate = true; // (물체 자리는 길 거울을 그리며 이미 맞춤)
   }

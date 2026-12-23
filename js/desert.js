@@ -35,7 +35,10 @@ export const DESERT = {
   plateauNoise: 1.4, // 절벽 위 들쭉날쭉 (점프대 다리 밑이 도로보다 높아지지 않게 작게)
   island: { x: -415, y: 38, r: 24, h: 24 }, // 바위섬 (길이 북쪽으로 돌아감)
   // 마른 강바닥 지름길: 두 끝 (길에서 가드레일 구멍), 폭
-  wash: { a: [-282, -5], b: [-548, 6], half: 9, depth: 0.8 },
+  wash: { a: [-282, -5], b: [-548, 6], half: 9, depth: 0.8,
+    // (v0.207 사용자 "6.해": 지름길 이득 줄이기) 길을 번갈아 막는 바위 [x, y, 크기, 돌림]: 사이로 구불구불 지나감 — 곧게 달리던 4초 이득 → 2초쯤
+    rocks: [[-340, -1.3, 0.95, 0.4], [-336.5, 1.9, 0.75, 2.1], [-342.5, 4.5, 0.6, 4.4], [-398, -1.5, 0.95, 3.3], [-394.5, -4.7, 0.75, 5.2], [-400.5, -7.3, 0.6, 1.2], [-456, 3.5, 0.95, 5.7], [-452.5, 6.7, 0.75, 0.9], [-458.5, 9.3, 0.6, 2.8]],
+    path: [[-195, -3], [-225, -6.5], [-250, -9.5], [-282, -9], [-312, -7], [-340, -5.6], [-398, 2.8], [-456, -0.8], [-520, 4.5], [-548, 7], [-575, 10], [-605, 12]] }, // AI가 다니는 길
   railHole: 18, // 가드레일 구멍 길이 (m)
   // 양 끝 원형 골짜기 (길이 말발굽으로 돌며 오르내림): 가운데, 반지름, 바닥이 북쪽으로 오르는 기울기
   bowls: [{ x: -615, y: 118, rx: 82, ry: 82, k: 0.15 }, { x: 440, y: 100, rx: 90, ry: 90, k: 0.15 }],
@@ -194,7 +197,7 @@ export function desertDef() {
   // 가드레일 구멍 (왼쪽 = 0: 서쪽으로 갈 때 남쪽): 강바닥 두 끝
   const H = DESERT.railHole;
   const railGaps = [DESERT.wash.a, DESERT.wash.b].map(([x, y]) => { const s = sAt(x, y); return { side: 0, s0: s - H / 2, s1: s + H / 2 }; });
-  _def = { ...base, jump, railGaps, terrain: { base: desertBase, kindOf: desertKind, cell: 5, margin: 420, reach: 40, reachAt: desertReach } };
+  _def = { ...base, jump, railGaps, cuts: [{ mu: 7, path: DESERT.wash.path }], terrain: { base: desertBase, kindOf: desertKind, cell: 5, margin: 420, reach: 40, reachAt: desertReach } };
   return _def;
 }
 
@@ -223,6 +226,7 @@ export function desertProps(track, roadDistAt, heightAt) {
   for (const [kind, x, y, s, r] of BIG) out.push({ kind, x, y, s, r });
   out.push({ kind: 'gas', x: GAS.x, y: GAS.y, s: 1, r: GAS.a });
   for (const [f, d, r, h] of GAS.solid) out.push({ kind: 'block', x: GAS.x + f * Math.cos(GAS.a) - d * Math.sin(GAS.a), y: GAS.y + f * Math.sin(GAS.a) + d * Math.cos(GAS.a), s: r, h, r: 0 });
+  for (const [x, y, s, r] of DESERT.wash.rocks) out.push({ kind: 'rocks', x, y, s, r });
   for (const run of desertSide(track, heightAt).runs) for (const p of run) out.push({ kind: 'pole', x: p.x, y: p.y, s: 1, r: 0 });
   const slope = (x, y) => Math.hypot(heightAt(x + 4, y) - heightAt(x - 4, y), heightAt(x, y + 4) - heightAt(x, y - 4)) / 8;
   const clearOf = (x, y, m) => {
@@ -253,14 +257,15 @@ export function desertProps(track, roadDistAt, heightAt) {
 
 // 길가 소품 자리: 나무 전봇대 줄 (코스 구간 · 어느 쪽 + 왼쪽) · 낡은 표지판. 그림은 env/desertside.js
 const POLES = [{ s0: 1030, s1: 1705, d: 11 }, { s0: 2335, s1: 2755, d: 11 }, { s0: 34, s1: 246, d: 11 }]; // 절벽 위 길 북쪽 · 결승선 앞 곧은 길 남쪽 · 출발선에서 아치 밑을 지나
-const SIGNS = [{ s: 705, d: -8.6, kind: 'rocks' }, { s: 985, d: -8.8, kind: 'view' }, { s: 1588, d: -8.6, kind: 'jump' }, { s: 2462, d: -8.9, kind: 'gas' }];
+const SIGNS = [{ s: 705, d: -8.6, kind: 'rocks' }, { s: 985, d: -8.8, kind: 'view' }, { s: 1588, d: -8.6, kind: 'jump' }, { s: 2462, d: -8.9, kind: 'gas' },
+  { s: 226, d: 8.8, kind: 'cut' }, { s: 299, d: 8.6, kind: 'cut', k: 1.4 }]; // (v0.207 지름길: 들어가기 전 왼쪽 · 갈라지는 자리)
 export function desertSide(track, heightAt) {
   let seed = 4409;
   const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296), N = track.count;
   const at = (s, d) => { const i = ((Math.round(s / track.seg) % N) + N) % N, x = track.x[i] - track.ty[i] * d, y = track.y[i] + track.tx[i] * d; return { x, y, z: heightAt(x, y), a: Math.atan2(track.ty[i], track.tx[i]) - Math.PI / 2 }; };
   return {
     runs: POLES.map(({ s0, s1, d }) => { const n = Math.round((s1 - s0) / 37), out = []; for (let k = 0; k <= n; k++) out.push({ ...at(s0 + ((s1 - s0) * k) / n, d), lean: (rnd() - 0.5) * 0.09, tip: (rnd() - 0.5) * 0.1 }); return out; }),
-    signs: SIGNS.map((g) => ({ ...at(g.s, g.d), kind: g.kind, lean: (rnd() - 0.5) * 0.06, tip: (rnd() - 0.5) * 0.12 })),
+    signs: SIGNS.map((g) => ({ ...at(g.s, g.d), kind: g.kind, k: g.k || 1, lean: (rnd() - 0.5) * 0.06, tip: (rnd() - 0.5) * 0.12 })),
   };
 }
 

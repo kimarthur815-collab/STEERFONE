@@ -1443,6 +1443,7 @@ export class World {
       if (Math.abs(c) < 1 / 150 || tr.bridge[i]) continue;
       // 왼쪽으로 굽으면(c > 0) 바깥 = 오른쪽. 판 앞면(+z)은 진행 방향 뒤쪽 = 다가오는 차를 봄
       const d = c > 0 ? -(W + 1.0) : W + 1.0; // 가드레일 기둥 바깥 (v0.027)
+      if (tr.railGone && tr.railGone(d > 0 ? 0 : 1, tr.s[i])) continue; // (v0.207 지름길 입구 한가운데 서 있던 화살표 판)
       const mtx = place(i, d), at = { side: d > 0 ? 0 : 1, s: tr.s[i] };
       (c > 0 ? left : right).push(mtx);
       (c > 0 ? atL : atR).push(at);

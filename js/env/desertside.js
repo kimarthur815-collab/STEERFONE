@@ -2,14 +2,14 @@
 import * as THREE from 'three';
 import { ko, LANG } from '../ko.js';
 
-const SIGN = { jump: 0, rocks: 1, view: 2, gas: 3 };
+const SIGN = { jump: 0, rocks: 1, view: 2, gas: 3, cut: 4 }; // (그림 한 장에 두 칸씩 세 줄)
 function signTexture() {
-  const S = 512, H = S / 2, c = document.createElement('canvas'); c.width = c.height = S;
+  const S = 512, H = S / 2, c = document.createElement('canvas'); c.width = S; c.height = 3 * H;
   const g = c.getContext('2d');
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   drawSigns(g, S, H);
   // 글씨체가 늦게 오면 다시 그림
-  if (document.fonts && document.fonts.load) document.fonts.load("900 50px 'Pretendard Variable'", '협곡').then(() => { g.clearRect(0, 0, S, S); drawSigns(g, S, H); t.needsUpdate = true; }).catch(() => {});
+  if (document.fonts && document.fonts.load) document.fonts.load("900 50px 'Pretendard Variable'", '협곡').then(() => { g.clearRect(0, 0, S, 3 * H); drawSigns(g, S, H); t.needsUpdate = true; }).catch(() => {});
   return t;
 }
 function drawSigns(g, S, H) {
@@ -43,6 +43,8 @@ function drawSigns(g, S, H) {
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#e9dcc0'; txt(); worn(10, 8, 52, H - 18, 150);
   };
   cell(SIGN.view, () => planks(['#6e4c30', '#7a5636', '#65452b'], () => { g.font = font(50); g.fillText(ko('협곡 전망길'), H / 2, 104, EW); g.lineWidth = 9; g.strokeStyle = '#e9dcc0'; g.beginPath(); g.moveTo(76, 172); g.lineTo(172, 172); g.moveTo(150, 152); g.lineTo(174, 172); g.lineTo(150, 192); g.stroke(); }, '#2c1c10'));
+  // (v0.207 사용자 "6.해": 지름길에 표지판) 왼쪽 화살표
+  cell(SIGN.cut, () => planks(['#6e4c30', '#7a5636', '#65452b'], () => { g.fillStyle = g.strokeStyle = '#ffd23d'; g.font = font(62); g.fillText(ko('지름길'), H / 2, 98, EW); g.lineWidth = 17; g.beginPath(); g.moveTo(214, 166); g.lineTo(54, 166); g.moveTo(86, 138); g.lineTo(54, 166); g.lineTo(86, 194); g.stroke(); }, '#24160c'));
   cell(SIGN.gas, () => planks(['#8e9a92', '#94a097', '#87938b'], () => { g.fillStyle = '#a32a1c'; g.font = font(48); g.fillText(ko('마지막 주유소'), H / 2, 100, EW); g.font = font(44); g.fillText('200 m', H / 2, 170); }, '#3c4440'));
 }
 
@@ -86,15 +88,15 @@ export function buildDesertSide(side, lamp, { shadows = true } = {}) {
     group.add(wm);
   }
   // 표지판
-  const tex = signTexture(), face = lamp(new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.5, roughness: 0.75, side: THREE.DoubleSide })), post = lamp(new THREE.MeshStandardMaterial({ color: 0x4a3524, roughness: 0.95 }));
+  const tex = signTexture(), face = lamp(new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.5, roughness: 0.75, side: THREE.DoubleSide })), post = lamp(new THREE.MeshStandardMaterial({ color: 0x4a3524, roughness: 0.95 })), lit = lamp(new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.5, roughness: 0.75, side: THREE.DoubleSide, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.55 })); // lit: 노을을 등져도 지름길 판은 읽히게
   for (const s of side.signs) {
-    const board = s.kind === 'view' || s.kind === 'gas', i = SIGN[s.kind], W = board ? 2.9 : 1.75;
-    const g = new THREE.PlaneGeometry(W, W), uv = g.attributes.uv, u0 = (i % 2) * 0.5, v0 = 0.5 - (i >> 1) * 0.5;
-    for (let k = 0; k < uv.count; k++) uv.setXY(k, u0 + 0.004 + uv.getX(k) * 0.492, v0 + 0.004 + uv.getY(k) * 0.492);
-    g.translate(0, board ? 2.35 : 2.3, 0.07);
-    const o = new THREE.Group(); o.position.set(s.x, s.z, -s.y); o.rotation.set(s.lean, s.a, s.tip, 'YXZ');
-    const f = new THREE.Mesh(g, face); f.castShadow = shadows; f.receiveShadow = true; o.add(f);
-    for (const x of board ? [-0.95, 0.95] : [0]) { const p = new THREE.Mesh(new THREE.BoxGeometry(board ? 0.13 : 0.09, board ? 4.2 : 3.6, 0.09), post); p.position.set(x, board ? 1.1 : 1.0, 0); p.castShadow = shadows; o.add(p); }
+    const cut = s.kind === 'cut', board = cut || s.kind === 'view' || s.kind === 'gas', i = SIGN[s.kind], W = cut ? 4.4 : board ? 2.9 : 1.75;
+    const g = new THREE.PlaneGeometry(W, W), uv = g.attributes.uv, u0 = (i % 2) * 0.5, v0 = (2 - (i >> 1)) / 3;
+    for (let k = 0; k < uv.count; k++) uv.setXY(k, u0 + 0.004 + uv.getX(k) * 0.492, v0 + 0.003 + uv.getY(k) * 0.328);
+    g.translate(0, cut ? 2.9 : board ? 2.35 : 2.3, 0.07);
+    const o = new THREE.Group(); o.position.set(s.x, s.z, -s.y); o.rotation.set(s.lean, s.a, s.tip, 'YXZ'); o.scale.setScalar(s.k);
+    const f = new THREE.Mesh(g, cut ? lit : face); f.castShadow = shadows; f.receiveShadow = true; o.add(f);
+    for (const x of cut ? [-1.45, 1.45] : board ? [-0.95, 0.95] : [0]) { const p = new THREE.Mesh(new THREE.BoxGeometry(cut ? 0.19 : board ? 0.13 : 0.09, cut ? 5.4 : board ? 4.2 : 3.6, 0.09), post); p.position.set(x, cut ? 1.4 : board ? 1.1 : 1.0, 0); p.castShadow = shadows; o.add(p); }
     group.add(o);
   }
   return group;

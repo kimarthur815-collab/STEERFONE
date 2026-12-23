@@ -61,7 +61,7 @@ const dt = 1 / 240;
   const pk = st.pack();
   assert.equal(pk.deaths[0].by, 'p2'); assert.ok(pk.recv.a1 === 20 && pk.recv.p2 === 70, `pack ${JSON.stringify(pk.recv)}`);
 }
-// 2) 점수: 1등(깨끗·빠름) vs 2등(드리프트·부수기·완전히 부숨) — 2등이 부수고 다녀서 이길 수 있음 (사용자 결정: 순위는 합계의 절반쯤)
+// 2) 점수: 1등(깨끗·빠름) vs 2등(드리프트·부수기·완전히 부숨) — 2등이 부수고 다녀서 이길 수 있음
 {
   const mk = (id, order, o = {}) => ({ id, name: id, num: 1, color: '#fff', order, finished: !o.late, best: o.best ?? null,
     stats: { top: o.top ?? 250, drift: o.drift ?? { pts: 0, sec: 0, deg: 0 }, jump: o.jump ?? 0, clean: o.clean ?? 0, taken: o.taken ?? 0, recv: o.recv ?? {}, deaths: o.deaths ?? [] } });
@@ -73,7 +73,7 @@ const dt = 1 / 240;
     mk('a2', 4, { top: 230, late: true, taken: 100, recv: { a0: 60 }, deaths: [{ t: 30, by: 'a0' }, { t: 60, by: null }] }),
   ], L);
   const R = Object.fromEntries(res.rows.map((r) => [r.id, r]));
-  assert.equal(R.me.pts.pos, 1000); assert.equal(R.a2.pts.pos, 250);
+  assert.equal(R.me.pts.pos, 500); assert.equal(R.a2.pts.pos, 125);
   assert.equal(R.me.pts.top, Math.round((262 - 100) * 2));
   assert.equal(R.me.pts.lap, 200); assert.equal(R.a0.pts.lap, 130); assert.equal(R.a2.pts.lap, 0);
   assert.equal(R.me.pts.clean, 300);
@@ -83,8 +83,9 @@ const dt = 1 / 240;
   for (const r of res.rows) assert.equal(r.total, CATS.reduce((s, c) => s + r.pts[c.key], 0), '합계');
   assert.equal(res.winner, 'a0', `우승 ${res.winner} (${res.rows.map((r) => `${r.id} ${r.total}`).join(', ')})`);
   assert.equal(R.a0.rank, 1); assert.equal(R.me.rank, 2);
-  // 순위가 합계의 절반쯤: 깨끗하게 1등 한 차의 합계에서 순위가 40~65%
-  assert.ok(R.me.pts.pos / R.me.total > 0.4 && R.me.pts.pos / R.me.total < 0.65, `순위 비중 ${(R.me.pts.pos / R.me.total).toFixed(2)}`);
+  // 순위는 합계의 3분의 1쯤 (v0.207 반으로 줄임): 깨끗하게 1등 한 차의 합계에서 순위가 30~45%, 그래도 가장 큰 항목
+  for (const c of CATS) assert.ok(c.key === 'pos' || R.me.pts[c.key] < R.me.pts.pos, c.key);
+  assert.ok(R.me.pts.pos / R.me.total > 0.3 && R.me.pts.pos / R.me.total < 0.45, `순위 비중 ${(R.me.pts.pos / R.me.total).toFixed(2)}`);
   // 발표: 점수가 다 0인 항목은 건너뜀 (순위는 늘 마지막), 마지막 합계 = 합계
   const plan = revealPlan(res);
   assert.equal(plan[plan.length - 1].key, 'pos');

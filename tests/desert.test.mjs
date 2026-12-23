@@ -86,7 +86,7 @@ tr.groundAt = T.heightAt; tr.ground = makeGround(tr, T);
     const S = PROP_SIZE[p.kind];
     assert.ok(S, p.kind);
     if (S.solid) assert.ok(T.roadDist(p.x, p.y) > tr.wallHalf + S.r * S.h * p.s * 0.5, `${p.kind}가 길에 너무 가까움`);
-    assert.ok(washDist(p.x, p.y) > DESERT.wash.half, `${p.kind}가 강바닥 위`);
+    if (!DESERT.wash.rocks.some((r) => r[0] === p.x && r[1] === p.y)) assert.ok(washDist(p.x, p.y) > DESERT.wash.half, `${p.kind}가 강바닥 위`); // (v0.207 일부러 놓은 바위 말고)
   }
 }
 // 6-1) (v0.117) 절벽 위 길: 앞 구간은 남쪽 가드레일 바로 너머가 낭떠러지, 뒤 구간은 평평한 땅 (사용자 결정 '둘 다 있게')
@@ -110,7 +110,7 @@ tr.groundAt = T.heightAt; tr.ground = makeGround(tr, T);
   for (const p of legs) assert.ok(Math.hypot(p.x - tr.x[i], p.y - tr.y[i]) - p.s > 14, '아치 다리는 길 가운데에서 14m 넘게');
   for (const p of list) if (p.kind === 'pole' || p.kind === 'block') { const q = tr.closest(p.x, p.y, undefined, T.heightAt(p.x, p.y), {}); assert.ok(Math.abs(q.d) - PROP_SIZE[p.kind].r * PROP_SIZE[p.kind].h * p.s > tr.wallHalf + 1.5, `${p.kind} 길 밖`); }
   const side = desertSide(tr, (x, y) => T.heightAt(x, y));
-  assert.ok(side.runs.flat().length > 25 && side.signs.length === 4);
+  assert.ok(side.runs.flat().length > 25 && side.signs.length === 6);
   for (const p of side.runs.flat()) assert.ok(!tr.bridge[tr.closest(p.x, p.y, undefined, p.z, {}).i], '다리 옆엔 전봇대 없음');
 }
 // 7) AI가 한 바퀴를 돎 (점프 넘고, 맵 밖으로 안 나가고)

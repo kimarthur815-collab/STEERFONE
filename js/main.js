@@ -36,7 +36,7 @@ import { Picker, hexColor } from './pick/picker.js';
 import { VEHICLES } from './vehicles.js';
 import { Race, gridSpot, LAP } from './race.js';
 import { SCORE, CarStats, scoreRace, revealPlan, driftRate } from './score.js';
-import { racingLine, speedPlan, Driver, parkInput, loadFit, fitAfter } from './ai.js';
+import { racingLine, speedPlan, Driver, AI, parkInput, loadFit, fitAfter } from './ai.js';
 import { OFF, FX, PART_INFO, BIKE_PART, Damage } from './damage.js';
 const DMG_OFF = OFF; // (부품 상태 '떨어짐')
 import { PART } from './carmodel/partlist.js';
@@ -615,7 +615,7 @@ function beginRace(msg, myId) {
   // (v0.124) AI 맞춤은 혼자 하는 레이스만 (온라인·2인용은 모두에게 같은 AI)
   RFIT.on = menu.aifit === 'on' && !online && !split; RFIT.level = msg.level; RFIT.done = false;
   const adapt = RFIT.on ? loadFit(msg.level) : 0;
-  drivers.forEach((d) => { d.setLevel(msg.level, { fit: RFIT.on, adapt }); d.side = 0; d.stuckT = d.backT = 0; });
+  drivers.forEach((d) => { d.setLevel(msg.level, { fit: RFIT.on, adapt, cut: AI.cut }); d.side = 0; d.stuckT = d.backT = 0; });
   world.setOpponents(others.length, others.map((c) => c.meta.lv), others.map((c) => c.kind));
   world.setPlayerLivery(player.meta.lv);
   world.setPlayerKind(player.kind);
@@ -3221,7 +3221,7 @@ function drawResults() {
 }
 
 // ---------- 점수 합산 (v0.047) ----------
-// 사용자 결정: 순위가 합계의 절반쯤 · 맨 처음 차가 들어오면 15초 안에 들어와야 함 · 항목마다 모두 같은 빠르기로 올라가다 낮은 사람부터 멈춤 · 합계 1등이 우승
+// 사용자 결정: 순위가 가장 큰 항목 (v0.207 점수는 반으로) · 맨 처음 차가 들어오면 15초 안에 들어와야 함 · 항목마다 모두 같은 빠르기로 올라가다 낮은 사람부터 멈춤 · 합계 1등이 우승
 // 임의로 정한 것: 사람이 다 들어오면 남은 AI도 늦어도 15초 · 다 들어오면 2.5초 뒤 합산 (마지막 차가 들어오는 걸 보게)
 // ---------- 리플레이 (v0.057 사용자 요청 "점수 종목에 따라 리플레이 — 드리프트 점수 때 그 사람 드리프트, 빠른 출발 때 빠르게 출발한 것") ----------
 // 레이스 동안 모든 차 모습을 적어 두고(REC), 점수 발표 때 항목마다 그 항목 1등 장면을 느리게 다시 보여 줌 (js/replay.js REPLAY), 장면이 짧으면 다시 처음부터

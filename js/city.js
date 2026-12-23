@@ -14,7 +14,8 @@ export const CITY = {
   roof: 9.4, lid: 3.6, // 터널 천장 높이 · 길이 이보다 낮은 데만 천장을 덮음 (천장까지 5.8m 넘게)
   tunnel: { wall: 7.3 }, // 터널 벽: 길 가운데에서 m
   // 뒷골목 지름길: 가운데 선 (시장 거리 두 곳을 곧게 이음), 반폭. 가드레일은 양 끝만 끊김
-  alley: { path: [[351, 66], [351, 110], [347, 160], [349, 210], [345, 268]], half: 4.2 },
+  alley: { path: [[351, 66], [351, 110], [347, 160], [349, 210], [345, 268]], half: 4.2, sign: 0.12, // sign: 입구 간판 자리 (첫 토막의 비율)
+    drive: [[300, 7], [318, 14], [333, 27], [343, 44], [348.5, 64], [350, 85], [349.5, 110], [347.5, 140], [347, 165], [348.5, 195], [349, 215], [348.8, 235], [347.5, 247], [343.5, 257], [335, 264], [322, 267], [302, 268.5], [285, 270]] }, // (v0.207) AI가 다니는 길
   railHole: 20,
 };
 
@@ -62,7 +63,7 @@ export function cityDef() {
   const P = CITY.alley.path, hole = (p, from) => { let best = 1e9, s = 0; for (let k = 0; k <= 60; k++) { const x = p[0] + ((from[0] - p[0]) * k) / 60, y = p[1] + ((from[1] - p[1]) * k) / 60, q = t.closest(x, y, -1, null, {}), e = Math.abs(Math.abs(q.d) - t.wallHalf); if (e < best && k > 0) { best = e; s = q.s; } } return s; };
   const s0 = hole(P[0], P[1]), s1 = hole(P[P.length - 1], P[P.length - 2]), h = CITY.railHole / 2;
   _def = { ...base, decks: [[t.s[a], t.s[b]]], tunnel: [t.s[c], t.s[d]], skyIn: citySky, roof: CITY.roof,
-    railGaps: [{ side: 0, s0: s0 - h * 1.3, s1: s0 + h * 0.9 }, { side: 0, s0: s1 - h, s1: s1 + h }],
+    railGaps: [{ side: 0, s0: s0 - h * 1.3, s1: s0 + h * 0.9 }, { side: 0, s0: s1 - h, s1: s1 + h }], cuts: [{ mu: 10, path: CITY.alley.drive }],
     terrain: { base: cityBase, kindOf: cityKind, reachAt: cityReach(t), cell: 4, margin: 420, reach: 30 } };
   return _def;
 }

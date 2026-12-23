@@ -1,5 +1,5 @@
 // AI 운전자: 레이싱 라인(코너 안쪽을 파고드는 선) + 속도 계획 + 조향·페달 (순수 JS)
-import { Car, CAR, HORSE, SLED, STEAL, BIT, swapTarget } from './car.js';
+import { Car, CAR, HORSE, RUNNER, BIKE, SLED, STEAL, BIT, swapTarget } from './car.js';
 
 const G = 9.81;
 const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
@@ -14,6 +14,13 @@ export const AI = {
   // (v0.124 사용자 요청 "쉬움은 진짜 아예 맞춰주게") 쉬움 + AI 맞춤: 훨씬 세게 — 내가 60m 뒤처지면 AI가 35% 늦춰 기다리고, 앞서면 최대 10% 따라붙어 늘 가까이
   easyFit: { gap: 60, behind: 0.35, ahead: 0.1 },
   bandGap: 150, // 플레이어와 이만큼(m) 벌어지면 보정 최대
+  // (v0.207 사용자 "더 기다려주게") 보통 + AI 맞춤: 내가 뒤처지면 gap m에서 최대 behind만큼 늦춤 (예전엔 150m에 7% — 어려움은 지금도 그 값). 보통 실력(0.86)이 꼴찌 하는 판 65% → 29%
+  normalWait: { gap: 80, behind: 0.28 },
+  // (v0.207 사용자 "쉬움은 플레이어가 사고나서 못따라오면 ai도 사고나거나 해서 거리 많이 맞추게") 쉬움 + AI 맞춤: 사람이 slowT초 넘게 제 속도의 slow배도 못 내면(사고) keep초 동안 기억하고,
+  //   그때 far m 넘게 앞서 있는 AI는 (사고가 아니어도 lost m 넘게 앞서면) delay초 안에 저마다 spin초쯤 미끄러지거나 넘어짐 → 사람이 다시 달려와 near m 안에 들 만큼 되면 turn(라디안/초)으로 돌아 나가 다시 출발 (길어도 wait초).
+  //   한 번 나면 rest초, 출발하고 start초는 안 남
+  oops: { slow: 0.35, slowT: 0.7, keep: 12, far: 30, lost: 70, near: 14, acc: 5, delay: [0.1, 1.8], spin: [0.35, 0.8], turn: 2.4, wait: 9, rest: 6, start: 8 },
+  cut: 0.2, // (v0.207 사용자 "6.해": AI도 가끔) 지름길 앞을 지날 때마다 그리로 갈 확률
   margin: 1.4, // 레이싱 라인이 도로 끝에서 떨어지는 거리 (m)
   brake: 10, // 속도 계획에 쓰는 제동 감속 (m/s²)
   // (v0.206 사용자 "1만 일단 고치고": 탈것 승률이 한쪽으로 쏠림) 앞차를 바로 제치는 능력이 없던 셋(need: 있어야 하는 게이지)은 곧은 길에서 옆으로 side m 나가 제침.
@@ -117,6 +124,17 @@ export function speedPlan(track, line, p = CAR) {
   return v;
 }
 
+// (v0.207) 지름길 길 (맵의 cuts) → 1.5m마다 자리 X·Y와 그 굽이에서 낼 수 있는 빠르기 V, 들어가는 코스 자리 s0
+export function cutPaths(track) {
+  return (track._cuts ||= track.cuts.map(({ path: P, mu }) => {
+    const X = [], Y = [], put = (a, b, c, d, t) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3);
+    for (let i = 0; i < P.length - 1; i++) { const a = P[Math.max(0, i - 1)], b = P[i], c = P[i + 1], d = P[Math.min(P.length - 1, i + 2)], n = Math.round(Math.hypot(c[0] - b[0], c[1] - b[1]) / 1.5); for (let k = 0; k < n; k++) { X.push(put(a[0], b[0], c[0], d[0], k / n)); Y.push(put(a[1], b[1], c[1], d[1], k / n)); } }
+    const n = X.length, V = X.map((x, i) => { const a = Math.max(0, i - 3), b = Math.min(n - 1, i + 3), A = Math.hypot(x - X[a], Y[i] - Y[a]), B = Math.hypot(X[b] - x, Y[b] - Y[i]), C = Math.hypot(X[b] - X[a], Y[b] - Y[a]), cross = Math.abs((x - X[a]) * (Y[b] - Y[a]) - (Y[i] - Y[a]) * (X[b] - X[a])); return cross < 1e-3 ? 75 : Math.min(75, Math.sqrt((mu * A * B * C) / (2 * cross))); });
+    for (let i = n - 2; i >= 0; i--) V[i] = Math.min(V[i], Math.sqrt(V[i + 1] ** 2 + 14 * Math.hypot(X[i + 1] - X[i], Y[i + 1] - Y[i]))); // (굽이 앞에서 미리 줄임)
+    return { X, Y, V, dirt: mu < 9, s0: track.closest(P[0][0], P[0][1]).s };
+  }));
+}
+
 // AI 한 명
 export class Driver {
   constructor(car, track, line, plan, { level = 'normal', seed = 0 } = {}) {
@@ -128,11 +146,13 @@ export class Driver {
   }
 
   // fit: 'AI 실력 맞춤' 켬 (판 안 보정을 뒤처짐 7%·앞섬 4%로), adapt: 지난 판들로 맞춘 실력 (−0.06 ~ +0.03)
-  setLevel(level, { fit = false, adapt = 0 } = {}) {
+  setLevel(level, { fit = false, adapt = 0, cut = 0 } = {}) { // cut: 지름길 앞을 지날 때마다 그리로 갈 확률 (게임은 AI.cut)
     this.base = AI.levels[level] || AI.levels.normal;
     this.factor = this.base * (1 + adapt);
     this.fit = fit; this.pass = null; // (새 판: 지난 판에 제치던 차를 잊음)
     this.duel = this.base > AI.levels.easy; // (v0.206) 다른 AI를 제치려고 함
+    this.cutP = cut; this.cut = this.at = null; // (v0.207 지름길) 지금 가는 길 { p, j 지금 칸, slow 서 있은 초, tp } · 갈지 말지 이미 정한 입구
+    this.oops = null; this.oo = { s: 0, v: 0, bad: 0, on: 0, rest: AI.oops.start, in: -1 }; // (v0.207 사고) 사람의 코스 자리·빠르기·느린 시간 · 사고를 기억하는 초 · 쉬는 초 · 몇 초 뒤에 날까
   }
 
   // gap: 플레이어가 나보다 얼마나 앞에 있나 (m, 뒤에 있으면 −). others: 다른 차들
@@ -140,6 +160,15 @@ export class Driver {
     const c = this.car, t = this.track, N = t.count;
     const i = c.hint < 0 ? t.closest(c.x, c.y, -1, c.z).i : c.hint;
     const v = Math.max(0, c.u);
+
+    // 실력 × 자동 보정
+    const E = this.fit && this.base <= AI.levels.easy ? AI.easyFit : null;
+    const W = this.fit && !E && gap < 0 && this.base <= AI.levels.normal ? AI.normalWait : null;
+    const g = clamp(gap / (E ? E.gap : W ? W.gap : AI.bandGap), -1, 1);
+    const band = 1 + g * (!this.fit ? AI.band : E ? (g < 0 ? E.behind : E.ahead) : W ? W.behind : g < 0 ? AI.bandBehind : AI.bandAhead);
+    const k = Math.min(0.99, this.factor * this.personal * band);
+    if (E) { const w = this._oops(gap, others, i, v); if (w) return w; }
+    if (t.cuts && this.cutP) { const w = this._short(others, v, k, gap); if (w) return w; }
 
     // 앞차 피하기: 30m 안 앞에 있고 옆으로 겹치면 옆으로 비킴
     let wantSide = 0, follow = Infinity, blk = null, blkA = 1e9; // (blk: 바로 앞을 막은 차 — 말이 뛰어넘음)
@@ -174,11 +203,7 @@ export class Driver {
     const delta = Math.atan((2 * L * ly) / (lx * lx + ly * ly || 1));
     const steer = c.steerFor(delta);
 
-    // 속도: 계획 속도 × 실력 × 자동 보정
-    const E = this.fit && this.base <= AI.levels.easy ? AI.easyFit : null;
-    const g = clamp(gap / (E ? E.gap : AI.bandGap), -1, 1);
-    const band = 1 + g * (!this.fit ? AI.band : E ? (g < 0 ? E.behind : E.ahead) : g < 0 ? AI.bandBehind : AI.bandAhead);
-    const k = Math.min(0.99, this.factor * this.personal * band);
+    // 속도: 계획 속도 × k
     const ahead = this.plan[(i + Math.round((v * 0.15) / t.seg)) % N];
     let target = ahead * k;
     // 부스트 (v0.048 사용자 결정 'AI도 씀'): 빠른 길(계획 시속 150km 넘게)에서 앞 150m 안에 브레이크 구간(계획 속도가 지금 자리보다 2% 넘게 줄어드는 곳)이
@@ -255,6 +280,60 @@ export class Driver {
     return out;
   }
 
+  // (v0.207) 쉬움: 사람이 사고로 뒤처졌으면 앞서던 AI도 사고가 남 → 이번 스텝 조종 (사고 중이 아니면 null)
+  _oops(gap, others, i, v) {
+    const c = this.car, t = this.track, S = AI.oops, M = this.oo, dt = 1 / 240, h = others.find(human); if (!h) return null;
+    let ds = h.trackS - M.s; ds -= Math.round(ds / t.length) * t.length; M.s = h.trackS;
+    if (Math.abs(ds) < 2) M.v += (ds / dt - M.v) * dt * 5; // (순간이동한 스텝은 뺌)
+    M.bad = M.v < S.slow * this.plan[Math.max(0, h.hint)] ? M.bad + dt : 0;
+    M.on = M.bad > S.slowT ? S.keep : Math.max(0, M.on - dt); M.rest = Math.max(0, M.rest - dt);
+    const far = -gap - (Math.max(0, M.v) ** 2) / (2 * S.acc); // 내가 멈췄다가 다시 달리면 그동안 사람이 따라올 만큼을 뺀 거리
+    let o = this.oops;
+    if (!o) {
+      if (M.rest || far < (M.on ? S.far : S.lost)) { M.in = -1; return null; }
+      if (M.in < 0) M.in = S.delay[0] + Math.random() * (S.delay[1] - S.delay[0]);
+      if ((M.in -= dt) > 0 || this.cut || c.out || c.downT > 0 || c.dmg.dead || c.robotOn || c.big || c.skyT > 0 || c.glitch || c.swap || c.ride || v < 12 || Math.abs(c.trackD) > t.roadHalf) { M.in = Math.max(0, M.in); return null; }
+      if (t.gap && (((t.gap[0] - c.trackS) % t.length) + t.length) % t.length < 220) return null; // 점프대 앞에선 안 남
+      o = this.oops = { t: 0, go: 0, legs: c.kind === 'horse' || c.kind === 'runner' || c.kind === 'bike', dir: c.trackD > 0 ? 1 : -1, spin: S.spin[0] + Math.random() * (S.spin[1] - S.spin[0]) }; // (앞이 길 안쪽을 보게 돎)
+      if (o.legs) c.slam = 99; // 말·마라토너·오토바이는 넘어짐
+    }
+    o.t += dt; if (c.stats) c.stats.cur = null; // (미끄러진 건 드리프트 점수로 안 셈)
+    const w = this._ow || (this._ow = { steer: 0, gas: 0, brake: 0, boost: false, hold: false }), a = Math.atan2(Math.sin(c.heading) * t.tx[i] - Math.cos(c.heading) * t.ty[i], Math.cos(c.heading) * t.tx[i] + Math.sin(c.heading) * t.ty[i]); // a: 코스 방향에서 왼쪽으로 돌아가 있는 각
+    if (c.dmg.dead || c.out || c.swap || o.go > 2 || (o.go && Math.abs(a) < 0.12)) { this.oops = null; M.rest = S.rest; M.on = 0; M.in = -1; this.side = 0; return null; } // 다 돌아 나감 (맵 밖으로 날아갔거나 부서졌으면 거기서부터는 원래대로)
+    let back = 0, nb = 0; for (const q of others) if (!human(q) && Math.abs(q.u) < 4) { const d = -this._ahead(q); if (d > 0 && d < 40) { nb++; back = Math.max(back, d); } } // 바로 뒤에 같이 서 있는 차들 (맨 뒤 차가 떠날 때에 맞춰 앞차부터 0.4초씩 먼저 — 한데 엉키지 않게)
+    if (o.go || (o.t > 1 && far - back < S.near + M.v * ((o.legs ? 1 : 0.6) + 0.4 * nb)) || o.t > S.wait) { // 다시 출발: 바퀴를 헛돌리며 코스 쪽으로 돎 (도는 0.6초·일어나는 1초만큼 먼저)
+      if (!(c.downT > 0)) { o.go += dt; c.r += (clamp(-a * 4, -S.turn, S.turn) - c.r) * Math.min(1, dt * 12); } else if (!o.go) o.go = 1e-6;
+      w.steer = clamp(a * 2, -1, 1); w.gas = Math.abs(a) < 0.7 ? 1 : 0.3; w.brake = 0; w.hold = false; return w;
+    }
+    if (Math.abs(a) > 0.7) o.spin = 0; // (40°를 넘으면 사이드를 놓고 반대로 꺾음 — 뒤돌아 서 버리지 않게)
+    const slide = !o.legs && o.t < o.spin;
+    if (o.legs && c.downT > 0) c.downT = Math.max(c.downT, (c.kind === 'runner' ? RUNNER.upT : c.kind === 'bike' ? BIKE.upT : HORSE.up) + 0.1); // 누워 있다가 다시 출발할 때 일어남
+    w.steer = slide ? o.dir : Math.abs(a) > 0.7 ? Math.sign(a) : 0; w.gas = slide ? 1 : 0; w.brake = slide ? 1 : v > 2 ? 0.45 : 1; w.hold = !slide;
+    return w;
+  }
+
+  // (v0.207) 지름길: 입구에서 가끔(AI.cut) 그리로 → 이번 스텝 조종 (안 가면 null). 'AI 맞춤'이면 이미 나보다 30m 넘게 앞선 AI는 안 감 (더 달아나지 않게). 가드레일 밖이라 그동안만 사람처럼 맵 밖에서도 운전함(autoReturn 끔)
+  _short(others, v, k, gap) {
+    const c = this.car, t = this.track; let o = this.cut;
+    if (!o) {
+      for (const p of cutPaths(t)) {
+        const d = (((p.s0 - c.trackS) % t.length) + t.length) % t.length; if (d > 6) { if (this.at === p) this.at = null; continue; } if (this.at === p) continue;
+        this.at = p; if (Math.random() < this.cutP && (!this.fit || gap > -30) && v > 15 && !(c.out || c.downT > 0 || c.robotOn || c.big || c.skyT > 0 || c.glT > 0 || c.swap || c.ride || this.oops) && !others.some((q) => Math.abs(this._ahead(q)) < 9 && q.trackD > c.trackD)) { o = this.cut = { p, j: 0, slow: 0, tp: c.teleported || 0 }; c.autoReturn = false; }
+      }
+      if (!o) return null;
+    }
+    const { X, Y, V } = o.p, n = X.length, far = (j) => Math.hypot(X[j] - c.x, Y[j] - c.y); while (o.j < n - 2 && far(o.j + 1) < far(o.j)) o.j++;
+    o.slow = v < 2 ? o.slow + 1 / 240 : 0;
+    if (c.dmg.dead || c.swap || c.ride || (c.teleported || 0) !== o.tp || o.slow > 4 || (o.j > n - 4 && !c.out) || o.j >= n - 2) { this.cut = null; c.autoReturn = true; this.side = 0; return null; } // 다 옴 (또는 걸림·부서짐: 예전처럼 저절로 도로로)
+    let m = o.j, a = 0; const look = 5 + v * 0.35; while (m < n - 1 && a < look) { a += Math.hypot(X[m + 1] - X[m], Y[m + 1] - Y[m]); m++; }
+    const ch = Math.cos(c.heading), sh = Math.sin(c.heading), to = (x, y) => [(x - c.x) * ch + (y - c.y) * sh, (y - c.y) * ch - (x - c.x) * sh], [lx, ly] = to(X[m], Y[m]);
+    let vt = V[o.j] * k * (o.p.dirt && c.kind === 'sled' ? 0.86 : 1); // (썰매는 흙에서 잘 밀림)
+    for (const q of others) { if (q === c) continue; const [f, l] = to(q.x, q.y); if (f > 0 && f < 8 + v * 0.7 && Math.abs(l) < 2) vt = Math.min(vt, Math.max(0, q.speed + (f - 7) * 0.7)); } // 앞차에 안 박음
+    const w = this._ow || (this._ow = { steer: 0, gas: 0, brake: 0, boost: false, hold: false }), e = vt - v;
+    w.steer = clamp(c.steerFor(Math.atan((2 * (c.p.a + c.p.b) * ly) / (lx * lx + ly * ly || 1))), -1, 1); w.gas = e > 0.5 ? 1 : 0; w.brake = e < -1 ? Math.min(1, -e * 0.25) : 0; w.hold = false;
+    return w;
+  }
+
   _ahead(o) { const L = this.track.length, a = o.trackS - this.car.trackS; return a - Math.round(a / L) * L; } // o가 나보다 몇 m 앞 (뒤면 −)
   // 앞 m m 안에 지금보다 k배 밑으로 줄여야 하는 곳이 없나
   _clear(i, m, k) { const n = this.track.count, e = Math.round(m / this.track.seg); for (let j = 0; j < e; j += 2) if (this.plan[(i + j) % n] < this.plan[i] * k) return false; return true; }
@@ -277,7 +356,7 @@ export class Driver {
   // (부서진 차는 안 함: parkInput으로 길가에 섬)
   watchdog(dt, t = 0) {
     const c = this.car;
-    if (c.out || c.ride || (c.dmg && c.dmg.dead)) { this.stuckT = 0; this.backT = 0; return false; } // 맵 밖: 차가 알아서 복귀함
+    if (c.out || c.ride || this.oops || (c.dmg && c.dmg.dead)) { this.stuckT = 0; this.backT = 0; return false; } // 맵 밖: 차가 알아서 복귀함
     this.stuckT = Math.abs(c.u) < 1 ? this.stuckT + dt : 0;
     this.backT = c.vAlong < -1 ? this.backT + dt : 0;
     if (this.stuckT > 2.5 || this.backT > 2) {
