@@ -135,7 +135,7 @@ class Mqtt { // 서버 하나와의 연결 (끊기면 다시)
     ws.onmessage = (m) => {
       for (const p of read(new Uint8Array(m.data))) {
         if (p.type === 2) { if (p.code) ws.close(); else ws.send(mqttSub(this.topic)); }
-        else if (p.type === 9 && !this.ready) { this.ready = true; this.fails = 0; this.beat = setInterval(() => ws.send(mqttPacket(0xc0, [])), 25000); this.hub.up(this); }
+        else if (p.type === 9 && !this.ready) { this.ready = true; this.fails = 0; this.beat = setInterval(() => { if (ws.readyState === 1) ws.send(mqttPacket(0xc0, [])); }, 25000); this.hub.up(this); }
         else if (p.type === 3) this.hub.got(this, p.data);
       }
     };
@@ -146,7 +146,7 @@ class Mqtt { // 서버 하나와의 연결 (끊기면 다시)
       if (!this.dead) setTimeout(() => this._open(), Math.min(15000, 1000 * 2 ** this.fails++));
     };
   }
-  pub(topic, data) { if (this.ready && this.ws.bufferedAmount < 65536) this.ws.send(mqttPub(topic, data)); }
+  pub(topic, data) { if (this.ready && this.ws.readyState === 1 && this.ws.bufferedAmount < 65536) this.ws.send(mqttPub(topic, data)); }
   stop() { this.dead = true; try { this.ws.close(); } catch (e) { /* */ } }
 }
 

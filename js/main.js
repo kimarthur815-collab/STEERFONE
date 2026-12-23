@@ -1651,7 +1651,8 @@ function soloLayout() {
   if ((SOLO.on || !$('soloZero').hidden) && naturalPortrait()) {
     if (SOLO.hold) hold = SOLO.hold;
     else if (a === 90 || a === 270) hold = a;
-    else if (SOLO.up && upright(SOLO.up) > 0.4 && Math.abs(SOLO.up[0]) > Math.abs(SOLO.up[1]) * 1.3) hold = holdFromUp(SOLO.up);
+    else if (SOLO.up && upright(SOLO.up) > 0.4 && Math.abs(SOLO.up[0]) > Math.abs(SOLO.up[1]) * 1.3) { hold = holdFromUp(SOLO.up); if (SOLO.turn) SOLO.turn = hold; }
+    else if (SOLO.turn) hold = SOLO.turn;
   }
   const rot = hold === null ? 0 : uiRotation(hold, a);
   const W = window.innerWidth, H = window.innerHeight;
@@ -1705,7 +1706,14 @@ async function soloBegin() {
   setTimeout(() => { if (!SOLO.up && !$('soloZero').hidden) $('soloHint').textContent = ko('모션 센서 값이 안 들어와요. 이 기기는 센서가 없거나 권한이 꺼져 있어요'); }, 2500);
 }
 $('solo').onclick = () => soloBegin();
-$('soloPortrait').onclick = () => soloBegin(); // (v0.038 세로로 고정된 폰: 쥔 방향을 센서로 알아내 페이지를 돌려 세움)
+// (v0.038 세로로 고정된 폰: 쥔 방향을 센서로 알아내 페이지를 돌려 세움)
+// (v0.217) 센서를 모르면(버튼 조종은 센서를 안 물어봄) 왼쪽으로 눕혀 쥔 것으로 보고 돌림 — 예전엔 버튼 조종이면 아이폰·앱 속 브라우저에서 눌러도 '폰을 가로로 돌려 주세요'에 그대로 갇혔음.
+//   안드로이드 크롬은 전체 화면이 되며 스스로 돌아가니 0.6초 기다려 봄
+$('soloPortrait').onclick = () => {
+  if (typeof DeviceOrientationEvent !== 'undefined' && !DeviceOrientationEvent.requestPermission) window.addEventListener('deviceorientation', soloOrient);
+  setTimeout(() => { SOLO.turn = SOLO.turn || 90; soloLayout(); }, 600);
+  if (SOLO.on) goFullscreen('landscape'); else soloBegin(); // (하던 중에 전체 화면이 풀려 세로가 된 것이면 하던 판 그대로 — 예전엔 메뉴로 나갔음)
+};
 function soloSetZero() {
   if (!SOLO.up) { $('soloHint').textContent = ko('모션 센서 값이 아직 안 들어왔어요'); return false; }
   if (upright(SOLO.up) < 0.4) { $('soloHint').textContent = ko('폰을 핸들처럼 세워서 쥔 채로 눌러 주세요'); return false; }
@@ -3224,7 +3232,7 @@ const twSet = (R, key, el, v) => { if (R.txt[key] !== v) { R.txt[key] = v; el.te
 // (v0.170) 왼쪽 위에는 내 순위 크게, 줄은 넷 다 (v0.214 사용자 결정 "1" — 예전엔 앞뒤 셋만 두려다 넷이 나와서 맨 윗줄이 화면 끝에 붙었음). 차이는 나(관전이면 보는 차)와의 시간
 function drawTower(T, ol, fc) {
   const st = race.standings(), now = performance.now() / 1000;
-  const mi = Math.max(0, st.findIndex((r) => r.car === fc)), meR = st[mi];
+  let mi = Math.max(0, st.findIndex((r) => r.car === fc)); if (st[mi].out !== null) mi = 0; const meR = st[mi]; // (v0.217 2인용 서바이벌에서 탈락한 사람 쪽: 멈춘 내 차가 아니라 1등과의 차이 — '2:21.9'처럼 끝없이 늘었음)
   for (const r of st) if (r.best !== null && r.best < T.best - 1e-6) { T.best = r.best; const R = T.rows.get(r.car); if (R && r.finish === null) { R.flT = now; R.flTime = r.best; } }
   const seen = new Set();
   st.forEach((r, k) => {

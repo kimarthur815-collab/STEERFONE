@@ -21,6 +21,18 @@ def main():
     with sync_playwright() as p:
         b = p.chromium.launch(executable_path='/usr/bin/google-chrome', headless=True, args=[
             '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-features=WebRtcHideLocalIpsWithMdns'])
+        # ---- 세로로 고정된 폰 (v0.217): 버튼 조종을 기억한 폰이 세로인 채 '이 폰으로 하기' → 게임이 화면을 돌려 세움 (센서 없이도) ----
+        SEENB = {**SEEN, 'origins': [{'origin': BASE, 'localStorage': SEEN['origins'][0]['localStorage'] + [{'name': 'steerfone.steer', 'value': 'btn'}]}]}
+        po = b.new_context(locale='ko-KR', storage_state=SEENB, viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, device_scale_factor=1).new_page()
+        po.on('pageerror', lambda e: errors.append(('portrait', str(e))))
+        po.goto(f'{BASE}/index.html?peer={PEER}&q=min')
+        po.wait_for_function("window.__sf && document.querySelector('#qr img')", timeout=90000)
+        po.click('#soloPortrait')
+        po.wait_for_function("window.__sf.mode === 'menu' && document.body.classList.contains('solo-rot')", timeout=20000)
+        po.click('#mModes [data-v="free"]')  # (돌려 세운 화면의 단추가 눌림)
+        assert po.evaluate("window.__sf.menu.mode") == 'free' and not po.is_visible('#rotate')
+        print('portrait ok: 세로 폰 + 버튼 → 화면을 돌려 세움')
+        po.context.close()
         # ---- 폰 한 대 ----
         so = b.new_context(locale='ko-KR', storage_state=SEEN, viewport={'width': 844, 'height': 390}, is_mobile=True, has_touch=True, device_scale_factor=2).new_page()
         so.on('console', lambda m: m.type == 'error' and 'peer' not in m.text.lower() and errors.append(('solo', m.text)))
