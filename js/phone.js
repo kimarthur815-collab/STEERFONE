@@ -50,7 +50,7 @@ function layout() {
   const st = $('stage').style, cw = swap ? H : W, ch = swap ? W : H, root = document.documentElement;
   st.width = `${cw}px`;
   st.height = `${ch}px`;
-  root.style.setProperty('--vw', `${cw / 100}px`); root.style.setProperty('--vh', `${ch / 100}px`); root.classList.toggle('por', ch > cw); // (css/style.css의 크기 기준)
+  root.style.setProperty('--vw', `${cw / 100}px`); root.style.setProperty('--vh', `${ch / 100}px`); root.classList.toggle('por', ch > cw); root.classList.toggle('r90', rot === 90); root.classList.toggle('r270', rot === 270); // (css/style.css의 크기 기준)
   st.transform = `translate(-50%, -50%) rotate(${rot}deg)`;
 }
 window.addEventListener('resize', layout);

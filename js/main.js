@@ -1659,7 +1659,7 @@ function soloLayout() {
   if (rot === SL.rot && W === SL.w && H === SL.h) return;
   SL.rot = rot; SL.w = W; SL.h = H;
   const b = document.body.style, swap = rot === 90 || rot === 270, sw = swap ? H : W, sh = swap ? W : H;
-  document.body.classList.toggle('solo-rot', rot !== 0);
+  document.body.classList.toggle('solo-rot', rot !== 0); document.documentElement.classList.toggle('r90', rot === 90); document.documentElement.classList.toggle('r270', rot === 270);
   if (rot === 0) { b.position = b.left = b.top = b.width = b.height = b.transform = ''; }
   else { b.position = 'fixed'; b.left = '50%'; b.top = '50%'; b.width = `${sw}px`; b.height = `${sh}px`; b.transform = `translate(-50%, -50%) rotate(${rot}deg)`; }
   const r = document.documentElement.style;
