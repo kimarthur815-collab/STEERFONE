@@ -258,7 +258,7 @@ export function desertProps(track, roadDistAt, heightAt) {
 // 길가 소품 자리: 나무 전봇대 줄 (코스 구간 · 어느 쪽 + 왼쪽) · 낡은 표지판. 그림은 env/desertside.js
 const POLES = [{ s0: 1030, s1: 1705, d: 13.25 }, { s0: 2335, s1: 2755, d: 13.25 }, { s0: 34, s1: 246, d: 13.25 }]; // 절벽 위 길 북쪽 · 결승선 앞 곧은 길 남쪽 · 출발선에서 아치 밑을 지나
 const SIGNS = [{ s: 705, d: -10.85, kind: 'rocks' }, { s: 985, d: -11.05, kind: 'view' }, { s: 1588, d: -10.85, kind: 'jump' }, { s: 2462, d: -11.15, kind: 'gas' },
-  { s: 235, d: 11.05, kind: 'cut' }, { s: 308, d: 10.85, kind: 'cut', k: 1.4 }]; // (v0.207 지름길: 들어가기 전 왼쪽 · 갈라지는 자리)
+  { s: 308, d: 10.85, kind: 'cut', k: 1.4 }]; // (v0.207 지름길: 갈라지는 자리 · v0.213 사용자 결정 "1": 그 앞 s 235에 있던 작은 것은 뺌)
 export function desertSide(track, heightAt) {
   let seed = 4409;
   const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296), N = track.count;

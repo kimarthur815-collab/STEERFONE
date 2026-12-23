@@ -335,7 +335,7 @@ function applyUi() {
 const OPTB = [...document.querySelectorAll('#menuScreen .opt')]; let gfxP = null;
 for (const b of OPTB) { const n = b.dataset.k === 'car' ? ko('탈것') : OPT[b.dataset.k].n; b.innerHTML = b.closest('#pSet') ? `<span>${n}</span><i class="l"></i><b></b><i class="r"></i>` : `<small>${n}</small><i class="l"></i><b></b><i class="r"></i>`; }
 const optVal = (k) => (k === 'sens' ? sensKey : k === 'gfx' && gfxP ? gfxP : ui.menu ? ui.menu[k] : '');
-function drawOpts() { for (const b of OPTB) { const k = b.dataset.k, v = optVal(k), t = k === 'laps' ? String(v) : k === 'car' ? (VEHICLES[v] || {}).name || '' : optLabel(k, v), el = b.querySelector('b'); if (el.textContent !== t) el.textContent = t; } }
+function drawOpts() { for (const b of OPTB) { const k = b.dataset.k, v = optVal(k), t = k === 'laps' ? String(v) : k === 'car' ? (VEHICLES[v] || {}).name || '' : optLabel(k, v, ui.menu && ui.menu.gfxAuto), el = b.querySelector('b'); if (el.textContent !== t) el.textContent = t; } }
 function optStep(k, d) {
   if (k === 'laps') { sendEvent({ kind: 'set', key: 'laps', value: d > 0 ? '+1' : '-1' }); return; }
   if (k === 'car') { const L = Object.keys(VEHICLES); sendEvent({ kind: 'set', key: 'car', value: L[(L.indexOf(ui.menu.car) + d + L.length) % L.length] }); return; }

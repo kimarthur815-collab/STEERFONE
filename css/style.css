@@ -190,6 +190,7 @@ body:has(#hud:not([hidden])) #ver, body:has(#pick:not([hidden])) #ver, body:has(
 .sets .opt.cur::before { background:rgba(255,255,255,.15); } .sets .opt.cur span { font-weight:700; } .sets .opt.cur i { border-color:var(--y); }
 .sets .opt:focus-visible { outline:0; }
 .sets .vol { grid-template-columns:1fr 8.25rem 2.5rem; cursor:default; } .sets .vol b { font:800 .875rem/1 var(--fn); text-align:right; }
+.tr .sets .opt { grid-template-columns:1fr 2.125rem 7.5rem 2.125rem; } .tr .sets .vol { grid-template-columns:1fr 9.25rem 2.5rem; } /* (v0.213 영어 'Auto (Medium)'이 화살표에 안 닿게) */
 .vol input { -webkit-appearance:none; appearance:none; width:100%; height:1.875rem; margin:0; background:linear-gradient(#fff, #fff) 0 50% / calc(var(--v, 50) * 1%) .125rem no-repeat, linear-gradient(rgba(255,255,255,.36), rgba(255,255,255,.36)) 0 50% / 100% .125rem no-repeat; cursor:pointer; touch-action:none; }
 .vol input::-webkit-slider-thumb { -webkit-appearance:none; width:.25rem; height:1rem; border:0; border-radius:0; background:#fff; } .vol input::-moz-range-thumb { width:.25rem; height:1rem; border:0; border-radius:0; background:#fff; }
 .vol input:focus-visible { outline:0; } .sets .vol:focus-within::before { background:rgba(255,255,255,.15); }

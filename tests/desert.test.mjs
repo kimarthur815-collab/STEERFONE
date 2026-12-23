@@ -110,7 +110,7 @@ tr.groundAt = T.heightAt; tr.ground = makeGround(tr, T);
   for (const p of legs) assert.ok(Math.hypot(p.x - tr.x[i], p.y - tr.y[i]) - p.s > 14, '아치 다리는 길 가운데에서 14m 넘게');
   for (const p of list) if (p.kind === 'pole' || p.kind === 'block') { const q = tr.closest(p.x, p.y, undefined, T.heightAt(p.x, p.y), {}); assert.ok(Math.abs(q.d) - PROP_SIZE[p.kind].r * PROP_SIZE[p.kind].h * p.s > tr.wallHalf + 1.5, `${p.kind} 길 밖`); }
   const side = desertSide(tr, (x, y) => T.heightAt(x, y));
-  assert.ok(side.runs.flat().length > 25 && side.signs.length === 6);
+  assert.ok(side.runs.flat().length > 25 && side.signs.length === 5 && side.signs.filter((s) => s.kind === 'cut').length === 1) /* (v0.213 지름길 표지판은 하나) */;
   for (const p of side.runs.flat()) assert.ok(!tr.bridge[tr.closest(p.x, p.y, undefined, p.z, {}).i], '다리 옆엔 전봇대 없음');
 }
 // 7) AI가 한 바퀴를 돎 (점프 넘고, 맵 밖으로 안 나가고)

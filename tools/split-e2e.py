@@ -94,6 +94,10 @@ def main():
         else: print('no AI → score right away')
         disp.evaluate("(() => { const r = window.__sf.race; for (const x of r.racers) if (x.finish === null) x.finish = r.time; })()")
         disp.wait_for_function("window.__sf.mode === 'score' && !!window.__sf.score.res", timeout=60000)
+        # (v0.213) 점수 발표부터 한 화면 + 리플레이
+        disp.wait_for_function("!document.getElementById('rpTag').hidden", timeout=60000)
+        assert not disp.evaluate("document.body.classList.contains('split')") and disp.evaluate("document.getElementById('score').classList.contains('rp')")
+        disp.screenshot(path=f'{OUT}/sp-3a-replay.png'); print('replay in one screen:', disp.evaluate("document.querySelector('#rpCall .rc-who span').textContent"))
         disp.evaluate("(document.getElementById('score').classList.contains('rp') ? document.getElementById('rpSkip') : document.getElementById('scSkip')).click()")
         disp.wait_for_function("window.__sf.score.done", timeout=10000)
         names = disp.evaluate("[...document.querySelectorAll('#scRows .sc-name')].map((e) => e.firstChild.textContent)")

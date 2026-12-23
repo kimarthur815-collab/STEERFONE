@@ -266,6 +266,7 @@ menu.aifit = (() => { try { return localStorage.getItem('steerfone.aiFit') === '
 const RFIT = { on: false, level: 'normal', done: false }; // 이번 판이 맞춤을 쓰나 (완주하면 한 번 기록)
 menu.map = MAP.id; // (v0.044) 맵: 바꾸면 기억하고 다시 불러옴 (나무·땅·벽을 새로 만들어야 해서)
 const GFX_NAME = { min: ko('아주 낮음'), low: ko('낮음'), mid: ko('중간'), high: ko('높음'), ultra: ko('매우 높음') };
+const gfxAuto = () => (menu.gfx === 'auto' ? (world.Q ? world.Q.name : autoTier()) : autoTier(null)); // (v0.213) '자동'이 실제로 쓰는 등급: 지금 자동이면 쓰고 있는 것, 아니면 자동으로 바꿨을 때 될 것 (바꾸면 '느려서 낮춤' 기억을 지움)
 player.manual = manual();
 player.kind = menu.car;
 // 배경 음악 (v0.024, 사용자가 준 "Sunstruck Drive" — 앞뒤 빈 소리 자르고 소리 크기 맞춤): 첫 터치·클릭·키 뒤부터 계속 반복
@@ -919,12 +920,12 @@ function setCur(k) { SETC.k = k; drawOpts(); } // 설정에서 지금 만지는 
 function drawOpts() {
   $('fpsRow').hidden = !(PACE.hz > 110); // (빠른 화면에서만)
   for (const b of OPTB) {
-    const k = b.dataset.k, t = k === 'fs' && !FULL_OK ? ko('하는 법') : k === 'laps' ? String(menu.laps) : optLabel(k, optVal(k)), v = b.querySelector('b');
+    const k = b.dataset.k, t = k === 'fs' && !FULL_OK ? ko('하는 법') : k === 'laps' ? String(menu.laps) : optLabel(k, optVal(k), gfxAuto()), v = b.querySelector('b');
     if (v.textContent !== t) v.textContent = t;
     b.classList.toggle('cur', k === SETC.k);
   }
   const k = SETC.k, g = k === 'gfx' && GFXP.v && GFXP.v !== menu.gfx;
-  $('setHelp').textContent = !k ? '' : k === 'gfx' ? (g ? ko('설정을 나가면 바뀌어요') : menu.gfx === 'auto' ? ko`이 기기에는 '${GFX_NAME[autoTier()]}'이 맞아요` : ko('느리면 낮게, 넉넉하면 높게 해 보세요')) : k === 'fs' && !FULL_OK ? ko('아이폰은 홈 화면에 추가하면 주소창이 없어져요') : optHelp(k, menu[k]);
+  $('setHelp').textContent = !k ? '' : k === 'gfx' ? (g ? ko('설정을 나가면 바뀌어요') : menu.gfx === 'auto' ? ko`이 기기에는 '${GFX_NAME[gfxAuto()]}'이 맞아요` : ko('느리면 낮게, 넉넉하면 높게 해 보세요')) : k === 'fs' && !FULL_OK ? ko('아이폰은 홈 화면에 추가하면 주소창이 없어져요') : optHelp(k, menu[k]);
 }
 function drawMenu() {
   paintMe();
@@ -1563,7 +1564,7 @@ $('onLeave').onclick = () => { onlineNet.leave(); onMsg(ko('방에서 나왔어�
 // 폰에 지금 화면을 알려 줌 (바뀔 때 + 1초마다)
 function sendUi() {
   if (!P1.link && !P2.link) return;
-  const msg = { t: 'ui', screen, menu, kind: player.kind }; // (v0.081 kind: 모는 차 — 클래식이면 폰 '부스트' 단추가 '변신')
+  const msg = { t: 'ui', screen, menu: { ...menu, gfxAuto: gfxAuto() }, kind: player.kind }; // (v0.081 kind: 모는 차 — 클래식이면 폰 '부스트' 단추가 '변신')
   if (PZ.on) msg.pause = pzInfo(); // (v0.158 일시정지 판을 폰에도)
   if (RULEC.on) msg.card = CTRL.lines[RULEC.on] ? { title: CTRL.title[RULEC.on], lines: ctrlLines(RULEC.on) } : { title: RULES[RULEC.on], lines: ruleLines(RULEC.on) }; // (v0.161 방식 설명 카드 · v0.175 조작법 카드)
   else if (SWP.on && LDR.ask) msg.card = { title: RULES[menu.rule], lines: roomLines(menu.rule) }; // (v0.208)
@@ -1577,7 +1578,7 @@ function sendUi() {
   if (screen === 'score') msg.score = scoreUi(player);
   if (P1.link) net.send(0, msg);
   if (P2.link) { // (v0.042 2P 폰: 2P 결과)
-    const m2 = { ...msg, menu: { ...menu, steer: menu.steer2 || menu.steer }, kind: p2car ? p2car.kind : menu.car2 };
+    const m2 = { ...msg, menu: { ...msg.menu, steer: menu.steer2 || menu.steer }, kind: p2car ? p2car.kind : menu.car2 };
     if (msg.veh) m2.veh = { ...msg.veh, mine: vehMine(1) };
     if (screen === 'finish' && race && p2car) { const r = race.racer(p2car); m2.result = { rank: race.rankOf(p2car), of: race.racers.length, time: r.finish, out: r.out != null, canWatch: false, canEnd: canEnd() }; }
     if (screen === 'score' && p2car) m2.score = scoreUi(p2car);
@@ -3273,7 +3274,7 @@ function drawResults() {
 const REC = new Recorder();
 const RPL = { on: null, views: [], dm: [] };
 function replayStart(cat) {
-  const R = cat && !isSplit() ? replayFor(cat, SC.res, REC, cat.show === 'quick') : null, k = R ? REC.list.findIndex((c) => c.meta && c.meta.id === R.id) : -1;
+  const R = cat ? replayFor(cat, SC.res, REC, cat.show === 'quick') : null, k = R ? REC.list.findIndex((c) => c.meta && c.meta.id === R.id) : -1;
   RPL.on = R && k >= 0 ? { ...R, k, t: R.a, ct: 0, cam: { look: 0.8, ...R.cam, shift: boardShift() } } : null;
   RPL.dm = []; // (v0.058 장면이 바뀌면 부서짐도 처음부터)
   const tag = $('rpTag');
@@ -3347,7 +3348,7 @@ function partyTick(dt) {
 }
 // 우승 둘레 카메라를 쓸 때: { car, wk (others 번호, 내 차면 −1), t }
 function winOrbit() {
-  if (screen !== 'score' || CEL.t < CEL.delay || isSplit() || PD.on) return null;
+  if (screen !== 'score' || CEL.t < CEL.delay || PD.on) return null;
   const c = winCar();
   if (!c) return null;
   return { car: c, wk: c === player ? -1 : others.indexOf(c), t: CEL.t - CEL.delay, cam: { shift: SC.shift || 0 } };
@@ -3501,10 +3502,11 @@ function scName(row) {
   return c ? who(c).name : row.name;
 }
 function startReveal(res) {
-  SC.res = res; SC.plan = showPlan(revealPlan(res), res, isSplit() ? null : REC); SC.i = -1; SC.ph = 'gap'; SC.t = SC_T.gap; SC.done = false; SC.pos = {};
+  if (isSplit()) { race.split = false; splitMode(false); world.setPlayerKind(player.kind); fadeV = 1; } // (v0.213 사용자 "2P일 때 리플레이 나오게") 2인용은 점수 발표부터 한 화면으로 (예전엔 끝의 시상대만) · 두 화면이 하나로 바뀌니 어둠에서 떠오름
+  SC.res = res; SC.plan = showPlan(revealPlan(res), res, REC); SC.i = -1; SC.ph = 'gap'; SC.t = SC_T.gap; SC.done = false; SC.pos = {};
   CEL.t = -1; $('score').classList.remove('done', 'fin');
   // (v0.112 사용자 요청 "리플레이랑 순위 동시에 나오기" — 사용자 결정 '왼쪽에 작게') 리플레이는 화면 가득(위아래 검은 띠), 순위판은 왼쪽에 작게 같이 떠서 점수가 올라감
-  const rp = REC.n > 1 && !isSplit();
+  const rp = REC.n > 1;
   $('score').classList.toggle('rp', rp); document.body.classList.toggle('rpcine', rp);
   SC.cur = Object.fromEntries(res.rows.map((r) => [r.id, (res.base && res.base[r.id]) || 0]));
   if (race.rule === 'gp') GP.next = Object.fromEntries(res.rows.map((r) => [r.id, r.total]));
@@ -3719,10 +3721,9 @@ function scoreFinal() {
   sendUi();
 }
 // (v0.186 사용자 "온라인이랑 2P 순위표 마지막에 춤추고 막 그거 있잖아 시상대 그거 나오게좀") 마지막 결과면 방식과 상관없이 시상대:
-//   2인용은 한 화면으로 (예전엔 그랑프리·서바이벌만), 리플레이 판이 없었어도 순위판을 왼쪽 작게 (rp)
+//   리플레이 판이 없었어도 순위판을 왼쪽 작게 (rp)
 function podiumReady(mid) {
   if (mid) return false;
-  if (isSplit()) { race.split = false; splitMode(false); world.setPlayerKind(player.kind); }
   $('score').classList.add('rp');
   return true;
 }

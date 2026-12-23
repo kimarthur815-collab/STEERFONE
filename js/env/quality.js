@@ -133,11 +133,11 @@ export function saveCap(t) {
 
 // 기기를 보고 고르는 등급: 폰 = 낮음 (v0.161 좋은 폰 = 중간), 태블릿 = 중간, PC·노트북 = 높음
 // (성능 피드백) PC라도 그래픽 칩이 약하면(gpuCap) 낮춰 시작, 지난번에 끝까지 느렸으면(savedCap) 그 등급부터
-export function autoTier() {
+export function autoTier(cap = savedCap()) {
   const coarse = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
   let t = coarse ? (isPhone() ? (phoneGood((probeGL() || {}).gpu, navigator.userAgent) ? 'mid' : 'low') : 'mid') : 'high';
   if (!coarse) { const g = probeGL(); if (g) t = lowerTier(t, gpuCap(g.gpu)); }
-  return lowerTier(t, savedCap());
+  return lowerTier(t, cap);
 }
 // 지금 등급을 어디서 골랐나: 'url' (주소 ?q=) | 'menu' (메뉴에서 고름) | 'auto'
 export function qualitySource() {

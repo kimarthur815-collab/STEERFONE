@@ -7,7 +7,8 @@ SEEN = {'cookies': [], 'origins': [{'origin': o, 'localStorage': [{'name': 'stee
 def opt(page, sel, label):
     """(v0.170) 고르는 단추(.opt): 그 글이 나올 때까지 누름. 예: opt(pg, '#mSet .opt[data-k=gearbox]', '수동')"""
     for _ in range(8):
-        if page.evaluate(f'document.querySelector({sel!r}).querySelector("b").textContent') == label:
+        t = page.evaluate(f'document.querySelector({sel!r}).querySelector("b").textContent')
+        if t == label or t.startswith(label + ' ('):  # (v0.213 그래픽: '자동 (낮음)')
             return
         page.evaluate(f'document.querySelector({sel!r}).click()')
     raise AssertionError(f'{sel} 에 {label} 없음')

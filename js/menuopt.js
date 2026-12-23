@@ -18,6 +18,7 @@ export const OPT = {
   fs: { n: ko('전체화면'), v: [['auto', ko('자동')], ['off', ko('끔')]], d: { auto: ko('시작할 때 화면을 꽉 채워요'), off: ko('브라우저 창 그대로 해요') } },
   music: { n: ko('음악'), v: [['on', ko('켬')], ['off', ko('끔')]], d: ko('달릴 때 나오는 배경 음악이에요. 효과음은 그대로예요') },
 };
-export const optLabel = (k, val) => { const o = OPT[k], f = o && o.v && o.v.find((x) => x[0] === String(val)); return f ? f[1] : String(val); };
+// auto: 그래픽이 '자동'일 때 실제로 쓰는 등급 → '자동 (중간)' (v0.213 사용자 "그래픽 자동일 때 무슨 그래픽인지 알려주고")
+export const optLabel = (k, val, auto) => { const o = OPT[k], f = o && o.v && o.v.find((x) => x[0] === String(val)); return !f ? String(val) : k === 'gfx' && val === 'auto' && auto ? `${f[1]} (${optLabel(k, auto)})` : f[1]; };
 export const optNext = (k, val, d) => { const L = OPT[k].v, i = L.findIndex((x) => x[0] === String(val)); return L[(Math.max(0, i) + d + L.length) % L.length][0]; };
 export const optHelp = (k, val) => { const d = OPT[k] && OPT[k].d; return !d ? '' : typeof d === 'string' ? d : d[String(val)] || ''; };

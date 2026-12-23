@@ -131,18 +131,18 @@ export function replayFor(cat, res, rec, quick = false) {
 export const SHOW = { best: 3, quick: 2.5, same: 1.5, dull: ['lap', 'clean', 'taken', 'jumpst'] };
 // 얼마나 볼만한가: x = 그 항목에서 가장 큰 점수 ÷ 최고 점수 (0~1)
 const FUN = { kills: () => 100, jump: (x) => 50 + 40 * x, drift: (x) => 50 + 35 * x, broken: () => 62, cut: (x) => 48 + 20 * x, dealt: (x) => 45 + 25 * x, start: () => 40, top: (x) => 30 + 15 * x };
-// plan = revealPlan 결과 → 보여 줄 차례 (항목마다 show: 'full' | 'quick' | 'rest'). rec 없으면(2인용) 장면 없이 점수만 짧게
+// plan = revealPlan 결과 → 보여 줄 차례 (항목마다 show: 'full' | 'quick' | 'rest')
 export function showPlan(plan, res, rec) {
   const pos = plan.filter((c) => c.key === 'pos'), L = plan.filter((c) => c.key !== 'pos');
   if (!L.length) return plan.map((c) => ({ ...c, show: 'full' }));
   const M = SCORE, max = { jump: M.jump.max, drift: M.drift.max, cut: M.cut.max, dealt: M.dealt.max, top: M.top.max };
-  const S = L.map((c) => ({ c, sc: rec && !SHOW.dull.includes(c.key) ? replayFor(c, res, rec) : null, fun: FUN[c.key] ? FUN[c.key](Math.min(1, Math.max(...res.rows.map((r) => Math.abs(r.pts[c.key] || 0))) / (max[c.key] || 1))) : 0 }));
+  const S = L.map((c) => ({ c, sc: !SHOW.dull.includes(c.key) ? replayFor(c, res, rec) : null, fun: FUN[c.key] ? FUN[c.key](Math.min(1, Math.max(...res.rows.map((r) => Math.abs(r.pts[c.key] || 0))) / (max[c.key] || 1))) : 0 }));
   const byFun = S.filter((x) => x.sc).sort((a, b) => b.fun - a.fun), kept = [];
   for (const x of byFun) { const mid = (x.sc.a + x.sc.b) / 2; if (kept.some((y) => y.sc.id === x.sc.id && Math.abs((y.sc.a + y.sc.b) / 2 - mid) < SHOW.same)) x.sc = null; else kept.push(x); } // (같은 차의 같은 순간은 한 번만)
   const best = new Set(kept.slice(0, SHOW.best));
   const run = Object.fromEntries(res.rows.map((r) => [r.id, (res.base && res.base[r.id]) || 0])), out = [], rest = [];
   const push = (c, keys, show) => { for (const r of res.rows) for (const k of keys) run[r.id] += r.pts[k] || 0; out.push({ ...c, show, after: { ...run } }); };
-  for (const x of S) if (x.sc || (!rec && !SHOW.dull.includes(x.c.key))) push(x.c, [x.c.key], best.has(x) ? 'full' : 'quick'); else rest.push(x.c);
+  for (const x of S) if (x.sc) push(x.c, [x.c.key], best.has(x) ? 'full' : 'quick'); else rest.push(x.c);
   if (rest.length) {
     for (const r of res.rows) { r.pts.rest = rest.reduce((a, c) => a + (r.pts[c.key] || 0), 0); r.val.rest = ''; }
     push({ key: 'rest', name: ko('나머지 점수'), desc: rest.map((c) => c.name).join(', ') }, ['rest'], 'rest');

@@ -59,6 +59,5 @@ import { Damage } from '../js/damage.js';
   assert.ok(!plan.some((c) => c.key === 'broken') || !plan.some((c) => c.key === 'kills'), '같은 순간은 한 번만');
   assert.deepEqual(plan[plan.length - 1].after, full[full.length - 1].after, '합계는 그대로');
   const q = plan.find((c) => c.show === 'quick'), sc = replayFor(q, res, rec, true); assert.ok(Math.abs((sc.b - sc.a) / sc.speed - SHOW.quick) < 0.01, '짧은 장면');
-  const two = showPlan(full, res, null); assert.ok(two.every((c) => c.key === 'pos' || c.show !== 'full') && two[two.length - 1].key === 'pos', '2인용: 장면 없이 짧게');
   const one = [full[full.length - 1]]; assert.deepEqual(showPlan(one, res, rec).map((c) => c.show), ['full'], '그랑프리·서바이벌: 순위 하나');
 }
