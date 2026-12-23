@@ -295,7 +295,7 @@ body.solo-rot #rotate { display:none !important; }
 body:not(.touch) #hud::before { background:radial-gradient(40% 46% at 0 0, rgba(10,10,10,.5), rgba(10,10,10,0)), radial-gradient(36% 46% at 100% 100%, rgba(10,10,10,.55), rgba(10,10,10,0)), radial-gradient(26% 36% at 0 100%, rgba(10,10,10,.4), rgba(10,10,10,0)); }
 #conn { display:none; } #conn.bad { display:block; position:absolute; left:50%; top:calc(4 * var(--h)); transform:translateX(-50%); font:700 calc(12 * var(--h))/1.3 var(--f); color:var(--bad); }
 /* 왼쪽 위: 내 순위 + 앞뒤 차 */
-.tower { position:absolute; left:var(--hl); top:calc(16 * var(--h)); display:flex; align-items:flex-start; gap:calc(22 * var(--h)); }
+.tower { position:absolute; z-index:1; left:var(--hl); top:calc(16 * var(--h)); display:flex; align-items:flex-start; gap:calc(22 * var(--h)); }
 .tw-rank { display:flex; align-items:flex-start; gap:calc(4 * var(--h)); font-family:var(--fn); } .tw-rank b { font:900 calc(60 * var(--h))/1 var(--fn); font-stretch:125%; letter-spacing:-.05em; } .tw-rank span { margin-top:calc(5 * var(--h)); font:800 calc(20 * var(--h))/1 var(--fn); opacity:.86; }
 #tRows { position:relative; width:calc(126 * var(--h)); height:calc(57 * var(--h)); margin-top:calc(7 * var(--h)); }
 .tRow { position:absolute; left:0; right:0; top:0; display:flex; align-items:center; height:calc(19 * var(--h)); transform:translateY(calc(var(--k, 0) * calc(19 * var(--h)))); transition:transform .45s cubic-bezier(.3,.85,.3,1), opacity .3s; font:700 calc(13.5 * var(--h))/1 var(--f); white-space:nowrap; }
@@ -304,7 +304,7 @@ body:not(.touch) #hud::before { background:radial-gradient(40% 46% at 0 0, rgba(
 .tRow.gain { animation:twUp .7s ease-out; } @keyframes twUp { 0%, 40% { color:var(--y); } }
 #freeHud ol { display:grid; gap:calc(7 * var(--h)); } #freeHud li { display:flex; align-items:baseline; gap:calc(14 * var(--h)); font:700 calc(13.5 * var(--h))/1 var(--f); } #freeHud li span { min-width:calc(96 * var(--h)); opacity:.9; } #freeHud li b { font:800 calc(19 * var(--h))/1 var(--fn); font-variant-numeric:tabular-nums; }
 /* 코스 지도 (v0.170 선만) */
-.mmap { position:absolute; left:calc(var(--hl) - calc(6 * var(--h))); bottom:calc(24 * var(--h)); width:calc(168 * var(--h)); height:calc(126 * var(--h)); pointer-events:none; }
+.mmap { position:absolute; z-index:1; /* (v0.212) 지도 캔버스와 움직이는 순위 줄은 맨 위에: 그 뒤에 그리는 글자판이 화면만 한 판을 하나 더 차지하지 않게 */ left:calc(var(--hl) - calc(6 * var(--h))); bottom:calc(24 * var(--h)); width:calc(168 * var(--h)); height:calc(126 * var(--h)); pointer-events:none; }
 body.touch:not(.split) .mmap { top:calc(88 * var(--h)); bottom:auto; width:calc(116 * var(--h)); height:calc(87 * var(--h)); }
 body.split .mmap { width:calc(132 * var(--h)); height:calc(99 * var(--h)); } body.split #mmap2 { left:calc(50% + calc(14 * var(--h))); }
 /* 가운데 위: 다음 커브 */

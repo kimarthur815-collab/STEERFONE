@@ -35,11 +35,11 @@ async function ready(P, limit = 9000) {
   while (left.size && performance.now() - t0 < limit) { for (const p of left) if (p.isReady()) left.delete(p); if (left.size) await new Promise((f) => setTimeout(f, 8)); }
 }
 // 세상 w가 draw()를 그릴 준비: 셰이더를 나란히 만들고 · 자리 이름을 받아 두고 · 그림을 올리고 · 모아 둔 굽기(w.jobs)를 함. 사이사이 rest()로 쉼
-//   parts: 한꺼번에 시키면 길게 멈추니 그물을 하나씩 올리고, 셰이더도 장면의 덩어리마다 나눠서 시킴 (처음 만들 때)
+//   parts: 한꺼번에 시키면 길게 멈추니 그물을 하나씩 올리고, 셰이더도 장면의 덩어리마다 나눠서 시킴 (처음 만들 때. 배열이면 그 덩어리만 — 늦게 온 맵 소품)
 export async function prepare(w, draw, rest = nap, parts = false) {
-  const r = w.renderer, jobs = w.jobs || [], P = new Set(), T = new Set(), try1 = (f) => { w.use(); dry(r, f, P, T); }; w.jobs = [];
-  mark('upload'); if (parts) for (const o of w.meshes()) { r.upload(o); await rest(); }
-  mark('dry'); if (parts) for (const o of w.scene.children.slice()) { try1(() => w.dryOnly(o)); await rest(); }
+  const r = w.renderer, jobs = w.jobs || [], roots = parts === true ? w.scene.children.slice() : parts || [], P = new Set(), T = new Set(), try1 = (f) => { w.use(); dry(r, f, P, T); }; w.jobs = [];
+  mark('upload'); for (const o of w.meshes(roots)) { r.upload(o); await rest(); }
+  mark('dry'); for (const o of roots) { try1(() => w.dryOnly(o)); await rest(); }
   for (const f of jobs) { try1(f); await rest(); } try1(draw);
   mark('link'); await nap(0); await ready(P);
   mark('names'); for (const p of P) { p.getUniforms(); p.getAttributes(); await rest(); }

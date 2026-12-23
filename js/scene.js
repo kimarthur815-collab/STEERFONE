@@ -667,7 +667,10 @@ export class World {
   }
   _spare(kind) { const k = this._myKind, m = this.meOut; this._myKind = kind; this._meOutside(); this._myKind = k; if (m) this._meOutside(); else { this.meOut.visible = false; this.meOut = null; } }
   // ---- 그릴 준비를 조금씩 (js/warm.js prepare가 부름) ----
-  meshes() { const L = []; this.scene.updateMatrixWorld(); this.scene.traverse((o) => { if ((o.isMesh || o.isPoints || o.isLine) && o.geometry) L.push(o); }); return L; }
+  meshes(roots) { const L = []; this.scene.updateMatrixWorld(); for (const g of roots) g.traverse((o) => { if ((o.isMesh || o.isPoints || o.isLine) && o.geometry) L.push(o); }); return L; }
+  // (v0.212) 늦게 받아 오는 맵 소품(도시의 빛 그림 용·간판, 주유소 …)이 든 덩어리 · 그것들을 다음 한 장에서만 화면 밖이어도 그림 (그래픽 카드가 처음 그릴 때 걸리는 시간을 미리 치름)
+  lateParts() { return [this.cityW && this.cityW.view.group, this.winterView && this.winterView.group, this.desertProps].filter(Boolean); }
+  showOnce(roots) { this._once = this.meshes(roots).filter((o) => o.frustumCulled); }
   // 장면의 덩어리 하나(만들어 둔 탈것처럼 감춘 것이면 보이게 해서)만 그리는 시늉. 등이 든 덩어리는 늘 켜 둠 — 등 수가 바뀌면 다른 셰이더가 됨. 하늘·후처리는 안 건드림 (다른 화면을 그리는 중일 수 있어서)
   dryOnly(one) {
     const S = this.scene, L = S.children, v = L.map((o) => o.visible), r = this.renderer, lit = this._lit || (this._lit = new Map()), rt = r.getRenderTarget(), auto = S.matrixWorldAutoUpdate;
@@ -1994,7 +1997,7 @@ export class World {
   // 하늘·해·바다·노출·헤드라이트를 지금 때에 맞추고 그림. ms: 실제 프레임 간격
   // second: 같은 프레임 두 번째 화면 (2인용 2P) — 시간·해상도 조절은 첫 화면에서만
   render(dt = 1 / 60, ms = 16.7, second = false) {
-    this.use();
+    this.use(); if (this._once && !this.renderer.warm) { const L = this._once; this._once = null; for (const o of L) o.frustumCulled = false; this.render(dt, ms, second); for (const o of L) o.frustumCulled = true; return; }
     if (!second) { this.time += dt; this.dyn.frame(ms); this._frameNo = (this._frameNo || 0) + 1; }
     if (this.cityW) { this.cityW.render(dt, second); return; } // 도시는 하늘·빛·젖은 길 거울을 따로
     let light = lightAt(this.tod); if (this.winter) light = this._moonL || (this._moonL = { ...light, ground: NIGHT.moon, sun: NIGHT.sun }); // (v0.143 달빛)

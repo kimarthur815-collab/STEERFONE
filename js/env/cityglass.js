@@ -364,7 +364,8 @@ export class CityTowers {
   // 카메라에서 거리로 자세함 고르기 (경계에서 왔다 갔다 하지 않게 8% 여유). k: 그림이 작을수록 덜 자세히 (세로 900픽셀이면 1). 작은 물건은 두어 픽셀밖에 안 되면 뺌
   update(cam, k = 1) {
     this.k = k; for (const t of this.items) {
-      if (!t.seen && !t.loose) continue; const d = (t.d = Math.hypot(t.x - cam.x, t.z - cam.z, Math.max(0, cam.y - t.y1)) - t.r); if (t.small) { t.tiny = d > t.r * 420 * k * (t.tiny ? 1 : 1.08); this._show(t); } if (!t.on) continue;
+      if (!t.seen && !t.loose) continue; const x = t.x - cam.x, y = Math.max(0, cam.y - t.y1), z = t.z - cam.z, d = (t.d = Math.sqrt(x * x + y * y + z * z) - t.r); // (Math.hypot은 부를 때마다 메모리를 잡음)
+      if (t.small) { t.tiny = d > t.r * 420 * k * (t.tiny ? 1 : 1.08); this._show(t); } if (!t.on) continue;
       const q = this._q(d, t, k); if (q !== t.q) { t.q = q; this._geo(t, q); }
     }
   }
@@ -377,7 +378,8 @@ export class CityTowers {
   loose(t, on) { t.loose = on; this._show(t); }
   // 길 거울을 그리는 동안: R m보다 먼 건물(낮음)과 40m보다 먼 작은 물건은 빼고, 나머지도 한결 덜 자세히 (작은 그림에 흐리게 비쳐서 티가 안 남. 길을 건너는 빛 문·고리(keep)는 비친 빛이 어두워져서 그대로)
   mirrored(R, on) {
-    if (on) { const H = (this._hid = []), G = (this._sim = []); for (const t of this.items) if (t.on) { if (t.d > R || (t.small && t.d > 40)) { H.push(t); this._vis(t, false); } else if (t.q && !t.keep) { const q = this._q(t.d, t, this.k * 0.4); if (q < t.q) { G.push(t); this._geo(t, q); } } } }
-    else { for (const t of this._hid) this._vis(t, true); for (const t of this._sim) this._geo(t, t.q); }
+    const H = this._hid || (this._hid = []), G = this._sim || (this._sim = []);
+    if (on) { H.length = G.length = 0; for (const t of this.items) if (t.on) { if (t.d > R || (t.small && t.d > 40)) { H.push(t); this._vis(t, false); } else if (t.q && !t.keep) { const q = this._q(t.d, t, this.k * 0.4); if (q < t.q) { G.push(t); this._geo(t, q); } } } }
+    else { for (const t of H) this._vis(t, true); for (const t of G) this._geo(t, t.q); }
   }
 }

@@ -150,7 +150,10 @@ async function makeMap(id, rest, j) {
   if (j.hurry && from) await Promise.race([W.propsReady().catch(() => {}), sleep(2500)]); // (주유소·선인장 같은 맵 소품 모양 — 늦으면 그냥 시작)
   const s = T.start(), at = { ...viewOf(player, 1), x: s.x, y: s.y, z: s.z, heading: s.heading, pitch: 0, roll: 0, out: null };
   const view = () => W.update(at, 0, [], { kmh: 0, hit: 0, driving: false, rdt: 0 }, {}); view(); await rest();
-  await prepare(W, () => { view(); W.render(0); }, rest, true);
+  let all = false; const late = W.propsReady().then(() => (all = true)); await nap(0);
+  const got = all; await prepare(W, () => { view(); W.render(0); }, rest, true);
+  // (v0.212) 맵 소품이 그 뒤에 오면 오자마자 마저 준비. 안 하면 달리다 처음 보일 때 멈칫했음 (도시의 빛 그림 용 앞에서 사용자 PC로 140ms)
+  if (!got) late.then(async () => { const L = W.lateParts(); await prepare(W, () => {}, async () => { await nap(); if (W.gone) throw STOP; }, L); W.showOnce(L); }).catch((e) => { if (e !== STOP) console.warn('late', e); });
   let { line, plan } = (await ai) || {}; if (!plan) { line = racingLine(T); plan = speedPlan(T, line); }
   return { id, M, def, T, W, D: bots.map((c, k) => new Driver(c, T, line, plan, { seed: k + 1 })), stage: null, podium: null };
 }
