@@ -76,22 +76,28 @@ vec3 wetRefl(vec3 V, float L, vec2 dn, float rough, float wet) {
 // 구역 색 둘은 2m마다 있는 정점에서 셈 (12m에 걸쳐 천천히 바뀜)
 //   (v0.212 빠르게) 터널 안인지와 밤공기 색·짙기도 정점에서: 멀리서만 짙어지는 값이라 2m 간격이면 충분함
 const ROAD_VERT = `${CITY_GLSL} ${ZONE_GLSL} varying vec3 vW, vZa, vZb; varying vec2 vUv; varying vec4 vR, vAir; varying float vTun; uniform mat4 uReflM; uniform vec2 uTun; void main() { vUv = uv; vW = position; vR = uReflM * vec4(position, 1.); vec3 e = position - cameraPosition; float L = length(e); vAir = vec4(nightAir(e / L), exp(-L * .0024 * exp(-max(position.y - 30., 0.) * .0045))); float s = uv.x, tun = vTun = smoothstep(uTun.x - 12., uTun.x + 14., s) * smoothstep(uTun.y + 12., uTun.y - 14., s); vZa = mix(zoneA(s), tunCol((s - uTun.x) / (uTun.y - uTun.x)), tun); vZb = zoneB(s); gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }`;
+// 길에 그은 줄: 넷을 한꺼번에 (픽셀을 덮는 몫 lc: 가장자리 · 가운데 · 차로 · 박힌 빛) · 출발선 바둑무늬 · 24m마다 이음매. g: 잡음 (낡은 정도)
+const LINES_GLSL = /* glsl */ `
+vec4 lh = vec4(.07, .065, .065, .0375), lc = min(clamp((lh - abs(vec4(ad - uHalf + 2.02, d, ad - uHalf * .5 + .9, ad - uHalf + 1.64))) * i2.x + .5, 0., 1.), 2. * lh * i2.x);
+line = max(max(lc.y, lc.z) * step(.55, fract(s / 11.)), lc.x) * (.62 + .38 * smoothstep(.25, .5, g)); ledOn = lc.w;
+float sa = s > uLen * .5 ? s - uLen : s; if (abs(sa) < .75 && ad < uHalf - 1.8) line = mix(.04, 1., mod(floor(sa / .75 + 9.) + floor(d / .5625 + 40.), 2.));
+joint = min(clamp((.05 - 24. * abs(fract((s + .05 * step(.5, fract(d * 4.))) / 24. + .5) - .5)) * i2.y + .5, 0., 1.), .10 * i2.y);`;
+// 노면에 박힌 빛 토막: 앞으로 달려 나감
+const LED_GLSL = '{ float on = ledOn * bar(s, 3.2, 1.1, fw.y), g = smoothstep(.32, .0, abs(fract(s * .0125 - uTime * .62) - .5)); led = mix(vZa, vZb, g * .6) * on * (.55 + 3.6 * g) * (1. - .5 * smoothstep(.6, 2., fw.y / 1.1)); }';
+// BASE: 줄 없는 바탕만 (반 크기 판에 먼저 그림). 알파에는 줄에 닿을 빛의 밝기
 const ROAD_FRAG = /* glsl */ `
 ${CITY_GLSL} ${WET_GLSL}
-uniform float uHalf, uLen; varying vec2 vUv; varying vec3 vZa, vZb; varying vec4 vAir; varying float vTun;
+uniform float uHalf, uLen, uMid; varying vec2 vUv; varying vec3 vZa, vZb; varying vec4 vAir; varying float vTun;
 void main() {
   vec3 V = vW - cameraPosition; float L = length(V); V /= L;
-  float d = vUv.y - uHalf, s = vUv.x, ad = abs(d); vec2 fw = fwidth(vec2(d, s)), i2 = 1. / max(fw, 1e-4); float tun = vTun;
+  float d = vUv.y - uMid, s = vUv.x, ad = abs(d), tun = vTun, line = 0., joint = 0., ledOn = 0.; vec3 led = vec3(0.);
   vec4 a = texture2D(uNoise, vW.xz * .021), b = texture2D(uNoise, vW.xz * .13 + .3), c = texture2D(uNoise, vW.xz * 1.9);
   // 물 고인 데(거울) ↔ 젖은 아스팔트(길게 번짐). 터널 안은 덜 젖음
   float wet = smoothstep(.36, .60, a.r * .62 + b.r * .38 + .10 * smoothstep(uHalf - 3.1, uHalf - .7, ad)) * (1. - .55 * tun), rough = mix(.62, .05, wet);
-  // 줄 넷을 한꺼번에 (픽셀을 덮는 몫): 가장자리 · 가운데 · 차로 · 박힌 빛
-  vec4 lh = vec4(.07, .065, .065, .0375), lc = min(clamp((lh - abs(vec4(ad - uHalf + 2.02, d, ad - uHalf * .5 + .9, ad - uHalf + 1.64))) * i2.x + .5, 0., 1.), 2. * lh * i2.x);
-  float line = max(max(lc.y, lc.z) * step(.55, fract(s / 11.)), lc.x) * (.62 + .38 * smoothstep(.25, .5, c.a + b.g * .4));
-  // 출발선 바둑무늬 · 앞쪽 화살표
-  float sa = s > uLen * .5 ? s - uLen : s; if (abs(sa) < .75 && ad < uHalf - 1.8) line = mix(.04, 1., mod(floor(sa / .75 + 9.) + floor(d / .5625 + 40.), 2.));
+#ifndef BASE
+  { vec2 fw = fwidth(vec2(d, s)), i2 = 1. / max(fw, 1e-4); float g = c.a + b.g * .4; ${LINES_GLSL} ${LED_GLSL} }
   rough = mix(rough, .30, line * .7);
-  float joint = min(clamp((.05 - 24. * abs(fract((s + .05 * step(.5, fract(d * 4.))) / 24. + .5) - .5)) * i2.y + .5, 0., 1.), .10 * i2.y);
+#endif
   vec2 dn = (c.gb - .5) * vec2(.45, 1.) * mix(.030, .0030, wet) + (b.gb - .5) * vec2(.35, 1.) * mix(.014, .0040, wet);
   float up = 1. - clamp(-V.y, 0., 1.); vec3 r = wetRefl(V, L, dn, rough, wet); float F = mix(.10, .96, up * up * up * (.8 + .2 * up)) * mix(.55, 1., wet) * (1. - .30 * joint);
   // 물 밑 아스팔트: 가로등·벽 LED·가게 불빛
@@ -100,12 +106,28 @@ void main() {
   vec3 za = vZa, zb = vZb;
   vec3 E = za * mix(.16, .55, tun) + vec3(.10, .08, .22) + mix(vec3(.90, .86, 1.), zb, .35) * lamp * .55 + mix(za, vec3(1.), .3) * .8 * exp(-max(uHalf - ad, 0.) * .8) + glowAt(vW.xz).rgb * step(vW.y, 11.5) * step(9., vW.y) * .8 + lampPools(vW) * 4.;
   float sh = carShade(vW); vec3 col = alb * E * (1. - .6 * joint) * (1. - F) * sh + r * F * mix(sh, 1., .35);
-  // 노면에 박힌 빛 토막: 앞으로 달려 나감
-  { float fd = max(fw.y / 1.1, 0.), on = lc.w * bar(s, 3.2, 1.1, fw.y), g = smoothstep(.32, .0, abs(fract(s * .0125 - uTime * .62) - .5)); col += mix(za, zb, g * .6) * on * (.55 + 3.6 * g) * (1. - .5 * smoothstep(.6, 2., fd)); }
-  gl_FragColor = vec4(mix(vAir.rgb, clamp(col, 0., 40.), vAir.a), 1.);
+#ifdef BASE
+  gl_FragColor = vec4(mix(vAir.rgb, clamp(col, 0., 40.), vAir.a), dot(E, vec3(.30, .55, .15)) * (1. - F) * sh * vAir.a);
+#else
+  gl_FragColor = vec4(mix(vAir.rgb, clamp(col + led, 0., 40.), vAir.a), 1.);
+#endif
 }`;
-export function roadMesh(track, s0, s1, U, mirror = true, low = false) {
-  const W = track.wallHalf, m = new THREE.Mesh(ribbon(track, s0, s1, [[-W - 0.3, 0], [W + 0.3, 0]]), new THREE.ShaderMaterial({ defines: { ...(mirror && { MIRROR: 1 }), ...(low && { LOW: 1 }) }, uniforms: { uAir: AIR, ...wetUniforms(U), uHalf: { value: W + 0.3 }, uLen: { value: track.length }, uTun: U.uTun }, vertexShader: ROAD_VERT, fragmentShader: ROAD_FRAG, side: THREE.DoubleSide })); m.frustumCulled = false; m.renderOrder = 1; return m;
+// 반 크기로 그려 둔 바탕(uRoad) 위에 줄과 빛 토막만 또렷하게
+const TOP_FRAG = /* glsl */ `
+${CITY_GLSL}
+uniform sampler2D uRoad, uNoise; uniform vec2 uRes; uniform float uHalf, uLen, uTime; varying vec3 vW, vZa, vZb; varying vec2 vUv; varying vec4 vAir; varying float vTun;
+void main() {
+  float d = vUv.y - uHalf, s = vUv.x, ad = abs(d), line, joint, ledOn; vec2 fw = fwidth(vec2(d, s)), i2 = 1. / max(fw, 1e-4); vec3 led; vec4 h = textureLod(uRoad, gl_FragCoord.xy / uRes, 0.); float g = texture2D(uNoise, vW.xz * 1.9).a + .2; ${LINES_GLSL} ${LED_GLSL}
+  // 줄에 닿는 빛의 색: 구역 색에, 가로등·헤드라이트가 더 비춘 만큼 희게
+  vec3 T = vZa * mix(.16, .55, vTun) + vec3(.10, .08, .22); float l = dot(T, vec3(.30, .55, .15)); T = mix(T / l, vec3(1.05, .98, .88), clamp(1. - l * vAir.a / max(h.a, 1e-4), 0., 1.));
+  gl_FragColor = vec4(h.rgb * (1. - .45 * joint) + vec3(.28, .29, .335) * T * line * h.a + led * vAir.a, 1.);
+}`;
+// half: 바탕(비침·물웅덩이·불빛)은 반 크기로 먼저 그리고(userData.base를 js/env/cityview.js base가 그림) 화면에는 줄만 또렷하게 (v0.212: 길이 화면에서 가장 무거웠음 — 바탕은 원래 흐릿한 그림이라 반 크기여도 거의 같음)
+export function roadMesh(track, s0, s1, U, mirror = true, low = false, half = false) {
+  const W = track.wallHalf, defines = { ...(mirror && { MIRROR: 1 }), ...(low && { LOW: 1 }) }, uni = { uAir: AIR, uHalf: { value: W + 0.3 }, uLen: { value: track.length }, uTun: U.uTun, uReflM: U.uReflM, uNoise: U.uNoise, uTime: U.uTime };
+  const mesh = (w, D, uniforms, fragmentShader) => { const m = new THREE.Mesh(ribbon(track, s0, s1, [[-w, 0], [w, 0]]), new THREE.ShaderMaterial({ defines: D, uniforms: { ...uni, ...uniforms }, vertexShader: ROAD_VERT, fragmentShader, side: THREE.DoubleSide })); m.frustumCulled = false; m.renderOrder = 1; return m; };
+  if (!half) return mesh(W + 0.3, defines, { ...wetUniforms(U), uMid: { value: W + 0.3 } }, ROAD_FRAG);
+  const m = mesh(W + 0.3, {}, { uRoad: U.uRoad, uRes: U.uRes }, TOP_FRAG); m.userData.base = mesh(W + 1.2, { ...defines, BASE: 1 }, { ...wetUniforms(U), uMid: { value: W + 1.2 } }, ROAD_FRAG); return m; // (바탕은 옆으로 조금 넓게: 반 크기 판의 가장자리가 안 번지게)
 }
 
 // ---------- 난간벽·고가 상판·쇠: 부분 0 안쪽 면(LED 등) · 1 껍질 · 2 고가 밑 · 3 쇠 · 4 LED · 5 LED 둘째 색 ----------

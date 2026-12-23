@@ -59,10 +59,10 @@ void main() {
 // vA: 난수 · 층 높이 m · 방 하나가 유리 몇 장 · 켜진 몫  /  vB: 네온 색 둘 · 벽 모습(0 통유리 1 가로 띠 2 둥근 창 3 집) · 네온 세기 0~1 (+2면 hero: 길 옆)
 // vC: 그 네온 색들을 미리 셈해 숫자 하나에 담은 것 — 색 둘 · 방에 물드는 색 둘 (v0.202: 점마다 색 표를 뒤지면 인텔 내장 그래픽에서 한 장에 1ms쯤 더 걸림)
 // vP: 유리 = 유리 칸 번호·층 번호·칸 너비 m / 나머지 = 길이 m·가로지른 몫·LED 번진 몫, w = 부분 번호 (js/env/citygeo.js PART)
-// 갈래 (CityTowers SETS): GLASS 유리창 · SHOP 가게와 벽 전체가 화면인 것과 탈것이 비치는 것 · MISC 캡슐·등불·자판기 · HURT 깨진 자리 · LOW 약한 기기
+// 갈래 (CityTowers SETS): GLASS 유리창 · SHOP 가게 · WALL 벽 전체가 화면인 것과 탈것이 비치는 것 · MISC 캡슐·등불·자판기 · HURT 깨진 자리 · LOW 약한 기기
 const FRAG = /* glsl */ `
 ${CITY_GLSL}
-#ifdef SHOP
+#ifdef WALL
 #define HERO step(1.5, vB.w)
 #define MEDIA int(mod(vB.z + .5, 100.) / 10.)
 #else
@@ -117,8 +117,18 @@ vec3 goods(vec2 p, float w, float h, float sd, vec3 W, float f) {
 #ifdef HURT
 ${CRACK_GLSL}
 #endif
+// (안 쓰는 갈래에선 부르는 데도 컴파일러가 지움)
 #ifndef SHOP
-vec3 shopLight(int k, vec3 a) { return vec3(0.); } vec3 shopFlat(vec2 p, int kd, float sd, vec3 W, float f, vec3 a, vec3 b) { return vec3(0.); } vec3 shopIn(vec2 q, vec3 d, vec3 R, vec2 id, int kd, vec3 W, float f, vec3 a, vec3 b) { return vec3(0.); } vec3 media(int m, vec2 p, float sd, vec3 a, vec3 b) { return vec3(0.); }
+#ifndef HURT
+vec3 shopLight(int k, vec3 a) { return vec3(0.); }
+#endif
+vec3 shopFlat(vec2 p, int kd, float sd, vec3 W, float f, vec3 a, vec3 b) { return vec3(0.); } vec3 shopIn(vec2 q, vec3 d, vec3 R, vec2 id, int kd, vec3 W, float f, vec3 a, vec3 b) { return vec3(0.); }
+#endif
+#ifndef WALL
+vec3 media(int m, vec2 p, float sd, vec3 a, vec3 b) { return vec3(0.); }
+#endif
+#ifndef GLASS
+vec3 room(vec2 q, vec3 d, vec3 R, vec2 id, vec3 C, float f) { return vec3(0.); }
 #endif
 #ifdef LOW
 // 약한 기기의 방: 천장·바닥·안쪽 벽만 (천장등 줄은 보는 각도 따라 움직임)
@@ -171,7 +181,7 @@ vec3 solid(vec3 V, vec3 N, int k, vec3 la, float seam) {
   vec3 E = envAt(N, 6.) * 1.2 + vec3(.010, .012, .030) + vec3(.020, .018, .050) * (.5 + .5 * N.y);
   return alb * (1. - .45 * seam) * (E + la * vP.z * 1.1) + envAt(reflect(V, N), k == 2 ? 2.2 : 3.2) * F * (k == 9 ? .15 : .75) * (1. - .5 * seam);
 }
-#ifdef SHOP
+#ifdef WALL
 // 건물 전체가 화면인 벽: m 종류, p 둘레(밖에서 볼 때 왼쪽으로 커짐)·높이 m → 색
 vec3 media(int m, vec2 p, float sd, vec3 a, vec3 b) {
   float t = uTime + sd * 60.;
@@ -184,7 +194,7 @@ vec3 media(int m, vec2 p, float sd, vec3 a, vec3 b) {
   return mix(a, b, mod(row, 2.)) * textureLod(uSign, r.xy + vec2(clamp(x, .03, .97), clamp(fract(p.y / 13.), .05, .95)) * r.zw, 2.).r * 1.5;
 }
 #endif
-#ifdef GLASS
+#if defined(GLASS) || defined(SHOP)
 vec3 glass(vec3 V, vec3 N, vec3 lc, vec3 l2, bool shop, vec2 dP) {
   float sd = vA.x, FH = shop ? 5.2 : vA.y, y = shop ? vP.y * vA.y / 5.2 : vP.y, pw = max(vP.z, .4), nr = shop ? 3. : vA.z, hero = HERO, RW = pw * nr; int st = shop ? 4 : int(mod(vB.z + .5, 10.)), md = shop ? 0 : MEDIA;
   float ipw = 1. / pw, iFH = 1. / FH; vec2 g = vec2(dP.x, dP.y * (shop ? vA.y / 5.2 : 1.)), f = g * vec2(pw, FH); vec3 Nh = normalize(vec3(N.x, 1e-5, N.z)), T = vec3(-Nh.z, 0., Nh.x), d = vec3(dot(V, T), V.y, max(-dot(V, Nh), .015));
@@ -250,6 +260,9 @@ float flick() { float k = 1.; if (vB.z > 99.) for (int i = 0; i < uHitN; i++) if
 #endif
 void main() {
   vec3 V = normalize(vW - cameraPosition), N = normalize(vN), la = unpk(vC.x), lb = unpk(vC.y), col; int k = int(vP.w + .5); vec2 dP = fwidth(vP.xy); float fw = length(fwidth(vW)) * .5; // (화면 미분은 맨 앞에서 한 번만: 갈림길·반복문 안에서 쓰면 윈도우 그래픽 변환이 느려지거나 실패함)
+#if defined(SHOP) && !defined(GLASS)
+  col = glass(V, N, la, lb, true, dP);
+#else
 #ifdef SHOP
   if (k == 0 || k == 8) col = glass(V, N, la, lb, k == 8, dP); else
 #elif defined(GLASS)
@@ -275,6 +288,7 @@ void main() {
     if (vB.z > 99.) col = scar(col, N, fw);
 #endif
   }
+#endif
   gl_FragColor = vec4(cityFog(col, vW), 1.);
 }`;
 
@@ -286,37 +300,45 @@ export function instanced(base, list, attrs) {
   g.instanceCount = list.length; return g;
 }
 
-// 셰이더 갈래 (v0.212): 한 셰이더가 다 하면 안 쓰는 셈(깨진 창·가게·화면 벽)이 들어 있는 것만으로 느려짐 — 사용자 PC(인텔 HD 4600)에서 건물 7.2ms → 5.4ms, 만드는 시간 4초 → 1초
-//   유리 건물 · 가게나 화면 벽이 있거나 탈것이 비치는 건물 · 유리가 없는 작은 것. 깨진 데가 있는 갈래만 다 하는 셰이더(ALL)로 바꿈. ALL은 맵이 뜬 뒤에 뒤에서 만들어 둠 (CityTowers.prep)
-const SETS = [{ GLASS: 1 }, { GLASS: 1, SHOP: 1, MISC: 1 }, { MISC: 1 }], ALL = { GLASS: 1, SHOP: 1, MISC: 1, HURT: 1 };
+// 셰이더 갈래 (v0.212): 한 셰이더가 다 하면 안 쓰는 셈(깨진 창·가게·화면 벽)이 들어 있는 것만으로 느려짐 — 사용자 PC(인텔 HD 4600)에서 재 보고 나눔 (만드는 시간도 4초 → 1초)
+//   0 보통 건물 · 1 가게 창 (가게가 있는 건물에서 가게 면만 떼어 냄) · 2 벽 전체가 화면이거나 탈것이 비치거나 캡슐인 건물 · 3 유리가 없는 작은 것. 깨진 데가 있는 갈래만 다 하는 셰이더(ALL)로 바꿈 (맵이 뜬 뒤에 뒤에서 만들어 둠: prep)
+const SETS = [{ GLASS: 1 }, { SHOP: 1 }, { GLASS: 1, WALL: 1, MISC: 1 }, { MISC: 1 }], ALL = { GLASS: 1, SHOP: 1, WALL: 1, MISC: 1, HURT: 1 }, ORDER = [2.05, 2, 2.08, 2.1];
+// 그물에서 ok(부분 번호)인 세모만
+function only(g, ok) {
+  const I = g.index.array, at = new Map(), out = [], A = g.attributes, o = new THREE.BufferGeometry(); for (let i = 0; i < I.length; i += 3) if (ok(A.aP.array[I[i] * 4 + 3])) for (let k = 0; k < 3; k++) { const v = I[i + k]; if (!at.has(v)) at.set(v, at.size); out.push(at.get(v)); }
+  if (!out.length) return null; for (const n of ['position', 'normal', 'aP']) { const S = A[n], w = S.itemSize, a = new Float32Array(at.size * w); for (const [v, k] of at) for (let j = 0; j < w; j++) a[k * w + j] = S.array[v * w + j]; o.setAttribute(n, new THREE.BufferAttribute(a, w)); } o.setIndex(new THREE.BufferAttribute(new Uint32Array(out), 1)); return o;
+}
 class Batch {
-  constructor(list, U, get, set, low) {
-    const G = new Map(); this.list = list; let v = 0, i = 0; for (const b of list) { const L = get(b); if (!G.has(L)) G.set(L, null); } for (const L of G.keys()) for (const g of L) if (g) { v += g.attributes.position.count; i += g.index.count; }
+  // list: [{ b 건물, L 그물 [가까이, 중간, 멀리] }]
+  constructor(list, U, set, low) {
+    const G = new Map(); let v = 0, i = 0; for (const { L } of list) if (!G.has(L)) { G.set(L, null); for (const g of L) if (g) { v += g.attributes.position.count; i += g.index.count; } }
     const data = (this.data = new Float32Array(list.length * 12)), tex = (this.tex = new THREE.DataTexture(data, list.length * 3, 1, THREE.RGBAFormat, THREE.FloatType)); tex.needsUpdate = true;
     const uniforms = { uAir: AIR, uInst: { value: tex }, uEnv: U.uEnv, uMir: U.uMir, uRes: U.uRes, uPxH: U.uPxH, uMirK: U.uMirK, uMirF: U.uMirF, uEnvK: U.uEnvK, uTime: U.uTime, uHitA: U.uHitA, uHitB: U.uHitB, uHitM: U.uHitM, uHitN: U.uHitN, uSign: U.uSign };
     [this.plain, this.all] = [SETS[set], ALL].map((D) => new THREE.ShaderMaterial({ defines: low ? { LOW: 1, ...D } : { ...D }, uniforms, vertexShader: VERT, fragmentShader: FRAG })); this.hurt = new Set();
-    const m = (this.mesh = new THREE.BatchedMesh(list.length, v, i, this.plain)); m.frustumCulled = false; m.renderOrder = [2.1, 2.05, 2][set]; m.sortObjects = true; for (const L of G.keys()) G.set(L, L.map((g) => (g ? m.addGeometry(g) : -1)));
+    const m = (this.mesh = new THREE.BatchedMesh(list.length, v, i, this.plain)); m.frustumCulled = false; m.renderOrder = ORDER[set]; m.sortObjects = true; for (const L of G.keys()) G.set(L, L.map((g) => (g ? m.addGeometry(g) : -1)));
     const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0); this.spins = [];
-    for (const b of list) {
-      const L = G.get(get(b)), S = b.geo ? null : SHAPES[b.k], sx = S ? b.w / S.W : 1, sz = S ? b.d / S.D : 1, sy = S ? b.h / S.H : 1, id = m.addInstance(L[2]);
+    for (const { b, L: g } of list) {
+      const L = G.get(g), S = b.geo ? null : SHAPES[b.k], sx = S ? b.w / S.W : 1, sz = S ? b.d / S.D : 1, sy = S ? b.h / S.H : 1, id = m.addInstance(L[2]);
       M.compose(S ? new THREE.Vector3(b.x, b.z, -b.y) : new THREE.Vector3(), S ? Q.setFromAxisAngle(Y, b.a + Math.PI / 2) : Q.identity(), new THREE.Vector3(sx, sy, sz)); m.setMatrixAt(id, M); if (b.spin) this.spins.push({ id, M: M.clone(), v: b.spin, y: b.axis === 'y' });
       const f0 = ((S && S.fh) || b.fh || 4.2) * sy, ny = f0 < 2.7 ? 1 / Math.min(4, Math.round(3.5 / f0)) : f0 > 7 ? Math.min(4, Math.round(f0 / 4.6)) : 1, nx = Math.max(1, Math.min(6, Math.round(Math.max(sx, sz) / 1.5)));
       b.nx = nx; b.ny = ny; data.set([b.seed, f0 / ny, ((S ? S.rooms : b.rooms) || 4) + 16 * nx + 256 * Math.round(24 * ny), b.lit ?? 0.55, b.hue ?? 0.2, b.hue2 ?? 0.7, (S ? S.style : b.style || 0) + 10 * (b.media || 0), Math.min(0.999, b.neon ?? 0.8) + (b.hero ? 2 : 0), ...[b.hue ?? 0.2, b.hue2 ?? 0.7, (b.hue ?? 0.2) % 1, ((b.hue ?? 0.2) + 0.12) % 1].map(packLed)], id * 12);
-      b.item = { id, L, bat: this, mesh: m, x: b.x, z: -b.y, r: b.r ?? Math.max(b.w, b.d) / 2, q: 0, y1: b.z + b.h, ls: b.ls || 1, small: !!b.prop && Math.max(b.w, b.d) < 2.6, keep: !!b.still, seen: true, on: true, loose: false, tiny: false };
+      // 건물 하나 = 조각 하나나 둘 (둘째는 가게 면)
+      const p = { id, L, bat: this, mesh: m }; if (b.item) b.item.P.push(p); else b.item = { ...p, P: [p], x: b.x, z: -b.y, r: b.r ?? Math.max(b.w, b.d) / 2, q: 0, y1: b.z + b.h, ls: b.ls || 1, small: !!b.prop && Math.max(b.w, b.d) < 2.6, keep: !!b.still, seen: true, on: true, loose: false, tiny: false };
     }
   }
 }
 // 건물 전부: { k: 모양 이름, x, y(북), z(바닥 높이), a(앞이 보는 쪽), w, d, h, seed, lit, hue, hue2 } 또는 { geo: [가까이, 중간, 멀리] (세상 좌표 Geo), … }
 export class CityTowers {
   constructor(list, U, { lod = [100, 320], top = 2, low = false } = {}) {
-    this.lod = lod; this.top = top; this.list = list; const G = new Map(), get = (b) => { const key = b.geo || b.k; if (!G.has(key)) G.set(key, [2, 1, 0].map((q) => (q > top ? null : b.geo ? toGeometry(b.geo[2 - q]) : shapeGeometry(b.k, q)))); return G.get(key); };
-    // 그물에 든 부분(js/env/citygeo.js PART)으로 갈래를 고름
-    const has = new Map(), kind = (b) => { const L = get(b); if (!has.has(L)) { const P = new Set(); for (const g of L) if (g) { const A = g.attributes.aP.array; for (let i = 3; i < A.length; i += 4) P.add(A[i]); } has.set(L, P); } const P = has.get(L); return !P.has(0) && !P.has(8) ? 2 : P.has(8) || P.has(7) || P.has(10) || P.has(11) || b.media || b.hero ? 1 : 0; };
-    const S = SETS.map(() => []); for (const b of list) S[kind(b)].push(b); this.bats = S.map((L, i) => new Batch(L, U, get, i, low)); this.mesh = new THREE.Group(); this.mesh.add(...this.bats.map((b) => b.mesh));
+    this.lod = lod; this.top = top; this.list = list; const G = new Map(), S = SETS.map(() => []);
+    // 모양마다: 그물 · 든 부분(js/env/citygeo.js PART) · 가게가 있으면 가게 면과 나머지를 떼어 놓은 것
+    const get = (b) => { const key = b.geo || b.k; if (!G.has(key)) { const L = [2, 1, 0].map((q) => (q > top ? null : b.geo ? toGeometry(b.geo[2 - q]) : shapeGeometry(b.k, q))), P = new Set(); for (const g of L) if (g) { const A = g.attributes.aP.array; for (let i = 3; i < A.length; i += 4) P.add(A[i]); } const shop = P.has(8); G.set(key, { P, L: shop ? L.map((g) => g && only(g, (p) => p !== 8)) : L, shop: shop ? L.map((g) => g && only(g, (p) => p === 8)) : null }); } return G.get(key); };
+    for (const b of list) { const { P, L, shop } = get(b); b.item = null; S[!P.has(0) && !shop ? 3 : P.has(7) || P.has(10) || P.has(11) || b.media || b.hero ? 2 : 0].push({ b, L }); if (shop) S[1].push({ b, L: shop }); }
+    this.bats = []; for (const i of [0, 2, 3, 1]) if (S[i].length) this.bats.push(new Batch(S[i], U, i, low)); this.mesh = new THREE.Group(); this.mesh.add(...this.bats.map((b) => b.mesh)); // (가게 면은 맨 뒤에 만들어서 둘째 조각이 됨)
     this.items = list.map((b) => b.item);
   }
   // 깨진 데가 있는 건물만 셰이더가 깨진 자리를 셈 (벽 모습 번호에 100을 더해 둠)
-  mark(b, on) { const t = b.item, B = t.bat, i = t.id * 12 + 6, v = (B.data[i] % 100) + (on ? 100 : 0); if (v !== B.data[i]) { B.data[i] = v; B.tex.needsUpdate = true; } if (on) B.hurt.add(t); else B.hurt.delete(t); this._mat(B); }
+  mark(b, on) { for (const { id, bat: B } of b.item.P) { const i = id * 12 + 6, v = (B.data[i] % 100) + (on ? 100 : 0); if (v !== B.data[i]) { B.data[i] = v; B.tex.needsUpdate = true; } if (on) B.hurt.add(b); else B.hurt.delete(b); this._mat(B); } }
   _mat(B) { B.mesh.material = this.step > 2 && (B.hurt.size || this.step === 3) ? B.all : B.plain; }
   // 다 하는 셰이더를 만들어 둠 (장마다 한 번 부름): 시키기 → 다 될 때까지 기다리기(화면은 안 멈춤) → 자리 이름 받기 → 한 번 그려 보기. 그 전에 박으면 금은 다 만들어진 뒤에 보임
   //   shade(fn): fn 안에서 그리는 것의 셰이더만 시키고 그 목록을 돌려줌 (js/warm.js dry)
@@ -326,12 +348,13 @@ export class CityTowers {
     for (const B of this.bats) this._mat(B);
   }
   // 화면 자리 P에서 가장 가까운 벽 (n: 벽에서 나오는 쪽, only: 유리만) → { d 거리, p 벽 위 자리, n, t 옆쪽, part 부분, u·v 창 번호, w·h 창 크기 m } 또는 null
-  probe(b, P, n, only) {
-    const m = b.item.mesh, g = m.geometry, A = g.attributes, R = m.getGeometryRangeAt(b.item.L.find((id) => id >= 0)), M = new THREE.Matrix4(); m.getMatrixAt(b.item.id, M); const e = M.elements, V = [0, 1, 2].map(() => new THREE.Vector3()), q = new THREE.Vector3(), N = new THREE.Vector3(), bc = new THREE.Vector3(), F = new THREE.Vector3(), T = new THREE.Triangle(), I = g.index.array; let best = null;
+  probe(b, P, n, only) { let best = null; for (const p of b.item.P) { const r = this._probe(b, p, P, n, only); if (r && (!best || r.d < best.d)) best = r; } return best; }
+  _probe(b, { mesh: m, id: at0, L, bat }, P, n, only) {
+    const g = m.geometry, A = g.attributes, R = m.getGeometryRangeAt(L.find((id) => id >= 0)), M = new THREE.Matrix4(); m.getMatrixAt(at0, M); const e = M.elements, V = [0, 1, 2].map(() => new THREE.Vector3()), q = new THREE.Vector3(), N = new THREE.Vector3(), bc = new THREE.Vector3(), F = new THREE.Vector3(), T = new THREE.Triangle(), I = g.index.array; let best = null;
     for (let i = R.indexStart; i < R.indexStart + R.indexCount; i += 3) {
       const k = [I[i], I[i + 1], I[i + 2]], y = k.map((j) => A.position.getY(j) * e[5] + e[13]); if (Math.min(...y) > P.y + 1.5 || Math.max(...y) < P.y - 1.5) continue; const part = A.aP.getW(k[0]); if (part === 3 || part === 4 || part === 6 || part === 9 || part === 10 || part === 12 || (only && part !== 0 && part !== 8)) continue;
       k.forEach((j, o) => V[o].fromBufferAttribute(A.position, j).applyMatrix4(M)); T.set(V[0], V[1], V[2]); T.closestPointToPoint(P, q); const d = q.distanceTo(P); if (best && d >= best.d) continue; T.getNormal(F); if (F.dot(n) < 0) F.negate(); if (F.dot(n) < 0.35) continue;
-      THREE.Triangle.getBarycoord(q, V[0], V[1], V[2], bc); const at = (o) => A.aP.getComponent(k[0], o) * bc.x + A.aP.getComponent(k[1], o) * bc.y + A.aP.getComponent(k[2], o) * bc.z; N.fromBufferAttribute(A.normal, k[0]); const lx = -N.z, lz = N.x, l = Math.hypot(lx, lz) || 1, sx = Math.hypot(e[0], e[1], e[2]), sz = Math.hypot(e[8], e[9], e[10]), h = b.item.bat.data[b.item.id * 12 + 1], shop = part === 8;
+      THREE.Triangle.getBarycoord(q, V[0], V[1], V[2], bc); const at = (o) => A.aP.getComponent(k[0], o) * bc.x + A.aP.getComponent(k[1], o) * bc.y + A.aP.getComponent(k[2], o) * bc.z; N.fromBufferAttribute(A.normal, k[0]); const lx = -N.z, lz = N.x, l = Math.hypot(lx, lz) || 1, sx = Math.hypot(e[0], e[1], e[2]), sz = Math.hypot(e[8], e[9], e[10]), h = bat.data[at0 * 12 + 1], shop = part === 8;
       best = { d, p: q.clone(), n: new THREE.Vector3(F.x, 0, F.z).normalize(), part, u: at(0) * (shop ? 1 : b.nx), v: at(1) * b.ny * (shop ? h / 5.2 : 1), w: (at(2) * Math.hypot((lx / l) * sx, (lz / l) * sz)) / (shop ? 1 : b.nx), h: shop ? 5.2 : h };
     }
     if (best) best.t = new THREE.Vector3(-best.n.z, 0, best.n.x); return best;
@@ -342,17 +365,19 @@ export class CityTowers {
   update(cam, k = 1) {
     this.k = k; for (const t of this.items) {
       if (!t.seen && !t.loose) continue; const d = (t.d = Math.hypot(t.x - cam.x, t.z - cam.z, Math.max(0, cam.y - t.y1)) - t.r); if (t.small) { t.tiny = d > t.r * 420 * k * (t.tiny ? 1 : 1.08); this._show(t); } if (!t.on) continue;
-      const q = this._q(d, t, k); if (q !== t.q) { t.q = q; t.mesh.setGeometryIdAt(t.id, t.L[2 - q]); }
+      const q = this._q(d, t, k); if (q !== t.q) { t.q = q; this._geo(t, q); }
     }
   }
+  _geo(t, q) { for (const p of t.P) p.mesh.setGeometryIdAt(p.id, p.L[2 - q]); }
+  _vis(t, on) { for (const p of t.P) p.mesh.setVisibleAt(p.id, on); }
   _q(d, t, k) { k *= t.ls; return Math.min(this.top, d < this.lod[0] * k * (t.q === 2 ? 1.08 : 1) ? 2 : d < this.lod[1] * k * (t.q >= 1 ? 1.08 : 1) ? 1 : 0); }
   // 보이는 것만 (v0.212, 표 js/env/cityvis.js). bits null이면 전부. 치여서 날아간 물건(loose)은 늘
   see(bits) { if (bits === this.bits) return; this.bits = bits; const L = this.items; for (let i = 0; i < L.length; i++) { L[i].seen = !bits || !!((bits[i >> 3] >> (i & 7)) & 1); this._show(L[i]); } }
-  _show(t) { const on = (t.seen || t.loose) && !t.tiny; if (on !== t.on) { t.on = on; t.mesh.setVisibleAt(t.id, on); } }
+  _show(t) { const on = (t.seen || t.loose) && !t.tiny; if (on !== t.on) { t.on = on; this._vis(t, on); } }
   loose(t, on) { t.loose = on; this._show(t); }
   // 길 거울을 그리는 동안: R m보다 먼 건물(낮음)과 40m보다 먼 작은 물건은 빼고, 나머지도 한결 덜 자세히 (작은 그림에 흐리게 비쳐서 티가 안 남. 길을 건너는 빛 문·고리(keep)는 비친 빛이 어두워져서 그대로)
   mirrored(R, on) {
-    if (on) { const H = (this._hid = []), G = (this._sim = []); for (const t of this.items) if (t.on) { if (t.d > R || (t.small && t.d > 40)) { H.push(t); t.mesh.setVisibleAt(t.id, false); } else if (t.q && !t.keep) { const q = this._q(t.d, t, this.k * 0.4); if (q < t.q) { G.push(t); t.mesh.setGeometryIdAt(t.id, t.L[2 - q]); } } } }
-    else { for (const t of this._hid) t.mesh.setVisibleAt(t.id, true); for (const t of this._sim) t.mesh.setGeometryIdAt(t.id, t.L[2 - t.q]); }
+    if (on) { const H = (this._hid = []), G = (this._sim = []); for (const t of this.items) if (t.on) { if (t.d > R || (t.small && t.d > 40)) { H.push(t); this._vis(t, false); } else if (t.q && !t.keep) { const q = this._q(t.d, t, this.k * 0.4); if (q < t.q) { G.push(t); this._geo(t, q); } } } }
+    else { for (const t of this._hid) this._vis(t, true); for (const t of this._sim) this._geo(t, t.q); }
   }
 }

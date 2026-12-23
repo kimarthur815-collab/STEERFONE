@@ -31,7 +31,7 @@ export class CityWorld {
     const w = this.w;
     const coarse = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches, T = (this.T = { ...TIER[w.Q.name] }); if (T.low && coarse) T.mirror = 0; // (폰은 실제로 재 보기 전까지 길 거울 없이)
     w.sky.dome.visible = false; w.sky.uniforms.uSunDir.value.set(-0.86, 0.3, 0.42).normalize();
-    const V = { scene: w.scene, terrain: w.terrain, lamps: w.lampU, mirror: T.mirror > 0, top: T.top, low: !!T.low, plain: !!T.plain, flat: !!T.low, lod: T.lod, bytes: coarse, later: true, life: { rain: T.rain, drones: w.Q.name !== 'min', fire: w.Q.name === 'min' ? 0 : T.low ? 60 : 110, bits: w.Q.name === 'min' ? 0.4 : T.low ? 0.6 : 1 } }; this.view = new CityView(w.track, w.renderer, { later: true }); yield* this.view._build(w.track, w.renderer, V); this.solids = this.view.data.solids; this.U = this.view.U;
+    const V = { scene: w.scene, terrain: w.terrain, lamps: w.lampU, mirror: T.mirror > 0, top: T.top, low: !!T.low, plain: !!T.plain, half: !!T.plain, flat: !!T.low, lod: T.lod, bytes: coarse, later: true, life: { rain: T.rain, drones: w.Q.name !== 'min', fire: w.Q.name === 'min' ? 0 : T.low ? 60 : 110, bits: w.Q.name === 'min' ? 0.4 : T.low ? 0.6 : 1 } }; this.view = new CityView(w.track, w.renderer, { later: true }); yield* this.view._build(w.track, w.renderer, V); this.solids = this.view.data.solids; this.U = this.view.U;
     // 둘레 비침: 차가 아직 없을 때 구간마다 찍어 둠 → 유리·길은 상자 그림, 탈것은 흐린 단계까지 있는 그림(PMREM)
     const pm = new THREE.PMREMGenerator(w.renderer), Z = (this.zones = ZONES.map((z) => ({ id: z.id, sun: z.sun[0], k: z.sun[1], lamp: z.lamp, cube: null, env: null })));
     const shot = (i) => { const z = ZONES[i], o = Z[i]; if (o.rt) { o.rt.dispose(); o.crt.dispose(); } if (!i) this.U.uEnv.value = null; airTo(AIR, z.cap[0]); o.cube = this.view.capture(T.env, z.cap[0], T.low ? 1 : 2, z.cap[1]); o.crt = this.view.capRT; o.rt = pm.fromCubemap(o.cube); o.env = o.rt.texture; };
@@ -73,7 +73,7 @@ export class CityWorld {
     for (const p of this.view.data.props) p.gone = 0; this.props.clear(); for (const d of this.down) { if (d.m0) d.b.item.mesh.setMatrixAt(d.b.item.id, d.m0); this.view.towers.loose(d.b.item, false); d.o.off = false; d.o.h = d.o.h0; } this.down.length = 0; this.hits = 0; this.sounds.length = 0; this.view.life.reset();
   }
   zone(z) { if (this.now === z) return; this.now = z; this.U.uEnv.value = z.cube; this.w.scene.environment = z.env; }
-  setSize(x, y) { const k = this.T.mirror; this.U.uRes.value.set(x, y); this.U.uPxH.value = y; if (!k) return; this.view.mirror.setSize(x * k, y * k); if (this.mir) this.mir.setSize(Math.max(4, x >> 1), Math.max(4, y >> 1)); }
+  setSize(x, y) { const k = this.T.mirror; this.U.uRes.value.set(x, y); this.U.uPxH.value = y; this.view.setSize(x, y); if (!k) return; this.view.mirror.setSize(x * k, y * k); if (this.mir) this.mir.setSize(Math.max(4, x >> 1), Math.max(4, y >> 1)); }
   // 유리에 비친 탈것: 긴 유리 건물 옆을 지날 때만. 보는 탈것 하나를 뒤집힌 자리의 카메라로 따로 그림 (좌우가 바뀐 그림 → 셰이더가 다시 뒤집어 읽음)
   // (v0.211 사용자 "도시 용 나오는 다음 구간에 렉이 너무 걸려") 게임 장면에서 층 GHOST(그 탈것과 빛)만 그림. 예전엔 따로 만든 장면에 넣어 그려서, 빛 묶음이 달라 탈것 재질 열다섯 가지를 처음 지날 때 새로 만들고 장마다 두 번씩 갈아 끼웠음
   _ghost(g, x, y, z) {
@@ -105,7 +105,7 @@ export class CityWorld {
     for (const g of w.opponents) g.setLamps(amt); if (w.classicKit) w.classicKit.setLamps(amt); if (w.meOut && !w.meOut.classic) w.meOut.setLamps(amt);
     w.treeKit.uniforms.uTime.value = w.time; w.treeKit.uniforms.uViewPos.value.copy(cam);
     if (!second && !w.renderer.warm) this.view.towers.prep(() => [...dry(w.renderer, () => w.dryOnly(this.view.group)).P]); // (깨진 창 셰이더는 뒤에서 만들어 둠)
-    this.cut.userData.pulse(w.time); this.view.update(second ? 0 : dt, cam); this._ghost(this.follow || w.meOut, at.x, at.y, at.z); this.view.reflect(w.camera, at);
+    this.cut.userData.pulse(w.time); this.view.update(second ? 0 : dt, cam); this._ghost(this.follow || w.meOut, at.x, at.y, at.z); this.view.reflect(w.camera, at); this.view.base(w.camera);
     const p = w.post, u = p.grade.uniforms; u.uRange.value.set(0, 0); p.exposure = 0.96; p.night = 0; u.uLift.value = 1; p.bloom.strength = 0.13; p.bloom.radius = 0.42; p.bloom.threshold = 1.3;
     w.scene.matrixWorldAutoUpdate = !this.view.mirror; p.render(dt); w.scene.matrixWorldAutoUpdate = true; // (물체 자리는 길 거울을 그리며 이미 맞춤)
   }

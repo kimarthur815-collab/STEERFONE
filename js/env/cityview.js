@@ -90,15 +90,15 @@ function joined(L) {
 const FILE = new Map();
 export function cityFile(top, take = true) { const p = FILE.get(top) || fetch(asset(`${BASE}dist/city${top}.json`)).then((r) => (r.ok ? r.json() : null)).catch(() => null); if (take) FILE.delete(top); else FILE.set(top, p); return p; }
 // ---------- 전부 모으기 ----------
-// opt: { scene 게임 장면 (없으면 혼자 쓰는 새 장면), mirror 젖은 길 거울 (약한 기기는 끔), top 자세함 2·1, low 가벼운 길·땅, flat 창과 가게를 방 계산 없이 그림으로, plain 거울에 비·드론·불꽃은 안 비춤 }
+// opt: { scene 게임 장면 (없으면 혼자 쓰는 새 장면), mirror 젖은 길 거울 (약한 기기는 끔), top 자세함 2·1, low 가벼운 길·땅, flat 창과 가게를 방 계산 없이 그림으로, plain 거울에 비·드론·불꽃은 안 비춤, half 길 바탕은 반 크기로 }
 export class CityView {
   // later: true면 _build()를 부르는 쪽이 한 단계씩 돌림 (화면이 안 멈추게 나눠 만들기)
   constructor(track, renderer, o = {}) { if (!o.later) run(this._build(track, renderer, o)); }
-  *_build(track, renderer, { scene = null, terrain = null, lamps = null, mirror = true, top = 2, low = false, flat = low, lod, bytes = false, plain = low, life = {}, later = false } = {}) {
-    const U = (this.U = { uEnv: { value: null }, uEnvK: { value: 0 }, uMir: { value: null }, uMirK: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uPxH: { value: 720 }, uRefl: { value: null }, uReflP: { value: new THREE.Vector4(0, 1, 0, -1e6) }, uGlow: { value: null }, uGlowC: { value: null }, uTun: { value: new THREE.Vector2(...(track.tunnel || [1e9, 2e9])) }, uGlowR: { value: new THREE.Vector4(GLOW.x0, GLOW.y0, 1 / GLOW.w, 1 / GLOW.h) }, uReflM: { value: new THREE.Matrix4() }, uNoise: { value: noiseTex() }, uTime: { value: 0 }, uAd: { value: null }, uSign: { value: (() => { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); t.needsUpdate = true; return t; })() }, uRain: { value: 0 }, uMirF: { value: 0 }, uHitA: { value: Array.from({ length: HITS }, () => new THREE.Vector4()) }, uHitB: { value: Array.from({ length: HITS }, () => new THREE.Vector4()) }, uHitM: { value: new Uint32Array(HITS * 2) }, uHitN: { value: 0 }, lamps: lamps || noLamps() });
+  *_build(track, renderer, { scene = null, terrain = null, lamps = null, mirror = true, top = 2, low = false, flat = low, lod, bytes = false, plain = low, half = false, life = {}, later = false } = {}) {
+    const U = (this.U = { uEnv: { value: null }, uEnvK: { value: 0 }, uMir: { value: null }, uMirK: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uPxH: { value: 720 }, uRefl: { value: null }, uReflP: { value: new THREE.Vector4(0, 1, 0, -1e6) }, uGlow: { value: null }, uGlowC: { value: null }, uTun: { value: new THREE.Vector2(...(track.tunnel || [1e9, 2e9])) }, uGlowR: { value: new THREE.Vector4(GLOW.x0, GLOW.y0, 1 / GLOW.w, 1 / GLOW.h) }, uReflM: { value: new THREE.Matrix4() }, uNoise: { value: noiseTex() }, uTime: { value: 0 }, uAd: { value: null }, uSign: { value: (() => { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); t.needsUpdate = true; return t; })() }, uRain: { value: 0 }, uMirF: { value: 0 }, uRoad: { value: null }, uHitA: { value: Array.from({ length: HITS }, () => new THREE.Vector4()) }, uHitB: { value: Array.from({ length: HITS }, () => new THREE.Vector4()) }, uHitM: { value: new Uint32Array(HITS * 2) }, uHitN: { value: 0 }, lamps: lamps || noLamps() });
     this.plain = plain; this.track = track; this.renderer = renderer; this.scene = scene || new THREE.Scene(); const S = (this.group = new THREE.Group()), plan = later ? cityFile(top) : null, O = LOOK.over, [d0, d1] = track.decks[0]; this.scene.add(S); yield;
     // 무엇을 어디에 둘지 미리 셈해 둔 것을 받는 동안, 자리와 상관없는 땅·길·난간·고가부터
-    this.ground = groundMesh(track, terrain || buildTerrain(track, track.terrainOpts), U, mirror, low); this.sky = citySky(U); yield; this.road = roadMesh(track, 0, track.length, U, mirror, low); yield;
+    this.ground = groundMesh(track, terrain || buildTerrain(track, track.terrainOpts), U, mirror, low); this.sky = citySky(U); yield; this.road = roadMesh(track, 0, track.length, U, mirror, low, half); if (half) { this.baseS = new THREE.Scene(); this.baseS.add(this.road.userData.base); this.baseT = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType }); U.uRoad.value = this.baseT.texture; } yield;
     // 상판은 130m쯤씩 나눔 (v0.212: 예전엔 한 덩이라, 안 보이는 데도 늘 다 그렸음)
     const decks = new Map(), W = track.wallHalf, add = (key, s0, s1, prof, o) => { const n = Math.max(2, Math.round((s1 - s0) / o.step)), m = Math.max(1, Math.round((s1 - s0) / 130)), S = (k) => s0 + ((s1 - s0) * Math.round((n * k) / m)) / n; for (let k = 0; k < m; k++) { const q = key + k; if (!decks.has(q)) decks.set(q, []); decks.get(q).push(ribbon(track, S(k), S(k + 1), prof, o)); } }; add('d', d0 - 8, d1 + 8, deckProf(W + 0.5), { step: 3 });
     this.rails = new CityRail(track, U, track.rails || null, { fine: !low }); yield;
@@ -116,6 +116,12 @@ export class CityView {
     this.U.uTime.value += dt; { const b = this.vis ? this.vis.at(cam.x, -cam.z, cam.y) : null; this.towers.see(b); this.life.pick(b); } this.towers.update(cam, Math.min(1, Math.max(0.4, this.U.uPxH.value / 900))); this.rails.lod(cam); { const m = this.tunnel.children[0], q = m.geometry.boundingSphere; m.visible = q.center.distanceTo(cam) < q.radius + 260; }
     this.life.update(dt, cam); this.towers.spin(this.U.uTime.value);
   }
+  // 길 바탕을 반 크기 판에 (길 거울을 그린 뒤, 화면을 그리기 전에)
+  base(camera) {
+    if (!this.baseT) return; const r = this.renderer, was = r.getRenderTarget(), c = r.getClearColor(this._cc || (this._cc = new THREE.Color())), a = r.getClearAlpha(), A = AIR.value[0];
+    r.setRenderTarget(this.baseT); r.setClearColor((this._ca || (this._ca = new THREE.Color())).setRGB(A.x, A.y, A.z), 0); r.clear(); r.render(this.baseS, camera); r.setRenderTarget(was); r.setClearColor(c, a);
+  }
+  setSize(x, y) { if (this.baseT) this.baseT.setSize(Math.max(4, Math.ceil(x / 2)), Math.max(4, Math.ceil(y / 2))); }
   // 둘레 비침: 코스 위치 s에서 찍은 상자 그림 (유리·쇠·탈것이 같이 씀). bounce 2면 한 번 더 찍어 유리 속 유리까지. bytes: 반정밀 밉맵을 못 만드는 폰
   capture(size = 256, s = 1490, bounce = 2, up = 5) {
     const i = Math.round(s / this.track.seg) % this.track.count, make = (n) => new THREE.WebGLCubeRenderTarget(n, { type: this.bytes ? THREE.UnsignedByteType : THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), p = new THREE.Vector3(this.track.x[i], this.track.z[i] + up, -this.track.y[i]), U = this.U, was = [U.uEnv.value, U.uEnvK.value], px = U.uPxH.value; let last = null; U.uPxH.value = size;
