@@ -115,7 +115,7 @@ export class WinterView {
   smash(i) { const s = this.P.snowmen[i]; if (s.gone > 0) return false; s.gone = 1e-3; this._man(i, 0); return true; }
   _man(i, k) { if (!this.men) return; this.men.forEach((t, j) => { const B = this.menBase[j], M = t.mats; for (let e = 0; e < 12; e++) M[i * 16 + e] = B[i * 16 + e] * k; t.redo(); }); }
   update(dt, cam, frustum, second = false) {
-    this.r.getDrawingBufferSize(this._sz); this.uni.uH.value = this._sz.y;
+    this.uni.uH.value = this.r.viewH || this.r.getDrawingBufferSize(this._sz).y;
     for (const t of this.sets) t.update(cam, frustum);
     if (second) return;
     const S = this.santa; this.santaT -= dt;

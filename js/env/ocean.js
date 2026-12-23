@@ -407,7 +407,7 @@ export class Ocean {
     const g = light.ground;
     u.uSunColor.value.set(g[0], g[1], g[2]).multiplyScalar(light.sun);
     // 픽셀 하나의 각도 (화면 높이·시야각에서)
-    const h = this.renderer.getDrawingBufferSize(this._buf || (this._buf = new THREE.Vector2())).y;
+    const h = this.renderer.viewH || this.renderer.getDrawingBufferSize(this._buf || (this._buf = new THREE.Vector2())).y;
     u.uPixAng.value = ((camera.fov * Math.PI) / 180) / Math.max(h, 1);
     // 잔물결: 폰은 두 장을 번갈아 (한 프레임에 한 장)
     const r = this.renderer, prev = r.getRenderTarget();

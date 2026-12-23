@@ -13,6 +13,8 @@ import { readFileSync } from 'node:fs';
 import { ZONES, LAP, zoneAt, airAt } from '../js/env/cityzone.js';
 import { SHAPES, shapeGeo } from '../js/env/cityshape.js';
 import { reach, push, around, crashAngle } from '../js/env/citycam.js';
+import { CityVis, packVis } from '../js/env/cityvis.js';
+import { visKey } from '../tools/build.mjs';
 
 const def = cityDef(), tr = new Track(def), T = buildTerrain(tr, tr.terrainOpts), N = tr.count, dt = 1 / 240;
 tr.rails = new Rails(tr); tr.groundAt = T.heightAt; tr.ground = makeGround(tr, T);
@@ -76,9 +78,19 @@ for (const [s, st] of [[300, 0.5], [1100, -0.6], [1700, 0.6], [2000, 0.4]]) {
   { const O = new tr.obstacles.constructor(); O.add(0, 0, 3, 0, 10).it = { k: 'x' }; assert.ok(push(O, [2.6, 0, 5])[0] > 3.2 && push(O, [1, 0, 5])[0] === 1 && push(O, [2.6, 0, 12])[0] === 2.6, '살짝 묻힌 카메라만 옆으로 밀려남'); assert.ok(reach(O, [6, 0, 5], [0, 0, 5]) < 0.5 && reach(O, [6, 0, 5], [6, 6, 5]) === 1); } // (차는 벽을 보고 섬: 각 0 = 차 뒤 = 벽 반대쪽)
   assert.ok(hit > 100 && out / hit > 0.85, `사고 카메라 ${out}/${hit}`); assert.ok(turn / hit > 0.97, `사람 보는 카메라가 벽을 돌아감 ${turn}/${hit}`); // (둥근 관이 모인 건물의 좁은 틈에선 사방이 막힘)
 }
+{ // 12) 자리마다 보이는 것 표 (v0.212): 지금 건물 자리로 만든 것 · 풀면 그대로 · 길가 가까이 있는 건 빠짐없이 · 표가 없는 자리면 다 그림
+  const V = JSON.parse(readFileSync(new URL('../tools/city-vis.json', import.meta.url), 'utf8')), D = cityScene(tr); assert.equal(V.key, visKey(D.list), '건물 자리가 바뀌었으면 python3 tools/city-vis.py 로 표를 다시 만들 것');
+  const vis = new CityVis(packVis(V), tr), raw = V.see.map((s) => Buffer.from(s, 'base64')), has = (b, i) => !!((b[i >> 3] >> (i & 7)) & 1), n = D.list.length, C = V.cells; assert.equal(V.n, n); assert.equal(C, Math.ceil(tr.length / V.cell));
+  for (const c of [0, 1, 77, C - 1]) for (let i = 0; i < n; i++) assert.equal(has(vis.low[c], i), [c - 1, c, c + 1].some((k) => has(raw[(k + C) % C], i)), `${c} ${i}`);
+  let sum = 0, miss = []; for (let s = 4; s < tr.length; s += 8) { const i = Math.round(s / tr.seg) % N, B = vis.at(tr.x[i], tr.y[i], tr.z[i] + 2.4); assert.ok(B, `${s}m에 표가 없음`); for (let k = 0; k < n; k++) if (has(B, k)) sum++;
+    D.list.forEach((b, k) => { if (!['lamp', 'cone', 'barrel', 'crate'].includes(b.k)) return; const dx = b.x - tr.x[i], dy = b.y - tr.y[i], f = dx * tr.tx[i] + dy * tr.ty[i], l = Math.abs(-dx * tr.ty[i] + dy * tr.tx[i]); if (f > 0 && f < 24 && l < tr.wallHalf + 1 && Math.abs(b.z - tr.z[i]) < 1.5 && !has(B, k)) miss.push([s, b.k, k]); }); }
+  assert.deepEqual(miss, []); const mean = sum / Math.ceil((tr.length - 4) / 8); assert.ok(mean > 60 && mean < 420, `${mean}`);
+  assert.equal(vis.at(tr.x[0], tr.y[0], tr.z[0] + 30), null); assert.equal(vis.at(tr.x[0] + 60 * tr.ty[0], tr.y[0] - 60 * tr.tx[0], tr.z[0] + 2), null); const A = CITY.alley.path[2]; assert.ok(vis.at(A[0], A[1], CITY.street + 2));
+  console.log(`보이는 것 표: ${C}칸 + 골목 ${V.alley}칸 · 자리마다 ${n}개 가운데 ${mean.toFixed(0)}개`);
+}
 // 미리 셈해 둔 파일(dist/city*.json)을 풀면 그 자리에서 셈한 것과 같나 (v0.204)
 for (const top of [1, 2]) {
-  const A = cityScene(tr, top), J = readFileSync(new URL(`../dist/city${top}.json`, import.meta.url), 'utf8'); assert.equal(J, JSON.stringify(packCity(A)), `dist/city${top}.json이 옛것 → python3 tools/stamp.py`);
+  const A = cityScene(tr, top), J = readFileSync(new URL(`../dist/city${top}.json`, import.meta.url), 'utf8'); { const { vis, ...rest } = JSON.parse(J); assert.ok(vis, '보이는 것 표가 없음'); assert.equal(JSON.stringify(rest), JSON.stringify(packCity(A)), `dist/city${top}.json이 옛것 → python3 tools/stamp.py`); }
   const B = run(unpackCity(JSON.parse(J), tr, top)); assert.equal(A.list.length, B.list.length); assert.equal(A.solids.length, B.solids.length);
   A.list.forEach((a, i) => { const b = B.list[i], { geo: ga, ...pa } = a, { geo: gb, ...pb } = b; assert.deepEqual(JSON.parse(JSON.stringify(pa)), pb); if (ga) ga.forEach((G, q) => (2 - q > top ? assert.equal(gb[q], null) : assert.deepEqual([G.P, G.N, G.A, G.I], [gb[q].P, gb[q].N, gb[q].A, gb[q].I]))); });
   A.solids.forEach((a, i) => { const b = B.solids[i]; for (const k of 'xyzrh') assert.ok(Math.abs(a[k] - b[k]) < 0.0006); assert.equal(a.it ? A.list.indexOf(a.it) : -1, b.it ? B.list.indexOf(b.it) : -1); });

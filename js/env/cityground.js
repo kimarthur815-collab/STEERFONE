@@ -32,7 +32,7 @@ void main() {
   float sh = carShade(vW); vec3 col = alb * E * (1. - F) * sh + r * F * mix(sh, 1., .35);
   col += texture2D(uGlowC, (vec2(p.x, -p.y) - uGlowR.xy) * uGlowR.zw).rgb * 4.5 * bar(dr - 7.1, 50., .07, fd) * near;
   // 멀리(고가에서 내려다보는 데): 길거리 불빛과 오가는 차
-  col += (cars(p.y, mod(p.x + 31., 62.) - 31., f.yx) + cars(p.x, mod(p.y + 24., 48.) - 24., f) + (mix(uAir[1], vec3(.7, .15, 1.), .35) * 2.2 * bar(p.x, 62., 9., f.x) * bar(p.y, 7., 2., f.y) + mix(uAir[0], vec3(.1, .35, 1.), .35) * 2.2 * bar(p.y, 48., 8., f.y) * bar(p.x, 9., 2.4, f.x)) * .16 * (.4 + n0)) * (1. - near) * smoothstep(45., 120., L);
+  float fa = (1. - near) * smoothstep(45., 120., L); if (fa > 0.) col += (cars(p.y, mod(p.x + 31., 62.) - 31., f.yx) + cars(p.x, mod(p.y + 24., 48.) - 24., f) + (mix(uAir[1], vec3(.7, .15, 1.), .35) * 2.2 * bar(p.x, 62., 9., f.x) * bar(p.y, 7., 2., f.y) + mix(uAir[0], vec3(.1, .35, 1.), .35) * 2.2 * bar(p.y, 48., 8., f.y) * bar(p.x, 9., 2.4, f.x)) * .16 * (.4 + n0)) * fa;
   gl_FragColor = vec4(cityFog(col, vW), 1.);
 }`;
 
@@ -98,7 +98,7 @@ void main() {
 }`;
 export function tunnelMesh(track, U, low) {
   const G = new THREE.Group(), at = sampler(track), [t0, t1] = track.tunnel, W = CITY.tunnel.wall, P = [], N = [], K = [], I = [], M = 22;
-  const mesh = () => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('aT', new THREE.Float32BufferAttribute(K, 3)); g.setIndex(I); const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { uAir: AIR, uEnv: U.uEnv, uEnvK: U.uEnvK, uNoise: U.uNoise, uTime: U.uTime, uTun: U.uTun }, vertexShader: TUN_VERT, fragmentShader: TUN_FRAG, side: THREE.DoubleSide })); m.frustumCulled = false; G.add(m); };
+  const mesh = () => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('aT', new THREE.Float32BufferAttribute(K, 3)); g.setIndex(I); const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { uAir: AIR, uEnv: U.uEnv, uEnvK: U.uEnvK, uNoise: U.uNoise, uTime: U.uTime, uTun: U.uTun }, vertexShader: TUN_VERT, fragmentShader: TUN_FRAG, side: THREE.DoubleSide })); g.computeBoundingSphere(); G.add(m); };
   // 둥근 굴: 단면이 천장 높이에 맞춰 변함
   const n = Math.round((t1 - t0) / 2), prof = (hh) => Array.from({ length: M + 1 }, (_, j) => { const a = (j / M) * Math.PI, c = Math.cos(a), s = Math.sin(a); return [Math.sign(c) * Math.abs(c) ** (2 / 3.4) * W, Math.abs(s) ** (2 / 2.5) * (hh + 0.35) - 0.35]; });
   for (let i = 0; i <= n; i++) { const s = t0 + ((t1 - t0) * i) / n, p = at(s), Q = prof(CITY.roof - p.z); let len = [0]; for (let j = 1; j <= M; j++) len.push(len[j - 1] + Math.hypot(Q[j][0] - Q[j - 1][0], Q[j][1] - Q[j - 1][1])); for (let j = 0; j <= M; j++) { const [d, z] = Q[j], a = Q[Math.max(0, j - 1)], b = Q[Math.min(M, j + 1)], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1, nd = -dz / l, nz = dx / l; P.push(p.x - p.ty * d, p.z + z, -(p.y + p.tx * d)); N.push(-p.ty * nd, nz, -p.tx * nd); K.push(s, Math.min(len[j], len[M] - len[j]), 1); } }

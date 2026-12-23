@@ -390,7 +390,12 @@ void main() {
   float m = c0.a;
   float n = lum(uv + vec2(0.0, t.y)), e = lum(uv + vec2(t.x, 0.0)), s = lum(uv - vec2(0.0, t.y)), w = lum(uv - vec2(t.x, 0.0));
   float hi = max(max(max(max(n, e), s), w), m), lo = min(min(min(min(n, e), s), w), m), con = hi - lo;
+#ifdef QUICK
+  // (v0.212 도시·낮음) 아주 옅은 가장자리는 그냥 두고, 끝 찾기도 짧게 (사용자 PC에서 2.8 → 2.1ms)
+  if (con >= max(0.0625, 0.125 * hi)) {
+#else
   if (con >= max(0.0312, 0.063 * hi)) {
+#endif
     float ne = lum(uv + t), nw = lum(uv + vec2(-t.x, t.y)), se = lum(uv + vec2(t.x, -t.y)), sw = lum(uv - t);
     float f = clamp(abs((2.0 * (n + e + s + w) + ne + nw + se + sw) / 12.0 - m) / con, 0.0, 1.0);
     f = smoothstep(0.0, 1.0, f);
@@ -404,12 +409,19 @@ void main() {
       float eL = (m + opp) * 0.5, gT = grad * 0.25, d = 1.0, pD = lum(ue + es) - eL, nD = lum(ue - es) - eL;
       bool pE = abs(pD) >= gT, nE = abs(nD) >= gT;
 #define BOTH(k) if (!pE && !nE) { d = k; pD = lum(ue + es * d) - eL; nD = lum(ue - es * d) - eL; pE = abs(pD) >= gT; nE = abs(nD) >= gT;
+#ifdef QUICK
+      BOTH(2.5) BOTH(4.5) } }
+#else
       BOTH(2.5) BOTH(4.5) BOTH(6.5) BOTH(8.5) BOTH(12.5) } } } } }
+#endif
       if (pE != nE && ((pE ? pD : nD) >= 0.0) != (m - eL >= 0.0)) {
         float r = d; bool go = true; // r 반대쪽 끝까지
         if (pE) es = -es;
 #define FAR(k) if (go && r < k) { r = k; go = abs(lum(ue + es * r) - eL) < gT; }
-        FAR(2.5) FAR(4.5) FAR(6.5) FAR(8.5) FAR(12.5)
+        FAR(2.5) FAR(4.5)
+#ifndef QUICK
+        FAR(6.5) FAR(8.5) FAR(12.5)
+#endif
         if (go) r = 20.5;
         fb = max(fb, 0.5 - d / (d + r));
       }
@@ -421,7 +433,7 @@ void main() {
 }`;
 class FinalPass extends Pass {
   // haze·grade: 값(uniforms)을 같이 쓰는 예전 패스들, bloom: 번짐 패스 (더하기 앞까지만 씀), fxaa: 가장자리 다듬기 할지
-  constructor(haze, grade, bloom, fxaa, div = 1, look = '') {
+  constructor(haze, grade, bloom, fxaa, div = 1, look = '', quick = false) {
     super();
     this.needsSwap = false; // (늘 화면으로 나가니 바꿔 쓸 그림판이 필요 없음 — 큰 그림판 두 장을 번갈아 쓰던 것 → 한 장)
     this.div = div;
@@ -440,13 +452,19 @@ class FinalPass extends Pass {
     this.quad.material.defines[fxaa ? 'LUMA' : 'SHARP_BLUR'] = 1; if (look) this.quad.material.defines[`LOOK_${look}`] = 1;
     if (fxaa) {
       this.ldr = new THREE.WebGLRenderTarget(4, 4, { type: THREE.UnsignedByteType, depthBuffer: false });
-      this.fx = quad({ tDiffuse: { value: this.ldr.texture }, resolution: { value: new THREE.Vector2(1, 1) } }, QUAD_VERT, FXAA_FRAG);
+      this.fx = quad({ tDiffuse: { value: this.ldr.texture }, resolution: { value: new THREE.Vector2(1, 1) } }, QUAD_VERT, FXAA_FRAG); if (quick) this.fx.material.defines.QUICK = 1;
     }
   }
   setSize(w, h) {
+    if (this.small) { this._up(); this.up.setSize(w, h); } else if (this.up) this.up.setSize(1, 1);
     this.bloom.setSize(Math.max(64, w / this.div), Math.max(64, h / this.div)); this.uRes.value.set(w, h);
     this.half.setSize(Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2))); // (UnrealBloomPass 첫 크기와 같게)
     if (this.ldr) { this.ldr.setSize(w, h); this.fx.material.uniforms.resolution.value.set(1 / w, 1 / h); }
+  }
+  // (v0.212) 화면보다 작게 그릴 때(자동 해상도): 다 된 그림을 작은 판에 받아 화면 크기로 늘려 그림
+  _up() {
+    if (this.up) return; this.up = new THREE.WebGLRenderTarget(4, 4, { type: THREE.UnsignedByteType, depthBuffer: false });
+    this.cp = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { tDiffuse: { value: this.up.texture } }, vertexShader: QUAD_VERT, fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 vUv; void main() { gl_FragColor = vec4(textureLod(tDiffuse, vUv, 0.0).rgb, 1.0); }', toneMapped: false, depthTest: false, depthWrite: false }));
   }
   // UnrealBloomPass.render에서 마지막 '화면에 더하기'만 뺀 것 (결과 = renderTargetsHorizontal[0])
   _bloom(r, src) {
@@ -471,8 +489,11 @@ class FinalPass extends Pass {
     if (this.uBlur.value > 0.001 || this.div > 1) { this.hq.material.uniforms.tDiffuse.value = raw; renderer.setRenderTarget(this.half); this.hq.render(renderer); src = this.half.texture; }
     this._bloom(renderer, src);
     this.u.tDiffuse.value = raw; this.u.toneMappingExposure.value = renderer.toneMappingExposure;
-    renderer.setRenderTarget(this.fx ? this.ldr : out); this.quad.render(renderer);
-    if (this.fx) { renderer.setRenderTarget(out); this.fx.render(renderer); }
+    if (renderer.warm) this._up(); // (늘리는 셰이더도 미리)
+    const end = this.small && !out ? this.up : out;
+    renderer.setRenderTarget(this.fx ? this.ldr : end); this.quad.render(renderer);
+    if (this.fx) { renderer.setRenderTarget(end); this.fx.render(renderer); }
+    if (end !== out || renderer.warm) { renderer.setRenderTarget(out); this.cp.render(renderer); }
     renderer.autoClear = auto;
   }
 }
@@ -481,7 +502,7 @@ export class Post {
   // samples: MSAA (PC), fxaa: 폰·태블릿은 MSAA 대신 FXAA (깊이 복사 문제·대역폭 줄이기)
   // overlay: { scene, near, far } 가까운 것(운전석)을 따로 그릴 때 (차 미리보기 1인칭). flat: 깊이를 안 봄 — 먼 곳 공기 없이, 속도 흐림은 화면 전체에 (게임)
   //   meterMinY: 화면 아래 이만큼은 측광에서 뺌
-  constructor(renderer, scene, camera, sky, { samples = 4, fxaa = false, overlay = null, flat = false, meterMinY = 0, bloomDiv = 1, look = '' } = {}) {
+  constructor(renderer, scene, camera, sky, { samples = 4, fxaa = false, overlay = null, flat = false, meterMinY = 0, bloomDiv = 1, look = '', quick = false } = {}) {
     this.renderer = renderer;
     this.camera = camera;
     this.sky = sky;
@@ -495,7 +516,7 @@ export class Post {
     this.composer = new EffectComposer(renderer, rt);
     this.composer.addPass(new RenderPass(scene, camera));
     if (overlay) this.composer.addPass(new OverlayPass(overlay.scene, camera, overlay.near, overlay.far));
-    if (fast) { this._fast(renderer, size, fxaa, meterMinY, bloomDiv, look); return; } // (v0.101 게임)
+    if (fast) { this._fast(renderer, size, fxaa, meterMinY, bloomDiv, look, quick); return; } // (v0.101 게임)
     this.haze = new ShaderPass(HAZE);
     this.flat = flat;
     if (flat) this.haze.material.defines.FLAT = 1; // (v0.092 예전 게임은 운전석을 따로 그리며 깊이를 지워서 늘 이 모습이었음 — 그대로)
@@ -520,17 +541,19 @@ export class Post {
 
   // (v0.101) 게임: 묶은 후처리. haze·grade는 값만 (scene.js가 uBlur·uLift 등을 씀)
   // bloomDiv: 2면 번짐을 4분의 1 크기에서 (v0.102 아주 낮음)
-  _fast(renderer, size, fxaa, meterMinY, bloomDiv, look) {
+  _fast(renderer, size, fxaa, meterMinY, bloomDiv, look, quick) {
     this.haze = new ShaderPass(HAZE); this.grade = new ShaderPass(GRADE);
     this.meter = new MeterPass(); this.meter.meterQuad.material.uniforms.uMinY.value = meterMinY;
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), ...POST.bloom);
     this.composer.addPass(this.meter);
-    this.final = new FinalPass(this.haze, this.grade, this.bloom, fxaa, bloomDiv, look);
+    this.final = new FinalPass(this.haze, this.grade, this.bloom, fxaa, bloomDiv, look, quick);
     this.composer.addPass(this.final);
     this.exposure = 1; this.night = 0;
   }
 
-  setSize(w, h) {
+  // small: 화면보다 작게 그려서 늘려 보여 줌 (자동 해상도, 게임만)
+  setSize(w, h, small = false) {
+    if (this.final) this.final.small = small;
     this.composer.setSize(w, h);
   }
 

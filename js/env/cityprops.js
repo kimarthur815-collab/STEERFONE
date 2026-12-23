@@ -18,8 +18,8 @@ export class CityProps {
   constructor(towers, track, brk) { this.T = towers; this.tr = track; this.brk = brk; this.L = []; this.g = {}; this.q = {}; this.near = []; this.a = new THREE.Vector3(); this.b = new THREE.Vector3(); this.c = new THREE.Vector3(); this.M = new THREE.Matrix4(); this.D = new THREE.Quaternion(); }
   // p가 속도 (vx, vy)인 차에 치임 (게임 좌표). side: 차 가운데에서 옆으로 비낀 정도 −1(오른쪽)~1(왼쪽)
   hit(p, vx, vy, side) {
-    const M = this.T.mesh, old = this.L.find((o) => o.p === p), K = KIND[p.k], sp = Math.hypot(vx, vy); if (old && old.tree) return;
-    let o = old; if (!o) { const m0 = new THREE.Matrix4(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(); M.getMatrixAt(p.item.id, m0); m0.decompose(P, Q, S); o = { p, m0, P, Q, S, t: 0 }; this.L.push(o); this.T.mark(p, p.k !== 'cone' && p.k !== 'trash'); } // (불 켜진 것은 깜빡거림)
+    const M = p.item.mesh, old = this.L.find((o) => o.p === p), K = KIND[p.k], sp = Math.hypot(vx, vy); if (old && old.tree) return;
+    let o = old; if (!o) { const m0 = new THREE.Matrix4(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(); M.getMatrixAt(p.item.id, m0); m0.decompose(P, Q, S); o = { p, m0, P, Q, S, t: 0 }; this.L.push(o); this.T.loose(p.item, true); this.T.mark(p, p.k !== 'cone' && p.k !== 'trash'); } // (불 켜진 것은 깜빡거림)
     if (!K) { o.tree = true; o.ax = new THREE.Vector3(vx, 0, -vy).normalize(); o.ax.set(o.ax.z, 0, -o.ax.x); this._burst(p, vx, vy, { glass: 0, goods: 0, spark: 40, neon: 26 }); return; }
     if (!old) { const B = M.getBoundingBoxAt(p.item.L.find((id) => id >= 0), new THREE.Box3()), h = B.getSize(new THREE.Vector3()).multiply(o.S).multiplyScalar(0.5); o.o = B.getCenter(new THREE.Vector3()).multiply(o.S); o.c = o.o.clone().applyQuaternion(o.Q).add(o.P); o.v = new THREE.Vector3(); o.w = new THREE.Vector3(); o.K = K; o.I = ((h.x * h.x + h.y * h.y + h.z * h.z) * 2) / 9; o.hy = h.y; o.r = Math.max(h.x, h.z); // I: 도는 데 드는 힘 (세 축 평균)
       o.pt = p.k === 'cone' ? [[1, -1, 1], [1, -1, -1], [-1, -1, 1], [-1, -1, -1], [0, 1, 0]] : p.k === 'barrel' ? [1, -1].flatMap((y) => Array.from({ length: 8 }, (_, i) => [Math.cos((i * TAU) / 8), y, Math.sin((i * TAU) / 8)])) : [1, -1].flatMap((x) => [1, -1].flatMap((y) => [[x, y, 1], [x, y, -1]])); o.pt = o.pt.map((q) => new THREE.Vector3(...q).multiply(h)); }
@@ -44,7 +44,7 @@ export class CityProps {
     if (!(dt > 0)) return; for (const o of this.L) { o.t += dt;
       if (o.tree) { if (o.t < TREE.t + 0.9) this._fall(o); continue; }
       if (o.again > 0) o.again -= dt; else for (const c of cars) { if (!c || c.gone || c.sky > 0.4) continue; const dx = o.c.x - c.x, dy = -o.c.z - c.y; if (dx * dx + dy * dy > 26 || o.c.y - o.hy > c.z + 1.1 || o.c.y < c.z - 1) continue; const ch = Math.cos(c.heading), sh = Math.sin(c.heading), f = dx * ch + dy * sh, l = -dx * sh + dy * ch, r = o.r * 0.7; if (Math.abs(f) > c.p.halfLength + r || Math.abs(l) > c.p.halfWidth + r) continue; const vx = c.u * ch - c.v * sh, vy = c.u * sh + c.v * ch; if ((vx - o.v.x) * dx + (vy + o.v.z) * dy < 1.5) continue; this.hit(o.p, vx, vy, Math.max(-1, Math.min(1, l / (c.p.halfWidth + r)))); break; }
-      if (o.still > 0.5) continue; const n = Math.max(1, Math.ceil(dt * 90)), h = Math.min(dt, 0.1) / n; for (let i = 0; i < n; i++) this._sub(o, h); const a = this.a.copy(o.o).applyQuaternion(o.Q); this.T.mesh.setMatrixAt(o.p.item.id, this.M.compose(this.b.copy(o.c).sub(a), o.Q, o.S)); }
+      if (o.still > 0.5) continue; const n = Math.max(1, Math.ceil(dt * 90)), h = Math.min(dt, 0.1) / n; for (let i = 0; i < n; i++) this._sub(o, h); const a = this.a.copy(o.o).applyQuaternion(o.Q); o.p.item.mesh.setMatrixAt(o.p.item.id, this.M.compose(this.b.copy(o.c).sub(a), o.Q, o.S)); }
   }
   _sub(o, h) {
     const K = o.K, v = o.v, w = o.w, c = o.c, r = this.a, vp = this.b, x = this.c; v.y -= G * h; v.multiplyScalar(Math.exp(-0.12 * h)); w.multiplyScalar(Math.exp(-0.35 * h)); c.addScaledVector(v, h); const W = w.length(); if (W > 1e-4) o.Q.premultiply(this.D.setFromAxisAngle(x.copy(w).divideScalar(W), W * h)).normalize();
@@ -59,12 +59,12 @@ export class CityProps {
   }
   // 네온 나무: 밑동에서 꺾여 점점 빠르게 넘어가고, 땅에 닿으며 한 번 들썩
   _fall(o) {
-    const u = o.t / TREE.t, a = u < 1 ? TREE.a * u ** 2.4 : TREE.a - 0.07 * Math.abs(Math.sin((u - 1) * 7)) * Math.exp(-(u - 1) * 5), P = o.P; this.T.mesh.setMatrixAt(o.p.item.id, this.M.makeTranslation(P.x, P.y, P.z).multiply(new THREE.Matrix4().makeRotationAxis(o.ax, a)).multiply(new THREE.Matrix4().makeTranslation(-P.x, -P.y, -P.z)).multiply(o.m0));
+    const u = o.t / TREE.t, a = u < 1 ? TREE.a * u ** 2.4 : TREE.a - 0.07 * Math.abs(Math.sin((u - 1) * 7)) * Math.exp(-(u - 1) * 5), P = o.P; o.p.item.mesh.setMatrixAt(o.p.item.id, this.M.makeTranslation(P.x, P.y, P.z).multiply(new THREE.Matrix4().makeRotationAxis(o.ax, a)).multiply(new THREE.Matrix4().makeTranslation(-P.x, -P.y, -P.z)).multiply(o.m0));
     if (u >= 1 && !o.land) { o.land = true; if (this.thud) this.thud(P.x + o.p.h * 0.4 * -o.ax.z, -(P.z + o.p.h * 0.4 * o.ax.x), o.p.k); const br = this.brk, p = o.p, t = br.U.uTime.value, dx = -o.ax.z, dz = o.ax.x; for (let i = 0; i < 30 * br.k; i++) { const s = rnd(0.4, 1) * p.h, e = rnd(-1, 1) * p.w * 0.25, x = P.x + dx * s - dz * e, z = P.z + dz * s + dx * e, c = LEDC[Math.floor((R() < 0.6 ? p.hue : p.hue2) * 10) % 10]; br.bits.add({ x, y: p.z + 0.4, z, vx: rnd(-2.4, 2.4), vy: rnd(1, 3.4), vz: rnd(-2.4, 2.4), s: [rnd(0.05, 0.22), 0.04, 0.04], c: c.map((q) => q * 1.4), a: 1, f: p.z }); br.dust.add(x, p.z + 0.3, z, t, rnd(-3, 3), rnd(1, 4), rnd(-3, 3), p.z, 0.012, 1.2, 1); } }
   }
   // 지금 있는 자리 (안 치였으면 처음 자리)
   at(p) { const o = this.L.find((e) => e.p === p); return o && o.c ? { x: o.c.x, y: -o.c.z } : p; }
   // 제자리로 (둘레에 차가 없을 때 cityworld.js가 부름)
-  back(p) { const i = this.L.findIndex((o) => o.p === p); if (i < 0) return; this.T.mesh.setMatrixAt(p.item.id, this.L[i].m0); this.T.mark(p, false); this.L.splice(i, 1); }
+  back(p) { const i = this.L.findIndex((o) => o.p === p); if (i < 0) return; p.item.mesh.setMatrixAt(p.item.id, this.L[i].m0); this.T.mark(p, false); this.T.loose(p.item, false); this.L.splice(i, 1); }
   clear() { for (const o of this.L.slice()) this.back(o.p); }
 }

@@ -58,11 +58,11 @@ float carShade(vec3 w) { vec4 a, b, h, hw = vec4(uLampD[0].w, uLampD[1].w, uLamp
 vec2 drops(vec2 p, float t) { vec2 g = vec2(0.); for (int i = 0; i < DROPS; i++) { vec2 c = floor(p), e = fract(p) - .5; float k = h12(c + float(i) * 17.), q = t * (1.1 + k * .5) + k * 9., a = fract(q); e -= (h22(c + floor(q) * 3.1) - .5) * .5; float r = length(e), w = sin((r - a * .42) * 60.) * smoothstep(.06, .0, abs(r - a * .42)) * (1. - a); g += e / (r + 1e-3) * w; p = p * 1.7 + 3.3; } return g; }
 // 흐린 단계는 표본마다 위아래 중 한 단계만 골라 읽음 (넷을 더하면 두 단계를 섞어 읽은 것과 같음 — 반정밀 그림은 두 단계를 섞어 읽으면 인텔 내장 그래픽에서 두 배 걸림)
 vec3 wetRefl(vec3 V, float L, vec2 dn, float rough, float wet) {
-  if (uRain > .01) dn += drops(vW.xz * 2.6, uTime) * .020 * uRain * wet * smoothstep(34., 6., L);
+  if (uRain > .01 && wet > .04 && L < 34.) dn += drops(vW.xz * 2.6, uTime) * .020 * uRain * wet * smoothstep(34., 6., L);
   float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))), k = 0., cv = 0.; vec3 r = vec3(0.), e = vec3(0.);
 #ifdef MIRROR
   k = smoothstep(1.5, .5, abs(dot(vW, uReflP.xyz) - uReflP.w));
-  if (k > 0.) { vec2 uv = vR.xy / vR.w; float ws = 0.; for (int i = 0; i < TAPS; i++) { float t = (float(i) + jit) / float(TAPS) - .42, w = exp(-t * t * 5.); vec4 m = textureLod(uRefl, uv + vec2(dn.x, dn.y + t * (.03 + rough * .34)), floor(rough * BLUR + (float(i) + jit) / float(TAPS))); r += w * min(m.rgb, 9.); cv += w * min(m.a, 1.); ws += w; } r /= ws; cv *= k / ws; }
+  if (k > 0.) { vec2 uv = vR.xy / vR.w; float ws = 0.; for (int i = 0; i < TAPS; i++) { float t = (float(i) + jit) / float(TAPS) - .42, w = max(1. - 2.7 * t * t, .05); vec4 m = textureLod(uRefl, uv + vec2(dn.x, dn.y + t * (.03 + rough * .34)), floor(rough * BLUR + (float(i) + jit) / float(TAPS))); r += w * min(m.rgb, 9.); cv += w * min(m.a, 1.); ws += w; } r /= ws; cv *= k / ws; }
 #endif
 #ifdef LOW
   if (cv < .99) e = min(textureLod(uEnv, vec3(V.x + dn.x * 9., -V.y + .10 * rough, V.z + dn.y * 9.), 1.7 + rough * 3.6).rgb, 7.) * uEnvK; // (낮음: 거울엔 가까운 것만 그림 — 빈 데(먼 건물·하늘)는 둘레 비침으로)
@@ -74,23 +74,26 @@ vec3 wetRefl(vec3 V, float L, vec2 dn, float rough, float wet) {
 
 // ---------- 노면 ----------
 // 구역 색 둘은 2m마다 있는 정점에서 셈 (12m에 걸쳐 천천히 바뀜)
-const ROAD_VERT = `${ZONE_GLSL} varying vec3 vW, vZa, vZb; varying vec2 vUv; varying vec4 vR; uniform mat4 uReflM; uniform vec2 uTun; void main() { vUv = uv; vW = position; vR = uReflM * vec4(position, 1.); float s = uv.x, tun = smoothstep(uTun.x - 12., uTun.x + 14., s) * smoothstep(uTun.y + 12., uTun.y - 14., s); vZa = mix(zoneA(s), tunCol((s - uTun.x) / (uTun.y - uTun.x)), tun); vZb = zoneB(s); gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }`;
+//   (v0.212 빠르게) 터널 안인지와 밤공기 색·짙기도 정점에서: 멀리서만 짙어지는 값이라 2m 간격이면 충분함
+const ROAD_VERT = `${CITY_GLSL} ${ZONE_GLSL} varying vec3 vW, vZa, vZb; varying vec2 vUv; varying vec4 vR, vAir; varying float vTun; uniform mat4 uReflM; uniform vec2 uTun; void main() { vUv = uv; vW = position; vR = uReflM * vec4(position, 1.); vec3 e = position - cameraPosition; float L = length(e); vAir = vec4(nightAir(e / L), exp(-L * .0024 * exp(-max(position.y - 30., 0.) * .0045))); float s = uv.x, tun = vTun = smoothstep(uTun.x - 12., uTun.x + 14., s) * smoothstep(uTun.y + 12., uTun.y - 14., s); vZa = mix(zoneA(s), tunCol((s - uTun.x) / (uTun.y - uTun.x)), tun); vZb = zoneB(s); gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }`;
 const ROAD_FRAG = /* glsl */ `
 ${CITY_GLSL} ${WET_GLSL}
-uniform float uHalf, uLen; uniform vec2 uTun; varying vec2 vUv; varying vec3 vZa, vZb;
+uniform float uHalf, uLen; varying vec2 vUv; varying vec3 vZa, vZb; varying vec4 vAir; varying float vTun;
 void main() {
   vec3 V = vW - cameraPosition; float L = length(V); V /= L;
-  float d = vUv.y - uHalf, s = vUv.x, ad = abs(d); vec2 fw = fwidth(vec2(d, s)); float tun = smoothstep(uTun.x - 12., uTun.x + 14., s) * smoothstep(uTun.y + 12., uTun.y - 14., s);
+  float d = vUv.y - uHalf, s = vUv.x, ad = abs(d); vec2 fw = fwidth(vec2(d, s)), i2 = 1. / max(fw, 1e-4); float tun = vTun;
   vec4 a = texture2D(uNoise, vW.xz * .021), b = texture2D(uNoise, vW.xz * .13 + .3), c = texture2D(uNoise, vW.xz * 1.9);
   // 물 고인 데(거울) ↔ 젖은 아스팔트(길게 번짐). 터널 안은 덜 젖음
   float wet = smoothstep(.36, .60, a.r * .62 + b.r * .38 + .10 * smoothstep(uHalf - 3.1, uHalf - .7, ad)) * (1. - .55 * tun), rough = mix(.62, .05, wet);
-  float edge = bar(ad - uHalf + 2.02, 50., .14, fw.x), line = max(max(bar(d, 50., .13, fw.x), bar(ad - uHalf * .5 + .9, 50., .13, fw.x)) * step(.55, fract(s / 11.)), edge) * (.62 + .38 * smoothstep(.25, .5, c.a + b.g * .4));
+  // 줄 넷을 한꺼번에 (픽셀을 덮는 몫): 가장자리 · 가운데 · 차로 · 박힌 빛
+  vec4 lh = vec4(.07, .065, .065, .0375), lc = min(clamp((lh - abs(vec4(ad - uHalf + 2.02, d, ad - uHalf * .5 + .9, ad - uHalf + 1.64))) * i2.x + .5, 0., 1.), 2. * lh * i2.x);
+  float line = max(max(lc.y, lc.z) * step(.55, fract(s / 11.)), lc.x) * (.62 + .38 * smoothstep(.25, .5, c.a + b.g * .4));
   // 출발선 바둑무늬 · 앞쪽 화살표
   float sa = s > uLen * .5 ? s - uLen : s; if (abs(sa) < .75 && ad < uHalf - 1.8) line = mix(.04, 1., mod(floor(sa / .75 + 9.) + floor(d / .5625 + 40.), 2.));
   rough = mix(rough, .30, line * .7);
-  float joint = bar(s + .05 * step(.5, fract(d * 4.)), 24., .10, fw.y);
+  float joint = min(clamp((.05 - 24. * abs(fract((s + .05 * step(.5, fract(d * 4.))) / 24. + .5) - .5)) * i2.y + .5, 0., 1.), .10 * i2.y);
   vec2 dn = (c.gb - .5) * vec2(.45, 1.) * mix(.030, .0030, wet) + (b.gb - .5) * vec2(.35, 1.) * mix(.014, .0040, wet);
-  float up = clamp(-V.y, 0., 1.); vec3 r = wetRefl(V, L, dn, rough, wet); float F = mix(.10, .96, powp(max(1. - up, 0.), 3.2)) * mix(.55, 1., wet) * (1. - .30 * joint);
+  float up = 1. - clamp(-V.y, 0., 1.); vec3 r = wetRefl(V, L, dn, rough, wet); float F = mix(.10, .96, up * up * up * (.8 + .2 * up)) * mix(.55, 1., wet) * (1. - .30 * joint);
   // 물 밑 아스팔트: 가로등·벽 LED·가게 불빛
   vec3 alb = mix(vec3(.020, .021, .026) * (.55 + .9 * c.a), vec3(.30, .31, .36), line);
   float ls = (fract((s - 14.) / 34. + .5) - .5) * 4., lamp = exp(-ls * ls) * (1. - tun);
@@ -98,8 +101,8 @@ void main() {
   vec3 E = za * mix(.16, .55, tun) + vec3(.10, .08, .22) + mix(vec3(.90, .86, 1.), zb, .35) * lamp * .55 + mix(za, vec3(1.), .3) * .8 * exp(-max(uHalf - ad, 0.) * .8) + glowAt(vW.xz).rgb * step(vW.y, 11.5) * step(9., vW.y) * .8 + lampPools(vW) * 4.;
   float sh = carShade(vW); vec3 col = alb * E * (1. - .6 * joint) * (1. - F) * sh + r * F * mix(sh, 1., .35);
   // 노면에 박힌 빛 토막: 앞으로 달려 나감
-  { float fd = max(fw.y / 1.1, 0.), on = bar(ad - uHalf + 1.64, 50., .075, fw.x) * bar(s, 3.2, 1.1, fw.y), g = smoothstep(.32, .0, abs(fract(s * .0125 - uTime * .62) - .5)); col += mix(za, zb, g * .6) * on * (.55 + 3.6 * g) * (1. - .5 * smoothstep(.6, 2., fd)); }
-  gl_FragColor = vec4(cityFog(col, vW), 1.);
+  { float fd = max(fw.y / 1.1, 0.), on = lc.w * bar(s, 3.2, 1.1, fw.y), g = smoothstep(.32, .0, abs(fract(s * .0125 - uTime * .62) - .5)); col += mix(za, zb, g * .6) * on * (.55 + 3.6 * g) * (1. - .5 * smoothstep(.6, 2., fd)); }
+  gl_FragColor = vec4(mix(vAir.rgb, clamp(col, 0., 40.), vAir.a), 1.);
 }`;
 export function roadMesh(track, s0, s1, U, mirror = true, low = false) {
   const W = track.wallHalf, m = new THREE.Mesh(ribbon(track, s0, s1, [[-W - 0.3, 0], [W + 0.3, 0]]), new THREE.ShaderMaterial({ defines: { ...(mirror && { MIRROR: 1 }), ...(low && { LOW: 1 }) }, uniforms: { uAir: AIR, ...wetUniforms(U), uHalf: { value: W + 0.3 }, uLen: { value: track.length }, uTun: U.uTun }, vertexShader: ROAD_VERT, fragmentShader: ROAD_FRAG, side: THREE.DoubleSide })); m.frustumCulled = false; m.renderOrder = 1; return m;
@@ -150,20 +153,23 @@ export const deckProf = (w, t = 2.1) => { const R = [[w, 0.02, 1], [w + 0.14, -0
 // ---------- 난간: 4m 판마다 휜 벽 + 손잡이 관 둘 + 기둥 (물리는 js/rails.js, 부서지는 짜임은 js/env/railview.js와 같음) ----------
 const BARRIER = [[0.02, 0, 0], [0.045, 0.12, 0], [0.09, 0.3, 0], [0.15, 0.5, 0], [0.19, 0.68, 0], [0.2, 0.8, 1], [0.235, 0.895, 1], [0.31, 0.925, 1], [0.385, 0.89, 1], [0.44, 0.7, 1], [0.49, 0.36, 1], [0.5, -0.02, 1]];
 export class CityRail {
-  constructor(track, U, rails = null, { s0 = 0, s1 = track.length, fine = true, chunk = 40 } = {}) {
+  constructor(track, U, rails = null, { s0 = 0, s1 = track.length, fine = true, chunk = 24 } = {}) {
     this.track = track; this.rails = rails; this.W = track.wallHalf; this.n = rails ? rails.n : Math.round(track.length / 4); this.len = track.length / this.n; this.group = new THREE.Group(); this.mat = wallMaterial(U); this.debris = []; this.at = sampler(track);
     this.rows = fine ? 4 : 2; this.S = [...section(BARRIER), ...section(tubeProf(0.33, 1.2, 0.026, 3, fine ? 5 : 3)), ...section(tubeProf(0.36, 1.46, 0.045, 3, fine ? 6 : 4))]; const R = this.rows, k0 = Math.max(0, Math.floor(s0 / this.len)), k1 = Math.min(this.n, Math.ceil(s1 / this.len)); this.F = new Float32Array(this.n * R * 5);
     for (let k = 0; k < this.n; k++) for (let j = 0; j < R; j++) { const p = this.at((k + j / (R - 1)) * this.len); this.F.set([p.x, p.y, p.z, -p.ty, p.tx], (k * R + j) * 5); }
     this.nv = this.S.length * 2 * R + 16; const uv = [], part = [], ix = []; this.uv0 = uv; this.ix = ix; // 판 하나의 점 순서: 단면 조각마다 R줄 × 2, 그 뒤 기둥 두 개
     this.S.forEach(([a, b, p], q) => { const o = q * 2 * R; for (let j = 0; j < R; j++) for (const e of [a, b]) { uv.push([j / (R - 1), e[4]]); part.push(p); } for (let j = 0; j < R - 1; j++) { const v = o + j * 2; ix.push(v, v + 1, v + 2, v + 2, v + 1, v + 3); } });
     for (let h = 0; h < 2; h++) { const o = uv.length; for (let i = 0; i < 8; i++) { uv.push([0.25 + h * 0.5, 0]); part.push(3); } for (const [a, b] of [[0, 1], [2, 3]]) for (let j = 0; j < 1; j++) ix.push(o + a, o + b, o + a + 4, o + a + 4, o + b, o + b + 4); }
+    // 멀리서와 길 거울에서 쓰는 간단한 짜임 (v0.212, 같은 점을 같이 씀): 벽은 안쪽·윗·바깥 세 면, 손잡이 관은 세모, 가운데 줄과 기둥은 뺌 → 판 하나에 삼각형 140개 대신 18개
+    const nt = [fine ? 5 : 3, fine ? 6 : 4], run3 = (o, n) => [0, 1, 2].map((k) => [o + Math.floor((k * n) / 3), o + Math.floor(((k + 1) * n) / 3) - 1]), B = BARRIER.length - 1; this.fx = [];
+    for (const [q0, q1] of [[0, 4], [5, 8], [9, B - 1], ...run3(B, nt[0]), ...run3(B + nt[0], nt[1])]) { const a = q0 * 2 * R, b = q1 * 2 * R + 1, c = a + (R - 1) * 2, d = b + (R - 1) * 2; this.fx.push(a, b, c, c, b, d); }
     this.part0 = part; this.beams = []; for (let k = k0; k < k1; k += chunk) this.beams.push(this._chunk(k, Math.min(k1, k + chunk)));
   }
   _chunk(k0, k1) {
-    const np = k1 - k0, nv = this.nv, tot = np * 2 * nv, P = new Float32Array(tot * 3), N = new Float32Array(tot * 3), U = new Float32Array(tot * 2), K = new Float32Array(tot), I = new Uint32Array(np * 2 * this.ix.length), g = new THREE.BufferGeometry(), ch = { k0, k1, np, g };
+    const np = k1 - k0, nv = this.nv, tot = np * 2 * nv, P = new Float32Array(tot * 3), N = new Float32Array(tot * 3), U = new Float32Array(tot * 2), K = new Float32Array(tot), I = new Uint32Array(np * 2 * this.ix.length), J = new Uint32Array(np * 2 * this.fx.length), g = new THREE.BufferGeometry(), ch = { k0, k1, np, g };
     g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.BufferAttribute(U, 2)); g.setAttribute('part', new THREE.BufferAttribute(K, 1)); g.setIndex(new THREE.BufferAttribute(I, 1));
-    for (const side of [0, 1]) for (let k = k0; k < k1; k++) { const o = (side * np + k - k0) * nv; for (let v = 0; v < nv; v++) { U[(o + v) * 2] = (k + this.uv0[v][0]) * this.len; U[(o + v) * 2 + 1] = this.uv0[v][1]; K[o + v] = this.part0[v]; } this.ix.forEach((x, i) => { I[(side * np + k - k0) * this.ix.length + i] = o + x; }); this._panel(ch, side, k); }
-    g.computeBoundingSphere(); g.boundingSphere.radius += 1.5; ch.mesh = new THREE.Mesh(g, this.mat); ch.mesh.receiveShadow = false; this.group.add(ch.mesh); return ch;
+    for (const side of [0, 1]) for (let k = k0; k < k1; k++) { const o = (side * np + k - k0) * nv; for (let v = 0; v < nv; v++) { U[(o + v) * 2] = (k + this.uv0[v][0]) * this.len; U[(o + v) * 2 + 1] = this.uv0[v][1]; K[o + v] = this.part0[v]; } this.ix.forEach((x, i) => { I[(side * np + k - k0) * this.ix.length + i] = o + x; }); this.fx.forEach((x, i) => { J[(side * np + k - k0) * this.fx.length + i] = o + x; }); this._panel(ch, side, k); }
+    g.computeBoundingSphere(); g.boundingSphere.radius += 1.5; const f = (ch.far = new THREE.BufferGeometry()); for (const n in g.attributes) f.setAttribute(n, g.attributes[n]); f.setIndex(new THREE.BufferAttribute(J, 1)); f.boundingSphere = g.boundingSphere; ch.mesh = new THREE.Mesh(g, this.mat); ch.mesh.receiveShadow = false; this.group.add(ch.mesh); return ch;
   }
   // 판 k의 점과 법선. 뚫린 판은 한 점으로 모음. out·at: 날아가는 조각용
   _panel(ch, side, k, out = ch.g.attributes.position.array, nor = ch.g.attributes.normal.array, o = (side * ch.np + k - ch.k0) * this.nv, whole = false) {
@@ -175,11 +181,13 @@ export class CityRail {
   _of(k) { return this.beams.find((b) => k >= b.k0 && k < b.k1); }
   apply(e) {
     if (!this.rails) return; const set = new Set();
-    if (e.t === 'reset') { for (const b of this.beams) { for (const side of [0, 1]) for (let k = b.k0; k < b.k1; k++) this._panel(b, side, k); set.add(b); } for (const d of this.debris) { this.group.remove(d.m); d.m.geometry.dispose(); } this.debris.length = 0; }
-    else { if (e.t === 'break') this._fly(e); for (let j = e.k - 2; j <= e.k + 2; j++) { const q = this.rails.wrap(j), b = this._of(q); if (b) { this._panel(b, e.side, q); set.add(b); } } }
+    if (e.t === 'reset') { for (const b of this.beams) { for (const side of [0, 1]) for (let k = b.k0; k < b.k1; k++) this._panel(b, side, k); set.add(b); for (const n of ['position', 'normal']) b.g.attributes[n].clearUpdateRanges(); } for (const d of this.debris) { this.group.remove(d.m); d.m.geometry.dispose(); } this.debris.length = 0; }
+    else { if (e.t === 'break') this._fly(e); for (let j = e.k - 2; j <= e.k + 2; j++) { const q = this.rails.wrap(j), b = this._of(q); if (b) { this._panel(b, e.side, q); set.add(b); for (const n of ['position', 'normal']) b.g.attributes[n].addUpdateRange((e.side * b.np + q - b.k0) * this.nv * 3, this.nv * 3); } } } // (바뀐 판 다섯 장만 다시 올림 — 예전엔 덩이째)
     for (const b of set) { b.g.attributes.position.needsUpdate = true; b.g.attributes.normal.needsUpdate = true; }
   }
   cull() { /* 덩어리는 화면 밖이면 저절로 안 그려짐 */ }
+  // 카메라(세상 좌표)에서 60m 안쪽만 자세한 짜임으로. cam이 없으면 다 간단하게 (길 거울)
+  lod(cam) { for (const b of this.beams) { const q = b.g.boundingSphere, k = cam ? q.center.distanceTo(cam) - q.radius : 99, on = k < (b.near ? 66 : 60); if (cam) b.near = on; b.mesh.geometry = on ? b.g : b.far; } }
   _fly(e) {
     const nv = this.nv, P = new Float32Array(nv * 3), N = new Float32Array(nv * 3); this._panel(null, e.side, e.k, P, N, 0, true); const c = new THREE.Vector3(); for (let i = 0; i < P.length; i += 3) { c.x += P[i]; c.y += P[i + 1]; c.z += P[i + 2]; } c.multiplyScalar(3 / P.length);
     const sg = e.side ? -1 : 1, f = e.k * this.rows * 5, ox = this.F[f + 3] * sg, oz = -this.F[f + 4] * sg, U = new Float32Array(nv * 2), K = new Float32Array(this.part0); for (let v = 0; v < nv; v++) { const b = Math.sin(Math.PI * this.uv0[v][0]) * 0.5; P[v * 3] += ox * b - c.x; P[v * 3 + 1] -= c.y; P[v * 3 + 2] += oz * b - c.z; U[v * 2] = (e.k + this.uv0[v][0]) * this.len; U[v * 2 + 1] = this.uv0[v][1]; }

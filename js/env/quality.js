@@ -159,12 +159,13 @@ export function pickQuality() {
 //   (v0.104) 픽셀을 절반 가까이 줄여도 안 빨라지면 그래픽이 아니라 다른 것(느린 CPU·30fps 제한)이 막는 것 → 내려오기 시작한 해상도로 되돌리고 한동안 안 내림
 //   (v0.105) 다른 창을 보고 온 시간·한두 번 멈칫한 프레임은 느린 걸로 안 침. 50Hz 모니터는 50fps가 목표 (예전엔 맨 아래까지 흐려져서 안 돌아옴)
 //   맞춘 단계는 기기에 기억 → 다음엔 그 해상도에서 시작 (예전엔 켤 때마다 20초쯤 느리게 시작)
+//   (v0.212) 맵마다 따로 기억 { q 등급, a 창 넓이, i 마지막 단계, m: { 맵: 단계 } } — 예전엔 하나만 기억해서, 가벼운 맵에서 맞춘 해상도로 도시를 시작해 처음 몇 초가 느리고 여러 번 바뀌었음
 const RES_KEY = 'steerfone.res';
 export class DynRes {
-  constructor(q, apply, keep = false) {
+  constructor(q, apply, keep = false, map = '') {
     this.q = q;
     this.apply = apply; // (scale) => 렌더러·후처리 크기 다시 맞추기
-    this.keep = keep; // 맞춘 단계를 기억 (게임만 — 미리보기 페이지는 안 함)
+    this.keep = keep; this.map = map; // 맞춘 단계를 기억 (게임만 — 미리보기 페이지는 안 함)
     this.steps = [1, 0.88, 0.76, 0.66, 0.57, 0.5, 0.45, 0.39, 0.33].filter((s) => s >= q.minScale - 1e-6);
     this.i = 0;
     this.acc = 0; this.dts = []; // 이번 2초 동안의 프레임 간격들(ms)
@@ -186,16 +187,17 @@ export class DynRes {
     this.back = 0; // 되돌리기 바로 전의 시간(ms)
     this.noDown = 0; this.still = 120; this.floor = 0; // 안 내릴 시간(초), 다음번엔 두 배, 그때의 시간(ms): 이보다 훨씬 느려지면 바로 내림
     this.lock = 0; this.upT = -1; this.hold = 60; // 올린 뒤 느려져 도로 내리면 hold초(다음엔 두 배) 동안 안 올림
-    if (keep) try { // 지난번과 같은 등급·거의 같은 창 크기(넓이 15% 안: 전체 화면으로 켜고 끄는 정도)면 그때 맞춘 해상도에서 시작
-      const r = JSON.parse(localStorage.getItem(RES_KEY) || 'null');
-      if (r && r.q === q.name && Math.abs(Math.log(r.a / this._area())) < 0.16 && r.i > 0 && r.i < this.steps.length) this.i = r.i;
-    } catch (e) { /* 저장 안 되는 브라우저 */ }
+    this.begin();
   }
+  // 어느 단계에서 시작할지: 이 맵에서 맞췄던 단계 → 없으면 방금 하던 맵의 단계(from) → 그것도 없으면 마지막으로 기억한 단계
+  begin(from = null) { const r = this._saved(), i = (r && r.m && r.m[this.map]) ?? from ?? (r ? r.i : 0); this.i = i > 0 ? Math.min(i, this.steps.length - 1) : 0; }
+  // 지난번과 같은 등급·거의 같은 창 크기(넓이 15% 안: 전체 화면으로 켜고 끄는 정도)일 때만
+  _saved() { if (this.keep) try { const r = JSON.parse(localStorage.getItem(RES_KEY) || 'null'); if (r && r.q === this.q.name && Math.abs(Math.log(r.a / this._area())) < 0.16) return r; } catch (e) { /* 저장 안 되는 브라우저 */ } return null; }
+  _save() { const r = this._saved(), m = { ...(r && r.m) }; if (this.map) m[this.map] = this.i; if (this.keep) try { localStorage.setItem(RES_KEY, JSON.stringify({ q: this.q.name, a: this._area(), i: this.i, m })); } catch (e) { /* */ } }
   get scale() { return this.steps[this.i]; }
   _area() { return typeof innerWidth === 'number' ? innerWidth * innerHeight : 1; }
   _set(i, wait) {
-    this.i = i; this.apply(this.scale); this.wait = wait;
-    if (this.keep) try { localStorage.setItem(RES_KEY, JSON.stringify({ q: this.q.name, a: this._area(), i })); } catch (e) { /* */ }
+    this.i = i; this.apply(this.scale); this.wait = wait; this._save(); this.told = true;
   }
   // dtMs: 실제 프레임 간격(ms)
   frame(dtMs) {
@@ -217,6 +219,7 @@ export class DynRes {
     this.acc = this.dts.length = 0;
     this.fps = 1000 / avg;
     if (this.frozen) return;
+    if (!this.told && this.age > 25) { this.told = true; this._save(); } // (한 번도 안 바꿨으면 이대로 괜찮다는 것도 기억)
     const lim = this.hz > 19.3 && this.hz < 21.5 ? this.hz : 0; // 60fps를 못 보여 주는 모니터(48·50Hz)면 그 모니터의 최고 속도가 목표
     const slow = Math.max(this.slowMs, lim * 1.1), fast = Math.max(this.fastMs, lim * 1.04);
     if (this.onFloor) {

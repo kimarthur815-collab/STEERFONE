@@ -12,6 +12,9 @@ export const walk = (d) => (existsSync(at(d)) ? readdirSync(at(d)).sort().flatMa
 // 묶는 데 들어가는 것 전체의 값 (dist/src.txt에 적어 두고, 시험이 지금 파일과 견줌)
 export const srcHash = () => h8([...walk('js').filter((f) => !/\/preview-/.test(f)), ...walk('vendor').filter((f) => f.endsWith('.js')), ...walk('css'), ...walk('assets'), ...walk('audio'), ...walk('img'), ...walk('fonts')].map((f) => `${f}:${h8(readFileSync(at(f)))}`).join('\n'));
 
+// 도시 물건들의 차례·자리로 만든 값 (tools/city-vis.json이 지금 자리와 맞는지)
+export const visKey = (list) => h8(JSON.stringify(list.map((b) => [b.k || 0, Math.round(b.x * 100), Math.round(b.y * 100), Math.round(b.z * 100), Math.round(b.w * 100), Math.round(b.h * 100)])));
+
 const isMain = process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url;
 if (isMain) {
   const { build, transform } = await import(process.env.ESBUILD ? pathToFileURL(process.env.ESBUILD).href : 'esbuild');
@@ -21,7 +24,8 @@ if (isMain) {
   rmSync(at('dist'), { recursive: true, force: true }); mkdirSync(at('dist'));
   // 도시: 무엇을 어디에 둘지 미리 셈해 둠 (js/env/cityplan.js packCity, 건물 자세함 1·2)
   const out = {}, js = (f) => import(pathToFileURL(at(f)).href), { cityScene, packCity } = await js('js/env/cityplan.js'), { makeTrack } = await js('js/maketrack.js'), { MAPS } = await js('js/maps.js'), CT = makeTrack(MAPS.city);
-  for (const top of [1, 2]) { const f = `dist/city${top}.json`, c = JSON.stringify(packCity(cityScene(CT, top))); writeFileSync(at(f), c); out[f] = files[f] = h8(c); }
+  const { packVis } = await js('js/env/cityvis.js'), V = existsSync(at('tools/city-vis.json')) ? JSON.parse(readFileSync(at('tools/city-vis.json'), 'utf8')) : null; // 자리마다 보이는 것 (tools/city-vis.py)
+  for (const top of [1, 2]) { const f = `dist/city${top}.json`, D = packCity(cityScene(CT, top)); if (V && V.key === visKey(D.list)) D.vis = packVis(V); else console.warn('도시 자리가 바뀌어서 보이는 것 표를 못 씀 → python3 tools/city-vis.py 로 다시 만들 것'); const c = JSON.stringify(D); writeFileSync(at(f), c); out[f] = files[f] = h8(c); }
   const three = { name: 'three', setup(b) { b.onResolve({ filter: /^three$/ }, () => ({ path: at('vendor/three.module.min.js') })); } };
   for (const [name, entry] of [['work', 'js/work.js'], ['game', 'js/main.js'], ['phone', 'js/phone.js']]) { // (work: 다른 코어에서 셈하는 일꾼 — 게임이 불러서 먼저 묶음)
     const r = await build({ entryPoints: [at(entry)], bundle: true, format: name === 'work' ? 'iife' : 'esm', minify: !process.env.DBG, target: 'es2022', charset: 'utf8', legalComments: 'none', write: false, plugins: [three], define: { __HASH__: JSON.stringify(files) } });

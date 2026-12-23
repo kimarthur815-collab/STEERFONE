@@ -7,16 +7,16 @@ import { PROPS } from './cityplan.js';
 import { AIR } from './cityglass.js';
 import { CityProps } from './cityprops.js';
 import { ZONES, zoneAt, airTo } from './cityzone.js';
-import { bake } from '../warm.js';
+import { bake, dry } from '../warm.js';
 import { cutSign } from './cutsign.js';
 
 // 전부 임시값. mirror 길 거울 화면 크기 (0이면 거울 없이 둘레 비침만) · lod 자세한 모양/중간 모양 거리 m · env 둘레 비침 크기 · pt 따라다니는 등
 const TIER = {
   ultra: { mirror: 0.6, lod: [110, 340], top: 2, env: 256, pt: 2, samples: 4, rain: 4200 },
   high: { mirror: 0.5, lod: [80, 250], top: 2, env: 192, pt: 2, samples: 4, rain: 3000 },
-  mid: { mirror: 0.36, lod: [48, 160], top: 2, env: 128, pt: 1, samples: 2, rain: 1800 },
-  low: { mirror: 0.25, lod: [0, 85], top: 1, env: 96, pt: 0, samples: 0, rain: 900, low: true },
-  min: { mirror: 0, lod: [0, 45], top: 1, env: 64, pt: 0, samples: 0, rain: 500, low: true },
+  mid: { mirror: 0.36, lod: [48, 160], top: 2, env: 128, pt: 1, samples: 0, rain: 1800, plain: true },
+  low: { mirror: 0.25, lod: [0, 85], top: 1, env: 96, pt: 0, samples: 0, rain: 900, low: true, plain: true },
+  min: { mirror: 0, lod: [0, 45], top: 1, env: 64, pt: 0, samples: 0, rain: 500, low: true, plain: true },
 };
 const TUN = [[1.3, 0.6, 0.25], [1.3, 0.35, 0.8], [0.8, 0.4, 1.3], [0.35, 0.5, 1.3], [0.3, 0.9, 1.2], [0.4, 1.2, 0.8]]; // 터널 안에서 탈것을 비추는 빛 (토막마다)
 const GHOST = 5; // 유리에 비칠 탈것과 빛만 그리는 층 (THREE.Layers)
@@ -24,21 +24,21 @@ const HALF = { runner: 0.28, rc: 0.34, horse: 0.45, sled: 0.75, bike: 0 }; // �
 
 export class CityWorld {
   static SUN = { el: 62, az: 250 };
-  static tier(Q) { const T = TIER[Q.name]; return { ...Q, shadow: null, samples: T.samples, fxaa: true }; }
+  static tier(Q) { const T = TIER[Q.name]; return { ...Q, shadow: null, samples: T.samples, fxaa: true, quick: !!T.low, slowMs: Math.min(Q.slowMs, 21), fastMs: Math.min(Q.fastMs, 17.6) }; } // (slowMs: 1초에 48장이 안 되면 해상도를 낮춤 — 다른 맵은 폰·중간이 33장까지 참았음)
   static early(Q) { cityFile(TIER[Q.name].top, false); } // (맵을 만들기 시작할 때 먼저 받아 둠)
   constructor(w) { this.w = w; }
   *build() {
     const w = this.w;
     const coarse = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches, T = (this.T = { ...TIER[w.Q.name] }); if (T.low && coarse) T.mirror = 0; // (폰은 실제로 재 보기 전까지 길 거울 없이)
     w.sky.dome.visible = false; w.sky.uniforms.uSunDir.value.set(-0.86, 0.3, 0.42).normalize();
-    const V = { scene: w.scene, terrain: w.terrain, lamps: w.lampU, mirror: T.mirror > 0, top: T.top, low: !!T.low, flat: w.Q.name === 'min' || (!!T.low && coarse), lod: T.lod, bytes: coarse, later: true, life: { rain: T.rain, drones: w.Q.name !== 'min', fire: w.Q.name === 'min' ? 0 : T.low ? 60 : 110, bits: w.Q.name === 'min' ? 0.4 : T.low ? 0.6 : 1 } }; this.view = new CityView(w.track, w.renderer, { later: true }); yield* this.view._build(w.track, w.renderer, V); this.solids = this.view.data.solids; this.U = this.view.U;
+    const V = { scene: w.scene, terrain: w.terrain, lamps: w.lampU, mirror: T.mirror > 0, top: T.top, low: !!T.low, plain: !!T.plain, flat: !!T.low, lod: T.lod, bytes: coarse, later: true, life: { rain: T.rain, drones: w.Q.name !== 'min', fire: w.Q.name === 'min' ? 0 : T.low ? 60 : 110, bits: w.Q.name === 'min' ? 0.4 : T.low ? 0.6 : 1 } }; this.view = new CityView(w.track, w.renderer, { later: true }); yield* this.view._build(w.track, w.renderer, V); this.solids = this.view.data.solids; this.U = this.view.U;
     // 둘레 비침: 차가 아직 없을 때 구간마다 찍어 둠 → 유리·길은 상자 그림, 탈것은 흐린 단계까지 있는 그림(PMREM)
     const pm = new THREE.PMREMGenerator(w.renderer), Z = (this.zones = ZONES.map((z) => ({ id: z.id, sun: z.sun[0], k: z.sun[1], lamp: z.lamp, cube: null, env: null })));
     const shot = (i) => { const z = ZONES[i], o = Z[i]; if (o.rt) { o.rt.dispose(); o.crt.dispose(); } if (!i) this.U.uEnv.value = null; airTo(AIR, z.cap[0]); o.cube = this.view.capture(T.env, z.cap[0], T.low ? 1 : 2, z.cap[1]); o.crt = this.view.capRT; o.rt = pm.fromCubemap(o.cube); o.env = o.rt.texture; };
     Z.forEach((o, i) => bake(() => { if (i && w.renderer.warm) { o.cube = Z[0].cube; o.env = Z[0].env; return; } shot(i); if (!i) { this.U.uEnvK.value = 1; this.now = null; this.zone(o); } })); bake(() => { if (!w.renderer.warm) pm.dispose(); }); yield; this.airS = [null, null]; // 밤공기 색이 따라가는 코스 자리 (화면마다)
     { const [a, b] = CITY.alley.path, k = CITY.alley.sign; w.scene.add((this.cut = cutSign({ x: a[0] + (b[0] - a[0]) * k, y: a[1] + (b[1] - a[1]) * k, z: CITY.street + 6.3, a: -1.85, w: 9 }))); } // (v0.207 지름길 간판)
     this.pts = Array.from({ length: T.pt }, () => { const l = new THREE.PointLight(0xefe8ff, 90, 24, 2); w.scene.add(l); return l; });
-    if (T.mirror && !T.low) { this.mir = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, samples: 2 }); this.U.uMir.value = this.mir.texture; this.mirC = new THREE.PerspectiveCamera(); this.mirC.matrixAutoUpdate = false; this.mirC.layers.set(GHOST); this.U.uMirF.value = 1; }
+    if (T.mirror && !T.low) { this.mir = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, samples: 2 }); this.U.uMir.value = this.mir.texture; this.mirC = new THREE.PerspectiveCamera(); this.mirC.matrixAutoUpdate = false; this.mirC.layers.set(GHOST); this.mirC.zoom = 0.3; this.U.uMirF.value = 1; } // (zoom: 유리에 비친 탈것은 덜 자세한 모양으로)
     this.ready = this.view.ready; this.hits = 0; this.down = []; this.props = new CityProps(this.view.towers, w.track, this.view.life.brk); this.props.thud = (x, y, k) => { const light = k === 'cone' || k === 'trash'; this.sounds.push({ k: light ? 'part-light' : 'part-metal', x, y, gain: light ? 0.3 : 0.7, rate: (light ? 1 : 0.7) + Math.random() * 0.2 }); }; w.track.onSmash = (...a) => this.smash(...a); this.sounds = []; // 낼 소리 { k, x, y, gain, rate, at 이만큼 초 뒤 } (main.js가 take로 꺼내 감)
   }
   // 부서지는 거리 물건: 차가 닿으면 날아가 구름 (js/env/cityprops.js). 가벼운 건 거의 그대로, 자판기·노점은 느려지고 조금 다침 (js/env/cityplan.js PROPS)
@@ -58,7 +58,7 @@ export class CityWorld {
   // 건물·가로등에 박음 (js/tumble.js가 부름): 창문이 깨져 쏟아지고(js/env/citybreak.js), 가로등은 쓰러짐. v 벽 쪽 초속 m · p 닿은 자리 · n 벽에서 나오는 쪽 · vel 그때 속도 (게임 좌표)
   smash(o, v, p, n, vel) {
     const w = this.w, b = o.it, t = w.time, lamp = b.k === 'lamp', pier = b.k === 'pier'; if ((o._t !== undefined && t - o._t < 0.5) || v < (lamp ? 7 : pier ? 4 : 1.5)) return; o._t = t; const snd = (k, gain, rate, at = 0) => this.sounds.push({ k, x: p[0], y: p[1], gain, rate, at });
-    if (lamp) { if (o.off) return; o.off = true; o.h0 = o.h; o.h = -99; this.down.push({ o, b, t: 0, a: Math.atan2(-n[1], -n[0]) }); snd('part-metal', 1, 0.7); snd('glass-crack', 0.8, 1.1); return; }
+    if (lamp) { if (o.off) return; o.off = true; o.h0 = o.h; o.h = -99; this.view.towers.loose(b.item, true); this.down.push({ o, b, t: 0, a: Math.atan2(-n[1], -n[0]) }); snd('part-metal', 1, 0.7); snd('glass-crack', 0.8, 1.1); return; }
     if (pier) { snd('part-metal', 1, 0.7); return; }
     const f = CITY.street - 0.3, vn = vel[0] * n[0] + vel[1] * n[1], h = this.view.life.brk.hit(b, new THREE.Vector3(p[0], Math.max(p[2], f + 0.6) + 0.3, -p[1]), new THREE.Vector3(n[0], 0, -n[1]).normalize(), v + 0.12 * Math.hypot(vel[0] - vn * n[0], vel[1] - vn * n[1]), f, // (빠르게 긁고 지나가도 잘 깨짐)
       [vel[0] - vn * n[0], -(vel[1] - vn * n[1])]); if (!h) return; this.hits++;
@@ -67,10 +67,10 @@ export class CityWorld {
     if (!h.gone) { snd('glass-crack', Math.min(1, 0.4 + v * 0.1), 1 + Math.random() * 0.2); return; }
     this.view.life.dropSigns(p[0], p[1], 5.5, this.U.uTime.value); snd('glass-break', Math.min(1.2, 0.6 + v * 0.05), 0.85 + Math.random() * 0.15); snd('glass-crack', 0.7, 1.35, 0.28); snd('glass-break', 0.3 + 0.08 * Math.min(5, h.gone), 1.3, 0.55); if (h.gone > 2) snd('glass-crack', 0.45, 1.6, 0.95); // (조금 뒤 위층 유리가 쏟아지고 조각이 구르는 소리)
   }
-  _tilt(d) { const k = Math.min(1, d.t / 0.75), a = 1.46 * k * k * (k < 1 ? 1 : 1), M = this.view.towers.mesh, b = d.b, m = d.m || (M.getMatrixAt(b.item.id, (d.m0 = new THREE.Matrix4())), (d.m = new THREE.Matrix4())), ax = new THREE.Vector3(Math.sin(d.a), 0, Math.cos(d.a)), P = new THREE.Vector3(b.x, b.z, -b.y); m.makeTranslation(P.x, P.y, P.z).multiply(new THREE.Matrix4().makeRotationAxis(ax, -a)).multiply(new THREE.Matrix4().makeTranslation(-P.x, -P.y, -P.z)).multiply(d.m0); M.setMatrixAt(b.item.id, m); }
+  _tilt(d) { const k = Math.min(1, d.t / 0.75), a = 1.46 * k * k * (k < 1 ? 1 : 1), M = d.b.item.mesh, b = d.b, m = d.m || (M.getMatrixAt(b.item.id, (d.m0 = new THREE.Matrix4())), (d.m = new THREE.Matrix4())), ax = new THREE.Vector3(Math.sin(d.a), 0, Math.cos(d.a)), P = new THREE.Vector3(b.x, b.z, -b.y); m.makeTranslation(P.x, P.y, P.z).multiply(new THREE.Matrix4().makeRotationAxis(ax, -a)).multiply(new THREE.Matrix4().makeTranslation(-P.x, -P.y, -P.z)).multiply(d.m0); M.setMatrixAt(b.item.id, m); }
   // 새 판: 부서진 것 모두 처음대로
   reset() {
-    const M = this.view.towers.mesh; for (const p of this.view.data.props) p.gone = 0; this.props.clear(); for (const d of this.down) { if (d.m0) M.setMatrixAt(d.b.item.id, d.m0); d.o.off = false; d.o.h = d.o.h0; } this.down.length = 0; this.hits = 0; this.sounds.length = 0; this.view.life.reset();
+    for (const p of this.view.data.props) p.gone = 0; this.props.clear(); for (const d of this.down) { if (d.m0) d.b.item.mesh.setMatrixAt(d.b.item.id, d.m0); this.view.towers.loose(d.b.item, false); d.o.off = false; d.o.h = d.o.h0; } this.down.length = 0; this.hits = 0; this.sounds.length = 0; this.view.life.reset();
   }
   zone(z) { if (this.now === z) return; this.now = z; this.U.uEnv.value = z.cube; this.w.scene.environment = z.env; }
   setSize(x, y) { const k = this.T.mirror; this.U.uRes.value.set(x, y); this.U.uPxH.value = y; if (!k) return; this.view.mirror.setSize(x * k, y * k); if (this.mir) this.mir.setSize(Math.max(4, x >> 1), Math.max(4, y >> 1)); }
@@ -104,6 +104,7 @@ export class CityWorld {
     for (let i = 0; i < MAX_LAMPS; i++) { const g = L[i]; if (!g || (i && !g.visible)) { P[i].w = 0; D[i].w = 0; continue; } const m = i ? g : w.meOut, f = w._v1.set(0, 0.7, -2.2).applyMatrix4(g.matrixWorld), d = w._v2.set(0, 0, -1).transformDirection(g.matrixWorld); d.y = 0; d.normalize(); const hw = m ? (m.bike ? 0 : m.rc ? 0.34 * (m.big || 1) : m.horse ? HALF.horse : m.runner ? HALF.runner : m.sled ? HALF.sled : 0.98) : 0.98; if (hw && hw !== 0.98) f.addScaledVector(d, -2.2 + hw * 2.3); P[i].set(f.x, f.y, f.z, amt); D[i].set(d.x, 0, d.z, i === 0 && m && !m.visible ? 0 : hw); }
     for (const g of w.opponents) g.setLamps(amt); if (w.classicKit) w.classicKit.setLamps(amt); if (w.meOut && !w.meOut.classic) w.meOut.setLamps(amt);
     w.treeKit.uniforms.uTime.value = w.time; w.treeKit.uniforms.uViewPos.value.copy(cam);
+    if (!second && !w.renderer.warm) this.view.towers.prep(() => [...dry(w.renderer, () => w.dryOnly(this.view.group)).P]); // (깨진 창 셰이더는 뒤에서 만들어 둠)
     this.cut.userData.pulse(w.time); this.view.update(second ? 0 : dt, cam); this._ghost(this.follow || w.meOut, at.x, at.y, at.z); this.view.reflect(w.camera, at);
     const p = w.post, u = p.grade.uniforms; u.uRange.value.set(0, 0); p.exposure = 0.96; p.night = 0; u.uLift.value = 1; p.bloom.strength = 0.13; p.bloom.radius = 0.42; p.bloom.threshold = 1.3;
     w.scene.matrixWorldAutoUpdate = !this.view.mirror; p.render(dt); w.scene.matrixWorldAutoUpdate = true; // (물체 자리는 길 거울을 그리며 이미 맞춤)

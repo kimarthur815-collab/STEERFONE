@@ -641,12 +641,12 @@ export class World {
     yield* this._buildCar(from);
     yield 0.86;
     this.post = new Post(r, scene, this.camera, this.sky, {
-      samples: Q.samples, fxaa: Q.fxaa, flat: true, meterMinY: 0.3, bloomDiv: Q.bloomDiv || 1, look: this.city ? 'CITY' : '',
+      samples: Q.samples, fxaa: Q.fxaa, flat: true, meterMinY: 0.3, bloomDiv: Q.bloomDiv || 1, look: this.city ? 'CITY' : '', quick: !!Q.quick,
     });
     yield 0.9;
     this._buildNav();
     this.rigs = [{}]; this.rigIdx = 0; this.split = false; // (v0.042) 카메라·미니맵 묶음: 0 = 1P, 1 = 2P (한 화면 2인용)
-    this.dyn = new DynRes(Q, () => this.resize(), true);
+    this.dyn = new DynRes(Q, () => this.resize(), true, track.city ? 'city' : track.winter ? 'winter' : track.desert ? 'desert' : track.edge ? 'circuit' : 'coast');
     this.viewRoll = 0; // 폰 한 대 모드: 폰을 돌린 만큼 카메라를 같이 돌림 (rad)
     this.time = 0;
     this.tod = 0.47; // 하루 중 때 (0 늦은 오후 ~ 0.5 해가 수평선 ~ 1 푸른 저녁)
@@ -704,7 +704,7 @@ export class World {
   }
   // 화면에 나옴 (from: 지금까지 보던 세상) · 쉼: 화면 크기만 한 그림판을 비움
   wake(from) {
-    this._off = false; if (from && from !== this && !from.gone) { for (const k of KEEP) this[k] = this[k] || from[k]; this.dyn.i = Math.min(from.dyn.i, this.dyn.steps.length - 1); }
+    this._off = false; if (from && from !== this && !from.gone) { for (const k of KEEP) this[k] = this[k] || from[k]; if (!this.dyn.age) this.dyn.begin(from.dyn.i); }
     this.use(); this._buf = null; this.resize(); this.fresh();
   }
   sleep() { this._off = true; this._buf = null; this.post.setSize(4, 4); if (this.cityW) this.cityW.setSize(16, 16); const s = this.sun.shadow; if (s.map) { s.map.dispose(); s.map = null; } }
@@ -1628,8 +1628,10 @@ export class World {
     // (v0.038 폰 한 대 모드에서 페이지를 돌려 세우면 body 크기가 화면 크기)
     // (v0.166) 안 돌려 세웠으면 창 크기 그대로 (아이폰 사파리는 주소창이 보일 때 body 높이가 실제보다 클 수 있음)
     const sr = document.body.classList.contains('solo-rot'), w = (sr && document.body.clientWidth) || window.innerWidth, h = (sr && document.body.clientHeight) || window.innerHeight;
-    this.baseDpr = dprFor(this.Q, window.devicePixelRatio || 1, w, h); this.renderer.setPixelRatio(this.baseDpr * (this.dyn ? this.dyn.scale : 1));
-    this.renderer.setSize(w, h, false);
+    this.baseDpr = dprFor(this.Q, window.devicePixelRatio || 1, w, h);
+    // (v0.212 사용자 "가끔 뚝 멈춰요") 화면(캔버스)은 그 크기 그대로 두고, 자동 해상도는 안쪽 그림판만 줄였다 늘림. 작게 그린 그림은 마지막에 늘려 그림 (js/env/post.js)
+    //   예전엔 해상도가 바뀔 때마다 캔버스를 다시 만드느라 한 번에 70~220ms씩 멈췄음 (사용자 PC에서 잰 것)
+    const R = this.renderer, k = this.dyn ? this.dyn.scale : 1, key = `${w} ${h} ${this.baseDpr}`; if (R._cv !== key) { R._cv = key; R.setPixelRatio(this.baseDpr); R.setSize(w, h, false); }
     const aspect = (this.split ? Math.floor(w / 2) : w) / h; // (v0.042 2인용: 반쪽 화면)
     const cur = this.rigIdx || 0;
     for (let i = (this.rigs || [0]).length - 1; i >= 0; i--) {
@@ -1644,11 +1646,11 @@ export class World {
     this._lodFor((h * this.baseDpr * this.dyn.scale * (this.Q.lod || 1)) / (2 * Math.tan((this.camera.fov * PI) / 360)));
     this._postCull = (this._lodK * 0.14) / 0.5; // 가드레일 기둥(지름 14cm)이 0.5픽셀 밑이 되는 거리
     this.post.haze.uniforms.uAspect.value = aspect;
-    const s = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    const s = R.getDrawingBufferSize(new THREE.Vector2()); s.set(Math.max(4, Math.floor(s.x * k)), Math.max(4, Math.floor(s.y * k))); R.viewH = s.y; // (viewH: 지금 그리는 그림의 세로 픽셀)
     if (this.split) s.x = Math.floor(s.x / 2);
     if (this._buf && this._buf.x === s.x && this._buf.y === s.y) return; // 크기가 그대로면 다시 만들지 않음
     this._buf = s;
-    this.post.setSize(s.x, s.y); if (this.cityW) this.cityW.setSize(s.x, s.y);
+    this.post.setSize(s.x, s.y, k < 1); if (this.cityW) this.cityW.setSize(s.x, s.y);
   }
 
   // 멀리 단순한 모양으로 바꾸는 거리 (k = 1m 앞 1m가 몇 픽셀인지)

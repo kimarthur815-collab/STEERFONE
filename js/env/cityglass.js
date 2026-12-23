@@ -59,14 +59,22 @@ void main() {
 // vA: 난수 · 층 높이 m · 방 하나가 유리 몇 장 · 켜진 몫  /  vB: 네온 색 둘 · 벽 모습(0 통유리 1 가로 띠 2 둥근 창 3 집) · 네온 세기 0~1 (+2면 hero: 길 옆)
 // vC: 그 네온 색들을 미리 셈해 숫자 하나에 담은 것 — 색 둘 · 방에 물드는 색 둘 (v0.202: 점마다 색 표를 뒤지면 인텔 내장 그래픽에서 한 장에 1ms쯤 더 걸림)
 // vP: 유리 = 유리 칸 번호·층 번호·칸 너비 m / 나머지 = 길이 m·가로지른 몫·LED 번진 몫, w = 부분 번호 (js/env/citygeo.js PART)
+// 갈래 (CityTowers SETS): GLASS 유리창 · SHOP 가게와 벽 전체가 화면인 것과 탈것이 비치는 것 · MISC 캡슐·등불·자판기 · HURT 깨진 자리 · LOW 약한 기기
 const FRAG = /* glsl */ `
 ${CITY_GLSL}
+#ifdef SHOP
+#define HERO step(1.5, vB.w)
+#define MEDIA int(mod(vB.z + .5, 100.) / 10.)
+#else
+#define HERO 0.
+#define MEDIA 0
+#endif
 uniform samplerCube uEnv; uniform sampler2D uMir; uniform vec2 uRes; uniform float uMirK, uMirF, uEnvK, uTime; uniform sampler2D uSign;
 varying vec3 vW, vN; varying vec4 vP; flat varying vec4 vA, vB, vC;
 vec3 unpk(float v) { return fract(v * vec3(3.90625e-3, 1.52587890625e-5, 5.9604644775390625e-8)) * 1.00392157; }
 vec3 envAt(vec3 r, float l) { return min(textureLod(uEnv, r, l).rgb, 7.) * uEnvK; }
 vec3 roomCol(float k) { return k < .40 ? vec3(1., .64, .82) : k < .64 ? vec3(.52, .70, 1.) : k < .78 ? vec3(.16, .48, 1.) : k < .90 ? vec3(.62, .20, 1.) : vec3(1., .66, .46); }
-#ifndef LOW
+#if defined(GLASS) && !defined(LOW)
 // 방 안: q = 유리 위 자리(방 왼쪽 아래에서 m), d = 보는 쪽(옆, 위, 안쪽), 크기 R = 너비·높이·깊이
 vec3 room(vec2 q, vec3 d, vec3 R, vec2 id, vec3 C, float f) {
   if (abs(d.x) < 1e-3) d.x = 1e-3; if (abs(d.y) < 1e-3) d.y = 1e-3; vec3 iv = 1. / d;
@@ -97,6 +105,7 @@ vec3 room(vec2 q, vec3 d, vec3 R, vec2 id, vec3 C, float f) {
 }
 #endif
 float rbox(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
+#if defined(SHOP) || defined(HURT)
 // 가게: 0 편의점 · 1 옷가게 · 2 오락실 · 3 국숫집 · 4 꽃집 · 5 부품 가게
 vec3 shopLight(int k, vec3 a) { return k == 0 ? vec3(.80, .92, 1.) : k == 1 ? vec3(1., .80, .66) : k == 2 ? mix(a, vec3(.35, .25, .6), .5) * .7 : k == 3 ? vec3(1., .56, .26) : k == 4 ? vec3(.92, .92, .74) : vec3(.55, .72, 1.); }
 // 선반 위 물건들: 칸 너비 w · 높이 h m
@@ -104,13 +113,20 @@ vec3 goods(vec2 p, float w, float h, float sd, vec3 W, float f) {
   vec2 g = vec2(p.x / w, p.y / h), c = floor(g), e = fract(g); float n = h12(c + sd), m = h12(c.yx * 1.7 + sd + 9.), far = smoothstep(.12, .45, f / w); vec3 k = mix(ledCol(n * .999), vec3(.75), .35 + .4 * step(.7, m));
   float on = step(.08, e.x) * step(e.x, .92) * step(.13, e.y) * step(e.y, .42 + .48 * m); return W * mix(vec3(.05) + .22 * step(e.y, .11) + k * on * (.30 + .45 * e.y) * (.75 + .5 * step(.5, fract(e.y * 3. + m * 5.))), vec3(.05) + k * .20, far);
 }
+#endif
+#ifdef HURT
 ${CRACK_GLSL}
+#endif
+#ifndef SHOP
+vec3 shopLight(int k, vec3 a) { return vec3(0.); } vec3 shopFlat(vec2 p, int kd, float sd, vec3 W, float f, vec3 a, vec3 b) { return vec3(0.); } vec3 shopIn(vec2 q, vec3 d, vec3 R, vec2 id, int kd, vec3 W, float f, vec3 a, vec3 b) { return vec3(0.); } vec3 media(int m, vec2 p, float sd, vec3 a, vec3 b) { return vec3(0.); }
+#endif
 #ifdef LOW
 // 약한 기기의 방: 천장·바닥·안쪽 벽만 (천장등 줄은 보는 각도 따라 움직임)
 vec3 roomLite(vec2 q, vec3 d, vec3 R, float id, vec3 C) {
   if (abs(d.y) < 1e-3) d.y = 1e-3; float ty = (d.y > 0. ? R.y - q.y : -q.y) / d.y, tz = R.z / d.z, t = min(ty, tz), z = d.z * t, y = clamp((q.y + d.y * t) / R.y, 0., 1.), li = smoothstep(.09, .02, abs(fract(z / 2.7 + .35) - .5));
   return C * (tz < ty ? mix(.05, .36, y * y) * (.5 + .8 * h11(floor((q.x + d.x * t) / 2.4) + id)) : d.y > 0. ? .17 + 4.2 * li : .05 + .4 * li) * exp(-z * .075);
 }
+#ifdef SHOP
 // 약한 기기의 가게: 안쪽 깊이 없이 창에 붙인 그림으로 (가게마다 다르게)
 vec3 shopFlat(vec2 p, int kd, float sd, vec3 W, float f, vec3 a, vec3 b) {
   vec3 col = W * (.05 + .10 * smoothstep(0., 3.6, p.y)); float n;
@@ -122,7 +138,8 @@ vec3 shopFlat(vec2 p, int kd, float sd, vec3 W, float f, vec3 a, vec3 b) {
   else col = goods(p, .5, .5, sd, W * .5, f) * step(p.y, 2.5) + W * .10 * step(2.5, p.y);
   return col + W * .9 * bar(p.y - 3.05, 50., .09, f);
 }
-#else
+#endif
+#elif defined(SHOP)
 vec3 shopIn(vec2 q, vec3 d, vec3 R, vec2 id, int kd, vec3 W, float f, vec3 a, vec3 b) {
   if (abs(d.x) < 1e-3) d.x = 1e-3; if (abs(d.y) < 1e-3) d.y = 1e-3; vec3 iv = 1. / d; float sd = floor(h12(id + 5.) * 90.), Z = 4.6 + 2.6 * h12(id + 3.);
   float ty = d.y > 0. ? (R.y - q.y) * iv.y : -q.y * iv.y, tx = d.x > 0. ? (R.x - q.x) * iv.x : -q.x * iv.x, tz = Z * iv.z, t = min(min(tx, ty), tz); vec3 h = vec3(q, 0.) + d * t, col; float g = f * (1. + t * .12) / max(d.z, .25), dim = kd == 2 ? .5 : 1.;
@@ -154,6 +171,7 @@ vec3 solid(vec3 V, vec3 N, int k, vec3 la, float seam) {
   vec3 E = envAt(N, 6.) * 1.2 + vec3(.010, .012, .030) + vec3(.020, .018, .050) * (.5 + .5 * N.y);
   return alb * (1. - .45 * seam) * (E + la * vP.z * 1.1) + envAt(reflect(V, N), k == 2 ? 2.2 : 3.2) * F * (k == 9 ? .15 : .75) * (1. - .5 * seam);
 }
+#ifdef SHOP
 // 건물 전체가 화면인 벽: m 종류, p 둘레(밖에서 볼 때 왼쪽으로 커짐)·높이 m → 색
 vec3 media(int m, vec2 p, float sd, vec3 a, vec3 b) {
   float t = uTime + sd * 60.;
@@ -165,8 +183,10 @@ vec3 media(int m, vec2 p, float sd, vec3 a, vec3 b) {
   float row = floor(p.y / 13.), x = fract(-p.x / 27. + t * .035 * (mod(row, 2.) * 2. - 1.) + h11(row) * .7), i = 16. + floor(h11(row * 3.7 + floor(t * .02)) * 15.99); vec4 r = vec4(mod(i, 4.) / 4., 1. - (512. + 256. * (floor((i - 16.) / 4.) + 1.)) / 2048., .25, .125); // 흐르는 큰 글자
   return mix(a, b, mod(row, 2.)) * textureLod(uSign, r.xy + vec2(clamp(x, .03, .97), clamp(fract(p.y / 13.), .05, .95)) * r.zw, 2.).r * 1.5;
 }
+#endif
+#ifdef GLASS
 vec3 glass(vec3 V, vec3 N, vec3 lc, vec3 l2, bool shop, vec2 dP) {
-  float sd = vA.x, FH = shop ? 5.2 : vA.y, y = shop ? vP.y * vA.y / 5.2 : vP.y, pw = max(vP.z, .4), nr = shop ? 3. : vA.z, hero = step(1.5, vB.w), RW = pw * nr; int st = shop ? 4 : int(mod(vB.z + .5, 10.)), md = shop ? 0 : int(mod(vB.z + .5, 100.) / 10.);
+  float sd = vA.x, FH = shop ? 5.2 : vA.y, y = shop ? vP.y * vA.y / 5.2 : vP.y, pw = max(vP.z, .4), nr = shop ? 3. : vA.z, hero = HERO, RW = pw * nr; int st = shop ? 4 : int(mod(vB.z + .5, 10.)), md = shop ? 0 : MEDIA;
   float ipw = 1. / pw, iFH = 1. / FH; vec2 g = vec2(dP.x, dP.y * (shop ? vA.y / 5.2 : 1.)), f = g * vec2(pw, FH); vec3 Nh = normalize(vec3(N.x, 1e-5, N.z)), T = vec3(-Nh.z, 0., Nh.x), d = vec3(dot(V, T), V.y, max(-dot(V, Nh), .015));
   vec2 pn = floor(vec2(vP.x, y)); float rx = floor(vP.x / nr), fl = pn.y + floor(sd * 911.), SB = shop ? .95 : hero > .5 ? .55 : min(st == 1 ? 1.25 : .42 + .5 * fract(sd * 7.), FH * .4), cz = max(-dot(V, N), .015), SN = SB * iFH;
   vec2 id = vec2(rx + floor(sd * 317.), fl), q = vec2((vP.x - rx * nr) * pw, (y - pn.y) * FH);
@@ -189,6 +209,7 @@ vec3 glass(vec3 V, vec3 N, vec3 lc, vec3 l2, bool shop, vec2 dP) {
   col *= vec3(.80, .90, 1.05);
   // 박혀서 깨진 창 (js/env/citycrack.js)
   float hs = 0., open = 0., ln = 0., torn = 0.; vec3 Nr = N;
+#ifdef HURT
   if (vB.z > 99.) {
     vec2 lp = vec2(vP.x - pn.x, y - pn.y) * vec2(pw, FH), sz = vec2(pw, FH - SB); vec4 hu = hurt(pn, lp, sz, shop ? 8. : 0., T);
     if (hu.x > .5 && lp.y < sz.y) {
@@ -201,6 +222,7 @@ vec3 glass(vec3 V, vec3 N, vec3 lc, vec3 l2, bool shop, vec2 dP) {
       }
     }
   }
+#endif
   // 유리에 비친 도시: 유리 한 장마다 아주 조금 기울어 끊겨 보임
   vec2 j = (h22(pn + sd * 57.) - .5) * mix(.030, .012, hero) * (1. - k1); vec3 en = envAt(reflect(V, normalize(Nr + T * j.x + vec3(0., j.y, 0.))), mix(1., 4., k1)); float cq = 1. - cz, c4 = cq * cq * cq * cq, F = (.07 + .93 * c4 * (.4 + .6 * cq) + .16 * step(.5, hs)) * (1. - open); // (≈ cq^4.6)
   float sp = barN(y + SN * .5, SN, g.y); vec3 S = vec3(.0035, .005, .012); if (st > 0 && st < 4) S = solid(V, N, 1, vec3(0.), 0.) * .6; col = mix(col, S, sp); col = mix(col, min(en, 6.), F * (1. - .7 * sp * float(st > 0)));
@@ -219,17 +241,27 @@ vec3 glass(vec3 V, vec3 N, vec3 lc, vec3 l2, bool shop, vec2 dP) {
   if (!shop) { float a = h11(fl * 1.9 + sd * 5.), u = floor(vP.x / (4. + floor(a * 9.))), o = step(.80, h12(vec2(u, fl) + sd * 3.)); col += mix(lc, l2, step(.5, a)) * o * barN(y, .10 * iFH + g.y * .25, g.y) * 2.6 * (.35 + .65 * nl) * (1. - .6 * k2); }
   return col;
 }
+#endif
+#ifndef HURT
+float flick() { return 1.; }
+#else
 // 박은 자리 둘레의 네온은 지직거림
 float flick() { float k = 1.; if (vB.z > 99.) for (int i = 0; i < uHitN; i++) if (distance(vW, uHitA[i].xyz) < 2. + uHitB[i].w * 2.) k = min(k, step(.62, h11(floor(uTime * 17.) + float(i) * 5.)) * .9 + .04); return k; }
+#endif
 void main() {
   vec3 V = normalize(vW - cameraPosition), N = normalize(vN), la = unpk(vC.x), lb = unpk(vC.y), col; int k = int(vP.w + .5); vec2 dP = fwidth(vP.xy); float fw = length(fwidth(vW)) * .5; // (화면 미분은 맨 앞에서 한 번만: 갈림길·반복문 안에서 쓰면 윈도우 그래픽 변환이 느려지거나 실패함)
-  if (k == 0 || k == 8) col = glass(V, N, la, lb, k == 8, dP);
-  else if (k == 3 || k == 4 || k == 12) { // 네온 관: 건물마다 움직임이 다름 (그대로 · 흐르는 빛 · 토막토막 달림 · 두 색이 번갈아 · 천천히 숨쉼)
+#ifdef SHOP
+  if (k == 0 || k == 8) col = glass(V, N, la, lb, k == 8, dP); else
+#elif defined(GLASS)
+  if (k == 0) col = glass(V, N, la, lb, false, dP); else
+#endif
+  if (k == 3 || k == 4 || k == 12) { // 네온 관: 건물마다 움직임이 다름 (그대로 · 흐르는 빛 · 토막토막 달림 · 두 색이 번갈아 · 천천히 숨쉼)
     vec3 c = k == 3 ? la : k == 4 ? lb : vec3(1., .84, .94); float s = fract(vA.x * 13.7), x = vP.x, p = 1.;
     if (s > .28 && s < .50) p = .72 + 1.35 * smoothstep(.10, .0, abs(fract(x * .011 - uTime * .16 + s * 3.) - .5)); else if (s >= .50 && s < .66) p = .14 + 1.35 * smoothstep(.62, .50, abs(fract(x * .14 - uTime * .8) - .5) * 2.); else if (s >= .66 && s < .84) c = mix(c, k == 3 ? lb : la, k == 12 ? 0. : smoothstep(.35, .65, .5 + .5 * sin(uTime * 1.1 + x * .03 + s * 40.))); else if (s >= .84) p = .40 + .8 * (.5 + .5 * sin(uTime * 1.7 + s * 40.));
     float o = vP.y > 5. ? max(-dot(V, N), 0.) : 1. - abs(vP.y > 1.5 ? vP.y - 3. : 2. * vP.y - 1.); // o 관 가운데 1 → 가장자리 0 (둥근 관 · 카메라를 보는 띠 · 납작한 띠)
     col = mix(c, vec3(1.), .04 + .40 * o * o) * vP.z * 3.8 * (.72 + .5 * o) * p * fract(vB.w * .5) * 2. * flick() + vec3(.004, .005, .010); } // (유리관 속처럼 가운데가 하얗게 달궈짐)
   else if (k == 6) col = vec3(11., .5, .35) * (.12 + smoothstep(.35, .5, fract(uTime * .45 + vA.x * 9.)) * smoothstep(1., .85, fract(uTime * .45 + vA.x * 9.)));
+#ifdef MISC
   else if (k == 7) { // 캡슐 앞면의 둥근 창
     float s = length(vP.xy) - .70, a = max(dP.x, dP.y) * 1.2 + 1e-4, on = step(.30, vP.z); vec3 C = roomCol(fract(vP.z * 9.7)) * on * (.5 + vP.z), c2 = C * (.16 + .55 * smoothstep(-.6, .7, vP.y) + 1.6 * smoothstep(.05, .0, abs(vP.y - .42)) * step(abs(vP.x), .4)); vec3 T = vec3(-N.z, 0., N.x);
     c2 *= 1. - .8 * step(abs(vP.x - dot(V, T) * .5 - .2), .10) * step(vP.y, .1); c2 = mix(c2, envAt(reflect(V, N), 1.5), .08 + .9 * powp(1. - max(-dot(V, N), 0.), 4.));
@@ -237,7 +269,12 @@ void main() {
   else if (k == 10) { vec3 c = vB.y < .5 ? vec3(1., .30, .07) : vB.y < .8 ? vec3(1., .10, .16) : vec3(1., .16, .50); float w = max(-dot(V, N), 0.), a = dP.x; col = mix(c, vec3(1., .85, .6), .30 * w * w) * (.55 + 2.1 * w * w) * (1. - .45 * bar(vP.x, .5, .06, a)) * (1. - .35 * bar(vP.y, .125, .02, dP.y)); } // 종이 등불
   else if (k == 11) { // 자판기 앞면: 위는 간판, 가운데는 줄줄이 선 깡통, 아래는 나오는 구멍
     vec2 u = vP.xy; vec3 sc = ledCol(fract(vB.x + .31)); if (u.y > .84) col = sc * (1.2 + 1.6 * step(.18, abs(u.y - .92) * 6.) * step(.25, fract(u.x * 5.)) * step(.1, u.x) * step(u.x, .9)); else if (u.y > .24) { vec2 g = vec2(u.x * 6., (u.y - .24) * 6.7), i = floor(g), e = fract(g) - vec2(.5, .42); float h = h12(i + vA.x * 40.), m = smoothstep(.02, -.02, rbox(e, vec2(.24, .32), .08)); col = mix(vec3(.55, .62, .80) * (.35 + .5 * fract(g.y)), mix(ledCol(h), vec3(1.), step(.75, fract(h * 9.)) * .8) * (.7 + .8 * (.5 - abs(e.x))) * 1.6, m) * mix(1., .12, step(.93, h)); col += vec3(1.2) * smoothstep(.06, .0, abs(fract(g.y) - .97)) * step(i.y, 3.); } else col = vec3(.012, .014, .02) + sc * .5 * bar(u.y - .19, 9., .01, dP.y) + vec3(.02, .03, .05) * step(rbox(u - vec2(.5, .09), vec2(.32, .045), .02), 0.); col = mix(col, envAt(reflect(V, N), 2.), .05 + .8 * powp(1. - max(-dot(V, N), 0.), 4.)); }
-  else { col = solid(V, N, k, la * fract(vB.w * .5) * 2., k == 1 ? bar(vP.x, 3.2, .05, dP.x) : 0.); if (vB.z > 99.) col = scar(col, N, fw); }
+#endif
+  else { col = solid(V, N, k, la * fract(vB.w * .5) * 2., k == 1 ? bar(vP.x, 3.2, .05, dP.x) : 0.);
+#ifdef HURT
+    if (vB.z > 99.) col = scar(col, N, fw);
+#endif
+  }
   gl_FragColor = vec4(cityFog(col, vW), 1.);
 }`;
 
@@ -249,40 +286,73 @@ export function instanced(base, list, attrs) {
   g.instanceCount = list.length; return g;
 }
 
+// 셰이더 갈래 (v0.212): 한 셰이더가 다 하면 안 쓰는 셈(깨진 창·가게·화면 벽)이 들어 있는 것만으로 느려짐 — 사용자 PC(인텔 HD 4600)에서 건물 7.2ms → 5.4ms, 만드는 시간 4초 → 1초
+//   유리 건물 · 가게나 화면 벽이 있거나 탈것이 비치는 건물 · 유리가 없는 작은 것. 깨진 데가 있는 갈래만 다 하는 셰이더(ALL)로 바꿈. ALL은 맵이 뜬 뒤에 뒤에서 만들어 둠 (CityTowers.prep)
+const SETS = [{ GLASS: 1 }, { GLASS: 1, SHOP: 1, MISC: 1 }, { MISC: 1 }], ALL = { GLASS: 1, SHOP: 1, MISC: 1, HURT: 1 };
+class Batch {
+  constructor(list, U, get, set, low) {
+    const G = new Map(); this.list = list; let v = 0, i = 0; for (const b of list) { const L = get(b); if (!G.has(L)) G.set(L, null); } for (const L of G.keys()) for (const g of L) if (g) { v += g.attributes.position.count; i += g.index.count; }
+    const data = (this.data = new Float32Array(list.length * 12)), tex = (this.tex = new THREE.DataTexture(data, list.length * 3, 1, THREE.RGBAFormat, THREE.FloatType)); tex.needsUpdate = true;
+    const uniforms = { uAir: AIR, uInst: { value: tex }, uEnv: U.uEnv, uMir: U.uMir, uRes: U.uRes, uPxH: U.uPxH, uMirK: U.uMirK, uMirF: U.uMirF, uEnvK: U.uEnvK, uTime: U.uTime, uHitA: U.uHitA, uHitB: U.uHitB, uHitM: U.uHitM, uHitN: U.uHitN, uSign: U.uSign };
+    [this.plain, this.all] = [SETS[set], ALL].map((D) => new THREE.ShaderMaterial({ defines: low ? { LOW: 1, ...D } : { ...D }, uniforms, vertexShader: VERT, fragmentShader: FRAG })); this.hurt = new Set();
+    const m = (this.mesh = new THREE.BatchedMesh(list.length, v, i, this.plain)); m.frustumCulled = false; m.renderOrder = [2.1, 2.05, 2][set]; m.sortObjects = true; for (const L of G.keys()) G.set(L, L.map((g) => (g ? m.addGeometry(g) : -1)));
+    const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0); this.spins = [];
+    for (const b of list) {
+      const L = G.get(get(b)), S = b.geo ? null : SHAPES[b.k], sx = S ? b.w / S.W : 1, sz = S ? b.d / S.D : 1, sy = S ? b.h / S.H : 1, id = m.addInstance(L[2]);
+      M.compose(S ? new THREE.Vector3(b.x, b.z, -b.y) : new THREE.Vector3(), S ? Q.setFromAxisAngle(Y, b.a + Math.PI / 2) : Q.identity(), new THREE.Vector3(sx, sy, sz)); m.setMatrixAt(id, M); if (b.spin) this.spins.push({ id, M: M.clone(), v: b.spin, y: b.axis === 'y' });
+      const f0 = ((S && S.fh) || b.fh || 4.2) * sy, ny = f0 < 2.7 ? 1 / Math.min(4, Math.round(3.5 / f0)) : f0 > 7 ? Math.min(4, Math.round(f0 / 4.6)) : 1, nx = Math.max(1, Math.min(6, Math.round(Math.max(sx, sz) / 1.5)));
+      b.nx = nx; b.ny = ny; data.set([b.seed, f0 / ny, ((S ? S.rooms : b.rooms) || 4) + 16 * nx + 256 * Math.round(24 * ny), b.lit ?? 0.55, b.hue ?? 0.2, b.hue2 ?? 0.7, (S ? S.style : b.style || 0) + 10 * (b.media || 0), Math.min(0.999, b.neon ?? 0.8) + (b.hero ? 2 : 0), ...[b.hue ?? 0.2, b.hue2 ?? 0.7, (b.hue ?? 0.2) % 1, ((b.hue ?? 0.2) + 0.12) % 1].map(packLed)], id * 12);
+      b.item = { id, L, bat: this, mesh: m, x: b.x, z: -b.y, r: b.r ?? Math.max(b.w, b.d) / 2, q: 0, y1: b.z + b.h, ls: b.ls || 1, small: !!b.prop && Math.max(b.w, b.d) < 2.6, keep: !!b.still, seen: true, on: true, loose: false, tiny: false };
+    }
+  }
+}
 // 건물 전부: { k: 모양 이름, x, y(북), z(바닥 높이), a(앞이 보는 쪽), w, d, h, seed, lit, hue, hue2 } 또는 { geo: [가까이, 중간, 멀리] (세상 좌표 Geo), … }
 export class CityTowers {
   constructor(list, U, { lod = [100, 320], top = 2, low = false } = {}) {
     this.lod = lod; this.top = top; this.list = list; const G = new Map(), get = (b) => { const key = b.geo || b.k; if (!G.has(key)) G.set(key, [2, 1, 0].map((q) => (q > top ? null : b.geo ? toGeometry(b.geo[2 - q]) : shapeGeometry(b.k, q)))); return G.get(key); };
-    let v = 0, i = 0; for (const b of list) get(b); for (const L of G.values()) for (const g of L) if (g) { v += g.attributes.position.count; i += g.index.count; }
-    const data = (this.data = new Float32Array(list.length * 12)), tex = (this.tex = new THREE.DataTexture(data, list.length * 3, 1, THREE.RGBAFormat, THREE.FloatType)); tex.needsUpdate = true;
-    const mat = new THREE.ShaderMaterial({ defines: low ? { LOW: 1 } : {}, uniforms: { uAir: AIR, uInst: { value: tex }, uEnv: U.uEnv, uMir: U.uMir, uRes: U.uRes, uPxH: U.uPxH, uMirK: U.uMirK, uMirF: U.uMirF, uEnvK: U.uEnvK, uTime: U.uTime, uHitA: U.uHitA, uHitB: U.uHitB, uHitM: U.uHitM, uHitN: U.uHitN, uSign: U.uSign }, vertexShader: VERT, fragmentShader: FRAG });
-    const m = (this.mesh = new THREE.BatchedMesh(list.length, v, i, mat)); m.frustumCulled = false; m.renderOrder = 2; m.sortObjects = true; const ids = new Map(); for (const [k, L] of G) ids.set(k, L.map((g) => (g ? m.addGeometry(g) : -1)));
-    const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0); this.spins = [];
-    this.items = list.map((b, n) => {
-      const L = ids.get(b.geo || b.k), S = b.geo ? null : SHAPES[b.k], sx = S ? b.w / S.W : 1, sz = S ? b.d / S.D : 1, sy = S ? b.h / S.H : 1, id = m.addInstance(L[2]);
-      M.compose(S ? new THREE.Vector3(b.x, b.z, -b.y) : new THREE.Vector3(), S ? Q.setFromAxisAngle(Y, b.a + Math.PI / 2) : Q.identity(), new THREE.Vector3(sx, sy, sz)); m.setMatrixAt(id, M); if (b.spin) this.spins.push({ id, M: M.clone(), v: b.spin, y: b.axis === 'y' });
-      const f0 = ((S && S.fh) || b.fh || 4.2) * sy, ny = f0 < 2.7 ? 1 / Math.min(4, Math.round(3.5 / f0)) : f0 > 7 ? Math.min(4, Math.round(f0 / 4.6)) : 1, nx = Math.max(1, Math.min(6, Math.round(Math.max(sx, sz) / 1.5)));
-      b.nx = nx; b.ny = ny; data.set([b.seed, f0 / ny, ((S ? S.rooms : b.rooms) || 4) + 16 * nx + 256 * Math.round(24 * ny), b.lit ?? 0.55, b.hue ?? 0.2, b.hue2 ?? 0.7, (S ? S.style : b.style || 0) + 10 * (b.media || 0), Math.min(0.999, b.neon ?? 0.8) + (b.hero ? 2 : 0), ...[b.hue ?? 0.2, b.hue2 ?? 0.7, (b.hue ?? 0.2) % 1, ((b.hue ?? 0.2) + 0.12) % 1].map(packLed)], id * 12);
-      return (b.item = { id, L, x: b.x, z: -b.y, r: b.r ?? Math.max(b.w, b.d) / 2, q: 0, y1: b.z + b.h, ls: b.ls || 1 });
-    });
+    // 그물에 든 부분(js/env/citygeo.js PART)으로 갈래를 고름
+    const has = new Map(), kind = (b) => { const L = get(b); if (!has.has(L)) { const P = new Set(); for (const g of L) if (g) { const A = g.attributes.aP.array; for (let i = 3; i < A.length; i += 4) P.add(A[i]); } has.set(L, P); } const P = has.get(L); return !P.has(0) && !P.has(8) ? 2 : P.has(8) || P.has(7) || P.has(10) || P.has(11) || b.media || b.hero ? 1 : 0; };
+    const S = SETS.map(() => []); for (const b of list) S[kind(b)].push(b); this.bats = S.map((L, i) => new Batch(L, U, get, i, low)); this.mesh = new THREE.Group(); this.mesh.add(...this.bats.map((b) => b.mesh));
+    this.items = list.map((b) => b.item);
   }
   // 깨진 데가 있는 건물만 셰이더가 깨진 자리를 셈 (벽 모습 번호에 100을 더해 둠)
-  mark(b, on) { const i = b.item.id * 12 + 6, v = (this.data[i] % 100) + (on ? 100 : 0); if (v !== this.data[i]) { this.data[i] = v; this.tex.needsUpdate = true; } }
+  mark(b, on) { const t = b.item, B = t.bat, i = t.id * 12 + 6, v = (B.data[i] % 100) + (on ? 100 : 0); if (v !== B.data[i]) { B.data[i] = v; B.tex.needsUpdate = true; } if (on) B.hurt.add(t); else B.hurt.delete(t); this._mat(B); }
+  _mat(B) { B.mesh.material = this.step > 2 && (B.hurt.size || this.step === 3) ? B.all : B.plain; }
+  // 다 하는 셰이더를 만들어 둠 (장마다 한 번 부름): 시키기 → 다 될 때까지 기다리기(화면은 안 멈춤) → 자리 이름 받기 → 한 번 그려 보기. 그 전에 박으면 금은 다 만들어진 뒤에 보임
+  //   shade(fn): fn 안에서 그리는 것의 셰이더만 시키고 그 목록을 돌려줌 (js/warm.js dry)
+  prep(shade) {
+    if (this.step === 4) return; this.step = this.step || 0;
+    if (this.step === 0) { for (const B of this.bats) B.mesh.material = B.all; try { this.want = shade(); } finally { for (const B of this.bats) B.mesh.material = B.plain; } this.step = 1; } else if (this.step === 1) { if (this.want.every((p) => p.isReady())) this.step = 2; } else if (this.step === 2) { const p = this.want.pop(); if (p) { p.getUniforms(); p.getAttributes(); } else this.step = 3; } else this.step = 4;
+    for (const B of this.bats) this._mat(B);
+  }
   // 화면 자리 P에서 가장 가까운 벽 (n: 벽에서 나오는 쪽, only: 유리만) → { d 거리, p 벽 위 자리, n, t 옆쪽, part 부분, u·v 창 번호, w·h 창 크기 m } 또는 null
   probe(b, P, n, only) {
-    const g = this.mesh.geometry, A = g.attributes, R = this.mesh.getGeometryRangeAt(b.item.L.find((id) => id >= 0)), M = new THREE.Matrix4(); this.mesh.getMatrixAt(b.item.id, M); const e = M.elements, V = [0, 1, 2].map(() => new THREE.Vector3()), q = new THREE.Vector3(), N = new THREE.Vector3(), bc = new THREE.Vector3(), F = new THREE.Vector3(), T = new THREE.Triangle(), I = g.index.array; let best = null;
+    const m = b.item.mesh, g = m.geometry, A = g.attributes, R = m.getGeometryRangeAt(b.item.L.find((id) => id >= 0)), M = new THREE.Matrix4(); m.getMatrixAt(b.item.id, M); const e = M.elements, V = [0, 1, 2].map(() => new THREE.Vector3()), q = new THREE.Vector3(), N = new THREE.Vector3(), bc = new THREE.Vector3(), F = new THREE.Vector3(), T = new THREE.Triangle(), I = g.index.array; let best = null;
     for (let i = R.indexStart; i < R.indexStart + R.indexCount; i += 3) {
       const k = [I[i], I[i + 1], I[i + 2]], y = k.map((j) => A.position.getY(j) * e[5] + e[13]); if (Math.min(...y) > P.y + 1.5 || Math.max(...y) < P.y - 1.5) continue; const part = A.aP.getW(k[0]); if (part === 3 || part === 4 || part === 6 || part === 9 || part === 10 || part === 12 || (only && part !== 0 && part !== 8)) continue;
       k.forEach((j, o) => V[o].fromBufferAttribute(A.position, j).applyMatrix4(M)); T.set(V[0], V[1], V[2]); T.closestPointToPoint(P, q); const d = q.distanceTo(P); if (best && d >= best.d) continue; T.getNormal(F); if (F.dot(n) < 0) F.negate(); if (F.dot(n) < 0.35) continue;
-      THREE.Triangle.getBarycoord(q, V[0], V[1], V[2], bc); const at = (o) => A.aP.getComponent(k[0], o) * bc.x + A.aP.getComponent(k[1], o) * bc.y + A.aP.getComponent(k[2], o) * bc.z; N.fromBufferAttribute(A.normal, k[0]); const lx = -N.z, lz = N.x, l = Math.hypot(lx, lz) || 1, sx = Math.hypot(e[0], e[1], e[2]), sz = Math.hypot(e[8], e[9], e[10]), h = this.data[b.item.id * 12 + 1], shop = part === 8;
+      THREE.Triangle.getBarycoord(q, V[0], V[1], V[2], bc); const at = (o) => A.aP.getComponent(k[0], o) * bc.x + A.aP.getComponent(k[1], o) * bc.y + A.aP.getComponent(k[2], o) * bc.z; N.fromBufferAttribute(A.normal, k[0]); const lx = -N.z, lz = N.x, l = Math.hypot(lx, lz) || 1, sx = Math.hypot(e[0], e[1], e[2]), sz = Math.hypot(e[8], e[9], e[10]), h = b.item.bat.data[b.item.id * 12 + 1], shop = part === 8;
       best = { d, p: q.clone(), n: new THREE.Vector3(F.x, 0, F.z).normalize(), part, u: at(0) * (shop ? 1 : b.nx), v: at(1) * b.ny * (shop ? h / 5.2 : 1), w: (at(2) * Math.hypot((lx / l) * sx, (lz / l) * sz)) / (shop ? 1 : b.nx), h: shop ? 5.2 : h };
     }
     if (best) best.t = new THREE.Vector3(-best.n.z, 0, best.n.x); return best;
   }
   // 도는 것 (관람차·지구본)
-  spin(t) { const R = this._r || (this._r = new THREE.Matrix4()); for (const s of this.spins) { if (s.y) R.makeRotationY(t * s.v); else R.makeRotationZ(t * s.v); this.mesh.setMatrixAt(s.id, R.premultiply(s.M)); } }
-  // 카메라에서 거리로 자세함 고르기 (경계에서 왔다 갔다 하지 않게 8% 여유)
-  update(cam) { for (const t of this.items) { const d = (t.d = Math.hypot(t.x - cam.x, t.z - cam.z, Math.max(0, cam.y - t.y1)) - t.r), q = Math.min(this.top, d < this.lod[0] * t.ls * (t.q === 2 ? 1.08 : 1) ? 2 : d < this.lod[1] * t.ls * (t.q >= 1 ? 1.08 : 1) ? 1 : 0); if (q !== t.q) { t.q = q; this.mesh.setGeometryIdAt(t.id, t.L[2 - q]); } } }
-  // R m보다 먼 건물을 잠깐 숨기거나 다시 보임 (낮음의 길 거울)
-  farther(R, on) { for (const t of this.items) if (t.d > R) this.mesh.setVisibleAt(t.id, on); }
+  spin(t) { const R = this._r || (this._r = new THREE.Matrix4()); for (const B of this.bats) for (const s of B.spins) { if (s.y) R.makeRotationY(t * s.v); else R.makeRotationZ(t * s.v); B.mesh.setMatrixAt(s.id, R.premultiply(s.M)); } }
+  // 카메라에서 거리로 자세함 고르기 (경계에서 왔다 갔다 하지 않게 8% 여유). k: 그림이 작을수록 덜 자세히 (세로 900픽셀이면 1). 작은 물건은 두어 픽셀밖에 안 되면 뺌
+  update(cam, k = 1) {
+    this.k = k; for (const t of this.items) {
+      if (!t.seen && !t.loose) continue; const d = (t.d = Math.hypot(t.x - cam.x, t.z - cam.z, Math.max(0, cam.y - t.y1)) - t.r); if (t.small) { t.tiny = d > t.r * 420 * k * (t.tiny ? 1 : 1.08); this._show(t); } if (!t.on) continue;
+      const q = this._q(d, t, k); if (q !== t.q) { t.q = q; t.mesh.setGeometryIdAt(t.id, t.L[2 - q]); }
+    }
+  }
+  _q(d, t, k) { k *= t.ls; return Math.min(this.top, d < this.lod[0] * k * (t.q === 2 ? 1.08 : 1) ? 2 : d < this.lod[1] * k * (t.q >= 1 ? 1.08 : 1) ? 1 : 0); }
+  // 보이는 것만 (v0.212, 표 js/env/cityvis.js). bits null이면 전부. 치여서 날아간 물건(loose)은 늘
+  see(bits) { if (bits === this.bits) return; this.bits = bits; const L = this.items; for (let i = 0; i < L.length; i++) { L[i].seen = !bits || !!((bits[i >> 3] >> (i & 7)) & 1); this._show(L[i]); } }
+  _show(t) { const on = (t.seen || t.loose) && !t.tiny; if (on !== t.on) { t.on = on; t.mesh.setVisibleAt(t.id, on); } }
+  loose(t, on) { t.loose = on; this._show(t); }
+  // 길 거울을 그리는 동안: R m보다 먼 건물(낮음)과 40m보다 먼 작은 물건은 빼고, 나머지도 한결 덜 자세히 (작은 그림에 흐리게 비쳐서 티가 안 남. 길을 건너는 빛 문·고리(keep)는 비친 빛이 어두워져서 그대로)
+  mirrored(R, on) {
+    if (on) { const H = (this._hid = []), G = (this._sim = []); for (const t of this.items) if (t.on) { if (t.d > R || (t.small && t.d > 40)) { H.push(t); t.mesh.setVisibleAt(t.id, false); } else if (t.q && !t.keep) { const q = this._q(t.d, t, this.k * 0.4); if (q < t.q) { G.push(t); t.mesh.setGeometryIdAt(t.id, t.L[2 - q]); } } } }
+    else { for (const t of this._hid) t.mesh.setVisibleAt(t.id, true); for (const t of this._sim) t.mesh.setGeometryIdAt(t.id, t.L[2 - t.q]); }
+  }
 }

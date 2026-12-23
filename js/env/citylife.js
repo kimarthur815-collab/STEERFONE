@@ -79,7 +79,7 @@ export class CityLife {
   // { rain 비 줄 수, drones, fire 불꽃, bits 부서진 조각 수 배 } · view: CityView
   constructor(view, { rain = 2600, drones = true, fire = 110, bits = 1 } = {}) {
     const U = view.U, D = view.data, G = (this.group = new THREE.Group()); this.view = view; this.at = sampler(view.track); this.data = D; const tl = new THREE.TextureLoader(), wait = [];
-    wait.push(tl.loadAsync(asset('assets/city/signs.webp')).then((t) => { t.anisotropy = 4; U.uSign.value = t; this.signs = signMesh(D.signs, U, t); G.add(this.signs); }).catch((e) => console.warn('간판 그림을 못 불러옴', e)));
+    wait.push(tl.loadAsync(asset('assets/city/signs.webp')).then((t) => { t.anisotropy = 4; U.uSign.value = t; this.signs = signMesh(D.signs, U, t); this._sg = Object.entries(this.signs.geometry.attributes).filter(([, a]) => a.isInstancedBufferAttribute).map(([, a]) => [a, a.array.slice()]); G.add(this.signs); }).catch((e) => console.warn('간판 그림을 못 불러옴', e)));
     wait.push(tl.loadAsync(asset('assets/city/ad.webp')).then((t) => { U.uAd.value = t; }).catch((e) => console.warn('전광판 그림을 못 불러옴', e))); // 전광판에 나오는 이 게임 오토바이
     if (rain) { this.rain = rainMesh(rain, U); G.add(this.rain); } this.brk = new CityBreak(U, view.towers, bits); this.bits = this.brk.bits; G.add(this.brk.group); if (fire) { this.fire = fireMesh(D.fires, U, fire); G.add(this.fire, beamMesh(D.beams, U)); } this.holos = []; this.drones = D.drones.map((d) => ({ ...d }));
     for (const name of ['koi', 'dragon']) wait.push(loadGLB(`assets/city/${name}.glb`).then((g) => { g.scene.updateMatrixWorld(true); const [geo, lo] = ['hi', 'lo'].map((k) => { const q = plain(g.scene.getObjectByName(k)); q.computeBoundingSphere(); q.boundingSphere.radius *= 1.4; return q; }), map = g.scene.getObjectByName('hi').material.map; for (const h of D.holos) if (h.m === name) { const u = { uTime: U.uTime, uPh: { value: h.k }, uT: { value: map }, uA: { value: new THREE.Color(...(name === 'koi' ? (h.k < 0.5 ? [1, 0.16, 0.42] : [0.1, 0.55, 1]) : [0.08, 0.62, 1])) }, uB: { value: new THREE.Color(...(name === 'koi' ? [1, 0.45, 0.75] : [0.55, 0.16, 1])) } }, o = new THREE.Group(); const pre = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: { uAir: AIR, ...u }, vertexShader: HOLO_V(name === 'koi'), fragmentShader: 'void main() { gl_FragColor = vec4(0., 0., .004, .72); }', transparent: true })), m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: { uAir: AIR, ...u }, vertexShader: HOLO_V(name === 'koi'), fragmentShader: HOLO_F, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, depthFunc: THREE.LessEqualDepth })); pre.renderOrder = 902; m.renderOrder = 903; o.add(pre, m); o.scale.setScalar(h.size); o.position.set(h.x, h.z, -h.y); o.userData = h; o.lod = [geo, lo]; this.holos.push(o); G.add(o); } }).catch((e) => console.warn('빛 그림을 못 불러옴', e)));
@@ -102,6 +102,12 @@ export class CityLife {
   // 길 거울에 안 비춰도 되는 작은 것들 (낮음): 비·드론·날리는 조각·불꽃놀이
   minor(on) { for (const o of this.holos) { if (!on) o.was = o.children[0].geometry; for (const m of o.children) m.geometry = on ? o.was : o.lod[1]; } if (!on) this._hid = [this.rain, this.fire, this.dm, this.db, this.dl, this.brk.group].filter((o) => o && o.visible); for (const o of this._hid) o.visible = on; }
   // 박은 자리 둘레 r m의 간판이 한쪽만 매달려 덜렁거림
-  dropSigns(x, y, r, t) { if (!this.signs) return; const A = this.signs.geometry.attributes.iK; this.data.signs.forEach((s, i) => { if (!s.off && Math.hypot(s.x - x, s.y - y) < r) { s.off = true; A.setW(i, Math.max(t, 0.01)); A.needsUpdate = true; } }); }
-  reset() { this.brk.reset(); if (this.signs) { const A = this.signs.geometry.attributes.iK; this.data.signs.forEach((s, i) => { if (s.off) { s.off = false; A.setW(i, 0); A.needsUpdate = true; } }); } }
+  dropSigns(x, y, r, t) { this.data.signs.forEach((s, i) => { if (!s.off && Math.hypot(s.x - x, s.y - y) < r) { s.off = true; this._drop(i, Math.max(t, 0.01)); } }); }
+  _drop(i, t) { if (!this.signs) return; const [, a] = this._sg.find(([A]) => A === this.signs.geometry.attributes.iK); a[i * 4 + 3] = t; this._bits = 0; }
+  // 안 보이는 건물에 달린 간판은 뺌 (보이는 것 표의 칸이 바뀔 때만. bits: js/env/cityvis.js, null이면 전부)
+  pick(bits) {
+    if (!this.signs || bits === this._bits) return; this._bits = bits; let n = 0; this.data.signs.forEach((s, i) => { if (bits && !((bits[s.host >> 3] >> (s.host & 7)) & 1)) return; for (const [A, a] of this._sg) { const w = A.itemSize; for (let j = 0; j < w; j++) A.array[n * w + j] = a[i * w + j]; } n++; });
+    this.signs.geometry.instanceCount = n; for (const [A] of this._sg) A.needsUpdate = true;
+  }
+  reset() { this.brk.reset(); this.data.signs.forEach((s, i) => { if (s.off) { s.off = false; this._drop(i, 0); } }); }
 }
