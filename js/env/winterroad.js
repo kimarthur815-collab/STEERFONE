@@ -8,7 +8,9 @@ export function* winterRoad(R, canvasTex, rng) {
   const road = canvasTex(W, H, (g, w, h) => {
     const r = rng(143); g.fillStyle = '#4b5058'; g.fillRect(0, 0, w, h);
     for (let i = 0; i < 24000; i++) { const v = 52 + r() * 56 | 0; g.fillStyle = `rgba(${v},${v + 3},${v + 9},0.5)`; g.fillRect(r() * w, r() * h, 1 + r() * 1.6, 1 + r() * 1.6); }
-    const lw = 0.18 * ppm, inset = 0.42 * ppm; g.fillStyle = '#e4e8ee'; g.fillRect(inset, 0, lw, h); g.fillRect(w - inset - lw, 0, lw, h); g.fillStyle = '#d9a93c'; g.fillRect(w / 2 - lw * 0.62, 0, lw * 1.24, h);
+    const lw = 0.18 * ppm, inset = 0.42 * ppm; g.fillStyle = '#e4e8ee'; g.fillRect(inset, 0, lw, h); g.fillRect(w - inset - lw, 0, lw, h);
+    for (const c of [0.25, 0.75]) for (let k = 0; k < 4; k++) g.fillRect(c * w - lw / 2, (k + 0.3) * 12 * ppm, lw, 4 * ppm); // (v0.212) 차로 사이 점선: 다른 맵과 같게 4m 긋고 8m 띄움 (위에 눈이 살짝 덮임)
+    g.fillStyle = '#d9a93c'; g.fillRect(w / 2 - lw * 0.62, 0, lw * 1.24, h);
     // 다져진 눈: 가장자리·가운데는 하얗게, 바퀴가 다닌 네 줄은 드러남
     const snow = (c, half, a) => { const q = g.createLinearGradient((c - half) * w, 0, (c + half) * w, 0); q.addColorStop(0, 'rgba(206,217,233,0)'); q.addColorStop(0.5, `rgba(206,217,233,${a})`); q.addColorStop(1, 'rgba(206,217,233,0)'); g.fillStyle = q; g.fillRect((c - half) * w, 0, 2 * half * w, h); };
     snow(0, 0.17, 0.96); snow(1, 0.17, 0.96); snow(0.5, 0.11, 0.5); snow(0.25, 0.07, 0.32); snow(0.75, 0.07, 0.32);

@@ -1571,7 +1571,7 @@ export class World {
       this.scene.add(this.grass.mesh);
     }
     yield; // 3D 덤불·바위 (가까운 것만)
-    this.props = new Props(kit, T, this.track.wallHalf, { ...Q.props, leafDensity: QT.leafDensity || 1, a2c: Q.samples > 0, shadows: !!Q.shadow });
+    const tr = this.track; this.props = new Props(kit, T, tr.wallHalf, { ...Q.props, leafDensity: QT.leafDensity || 1, a2c: Q.samples > 0, shadows: !!Q.shadow, over: [...tr.x.keys()].filter((i) => tr.bridge[i]).map((i) => [tr.x[i], tr.y[i], tr.z[i]]) });
     for (const m of this.props.materials) addLampPools(m, this.lampU, 'lamp-prop');
     this.scene.add(this.props.group);
     this._frustum = new THREE.Frustum();

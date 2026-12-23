@@ -154,6 +154,21 @@ export function pickQuality() {
   return c === 'auto' && t === 'mid' && isPhone() ? { ...TIERS.mid, slowMs: 21, fastMs: 17.6, capAt: 3 } : TIERS[t];
 }
 
+// (v0.212 사용자 "가끔 뚝 멈춰요") 그래픽 카드가 앞의 두 장을 아직 그리는 중이면 이번 박자는 건너뜀. 윈도우(Direct3D)에서만
+//   그래픽이 화면 박자보다 느릴 때 셋째 장까지 쌓이면, 드라이버가 셋이 다 끝날 때까지 한꺼번에 기다려서 1~2초마다 75ms씩 멈췄음 (사용자 PC에서 잼). 둘까지만 쌓으면 1초에 그리는 장수는 같고 안 멈춤
+export class GpuQueue {
+  constructor(gl, on = true) { this.gl = gl; this.on = on; this.q = []; this.n = 0; this.bad = 0; }
+  static wants(gpu) { return /direct3d/i.test(gpu || ''); }
+  // 이번엔 건너뛸지 (신호가 안 와도 열 번이면 그냥 그리고, 세 번 내리 그러면 신호가 고장 난 기기라 끔)
+  full() {
+    const { gl, q } = this; if (!this.on) return false; if (gl.isContextLost()) q.length = 0;
+    while (q.length && gl.getSyncParameter(q[0], gl.SYNC_STATUS) === gl.SIGNALED) { gl.deleteSync(q.shift()); this.bad = 0; }
+    if (q.length < 2) { this.n = 0; return false; } if (++this.n <= 10) return true; this.n = 0; if (++this.bad > 2) this.on = false; return false;
+  }
+  // 한 장을 다 시킨 뒤에
+  mark() { if (!this.on) return; const { gl, q } = this, s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); if (s) q.push(s); gl.flush(); if (q.length > 4) gl.deleteSync(q.shift()); }
+}
+
 // 프레임이 느리면 그리는 해상도를 단계적으로 낮추고, 여유 있으면 다시 올림 (화면 크기는 그대로, 브라우저가 늘려 보여 줌)
 // (v0.102) 컴퓨터의 낮음·아주 낮음은 60fps를 목표로 (폰·중간·높음은 예전 기준 그대로). 올려 봤다가 느려지면 도로 내리고 한동안 다시 안 올림.
 //   (v0.104) 픽셀을 절반 가까이 줄여도 안 빨라지면 그래픽이 아니라 다른 것(느린 CPU·30fps 제한)이 막는 것 → 내려오기 시작한 해상도로 되돌리고 한동안 안 내림

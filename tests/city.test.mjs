@@ -88,6 +88,9 @@ for (const [s, st] of [[300, 0.5], [1100, -0.6], [1700, 0.6], [2000, 0.4]]) {
   assert.equal(vis.at(tr.x[0], tr.y[0], tr.z[0] + 30), null); assert.equal(vis.at(tr.x[0] + 60 * tr.ty[0], tr.y[0] - 60 * tr.tx[0], tr.z[0] + 2), null); const A = CITY.alley.path[2]; assert.ok(vis.at(A[0], A[1], CITY.street + 2));
   console.log(`보이는 것 표: ${C}칸 + 골목 ${V.alley}칸 · 자리마다 ${n}개 가운데 ${mean.toFixed(0)}개`);
 }
+{ // 13) 가게가 있는 모양은 가게 면을 따로 떼어 그림 (v0.212, js/env/cityglass.js only) → 자세함마다 가게 면과 나머지가 다 있어야 함. 부서지는 물건에는 가게 면이 없어야 함 (움직이는 건 한 조각만)
+  let n = 0; for (const k of Object.keys(SHAPES)) { const S = [2, 1, 0].map((q) => { const G = shapeGeo(k, q); let shop = 0, rest = 0; for (let i = 0; i < G.I.length; i += 3) if (G.A[G.I[i] * 4 + 3] === 8) shop++; else rest++; return [shop, rest]; }); if (!S.some(([a]) => a)) continue; n++; assert.ok(!PROPS[k], k); for (const [a, b] of S) assert.ok(a && b, `${k} ${S}`); } assert.ok(n > 2);
+}
 // 미리 셈해 둔 파일(dist/city*.json)을 풀면 그 자리에서 셈한 것과 같나 (v0.204)
 for (const top of [1, 2]) {
   const A = cityScene(tr, top), J = readFileSync(new URL(`../dist/city${top}.json`, import.meta.url), 'utf8'); { const { vis, ...rest } = JSON.parse(J); assert.ok(vis, '보이는 것 표가 없음'); assert.equal(JSON.stringify(rest), JSON.stringify(packCity(A)), `dist/city${top}.json이 옛것 → python3 tools/stamp.py`); }

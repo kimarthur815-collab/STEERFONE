@@ -48,7 +48,11 @@ float carShade(vec3 w) { vec4 a, b, h, hw = vec4(uLampD[0].w, uLampD[1].w, uLamp
 // 빗방울이 물에 떨어져 퍼지는 고리 (기울기)
 #ifdef LOW
 #define DROPS 1
+#ifdef BASE
+#define TAPS 6
+#else
 #define TAPS 4
+#endif
 #define BLUR 3.4
 #else
 #define DROPS 2
@@ -60,6 +64,9 @@ vec2 drops(vec2 p, float t) { vec2 g = vec2(0.); for (int i = 0; i < DROPS; i++)
 vec3 wetRefl(vec3 V, float L, vec2 dn, float rough, float wet) {
   if (uRain > .01 && wet > .04 && L < 34.) dn += drops(vW.xz * 2.6, uTime) * .020 * uRain * wet * smoothstep(34., 6., L);
   float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))), k = 0., cv = 0.; vec3 r = vec3(0.), e = vec3(0.);
+#ifdef BASE
+  jit = .25 + .5 * jit; // (반 크기 판은 점이 커서 거친 티가 남: 덜 흩뜨림)
+#endif
 #ifdef MIRROR
   k = smoothstep(1.5, .5, abs(dot(vW, uReflP.xyz) - uReflP.w));
   if (k > 0.) { vec2 uv = vR.xy / vR.w; float ws = 0.; for (int i = 0; i < TAPS; i++) { float t = (float(i) + jit) / float(TAPS) - .42, w = max(1. - 2.7 * t * t, .05); vec4 m = textureLod(uRefl, uv + vec2(dn.x, dn.y + t * (.03 + rough * .34)), floor(rough * BLUR + (float(i) + jit) / float(TAPS))); r += w * min(m.rgb, 9.); cv += w * min(m.a, 1.); ws += w; } r /= ws; cv *= k / ws; }
@@ -112,15 +119,19 @@ void main() {
   gl_FragColor = vec4(mix(vAir.rgb, clamp(col + led, 0., 40.), vAir.a), 1.);
 #endif
 }`;
-// 반 크기로 그려 둔 바탕(uRoad) 위에 줄과 빛 토막만 또렷하게
+// 반 크기로 그려 둔 바탕(uRoad) 위에 줄과 빛 토막만 또렷하게. 줄이 없는 데(대부분)는 바탕만 베끼고 끝냄 (사용자 PC에서 1.6 → 0.7ms)
 const TOP_FRAG = /* glsl */ `
 ${CITY_GLSL}
 uniform sampler2D uRoad, uNoise; uniform vec2 uRes; uniform float uHalf, uLen, uTime; varying vec3 vW, vZa, vZb; varying vec2 vUv; varying vec4 vAir; varying float vTun;
 void main() {
-  float d = vUv.y - uHalf, s = vUv.x, ad = abs(d), line, joint, ledOn; vec2 fw = fwidth(vec2(d, s)), i2 = 1. / max(fw, 1e-4); vec3 led; vec4 h = textureLod(uRoad, gl_FragCoord.xy / uRes, 0.); float g = texture2D(uNoise, vW.xz * 1.9).a + .2; ${LINES_GLSL} ${LED_GLSL}
-  // 줄에 닿는 빛의 색: 구역 색에, 가로등·헤드라이트가 더 비춘 만큼 희게
-  vec3 T = vZa * mix(.16, .55, vTun) + vec3(.10, .08, .22); float l = dot(T, vec3(.30, .55, .15)); T = mix(T / l, vec3(1.05, .98, .88), clamp(1. - l * vAir.a / max(h.a, 1e-4), 0., 1.));
-  gl_FragColor = vec4(h.rgb * (1. - .45 * joint) + vec3(.28, .29, .335) * T * line * h.a + led * vAir.a, 1.);
+  float d = vUv.y - uHalf, s = vUv.x, ad = abs(d); vec2 fw = fwidth(vec2(d, s)), i2 = 1. / max(fw, 1e-4); vec4 h = textureLod(uRoad, gl_FragCoord.xy / uRes, 0.); vec3 col = h.rgb;
+  if (min(abs(ad - uHalf + 1.83) - .19, min(ad, abs(ad - uHalf * .5 + .9))) < .08 + fw.x || 24. * abs(fract(s / 24. + .5) - .5) < .1 + fw.y || s < .8 || s > uLen - .8) {
+    float line, joint, ledOn, g = textureLod(uNoise, vW.xz * 1.9, .5 * log2(fw.x * fw.y) + 9.).a + .2; vec3 led; ${LINES_GLSL} ${LED_GLSL}
+    // 줄에 닿는 빛의 색: 구역 색에, 가로등·헤드라이트가 더 비춘 만큼 희게
+    vec3 T = vZa * mix(.16, .55, vTun) + vec3(.10, .08, .22); float l = dot(T, vec3(.30, .55, .15)); T = mix(T / l, vec3(1.05, .98, .88), clamp(1. - l * vAir.a / max(h.a, 1e-4), 0., 1.));
+    col = col * (1. - .45 * joint) + vec3(.28, .29, .335) * T * line * h.a + led * vAir.a;
+  }
+  gl_FragColor = vec4(col, 1.);
 }`;
 // half: 바탕(비침·물웅덩이·불빛)은 반 크기로 먼저 그리고(userData.base를 js/env/cityview.js base가 그림) 화면에는 줄만 또렷하게 (v0.212: 길이 화면에서 가장 무거웠음 — 바탕은 원래 흐릿한 그림이라 반 크기여도 거의 같음)
 export function roadMesh(track, s0, s1, U, mirror = true, low = false, half = false) {

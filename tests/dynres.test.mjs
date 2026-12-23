@@ -1,6 +1,6 @@
 // 자동 해상도 시험: 느린 그래픽 카드는 60fps 근처까지 내려가서 거기 머무름, 50Hz 모니터·CPU가 막는 기기는 쓸데없이 흐려지지 않음, 올렸다 내리기를 되풀이하지 않음
 import assert from 'node:assert/strict';
-import { DynRes } from '../js/env/quality.js';
+import { DynRes, GpuQueue } from '../js/env/quality.js';
 const Q = { name: 'low', minScale: 0.45, slowMs: 30, fastMs: 20 };
 // ms(scale, t) → 그 해상도에서 한 프레임 걸리는 시간
 function run(ms, secs, q = Q, start = 0) {
@@ -48,4 +48,22 @@ assert.ok(cpu.res(10, 60) === 1 && cpu.fps(75, 120) > 29);
 const phone = { matches: true }; globalThis.matchMedia = () => phone;
 const ph = run((s) => 18 + 10 * s * s, 60); // 폰: 예전 기준 (33fps까지는 그대로)
 assert.equal(ph.sets.length, 0);
+// (v0.212) 맵마다 맞춘 해상도를 따로 기억: 도시에서 내려간 해상도로 해안을 시작하지 않고, 도시로 돌아오면 그 단계에서 시작. 처음 가는 맵은 방금 하던 맵의 단계에서
+{
+  const store = {}; globalThis.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; } }; globalThis.innerWidth = 1280; globalThis.innerHeight = 720;
+  const a = new DynRes(Q, () => {}, true, 'coast'); assert.equal(a.i, 0); a._set(1, 0); const b = new DynRes(Q, () => {}, true, 'city'); assert.equal(b.i, 1); b._set(4, 0); b.begin(1); assert.equal(b.i, 4);
+  assert.equal(new DynRes(Q, () => {}, true, 'coast').i, 1); assert.equal(new DynRes(Q, () => {}, true, 'city').i, 4); const c = new DynRes(Q, () => {}, true, 'winter'); c.begin(1); assert.equal(c.i, 1);
+  store['steerfone.res'] = JSON.stringify({ q: Q.name, a: 1280 * 720, i: 2 }); assert.equal(new DynRes(Q, () => {}, true, 'city').i, 2); // 예전 판이 적어 둔 것도 읽음
+  globalThis.innerWidth = 2560; assert.equal(new DynRes(Q, () => {}, true, 'city').i, 0); delete globalThis.localStorage; delete globalThis.innerWidth; delete globalThis.innerHeight;
+}
+// (v0.212) 그림이 셋 넘게 안 쌓이게 (윈도우): 한 장에 g ms 걸리는 그래픽 카드를 흉내
+{
+  const play = (g, { stuck = false, on = true } = {}) => {
+    let t = 0, busy = 0, n = 0, most = 0; const gl = { SIGNALED: 1, SYNC_STATUS: 2, isContextLost: () => false, flush() {}, deleteSync() {}, fenceSync: () => ({ at: (busy = Math.max(busy, t) + g) }), getSyncParameter: (s) => (!stuck && s.at <= t ? 1 : 0) }, G = new GpuQueue(gl, on), L = [];
+    for (let k = 0; k < 600; k++) { t = (k * 1000) / 60; if (G.full()) continue; n++; G.mark(); L.push(busy); most = Math.max(most, L.filter((x) => x > t).length); } return { fps: n / 10, most };
+  };
+  const quick = play(10), edge = play(16), slow = play(24.6), hung = play(10, { stuck: true }), free = play(24.6, { on: false }); console.log('쌓인 그림', quick, edge, slow, hung);
+  assert.ok(quick.fps === 60 && edge.fps === 60); assert.ok(slow.most <= 2 && slow.fps > 40 && slow.fps < 41.5); assert.ok(hung.fps > 50); assert.equal(free.fps, 60);
+  assert.ok(GpuQueue.wants('ANGLE (Intel, Intel(R) HD Graphics 4600 Direct3D11 vs_5_0 ps_5_0, D3D11)') && !GpuQueue.wants('ANGLE (Qualcomm, Adreno (TM) 740, OpenGL ES 3.2)') && !GpuQueue.wants(''));
+}
 console.log('dynres ok');

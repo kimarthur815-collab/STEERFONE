@@ -13,7 +13,7 @@ import { cutSign } from './cutsign.js';
 // 전부 임시값. mirror 길 거울 화면 크기 (0이면 거울 없이 둘레 비침만) · lod 자세한 모양/중간 모양 거리 m · env 둘레 비침 크기 · pt 따라다니는 등
 const TIER = {
   ultra: { mirror: 0.6, lod: [110, 340], top: 2, env: 256, pt: 2, samples: 4, rain: 4200 },
-  high: { mirror: 0.5, lod: [80, 250], top: 2, env: 192, pt: 2, samples: 4, rain: 3000 },
+  high: { mirror: 0.5, lod: [80, 250], top: 2, env: 192, pt: 2, samples: 0, rain: 3000 },
   mid: { mirror: 0.36, lod: [48, 160], top: 2, env: 128, pt: 1, samples: 0, rain: 1800, plain: true },
   low: { mirror: 0.25, lod: [0, 85], top: 1, env: 96, pt: 0, samples: 0, rain: 900, low: true, plain: true },
   min: { mirror: 0, lod: [0, 45], top: 1, env: 64, pt: 0, samples: 0, rain: 500, low: true, plain: true },
@@ -72,7 +72,11 @@ export class CityWorld {
   reset() {
     for (const p of this.view.data.props) p.gone = 0; this.props.clear(); for (const d of this.down) { if (d.m0) d.b.item.mesh.setMatrixAt(d.b.item.id, d.m0); this.view.towers.loose(d.b.item, false); d.o.off = false; d.o.h = d.o.h0; } this.down.length = 0; this.hits = 0; this.sounds.length = 0; this.view.life.reset();
   }
-  zone(z) { if (this.now === z) return; this.now = z; this.U.uEnv.value = z.cube; this.w.scene.environment = z.env; }
+  // 구역이 바뀌면 둘레 비침을 갈아 끼움. (v0.212) 그림(scene.environment)은 늘 하나로 두고 그 속만 바꿈 — 그림을 바꾸면 three.js가 탈것 재질 백 가지를 모두 다시 살펴보느라 구역마다 20ms씩 멈칫했음 (사용자 PC에서 잼. 한 바퀴에 여덟 번)
+  zone(z) {
+    if (this.now === z) return; this.now = z; this.U.uEnv.value = z.cube; const P = this.w.renderer.properties; if (!this.env) { this.env = z.env.clone(); this.env.isPMREMTexture = true; this.env.version = 0; }
+    P.get(this.env).__webglTexture = P.get(z.env).__webglTexture; this.w.scene.environment = this.env;
+  }
   setSize(x, y) { const k = this.T.mirror; this.U.uRes.value.set(x, y); this.U.uPxH.value = y; this.view.setSize(x, y); if (!k) return; this.view.mirror.setSize(x * k, y * k); if (this.mir) this.mir.setSize(Math.max(4, x >> 1), Math.max(4, y >> 1)); }
   // 유리에 비친 탈것: 긴 유리 건물 옆을 지날 때만. 보는 탈것 하나를 뒤집힌 자리의 카메라로 따로 그림 (좌우가 바뀐 그림 → 셰이더가 다시 뒤집어 읽음)
   // (v0.211 사용자 "도시 용 나오는 다음 구간에 렉이 너무 걸려") 게임 장면에서 층 GHOST(그 탈것과 빛)만 그림. 예전엔 따로 만든 장면에 넣어 그려서, 빛 묶음이 달라 탈것 재질 열다섯 가지를 처음 지날 때 새로 만들고 장마다 두 번씩 갈아 끼웠음

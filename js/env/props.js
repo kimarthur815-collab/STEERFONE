@@ -23,8 +23,14 @@ function vnoise(x, y) {
 }
 const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-// 자세한 지형(T) 안에 덤불·바위 자리 → { n, x, y, z, yaw, s, v }
-export function plantProps(T, wallHalf, kind) {
+// 길 가운데까지 거리: 지형 격자점 넷 사이를 이음 (T.roadDist는 가장 가까운 격자점의 값이라 4m까지 틀림 — v0.212, 해안에서 덤불 셋이 난간 안쪽에 들어와 있던 까닭)
+function roadDist(T, x, y) {
+  const c = T.cell, gx = Math.floor((x - T.x0) / c), gy = Math.floor((y - T.y0) / c), u = (x - T.x0) / c - gx, v = (y - T.y0) / c - gy, d = (i, j) => T.roadDist(T.x0 + (gx + i) * c, T.y0 + (gy + j) * c);
+  return (d(0, 0) * (1 - u) + d(1, 0) * u) * (1 - v) + (d(0, 1) * (1 - u) + d(1, 1) * u) * v;
+}
+
+// 자세한 지형(T) 안에 덤불·바위 자리 → { n, x, y, z, yaw, s, v }. over: 땅에서 떠 있는 길(점프대·다리)의 점 [x, y, z] — roadDist가 빼고 재므로 따로, 길을 뚫고 올라올 것은 안 심음
+export function plantProps(T, wallHalf, kind, over = []) {
   const P = PROPS[kind], C = P.cell;
   const out = { x: [], y: [], z: [], yaw: [], s: [], v: [] };
   const X1 = T.x0 + (T.nx - 1) * T.cell, Y1 = T.y0 + (T.ny - 1) * T.cell;
@@ -46,7 +52,7 @@ export function plantProps(T, wallHalf, kind) {
         p = sl > 0.4 ? 0.4 * sstep(0.4, 0.75, sl) + 0.05 : 0.015;
       }
       if (r3 > p) continue;
-      if (T.roadDist(x, y) < wallHalf + P.clear + r4 * 2) continue;
+      if (roadDist(T, x, y) < wallHalf + P.clear + r4 * 2 || over.some(([a, b, c]) => h > c - 2.2 && Math.hypot(x - a, y - b) < wallHalf + P.clear)) continue;
       let s = P.scale[0] + (P.scale[1] - P.scale[0]) * hash2(gx + 7, gy + 11) ** (kind === 'rock' ? 2 : 1);
       if (kind === 'rock' && sl > 0.5) s *= 1.3;
       out.x.push(x); out.y.push(y);
@@ -138,7 +144,7 @@ export class NearSet {
 // 거리 [가까운 모양 끝, 먼 모양 끝]: 가까이는 자세한 모양, 그 뒤는 간단한 모양(덤불 = 잎 덩어리 카드, 바위 = 면 1/4),
 // 먼 끝에선 넓은 폭(끝 거리의 25%)에 걸쳐 점점이 나타남 → 갑자기 생기지 않게
 export class Props {
-  constructor(kit, T, wallHalf, { bush = [45, 180], rock = [70, 260], max = [200, 600], leafDensity = 1, a2c = false, shadows = true }) {
+  constructor(kit, T, wallHalf, { bush = [45, 180], rock = [70, 260], max = [200, 600], leafDensity = 1, a2c = false, shadows = true, over = [] }) {
     const base = kit.uniforms;
     const band0 = 10;
     const uni = (fade) => ({ uTime: base.uTime, uWindDir: base.uWindDir, uViewPos: base.uViewPos, uFade: { value: new THREE.Vector4(...fade) } });
@@ -167,7 +173,7 @@ export class Props {
     this.group = new THREE.Group();
     this.sets = [];
     for (const [kind, dist, k] of [['bush', bush, 1], ['rock', rock, 2]]) {
-      const data = plantProps(T, wallHalf, kind);
+      const data = plantProps(T, wallHalf, kind, over);
       const [l0, l1] = lods(kind, dist);
       const near = new NearSet(data, l0.parts, l0.bound, { near: dist[0], nearMax: max[0], tint: tint(k) });
       const far = new NearSet(data, l1.parts, l1.bound, { near: dist[1], nearMax: max[1], tint: tint(k), from: dist[0] - band0 - 1 });
