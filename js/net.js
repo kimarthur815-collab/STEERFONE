@@ -306,6 +306,7 @@ export class DisplayNet extends Emitter {
       link.open = true;
       link.last = performance.now();
       this.phones.set(slot, link);
+      if (old && m.was && m.id && old.id === m.id) link.evSeen = old.evSeen; // (v0.220 같은 폰이 중계 → 직접으로 갈아타는 순간 누른 단추가 두 번 먹던 것 — 바퀴가 2씩 바뀜. was: 폰 화면을 새로 연 게 아님)
       if (old && old.conn !== conn) { clearInterval(old.timer); old.conn.close(); } // (새 것을 먼저 넣고 옛 것을 닫음 — '끊김' 알림이 안 뜨게)
       this.send(slot, { t: 'slot', slot });
       link.timer = setInterval(() => this.send(slot, { t: 'ping', t0: performance.now(), rtt: Math.round(link.rtt), slot }), 500);

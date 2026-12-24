@@ -348,9 +348,10 @@ function optStep(k, d) {
 for (const b of OPTB) {
   const dir = (e) => { const i = b.querySelector('i.l'), B = b.querySelector('b'); return b.closest('#pSet') || b.dataset.k === 'laps' ? (inLeft(e, b, i, B) ? -1 : 1) : 1; };
   if (b.dataset.k === 'laps') { // (v0.140 누르고 있으면 계속)
-    let t = 0; const go = (d, ms) => { t = setTimeout(() => { optStep('laps', d); go(d, 130); }, ms); };
-    b.addEventListener('pointerdown', (e) => { const d = dir(e); optStep('laps', d); go(d, 450); });
-    for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => clearTimeout(t));
+    let t = 0; const stop = () => clearTimeout(t), go = (d, ms) => { t = setTimeout(() => { if (!b.offsetParent) return; optStep('laps', d); go(d, 130); }, ms); };
+    b.addEventListener('pointerdown', (e) => { stop(); const d = dir(e); optStep('laps', d); go(d, 450); }); // (v0.220 stop: 두 손가락이 같이 닿으면 안 멈추고 끝까지 가던 것)
+    for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, stop);
+    window.addEventListener('blur', stop);
   } else b.onclick = (e) => optStep(b.dataset.k, dir(e));
 }
 // 값 글자의 왼쪽 절반을 눌렀나 (화면을 돌려 세웠어도 내가 보는 왼쪽)

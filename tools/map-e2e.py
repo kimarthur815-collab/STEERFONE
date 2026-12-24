@@ -140,6 +140,7 @@ def gp(b):
     pg.context.close()
 
 
+def go2(q): q.wait_for_function('__sf.PK.on'); q.click('#pkNext')  # (v0.220 방장이 시작하면 친구도 탈것 고르기)
 def online(b):
     host = page(b, 'host', BASE + '&map=winter'); guest = page(b, 'guest', BASE + '&map=coast')
     for q in (host, guest):
@@ -152,7 +153,7 @@ def online(b):
     opt(host, '#mMain .opt[data-k=rule]', '그랑프리')
     host.click('#startBtn')
     if host.evaluate("!document.getElementById('ruleCard').hidden"): host.click('#rlOk')
-    host.click('#pkNext')
+    host.click('#pkNext'); go2(guest)
     at(host, 'winter', 'grid,race'); at(guest, 'winter', 'grid,race'); print('online: 같이 출발')
     for q in (host, guest): q.wait_for_function("__sf.mode === 'race'", timeout=180000)
     host.evaluate('__sf.race.endAt = __sf.race.time + 0.5')
@@ -164,13 +165,13 @@ def online(b):
     assert a['map'] == c['map'] and a['same'] == c['same'] == 1 and host.evaluate('__sf.online.players.length') == 2
     # 방으로 돌아가서 그냥 레이스로 맵을 바꿈
     host.keyboard.press('Escape'); host.click('#pzMenu'); guest.wait_for_function("__sf.mode === 'menu'")
-    opt(host, '#mMain .opt[data-k=rule]', '기본'); pick(host, 'desert')
+    opt(host, '#mMain .opt[data-k=rule]', '기본'); pick(host, 'desert'); go2(guest)
     at(host, 'desert', 'grid,race'); at(guest, 'desert', 'grid,race'); print('online: 메뉴에서 맵을 바꿔도 같이')
     guest.screenshot(path=f'{OUT}/map-guest.png')
     # 방을 연 채 방장이 혼자 다른 맵에서 놀다가 출발: 친구를 바로 부르나 (예전엔 25초를 다 기다림), 시작을 또 눌러도 한 번만
     host.keyboard.press('Escape'); host.click('#pzMenu'); guest.wait_for_function("__sf.mode === 'menu'"); host.click('#mModes [data-v="free"]'); pick(host, 'coast'); at(host, 'coast', 'free'); to_menu(host)
     host.evaluate("() => { window.__n = 0; const s = __sf.online.start; __sf.online.start = function (m) { window.__n++; return s.call(this, m); }; }"); host.click('#mModes [data-v="online"]'); t = time.time()
-    host.evaluate("() => { const $ = (i) => document.getElementById(i); for (let i = 0; i < 2; i++) { $('startBtn').click(); $('pkNext').click(); document.querySelector('#mapCards [data-map=coast]').click(); } window.__m = __sf.mode; }"); assert host.evaluate('__m') == 'menu'; at(guest, 'coast', 'grid,race'); at(host, 'coast', 'grid,race'); t = time.time() - t; host.wait_for_timeout(1500)
+    host.evaluate("() => { const $ = (i) => document.getElementById(i); for (let i = 0; i < 2; i++) { $('startBtn').click(); $('pkNext').click(); document.querySelector('#mapCards [data-map=coast]').click(); } window.__m = __sf.mode; }"); assert host.evaluate('__m') == 'menu'; go2(guest); at(guest, 'coast', 'grid,race'); at(host, 'coast', 'grid,race'); t = time.time() - t; host.wait_for_timeout(1500)
     print('online: 혼자 놀다 와서 출발', round(t, 1), '초, 출발', host.evaluate('__n'), '번'); assert t < 20 and host.evaluate('__n') == 1; host.context.close(); guest.context.close()
 
 

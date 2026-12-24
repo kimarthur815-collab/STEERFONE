@@ -117,6 +117,11 @@ export class Online extends Emitter {
   ready(map) { return [...this.links.values()].every((l) => l.map === map); }
   unready() { for (const l of this.links.values()) l.map = ''; } // (v0.208 출발할 때마다 새로 물어봄 — 방식 설명을 보고 나서 답함)
   sayReady(map) { if (this.role === 'guest' && this.host) this._send(this.host.ctl, { t: 'ready', map }); }
+  // (v0.220) 다 같이 탈것 고르기: 방장이 '시작'을 누르면 친구들에게도 고르라고 하고(askPick), 친구는 다 고르면 알림(sayPicked). choosing: 아직 고르는 친구들의 자리
+  //   slot: 고르는 동안 새로 들어온 그 친구에게만
+  askPick(on, slot = null) { for (const [sl, l] of this.links) if (slot === null || sl === slot) { l.pick = on; this._send(l.ctl, { t: 'pick', on: on ? 1 : 0 }); } }
+  sayPicked() { this.toHost({ t: 'picked' }); }
+  get choosing() { return [...this.links.values()].filter((l) => l.pick).map((l) => l.slot).sort(); }
   // (v0.103 사용자 결정 '먼저 고른 사람 색') 다른 사람이 쓰는 색 { 색 번호: 자리 }, 지금 내 색 (방에 들어와 있으면 방장이 정한 것)
   takenColors(slot = this.slot) { const o = {}; for (const p of this.players) if (p.slot !== slot) o[p.color] = p.slot; return o; }
   get myColor() { const p = this.players.find((x) => x.slot === this.slot); return p ? p.color : this.color; }
@@ -125,8 +130,10 @@ export class Online extends Emitter {
   get code() { return this.role === 'guest' ? this.hostCode : this.net.code; }
 
   // 방 만들기: 내 방 코드 그대로 (친구는 이 코드로 들어옴)
-  create() {
+  //   set: 방장이 지금 골라 둔 바퀴·AI 실력·방식… (v0.220 예전엔 방을 만들기 전에 고른 것이 방에 안 실려서, 친구 화면엔 처음 값(2바퀴·보통)이 보이다가 출발하면 바뀌었음)
+  create(set = {}) {
     this.leave(true);
+    Object.assign(this.set, set);
     this.seats = {};
     this.role = 'host';
     this.slot = 0;
@@ -209,6 +216,7 @@ export class Online extends Emitter {
       else if (d.t === 'stats') this.emit('stats', L.slot, d.s); // (v0.047 점수 합산: 친구 차 기록)
       else if (d.t === 'bye') lost();
       else if (d.t === 'ready') L.map = d.map; // (v0.202)
+      else if (d.t === 'picked') L.pick = false; // (v0.220)
       else if (d.t === 'car') { const p = this.players.find((x) => x.slot === L.slot); if (p) { p.car = KINDS.includes(d.car) ? d.car : 'sport'; p.color = this._colorFor(d.color, p.slot, p.color); this._roomChanged(); } } // (v0.080 친구가 차를 바꿈 · v0.103 색)
       else if (d.t === 'swap' && d.a === `p${L.slot}` && typeof d.b === 'string') { // (v0.150 친구 마라토너의 자리 뺏기: 받고, 다른 친구들에게 전함)
         const m = { t: 'swap', a: d.a, b: d.b, on: d.on ? 1 : 0 };
@@ -364,6 +372,7 @@ export class Online extends Emitter {
   }
 
   _reset() {
+    const was = this.role;
     clearInterval(this.pingTimer);
     for (const k of ['hrl', 'grl']) { const rl = this[k]; this[k] = null; if (rl) setTimeout(() => rl.stop(), 500); } // (v0.184 '나가요'·'bye'가 먼저 가게 조금 뒤에 끔)
     this.links.clear();
@@ -373,6 +382,7 @@ export class Online extends Emitter {
     this.players = [];
     this.slot = 0;
     this.hostSeq = -1;
+    if (was === 'guest') this.emit('out'); // (v0.220 친구 방에서 나옴 — 스스로 나가든 방장이 닫든 끊기든: 내 바퀴 수·AI 실력으로 돌아감, js/main.js setView)
   }
 
   // 내 차 바꿈 (v0.080): 방장은 자리 목록에 넣어 다들에게, 친구는 방장에게

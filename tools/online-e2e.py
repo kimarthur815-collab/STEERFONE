@@ -44,7 +44,8 @@ def main():
         host.screenshot(path=f'{OUT}/on-1-host-room.png')
         guest.screenshot(path=f'{OUT}/on-1-guest-room.png')
 
-        host.click('#startBtn'); host.click('#pkNext'); host.click('#mapCards .mapcard.on', timeout=120000)
+        host.click('#startBtn'); guest.wait_for_function('window.__sf.PK.on', timeout=30000); guest.click('#pkNext')  # (v0.220 친구 화면에도 탈것 고르기)
+        host.click('#pkNext'); host.click('#mapCards .mapcard.on', timeout=120000)
         # (v0.208) 이 방식이 처음인 사람은 맵이 그대로여도 설명부터 보고, 다들 '알겠어요'를 누르면 같이 출발
         for pg in pages:
             pg.wait_for_selector('#lrOk', state='visible', timeout=30000)
