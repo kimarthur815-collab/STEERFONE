@@ -179,7 +179,7 @@ export class Driver {
     let wantSide = 0, follow = Infinity, blk = null, blkA = 1e9; // (blk: 바로 앞을 막은 차 — 말이 뛰어넘음)
     for (const o of others) {
       if ((c.big || (c.robotOn && this.duel && !human(o))) && !o.big && !o.robotOn) continue; // (v0.135 거대한 RC카는 안 비키고 그대로 밀고 감 · v0.206 클래식 로봇도 다른 AI는 밟고 지나감)
-      if (o === c || Math.abs(o.z - c.z) > 4) continue;
+      if (o === c || o.gone || Math.abs(o.z - c.z) > 4) continue; // (v0.221 gone: 온라인에서 나간 사람의 차는 안 보이는데도, AI가 마지막 자리에서 피하고 멈칫했음)
       let ahead = o.trackS - c.trackS;
       if (ahead < -t.length / 2) ahead += t.length;
       if (ahead > t.length / 2) ahead -= t.length;

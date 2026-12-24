@@ -6,7 +6,7 @@ import { bindBtnPad } from './btnpad.js';
 import { trackFingers, pressNow } from './fingers.js'; // (v0.175 · v0.183 pressNow)
 import { mapCard } from './mapcard.js';
 import { OPT, optLabel, optNext } from './menuopt.js';
-import { ko, josa } from './ko.js';
+import { ko, josa, clock } from './ko.js';
 import { VERSION } from './version.js';
 import { VEHICLES } from './vehicles.js';
 import { Hexagon, SkillCard } from './pick/hexagon.js';
@@ -255,7 +255,7 @@ const HUDS = [...document.querySelectorAll('.phud')].map((el) => ({ el, r: el.qu
 const skillName = (k) => (k === 'sled' ? ko('날기') : k === 'runner' ? ko('뺏기') : k === 'rc' ? ko('거대화') : k === 'classic' ? ko('변신') : k === 'horse' ? ko('점프') : k === 'bike' ? ko('윌리') : k === 'bit' ? ko('글리치') : ko('부스트'));
 function pHud(d) {
   for (const id of ['reset', 'bReset']) { const b = $(id), on = !!d.st; if (b.classList.contains('rescue') !== on) { b.classList.toggle('rescue', on); if (on && navigator.vibrate) navigator.vibrate([40, 60, 40]); } } // (v0.158 걸려서 못 움직이면 복귀 단추가 깜빡임)
-  const jumps = d.k === 'horse', rc = d.k === 'runner', need = rc || d.k === 'bit' ? 50 : d.k === 'sled' ? 15 : d.k === 'classic' || d.k === 'rc' ? 100 : jumps ? 33 : 10; // 이만큼 차야 쓸 수 있음
+  const jumps = d.k === 'horse', rc = d.k === 'runner', need = d.k === 'bit' ? 50 : d.k === 'sled' ? 15 : d.k === 'classic' || d.k === 'rc' || rc ? 100 : jumps ? 33 : 10; // 이만큼 차야 쓸 수 있음 (v0.221 마라토너도 100 — 뺏기는 가득 차야 하는데 폰에선 절반부터 쓸 수 있는 것처럼 보였음)
   for (const h of HUDS) {
     const c = h.el.classList;
     h.el.hidden = !d.k;
@@ -312,7 +312,7 @@ function applyUi() {
   if (sc === 'finish' && ui.result) {
     const { rank, of, time, canWatch, canEnd, out } = ui.result;
     $('fRank').textContent = out ? ko`${rank}위로 탈락` : ko`${rank}위로 완주`; // (v0.188 서바이벌에서 떨어져도 '완주'라고 뜨던 것)
-    $('fTime').textContent = time != null ? ko`${of}대 중 ${rank}위, ${Math.floor(time / 60)}:${(time % 60).toFixed(1).padStart(4, '0')}` : '';
+    $('fTime').textContent = time != null ? ko`${of}대 중 ${rank}위, ${clock(time)}` : '';
     $('fWatch').hidden = !canWatch;
   }
   const going = sc === 'score' && !!ui.score && !ui.score.done, early = sc === 'finish' && !!ui.result && !!ui.result.canEnd;
@@ -325,8 +325,8 @@ function applyUi() {
     const s = ui.score || { done: false };
     $('fWatch').hidden = true;
     $('fAgain').disabled = !s.done;
-    $('fRank').textContent = !s.done ? ko('점수 합산 중') : s.win ? ko('우승!') : ko`합계 ${s.rank}위`;
-    $('fTime').textContent = s.done ? ko`${s.of}대 중 ${s.rank}위, ${s.total.toLocaleString('ko-KR')}점${s.title ? `. ${s.title}` : ''}` : ko('게임 화면을 봐 주세요'); // (v0.112 별명)
+    $('fRank').textContent = !s.done ? ko('점수 합산 중') : s.win ? ko('우승!') : s.time ? ko`${s.rank}위` : ko`합계 ${s.rank}위`;
+    $('fTime').textContent = s.done && s.time ? `${ko`${s.of}대 중 ${s.rank}위, ${`${Math.floor(s.total / 60)}:${String(Math.floor(s.total % 60)).padStart(2, '0')}`}`}${s.title ? `. ${s.title}` : ''}` : s.done ? ko`${s.of}대 중 ${s.rank}위, ${s.total.toLocaleString('ko-KR')}점${s.title ? `. ${s.title}` : ''}` : ko('게임 화면을 봐 주세요'); // (v0.112 별명)
   }
   if (sc === 'watch' && ui.watch) { $('wWho').textContent = ui.watch.name; $('wPosP').textContent = ko`지금 ${ui.watch.pos}위로 달리는 중이에요`; }
 }

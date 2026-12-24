@@ -4,7 +4,7 @@ import { DisplayNet } from './net.js';
 import { RULES, GP_N, GP_LAPS, gpMaps, survivalOut, gpScores, survScores, survLaps, gpKeep } from './modes.js';
 import { musicFor } from './music.js';
 import { tutPic, tutPicLight, rulePic, ctrlPic } from './tutpic.js';
-import { ko, josa } from './ko.js';
+import { ko, josa, clock } from './ko.js';
 import { makeGround } from './terrain.js';
 import { makeCircuitGround } from './circuit.js';
 import { gantrySpan } from './env/circuitview.js';
@@ -2165,7 +2165,7 @@ function physics(dt) {
   for (const c of others) {
     if (c.remote) { // 온라인 남의 차: 받은 상태로 + 그 기기가 센 바퀴·완주
       proxyStep(c, dt, track);
-      if (c.net && c.net.seen) { const r = race.racer(c); r.cross = c.net.cross; if (c.net.finish !== null && c.net.finish <= race.time + 2) r.finish = c.net.finish; } // (v0.188 지난 레이스의 완주 시간은 버림)
+      if (c.net && c.net.seen) { const r = race.racer(c); r.cross = c.net.cross; r.back = c.net.back; if (c.net.finish !== null && c.net.finish <= race.time + 2) r.finish = c.net.finish; } // (v0.188 지난 레이스의 완주 시간은 버림)
       continue;
     }
     const k = bots.indexOf(c);
@@ -3043,7 +3043,8 @@ function hud2() {
     if (dz.hp - d.hp >= 3) { box.classList.remove('hit'); void box.offsetWidth; box.classList.add('hit'); }
     dz.hp = d.hp;
   }
-  if (race) { drawTower(TW2, $('tRows2'), c); $('p2Rank').textContent = race.rankOf(c); $('p2Of').textContent = `/${race.racers.length}`; $('p2Lap').textContent = race.lapOf(c); $('p2LapOf').textContent = `/${race.laps}`; }
+  if (race) { drawTower(TW2, $('tRows2'), c); $('p2Rank').textContent = race.rankOf(c); $('p2Of').textContent = `/${race.racers.length}`; $('p2Lap').textContent = race.lapOf(c); $('p2LapOf').textContent = `/${race.laps}`;
+    const el = $('p2LapBox'), last = race.laps > 1 && race.lapOf(c) >= race.laps && !race.racer(c).done; if (last !== el.classList.contains('last')) { el.classList.toggle('last', last); el.lastElementChild.textContent = last ? ko('마지막 바퀴') : ko('바퀴'); } } // (v0.221 2P도 마지막 바퀴를 노랗게)
 }
 
 // 부스트 게이지 (v0.048): 남은 양 · 쓰는 중 · 새로 켤 만큼 없음 (온라인 남의 차를 관전하면 숨김 — 게이지는 그 기기에만)
@@ -3183,8 +3184,7 @@ function drawDown(el, c) {
   p.hidden = !s;
 }
 
-const fmt = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
-const fmt2 = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`; // 랩 시간 (0.01초)
+const fmt = (t) => clock(t, 1), fmt2 = (t) => clock(t, 2); // (fmt2: 랩 시간 0.01초)
 // 차 이름·번호·색 (결과·순위표): 내 차 = LIVERIES 0번, AI = 1번부터
 const who = (car) => ({ name: car.meta.name, num: car.meta.lv.number, color: uiColor(car.meta.lv), gone: !!car.gone });
 
@@ -3378,7 +3378,7 @@ function replayTick(rdt) {
   for (let k = 0; k < REC.list.length; k++) {
     const c = REC.list[k], v = (RPL.views[k] = REC.pose(k, R.t, RPL.views[k] || {}));
     if (!v) return null;
-    v.wc = null; v.jR = v.jP = 0; v.ownS = c.ownS;
+    v.wc = null; v.jR = v.jP = 0; v.ownS = c.ownS; v.dmg = null;
     // (v0.058 사용자 요청 "리플레이 속 차는 그 순간 모습으로") 적어 둔 부서짐을 그 시각까지 다시 해서 그때 모습으로 — 되감기면(장면이 처음으로) 새로
     let s = RPL.dm[k];
     const back = !s || R.t < s.t;
@@ -3387,9 +3387,10 @@ function replayTick(rdt) {
     while (s.i < evs.length && evs[s.i][0] <= R.t) s.d.apply(evs[s.i++][1]);
     if (back) s.d.fx.length = 0; // (지나간 일은 불꽃·조각 없이 — 장면 속에서 생기는 것만)
     s.t = R.t;
-    s.d.setHp(v.hp);
-    v.dmg = s.d;
   }
+  // (v0.221) 부서짐은 탈것을 따라감: 자리를 뺏은 동안은 뺏은 탈것의 것을 (예전엔 리플레이에서만 뺏은 차가 멀쩡해졌음)
+  for (let k = 0; k < REC.list.length; k++) { const v = RPL.views[k], o = v.sw > 0 ? Math.round(v.sw) - 1 : k; if (o !== k && RPL.views[o]) { v.dmg = RPL.dm[o].d; RPL.views[o].dmg = RPL.dm[k].d; } }
+  for (let k = 0; k < REC.list.length; k++) { const v = RPL.views[k]; v.dmg = v.dmg || RPL.dm[k].d; v.dmg.setHp(v.hp); }
   return { views: RPL.views, k: R.k, ct: R.ct, cam: R.cam, speed: R.speed };
 }
 
@@ -3718,7 +3719,7 @@ function heroOf(cat, row) {
   const v = String(row.val[cat.key] ?? ''), num = (s) => (s.split('.')[1] || '').length;
   if (cat.key === 'lap') {
     const m = v.match(/^(\d+):(\d+(?:\.\d+)?)$/);
-    if (m) { const d = num(m[2]); return { num: +m[1] * 60 + +m[2], fmt: (x) => `${Math.floor(x / 60)}:${(x % 60).toFixed(d).padStart(d ? d + 3 : 2, '0')}` }; }
+    if (m) { const d = num(m[2]); return { num: +m[1] * 60 + +m[2], fmt: (x) => clock(x, d) }; }
   }
   if (cat.key === 'drift') {
     const m = v.match(/([\d.]+) ?(?:초|s), (\d+)°/), rate = (v.match(/^(BAD|GOOD|GREAT|PERFECT)/) || [])[1];
@@ -3828,7 +3829,7 @@ function scoreNext() {
 function scoreUi(c) {
   if (!SC.res || !c || !c.meta) return { done: false };
   const r = SC.res.rows.find((x) => x.id === c.meta.id);
-  return { done: SC.done, rank: r ? r.rank : 0, of: SC.res.rows.length, total: r ? r.total : 0, win: !!r && r.id === SC.res.winner && !gpMore(), again: gpMore() ? ko('다음 맵') : '', next: canNextMap() ? MAPS[nextMapId(MAP.id)].name : '', title: (r && r.title && r.title.name) || '' }; // (v0.112 별명 · v0.156 next = 다음 맵 이름)
+  return { done: SC.done, time: !!SC.res.time, rank: r ? r.rank : 0, of: SC.res.rows.length, total: r ? r.total : 0, win: !!r && r.id === SC.res.winner && !gpMore(), again: gpMore() ? ko('다음 맵') : '', next: canNextMap() ? MAPS[nextMapId(MAP.id)].name : '', title: (r && r.title && r.title.name) || '' }; // (v0.112 별명 · v0.156 next = 다음 맵 이름)
 }
 for (const id of ['scSkip', 'rpSkip']) $(id).onclick = () => scoreSkip();
 for (const id of ['scNext', 'rpNext']) $(id).onclick = () => { $(id).blur(); scoreNext(); }; // (v0.112 · blur: 누른 뒤 스페이스가 단추까지 또 누르지 않게)

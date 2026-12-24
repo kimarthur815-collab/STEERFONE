@@ -25,7 +25,7 @@ export class Race {
     this.laps = laps;
     this.time = 0;
     this.nBins = Math.max(1, Math.round(track.length / LAP.bin));
-    this.racers = cars.map((car, k) => ({ car, k, cross: 0, bins: new Uint8Array(this.nBins), cov: 0, lastS: car.trackS, finish: null, out: null, get done() { return this.finish !== null || this.out !== null; }, lapT0: null, best: null })); // (v0.141 out: 서바이벌에서 탈락한 때)
+    this.racers = cars.map((car, k) => ({ car, k, cross: 0, back: 0, bins: new Uint8Array(this.nBins), cov: 0, lastS: car.trackS, finish: null, out: null, get done() { return this.finish !== null || this.out !== null; }, lapT0: null, best: null })); // (v0.141 out: 서바이벌에서 탈락한 때)
     this.endAt = null; // (v0.047) 맨 처음 차가 들어온 뒤 레이스가 끝나는 때 (main.js가 정함)
     this.over = false;
   }
@@ -38,6 +38,8 @@ export class Race {
       if (r.done || r.car.remote) continue; // 온라인 남의 차는 그 기기가 센 바퀴·완주를 받아서 씀
       const c = r.car, s = c.trackS, last = r.lastS;
       r.lastS = s;
+      // (v0.221) 출발선을 거꾸로 넘어가 있는 동안은 그만큼 뒤 (back) — 예전엔 출발하자마자 뒤로 넘어가면 한 바퀴를 다 돈 자리로 봐서 1등이 되고, 하늘도 저녁이 됐음
+      if (last < L * 0.2 && s > L * 0.8) r.back++; else if (last > L * 0.8 && s < L * 0.2 && r.back) r.back--;
       // v0.040: 복귀(R·AI 복귀)로 옮겨진 건 선을 지난 게 아님 (예전엔 결승선 바로 앞에서 R을 누르면 한 바퀴로 셈)
       if ((c.teleported || 0) !== (r.tp || 0)) { r.tp = c.teleported || 0; continue; }
       const near = Math.abs(c.trackD) < this.track.wallHalf + LAP.near; // 결승선 둘레 (맵 밖이어도 이 안이면 선을 지난 셈 — 지름길 인정)
@@ -56,7 +58,7 @@ export class Race {
   // 출발선을 앞으로 지남: 이번 바퀴 도로를 충분히 돌았으면 한 바퀴
   _cross(r) {
     if (r.cross === 0 || r.cov >= this.nBins * LAP.need) {
-      r.cross++;
+      r.cross++; r.back = 0;
       r.bins.fill(0); r.cov = 0;
       if (r.cross >= 2 && r.lapT0 !== null) { const lt = this.time - r.lapT0; if (r.best === null || lt < r.best) { r.best = lt; r.bestAt = this.time; } } // (v0.047 가장 빠른 바퀴 · v0.057 끝난 때)
       r.lapT0 = this.time;
@@ -65,7 +67,7 @@ export class Race {
   }
   // 진행 거리 (순위용): 출발선 넘기 전은 음수
   progress(r) {
-    return (r.cross - 1) * this.track.length + r.car.trackS;
+    return (r.cross - 1 - (r.back || 0)) * this.track.length + r.car.trackS;
   }
 
   // 완주한 차(빠른 순) → 달리는 차(멀리 간 순). (v0.110 리타이어 없음: 부서지면 5초 뒤 새 차로 다시 달림 — main.js respawnTick)

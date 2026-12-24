@@ -198,3 +198,9 @@ const crash = (k, deg, i = 300) => {
   assert.ok(Math.abs(q.d) > tr.roadHalf - 2, `길가 ${q.d.toFixed(2)}`);
 }
 console.log('damage ok');
+// (v0.221) 한 번에 많이 닳으면 알림은 가장 낮은 것 하나만 · 로봇에게 밟혀도 바로 알림
+{
+  const d = new Damage(); d._wear(60, 0); assert.deepEqual(d.notes.filter((n) => n.hp), [{ hp: 50 }]);
+  const e = new Damage(); e.stomp(); assert.equal(Math.round(e.hp), 50); assert.deepEqual(e.notes.filter((n) => n.hp), [{ hp: 75 }]);
+  console.log('내구도 알림 하나씩 ok');
+}

@@ -191,3 +191,9 @@ console.log('score ok', SCORE.pos.join('/'));
   }
   console.log('titles ok');
 }
+// (v0.221) 시간 글: 반올림해서 60초가 되면 1분으로
+{
+  const { clock } = await import('../js/ko.js');
+  assert.equal(clock(119.97), '2:00.0'); assert.equal(clock(59.996, 2), '1:00.00'); assert.equal(clock(83.456, 2), '1:23.46'); assert.equal(clock(5.04), '0:05.0');
+  console.log('시간 글 ok');
+}

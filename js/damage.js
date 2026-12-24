@@ -165,7 +165,7 @@ export class Damage {
     this._ev(['S']);
     const amt = Math.min(DMG.stomp, this.hp);
     for (let z = 0; z < 8; z++) this.zone[z] += amt * 0.15;
-    this._wear(amt * 0.4, F); this.hp = Math.max(0, this.hp - amt * 0.6); // (_wear가 알림·부서짐을 맡음 — 나머지는 그대로 뺌)
+    this.hp = Math.max(0, this.hp - amt * 0.6); this._wear(amt * 0.4, F); // (_wear가 알림·부서짐을 맡음 — 나머지는 먼저 뺌)
     if (this.hp <= 0 && !this.dead) { this.dead = true; this._ev(['x']); this._blowOff(); }
     this._parts();
     this.ver++;
@@ -242,7 +242,7 @@ export class Damage {
 
   _wear(amt, zone) {
     this.hp = Math.max(0, this.hp - amt);
-    for (const h of HP_NOTES) if (this.hp < h && this.noteHp > h) { this.noteHp = h; if (this.notes && this.hp > 0) this.notes.push({ hp: h }); } // (v0.040)
+    let low = 0; for (const h of HP_NOTES) if (this.hp < h && this.noteHp > h) this.noteHp = low = h; if (low && this.notes && this.hp > 0) this.notes.push({ hp: low }); // (v0.040 · v0.221 한 번에 많이 닳으면 가장 낮은 것만 — 예전엔 '75% 밑'과 '50% 밑'이 같은 글로 두 줄 떴음)
     this.zone[zone] += amt;
     this.zone[(zone + 1) % 8] += amt * DMG.spread;
     this.zone[(zone + 7) % 8] += amt * DMG.spread;

@@ -27,7 +27,8 @@ export function packCar(c, race) {
   return [r2(c.x), r2(c.y), r2(c.z), r3(c.heading), r3(c.pitch), r3(c.roll || 0), r2(c.u), r2(c.v), r3(c.r), r3(c.delta), c.gear, Math.round(c.rpm),
     (c.out ? 1 : 0) | (c.safeT > 0 ? 2 : 0) | (c.out && c.out.upright ? 4 : 0) | (c.boost && c.boost.on ? 8 : 0) | (c.penT > 0 ? 16 : 0) | (c.robotOn ? 32 : 0) | (c.down ? 64 : 0) | (c.air ? 128 : 0) | (c.big ? 256 : 0) | (c.glitch ? 512 : 0) | (c.ride ? 1024 : 0) | (c.high > 0.95 ? 2048 : 0) | (c.sky > 0.02 ? 4096 : 0) | (c.flip > 0 ? 8192 : 0) | (c.flip > 0 && c.flipG > 1 ? 16384 : 0), rc ? rc.cross : 0, rc && rc.finish !== null ? r3(rc.finish) : -1, // (v0.040 4 = 맵 밖을 바로 서서 달림 · v0.048 8 = 부스트 · v0.051 16 = 부정 출발 엔진 고장)
     c.dmg ? Math.round(c.dmg.hp * 10) / 10 : 100, c.dmg && c.dmg.dead ? 1 : 0, // v0.034 내구도·부서짐
-    Math.round((c.inGas || 0) * 10) / 10, Math.round((c.inBrk || 0) * 10) / 10]; // v0.036 페달 (관전 화면·엔진 소리)
+    Math.round((c.inGas || 0) * 10) / 10, Math.round((c.inBrk || 0) * 10) / 10, // v0.036 페달 (관전 화면·엔진 소리)
+    rc ? rc.back : 0]; // (v0.221 출발선을 거꾸로 넘어가 있음 — js/race.js)
 }
 // 받은 상태를 남의 차(대리)에 넣음. lag = 보낸 뒤 지난 시간 추정(초) — 그만큼 앞으로 밀어 둠
 export function applyCar(c, a, lag = 0.05) {
@@ -47,6 +48,7 @@ export function applyCar(c, a, lag = 0.05) {
   t.cross = a[13]; t.finish = a[14] >= 0 ? a[14] : null;
   if (c.dmg && a.length > 16) { c.dmg.setHp(a[15]); if (a[16] && !c.dmg.dead && !(performance.now() - (c.dmg.liveT || 0) < 500)) c.dmg.apply(['x']); } // (v0.188 새 차로 나온 직후 늦게 온 '부서짐'은 버림)
   if (a.length > 18) { c.inGas = a[17]; c.inBrk = a[18]; }
+  t.back = a[19] || 0;
   // 너무 멀면(복귀·처음) 바로 옮김
   if (!t.seen || Math.hypot(t.x - c.x, t.y - c.y) > 8) { c.x = t.x; c.y = t.y; c.z = t.z; c.heading = t.heading; c.pitch = t.pitch; c.roll = t.roll; }
   t.seen = true;

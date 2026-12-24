@@ -99,6 +99,18 @@ console.log(`AI lap: easy ${easy.finish.toFixed(1)}s, normal ${lap.toFixed(1)}s,
   assert.equal(r.cross, 1, '건너뛴 바퀴는 안 셈');
 }
 
+// 4-4) (v0.221) 출발선을 거꾸로 넘어가 있는 동안은 뒤 (예전엔 한 바퀴를 거의 다 돈 자리로 봐서 1등이 됐음)
+{
+  const a = new Car(), b = new Car(), race = new Race(t, [a, b], 3), [r, q] = race.racers, L = t.length;
+  const at = (sa, sb) => { a.trackS = sa; b.trackS = sb; race.update(0.1); };
+  at(L - 5, L - 8); at(6, 4); assert.equal(race.rankOf(a), 1);
+  at(2, 12); at(L - 4, 20);
+  assert.equal(r.cross, 1); assert.equal(Math.round(race.progress(r)), -4); assert.equal(race.rankOf(a), 2, '뒤로 넘어간 차가 뒤');
+  at(3, 30); assert.equal(Math.round(race.progress(r)), 3); assert.equal(r.cross, 1); // 다시 앞으로 (한 바퀴로 안 셈)
+  for (let s = 5; s < L - 2; s += 5) at(s, 30); at(L - 2, 30); at(1, 30);
+  assert.equal(r.cross, 2); assert.equal(Math.round(race.progress(r)), Math.round(L + 1)); assert.equal(q.back, 0);
+}
+
 // 5) 순위: 더 많이 간 차가 앞
 {
   const a = new Car(), b = new Car();

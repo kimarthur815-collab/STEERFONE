@@ -32,6 +32,9 @@ function fit(v, s) {
 // 받침에 따라 붙는 말: josa('해안 고가', '으로', '로') → '해안 고가로', josa('크롬', '을', '를') → '크롬을' (영어면 낱말만)
 export const josa = (w, a, b) => { if (EN) return w; const n = (w.charCodeAt(w.length - 1) - 0xac00) % 28; return w + (n === 0 || (n === 8 && b === '로') ? b : a); };
 
+// 초 → '1:23.4' (d: 소수 몇 자리). (v0.221) 먼저 반올림하고 나눔 — 예전엔 119.97초가 '1:60.0'으로 보였음
+export const clock = (t, d = 1) => { const k = 10 ** d, v = Math.round(t * k) / k, m = Math.floor(v / 60); return `${m}:${(v - m * 60).toFixed(d).padStart(d + 3, '0')}`; };
+
 // 페이지에 적힌 글: 글 조각마다 찾아 바꿈. 어순이 다른 문장은 그 자리에 data-en으로 통째로 적어 둠
 if (EN) {
   const H = /[가-힣]/, tr = (t) => { const k = t.replace(/\s+/g, ' ').trim(), e = EN[k]; return e === undefined ? t : t.replace(t.trim(), () => e); };
