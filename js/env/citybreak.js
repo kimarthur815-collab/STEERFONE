@@ -1,7 +1,7 @@
 // 도시: 건물에 박으면 창문이 칸째로 깨져 쏟아짐 (2026-12-22 사용자 "건물 닿으면 깨지는거 너무 저퀄이야"). 깨진 창의 모습은 js/env/citycrack.js 셰이더
 //   세기: 살짝 닿으면 금만 → 맞은 칸이 와장창 → 세게 박으면 둘레 칸까지. 유리 조각은 둘레를 비추며 튀고, 떨어져 한 번 더 깨지고, 납작하게 누워 남음. 사무실이면 종이가 흩날리고 가게면 물건이 쏟아짐
 import * as THREE from 'three';
-import { AIR, CITY_GLSL } from './cityglass.js';
+import { ADD, AIR, CITY_GLSL } from './cityglass.js';
 import { HITS, DELAY } from './citycrack.js';
 import { LEDC } from './citygeo.js';
 
@@ -62,7 +62,7 @@ const DUST = 1400;
 class Dust {
   constructor(U) {
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0], 3)); g.setIndex([0, 1, 2, 2, 1, 3]); this.i = 0; this.a = ['iP', 'iV', 'iD'].map((k) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(DUST * 4), 4); g.setAttribute(k, a); return a; }); for (let i = 0; i < DUST; i++) this.a[0].setW(i, 1e9); g.instanceCount = 0;
-    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uAir: AIR, uTime: U.uTime, uEnv: U.uEnv, uEnvK: U.uEnvK },
+    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, ...ADD, uniforms: { uAir: AIR, uTime: U.uTime, uEnv: U.uEnv, uEnvK: U.uEnvK },
       // iP 처음 자리·떨어지기 시작한 때 / iV 속도·난수 / iD 바닥 높이·크기 m·남아 있는 초·불꽃이면 1
       vertexShader: `${CITY_GLSL} attribute vec4 iP, iV, iD; uniform float uTime, uEnvK; uniform samplerCube uEnv; varying vec3 vC; varying vec2 vQ;
 void main() { float t = uTime - iP.w, D = 1.3, y0 = iP.y - iD.x, k = iV.w, g = 9.81 * mix(1., .55, iD.w), tg = (iV.y + sqrt(iV.y * iV.y + 2. * g * max(y0, 0.))) / g, u = min(t, tg), s = max(t - tg, 0.); vec3 p = iP.xyz + vec3(iV.x, 0., iV.z) * ((1. - exp(-D * u)) / D + .22 * exp(-D * tg) * (1. - exp(-5. * s))); p.y = max(iP.y + iV.y * u - .5 * g * u * u, iD.x + .015);

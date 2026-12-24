@@ -12,6 +12,8 @@ export function toGeometry(G) { const g = new THREE.BufferGeometry(); g.setAttri
 export function shapeGeometry(name, q) { const key = name + q; if (!made.has(key)) made.set(key, toGeometry(shapeGeo(name, q))); return made.get(key); }
 
 // 밤공기 색 (모든 도시 재질이 같은 것을 가리킴 — js/env/cityworld.js가 구역 따라 천천히 바꿈): 지평선 색 둘, 하늘 꼭대기
+// 더하는 빛: 색만 더하고 알파는 안 건드림 (알파가 1을 넘으면 마라토너 '잔상' 동안 색이 안 빠지는 자리로 읽혀서 — js/env/post.js uNeo)
+export const ADD = { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
 export const AIR = { value: [new THREE.Vector3(0.03, 0.042, 0.21), new THREE.Vector3(0.13, 0.034, 0.215), new THREE.Vector3(0.005, 0.0065, 0.03)] };
 // 화면이 같이 쓰는 셰이더 조각: 난수 · 가장자리 부드러운 줄 · 밤공기
 export const CITY_GLSL = /* glsl */ `

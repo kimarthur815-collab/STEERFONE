@@ -225,4 +225,30 @@ const burn = (kind, y, o = {}) => {
     const o = { x: 0, y: 0, z: 0, heading: 0 }, v = (x, y) => ({ x, y, z: 0, heading: 0 }), h = (x, y = 0) => rushHop(v(x, y), o, 'sport', 2.2, 0.95); assert.equal(h(-20), 0); assert.equal(h(20), 0); assert.equal(h(0, 3), 0); const O = RUSH.hop.over.sport; assert.ok(h(0) > O * 0.99 && h(-2.2) > O * 0.78 && h(2.2) > O * 0.78 && h(-6) > O * 0.15 && h(-6) < h(-3));
   }
 }
+// 8비트 '슈팅 모드' (진짜 코스에서)
+{
+  const { RAID, raidHigh, raidShip, raidFire, raidShots, shotTime, raidNo, raidTime, missilePath } = await import('../js/ult/raid.js');
+  const T = new Track(), L = T.length, at = (c, i, d = 0, kmh = 140) => { i = (i + T.count) % T.count; c.reset(T.x[i] - T.ty[i] * d, T.y[i] + T.tx[i] * d, Math.atan2(T.ty[i], T.tx[i]), T.z[i]); c.hint = i; c.trackS = T.s[i]; c.trackD = d; c.u = kmh / 3.6; c.gear = 4; };
+  const go = (c, st = null) => { const j = (c.hint + 9 + Math.round(c.kmh / 11)) % T.count, d = Math.atan2(T.y[j] - c.y, T.x[j] - c.x) - c.heading, w = Math.atan2(Math.sin(d), Math.cos(d)); return { steer: st ?? Math.max(-1, Math.min(1, -2.6 * w)), gas: c.kmh < 140 ? 1 : 0, brake: 0 }; };
+  const run = (a, B, X, sec, f = null, st = null) => { const all = [a, ...B], R = { h: 0, dmax: 0, fly: 0, wall: 0, up: B.map(() => 0), land: null }; for (let i = 0; i < sec / DT; i++) { X.now += DT; X.t += DT; for (const c of all) if (!c.remote) c.step(DT, go(c, c === a ? st : null), T); ultAll(all, T, DT, X); if (a.raid && a.raid.ph === 1) { R.fly += DT; R.h = Math.max(R.h, a.z - T.z[a.hint]); R.dmax = Math.max(R.dmax, Math.abs(a.trackD)); if (a.touched) R.wall++; } else if (R.fly && !R.land) R.land = { s: a.trackS, z: a.z - T.z[a.hint], u: a.u, out: !!a.out }; B.forEach((b, k) => { if (b.thrown) R.up[k] = Math.max(R.up[k], b.z - T.z[b.hint]); }); if (f) f(i, all); } return R; };
+  { // 떠올라 길을 따라 날고, 총알은 깎고 유도탄은 튕겨 올리고, 끝나면 길 위에 바퀴로
+    const a = mk('a', 'bit', 0), B = [['sport', 45, -1.2], ['classic', 60, 2], ['horse', 82, -3]].map(([k, g, d], i) => { const b = mk(`b${i}`, k, 0); at(b, 300 + Math.round(g / T.seg), d, 140); return b; }), X = ctx(); at(a, 300, 0, 150); ultFill(a, 1000); assert.equal(raidNo(a), ''); a.ult.req = true;
+    const R = run(a, B, X, RAID.dur + 0.6); assert.ok(R.h > RAID.high - 0.3 && R.h < RAID.high + 0.5, `높이 ${R.h.toFixed(1)}`); assert.ok(Math.abs(R.fly - RAID.dur) < 0.1); assert.ok(R.dmax < T.wallHalf && R.wall === 0 && a.dmg.hp === 100); assert.ok(R.land && Math.abs(R.land.z) < 0.3 && !R.land.out && R.land.u > 15, JSON.stringify(R.land)); assert.ok(!a.raid && !ultOn(a) && a.passT > 0);
+    assert.equal(a.shots, raidShots(RAID.dur)); assert.equal(a.missiles, RAID.mis.at.length); assert.ok(B.every((b) => b.booms8 >= 1), '유도탄'); assert.ok(B.reduce((n, b) => n + (b.pings || 0), 0) > 10, '총알'); B.forEach((b, i) => { assert.ok(b.dmg.hp < 98 && b.dmg.hp > 35, `${b.kind} ${b.dmg.hp.toFixed(0)}`); assert.ok(R.up[i] > 0.5, `${b.kind} 튕김 ${R.up[i].toFixed(1)}`); assert.equal(b.stats.by, 'a'); });
+  }
+  { // 핸들로 옆으로: 벽 안쪽까지만 · 로봇은 안 맞음 · 앞에 아무도 없어도 쓸 수 있음
+    const a = mk('a', 'bit', 0), b = mk('b', 'classic', 0), X = ctx(); at(a, 900, 0, 150); at(b, 940, 0, 60); a.autoReturn = false; b.robotOn = b.ultR = true; ultFill(a, 1000); a.ult.req = true; const R = run(a, [b], X, 4, null, 1); assert.ok(R.dmax > T.wallHalf - RAID.edge - 0.6 && R.dmax <= T.wallHalf - RAID.edge + 0.05, `옆 ${R.dmax}`); assert.ok(b.dmg.hp === 100 && !b.booms8 && !b.pings);
+  }
+  if (T.gap) { // 끊긴 길 위로는 안 내려앉음
+    for (const back of [330, 300, 270, 240]) { const a = mk('a', 'bit', 0), X = ctx(); at(a, Math.round((T.gap[0] - back) / T.seg), 0, 150); ultFill(a, 1000); a.ult.req = true; const R = run(a, [], X, 11); assert.ok(R.land && !(R.land.s > T.gap[0] - 4 && R.land.s < T.gap[1] + 2), `끊긴 길에 내림 ${R.land && R.land.s.toFixed(0)} (${T.gap})`); assert.ok(!a.out, '길 밖'); }
+  }
+  { // 온라인: 남의 8비트가 켰다는 상태만 받아도 이 기기에서 같은 때에 쏘고, 내 차만 다침
+    const a = mk('a', 'bit', 0), b = mk('b', 'sport', 0), X = ctx(); at(a, 300, 0, 120); at(b, 300 + Math.round(40 / T.seg), 0, 120); a.remote = true; a.ult.t = RAID.dur - 0.1; a.ult.k = 'bit'; a.ult.n = 1; let up = 0; for (let i = 0; i < 4 / DT; i++) { X.now += DT; X.t += DT; const n = (a.hint + (i % 7 === 0 ? 1 : 0)) % T.count; a.hint = n; a.trackS = T.s[n]; a.x = T.x[n]; a.y = T.y[n]; a.z = T.z[n] + RAID.high; b.step(DT, go(b), T); ultAll([a, b], T, DT, X); if (b.thrown) up++; } assert.ok(up > 0 && b.booms8 >= 1 && b.pings > 0 && b.dmg.hp < 97, `${b.booms8} ${b.pings} ${b.dmg.hp}`);
+  }
+  { // 때와 모습
+    assert.equal(raidHigh(0), 0); assert.ok(raidHigh(3) === RAID.high && raidHigh(RAID.dur) < 0.01); assert.ok(raidShip(0) === 0 && raidShip(RAID.up) === 1 && raidShip(RAID.dur) === 0); assert.ok(!raidFire(0.5) && raidFire(3) && !raidFire(RAID.dur - 0.5)); assert.equal(raidShots(shotTime(4) + 1e-6), 5); assert.equal(raidShots(0.5), 0); const o = {}; assert.ok(missilePath(1, 1, o).s === 1 && Math.abs(o.side) < 1 && missilePath(0, 1, o).s === 0); assert.equal(raidTime({ raid: null }), 0);
+    const c = mk('c', 'bit', 0); c.out = {}; assert.equal(raidNo(c), 'off');
+  }
+  void L;
+}
 console.log('ult ok');

@@ -266,6 +266,7 @@ const GRADE = {
     uExpE: { value: 1 }, uNight: { value: 0 }, uClamp: { value: POST.clampLum },
     uKey: { value: POST.autoKey }, uBright: { value: POST.brightKey }, uRange: { value: new THREE.Vector2(...POST.autoRange) },
     uCA: { value: 0 }, uFlash: { value: 0 }, // (v0.049 세게 부딪힘: 가장자리 색 갈라짐 · 번쩍)
+    uPix: { value: 0 }, // (필살기 '슈팅 모드': 옛날 게임 화면) 세로 칸 수. 0이면 안 씀
     uFilm: { value: 0 }, // (필살기를 쓰는 동안: 영화 같은 화면) 세기
     uNeo: { value: new THREE.Vector4(0, 9, 0.5, 0.5) }, // (필살기 '잔상') 세기 · 번진 반지름 · 가운데 x·y — 켠 마라토너 둘레부터 세상이 차갑고 옅은 색으로 바뀜 (네온처럼 진한 색은 남음)
     uLift: { value: 1 }, // (v0.071) 자동 노출 뒤에 곱하는 밝기 (처음 화면만 조금 밝게)
@@ -331,7 +332,7 @@ uniform sampler2D tDiffuse, tBloom, tHalf;
 ${TONE_GLSL}
 varying vec2 vUv;
 uniform vec4 uNeo;
-uniform float uFilm;
+uniform float uFilm, uPix;
 ${BLUR_GLSL}
 vec3 src(vec2 uv) {
   vec3 col = textureLod(tDiffuse, uv, 0.0).rgb;
@@ -353,12 +354,12 @@ vec3 src(vec2 uv) {
   return col;
 }
 void main() {
-  vec3 col;
+  vec3 col; vec2 uv0 = vUv; if (uPix > 0.0) { vec2 g = vec2(floor(uPix * uAspect + 0.5), uPix); uv0 = (floor(vUv * g) + 0.5) / g; }
   if (uCA > 0.0005) {
-    vec2 d = vUv - 0.5, o = d * (dot(d, d) * 4.0) * uCA * 0.035;
-    col = vec3(src(vUv + o).r, src(vUv).g, src(vUv - o).b);
-  } else col = src(vUv);
-  col = toneCol(col) + textureLod(tBloom, vUv, 0.0).rgb;
+    vec2 d = uv0 - 0.5, o = d * (dot(d, d) * 4.0) * uCA * 0.035;
+    col = vec3(src(uv0 + o).r, src(uv0).g, src(uv0 - o).b);
+  } else col = src(uv0);
+  col = toneCol(col) + textureLod(tBloom, uv0, 0.0).rgb;
   gl_FragColor = sRGBTransferOETF(vec4(ACESFilmicToneMapping(col), 1.0));
 #ifdef LOOK_CITY
   { // 도시: 네온 색을 조금 진하게, 어두운 데는 더 어둡게, 가장자리는 살짝 어둡게
@@ -371,6 +372,10 @@ void main() {
     float keep = max(smoothstep(0.30, 0.72, hi - lo) * smoothstep(0.42, 0.85, hi), clamp((textureLod(tDiffuse, vUv, 0.0).a - 1.0) * 1.5, 0.0, 1.0)); // (알파가 1을 넘는 곳 = 잔상과 달리는 사람: 색을 그대로)
     vec3 g = mix(vec3(l), c, 0.30); g = mix(vec3(0.010, 0.040, 0.062), vec3(0.80, 0.985, 1.0), g); g *= 0.80 - 0.26 * smoothstep(0.35, 1.05, length((vUv - 0.5) * vec2(1.1, 1.0)) * 1.6);
     c = mix(c, mix(g, c * 1.04, keep), k); float e = 0.75 * exp(-pow((d - uNeo.y) / 0.015, 2.0)) * uNeo.x * step(uNeo.y, 2.0) * smoothstep(0.0, 0.25, uNeo.y) * (1.0 - smoothstep(1.2, 2.0, uNeo.y)); gl_FragColor.rgb = c + e * mix(vec3(0.02, 0.62, 0.60), vec3(0.62, 0.05, 0.42), smoothstep(uNeo.y - 0.014, uNeo.y + 0.014, d));
+  }
+  if (uPix > 0.0) { // 옛날 게임 화면: 칸마다 색 하나, 색 단계를 줄이고 사이는 바둑판 무늬로 (4×4)
+    ivec2 q = ivec2(floor(uv0 * vec2(uPix * uAspect, uPix))) & 3; int m = q.x ^ q.y; float b = (float(((m & 1) << 3) | ((q.y & 1) << 2) | ((m & 2)) | ((q.y & 2) >> 1)) + 0.5) / 16.0 - 0.5;
+    vec3 c = gl_FragColor.rgb; c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 1.10); gl_FragColor.rgb = clamp(floor(c * 15.0 + 0.5 + b * 0.8) / 15.0, 0.0, 1.0);
   }
   if (uFilm > 0.002) { // 필살기를 쓰는 동안 (사용자 "래터박스 나오면서 좀 고퀄로"): 명암을 깊게, 어두운 데는 푸르게 · 밝은 데는 따뜻하게, 가장자리는 어둡게
     vec3 c = gl_FragColor.rgb; float l = dot(c, vec3(0.3, 0.59, 0.11)); c = mix(vec3(l), c, 1.10); c = mix(c, c * c * (3.0 - 2.0 * c), 0.46);
@@ -454,7 +459,7 @@ class FinalPass extends Pass {
     this.div = div;
     const h = haze.uniforms, g = grade.uniforms;
     this.bloom = bloom; this.uBlur = h.uBlur; this.uRes = { value: new THREE.Vector2(1, 1) };
-    const expo = { tAdapt: g.tAdapt, uExpE: g.uExpE, uNight: g.uNight, uClamp: g.uClamp, uKey: g.uKey, uBright: g.uBright, uRange: g.uRange, uCA: g.uCA, uFlash: g.uFlash, uLift: g.uLift }, neo = { uNeo: g.uNeo, uFilm: g.uFilm };
+    const expo = { tAdapt: g.tAdapt, uExpE: g.uExpE, uNight: g.uNight, uClamp: g.uClamp, uKey: g.uKey, uBright: g.uBright, uRange: g.uRange, uCA: g.uCA, uFlash: g.uFlash, uLift: g.uLift }, neo = { uNeo: g.uNeo, uFilm: g.uFilm, uPix: g.uPix };
     const blur = { uBlur: h.uBlur, uBlurC: h.uBlurC, uBlurIn: h.uBlurIn, uAspect: h.uAspect, uRes: this.uRes };
     const quad = (uniforms, vertexShader, fragmentShader) => new FullScreenQuad(new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, toneMapped: false, depthTest: false, depthWrite: false }));
     bloom.materialHighPassFilter.dispose();

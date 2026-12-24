@@ -33,7 +33,7 @@ export function heldAt(t, H, out = {}) {
 }
 
 const inTunnel = (track, s) => !!track.tunnel && s > track.tunnel[0] - 45 && s < track.tunnel[1] + 5; // (천장에 닿아서)
-export const throwable = (o) => !(o.gone || o.out || o.robotOn || o.big || o.sky > 0 || o.riding || o.swap || o.held || o.thrown || o.th || o.bomb || o.rush || o.safeT > 0 || o.glitch || o.dmg.dead || o.down);
+export const throwable = (o) => !(o.gone || o.out || o.robotOn || o.big || o.sky > 0 || o.riding || o.swap || o.held || o.thrown || o.th || o.bomb || o.rush || o.raid || o.safeT > 0 || o.glitch || o.dmg.dead || o.down);
 // 던질 상대: 코스 거리로 앞 ahead m 안 가장 가까운 탈것
 export function throwTarget(c, cars, track, ok = null) {
   if (c.out || !track || !track.closest || inTunnel(track, c.trackS)) return null;

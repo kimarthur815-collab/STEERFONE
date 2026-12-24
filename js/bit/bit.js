@@ -109,7 +109,7 @@ export class BitCar extends THREE.Group {
     const pv = kit.pivot; this.hm = new VoxelMesh(kit.head.list, kit.dim, ORG.map((v, n) => v - pv[n]), kit.head.list.length * 5); this.head = mk(this.hm.geo, this.body); this.head.position.set(...pv); this.head.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 0.6);
     this.wheelM = bitMaterial(); this.wh = kit.wheelAt.map((p, n) => { const g = new THREE.Group(); g.position.set(...p); this.add(g); return { g, f: [0, 1].map((f) => { const o = mk(kit.wheel[n & 1][f], g, this.wheelM); o.visible = f === 0; return o; }) }; });
     this.shade = new THREE.Mesh(SHADE_GEO, shadeMat()); this.shade.name = 'ao'; this.shade.renderOrder = 1; this.shade.scale.set(18 * S, 1, 38 * S); this.shade.position.y = 0.012; this.add(this.shade);
-    this._one = new Uint8Array(kit.V.length).fill(1); this.look = this.userData.look = new BitLook(this); this.T = Math.random(); this.tk = -1; this._steer = 0; this._spin = 0; this._sp = 0; this.lamp = 0; this.flash = 0; this.bt = 9; this.gone = false;
+    this._one = new Uint8Array(kit.V.length).fill(1); this.look = this.userData.look = new BitLook(this); this.T = Math.random(); this.tk = -1; this._steer = 0; this._spin = 0; this._sp = 0; this.lamp = 0; this.flash = 0; this.bt = 9; this.gone = false; this.ship = 0;
     this.setLivery({ base: '#a8121c' });
   }
   setRider() {} setDistances() {} setLodK() {}
@@ -132,8 +132,8 @@ export class BitCar extends THREE.Group {
       const s = clamp(Math.round((this._steer * 1.5) / 0.17), -3, 3) * 0.17; this.wh[0].g.rotation.y = this.wh[1].g.rotation.y = s; this.head.rotation.y = clamp(Math.round((this._steer * 2.2 + (o ? (o.accLat || 0) * 0.02 : 0)) / 0.3), -2, 2) * 0.3;
       this.head.position.y = this.kit.pivot[1] + (o && o.cheer ? (tk & 1) * S * 0.5 : 0);
     }
-    const st = L.state, ids = ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr']; this.wh.forEach((w, n) => { w.g.visible = st[PART[ids[n]]] !== OFF && !L.hide; });
-    this.hull.visible = this.seat.visible = this.head.visible = !L.hide; this.shade.visible = !air && !L.hide && !this.noShade;
+    const st = L.state, ids = ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr']; this.wh.forEach((w, n) => { w.g.visible = st[PART[ids[n]]] !== OFF && !L.hide && !this.ship; });
+    this.hull.visible = this.seat.visible = this.head.visible = !L.hide && !this.ship; this.shade.visible = !air && !L.hide && !this.ship && !this.noShade; // (ship: 필살기 '슈팅 모드' — 전투기로 그리는 중, js/ult/ship.js)
     this.flash *= Math.exp(-dt * 14); U.uFlash.value = this.flash > 0.01 ? this.flash : 0; const br = o && !L.dead ? (o.inBrk > 0.1 || o.hb ? 1 : 0) : 0;
     U.uTail.value = L.dead ? 0 : br ? 5 : 0.5 + 2.2 * this.lamp; U.uHead.value = L.dead ? 0 : 0.3 + 1.5 * this.lamp; U.uSelf.value = this.wheelM.userData.u.uSelf.value = 0.05 + 0.04 * this.lamp;
     this.updateWorldMatrix(true, false); this.body.updateWorldMatrix(false, false); this.body.getWorldQuaternion(this.bodyQ); const e = this.matrixWorld.elements; L.rx = e[0]; L.rz = e[2];

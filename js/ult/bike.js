@@ -82,7 +82,7 @@ function room(track, s0, len) {
 }
 const bend = (t, i, m) => { const n = t.count, a = ((i % n) + n) % n, b = (a + m) % n; return (t.tx[a] * t.ty[b] - t.ty[a] * t.tx[b]) / (m * t.seg); }; // 길이 휘는 정도 1/m
 // 코스 s에서 몰 수 있는 빠르기: 앞의 굽이마다 돌 수 있는 빠르기에서 거꾸로 셈
-function safeV(c, track, s) {
+export function safeV(c, track, s) {
   const p = c.p, i = Math.round(s / track.seg), m = Math.max(1, Math.round(8 / track.seg)); let v = EJECT.keep[1];
   for (let x = 0; x < 170; x += 8) { const q = Math.abs(bend(track, i + Math.round(x / track.seg), m)); if (q > 1e-4) v = Math.min(v, Math.sqrt((0.8 * (p.mu || 1.2) * G) / q + 2 * EJECT.brake * Math.max(0, x - 10))); } return v;
 }
@@ -120,12 +120,12 @@ export function blast(c, cars, track, at, X) {
   }
 }
 // 하늘로 튕겨 올라 구르며 앞·옆으로 날아갔다가 바퀴로 내려앉음 (js/ult/classic.js carriedStep이 움직임)
-function fling(e, track, c, { k, sd, fw, side }) {
-  const E = EJECT, g = gripOf(e.kind), W = track.roadHalf ? track.roadHalf - 1.5 : 4, up = E.up[0] + (E.up[1] - E.up[0]) * k, z0 = along(track, e.trackS, Q).z, h0 = Math.max(0, e.z - z0), T = (up + Math.sqrt(up * up + 2 * E.g * h0)) / E.g, n = k > 0.62 ? 2 : 1;
+export function fling(e, track, c, { k, sd, fw, side, hp = 0 }) { // hp: 닳는 내구도 % (없으면 세기 k만큼)
+  const E = EJECT, dm = hp || E.hp[0] + (E.hp[1] - E.hp[0]) * k, g = gripOf(e.kind), W = track.roadHalf ? track.roadHalf - 1.5 : 4, up = E.up[0] + (E.up[1] - E.up[0]) * k, z0 = along(track, e.trackS, Q).z, h0 = Math.max(0, e.z - z0), T = (up + Math.sqrt(up * up + 2 * E.g * h0)) / E.g, n = k > 0.62 ? 2 : 1;
   let v = Math.max(6, e.u * E.slow + fw * E.away * (0.35 + k)); if (track.gap) { const w = track.gap[1] - track.gap[0], a = gapTo(track.length, track.gap[0], e.trackS), x = v * T; if (a > -w - 5 && x > a - 44 && x < a + w + 12) v = Math.max(1, (a > 30 ? a - 46 : a + w + 14) / T); }
-  e.dmg.god = false; e.dmg.roll(((E.hp[0] + (E.hp[1] - E.hp[0]) * k) * 0.55 * e.dmg.tough) / clamp(e.dmg.tough, 0.7, 1.3), -1.9 * fw, 0.7 * -sd, 0.1); e.hit = 12; e.blasts = (e.blasts || 0) + 1; e.blastK = k;
+  e.dmg.god = false; e.dmg.roll((dm * 0.55 * e.dmg.tough) / clamp(e.dmg.tough, 0.7, 1.3), -1.9 * fw, 0.7 * -sd, 0.1); e.hit = 12; e.blasts = (e.blasts || 0) + 1; e.blastK = k;
   if (e.boost) e.boost.on = e.boost.was = false; e.climb = null; e.hopReq = false; e.sl = null; e.flung = null; e.downT = 0; e.burnT = Math.max(e.burnT || 0, 0.9 * k);
-  e.thrown = { t: 0, T, s: e.trackS + g[4], v, h: h0 + g[3], z0, z1: along(track, e.trackS + v * T, Q).z, d: e.trackD || 0, d1: clamp((e.trackD || 0) + sd * (1.5 + 4 * k), -W, W), p: 0, w: side ? 0 : (-fw * n * TAU) / T, rw: side ? (sd * n * TAU) / T : 0, dh: wrap(e.heading - along(track, e.trackS, Q).h), side: sd, cu: g[3], cf: g[4], by: c.meta ? c.meta.id : null, up, g: E.g, hp: (E.hp[0] + (E.hp[1] - E.hp[0]) * k) * 0.45, land: 0.86 }; e.tosses = (e.tosses || 0) + 1;
+  e.thrown = { t: 0, T, s: e.trackS + g[4], v, h: h0 + g[3], z0, z1: along(track, e.trackS + v * T, Q).z, d: e.trackD || 0, d1: clamp((e.trackD || 0) + sd * (1.5 + 4 * k), -W, W), p: 0, w: side ? 0 : (-fw * n * TAU) / T, rw: side ? (sd * n * TAU) / T : 0, dh: wrap(e.heading - along(track, e.trackS, Q).h), side: sd, cu: g[3], cf: g[4], by: c.meta ? c.meta.id : null, up, g: E.g, hp: dm * 0.45, land: 0.86 }; e.tosses = (e.tosses || 0) + 1;
 }
 // 그림·리플레이: 켠 뒤 지난 초 (0 = 안 씀)
 export const ejectTime = (c, lag = 0) => (c.bomb ? Math.max(0.001, c.bomb.t - lag) : 0);

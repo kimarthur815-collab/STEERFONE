@@ -5,6 +5,7 @@
 #   c4-stick 시한폭탄이 연료통에 탁 붙음 · c4-beep 타이머가 우는 삑
 #   eject-rev 스로틀을 끝까지 감아 한계까지 치솟는 엔진 · eject-go 박차고 뛰어오르며 오토바이가 불을 뿜고 멀어짐 · eject-boom 큰 폭발 · eject-land 새 오토바이에 내려앉고 엔진이 확 붙음
 #   rush-on 시간이 멎기 직전 딸깍하고 빨려 드는 소리 · rush-go 터져 나가며 세상 소리가 아래로 늘어짐 · rush-loop 느려진 세상: 심장 소리와 낮은 떨림 (반복 2.4초) · rush-off 시간이 돌아옴 · rush-step 지붕을 딛음
+#   raid-up 네모가 흩어졌다 전투기로 착착 쌓이며 떠오름 · raid-shot 두 줄 총알 · raid-lock 조준 · raid-mis 유도탄이 나감 · raid-boom 옛날 게임 폭발 + 진짜 쿵 · raid-down 내려오며 차로 다시 쌓임 · raid-loop 전투기 엔진 (반복 2.4초)
 #   ice-on 땅이 쩍 갈라지며 얼어붙음 · ice-loop 얼음 위를 도는 찬 바람과 잔금 가는 소리 (반복 2.4초)
 import sys, os
 import numpy as np
@@ -197,6 +198,48 @@ def rush_step():  # 지붕을 콩 딛고 전기가 지짐
     z = np.sin(2 * np.pi * np.cumsum(3400 * np.exp(-t * 16) + 420) / SR + 2.2 * np.sin(2 * np.pi * 190 * t)); x += z * np.exp(-t / 0.05) * 0.38 + bpf(noise(n), 2600, 9500) * np.exp(-t / 0.035) * 0.55 * (0.5 + 0.5 * np.sign(np.sin(2 * np.pi * 118 * t)))
     return tail_out(peak_to(np.tanh(room(x, 0.35, 0.16) * 1.05), -2.0), 90)
 
-ALL = {'rush-on': rush_on, 'rush-go': rush_go, 'rush-loop': rush_loop, 'rush-off': rush_off, 'rush-step': rush_step, 'eject-rev': eject_rev, 'c4-stick': c4_stick, 'c4-beep': c4_beep, 'eject-go': eject_go, 'eject-boom': eject_boom, 'eject-land': eject_land, 'ice-on': ice_on, 'ice-loop': ice_loop, 'ult-full': ult_full, 'fire-on': fire_on, 'fire-loop': fire_loop, 'throw-grab': throw_grab, 'throw-swing': throw_swing, 'throw-land': throw_land, 'herd-loop': herd_loop}
+def pulse(n, f, duty=0.25):  # 옛날 게임기의 네모파 (모서리는 조금 둥글게)
+    ph = (np.cumsum(np.full(n, f) if np.isscalar(f) else f) / SR) % 1.0; return lp(np.where(ph < duty, 1.0, -duty / (1 - duty)), 7200, 2)
+def hold(n, f):  # 옛날 게임기의 잡음: f Hz마다 새 값
+    ph = np.cumsum(np.full(n, f) if np.isscalar(f) else f) / SR; i = np.floor(ph).astype(int); return rng.uniform(-1, 1, i[-1] + 2)[i]
+def ticks(n, pts, f0, f1, amp):  # 네모가 하나씩 붙는 소리: pts = 때(초) 목록
+    y = np.zeros(n)
+    for k, at in enumerate(pts):
+        L = N(0.030); i = N(at); a = pulse(L, f0 * (f1 / f0) ** (k / max(1, len(pts) - 1)) * rng.uniform(0.94, 1.06), 0.25) * np.exp(-T(L) / 0.007); e = min(n, i + L); y[i:e] += a[:e - i] * amp * rng.uniform(0.6, 1)
+    return y
+def raid_up():  # 네모가 와르르 흩어져 → 점점 빨리 착착 쌓이며 위로 → 철컥
+    n = N(1.7); t = T(n); k = np.clip(t / 0.86, 0, 1); x = hold(n, 5200 * np.exp(-t * 5) + 700) * np.exp(-t / 0.10) * 0.55 + np.sin(2 * np.pi * np.cumsum(120 * np.exp(-t * 14) + 50) / SR) * np.exp(-t / 0.12) * 0.9
+    x += ticks(n, list(0.10 + 0.74 * np.linspace(0, 1, 38) ** 0.72), 420, 1750, 0.34)
+    for f, a in ((110, .30), (165, .22), (220, .16)): x += pulse(n, f * 2 ** (1.6 * k ** 1.7), 0.125) * np.clip(k * 1.6, 0, 1) * np.where(t < 0.88, 1, np.exp(-(t - 0.88) / 0.05)) * a
+    a = pink(n); x += (lp(a, 500) * (1 - k) + bpf(a, 400, 5200) * k) * env(n, [(0, 0), (0.25, 0.3), (0.84, 1), (0.95, 0.75), (1.7, 0)]) * 1.0
+    i = N(0.87); m = n - i; tt = T(m); x[i:] += np.sin(2 * np.pi * np.cumsum(96 * np.exp(-tt * 9) + 44) / SR) * np.exp(-tt / 0.20) * 1.5 + metal(m, [330, 720, 1290, 2100], 0.05, [.5, .4, .3, .2]) * 0.55 + pulse(m, 880, 0.25) * np.exp(-tt / 0.05) * 0.2 + pulse(m, 1318.5, 0.25) * np.exp(-np.maximum(0, tt - 0.06) / 0.10) * (tt > 0.06) * 0.16
+    return tail_out(peak_to(np.tanh(room(x, 0.6, 0.16) * 0.95), -1.2), 260)
+def raid_shot():  # 짧게 '퓩' 두 겹
+    n = N(0.16); t = T(n); f = 520 + 1500 * np.exp(-t / 0.018); x = pulse(n, f, 0.25) * np.exp(-t / 0.034) * 0.6 + pulse(n, f * 0.5, 0.5) * np.exp(-t / 0.05) * 0.4 + bpf(noise(n), 1200, 6500) * np.exp(-t / 0.010) * 0.8 + np.sin(2 * np.pi * np.cumsum(190 * np.exp(-t * 30) + 70) / SR) * np.exp(-t / 0.028) * 0.8
+    return tail_out(peak_to(np.tanh(lp(x, 6800)), -3.0), 25)
+def raid_lock():  # 띠·띠딕
+    n = N(0.42); t = T(n); x = np.zeros(n)
+    for at, f, d in ((0, 1046.5, .05), (0.11, 1318.5, .035), (0.165, 1568, .07)): i = N(at); m = n - i; tt = T(m); x[i:] += pulse(m, f, 0.25) * np.exp(-np.maximum(0, tt - d * 0.5) / 0.016) * np.minimum(1, tt / 0.002) * 0.6
+    return tail_out(peak_to(lp(room(x, 0.25, 0.12), 6000), -4.0), 60)
+def raid_mis():  # 푸슉 — 밀고 나가 멀어짐
+    n = N(0.95); t = T(n); a = pink(n); x = bpf(a, 500, 6500) * env(n, [(0, 0), (0.012, 1.2), (0.12, 0.75), (0.45, 0.35), (0.95, 0)]) * 1.6 + lp(a, 420) * env(n, [(0, 0), (0.02, 1), (0.3, 0.3), (0.95, 0)]) * 1.5 + hold(n, 1500 + 3800 * np.exp(-t * 6)) * np.exp(-t / 0.16) * 0.42 + pulse(n, 240 + 620 * np.exp(-t * 4.5), 0.125) * np.exp(-t / 0.22) * 0.22 + np.sin(2 * np.pi * np.cumsum(110 * np.exp(-t * 12) + 46) / SR) * np.exp(-t / 0.10) * 1.0
+    return tail_out(peak_to(np.tanh(room(x, 0.7, 0.18)), -1.5), 200)
+def raid_boom():  # 옛날 게임의 터지는 잡음 + 진짜로 배를 치는 쿵
+    n = N(1.9); t = T(n); x = hold(n, 260 + 7000 * np.exp(-t * 5.5)) * env(n, [(0, 1), (0.05, 0.9), (0.35, 0.42), (0.9, 0.12), (1.9, 0)]) * 0.85; b = pink(n)
+    x += np.sin(2 * np.pi * np.cumsum(120 * np.exp(-t * 9) + 34) / SR) * np.exp(-t / 0.30) * 2.2 + lp(b, 900) * env(n, [(0, 1.2), (0.06, 1), (0.4, 0.45), (1.9, 0)]) * 1.9 + bpf(b, 900, 6000) * np.exp(-t / 0.09) * 1.5 + noise(n) * np.exp(-t / 0.003) * 0.7
+    x += ticks(n, sorted(rng.uniform(0.25, 1.2, 26)), 900, 260, 0.16); return tail_out(peak_to(np.tanh(room(x, 1.3, 0.24, 120, 5200) * 0.95), -0.7), 320)
+def raid_down():  # 거꾸로 풀리며 내려와 → 바퀴로 쿵
+    n = N(1.75); t = T(n); k = np.clip(t / 0.88, 0, 1); x = ticks(n, list(0.04 + 0.80 * np.linspace(0, 1, 34) ** 1.15), 1700, 460, 0.32)
+    for f, a in ((330, .22), (220, .22), (165, .16)): x += pulse(n, f * 2 ** (-1.5 * k ** 0.8), 0.125) * env(n, [(0, 0), (0.05, 1), (0.8, 0.8), (0.9, 0), (1.75, 0)]) * a
+    a = pink(n); x += (bpf(a, 400, 5200) * (1 - k) + lp(a, 500) * k) * env(n, [(0, 0.8), (0.5, 0.7), (0.9, 0.35), (1.75, 0)]) * 0.9
+    i = N(0.90); m = n - i; tt = T(m); x[i:] += np.sin(2 * np.pi * np.cumsum(98 * np.exp(-tt * 11) + 42) / SR) * np.exp(-tt / 0.15) * 1.8 + lp(noise(m), 380) * np.exp(-tt / 0.07) * 3.2 + metal(m, [270, 560, 980, 1700], 0.06, [.5, .4, .3, .2]) * 0.4
+    return tail_out(peak_to(np.tanh(room(x, 0.6, 0.15) * 0.95), -1.2), 260)
+def raid_loop():  # 낮게 우는 두 엔진 + 공기 + 얇은 네모파
+    n = N(2.75); t = T(n); r = lambda f: round(f * 2.4) / 2.4; x = np.zeros(n)
+    for f, a in ((r(61), .5), (r(91.6), .4), (r(122.3), .28)): x += lp(pulse(n, f, 0.25 + 0.08 * np.sin(2 * np.pi * (3 / 2.4) * t)) if False else pulse(n, f, 0.25), 900) * a
+    w = pink(n); fl = lp(noise(n), 11, 2); x = x * (1 + 0.10 * np.sin(2 * np.pi * (14 / 2.4) * t)) + bpf(w, 180, 1500) * 0.75 * np.clip(1 + 0.25 * fl / np.std(fl), 0.4, 1.7) + bpf(w, 2200, 7000) * 0.22 + pulse(n, r(733), 0.125) * 0.020 * (1 + np.sin(2 * np.pi * (5 / 2.4) * t))
+    return peak_to(np.tanh(loop(x, 2.4) * 0.9), -4.0)
+
+ALL = {'raid-up': raid_up, 'raid-shot': raid_shot, 'raid-lock': raid_lock, 'raid-mis': raid_mis, 'raid-boom': raid_boom, 'raid-down': raid_down, 'raid-loop': raid_loop, 'rush-on': rush_on, 'rush-go': rush_go, 'rush-loop': rush_loop, 'rush-off': rush_off, 'rush-step': rush_step, 'eject-rev': eject_rev, 'c4-stick': c4_stick, 'c4-beep': c4_beep, 'eject-go': eject_go, 'eject-boom': eject_boom, 'eject-land': eject_land, 'ice-on': ice_on, 'ice-loop': ice_loop, 'ult-full': ult_full, 'fire-on': fire_on, 'fire-loop': fire_loop, 'throw-grab': throw_grab, 'throw-swing': throw_swing, 'throw-land': throw_land, 'herd-loop': herd_loop}
 for name in want or ALL:
     x = ALL[name](); save(name, x); print(name, round(len(x) / SR, 2), 's', round(20 * np.log10(np.sqrt(np.mean(x ** 2)) + 1e-9), 1), 'dB')
