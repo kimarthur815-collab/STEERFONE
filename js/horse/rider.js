@@ -16,24 +16,14 @@ const ease = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))
 const SPHERE = new THREE.Sphere(v3(0, 1.2, 0), 6);
 
 // 털 대신 천: 헬멧(머리 뼈)만 반짝, 옷은 은은하게. 자리 색 = 알파가 있는 곳
-// (마라토너 필살기 '잔상') 등뼈와 팔다리 뒤쪽에 켜지는 빛의 선: 쉰 자세 좌표(vBP)에서 뼈를 따라 그은 선까지의 거리로 그림. uNe: 세기 · 시각 · 밝기 · 켜져 올라간 만큼 0~1
+// (마라토너 필살기 '잔상') 몸 가장자리에 도는 빛. uNe: 세기 · 시각 · 밝기 · 켜진 만큼 0~1, vBP.y 쉰 자세에서의 높이
 const NEON_PARS = /* glsl */ `
-varying vec3 vBP, vBN; uniform vec4 uNe; uniform vec4 uSeg[ 9 ];
-vec3 neonHue( float a ) { a = clamp( a, 0.0, 1.0 ); vec3 c = mix( vec3( 0.00, 0.82, 1.00 ), vec3( 0.02, 0.36, 1.20 ), smoothstep( 0.0, 0.32, a ) ); c = mix( c, vec3( 0.46, 0.12, 1.25 ), smoothstep( 0.28, 0.56, a ) ); return mix( c, vec3( 1.15, 0.05, 0.66 ), smoothstep( 0.52, 0.85, a ) ); }
-vec3 neonLines( vec3 N, vec3 Vw ) {
-  float back = smoothstep( 0.02, 0.45, vBN.z ), sum = 0.0, glow = 0.0;
-  for ( int i = 0; i < 9; i ++ ) {
-    vec2 a = uSeg[ i ].xy, b = uSeg[ i ].zw - a, p = vBP.xy - a; float h = clamp( dot( p, b ) / dot( b, b ), 0.0, 1.0 ), d = length( p - b * h ), w = i == 0 ? 0.013 : 0.0042, s0 = i == 0 ? 0.0 : i < 5 ? ( i % 2 == 1 ? 0.35 : 0.6 ) : ( i % 2 == 1 ? 0.15 : 0.5 ), at = s0 + 0.32 * h;
-    float on = smoothstep( at - 0.03, at + 0.03, uNe.w * 1.05 ), seg = i == 0 ? smoothstep( 0.18, 0.30, abs( fract( vBP.y * 26.0 ) - 0.5 ) * -1.0 + 0.5 ) : 1.0, run = 0.75 + 0.55 * smoothstep( 0.86, 1.0, sin( h * 5.0 - uNe.y * 16.0 + float( i ) ) );
-    sum += on * seg * run * ( 1.0 - smoothstep( w * 0.7, w * 1.25, d ) ); glow += on * exp( - d / ( i == 0 ? 0.022 : 0.014 ) );
-  }
-  float r = pow( 1.0 - clamp( abs( dot( N, Vw ) ), 0.0, 1.0 ), 2.6 ); vec3 c = neonHue( 0.62 * ( 1.0 - vBP.y / 1.55 ) );
-  return ( ( mix( c, vec3( 1.0 ), 0.55 ) * sum * 1.5 + c * glow * 0.34 ) * back + neonHue( 0.15 + 0.7 * ( 1.0 - vBP.y / 1.8 ) ) * r * 0.55 * uNe.w ) * uNe.x * uNe.z;
-}`;
+varying float vBY; uniform vec4 uNe;
+vec3 neonRim( vec3 N, vec3 Vw ) { float a = clamp( 0.1 + 0.75 * ( 1.0 - vBY / 1.8 ), 0.0, 1.0 ), r = pow( 1.0 - clamp( abs( dot( N, Vw ) ), 0.0, 1.0 ), 2.4 ); vec3 c = mix( vec3( 0.00, 0.82, 1.00 ), vec3( 0.36, 0.10, 1.25 ), smoothstep( 0.15, 0.6, a ) ); c = mix( c, vec3( 1.10, 0.04, 0.66 ), smoothstep( 0.55, 0.95, a ) ); return c * r * 0.75 * uNe.w * uNe.x * uNe.z; }`;
 function riderMaterial(src, matte = false) { // matte (마라토너): 검은 반바지가 햇빛에 허옇게 번들거리지 않게
   const m = new THREE.MeshStandardMaterial({ map: src.map, normalMap: src.normalMap, roughness: 1, metalness: 0, side: THREE.DoubleSide });
   m.userData.tint = { value: new THREE.Color(0.8, 0.02, 0.02) }; m.userData.fp = { value: 0 }; // (fp: 오토바이 필살기의 1인칭 — 내 눈에는 다리만 보임)
-  if (matte) { m.userData.neon = { value: new THREE.Vector4(0, 0, 1, 0) }; m.userData.bp = { value: new THREE.Matrix4() }; m.userData.seg = { value: Array.from({ length: 9 }, () => new THREE.Vector4(0, 0, 1, 1)) }; }
+  if (matte) { m.userData.neon = { value: new THREE.Vector4(0, 0, 1, 0) }; m.userData.bp = { value: new THREE.Matrix4() }; }
   m.onBeforeCompile = (s) => {
     s.uniforms.uTint = m.userData.tint; s.uniforms.uFp = m.userData.fp;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vHelm, vLeg;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vHelm = abs( skinIndex.x - 4.0 ) < 0.5 ? skinWeight.x : 0.0; { vec4 lg = step( vec4( 7.5 ), skinIndex ) * ( 1.0 - step( vec4( 10.5 ), skinIndex ) ) + step( vec4( 13.5 ), skinIndex ) + step( skinIndex, vec4( 0.5 ) ); vLeg = dot( lg, skinWeight ); }');
@@ -42,12 +32,12 @@ function riderMaterial(src, matte = false) { // matte (마라토너): 검은 반
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix( 0.74, 0.2, smoothstep( 0.6, 0.95, vHelm ) );');
     if (matte) s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n { float dk = ( 1.0 - smoothstep( 0.01, 0.09, dot( diffuseColor.rgb, vec3( 0.333 ) ) ) ) * ( 1.0 - smoothstep( 0.4, 0.8, vHelm ) ); material.specularColorBlended *= 1.0 - 0.97 * dk; material.diffuseColor *= 1.0 - 0.7 * dk; }');
     if (matte) {
-      s.uniforms.uNe = m.userData.neon; s.uniforms.uBP = m.userData.bp; s.uniforms.uSeg = m.userData.seg;
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBP, vBN; uniform mat4 uBP;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vBP = ( uBP * vec4( position, 1.0 ) ).xyz; vBN = normal;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + NEON_PARS).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n if ( uNe.x > 0.001 ) totalEmissiveRadiance += diffuseColor.rgb * uNe.x * uNe.z * 0.26 + neonLines( normalize( normal ), normalize( vViewPosition ) );').replace('#include <dithering_fragment>', '#include <dithering_fragment>\n if ( uNe.x > 0.001 ) gl_FragColor.a = 1.0 + uNe.x;');
+      s.uniforms.uNe = m.userData.neon; s.uniforms.uBP = m.userData.bp;
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vBY; uniform mat4 uBP;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vBY = ( uBP * vec4( position, 1.0 ) ).y;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + NEON_PARS).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n if ( uNe.x > 0.001 ) totalEmissiveRadiance += diffuseColor.rgb * uNe.x * uNe.z * 0.26 + neonRim( normalize( normal ), normalize( vViewPosition ) );').replace('#include <dithering_fragment>', '#include <dithering_fragment>\n if ( uNe.x > 0.001 ) gl_FragColor.a = 1.0 + uNe.x;');
     }
   };
-  m.customProgramCacheKey = () => (matte ? 'rider3m' : 'rider2');
+  m.customProgramCacheKey = () => (matte ? 'rider4m' : 'rider2');
   return m;
 }
 
@@ -77,9 +67,8 @@ export class Rider extends THREE.Group {
     this.mat = riderMaterial(kit.src, !!kit.matte);
     this.mesh = kit.geo.map((g, i) => { const m = new THREE.SkinnedMesh(g, this.mat); m.bind(new THREE.Skeleton(bones, kit.inv[i]), kit.bind[i]); m.castShadow = m.receiveShadow = true; m.boundingSphere = SPHERE.clone(); this.add(m); return m; });
     this.mesh[1].visible = false;
-    if (kit.matte) { // ('잔상'의 빛나는 선: 쉰 자세 좌표로 바꾸는 행렬 — 가까운·먼 모양이 다름 — 과 뼈를 따라 그은 선)
+    if (kit.matte) { // ('잔상'의 몸 빛: 쉰 자세 좌표로 바꾸는 행렬 — 가까운·먼 모양이 다름)
       this.bp = kit.geo.map((_, i) => new THREE.Matrix4().makeTranslation(...R[kit.names[0]].toArray()).multiply(kit.inv[i][0]).multiply(kit.bind[i])); this.mat.userData.bp.value.copy(this.bp[0]);
-      const S = this.mat.userData.seg.value, P = (i, a, b) => S[i].set(a[0], a[1], b[0], b[1]), J = (n) => [R[n].x, R[n].y]; P(0, [R.chest.x, 0.98], [R.chest.x, 1.47]); ['l', 'r'].forEach((s, k) => { P(1 + 2 * k, J('arm' + s), J('fore' + s)); P(2 + 2 * k, J('fore' + s), J('hand' + s)); P(5 + 2 * k, J('leg' + s), J('shin' + s)); P(6 + 2 * k, J('shin' + s), J('foot' + s)); });
     }
     // 뼈 길이·쉰 방향
     const len = (a, c) => R[a].distanceTo(R[c]);

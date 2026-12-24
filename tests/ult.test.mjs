@@ -192,10 +192,10 @@ const burn = (kind, y, o = {}) => {
   const run = (all, X, sec, f = null, max = 140) => { for (let i = 0; i < sec / DT; i++) { X.now += DT; X.t += DT; for (const c of all) if (c.remote) proxyStep(c, DT, T); else c.step(DT, go(c, max), T); ultAll(all, T, DT, X); if (f) f(i); } };
   { // 켜면 남들만 느려짐: 간 거리는 그만큼 짧고 몰던 빠르기는 그대로 · 끝나면 모두 제 시간
     const a = mk('a', 'runner', 0), b = mk('b', 'sport', 0), c = mk('c', 'bike', 0), X = ctx(); at(a, 300, 0, 140); at(b, 420, 3, 140); at(c, 250, -3, 140);
-    a.ult.g = 1; a.ult.req = true; run([a, b, c], X, 0.05); assert.ok(a.rush && ultOn(a) && a.rushes === 1); const s = [a, b, c].map((q) => q.trackS); let lo = 1;
-    run([a, b, c], X, RUSH.dur - 0.05, () => { lo = Math.min(lo, b.slowK); assert.equal(a.slowK, 1); });
-    const [da, db, dc] = [a, b, c].map((q, i) => far(q, s[i])); assert.ok(Math.abs(lo - RUSH.k) < 0.01, `가장 느릴 때 ${lo}`); assert.ok(db < da * 0.6 && dc < da * 0.6, `간 거리 ${da.toFixed(0)} ${db.toFixed(0)} ${dc.toFixed(0)}`); assert.ok(b.kmh > 120 && c.kmh > 120, '몰던 빠르기 그대로');
-    run([a, b, c], X, 0.05); assert.ok(!a.rush && !ultOn(a) && b.slowK === 1 && a.ultF === 1); assert.equal(rushWorld([a, b, c]), 1);
+    a.ult.g = 1; a.ult.req = true; run([a, b, c], X, 0.05); assert.ok(a.rush && ultOn(a) && a.rushes === 1); const s = [a, b, c].map((q) => q.trackS); let lo = 1, me = 1;
+    run([a, b, c], X, RUSH.dur - 0.05, () => { lo = Math.min(lo, b.slowK); me = Math.min(me, a.slowK); });
+    const [da, db, dc] = [a, b, c].map((q, i) => far(q, s[i])); assert.ok(Math.abs(lo - RUSH.k) < 0.01 && Math.abs(me - RUSH.me) < 0.01, `가장 느릴 때 ${lo} ${me}`); assert.ok(db < da * 0.6 && dc < da * 0.6, `간 거리 ${da.toFixed(0)} ${db.toFixed(0)} ${dc.toFixed(0)}`); assert.ok(b.kmh > 120 && c.kmh > 120, '몰던 빠르기 그대로');
+    run([a, b, c], X, 0.05); assert.ok(!a.rush && !ultOn(a) && b.slowK === 1 && a.slowK === 1 && a.ultF === 1); assert.equal(rushWorld([a, b, c]), 1);
   }
   { // 앞차를 그대로 지나감: 안 부딪히고 안 넘어짐 · 딛힌 차만 조금 닳음 (한 번) · 말은 안 닳음
     const a = mk('a', 'runner', 0), b = mk('b', 'classic', 0), h = mk('h', 'horse', 0), X = ctx(); at(a, 300, 0, 160); at(b, 300 + Math.round(18 / T.seg), 0, 60); at(h, 300 + Math.round(60 / T.seg), 0, 60);
@@ -204,12 +204,12 @@ const burn = (kind, y, o = {}) => {
   }
   { // 로봇은 안 닳음 · 둘이 같이 켜면 둘 다 제 시간 · 느려진 차의 필살기도 느리게 흐름
     const a = mk('a', 'runner', 0), b = mk('b', 'runner', 0), c = mk('c', 'sport', 0), X = ctx(); at(a, 300); at(b, 320, 3); at(c, 700); a.ult.g = b.ult.g = c.ult.g = 1; a.ult.req = b.ult.req = c.ult.req = true; run([a, b, c], X, 1.5);
-    assert.ok(a.slowK === 1 && b.slowK === 1 && c.slowK < 0.45); assert.ok(FIRE.dur - c.ult.t < 0.95 && FIRE.dur - c.ult.t > 0.5, `불길이 흐른 초 ${FIRE.dur - c.ult.t}`);
+    assert.ok(a.slowK === RUSH.me && b.slowK === RUSH.me && c.slowK < RUSH.k + 0.01); assert.ok(FIRE.dur - c.ult.t < 0.8 && FIRE.dur - c.ult.t > 0.4, `불길이 흐른 초 ${FIRE.dur - c.ult.t}`);
   }
   { // 온라인: 남의 마라토너가 켰다는 소식 → 내 차가 느려짐 · 남의 차도 느려진 만큼만 나아감
     const a = mk('a', 'runner', 0), b = mk('b', 'sport', 0), r = mk('r', 'sport', 0), X = ctx(); at(a, 300); at(b, 420, 3); at(r, 520, -3); a.remote = r.remote = true; for (const q of [a, r]) q.net = { seen: true, x: q.x, y: q.y, z: q.z, heading: q.heading, pitch: 0, roll: 0 };
     a.ult.t = RUSH.dur - 0.4; a.ult.k = 'runner'; const x = [r.x, r.y]; run([a, b, r], X, 0.1); assert.ok(a.rush && Math.abs(a.rush.t - 0.5) < 0.06, `맞춘 때 ${a.rush && a.rush.t}`); assert.ok(b.slowK < 0.45 && r.slowK < 0.45);
-    const x1 = [r.x, r.y]; run([a, b, r], X, 0.5); const d = Math.hypot(r.x - x1[0], r.y - x1[1]); assert.ok(d < 0.5 * (140 / 3.6) * 0.45 && d > 0.5 * (140 / 3.6) * 0.33, `남의 차 ${d}`); assert.ok(x[0] !== undefined);
+    const x1 = [r.x, r.y]; run([a, b, r], X, 0.5); const d = Math.hypot(r.x - x1[0], r.y - x1[1]); assert.ok(d < 0.5 * (140 / 3.6) * (RUSH.k + 0.06) && d > 0.5 * (140 / 3.6) * (RUSH.k - 0.05), `남의 차 ${d}`); assert.ok(x[0] !== undefined);
   }
   { // 셈: 들고 남 · 켜는 순간만 멎는 듯 · 넘는 높이
     assert.equal(rushIn(0), 0); assert.equal(rushIn(2), 1); assert.equal(rushIn(RUSH.dur), 0); assert.ok(Math.abs(rushK(2) - RUSH.k) < 1e-9); assert.ok(rushSlow(0.001) < 0.2 && rushSlow(0.3) === 1); const c = mk('c', 'runner', 0); assert.equal(rushTime(c), 0);

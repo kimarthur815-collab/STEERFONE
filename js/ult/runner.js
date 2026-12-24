@@ -1,11 +1,11 @@
 // 마라토너 필살기 '잔상' (사용자 "마라토너는 약간 사이버펑크 느낌으로 싼데비스탄처럼 오마주" — 이름과 모습은 우리 것):
-//   누르면 dur초 동안 나만 제 시간으로 달리고 나머지 세상은 느려짐. 달린 자리에는 네온 잔상이 남음 (그림 js/ult/neon.js)
+//   누르면 dur초 동안 세상이 느려짐: 나는 조금만(me배), 나머지는 많이(k배) — 사용자 "마라토너도 조금만 느려지고 따른 애들은 0.3배". 달린 자리에는 네온 잔상이 남음 (그림 js/ult/neon.js)
 //   남의 탈것은 시간이 k배로 흐름 (c.slowK — js/car.js step이 물리 스텝을 그만큼 짧게 셈): 달리던 빠르기를 그대로 간직한 채 천천히 움직이다가, 끝나면 이어서 달림
 //   나는 그동안 안 넘어지고 안 부딪힘. 앞에 있는 차는 지붕을 딛고 넘어감 (딛힌 차는 내구도가 조금 닳음)
 // 온라인: 켠 사람은 켰다는 소식만 보내고, 느려지는 것과 딛히는 것은 모든 기기가 제 차를 스스로 셈. 순수 JS (물리·시험·그림이 같이 씀). 값은 임시값
 export const RUSH = {
-  dur: 4.6, force: 1.6, // 켜져 있는 초 · 미는 힘 배율
-  k: 0.4, in: 0.22, out: 0.6, // 남의 시간이 흐르는 빠르기 · 느려지는 데·돌아오는 데 걸리는 초
+  dur: 4.6, force: 1.25, // 켜져 있는 초 · 미는 힘 배율
+  k: 0.3, me: 0.8, in: 0.22, out: 0.6, // 남의 시간이 흐르는 빠르기 · 내 시간이 흐르는 빠르기 · 느려지는 데·돌아오는 데 걸리는 초
   stop: [0.14, 0.05, 0.07], // (혼자 할 때만) 켜는 순간 모두 이만큼 느려짐 · 그대로 있는 초 · 풀리는 초 (게임 시간으로)
   hp: 4, again: 1.5, reach: [0.3, 0.35], // 딛힌 차가 닳는 내구도 % · 같은 차를 또 딛기까지 초 · 발이 닿는 여유 [앞뒤, 옆] m
   after: 0.6, // 끝난 뒤에도 안 부딪히는 초
@@ -18,7 +18,8 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), sm = (x) => { const k = 
 // 켠 뒤 t초: 얼마나 들어와 있나 0~1 · 그때 남의 시간이 흐르는 빠르기
 export const rushIn = (t) => (t > 0 && t < RUSH.dur ? Math.min(sm(t / RUSH.in), sm((RUSH.dur - t) / RUSH.out)) : 0);
 export const rushK = (t) => 1 - (1 - RUSH.k) * rushIn(t);
-export const rushTime = (c, lag = 0) => (c.rush ? Math.max(0.001, c.rush.t - lag * (c.slowK ?? 1)) : 0); // 켠 뒤 초 (그림)
+export const rushMe = (t) => 1 - (1 - RUSH.me) * rushIn(t);
+export const rushTime = (c, lag = 0) => (c.rush ? Math.max(0.001, c.rush.t - lag) : 0); // 켠 뒤 초 (그림)
 export function rushSlow(t) { const [k, a, b] = RUSH.stop; return 1 - (1 - k) * (1 - sm((t - a) / b)); } // (혼자 할 때 켜는 순간: 시간이 멎는 듯하게)
 // 지금 세상이 흐르는 빠르기 (필살기를 켠 마라토너가 있으면 느림)
 export function rushWorld(cars) { let k = 1; for (const c of cars) if (c && c.rush) k = Math.min(k, rushK(c.rush.t)); return k; }
@@ -36,7 +37,7 @@ export function rushAll(cars, dt, o) {
   let any = null; for (const c of cars) if (c.rush) (any || (any = [])).push(c);
   if (!any) { for (const c of cars) if (c.slowK !== 1) c.slowK = 1; return; }
   for (const c of cars) {
-    if (c.rush) { c.slowK = 1; continue; } let k = 1; for (const e of any) k = Math.min(k, rushK(e.rush.t)); c.slowK = k;
+    if (c.rush) { c.slowK = rushMe(c.rush.t); continue; } let k = 1; for (const e of any) k = Math.min(k, rushK(e.rush.t)); c.slowK = k;
     if (c.remote || !c.dmg || c.gone || c.out || c.dmg.dead || c.held || c.thrown || c.robotOn || c.big || c.sky > 0.15 || c.safeT > 0 || c.glitch || !STEPS.has(c.kind) || (o && o.ok && !o.ok(c))) continue;
     for (const e of any) {
       const at = e.rush.hit.get(c); if (e.gone || e.out || rushIn(e.rush.t) < 0.5 || (at !== undefined && e.rush.t - at < RUSH.again) || !over(e, c, RUSH.reach[0], RUSH.reach[1])) continue;

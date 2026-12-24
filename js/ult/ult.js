@@ -57,7 +57,7 @@ export function ultAll(cars, track, dt, o) {
   for (const c of cars) {
     const U = c.ult; if (!U) continue;
     if (U.t > 0) {
-      const D = ULT[U.k], h = dt * (c.slowK ?? 1); U.t = Math.max(0, U.t - h); // (느려진 탈것은 필살기도 느리게 흐름)
+      const D = ULT[U.k], h = c.rush ? dt : dt * (c.slowK ?? 1); U.t = Math.max(0, U.t - h); // (느려진 탈것은 필살기도 느리게 흐름)
       if (U.k !== c.kind || c.dmg.dead || c.gone || !D) { ultEnd(c); continue; }
       if (D.step) D.step(c, cars, track, h, o);
       if (!(U.t > 0)) ultEnd(c);

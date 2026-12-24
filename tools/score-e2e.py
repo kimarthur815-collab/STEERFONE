@@ -69,6 +69,8 @@ def main():
         print('reveal real seconds', round(time.time() - t0), 'total')
         # 다시 하기 → 출발 → 남은 시간을 1초로 → 끝 → 다음·건너뛰기
         pg.click('#scAgain')
+        pg.wait_for_function("__sf.mode === 'menu' && !document.getElementById('pick').hidden") # (v0.229 탈것 고르기부터)
+        pg.click('#pkNext'); pg.click('#mapCards [data-map]')
         pg.wait_for_function("window.__sf.mode === 'race'", timeout=60000)
         assert pg.is_hidden('#score') and pg.is_hidden('#endCd')
         time.sleep(1.0)

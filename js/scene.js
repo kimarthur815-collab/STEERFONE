@@ -79,7 +79,7 @@ const SUN_FIXED = { el: 52, az: 200 }, CIRCUIT_INLAND = 600;
 //   드리프트 때 가는 쪽을 섞는 몫 — 사이드를 당기는 동안(hbIn초에 걸쳐) rate → hbRate, mix → hbMix (차가 도는 만큼 약 4° 덜 늦게 따라감)
 const CAM_YAW = { rate: 7, mix: 0.55, hbRate: 9.5, hbMix: 0.7, hbIn: 0.15, fast: [60, 200, 0.3] }; // (v0.209 hbMix 0.45 → 0.7: 드리프트를 길게 하니 차 앞보다 가는 길이 화면 가운데에 오게) (v0.054 사용자 요청 "빠르게 달릴 때 카메라가 살짝 더 빨리 좌우로 쫓아가게": 시속 fast[0] → fast[1]km에 빠르기 +fast[2]배까지, 메뉴 감도 world.camK를 곱함)
 const RC_CAM = { back: 3.0, up: 1.35, pitch: 0.06 };
-const NEON_CAM = { back: 0.25, up: 0.1, pitch: 0.005, blur: 0.4, near: 1.0, low: 0.35, look: 0.05 }; // (마라토너 필살기 '잔상')
+const NEON_CAM = { back: 0.7, up: 1.0, pitch: -0.11, side: 1.8, yaw: 0.065, blur: 0.4, near: 1.0, low: 0.35, look: 0.05 }; // (마라토너 필살기 '잔상') side·yaw: 잔상이 줄지어 보이게 옆으로 비켜섬 m · 돌아봄 rad
 const SLED_CAM = { back: 4.6, up: 1.1, pitch: 0.02 }; // (v0.149 사용자 "루돌프가 폰체고 시점이 가게": 카메라는 루돌프를 따라가고, 줄 끝 썰매(약 5m 뒤)를 넘겨 보게 더 뒤·위로) // (v0.131) RC카를 따라가는 카메라 (CHASE와 같은 뜻, pitch는 더함)
 const CHASE = { back: 5.8, up: 2.8, pitch: -0.27 };
 // (v0.055 사용자 요청 "우승 차 둘레 카메라") 점수 발표가 끝나면 우승 차 둘레를 천천히 돎: 반지름·높이(m)·1초에 도는 각(rad)·처음 각(0 = 바로 뒤)·보는 높이(m, 폭죽이 보이게 차보다 조금 위)
@@ -116,7 +116,7 @@ const CHASE_FEEL = { kmh: [40, 230], back: 0.6, up: -0.65, fov: 18, vMax: 78, bl
 // (v0.042 한 화면 2인용) 사람마다 따로인 것: 카메라·미니맵·카메라 흔들림 상태
 const AXIS_Z = new THREE.Vector3(0, 0, 1);
 const RIG_KEYS = ['car', 'cam', 'camera', '_camYaw', '_hbCam', '_camX', '_camY', '_camLift', '_spd3', '_bkK', '_flK', '_cs', '_bst', '_flash', '_ca', '_fovKick', '_hbWas', '_glWas', '_hNow', '_vMax',
-  'navCanvas', '_navI', '_cwK', '_cwA', '_small', '_rdK', '_rdT', '_rdD', '_rdL', '_rdA', '_ln', '_lnV', '_lpWas', '_thK', '_thP', '_qk', '_qt', '_thS', '_fp', '_nk', '_nf'];
+  'navCanvas', '_navI', '_cwK', '_cwA', '_small', '_rdK', '_rdT', '_rdD', '_rdL', '_rdA', '_ln', '_lnV', '_lpWas', '_thK', '_thP', '_qk', '_qt', '_thS', '_fp', '_nk', '_nf', '_ns'];
 // 코스 지도 (v0.170 사용자가 고른 새 화면: 판 없이 코스 전체를 선으로): 캔버스 크기, 커브로 칠 반지름·합칠 거리, 급커브 반지름, 선 굵기
 const NAV = { w: 480, h: 360, curveR: 110, merge: 40, hairpinR: 50, pad: 20, line: 9 };
 
@@ -1822,13 +1822,15 @@ export class World {
     this.cam.position.set(k3.x, k3.up + 2.4 * (this._tall || 0), k3.back + 3.2 * (this._tall || 0)); // (v0.080 클래식 로봇: 위·뒤로)
     if (fm && fm.sled) { this.cam.position.z += SLED_CAM.back; this.cam.position.y += SLED_CAM.up; k3.pitch += SLED_CAM.pitch; }
     if (this._small > 0.01) { const C = RC_CAM, k = this._small, back = this.cam.position.z; this.cam.position.set(k3.x * (1 - 0.4 * k), k3.up + (C.up + (k3.up - CHASE.up) * 0.4 - k3.up) * k, back + (C.back + (back - CHASE.back) * 0.5 - back) * k); k3.pitch += C.pitch * k; } // (v0.131 RC카: 낮고 가까이)
+    let neonYaw = 0;
     { // (필살기 '잔상') 켜는 순간 등 뒤로 살짝 다가갔다가, 잔상이 보이게 뒤로 물러남
+      if (!(this._nk > 0.003) && fm && fm.runner) this._ns = this._outside(split || watchOut ? others[watch] : meV);
       const on = fm && fm.runner && fm.rush > 0 ? fm.rush : 0, hold = on && fm.userData.th < 0.055 ? 1 : 0, r = dash && dash.rdt !== undefined ? dash.rdt : dc; this._nk = (this._nk || 0) + ((hold ? 0 : on) - (this._nk || 0)) * (1 - Math.exp(-dc * (on ? 4.5 : 2.6))); this._nf = (this._nf || 0) + (hold - (this._nf || 0)) * (1 - Math.exp(-r * (hold ? 9 : 7)));
       if (this._nk > 0.003) this.post.haze.uniforms.uBlur.value *= 1 - (1 - NEON_CAM.blur) * this._nk; // (느려진 세상은 또렷하게)
-      if (this._nk + this._nf > 0.003) { const k = this._nk, f = this._nf, p = this.cam.position; p.z += NEON_CAM.back * k - NEON_CAM.near * f; p.y += NEON_CAM.up * k - NEON_CAM.low * f; k3.pitch += NEON_CAM.pitch * k + NEON_CAM.look * f; }
+      if (this._nk + this._nf > 0.003) { const k = this._nk, f = this._nf, p = this.cam.position; p.z += NEON_CAM.back * k - NEON_CAM.near * f; p.y += NEON_CAM.up * k - NEON_CAM.low * f; k3.pitch += NEON_CAM.pitch * k + NEON_CAM.look * f; neonYaw = NEON_CAM.yaw * k * this._ns; p.x += NEON_CAM.side * k * this._ns; }
     }
     const thYaw = this._throwCam(fm && fm.classic ? (split || watchOut ? others[watch] : meV) : null, k3, dc); // (필살기 '던지기')
-    this.cam.rotation.set(k3.pitch, thYaw, this.viewRoll); // (폰 한 대 모드: 폰을 돌려도 세상은 수평)
+    this.cam.rotation.set(k3.pitch, thYaw + neonYaw, this.viewRoll); // (폰 한 대 모드: 폰을 돌려도 세상은 수평)
     const ln = bikeTilt(this, fm && fm.bike ? fm.lean * (1 - fm.fall) : 0, dc, this.camK || 1);
     if (ln) { // (v0.162) 바퀴가 땅에 닿은 앞뒤 축을 중심으로 카메라 자리와 방향을 같이 돌림
       const c = Math.cos(ln), s = Math.sin(ln), p = this.cam.position, x = p.x, y = p.y; p.x = x * c - y * s; p.y = x * s + y * c;
@@ -1937,6 +1939,8 @@ export class World {
   }
   // (도시) 카메라와 차 사이에 건물 벽이 있으면 벽 앞까지 당기고, 가까운 만큼 위에서 내려다봄. 당길 땐 바로, 풀 땐 천천히
   // (필살기 '던지기') v = 따라가는 클래식의 보기. 카메라 자리(this.cam)와 k3.pitch를 바꾸고 옆으로 돌릴 각을 돌려줌
+  // (필살기 '잔상') 카메라가 비켜설 쪽: 앞길이 굽는 바깥쪽 (곧으면 길 가운데 쪽). 1 오른쪽 · −1 왼쪽
+  _outside(v) { const T = this.track, N = T && T.count; if (!v || !N) return 1; const j = (((v.hint | 0) % N) + N) % N, q = (j + Math.round(130 / T.seg)) % N, c = T.tx[j] * T.ty[q] - T.ty[j] * T.tx[q]; return Math.abs(c) > 0.15 ? Math.sign(c) : (v.d || 0) < -0.5 ? -1 : 1; }
   _throwCam(v, k3, dt) {
     const C = THROW_CAM, tp = v ? v.th || 0 : 0, on = tp > 0.5 && tp < 3.55 ? 1 : 0, was = this._thP || 0, p = this.cam.position; this._thP = tp;
     if (tp >= 1 && was < 1 && was > 0) { this._qk = 1; this._qt = 0; } if (tp >= 3 && was < 3 && was > 1) { this._qk = Math.max(this._qk || 0, 0.55); this._qt = 0; } // 쿵: 내려앉을 때 · 놓을 때

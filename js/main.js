@@ -469,7 +469,7 @@ function nextMapPress() {
 }
 function againPress() { // 점수 화면의 첫 단추: 그랑프리 중간이면 다음 맵, 아니면 다시 하기
   if (race && race.online && onlineNet.role !== 'host') return; // (온라인 친구: 방장이 정함)
-  if (!gpMore()) { GP.on = false; startGame(); return; }
+  if (!gpMore()) { enterMenu(); startPress(); return; } // (사용자 "다시할 때 캐릭터부터 다시하게 해주고": 탈것 고르기부터. 온라인은 방장이 누르면 다 같이 방으로 가서 고름)
   if (GP.going) return;
   GP.going = true; GP.i++; GP.tot = GP.next;
   const map = GP.maps[GP.i];
