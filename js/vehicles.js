@@ -13,6 +13,7 @@ export const AXES = [ // 육각형 꼭짓점: 위에서부터 시계 방향 (맨
 ];
 
 // base = 기본 효과 (패시브, 늘 켜져 있음 — 사용자 결정: 스포츠카 '간지난다' · 클래식 없음 · 말 '천리마' · RC카 '미니 사이즈' / 스포츠카 것은 말뿐이고 성능은 그대로), skill = 발동 능력 (액티브)
+// ult = 필살기 (규칙은 js/ult — 이름은 거기와 같아야 함)
 // short = 탈것 고르기에 보이는 짧은 설명 (v0.170), text = 긴 설명 (읽어 주기용)
 // line = 소개 한 줄 (클래식은 사용자가 정한 말투 "평범한 자동차 입니다 로봇으로 변하는 것만 빼면요", 스포츠카·말은 사용자가 이쪽이 낫다고 함)
 export const VEHICLES = {
@@ -21,6 +22,7 @@ export const VEHICLES = {
     real: { speed: 259, brake: 97, sand: 69, tough: 100 }, feel: { style: 9, hard: 4 },
     base: { name: ko('간지난다'), text: '' },
     skill: { name: ko('부스트'), short: ko('가속을 두 번 누르고 있으면 빨라져요'), text: ko('가속을 두 번 누르고 있으면 불을 뿜으며 더 빨라져요'), gauge: 1 },
+    ult: { name: ko('불길'), short: ko('바퀴 자국에 불이 붙어서 밟은 차가 타요') },
     note: { style: ko('낮은 차체에 커다란 날개'), hard: ko('쉬워요. 빨라서 커브 앞에서 미리 줄이기만 하면 돼요') },
   },
   classic: {
@@ -28,6 +30,7 @@ export const VEHICLES = {
     real: { speed: 250, brake: 105, sand: 66, tough: 130 }, feel: { style: 10, hard: 3 },
     base: null, // (사용자 결정: 상시 효과 없음)
     skill: { name: ko('변신'), short: ko('10초 동안 로봇이 돼서 차를 밟아요'), text: ko('게이지가 가득 차면 10초 동안 로봇이 돼서 차를 밟아요'), gauge: 1 },
+    ult: { name: ko('던지기'), short: ko('로봇이 돼서 앞차를 뒤로 던져요') },
     note: { style: ko('멀쩡한 세단이 로봇이 되니까'), hard: ko('가장 쉬워요. 튼튼해서 부딪혀도 잘 버텨요') },
   },
   horse: {
@@ -35,6 +38,7 @@ export const VEHICLES = {
     real: { speed: 245, brake: 112, sand: 150, tough: 100 }, feel: { style: 7, hard: 5 },
     base: { name: ko('천리마'), text: ko('모래와 풀밭에서도 안 느려져요') },
     skill: { name: ko('점프'), short: ko('차와 가드레일을 뛰어넘어요'), text: ko('게이지 3분의 1로 차와 가드레일을 뛰어넘어요'), gauge: 1 / 3 },
+    ult: { name: ko('말 떼'), short: ko('말 떼가 몰려와 앞차들을 쓸고 가요') },
     note: { style: ko('갈기 휘날리는 기수와 말'), hard: ko('보통이에요. 브레이크가 늦게 들고 점프할 때를 골라야 해요') },
   },
   runner: {
@@ -42,6 +46,7 @@ export const VEHICLES = {
     real: { speed: 230, brake: 84, sand: 150, tough: 80 }, feel: { style: 8, hard: 7 },
     base: { name: ko('러너스 하이'), short: ko('안 부딪히면 점점 빨라져요'), text: ko('안 부딪히고 달리면 점점 빨라져요') },
     skill: { name: ko('자리 뺏기'), short: ko('옆 탈것을 빼앗아 6초 동안 몰아요'), text: ko('게이지가 가득 차면 옆 탈것의 레이서를 끌어내리고 6초 동안 그 탈것을 몰며 능력도 써요'), gauge: 1 }, // (v0.150 사용자 요청 "마라토너 발동능력 자리 뺏기로")
+    ult: { name: ko('잔상'), short: ko('나 말고 다들 느려져요') },
     note: { style: ko('헬멧 쓰고 자동차랑 달리기 시합'), hard: ko('어려워요. 느려서 자리 뺏기를 잘 써야 앞서요') },
   },
   sled: {
@@ -50,6 +55,7 @@ export const VEHICLES = {
     real: { speed: 243, brake: 122, sand: 46, tough: 110 }, feel: { style: 10, hard: 8 }, // (v0.206 끄는 힘을 올림: 237 → 243 · v0.149 줄에 끌려오는 썰매라 더 어려움: 6 → 8)
     base: { name: ko('눈길 전문'), short: ko('눈길에서 안 미끄러져요'), text: ko('눈과 얼음에서 안 미끄러져요') },
     skill: { name: ko('하늘 날기'), short: ko('꾹 누르는 동안 하늘을 날아요'), text: ko('꾹 누르는 동안 차와 가드레일, 나무 위를 날아요. 게이지가 가득 차면 4.5초쯤 날아요'), gauge: 1 },
+    ult: { name: ko('빙판'), short: ko('내 둘레 땅이 얼어붙어요') },
     note: { style: ko('코가 빛나는 루돌프와 반짝이는 썰매'), hard: ko('어려워요. 조종하는 건 루돌프고, 썰매는 헐렁한 줄에 끌려와 코너에서 바깥으로 쓸려요. 멈출 땐 일찍 줄여야 해요') },
   },
   rc: {
@@ -57,6 +63,7 @@ export const VEHICLES = {
     real: { speed: 259, brake: 100, sand: 102, tough: 40 }, feel: { style: 8, hard: 9 },
     base: { name: ko('미니 사이즈'), short: ko('차 사이로 쏙 빠져나가요'), text: ko('길이 1m라 차 사이로 쏙 빠져나가요') },
     skill: { name: ko('거대화'), short: ko('8초 동안 6m로 커져서 다 튕겨 내요'), text: ko('8초 동안 6m로 커져서 부딪히는 차를 다 튕겨 내요'), gauge: 1 },
+    ult: { name: ko('배터리 과충전'), short: ko('시속 400km로 달리다 배터리가 터져요') },
     note: { style: ko('작아서 더 눈에 띄는 빨간 버기'), hard: ko('가장 어려워요. 작고 약해서 치이면 바로 날아가요') },
   },
   bike: {
@@ -64,6 +71,7 @@ export const VEHICLES = {
     real: { speed: 259, brake: 87, sand: 68, tough: 60 }, feel: { style: 9, hard: 7 },
     base: { name: ko('발차기'), short: ko('옆에 붙은 탈것을 발로 차요'), text: ko('3초쯤 옆에 있는 탈것은 저절로 발로 차서 밀어내요') },
     skill: { name: ko('윌리'), short: ko('앞바퀴를 들고 앞차를 밟고 넘어요'), text: ko('꾹 누르면 앞바퀴를 들고 급가속해요. 앞차를 밟고 넘고, 공중에선 뒤로 한 바퀴 돌아요. 그때 또 누르면 한 바퀴씩 더 돌아요'), gauge: 1 },
+    ult: { name: ko('오토바이 날리기'), short: ko('시한폭탄을 붙여서 앞차로 날려요') },
     note: { style: ko('무릎이 땅에 닿을 듯 눕는 빨간 레이싱 바이크'), hard: ko('어려워요. 빠르고 잘 꺾이지만 세게 부딪히면 튕겨 나가요') },
   },
   bit: {
@@ -71,6 +79,7 @@ export const VEHICLES = {
     real: { speed: 255, brake: 94, sand: 72, tough: 90 }, feel: { style: 10, hard: 5 },
     base: { name: ko('컨티뉴'), short: ko('한 번은 바로 다시 달려요'), text: ko('부서져도 한 판에 한 번은 그 자리에서 바로 다시 달려요') },
     skill: { name: ko('글리치'), short: ko('흩어졌다가 앞차를 지나서 나타나요'), text: ko('게이지 절반으로 조각조각 흩어졌다가 앞차를 지나 18m 앞에 다시 나타나요'), gauge: 1 / 2 },
+    ult: { name: ko('슈팅 모드'), short: ko('전투기가 돼서 앞차들을 공격해요') },
     note: { style: ko('옛날 게임에서 그대로 튀어나온 도트 자동차'), hard: ko('보통이에요. 부딪히면 네모가 우수수 떨어지지만 한 번은 다시 살아나요') },
   },
 };

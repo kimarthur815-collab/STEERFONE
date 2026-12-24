@@ -13,17 +13,17 @@ import { RAID, raidStart, raidStep, raidEnd, raidAi, raidNo } from './raid.js';
 import { VOLT, voltStart, voltStep, voltEnd, voltAi, voltNo, voltAgain, voltMore } from './volt.js';
 import { THROW, throwStart, throwStep, throwEnd, throwAi, throwNo, throwTarget, throwClear, carriedPlace } from './classic.js';
 
-// cost: 다 차는 데 드는 점수 · dur: 켜져 있는 초 · start/step/end/ai: 켜는 순간 · 켜져 있는 동안 물리 스텝마다 · 끝날 때 · AI가 지금 쓰면 좋은지 0~1
+// cost: 다 차는 데 드는 점수 (사용자 "사기성에 따라 게이지 바뀌게": tools/dev/ultpower.mjs로 잰 세기 차례 — 20초 뒤 남들과 벌어진 거리 + 깎은 내구도) · dur: 켜져 있는 초 · start/step/end/ai: 켜는 순간 · 켜져 있는 동안 물리 스텝마다 · 끝날 때 · AI가 지금 쓰면 좋은지 0~1
 //   no: 지금은 못 쓰는 까닭 (''이면 쓸 수 있음 — 못 쓰면 게이지는 그대로) · aim: 노리는 상대 (표시용) · free: 노리는 상대가 없어도 쓸 수 있음 · again: 쓰는 동안 한 번 더 누르면 · more: 지금 그럴 수 있나 (0 아니오 · 1 예 · 2 지금이 좋음) · act: 그 이름
 export const ULT = {
-  sport: { name: () => ko('불길'), cost: 110, dur: FIRE.dur, start: fireStart, step: fireStep, ai: fireAi },
-  horse: { name: () => ko('말 떼'), cost: 135, dur: HERD.dur, start: herdStart, step: herdStep, end: herdEnd, ai: herdAi },
-  sled: { name: () => ko('빙판'), cost: 125, dur: ICE.dur, start: iceStart, step: iceStep, ai: iceAi },
-  classic: { name: () => ko('던지기'), cost: 125, dur: THROW.dur, start: throwStart, step: throwStep, end: throwEnd, ai: throwAi, no: throwNo, aim: (c, cars, track, o) => throwTarget(c, cars, track, o && o.ok) },
-  bike: { name: () => ko('오토바이 날리기'), cost: 150, dur: EJECT.dur, start: ejectStart, step: ejectStep, end: ejectEnd, ai: ejectAi, no: ejectNo, aim: (c, cars, track, o) => ejectTarget(c, cars, track, o), free: true },
-  runner: { name: () => ko('잔상'), cost: 150, dur: RUSH.dur, start: rushStart, step: rushStep, end: rushEnd, ai: rushAi },
-  bit: { name: () => ko('슈팅 모드'), cost: 150, dur: RAID.dur, start: raidStart, step: raidStep, end: raidEnd, ai: raidAi, no: raidNo },
-  rc: { name: () => ko('배터리 과충전'), cost: 150, dur: VOLT.dur, start: voltStart, step: voltStep, end: voltEnd, ai: voltAi, no: voltNo, again: voltAgain, more: voltMore, act: () => ko('터뜨리기') },
+  sport: { name: () => ko('불길'), cost: 95, dur: FIRE.dur, start: fireStart, step: fireStep, ai: fireAi },
+  horse: { name: () => ko('말 떼'), cost: 110, dur: HERD.dur, start: herdStart, step: herdStep, end: herdEnd, ai: herdAi },
+  sled: { name: () => ko('빙판'), cost: 115, dur: ICE.dur, start: iceStart, step: iceStep, ai: iceAi },
+  classic: { name: () => ko('던지기'), cost: 140, dur: THROW.dur, start: throwStart, step: throwStep, end: throwEnd, ai: throwAi, no: throwNo, aim: (c, cars, track, o) => throwTarget(c, cars, track, o && o.ok) },
+  bike: { name: () => ko('오토바이 날리기'), cost: 105, dur: EJECT.dur, start: ejectStart, step: ejectStep, end: ejectEnd, ai: ejectAi, no: ejectNo, aim: (c, cars, track, o) => ejectTarget(c, cars, track, o), free: true },
+  runner: { name: () => ko('잔상'), cost: 125, dur: RUSH.dur, start: rushStart, step: rushStep, end: rushEnd, ai: rushAi },
+  bit: { name: () => ko('슈팅 모드'), cost: 175, dur: RAID.dur, start: raidStart, step: raidStep, end: raidEnd, ai: raidAi, no: raidNo },
+  rc: { name: () => ko('배터리 과충전'), cost: 185, dur: VOLT.dur, start: voltStart, step: voltStep, end: voltEnd, ai: voltAi, no: voltNo, again: voltAgain, more: voltMore, act: () => ko('터뜨리기') },
 };
 // 1초마다 저절로 [1등, 꼴찌] · 추월 (같은 차는 wait초에 한 번) · 드리프트 평가 · 점프대 · 지름길 [줄인 1m에, 최대] · 깎은 내구도 1%에 · 완전히 부숨
 export const FILL = { time: [0.45, 1.2], pass: 12, wait: 20, gap: 1.5, early: 4, drift: { GOOD: 4, GREAT: 8, PERFECT: 14 }, jump: 8, cut: [0.1, 15], dealt: 0.6, kill: 25 };
@@ -56,7 +56,7 @@ export function ultStart(c, cars, track, o = null) {
 export function ultEnd(c) { const U = c.ult; if (!U) return; const D = ULT[U.k]; U.t = 0; U.k = null; c.ultF = 1; if (D && D.end) D.end(c); }
 
 // 물리 스텝마다 (모두 움직인 뒤에 한 번).
-//   o: { on 지금 쓰고 채울 수 있음(레이스 중), rank(c) 0 = 1등 ~ 1 = 꼴찌, prog(c) 간 거리 m (없으면 추월 안 셈), ok(c) 아직 달리는 차, t 레이스 시각, ev: [] 이 기기에서 켠 것 }
+//   o: { on 지금 쓰고 채울 수 있음(레이스 중), rank(c) 0 = 1등 ~ 1 = 꼴찌, prog(c) 간 거리 m (없으면 추월 안 셈), ok(c) 아직 달리는 차, t 레이스 시각, ev: [] 이 기기에서 켠 것, fill(c) 저절로 차는 빠르기 배율 }
 export function ultAll(cars, track, dt, o) {
   for (const c of cars) {
     const U = c.ult; if (!U) continue;
@@ -82,7 +82,7 @@ export function ultAll(cars, track, dt, o) {
 function fill(c, cars, dt, o) {
   const U = c.ult, S = c.stats, W = U.w || (U.w = { rated: S && S.rated ? S.rated.n : 0, jumps: c.jumps || 0, cut: S ? S.cut : 0, seen: new Map() });
   const F = FILL, r = o.rank ? o.rank(c) : 1;
-  ultFill(c, (F.time[0] + (F.time[1] - F.time[0]) * r) * dt);
+  ultFill(c, (F.time[0] + (F.time[1] - F.time[0]) * r) * dt * (o.fill ? o.fill(c) : 1));
   if (S) {
     if (S.rated && S.rated.n !== W.rated) { W.rated = S.rated.n; ultFill(c, F.drift[S.rated.rate] || 0, ko('드리프트')); }
     if (S.cut > W.cut) { ultFill(c, Math.min(F.cut[1], (S.cut - W.cut) * F.cut[0]), ko('지름길')); }

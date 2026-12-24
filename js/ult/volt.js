@@ -6,12 +6,12 @@ import { along, where, throwable } from './classic.js';
 import { safeV, fling, bend } from './bike.js';
 
 export const VOLT = {
-  dur: 7.6, charge: 0.85, run: 5.6, fuse: 0.5, // 켜져 있는 초 · 전기를 밀어 넣는 초 · 배터리가 튀어나오는 때 · 튀어나와 터지기까지 초
-  top: 111.2, grip: 62, floor: 34, acc: [110, 70], stop: 46, // 가장 빠르게 m/s (시속 400km) · 굽이에서 버티는 옆 힘 m/s² · 아무리 굽어도 이만큼은 m/s · 치고 나가는 힘과 굽이 앞에서 줄이는 힘 m/s² · 터뜨린 뒤 줄이는 힘
+  dur: 6.0, charge: 0.85, run: 4.0, fuse: 0.5, // 켜져 있는 초 · 전기를 밀어 넣는 초 · 배터리가 튀어나오는 때 · 튀어나와 터지기까지 초
+  top: 111.2, grip: 34, floor: 29, acc: [115, 64], stop: 56, // 가장 빠르게 m/s (시속 400km) · 굽이에서 버티는 옆 힘 m/s² · 아무리 굽어도 이만큼은 m/s · 치고 나가는 힘과 굽이 앞에서 줄이는 힘 m/s² · 터뜨린 뒤 줄이는 힘
   side: 17, edge: 1.1, // 핸들로 옆으로 가는 m/s · 벽에서 이만큼 안쪽까지
   zap: { s: 5, d: 5.0, again: 1.6, hp: 7, k: 0.16 }, // 전기가 튀는 거리 [앞뒤, 옆] m · 같은 차에 다시 튀기까지 초 · 내구도 % · 튕기는 세기 0~1
   r: 26, hp: [7, 28], // 배터리 폭발이 닿는 반지름 m · 내구도 % [끝, 가운데]
-  again: 1.0, after: 1.0, ai: [8, 170], // 달린 지 이만큼 지나면 한 번 더 눌러 터뜨릴 수 있음 (초) · 끝난 뒤에도 안 부딪히는 초 · AI: 이 거리에 앞차가 있으면 씀 m
+  again: 0.8, after: 1.0, ai: [8, 170], // 달린 지 이만큼 지나면 한 번 더 눌러 터뜨릴 수 있음 (초) · 끝난 뒤에도 안 부딪히는 초 · AI: 이 거리에 앞차가 있으면 씀 m
 };
 const TAU = Math.PI * 2, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), sm = (x) => { const k = clamp(x, 0, 1); return k * k * (3 - 2 * k); }, wrap = (a) => a - Math.round(a / TAU) * TAU;
 const P = {}, Q = {}, gapTo = (L, a, b) => { const d = a - b; return d - Math.round(d / L) * L; };
@@ -44,7 +44,7 @@ export const voltRuns = (c) => !!(c.volt && c.volt.ph >= 1);
 // 폭주하는 한 걸음 (js/car.js _step 맨 앞): 길에 붙어 달림
 export function voltRun(c, inp, track, dt) {
   const S = c.volt, V = VOLT; c._grow(dt); c.passT = Math.max(c.passT || 0, 0.2); c.dmg.god = true; c.v = c.r = 0; c.delta = 0; c.accLong = c.accLat = 0; c.hit = 0; c.railHit = null; c.skid = c.brkSkid = 0; c.surface = 0; c.slam = 0; c.touched = false; c.inBrk = 0; c.roll = 0; c.flung = null;
-  if (!track || !track.length) return; c._vtT = track; const off = S.ph >= 2, want = off ? Math.max(24, Math.min(c.u, safeV(c, track, S.s) * 1.05)) : limit(track, S.s); c.inGas = off ? 0 : 1;
+  if (!track || !track.length) return; c._vtT = track; const off = S.ph >= 2, want = off ? Math.max(24, Math.min(c.u, safeV(c, track, S.s) * 0.95)) : limit(track, S.s); c.inGas = off ? 0 : 1;
   const a = want > c.u ? V.acc[0] * (1 - 0.62 * (c.u / V.top) ** 2) : -(off ? V.stop : V.acc[1] * 1.25), u0 = c.u; c.u = want > c.u ? Math.min(want, c.u + a * dt) : Math.max(want, c.u + a * dt); c.accLong = clamp((c.u - u0) / dt, -30, 30); S.s += c.u * dt;
   const to = c.autoReturn ? clamp((S.aim ?? S.d) - S.d, -1, 1) * 11 : -clamp(+inp.steer || 0, -1, 1) * V.side; S.dv += (to - S.dv) * (1 - Math.exp(-dt * 8)); const q = along(track, S.s, P), lim = track.wallHalf + (track.wide ? track.wide[q.i] : 0) - V.edge; S.d = clamp(S.d + S.dv * dt, -lim, lim); if (Math.abs(S.d) >= lim && S.dv * S.d > 0) S.dv = 0;
   // 굽이에서는 꽁무니가 바깥으로 밀림

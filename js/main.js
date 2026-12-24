@@ -67,7 +67,7 @@ if (TOUCH || /[?&]touch\b/.test(location.search)) document.body.classList.add('t
 autoFullscreen('landscape');
 
 // 필살기 (만드는 중): 여덟 탈것 것이 다 될 때까지는 주소 뒤에 ?ult 를 붙였을 때만 나옴
-const ULTS = { on: /[?&]ult\b/.test(location.search), now: 0, ev: [], hud: [null, null], was: [{ n: 0, g: 0, c: null }, { n: 0, g: 0, c: null }] }; ULT_VIEW.on = sfx.ult = ULTS.on;
+const ULTS = { on: !/[?&]noult\b/.test(location.search), now: 0, ev: [], hud: [null, null], was: [{ n: 0, g: 0, c: null }, { n: 0, g: 0, c: null }] }; ULT_VIEW.on = sfx.ult = ULTS.on;
 
 // 맵 (v0.044): 해안 고가 / 서킷 … — 메뉴에서 고르면 이 기기에 기억
 // (v0.202 사용자 "로딩시간 1초로 아예 기다릴 일 없게") 코스와 세상은 처음 화면이 뜬 뒤에 뒤에서 잘게 나눠 만듦 (아래 makeMap). 맵을 바꾸면 페이지는 그대로 두고 맵만 갈아 끼움 (swapMap)
@@ -1691,7 +1691,7 @@ function phoneHud(now) {
   [[P1, player], [P2, isSplit() ? p2car : null]].forEach(([P, c], i) => {
     if (PH.link[i] !== P.link) { PH.link[i] = P.link; PH.last[i] = ''; }
     if (!P.link || !c) return;
-    const B = c.boost, d = { t: 'hud', v: Math.round(Math.abs(c.kmh * (c.slowK ?? 1))), g: B ? Math.round(B.g * 100) : 0, b: (B && B.on) || c.big || c.sky > 0.02 ? 1 : 0, k: c.kind, r: race ? race.rankOf(c) : 0, n: race ? race.racers.length : 0, st: stuckOn(i) ? 1 : 0 }; if (ULTS.on && c.ult && ultHas(c)) { d.u = Math.floor(c.ult.g * 100); if (ultOn(c)) d.ua = Math.round((c.ult.t / ULT[c.kind].dur) * 100); else if (c.ult.g >= 1 && ULT[c.kind].aim && !c.ult.aim) d.un = 1; } const s = JSON.stringify(d); // (v0.158 st: 걸림 → 복귀 단추 빛남)
+    const B = c.boost, d = { t: 'hud', v: Math.round(Math.abs(c.kmh * (c.slowK ?? 1))), g: B ? Math.round(B.g * 100) : 0, b: (B && B.on) || c.big || c.sky > 0.02 ? 1 : 0, k: c.kind, r: race ? race.rankOf(c) : 0, n: race ? race.racers.length : 0, st: stuckOn(i) ? 1 : 0 }; if (ULTS.on && c.ult && ultHas(c)) { d.u = Math.floor(c.ult.g * 100); if (ultOn(c)) { d.ua = Math.round((c.ult.t / ULT[c.kind].dur) * 100); const q = ultMore(c); if (q) d.um = q; } else if (c.ult.g >= 1 && ULT[c.kind].aim && !c.ult.aim) d.un = 1; } const s = JSON.stringify(d); // (v0.158 st: 걸림 → 복귀 단추 빛남)
     if (s !== PH.last[i]) { PH.last[i] = s; net.send(i, d); }
   });
 }
@@ -1993,7 +1993,7 @@ const lapClock = { t: 0, best: 0, on: false, lastS: 0 };
 //   2인용·튜토리얼은 빼고, 자리 뺏기로 다른 탈것을 몬 바퀴도 뺌
 const GH = { on: false, tape: new LapTape(), best: null, v: {}, show: false, dirty: false, kind: '' };
 function ghostStart(inRace = false) { // 자유 주행·레이스 시작: 이 맵·탈것의 기록을 불러옴
-  GH.on = (inRace ? !isSplit() : screen === 'free') && !TUT.on; GH.show = !inRace; GH.run = false; GH.dirty = false; GH.kind = player.kind; GH.tape.reset();
+  GH.on = (inRace ? !isSplit() : screen === 'free') && !TUT.on; GH.show = !inRace; GH.run = false; GH.dirty = GH.ult = false; GH.kind = player.kind; GH.tape.reset();
   GH.best = GH.on ? loadBest(MAP.id, player.kind, track.length) : null;
   if (!inRace) lapClock.best = GH.best ? GH.best.t : 0;
   world.setGhost(GH.best && GH.show ? player.kind : null);
@@ -2003,6 +2003,7 @@ function ghostView(me) {
   GH.gv = null;
   if (!GH.on || !(screen === 'free' || screen === 'race') || !GH.run || !lapClock.on) return null;
   if (player.swap || player.kind !== GH.kind) GH.dirty = true; // (자리 뺏기 중인 바퀴는 기록 안 함)
+  if (ultOn(player)) GH.dirty = GH.ult = true; // (필살기를 쓴 바퀴도 — 바퀴마다 같은 조건으로 재려고)
   if (!paused) GH.tape.add(lapClock.t, me);
   GH.gv = GH.show && GH.best ? GH.best.tape.pose(lapClock.t, GH.v) : null;
   return GH.gv;
@@ -2017,8 +2018,8 @@ function ghostLap(t, was) {
     saveBest(MAP.id, player.kind, track.length, t, GH.best.tape);
     if (GH.show) world.setGhost(player.kind);
     showTip(rec ? ko`새 기록 ${fmt2(t)}\n${(rec - t).toFixed(2)}초 빨라졌어요` : GH.show ? ko`첫 기록 ${fmt2(t)}\n다음 바퀴부터 유령이 같이 달려요` : ko`첫 기록 ${fmt2(t)}\n자유 주행에서 이 기록의 유령과 달릴 수 있어요`, 5);
-  } else GH.tape.reset();
-  GH.run = true; GH.dirty = false; GH.kind = player.kind;
+  } else { GH.tape.reset(); if (t && GH.ult && GH.show && GH.run && (!rec || t < rec)) showTip(ko('필살기를 쓴 바퀴는 기록에 안 들어가요'), 3); }
+  GH.run = true; GH.dirty = GH.ult = false; GH.kind = player.kind;
 }
 function lapReset(on = false) { lapClock.x0 = player.x; lapClock.y0 = player.y; lapClock.far = 0; lapClock.tp = player.teleported || 0; lapClock.t = 0; lapClock.best = 0; lapClock.on = on; lapClock.lastS = sNow(); lapClock.fresh = true; lapBins(); } // on: 바로 재기 시작 (자유 주행)
 // 지금 코스 위치: 방금 놓은 차는 trackS가 0으로 비어 있어서, 출발선 위면 다음 스텝에 L 바로 앞으로 나와 거꾸로 넘은 것처럼 보였음 (v0.182)
@@ -2241,10 +2242,11 @@ function throwMsg(d) {
   if (ULTS.on && a && b && a !== b && a.remote && a.kind === 'bike') { if (a.bomb) a.bomb.o = b; else a.bombO = b; return; } // (오토바이가 노린 차)
   if (ULTS.on && a && b && a !== b && a.remote && a.kind === 'classic' && (b.remote ? !b.gone : throwable(b) && swapOk(b))) grab(a, b);
 }
-const ULT_CTX = { on: false, now: 0, t: 0, ev: null, rank: null, prog: null, ok: null, ai: null, grab: ultGrab, eject: (a, b) => { if (b) ultGrab(a, b); } };
+const ULT_CTX = { on: false, now: 0, t: 0, ev: null, rank: null, prog: null, ok: null, ai: null, fill: null, grab: ultGrab, eject: (a, b) => { if (b) ultGrab(a, b); } };
 const ultRank = (c) => (race.racers.length > 1 ? (race.rankOf(c) - 1) / (race.racers.length - 1) : 1), ultProg = (c) => race.progress(race.racer(c)), ultRuns = (c) => !c.gone && !race.racer(c).done, ultBot = (c) => c !== player && !c.p2;
+const ULT_AI = { easy: 0.6, normal: 1, hard: 1.2 }, ULT_FREE = 5, ultRate = (c) => (!race ? ULT_FREE : ultBot(c) && !c.remote ? ULT_AI[menu.level] || 1 : 1); // (저절로 차는 빠르기: AI는 난이도에 따라, 자유 주행은 연습하기 좋게 다섯 배)
 function ultTick(cars, dt, on) {
-  const X = ULT_CTX, r = !!race; X.on = on; X.now = ULTS.now += dt; X.t = r ? race.time : ULTS.now; X.ev = ULTS.ev; X.rank = r ? ultRank : null; X.prog = r ? ultProg : null; X.ok = r ? ultRuns : null; X.ai = r ? ultBot : null;
+  const X = ULT_CTX, r = !!race; X.on = on; X.now = ULTS.now += dt; X.t = r ? race.time : ULTS.now; X.ev = ULTS.ev; X.rank = r ? ultRank : null; X.prog = r ? ultProg : null; X.ok = r ? ultRuns : null; X.ai = r ? ultBot : null; X.fill = ultRate;
   ultAll(cars, track, dt, X);
   for (const c of ULTS.ev.splice(0)) { if (c === player) buzz([40, 30, 220]); else if (c === p2car && P2.link) net.send(1, { t: 'vib', p: [40, 30, 220] }); }
   [player, isSplit() ? p2car : null].forEach((c, i) => { // 눌렀는데 못 씀: 까닭을 알림 · 붙잡힘: 진동
@@ -2258,13 +2260,14 @@ const fireNear = (c) => { let k = 0; if (ULTS.on) for (const e of allCars) if (!
 // 단추·키 (키보드 G · 2P는 ' · 폰은 동그란 게이지)
 function doUlt() { if (['race', 'free'].includes(screen) && !paused && player.ult && !TUT.on) player.ult.req = true; }
 function doUlt2() { if (isSplit() && screen === 'race' && !paused && p2car && p2car.ult) p2car.ult.req = true; }
+const ULT_OK = { ok: ultRuns }, ultMore = (c) => (ULT[c.kind].more && ultOn(c) ? ULT[c.kind].more(c, race ? allCars : SOLO_CAR, track, race ? ULT_OK : null) : 0); // 쓰는 동안 한 번 더 누를 수 있나 (0 아니오 · 1 예 · 2 지금이 좋음)
 function ultHud(dt) {
   if (!ULTS.on) return;
   const run = ['race', 'free'].includes(screen) && !TUT.on && !KHINT.on, two = isSplit();
   [player, two ? p2car : null].forEach((c, i) => {
     let H = ULTS.hud[i]; const show = run && !!c && !!c.ult && ultHas(c) && !(race && race.racer(c).done) && !(c.bomb && c.bomb.t > 0.3) && !(c.raid && c.raid.t > 0.3) && !(c.volt && c.volt.ph === 2); // (1인칭으로 보는 동안은 계기판을, 위에서 보는 동안은 전투기를, 앞에서 보는 동안은 RC카를 안 가리게)
     if (!H) { if (!show) return; H = ULTS.hud[i] = new UltHud(i, i ? doUlt2 : doUlt); }
-    H.draw(show ? c : null, dt, { key: SOLO.on || (two ? (i ? p2Phone() : p1Phone()) : !kbMode) ? '' : i ? "'" : 'G', dur: show ? ULT[c.kind].dur : 1, name: show ? ultName(c.kind) : '', no: show && !!ULT[c.kind].aim && !ULT[c.kind].free && !c.ult.aim, more: show && ULT[c.kind].more && ultOn(c) ? ULT[c.kind].more(c, race ? allCars : SOLO_CAR, track, race ? { ok: ultRuns } : null) : 0, act: show && ULT[c.kind].act ? ULT[c.kind].act() : '', full: () => { sfx.play('ult-full', MIX.ultFull, 1, two ? (i ? 0.55 : -0.55) : 0); if (!i) buzz([45, 60, 45, 60, 160]); } });
+    H.draw(show ? c : null, dt, { key: SOLO.on || (two ? (i ? p2Phone() : p1Phone()) : !kbMode) ? '' : i ? "'" : 'G', dur: show ? ULT[c.kind].dur : 1, name: show ? ultName(c.kind) : '', no: show && !!ULT[c.kind].aim && !ULT[c.kind].free && !c.ult.aim, more: show ? ultMore(c) : 0, act: show && ULT[c.kind].act ? ULT[c.kind].act() : '', full: () => { sfx.play('ult-full', MIX.ultFull, 1, two ? (i ? 0.55 : -0.55) : 0); if (!i) buzz([45, 60, 45, 60, 160]); } });
   });
 }
 

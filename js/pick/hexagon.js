@@ -70,12 +70,12 @@ export class SkillCard {
     el.classList.add('ab');
     el.innerHTML = '<b><i></i><span></span></b><small></small><span class="ab-g"><i></i></span>';
     this.ps = document.createElement('p'); this.ps.className = 'pv'; el.after(this.ps);
-    this.ps.innerHTML = '<b></b><small></small>';
+    this.ps.innerHTML = '<b></b><small></small>'; this.ut = document.createElement('p'); this.ut.className = 'pv ut'; this.ut.innerHTML = '<b><em></em> <span></span></b><small></small>'; this.ut.querySelector('em').textContent = ko('필살기'); el.after(this.ut); // (능력 → 필살기 → 늘 켜져 있는 효과)
     this.nm = el.querySelector('b span'); this.tx = el.querySelector('small'); this.g = el.querySelector('.ab-g i'); this.gv = -1;
   }
   set(id) {
     if (id === this.id) return;
-    const s = VEHICLES[id].skill, p = VEHICLES[id].base; this.id = id;
+    const s = VEHICLES[id].skill, p = VEHICLES[id].base, u = VEHICLES[id].ult; this.id = id; this.ut.querySelector('span').textContent = u.name; this.ut.lastChild.textContent = u.short;
     this.ps.classList.toggle('none', !p); if (p) { this.ps.firstChild.textContent = p.name; this.ps.lastChild.textContent = p.short || p.text || ''; }
     clearTimeout(this.pt); clearTimeout(this.pt2); this.el.classList.remove('on'); this.g.style.transition = ''; this.g.style.width = '100%'; this.gv = 100; // (보여 주던 중에 넘기면 처음으로)
     this.nm.textContent = s.name; this.tx.textContent = s.short || s.text; this.el.dataset.kind = id;
