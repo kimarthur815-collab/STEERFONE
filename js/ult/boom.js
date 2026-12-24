@@ -77,17 +77,17 @@ export class Boom {
   get meshes() { return [this.mesh, ...this.G.map((e) => e.m)]; }
   clear() { this.L.length = 0; this.C.length = 0; for (const e of this.G) this.scene.remove(e.m); this.G.length = 0; this.mesh.visible = false; this.mesh.geometry.instanceCount = 0; }
 
-  // 터짐: p 화면 좌표 (땅), vel 같이 흘러가는 빠르기 (화면 좌표), W js/env/wreck.js
-  fire(p, vel, W, k = 1) {
+  // 터짐: p 화면 좌표 (땅), vel 같이 흘러가는 빠르기 (화면 좌표), W js/env/wreck.js, k 크기, fl 번쩍임 세기 (바로 앞에서 볼 때는 약하게)
+  fire(p, vel, W, k = 1, fl = 1) {
     const S = BOOM.size * k, L = this.L, add = (x, z, size, rate, a = 1, flash = 0, tilt = 0) => L.length < MAX && L.push({ x: p.x + x, y: p.y, z: p.z + z, gy: 0, vx: vel.x, vz: vel.z, t: 0, size, m: Math.random() < 0.5 ? -1 : 1, tilt, rate, a, flash, seed: Math.random(), life: flash ? 0.3 : BOOM.life / rate });
-    add(0, 0, S * 1.55, 1, 1, 1); add(0, 0, BOOM.unit * k, 1, 1, 0, rand(-0.04, 0.04));
-    this._ground(p, W); this._bits(p, vel, W, k);
+    add(0, 0, S * 1.55, 1, fl, 1); add(0, 0, BOOM.unit * k, 1, 1, 0, rand(-0.04, 0.04));
+    this._ground(p, W, fl); this._bits(p, vel, W, k);
   }
-  _ground(p, W) {
+  _ground(p, W, fl = 1) {
     const R = BOOM.glow.r, nr = 9, na = 40, P = [], A = [], I = []; for (let i = 0; i <= nr; i++) { const r = (i / nr) ** 1.4; for (let j = 0; j <= na; j++) { const a = (j / na) * TAU, x = Math.cos(a) * r, z = Math.sin(a) * r, wx = p.x + x * R, wz = p.z + z * R; let y = W.ground(wx, wz, p.y); if (!(Math.abs(y - p.y) < 6)) y = p.y - 6; P.push(wx - p.x, y - p.y + 0.035, wz - p.z); A.push(x, z); if (i < nr && j < na) { const q = i * (na + 1) + j; I.push(q, q + 1, q + na + 1, q + 1, q + na + 2, q + na + 1); } } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aP', new THREE.Float32BufferAttribute(A, 2)); g.setIndex(I);
     const U = { uK: { value: 1 }, uR: { value: R }, uSc: { value: BOOM.scorch.r }, uHot: { value: 0 }, uGain: this.U.uGain, uDay: this.day || (this.day = { value: 1 }), uSeed: { value: Math.random() * 20 }, uFl: { value: 0 }, uFr: { value: 18 }, tB: this.U.tB, uCell: { value: new THREE.Vector4(63, 63, 0, 1) } }; if (!this.gm) this.gm = new THREE.ShaderMaterial({ vertexShader: GV, fragmentShader: GF, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
-    const mt = this.gm.clone(); mt.uniforms = U; const m = new THREE.Mesh(g, mt); m.name = 'boom-ground'; m.position.copy(p); m.renderOrder = 1; m.frustumCulled = false; this.scene.add(m); this.G.push({ m, t: 0, U }); while (this.G.length > 4) { const e = this.G.shift(); this.scene.remove(e.m); e.m.geometry.dispose(); }
+    const mt = this.gm.clone(); mt.uniforms = U; const m = new THREE.Mesh(g, mt); m.name = 'boom-ground'; m.position.copy(p); m.renderOrder = 1; m.frustumCulled = false; this.scene.add(m); this.G.push({ m, t: 0, U, fl }); while (this.G.length > 4) { const e = this.G.shift(); this.scene.remove(e.m); e.m.geometry.dispose(); }
   }
   // 둥글게 퍼지는 먼지 · 불꽃 · 돌조각 · 연기 꼬리를 끄는 불붙은 조각
   _bits(p, vel, W, k) {
@@ -106,7 +106,7 @@ export class Boom {
     if (this.warm > 0 && !n) { this.warm--; n = 1; this.a[0].array.set([0, -500, 0, 0.1]); this.a[1].array.set([0.01, 1, 0, 1]); this.a[2].array.set([0, 0, 0, 1]); if (!this.G.length) { this._ground(new V(0, -500, 0), { ground: () => -500 }); this.G[0].t = 99; } }
     this.mesh.geometry.instanceCount = n; this.mesh.visible = n > 0 && !!this.U.tB.value; if (n) for (const b of this.a) b.needsUpdate = true;
     // 길 위
-    for (const e of this.G) { e.t += dt; e.U.uK.value = e.t < 0.05 ? 1 : Math.exp(-(e.t - 0.05) / (BOOM.glow.life * 0.42)) + 0.10 * Math.max(0, 1 - e.t / 3); e.U.uHot.value = clamp(e.t / 0.15, 0, 1) * clamp((BOOM.scorch.life - e.t) / 4, 0, 1); e.U.uFl.value = e.t < 0.4 ? Math.exp(-e.t * 17) : 0; e.U.uFr.value = BOOM.size * 1.55 * (0.7 + e.t * 3); const f = cellAt(e.t), i = Math.floor(f), j = Math.min(i + 1, BOOM.n - 1); e.U.uCell.value.set(i, j, f - i, Math.max(0.5, (BOOM.sc[i] + (BOOM.sc[j] - BOOM.sc[i]) * (f - i)) * BOOM.unit * 0.5)); } // (uFl·uFr 번쩍임과 같은 셈)
+    for (const e of this.G) { e.t += dt; e.U.uK.value = e.t < 0.05 ? 1 : Math.exp(-(e.t - 0.05) / (BOOM.glow.life * 0.42)) + 0.10 * Math.max(0, 1 - e.t / 3); e.U.uHot.value = clamp(e.t / 0.15, 0, 1) * clamp((BOOM.scorch.life - e.t) / 4, 0, 1); e.U.uFl.value = e.t < 0.4 ? Math.exp(-e.t * 17) * e.fl : 0; e.U.uFr.value = BOOM.size * 1.55 * (0.7 + e.t * 3); const f = cellAt(e.t), i = Math.floor(f), j = Math.min(i + 1, BOOM.n - 1); e.U.uCell.value.set(i, j, f - i, Math.max(0.5, (BOOM.sc[i] + (BOOM.sc[j] - BOOM.sc[i]) * (f - i)) * BOOM.unit * 0.5)); } // (uFl·uFr 번쩍임과 같은 셈)
     if (this.G.length && this.G[0].t > BOOM.scorch.life) { const e = this.G.shift(); this.scene.remove(e.m); e.m.geometry.dispose(); }
     // 불붙은 조각: 날아가며 불과 연기 꼬리를 남김
     const fx = W.fx.main; for (const c of this.C) { c.t += dt; c.vy -= 13 * dt; const d = Math.exp(-dt * 0.5); c.vx *= d; c.vz *= d; const ox = c.x, oy = c.y, oz = c.z; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt; const g = W.ground(c.x, c.z, c.y); if (c.y < g + 0.1) { c.y = g + 0.1; if (c.vy < 0) c.vy *= -0.3; c.vx *= 0.7; c.vz *= 0.7; }

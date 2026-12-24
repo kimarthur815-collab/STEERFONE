@@ -18,6 +18,11 @@ const sOf = (v, T) => { const i = v.hint >= 0 ? Math.min(T.count - 1, Math.round
 // 위에서 내려다보는 카메라. high·back 전투기에서 위·뒤로 m · look 이만큼 앞을 봄 · low 터널 안 · fov 세로 시야각 · in·out 올라가고 내려오는 초 · near 이 몫보다 가까운 것(머리 위 고가·전선)은 안 그림 · pix 화면을 세로 몇 칸으로 (옛날 게임 화면)
 export const SKY = { high: 26, back: 17, look: 13.5, low: [4.6, 12.5, 13], fov: 58, in: 0.95, out: 0.9, near: 0.78, pix: 240, side: 0.5 };
 
+// 코스 s 자리 앞뒤로 다른 길(고가)이 머리 위를 지나나 (한 번만 셈)
+function overhead(T, s) {
+  if (T._over === undefined) { const n = T.count, m = Math.max(1, Math.round(4 / T.seg)), O = new Uint8Array(Math.ceil(n / m)), W2 = (T.wallHalf + 4) ** 2; let any = 0; for (let i = 0; i < n; i += m) for (let j = 0; j < n; j += m) { const dz = T.z[j] - T.z[i]; if (dz < 3 || dz > 24 || (T.x[j] - T.x[i]) ** 2 + (T.y[j] - T.y[i]) ** 2 > W2) continue; O[i / m] = any = 1; break; } T._over = any ? { O, m } : null; }
+  const o = T._over; if (!o) return false; const n = o.O.length, i = Math.round(((((s % T.length) + T.length) % T.length) / T.seg) / o.m); for (let k = -5; k <= 10; k++) if (o.O[(i + k + n) % n]) return true; return false;
+}
 let kit = null;
 function shipKit() { if (!kit) { const B = buildShip(); kit = { ...B, on: new Uint8Array(B.V.length).fill(1), org: [-((SHIP.ni - 1) / 2) * S, S / 2, -((SHIP.nk - 1) / 2) * S] }; } return kit; }
 let shadeT = null;
@@ -137,7 +142,7 @@ export class ShipView {
     const e = sm(Z.k), lo = Z.low, H = mix(SKY.high, SKY.low[0], lo), Bk = mix(SKY.back, SKY.low[1], lo), Lk = mix(SKY.look, SKY.low[2], lo), c = Math.cos(Z.h), n = Math.sin(Z.h), a = along(T, s, Q), d = Z.d * SKY.side, cx = a.x - a.ty * d, cy = a.y + a.tx * d;
     _b.set(cx - c * Bk, Z.z + H, -(cy - n * Bk)); const pitch = -Math.atan2(H - 0.8 * (1 - lo), Bk + Lk); _e.set(pitch, Z.h - PI / 2, 0, 'YXZ'); _q.setFromEuler(_e);
     w.car.updateMatrixWorld(true); const cp = w.cam.getWorldPosition(_c), cq = w.cam.getWorldQuaternion(_q2); cp.lerp(_b, e); cq.slerp(_q, e); w.cam.quaternion.copy(w.car.getWorldQuaternion(QW).invert().multiply(cq)); w.cam.position.copy(w.car.worldToLocal(cp)); w._camLift = 0;
-    const cam = w.camera, as = cam.aspect || 1.7, h0 = w._hNow > 0 ? w._hNow : 90, vf = as < 1.25 ? SKY.fov * 1.2 : as > 2.6 ? SKY.fov * 0.82 : SKY.fov, HF = (2 * Math.atan(Math.tan((vf * D2R) / 2) * as)) / D2R; w._applyFov(h0 + (HF - h0) * e, 100); w._hNow = -1; near(w, this._cut(w, cp, cq, Math.tan((Math.min(100, h0 + (HF - h0) * e) * D2R) / 2), as, mix(0.8, Math.hypot(H, Bk) * SKY.near, e * (1 - lo)), Z.z)); { const hz = w.post.haze.uniforms; if (hz.uBlur.value > 0) hz.uBlur.value *= 1 - e; }
+    const cam = w.camera, as = cam.aspect || 1.7, h0 = w._hNow > 0 ? w._hNow : 90, vf = as < 1.25 ? SKY.fov * 1.2 : as > 2.6 ? SKY.fov * 0.82 : SKY.fov, HF = (2 * Math.atan(Math.tan((vf * D2R) / 2) * as)) / D2R; w._applyFov(h0 + (HF - h0) * e, 100); w._hNow = -1; const nm = mix(0.8, Math.hypot(H, Bk) * SKY.near, e * (1 - lo)); near(w, overhead(T, s) ? nm : this._cut(w, cp, cq, Math.tan((Math.min(100, h0 + (HF - h0) * e) * D2R) / 2), as, nm, Z.z)); { const hz = w.post.haze.uniforms; if (hz.uBlur.value > 0) hz.uBlur.value *= 1 - e; }
     return e;
   }
   // 가까운 것을 안 그리는 거리: 화면 아래쪽 땅(높은 비탈)이 잘려 하늘이 보이지 않을 만큼까지만. cp·cq 카메라 자리와 방향, tx 가로로 벌어진 몫

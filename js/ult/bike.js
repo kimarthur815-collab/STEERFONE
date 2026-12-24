@@ -80,7 +80,7 @@ function room(track, s0, len) {
   for (let x = 0; x < len && hi > EJECT.low; x += 6) { const p = along(track, s0 + x, P); for (let j = 0; j < n; j += Math.max(1, Math.round(5 / seg))) { const dz = track.z[j] - p.z; if (dz < 3) continue; const dx = track.x[j] - p.x, dy = track.y[j] - p.y, w = track.wallHalf + 3; if (dx * dx + dy * dy < w * w) hi = Math.max(EJECT.low, Math.min(hi, dz - 1.4 - EJECT.head)); } }
   return hi;
 }
-const bend = (t, i, m) => { const n = t.count, a = ((i % n) + n) % n, b = (a + m) % n; return (t.tx[a] * t.ty[b] - t.ty[a] * t.tx[b]) / (m * t.seg); }; // 길이 휘는 정도 1/m
+export const bend = (t, i, m) => { const n = t.count, a = ((i % n) + n) % n, b = (a + m) % n; return (t.tx[a] * t.ty[b] - t.ty[a] * t.tx[b]) / (m * t.seg); }; // 길이 휘는 정도 1/m
 // 코스 s에서 몰 수 있는 빠르기: 앞의 굽이마다 돌 수 있는 빠르기에서 거꾸로 셈
 export function safeV(c, track, s) {
   const p = c.p, i = Math.round(s / track.seg), m = Math.max(1, Math.round(8 / track.seg)); let v = EJECT.keep[1];

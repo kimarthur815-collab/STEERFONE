@@ -10,6 +10,7 @@ import { MeshBuilder } from '../carmodel/mesh.js';
 import { box, lathe, tube, basisFor, smoothPath } from '../carmodel/geom.js';
 import { VERSION } from '../version.js';
 import { Operator } from './operator.js';
+import { poseVolt } from '../ult/pack.js'; // (필살기 '배터리 과충전')
 
 export const RC_LOOK = {
   urls: ['assets/rc/rc.glb', 'assets/rc/rc-far.glb'],
@@ -33,16 +34,17 @@ export const loadRcKit = once(() => buildKit());
 // 칠: 그림의 알파 = 빨간 칠이었던 정도 → 자리 색으로. 유리·검은 플라스틱·타이어는 어두운 만큼·뼈 번호로 거칠기를 나눔
 function rcMaterial(map, tires) {
   const m = new THREE.MeshPhysicalMaterial({ map, roughness: 0.5, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.08, side: THREE.DoubleSide });
-  m.userData.tint = { value: new THREE.Color(0.6, 0.02, 0.03) };
+  m.userData.tint = { value: new THREE.Color(0.6, 0.02, 0.03) }; m.userData.zap = { value: new THREE.Vector4(0, 1, 0, 0) }; m.userData.zapC = { value: new THREE.Color(0.66, 0.78, 1) }; // (zap: 번개가 비추는 쪽 xyz(카메라 기준)·세기 — 필살기 '배터리 과충전')
   m.onBeforeCompile = (s) => {
-    s.uniforms.uTint = m.userData.tint;
+    s.uniforms.uTint = m.userData.tint; s.uniforms.uZap = m.userData.zap; s.uniforms.uZapC = m.userData.zapC;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vTire;').replace('#include <begin_vertex>', `#include <begin_vertex>\n vTire = skinIndex.x > ${(tires[0] - 0.5).toFixed(1)} && skinIndex.x < ${(tires[1] + 0.5).toFixed(1)} ? 1.0 : 0.0;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vTire; uniform vec3 uTint; float rcK; float rcD;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vTire; uniform vec3 uTint; uniform vec4 uZap; uniform vec3 uZapC; float rcK; float rcD;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n if ( uZap.w > 0.0 ) { float zd = max( 0.0, dot( normal, uZap.xyz ) ), zr = pow( 1.0 - abs( dot( normal, normalize( vViewPosition ) ) ), 2.0 ); totalEmissiveRadiance += uZapC * uZap.w * ( diffuseColor.rgb * ( 0.25 + 1.6 * zd ) + 0.10 * zr + 0.05 * zd ); }')
       .replace('#include <map_fragment>', '#ifdef USE_MAP\n vec4 rt = texture2D( map, vMapUv ); rcK = clamp( ( rt.a - 0.16 ) / 0.78, 0.0, 1.0 ) * ( 1.0 - 0.6 * vTire ); rcD = 1.0 - smoothstep( 0.02, 0.2, rt.g );\n vec3 rp = uTint * ( 0.35 + 0.95 * rt.r ) * smoothstep( 0.0, 0.25, rt.r );\n diffuseColor.rgb *= mix( rt.rgb * ( 1.0 + 0.8 * vTire ) + vec3( 0.006 ), rp, rcK );\n#endif')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix( mix( 0.4, 0.5, rcD ), 0.36, rcK ); roughnessFactor = mix( roughnessFactor, 0.86, vTire );')
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n #ifdef USE_CLEARCOAT\n material.clearcoat *= mix( 0.35, 1.0, rcK ) * ( 1.0 - vTire );\n #endif');
   };
-  m.customProgramCacheKey = () => 'rc1';
+  m.customProgramCacheKey = () => 'rc2';
   return m;
 }
 
@@ -176,8 +178,9 @@ export class RcCar extends THREE.LOD {
       this._ax = Math.max(-0.7, Math.min(0.9, this._ax)); this._az = Math.max(-0.7, Math.min(0.7, this._az));
       B[K.names.indexOf('mirror_l')].quaternion.setFromAxisAngle(AX, this._ax).premultiply(q.setFromAxisAngle(AZ, this._az));
     }
+    const volt = poseVolt(this, o ? o.th || 0 : 0, time); // (필살기: 부푼 배터리가 뚜껑을 밀어 올림)
     if (this._gw > 0 && dt > 0) this._gw--;
-    this.guts.visible = this._gw > 0 || LOOK_IDS.some((id) => L.state[id] !== 0);
+    this.guts.visible = volt || this._gw > 0 || LOOK_IDS.some((id) => L.state[id] !== 0);
     if (this.op) { const p = RC_LOOK.op, s = this.big; this.op.scale.setScalar(1 / s); this.op.position.set((p[0] - 0.32 * (s - 1)) / s, p[1] / s, p[2]); this.op.visible = this.showOp; // (레이서는 안 커지고 옆으로 비켜 섬)
       if (this.showOp) this.op.tick(dt, { steer: this._steer, gas: o ? o.inGas || 0 : 0, look: 0.55, down: 0.35, cheer: (o && o.cheer) || 0, press: (o && o.press) || 0 }); }
   }

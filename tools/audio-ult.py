@@ -6,6 +6,7 @@
 #   eject-rev 스로틀을 끝까지 감아 한계까지 치솟는 엔진 · eject-go 박차고 뛰어오르며 오토바이가 불을 뿜고 멀어짐 · eject-boom 큰 폭발 · eject-land 새 오토바이에 내려앉고 엔진이 확 붙음
 #   rush-on 시간이 멎기 직전 딸깍하고 빨려 드는 소리 · rush-go 터져 나가며 세상 소리가 아래로 늘어짐 · rush-loop 느려진 세상: 심장 소리와 낮은 떨림 (반복 2.4초) · rush-off 시간이 돌아옴 · rush-step 지붕을 딛음
 #   raid-up 네모가 흩어졌다 전투기로 착착 쌓이며 떠오름 · raid-shot 두 줄 총알 · raid-lock 조준 · raid-mis 유도탄이 나감 · raid-boom 옛날 게임 폭발 + 진짜 쿵 · raid-down 내려오며 차로 다시 쌓임 · raid-loop 전투기 엔진 (반복 2.4초)
+#   volt-charge 코일이 치솟듯 울고 지직거림이 빨라짐 (0.85초에 튀어 나감) · volt-go 벼락처럼 쩍 하고 튀어 나감 · volt-loop 폭주하는 모터와 전기 (반복 2.4초) · volt-zap 굵은 번개가 건너뜀 · volt-pop 뚜껑이 열리며 배터리가 튀어나옴 (0.5초 뒤 터짐)
 #   ice-on 땅이 쩍 갈라지며 얼어붙음 · ice-loop 얼음 위를 도는 찬 바람과 잔금 가는 소리 (반복 2.4초)
 import sys, os
 import numpy as np
@@ -240,6 +241,36 @@ def raid_loop():  # 낮게 우는 두 엔진 + 공기 + 얇은 네모파
     w = pink(n); fl = lp(noise(n), 11, 2); x = x * (1 + 0.10 * np.sin(2 * np.pi * (14 / 2.4) * t)) + bpf(w, 180, 1500) * 0.75 * np.clip(1 + 0.25 * fl / np.std(fl), 0.4, 1.7) + bpf(w, 2200, 7000) * 0.22 + pulse(n, r(733), 0.125) * 0.020 * (1 + np.sin(2 * np.pi * (5 / 2.4) * t))
     return peak_to(np.tanh(loop(x, 2.4) * 0.9), -4.0)
 
-ALL = {'raid-up': raid_up, 'raid-shot': raid_shot, 'raid-lock': raid_lock, 'raid-mis': raid_mis, 'raid-boom': raid_boom, 'raid-down': raid_down, 'raid-loop': raid_loop, 'rush-on': rush_on, 'rush-go': rush_go, 'rush-loop': rush_loop, 'rush-off': rush_off, 'rush-step': rush_step, 'eject-rev': eject_rev, 'c4-stick': c4_stick, 'c4-beep': c4_beep, 'eject-go': eject_go, 'eject-boom': eject_boom, 'eject-land': eject_land, 'ice-on': ice_on, 'ice-loop': ice_loop, 'ult-full': ult_full, 'fire-on': fire_on, 'fire-loop': fire_loop, 'throw-grab': throw_grab, 'throw-swing': throw_swing, 'throw-land': throw_land, 'herd-loop': herd_loop}
+# ---------- 배터리 과충전 ----------
+def arc(n, f, jit=0.18, lo=900, hi=9500, body=0.5):  # 공기를 찢는 전기: 1초에 f번 (n개) 잘게 끊기는 지직 + 낮은 웅웅
+    y = np.zeros(n); at = 0.0; L = N(0.006)
+    while at < n - L - 2:
+        c = noise(L) * np.exp(-T(L) / rng.uniform(0.0006, 0.0022)) * rng.uniform(0.35, 1.0); y[int(at):int(at) + L] += c; at += SR / max(20.0, f[int(at)] * (1 + jit * rng.standard_normal()))
+    return bpf(y, lo, hi) + bpf(y, 140, 900) * body
+def volt_charge():  # 코일이 우는 소리가 치솟고 지직거림이 빨라짐 → 0.85초에 뚝
+    n = N(1.15); t = T(n); k = np.clip(t / 0.85, 0, 1); on = np.where(t < 0.85, 1, np.exp(-(t - 0.85) / 0.018)); f = 210 * (3300 / 210) ** (k ** 1.25); ph = 2 * np.pi * np.cumsum(f) / SR
+    x = (np.sin(ph + 0.5 * np.sin(ph * 0.5)) * 0.40 + np.sin(2 * ph) * 0.13 + np.sin(0.5 * ph) * 0.22) * (0.25 + 0.75 * k) * (1 + 0.22 * np.sin(2 * np.pi * np.cumsum(18 + 42 * k) / SR)); x += arc(n, 26 + 170 * k ** 2) * (0.25 + 1.5 * k ** 1.5) * 1.5
+    x += lp(gliss(n, 52 + 60 * k), 420) * (0.3 + 0.7 * k) * 0.8; x *= on * np.minimum(1, t / 0.02)
+    for at, a in ((0.30, .5), (0.50, .7), (0.68, 1)): i = N(at); m = n - i; tt = T(m); x[i:] += bpf(noise(m), 700, 3200) * np.exp(-tt / 0.012) * a * 0.55 + np.sin(2 * np.pi * 620 * tt) * np.exp(-tt / 0.02) * a * 0.2  # (뚜껑이 뚝뚝 들리는 소리)
+    return tail_out(peak_to(np.tanh(room(x, 0.4, 0.12) * 1.0), -1.8), 160)
+def volt_go():  # 벼락처럼 '쩍' → 배를 치는 쿵 → 지지직 뻗으며 바람을 가르고 나감
+    n = N(1.5); t = T(n); a = pink(n); x = noise(n) * np.exp(-t / 0.0022) * 1.5 + bpf(noise(n), 1500, 9000) * np.exp(-t / 0.020) * 1.4 + np.sin(2 * np.pi * np.cumsum(170 * np.exp(-t * 13) + 40) / SR) * np.exp(-t / 0.19) * 2.1
+    x += arc(n, 240 * np.exp(-t * 2.4) + 60) * env(n, [(0, 2.6), (0.10, 1.8), (0.45, 0.7), (1.1, 0)]) + lp(a, 700) * env(n, [(0, 1), (0.08, 1.1), (0.5, 0.35), (1.5, 0)]) * 1.4 + bpf(a, 500, 5200) * env(n, [(0, 0), (0.12, 1.0), (0.4, 0.5), (1.5, 0)]) * 1.3
+    f = 900 + 2300 * np.clip(t / 0.5, 0, 1); x += np.sin(2 * np.pi * np.cumsum(f) / SR) * env(n, [(0, 0), (0.08, 0.28), (0.5, 0.18), (1.1, 0)]); return tail_out(peak_to(np.tanh(room(x, 1.0, 0.2, 200, 6500) * 0.95), -0.8), 260)
+def volt_loop():  # 한계를 넘어 도는 모터 + 쉬지 않고 지직거리는 전기 + 바람
+    n = N(2.75); t = T(n); r = lambda f: round(f * 2.4) / 2.4; vib = 1 + 0.004 * np.sin(2 * np.pi * (12 / 2.4) * t); x = np.zeros(n)
+    for f, a in ((r(388), .34), (r(776), .24), (r(1164), .15), (r(1552), .10), (r(2328), .05)): x += np.sin(2 * np.pi * np.cumsum(f * vib) / SR) * a
+    x *= 1 + 0.18 * np.sin(2 * np.pi * r(97) * t); x += lp(gliss(n, np.full(n, r(97))), 600) * 0.30; b = lp(noise(n), 7, 2); x += arc(n, np.full(n, 118.0), 0.35) * np.clip(1 + 0.75 * b / np.std(b), 0.15, 2.6) * 1.05 + bpf(pink(n), 250, 2600) * 0.55
+    return peak_to(np.tanh(loop(x, 2.4) * 0.85), -4.0)
+def volt_zap():  # 굵은 번개가 건너뜀: 딱! 지지직 + 쇠가 떨림
+    n = N(0.85); t = T(n); x = noise(n) * np.exp(-t / 0.0016) * 1.6 + bpf(noise(n), 1800, 10000) * np.exp(-t / 0.014) * 1.5 + np.sin(2 * np.pi * np.cumsum(210 * np.exp(-t * 18) + 58) / SR) * np.exp(-t / 0.09) * 1.5
+    x += arc(n, 150 - 60 * np.clip(t / 0.5, 0, 1), 0.25) * env(n, [(0, 3.0), (0.05, 2.2), (0.24, 1.5), (0.30, 0.3), (0.38, 0.9), (0.55, 0), (0.85, 0)]) + metal(n, [410, 930, 1580, 2700], 0.07, [.4, .3, .25, .15]) * 0.35; return tail_out(peak_to(np.tanh(room(x, 0.5, 0.16)), -1.0), 180)
+def volt_pop():  # 뚜껑이 펑 열리고 배터리가 튀어나옴 → 새는 가스 소리가 날카로워지고 배터리 경보음이 빨라짐 (0.5초 뒤 터짐)
+    n = N(0.72); t = T(n); on = np.where(t < 0.5, 1, np.exp(-(t - 0.5) / 0.02)); x = np.sin(2 * np.pi * np.cumsum(260 * np.exp(-t * 26) + 95) / SR) * np.exp(-t / 0.05) * 1.6 + bpf(noise(n), 600, 4200) * np.exp(-t / 0.018) * 1.4 + metal(n, [520, 1180, 1990], 0.045, [.5, .35, .2]) * 0.4
+    w = noise(n); k = np.clip(t / 0.5, 0, 1); x += (bpf(w, 1800, 6000) * (1 - k) + bpf(w, 3800, 11000) * k) * env(n, [(0, 0), (0.04, 0.5), (0.5, 1.15), (0.72, 1.15)]) * on * 0.9
+    for at, L in ((0.06, .055), (0.17, .05), (0.265, .042), (0.345, .036), (0.41, .03), (0.462, .036)): i = N(at); m = N(L); tt = T(m); x[i:i + m] += (np.sin(2 * np.pi * 2730 * tt) * 0.6 + np.sin(2 * np.pi * 5460 * tt) * 0.12) * np.minimum(1, np.minimum(tt / 0.002, (L - tt) / 0.003)) * 0.55
+    return tail_out(peak_to(np.tanh(room(x, 0.3, 0.1)), -1.5), 90)
+
+ALL = {'volt-charge': volt_charge, 'volt-go': volt_go, 'volt-loop': volt_loop, 'volt-zap': volt_zap, 'volt-pop': volt_pop, 'raid-up': raid_up, 'raid-shot': raid_shot, 'raid-lock': raid_lock, 'raid-mis': raid_mis, 'raid-boom': raid_boom, 'raid-down': raid_down, 'raid-loop': raid_loop, 'rush-on': rush_on, 'rush-go': rush_go, 'rush-loop': rush_loop, 'rush-off': rush_off, 'rush-step': rush_step, 'eject-rev': eject_rev, 'c4-stick': c4_stick, 'c4-beep': c4_beep, 'eject-go': eject_go, 'eject-boom': eject_boom, 'eject-land': eject_land, 'ice-on': ice_on, 'ice-loop': ice_loop, 'ult-full': ult_full, 'fire-on': fire_on, 'fire-loop': fire_loop, 'throw-grab': throw_grab, 'throw-swing': throw_swing, 'throw-land': throw_land, 'herd-loop': herd_loop}
 for name in want or ALL:
     x = ALL[name](); save(name, x); print(name, round(len(x) / SR, 2), 's', round(20 * np.log10(np.sqrt(np.mean(x ** 2)) + 1e-9), 1), 'dB')
