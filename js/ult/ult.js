@@ -8,6 +8,7 @@ import { FIRE, fireStart, fireStep, fireBurn, fireAi } from './sport.js';
 import { HERD, herdStart, herdStep, herdEnd, herdAi } from './horse.js';
 import { ICE, iceStart, iceStep, iceAll, iceAi } from './sled.js';
 import { EJECT, ejectStart, ejectStep, ejectEnd, ejectAi, ejectNo, ejectTarget } from './bike.js';
+import { RUSH, rushStart, rushStep, rushEnd, rushAll, rushAi } from './runner.js';
 import { THROW, throwStart, throwStep, throwEnd, throwAi, throwNo, throwTarget, throwClear, carriedPlace } from './classic.js';
 
 // cost: 다 차는 데 드는 점수 · dur: 켜져 있는 초 · start/step/end/ai: 켜는 순간 · 켜져 있는 동안 물리 스텝마다 · 끝날 때 · AI가 지금 쓰면 좋은지 0~1
@@ -18,6 +19,7 @@ export const ULT = {
   sled: { name: () => ko('빙판'), cost: 125, dur: ICE.dur, start: iceStart, step: iceStep, ai: iceAi },
   classic: { name: () => ko('던지기'), cost: 125, dur: THROW.dur, start: throwStart, step: throwStep, end: throwEnd, ai: throwAi, no: throwNo, aim: (c, cars, track, o) => throwTarget(c, cars, track, o && o.ok) },
   bike: { name: () => ko('오토바이 날리기'), cost: 150, dur: EJECT.dur, start: ejectStart, step: ejectStep, end: ejectEnd, ai: ejectAi, no: ejectNo, aim: (c, cars, track, o) => ejectTarget(c, cars, track, o), free: true },
+  runner: { name: () => ko('잔상'), cost: 150, dur: RUSH.dur, start: rushStart, step: rushStep, end: rushEnd, ai: rushAi },
 };
 // 1초마다 저절로 [1등, 꼴찌] · 추월 (같은 차는 wait초에 한 번) · 드리프트 평가 · 점프대 · 지름길 [줄인 1m에, 최대] · 깎은 내구도 1%에 · 완전히 부숨
 export const FILL = { time: [0.45, 1.2], pass: 12, wait: 20, gap: 1.5, early: 4, drift: { GOOD: 4, GREAT: 8, PERFECT: 14 }, jump: 8, cut: [0.1, 15], dealt: 0.6, kill: 25 };
@@ -25,7 +27,7 @@ const TICK = 0.1; // 채우기는 1초에 10번만 셈
 const AI_USE = { wait: [0.6, 2.6], late: 9 }; // AI: 쓰기 좋은 때가 온 뒤 이만큼 있다가 · 다 찬 뒤 이만큼 지나면 그냥 씀 (초)
 
 export const ultNew = () => ({ g: 0, t: 0, n: 0, k: null, req: false, full: 0, add: null, adds: 0, w: null, ai: 0, no: '', nos: 0, aim: null }); // (no·nos: 눌렀는데 못 쓴 까닭·횟수)
-export const ultReset = (c) => { c.ult = ultNew(); c.ultF = 1; c.burnT = c.burnK = 0; throwClear(c); c.herd = null; c.iceU = 0; c.bomb = c.bombO = null; return c.ult; };
+export const ultReset = (c) => { c.ult = ultNew(); c.ultF = 1; c.burnT = c.burnK = 0; throwClear(c); c.herd = null; c.iceU = 0; c.bomb = c.bombO = null; c.rush = null; c.slowK = 1; return c.ult; };
 export const ultName = (kind) => (ULT[kind] ? ULT[kind].name() : '');
 export const ultOn = (c) => !!(c.ult && c.ult.t > 0); // 지금 쓰는 중
 export const ultHas = (c) => !!ULT[c.kind] && !c.swap; // 이 탈것에 필살기가 있음 (자리를 뺏거나 뺏긴 동안은 못 씀)
@@ -55,9 +57,9 @@ export function ultAll(cars, track, dt, o) {
   for (const c of cars) {
     const U = c.ult; if (!U) continue;
     if (U.t > 0) {
-      const D = ULT[U.k]; U.t = Math.max(0, U.t - dt);
+      const D = ULT[U.k], h = dt * (c.slowK ?? 1); U.t = Math.max(0, U.t - h); // (느려진 탈것은 필살기도 느리게 흐름)
       if (U.k !== c.kind || c.dmg.dead || c.gone || !D) { ultEnd(c); continue; }
-      if (D.step) D.step(c, cars, track, dt, o);
+      if (D.step) D.step(c, cars, track, h, o);
       if (!(U.t > 0)) ultEnd(c);
     }
     if (c.remote) { U.req = false; continue; }
@@ -69,7 +71,7 @@ export function ultAll(cars, track, dt, o) {
     if (U.req) { U.req = false; if (ultCan(c) && ultStart(c, cars, track, o) && o.ev) o.ev.push(c); }
   }
   for (const c of cars) if (c.held || c.thrown) { const by = c.held ? c.held.by.meta && c.held.by.meta.id : c.thrown.by; if (by && c.stats) c.stats.contact(by, o.t); if (c.held) carriedPlace(c, track); } // (던진 쪽이 깎은 것으로 셈 · 로봇이 움직인 자리에 맞게)
-  fireBurn(cars, dt, o); iceAll(cars, track, dt, o);
+  fireBurn(cars, dt, o); iceAll(cars, track, dt, o); rushAll(cars, dt, o);
 }
 
 // 이번 0.1초 동안 잘 달린 만큼

@@ -62,9 +62,10 @@ export function proxyStep(c, dt, track) {
   if (!t || !t.seen) return;
   if (carried(c)) { c.tow = null; carriedStep(c, dt, track); return; } // (필살기: 던져지는 동안은 이 기기에서 셈)
   const ch = Math.cos(c.heading), sh = Math.sin(c.heading);
-  c.x += (c.u * ch - c.v * sh) * dt; c.y += (c.u * sh + c.v * ch) * dt; c.heading += c.r * dt;
+  const vt = dt * (c.slowK ?? 1); // (필살기 '잔상': 남의 차도 느려진 만큼만 나아감)
+  c.x += (c.u * ch - c.v * sh) * vt; c.y += (c.u * sh + c.v * ch) * vt; c.heading += c.r * vt;
   const th = Math.cos(t.heading), ts = Math.sin(t.heading);
-  t.x += (c.u * th - c.v * ts) * dt; t.y += (c.u * ts + c.v * th) * dt; t.heading += c.r * dt;
+  t.x += (c.u * th - c.v * ts) * vt; t.y += (c.u * ts + c.v * th) * vt; t.heading += c.r * vt;
   const k = 1 - Math.exp(-dt * 8);
   if (c.kind === 'bike') c.flip = !c.flipOn ? 0 : c.flipFast ? (c.flip || 0) + (dt / FLIP_FAST) * 2 * Math.PI : Math.min(2 * Math.PI, (c.flip || 0) + (dt / FLIP_T) * 2 * Math.PI); // (v0.162 공중 회전: 도는 중이라는 표시만 받아 이 기기에서 돌림 — 남은 만큼은 js/bike/bike.js가 마저)
   if (c.kind === 'sled') c.skyK = (c.skyK || 0) + ((c.skyOn ? 1 : 0) - (c.skyK || 0)) * k; // (v0.142)

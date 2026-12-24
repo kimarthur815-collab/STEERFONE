@@ -79,6 +79,7 @@ const SUN_FIXED = { el: 52, az: 200 }, CIRCUIT_INLAND = 600;
 //   드리프트 때 가는 쪽을 섞는 몫 — 사이드를 당기는 동안(hbIn초에 걸쳐) rate → hbRate, mix → hbMix (차가 도는 만큼 약 4° 덜 늦게 따라감)
 const CAM_YAW = { rate: 7, mix: 0.55, hbRate: 9.5, hbMix: 0.7, hbIn: 0.15, fast: [60, 200, 0.3] }; // (v0.209 hbMix 0.45 → 0.7: 드리프트를 길게 하니 차 앞보다 가는 길이 화면 가운데에 오게) (v0.054 사용자 요청 "빠르게 달릴 때 카메라가 살짝 더 빨리 좌우로 쫓아가게": 시속 fast[0] → fast[1]km에 빠르기 +fast[2]배까지, 메뉴 감도 world.camK를 곱함)
 const RC_CAM = { back: 3.0, up: 1.35, pitch: 0.06 };
+const NEON_CAM = { back: 0.25, up: 0.1, pitch: 0.005, blur: 0.4, near: 1.0, low: 0.35, look: 0.05 }; // (마라토너 필살기 '잔상')
 const SLED_CAM = { back: 4.6, up: 1.1, pitch: 0.02 }; // (v0.149 사용자 "루돌프가 폰체고 시점이 가게": 카메라는 루돌프를 따라가고, 줄 끝 썰매(약 5m 뒤)를 넘겨 보게 더 뒤·위로) // (v0.131) RC카를 따라가는 카메라 (CHASE와 같은 뜻, pitch는 더함)
 const CHASE = { back: 5.8, up: 2.8, pitch: -0.27 };
 // (v0.055 사용자 요청 "우승 차 둘레 카메라") 점수 발표가 끝나면 우승 차 둘레를 천천히 돎: 반지름·높이(m)·1초에 도는 각(rad)·처음 각(0 = 바로 뒤)·보는 높이(m, 폭죽이 보이게 차보다 조금 위)
@@ -115,7 +116,7 @@ const CHASE_FEEL = { kmh: [40, 230], back: 0.6, up: -0.65, fov: 18, vMax: 78, bl
 // (v0.042 한 화면 2인용) 사람마다 따로인 것: 카메라·미니맵·카메라 흔들림 상태
 const AXIS_Z = new THREE.Vector3(0, 0, 1);
 const RIG_KEYS = ['car', 'cam', 'camera', '_camYaw', '_hbCam', '_camX', '_camY', '_camLift', '_spd3', '_bkK', '_flK', '_cs', '_bst', '_flash', '_ca', '_fovKick', '_hbWas', '_glWas', '_hNow', '_vMax',
-  'navCanvas', '_navI', '_cwK', '_cwA', '_small', '_rdK', '_rdT', '_rdD', '_rdL', '_rdA', '_ln', '_lnV', '_lpWas', '_thK', '_thP', '_qk', '_qt', '_thS', '_fp'];
+  'navCanvas', '_navI', '_cwK', '_cwA', '_small', '_rdK', '_rdT', '_rdD', '_rdL', '_rdA', '_ln', '_lnV', '_lpWas', '_thK', '_thP', '_qk', '_qt', '_thS', '_fp', '_nk', '_nf'];
 // 코스 지도 (v0.170 사용자가 고른 새 화면: 판 없이 코스 전체를 선으로): 캔버스 크기, 커브로 칠 반지름·합칠 거리, 급커브 반지름, 선 굵기
 const NAV = { w: 480, h: 360, curveR: 110, merge: 40, hairpinR: 50, pad: 20, line: 9 };
 
@@ -1736,13 +1737,14 @@ export class World {
   //   opt.shared === false: 같은 프레임 두 번째 화면 — 부스러기·연기·가드레일 조각·바퀴 돌림은 한 번만
   update(car, dt, others = [], dash = null, opt = {}) {
     this.use();
+    const dc = opt.dc ?? dt, tO = (o) => (opt.dc === undefined ? dt : dc * ((o && o.slow) ?? 1)); // (필살기 '잔상': dt는 느려진 세상의 시간, dc는 카메라와 마라토너의 시간, tO는 그 탈것의 시간)
     const watch = opt.watch ?? -1, shared = opt.shared !== false, split = !!opt.split;
     this.car.position.set(car.x, car.z + 0.03, -car.y); // 차 그림과 같은 높이
     // 3인칭 카메라는 차 방향을 살짝 늦게 따라감 (미끄러질 때 차 옆모습이 조금 보이게, 덜 휙휙 돌게)
     if (this._camYaw !== undefined && Math.abs(car.x - this._camX) + Math.abs(car.y - this._camY) < 8) {
       // (v0.038 맵 밖으로 굴러가는 중엔 차 방향 대신 날아가는 쪽을 봄 — 구르며 방향이 휙휙 바뀌어도 카메라는 덜 돎)
       let want = car.heading;
-      const Y = CAM_YAW, hbK = (this._hbCam += ((dash && dash.hb ? 1 : 0) - this._hbCam) * (1 - Math.exp(-dt / Y.hbIn)));
+      const Y = CAM_YAW, hbK = (this._hbCam += ((dash && dash.hb ? 1 : 0) - this._hbCam) * (1 - Math.exp(-dc / Y.hbIn)));
       // (v0.039 드리프트: 차 방향과 가는 쪽 사이를 봄 → 차가 옆으로 선 게 보임)
       const sp3 = Math.hypot(car.u || 0, car.v || 0);
       if (!car.out && sp3 > 5) want += Math.max(-0.6, Math.min(0.6, Math.atan2(car.v || 0, Math.abs(car.u || 0)))) * (Y.mix + (Y.hbMix - Y.mix) * hbK);
@@ -1753,7 +1755,7 @@ export class World {
       let d = want - this._camYaw;
       d -= Math.round(d / (2 * PI)) * 2 * PI;
       const fastK = 1 + Y.fast[2] * Math.min(1, Math.max(0, (sp3 * 3.6 - Y.fast[0]) / (Y.fast[1] - Y.fast[0])));
-      this._camYaw += d * (1 - Math.exp(-dt * (Y.rate + (Y.hbRate - Y.rate) * hbK) * fastK * (this.camK || 1)));
+      this._camYaw += d * (1 - Math.exp(-dc * (Y.rate + (Y.hbRate - Y.rate) * hbK) * fastK * (this.camK || 1)));
     } else { this._camYaw = car.heading; this._hbCam = 0; }
     this._camX = car.x; this._camY = car.y;
     this.car.rotation.y = this._camYaw - PI / 2;
@@ -1764,7 +1766,7 @@ export class World {
     }
     if (this.back) { this.back.position.set(car.x, car.z + 0.03, -car.y); this.back.rotation.set(car.pitch, car.heading - PI / 2, car.roll || 0); }
     this.wreck.split = this.split;
-    const fno = this._frameNo || 0, spin = (g, u) => { if (g.userData.spinF !== fno) { g.userData.spinF = fno; g.userData.spin += ((u || 0) / 0.33) * dt; } }; // (바퀴 돌림: 한 프레임에 한 번)
+    const fno = this._frameNo || 0, spin = (g, u, o) => { if (g.userData.spinF !== fno) { g.userData.spinF = fno; g.userData.spin += ((u || 0) / 0.33) * tO(o); } }; // (바퀴 돌림: 한 프레임에 한 번)
     const watchOut = !split && watch >= 0; // (한 화면에서 남의 차를 따라감: 관전·우승 차·리플레이)
     const blinkOff = (this.time * 7) % 1 < 0.4; // (v0.110 부서졌다 막 다시 나온 차: 깜빡깜빡)
     // 내 차 모습: 남의 차를 따라가는 화면이면 내 자리에 (2인용 2P 화면이면 1P 차)
@@ -1777,10 +1779,10 @@ export class World {
       g.position.set(o.x, o.z + (g.rc || g.bike || g.bit ? 0.006 : 0.03), -o.y);
       if (D) this._swPos(g, k + 1);
       g.rotation.set(o.pitch, o.heading - PI / 2, o.roll || 0);
-      spin(g, o.u);
+      spin(g, o.u, o);
       g.setWheels(g.userData.spin, o.delta || 0);
       if (g.bike || g.bit) g.noShade = !!(this.pick && this.pick.noShade);
-      if (g.classic || g.horse || g.rc || g.runner || g.sled || g.bike || g.bit) { g.drive(o, g.userData.driveF === fno ? 0 : dt, this.time); g.userData.driveF = fno; } // (v0.080 부스트 = 로봇 변신, 한 프레임에 한 번)
+      if (g.classic || g.horse || g.rc || g.runner || g.sled || g.bike || g.bit) { g.drive(o, g.userData.driveF === fno ? 0 : tO(o), this.time); g.userData.driveF = fno; } // (v0.080 부스트 = 로봇 변신, 한 프레임에 한 번)
       this._flat(g);
     });
     if (mo) {
@@ -1789,40 +1791,45 @@ export class World {
         mo.position.set(meV.x, meV.z + (mo.rc || mo.bike || mo.bit ? 0.006 : 0.03), -meV.y);
         if (D) this._swPos(mo, 0);
         mo.rotation.set(meV.pitch, meV.heading - PI / 2, meV.roll || 0);
-        spin(mo, meV.wu ?? meV.u); // (wu: v0.098 선택창 무대에서 제자리로 도는 바퀴)
+        spin(mo, meV.wu ?? meV.u, meV); // (wu: v0.098 선택창 무대에서 제자리로 도는 바퀴)
         mo.setWheels(mo.userData.spin, meV.delta || 0);
         if (mo.bike || mo.bit) mo.noShade = !!(this.pick && this.pick.noShade);
-        if (mo.classic || mo.horse || mo.rc || mo.runner || mo.sled || mo.bike || mo.bit) { mo.drive(meV, mo.userData.driveF === fno ? 0 : dt, this.time); mo.userData.driveF = fno; }
+        if (mo.classic || mo.horse || mo.rc || mo.runner || mo.sled || mo.bike || mo.bit) { mo.drive(meV, mo.userData.driveF === fno ? 0 : tO(meV), this.time); mo.userData.driveF = fno; }
         this._flat(mo);
       }
     }
     if (D) this._swExtra(shared ? dt : 0); // (v0.153 자리 뺏기 움직임)
     if (shared) this._ghost(opt.ghost || null, dt, car); // (v0.103)
-    if (shared) { const L = [[mo, meV], ...others.map((o, k) => [opp[k], o && !o.hide ? o : null])]; this._operators(L, dt, !!opt.show); if (!this.pick) { this._skillFx(L, dt); if (this.ultV) this.ultV.update(L, dt, this.wreck, this.post.exposure * (this.cityW ? 1.25 : 1)); } else if (this.rcWave) this.rcWave.update(dt); for (const [g] of L) if (g && g.rc) g.showOp = !!(this.pick || opt.show); } // (v0.131)
+    if (shared) { const L = [[mo, meV], ...others.map((o, k) => [opp[k], o && !o.hide ? o : null])]; this._operators(L, dt, !!opt.show); if (!this.pick) { this._skillFx(L, dt); if (this.ultV) { this.ultV.dc = dc; this.ultV.update(L, dt, this.wreck, this.post.exposure * (this.cityW ? 1.25 : 1)); } } else if (this.rcWave) this.rcWave.update(dt); for (const [g] of L) if (g && g.rc) g.showOp = !!(this.pick || opt.show); } // (v0.131)
     // (v0.080) 3인칭 카메라가 따라가는 차가 클래식 로봇이면 카메라를 위·뒤로 (키 4.6m)
     const fm = split || watchOut ? opp[watch] : mo; if (fm && fm.bike) fm.userData.look.eyeT = this.wreck.t; // (eyeT: 이 오토바이를 바로 뒤에서 보는 화면이 있음 — 2P·관전에서도 뒷불 빛 꼬리를 짧게, js/bike/fx.js)
-    this._tall = fm && fm.classic ? this.classicKit.tf.robotK(fm.k) : fm && fm.horse ? 0.16 : fm && fm.sled ? 0 : fm && fm.rc ? 0.1 * (fm.big - 1) : 0; this._small = (this._small || 0) + ((fm && fm.rc ? 1 - Math.min(1, (fm.big - 1) / 5) : fm && fm.runner ? 0.3 : fm && fm.bike ? 0.15 : 0) - (this._small || 0)) * (1 - Math.exp(-dt * 8)); // (v0.095 말: 차보다 커서 카메라를 조금 위로)
+    this._tall = fm && fm.classic ? this.classicKit.tf.robotK(fm.k) : fm && fm.horse ? 0.16 : fm && fm.sled ? 0 : fm && fm.rc ? 0.1 * (fm.big - 1) : 0; this._small = (this._small || 0) + ((fm && fm.rc ? 1 - Math.min(1, (fm.big - 1) / 5) : fm && fm.runner ? 0.3 : fm && fm.bike ? 0.15 : 0) - (this._small || 0)) * (1 - Math.exp(-dc * 8)); // (v0.095 말: 차보다 커서 카메라를 조금 위로)
     // 부서짐 (v0.034): 카메라가 따라가는 내 차 먼저, 그다음 남의 차
     if (shared) {
-      if (!watchOut) { this._bind(mo.userData.look, car.dmg); this._fxCar(mo, car, 0, dt, true); }
+      if (!watchOut) { this._bind(mo.userData.look, car.dmg); this._fxCar(mo, car, 0, tO(car), true); }
       if (watchOut) this.wreck.view.set(car.x, car.z, -car.y); // (v0.094 관전·리플레이: 보는 차 둘레의 연기·먼지·조각이 나오게 — 예전엔 내 차가 선 자리 기준이라 멀면 안 나왔음)
-      others.forEach((o, k) => { const g = opp[k]; if (g) this._fxCar(g, o, k + 1, dt); });
+      others.forEach((o, k) => { const g = opp[k]; if (g) this._fxCar(g, o, k + 1, tO(o)); });
       if (watchOut && opt.me && mo) { this._bind(mo.userData.look, opt.me.dmg); this._fxCar(mo, opt.me, 0, dt); }
       this.wreck.update(dt);
     } else if (split && mo && opt.me) { this._bind(mo.userData.look, opt.me.dmg); mo.userData.look.sync(opt.me.dmg); } // (두 번째 화면: 조각·연기는 첫 화면에서 이미)
     if (shared) this._rails(dt);
     { // (v0.162) 오토바이를 따라가는 화면인가 0~1 · 공중에서 도는 중인가 0~1
-      const b = fm && fm.bike && !fm.down ? 1 : 0, e = 1 - Math.exp(-dt * 6); this._bkK = (this._bkK || 0) + (b - (this._bkK || 0)) * e; this._flK = (this._flK || 0) + ((b && fm.flK ? Math.min(1, fm.flK * 1.6) : 0) - (this._flK || 0)) * e;
+      const b = fm && fm.bike && !fm.down ? 1 : 0, e = 1 - Math.exp(-dc * 6); this._bkK = (this._bkK || 0) + (b - (this._bkK || 0)) * e; this._flK = (this._flK || 0) + ((b && fm.flK ? Math.min(1, fm.flK * 1.6) : 0) - (this._flK || 0)) * e;
     }
-    this._speedFeel(dt, dash, !!(opt.jump || opt.pick || opt.own));
+    this._speedFeel(dc, dash, !!(opt.jump || opt.pick || opt.own));
     // 3인칭 (v0.036): 차 뒤 위
-    const k3 = this._chaseFeel(dt, car, dash);
+    const k3 = this._chaseFeel(dc, car, dash);
     this.cam.position.set(k3.x, k3.up + 2.4 * (this._tall || 0), k3.back + 3.2 * (this._tall || 0)); // (v0.080 클래식 로봇: 위·뒤로)
     if (fm && fm.sled) { this.cam.position.z += SLED_CAM.back; this.cam.position.y += SLED_CAM.up; k3.pitch += SLED_CAM.pitch; }
     if (this._small > 0.01) { const C = RC_CAM, k = this._small, back = this.cam.position.z; this.cam.position.set(k3.x * (1 - 0.4 * k), k3.up + (C.up + (k3.up - CHASE.up) * 0.4 - k3.up) * k, back + (C.back + (back - CHASE.back) * 0.5 - back) * k); k3.pitch += C.pitch * k; } // (v0.131 RC카: 낮고 가까이)
-    const thYaw = this._throwCam(fm && fm.classic ? (split || watchOut ? others[watch] : meV) : null, k3, dt); // (필살기 '던지기')
+    { // (필살기 '잔상') 켜는 순간 등 뒤로 살짝 다가갔다가, 잔상이 보이게 뒤로 물러남
+      const on = fm && fm.runner && fm.rush > 0 ? fm.rush : 0, hold = on && fm.userData.th < 0.055 ? 1 : 0, r = dash && dash.rdt !== undefined ? dash.rdt : dc; this._nk = (this._nk || 0) + ((hold ? 0 : on) - (this._nk || 0)) * (1 - Math.exp(-dc * (on ? 4.5 : 2.6))); this._nf = (this._nf || 0) + (hold - (this._nf || 0)) * (1 - Math.exp(-r * (hold ? 9 : 7)));
+      if (this._nk > 0.003) this.post.haze.uniforms.uBlur.value *= 1 - (1 - NEON_CAM.blur) * this._nk; // (느려진 세상은 또렷하게)
+      if (this._nk + this._nf > 0.003) { const k = this._nk, f = this._nf, p = this.cam.position; p.z += NEON_CAM.back * k - NEON_CAM.near * f; p.y += NEON_CAM.up * k - NEON_CAM.low * f; k3.pitch += NEON_CAM.pitch * k + NEON_CAM.look * f; }
+    }
+    const thYaw = this._throwCam(fm && fm.classic ? (split || watchOut ? others[watch] : meV) : null, k3, dc); // (필살기 '던지기')
     this.cam.rotation.set(k3.pitch, thYaw, this.viewRoll); // (폰 한 대 모드: 폰을 돌려도 세상은 수평)
-    const ln = bikeTilt(this, fm && fm.bike ? fm.lean * (1 - fm.fall) : 0, dt, this.camK || 1);
+    const ln = bikeTilt(this, fm && fm.bike ? fm.lean * (1 - fm.fall) : 0, dc, this.camK || 1);
     if (ln) { // (v0.162) 바퀴가 땅에 닿은 앞뒤 축을 중심으로 카메라 자리와 방향을 같이 돌림
       const c = Math.cos(ln), s = Math.sin(ln), p = this.cam.position, x = p.x, y = p.y; p.x = x * c - y * s; p.y = x * s + y * c;
       this.cam.quaternion.premultiply((this._lnQ || (this._lnQ = new THREE.Quaternion())).setFromAxisAngle(AXIS_Z, ln));
@@ -1867,13 +1874,13 @@ export class World {
       this.cam.rotation.set(-Math.atan2(CC.h - 0.6, CC.r), th, 0); // 차 가운데를 봄
     }
     if (!opt.crash) this._cwA = null;
-    if (this.city && !opt.jump && !opt.show && !opt.pick) this._wallCam(dt);
-    const own = !opt.pick && opt.own && this._ownCam(opt.own.slot, dt); // (v0.160)
-    if (!own && !opt.pick && !opt.jump && !opt.orbit && !opt.show) this._riderCam(fm && fm.bike ? fm : null, dt); else this._rdK = 0; // (v0.161)
-    if (this.ultV) { const v = split || watchOut ? others[watch] : meV, ok = fm && fm.bike && !own && !opt.pick && !opt.jump && !opt.orbit && !opt.show && !opt.crash; this.ultV.eye(this, ok ? fm : null, ok ? v : null, dt); } // (필살기 '오토바이 날리기': 레이서의 눈으로)
+    if (this.city && !opt.jump && !opt.show && !opt.pick) this._wallCam(dc);
+    const own = !opt.pick && opt.own && this._ownCam(opt.own.slot, dc); // (v0.160)
+    if (!own && !opt.pick && !opt.jump && !opt.orbit && !opt.show) this._riderCam(fm && fm.bike ? fm : null, dc); else this._rdK = 0; // (v0.161)
+    if (this.ultV) { const v = split || watchOut ? others[watch] : meV, ok = fm && fm.bike && !own && !opt.pick && !opt.jump && !opt.orbit && !opt.show && !opt.crash; this.ultV.eye(this, ok ? fm : null, ok ? v : null, dc); } // (필살기 '오토바이 날리기': 레이서의 눈으로)
     if (opt.start < 2) this._startCam(opt.start); // (v0.210)
     if (opt.pick) this._pickCam(opt.pick); // (v0.098 탈것 고르기 무대)
-    const film = this.film && this.film(this, fm, dt); if (film) this._filmCam(film); // (v0.163 시험·촬영용: 밖에서 정한 카메라)
+    const film = this.film && this.film(this, fm, dc); if (film) this._filmCam(film); // (v0.163 시험·촬영용: 밖에서 정한 카메라)
     if (own) { const cp = this.cam.getWorldPosition(this._chaseP || (this._chaseP = new THREE.Vector3())); for (const g of opp) if (g && g.visible && g.position.distanceToSquared(cp) < 6) g.visible = false; } // (카메라를 뚫고 지나가는 차)
     if (!opt.jump && !opt.pick && !own && !film) {
       this.car.updateMatrixWorld(true);
@@ -1899,6 +1906,7 @@ export class World {
         if (g.runner || g.bike ? Math.abs(lp.x) < 0.6 && lp.y < 2 && lp.y > -0.4 && Math.abs(lp.z) < 0.7 : g.rc ? Math.abs(lp.x) < 0.7 && lp.y < 0.8 && lp.y > -0.4 && Math.abs(lp.z) < 0.9 : Math.abs(lp.x) < 1.0 + 0.8 && lp.y < 1.25 + 0.8 && lp.y > -0.8 && Math.abs(lp.z) < 2.35 + 0.8) g.visible = false;
       }
     }
+    if (this.ultV) { this.car.updateMatrixWorld(true); const O = this.ultV.neon.look(this, fm, opt.pick || opt.show ? null : split || watchOut ? others[watch] : meV), u = this.post.grade && this.post.grade.uniforms.uNeo; if (u) u.value.set(O.k, O.r, O.x, O.y); } // (필살기 '잔상': 이 화면의 색)
   }
 
   // (v0.210) 출발 전: 신호등을 크게 비추다가(k 0) 물러나 차들 위를 넘어 차 뒤로(k 1) — 늘 앞을 봐서 신호등이 화면에서 안 나감. 출발하면(k 1~2) 들었던 고개를 내림

@@ -266,6 +266,7 @@ const GRADE = {
     uExpE: { value: 1 }, uNight: { value: 0 }, uClamp: { value: POST.clampLum },
     uKey: { value: POST.autoKey }, uBright: { value: POST.brightKey }, uRange: { value: new THREE.Vector2(...POST.autoRange) },
     uCA: { value: 0 }, uFlash: { value: 0 }, // (v0.049 세게 부딪힘: 가장자리 색 갈라짐 · 번쩍)
+    uNeo: { value: new THREE.Vector4(0, 9, 0.5, 0.5) }, // (필살기 '잔상') 세기 · 번진 반지름 · 가운데 x·y — 켠 마라토너 둘레부터 세상이 차갑고 옅은 색으로 바뀜 (네온처럼 진한 색은 남음)
     uLift: { value: 1 }, // (v0.071) 자동 노출 뒤에 곱하는 밝기 (처음 화면만 조금 밝게)
   },
   vertexShader: QUAD_VERT,
@@ -328,6 +329,7 @@ const FINAL_FRAG = /* glsl */ `
 uniform sampler2D tDiffuse, tBloom, tHalf;
 ${TONE_GLSL}
 varying vec2 vUv;
+uniform vec4 uNeo;
 ${BLUR_GLSL}
 vec3 src(vec2 uv) {
   vec3 col = textureLod(tDiffuse, uv, 0.0).rgb;
@@ -362,6 +364,12 @@ void main() {
     gl_FragColor.rgb = c * (1.0 - 0.28 * pow(length((vUv - 0.5) * vec2(1.15, 1.0)) * 1.25, 2.6));
   }
 #endif
+  if (uNeo.x > 0.002) { // 느려진 세상: 옅고 차갑게, 조금 어둡게. 진한 네온은 그대로 — 번져 나가는 자리에는 얇은 빛 띠
+    vec3 c = gl_FragColor.rgb; float d = length((vUv - uNeo.zw) * vec2(uAspect, 1.0)), k = uNeo.x * smoothstep(uNeo.y, uNeo.y - 0.32, d), hi = max(c.r, max(c.g, c.b)), lo = min(c.r, min(c.g, c.b)), l = dot(c, vec3(0.3, 0.59, 0.11));
+    float keep = max(smoothstep(0.30, 0.72, hi - lo) * smoothstep(0.42, 0.85, hi), clamp((textureLod(tDiffuse, vUv, 0.0).a - 1.0) * 1.5, 0.0, 1.0)); // (알파가 1을 넘는 곳 = 잔상과 달리는 사람: 색을 그대로)
+    vec3 g = mix(vec3(l), c, 0.30); g = mix(vec3(0.010, 0.040, 0.062), vec3(0.80, 0.985, 1.0), g); g *= 0.80 - 0.26 * smoothstep(0.35, 1.05, length((vUv - 0.5) * vec2(1.1, 1.0)) * 1.6);
+    c = mix(c, mix(g, c * 1.04, keep), k); float e = 0.75 * exp(-pow((d - uNeo.y) / 0.015, 2.0)) * uNeo.x * step(uNeo.y, 2.0) * smoothstep(0.0, 0.25, uNeo.y) * (1.0 - smoothstep(1.2, 2.0, uNeo.y)); gl_FragColor.rgb = c + e * mix(vec3(0.02, 0.62, 0.60), vec3(0.62, 0.05, 0.42), smoothstep(uNeo.y - 0.014, uNeo.y + 0.014, d));
+  }
 #ifdef LUMA
   gl_FragColor.a = dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11)); // (FXAA가 읽을 밝기)
 #endif
@@ -439,7 +447,7 @@ class FinalPass extends Pass {
     this.div = div;
     const h = haze.uniforms, g = grade.uniforms;
     this.bloom = bloom; this.uBlur = h.uBlur; this.uRes = { value: new THREE.Vector2(1, 1) };
-    const expo = { tAdapt: g.tAdapt, uExpE: g.uExpE, uNight: g.uNight, uClamp: g.uClamp, uKey: g.uKey, uBright: g.uBright, uRange: g.uRange, uCA: g.uCA, uFlash: g.uFlash, uLift: g.uLift };
+    const expo = { tAdapt: g.tAdapt, uExpE: g.uExpE, uNight: g.uNight, uClamp: g.uClamp, uKey: g.uKey, uBright: g.uBright, uRange: g.uRange, uCA: g.uCA, uFlash: g.uFlash, uLift: g.uLift }, neo = { uNeo: g.uNeo };
     const blur = { uBlur: h.uBlur, uBlurC: h.uBlurC, uBlurIn: h.uBlurIn, uAspect: h.uAspect, uRes: this.uRes };
     const quad = (uniforms, vertexShader, fragmentShader) => new FullScreenQuad(new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, toneMapped: false, depthTest: false, depthWrite: false }));
     bloom.materialHighPassFilter.dispose();
@@ -447,7 +455,7 @@ class FinalPass extends Pass {
     bloom.materialHighPassFilter = new THREE.ShaderMaterial({ uniforms: bloom.highPassUniforms, vertexShader: EXPO_VERT, fragmentShader: BRIGHT_FRAG, depthTest: false, depthWrite: false });
     this.half = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
     this.hq = quad({ ...blur, tDiffuse: { value: null } }, QUAD_VERT, HALF_FRAG);
-    this.u = { ...expo, ...blur, tDiffuse: { value: null }, tHalf: { value: this.half.texture }, tBloom: { value: bloom.renderTargetsHorizontal[0].texture }, toneMappingExposure: { value: 1 } };
+    this.u = { ...expo, ...blur, ...neo, tDiffuse: { value: null }, tHalf: { value: this.half.texture }, tBloom: { value: bloom.renderTargetsHorizontal[0].texture }, toneMappingExposure: { value: 1 } };
     this.quad = quad(this.u, EXPO_VERT, FINAL_FRAG);
     this.quad.material.defines[fxaa ? 'LUMA' : 'SHARP_BLUR'] = 1; if (look) this.quad.material.defines[`LOOK_${look}`] = 1;
     if (fxaa) {

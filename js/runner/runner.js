@@ -38,7 +38,7 @@ export class RunnerCar extends THREE.LOD {
     this.runner = true; this.kit = kit; this.rotation.order = 'YXZ';
     this.man = new Rider(kit); this.add(this.man); this.models = [this];
     this.userData.look = new RunnerLook(this);
-    this.P = blank(); this.B = blank(); this.ph = Math.random(); this.t = Math.random() * 50; this.vs = 0; this.kAir = 0; this.kRide = 0; this.kRun = 0; this.dp = new DriftPose(); this.rt = 0; this.lean = 0; this.turn = 0; this.up = 1; this.down = false; this.rag = null; this.on = [false, false];
+    this.P = blank(); this.B = blank(); this.ph = Math.random(); this.t = Math.random() * 50; this.vs = 0; this.kAir = 0; this.kRide = 0; this.kRun = 0; this.rush = 0; this.vault = 0; /* (필살기 '잔상': 들어와 있는 정도 · 차를 넘느라 뜬 높이 — js/ult/neon.js) */ this.dp = new DriftPose(); this.rt = 0; this.lean = 0; this.turn = 0; this.up = 1; this.down = false; this.rag = null; this.on = [false, false];
     this._hist = []; this._sp = kit.names.map(() => V(0, 0, 0)); this._sq = kit.names.map(() => new Q());
     this.drive(null, 0);
   }
@@ -49,10 +49,10 @@ export class RunnerCar extends THREE.LOD {
 
   // ---------- 자세들 ----------
   _run(p, v, dt) {
-    const K = this.kit.rest, f = ss(2, 14, v), top = ss(10, 60, v), hz = v < 0.4 ? 0 : mix(mix(0.85, 1.55, ss(1, 5, v)), 2.75, top), ph = (this.ph = (this.ph + hz * dt) % 1), c = ph * 2 * PI, mv = ss(0.3, 1.2, v), L = this.L0 || (this.L0 = K.footl.y);
+    const K = this.kit.rest, f = ss(2, 14, v), top = ss(10, 60, v), hz = v < 0.4 ? 0 : mix(mix(0.85, 1.55, ss(1, 5, v)), 2.75, top), rs = this.rush || 0, ph = (this.ph = (this.ph + hz * (1 + 0.22 * rs) * dt) % 1), c = ph * 2 * PI, mv = ss(0.3, 1.2, v), L = this.L0 || (this.L0 = K.footl.y);
     const duty = mix(0.6, 0.24, f), A = mix(0.24, 0.42, f) * mv, Bk = mix(0.24, 0.62, f) * mv, kick = mix(0.12, 0.62, f) * mv;
     p.hip.set(0, mix(0.975, 0.9, f) + mix(0.012, 0.05, f) * mv * Math.cos(2 * c + 0.6), 0); p.yaw = 0.16 * f * Math.sin(c); p.roll = this.lean; p.look = -p.yaw + this.turn * 0.45;
-    const ln = mix(0.02, 0.1, f) + 0.12 * top; p.a[0] = -ln * 0.9; p.a[1] = -ln * 1.5; p.a[2] = -ln * 1.7 + 0.02 * Math.cos(2 * c); p.a[3] = -ln * 0.9; p.a[4] = -0.02 + 0.02 * Math.cos(2 * c);
+    const ln = mix(0.02, 0.1, f) + 0.12 * top + 0.13 * rs; p.a[0] = -ln * 0.9; p.a[1] = -ln * 1.5; p.a[2] = -ln * 1.7 + 0.02 * Math.cos(2 * c); p.a[3] = -ln * 0.9; p.a[4] = -0.02 + 0.02 * Math.cos(2 * c);
     const st = this._steps || (this._steps = []);
     for (let i = 0; i < 2; i++) {
       const sd = i ? 1 : -1, u = (ph + i * 0.5) % 1, x = sd * mix(0.11, 0.07, f); let y = L, z, toe = 0;
@@ -75,6 +75,10 @@ export class RunnerCar extends THREE.LOD {
   _leap(p) { // 공중: 한 무릎을 높이 들고 두 팔을 번쩍
     const L = this.kit.rest.footl.y, w = 0.05 * Math.sin(this.t * 14); p.hip.set(0, 1.0, 0); p.yaw = 0.12; p.roll = this.lean; p.look = 0; p.a = [-0.16, -0.14, -0.06, 0.02, 0.1];
     p.foot[0].set(-0.1, L + 0.42, -0.42); p.foot[1].set(0.1, L + 0.26, 0.55); p.toe = [0.1, -1.1]; p.hand[0].set(-0.42, 1.62 + w, 0.02); p.hand[1].set(0.34, 1.82 - w, -0.22); p.elbow[0].set(-1, -0.2, 0.4); p.elbow[1].set(1, -0.2, 0.4);
+  }
+  _hurdle(p) { // (필살기 '잔상') 차를 넘을 때: 한 다리를 앞으로 뻗고 몸을 숙여 낮고 길게
+    const L = this.kit.rest.footl.y, w = 0.02 * Math.sin(this.t * 17); p.hip.set(0, 1.0, 0); p.yaw = 0.16; p.roll = this.lean; p.look = -0.1; p.a = [-0.30, -0.30, -0.24, 0.10, 0.24];
+    p.foot[0].set(-0.09, L + 0.56, -0.66); p.foot[1].set(0.13, L + 0.44, 0.62); p.toe = [0.25, -1.25]; p.hand[0].set(-0.36, 1.02 + w, 0.44); p.hand[1].set(0.17, 1.26 - w, -0.56); p.elbow[0].set(-0.7, -0.1, 1); p.elbow[1].set(0.7, -0.6, 0.6);
   }
   _surf(p) { // 지붕 위: 옆으로 서서 무릎을 굽히고 두 팔로 중심 잡기 (앞 = 왼발)
     const t = this.t, L = this.kit.rest.footl.y, s = Math.sin(t * 2.3), s2 = Math.sin(t * 3.7 + 1); p.hip.set(0.02 * s, 0.72 + 0.025 * s2, 0.02); p.yaw = -1.05 + 0.08 * s; p.roll = 0.1 * s - this.turn * 0.25; p.look = 0.85; p.a = [-0.28, -0.22, 0.02, 0.05, 0.02];
@@ -136,13 +140,13 @@ export class RunnerCar extends THREE.LOD {
     this.down = false; (this._px || (this._px = V(0, 0, 0))).copy(this.position);
     this.vs += (Math.abs(u) - this.vs) * K(9); this.lean += (clamp((o ? o.accLat || 0 : 0) * 0.022, -0.34, 0.34) - this.lean) * K(7); this.turn += (clamp((this._steer || 0) * 2.2, -1, 1) - this.turn) * K(6);
     this.rt = ride ? this.rt + dt : 0;
-    const air = !!(o && o.air) || (ride && this.rt < RUN_LOOK.jump), surf = ride && this.rt >= RUN_LOOK.jump;
+    const air = !!(o && o.air) || (ride && this.rt < RUN_LOOK.jump) || this.vault > 0.18, surf = ride && this.rt >= RUN_LOOK.jump;
     this.kRun += ((this.vs > 0.6 ? 1 : 0) - this.kRun) * K(8); this.kAir += ((air ? 1 : 0) - this.kAir) * K(air ? 16 : 12); this.kRide += ((surf ? 1 : 0) - this.kRide) * K(14);
     if (o && o.dance != null) { this._dance(p, o.dance, (o.rank || 0) === 0); } else {
       this._run(p, this.vs, dt);
       if (this.kRun < 0.99) { this._idle(B); blend(p, B, 1 - this.kRun); }
       const dk = this.dp.update(o, dt, air || ride); if (Math.abs(dk) > 0.01) { this._slide(B, dk > 0 ? 1 : -1, this.dp.b); blend(p, B, ss(0, 1, Math.abs(dk))); }
-      if (this.kAir > 0.01) { this._leap(B); blend(p, B, this.kAir); }
+      if (this.kAir > 0.01) { if (this.rush > 0) this._hurdle(B); else this._leap(B); blend(p, B, this.kAir); }
       if (this.kRide > 0.01) { this._surf(B); blend(p, B, this.kRide); }
     }
     this._apply(p);

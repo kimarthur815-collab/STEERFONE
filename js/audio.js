@@ -9,9 +9,9 @@ const FILES = ['engine-start', 'engine-loop', 'tire-loop', 'wind-loop', 'scrape-
   'score-tick', 'score-hit', 'score-win', 'drift-rate', 'slowmo', 'boost-full',
   'horse-step', 'horse-step-b', 'horse-step-soft', 'horse-neigh', 'horse-snort', 'horse-fall', 'rc-loop', 'rc-zap', 'rc-on', 'bells-loop', 'bells-up', 'snow-poof',
   'bit-loop', 'bit-on', 'bit-shift', 'bit-hit', 'bit-back', 'bit-drop', 'bit-glitch', 'bit-boom', 'bit-build', 'bit-cont']; // (v0.163 8비트 — tools/audio-bit.py) // (v0.131 RC카 — tools/audio-rc.py) · (v0.095 말 — 일레븐랩스)
-const ULT_FILES = ['ult-full', 'fire-on', 'fire-loop', 'throw-grab', 'throw-swing', 'throw-land', 'herd-loop', 'ice-on', 'ice-loop', 'eject-rev', 'eject-go', 'eject-boom', 'eject-land']; // (필살기 — tools/audio-ult.py. sfx.ult가 켜져 있을 때만 받음)
+const ULT_FILES = ['ult-full', 'fire-on', 'fire-loop', 'throw-grab', 'throw-swing', 'throw-land', 'herd-loop', 'ice-on', 'ice-loop', 'eject-rev', 'eject-go', 'eject-boom', 'eject-land', 'rush-on', 'rush-go', 'rush-loop', 'rush-off', 'rush-step']; // (필살기 — tools/audio-ult.py. sfx.ult가 켜져 있을 때만 받음)
 const PAD = 0.25;
-const LOOP = { 'engine-loop': 8.0, 'tire-loop': 0.5, 'wind-loop': 1.9, 'scrape-loop': 1.2, 'offroad-loop': 1.6, 'boost-loop': 2.0, 'rc-loop': 1.0, 'bells-loop': 1.6, 'bit-loop': 1.0, 'fire-loop': 2.0, 'herd-loop': 2.2, 'ice-loop': 2.4 }; // 반복 몸통 길이 (초)
+const LOOP = { 'engine-loop': 8.0, 'tire-loop': 0.5, 'wind-loop': 1.9, 'scrape-loop': 1.2, 'offroad-loop': 1.6, 'boost-loop': 2.0, 'rc-loop': 1.0, 'bells-loop': 1.6, 'bit-loop': 1.0, 'fire-loop': 2.0, 'herd-loop': 2.2, 'ice-loop': 2.4, 'rush-loop': 2.4 }; // 반복 몸통 길이 (초)
 export const PASS_PEAK = 1.15; // 지나가는 소리가 가장 클 때 (초, 파일 처음부터)
 
 // 섞는 크기 (임시값 — 들어 보고 바꿀 것)
@@ -34,7 +34,7 @@ export const MIX = {
   poof: 0.8, // v0.143 눈사람 펑
   bitLoop: [0.07, 0.2], bitOn: 0.45, bitCont: 0.6, bitFx: { 'bit-shift': 0.3, 'bit-hit': 0.7, 'bit-back': 0.5, 'bit-drop': 0.4, 'bit-glitch': 0.55, 'bit-boom': 0.8, 'bit-build': 0.6 }, // v0.163 8비트 엔진 [가만히, 꽉] · 켜는 소리 · 컨티뉴 · 이펙트
   bells: 0.34, bellsUp: 0.6, // v0.142 썰매 방울 (tools/audio-sled.py)
-  ultFull: 0.6, fireOn: 0.85, fire: 0.5, thGrab: 0.95, thSwing: 0.8, thLand: 1.0, herd: 0.95, iceOn: 1.0, ice: 0.42, ejRev: 0.62, ejGo: 0.95, ejBoom: 1.15, ejLand: 0.8, // 필살기: 게이지가 다 참 · 불이 확 붙음 · 타는 소리 · 로봇이 움켜쥠 · 넘김 · 던져진 차가 떨어짐 · 말 떼 땅울림 · 땅이 얼어붙음 · 얼음 위 찬 바람
+  ultFull: 0.6, fireOn: 0.85, fire: 0.5, thGrab: 0.95, thSwing: 0.8, thLand: 1.0, herd: 0.95, iceOn: 1.0, ice: 0.42, ejRev: 0.62, ejGo: 0.95, ejBoom: 1.15, ejLand: 0.8, ruOn: 0.85, ruGo: 0.85, rush: 0.8, ruOff: 0.8, ruStep: 0.75, // 필살기: 게이지가 다 참 · 불이 확 붙음 · 타는 소리 · 로봇이 움켜쥠 · 넘김 · 던져진 차가 떨어짐 · 말 떼 땅울림 · 땅이 얼어붙음 · 얼음 위 찬 바람
   boostFull: 0.5, // v0.093 부스트·변신 게이지가 가득 찬 순간
 };
 
@@ -60,13 +60,19 @@ class Sfx {
     this.ctx = new AC();
     this.out = this.ctx.createGain();
     this.out.gain.value = MIX.master;
-    this.out.connect(this.ctx.destination);
+    this.out.connect(this.ctx.destination); this.dry = this.ctx.createGain(); this.dry.gain.value = MIX.master; this.dry.connect(this.ctx.destination); // (dry: 세상 소리가 먹먹해져도 또렷한 소리 — 필살기 '잔상')
     const ready = (f) => { if (LOOP[f]) for (const v of this._allVoices()) this._startLoop(f, v); };
     for (const f of this.ult ? [...FILES, ...ULT_FILES] : FILES) { // (v0.088 파일 주소는 이 파일 기준 — preview/sfx.html에서도)
       again(() => fetch(asset(`${BASE}audio/sfx/${f}.mp3`)).then((r) => r.arrayBuffer())).then((a) => new Promise((ok, no) => this.ctx.decodeAudioData(a, ok, no)))
         .then((b) => { this.buf[f] = b; ready(f); })
         .catch(() => { /* 못 불러오면 그 소리만 빠짐 */ });
     }
+  }
+  // (필살기 '잔상') 느려진 세상: 세상 소리를 먹먹하게. k 0 그대로 ~ 1 가장 먹먹 (처음 쓸 때만 거르개를 끼움)
+  muffle(k) {
+    if (!this.ctx || (!(k > 0.001) && !this.lp)) return; const c = this.ctx;
+    if (!this.lp) { const f = (this.lp = c.createBiquadFilter()); f.type = 'lowpass'; f.Q.value = 0.4; f.frequency.value = 20000; this.lg = c.createGain(); this.out.disconnect(); this.out.connect(f); f.connect(this.lg); this.lg.connect(c.destination); }
+    if (Math.abs((this._mf ?? -1) - k) < 0.004) return; this._mf = k; this.lp.frequency.setTargetAtTime(20000 * Math.pow(0.034, k), c.currentTime, 0.05); this.lg.gain.setTargetAtTime(1 - 0.25 * k, c.currentTime, 0.05);
   }
   // 누를 때마다: 자고 있으면 깨움
   unlock() {
@@ -119,7 +125,7 @@ class Sfx {
       src.connect(lp); lp.connect(g);
       v.engineLp = lp;
     } else src.connect(g);
-    tail.connect(v.pan || this.out);
+    tail.connect(f === 'rush-loop' ? this.dry : v.pan || this.out);
     src.start(0, PAD + Math.random() * LOOP[f] * 0.9);
     v.loops[f] = { src, g };
   }
@@ -133,14 +139,14 @@ class Sfx {
   }
 
   // 한 번 트는 소리. pan −1(왼쪽) ~ 1(오른쪽). 돌려준 것의 stop()으로 도중에 줄여 끌 수 있음 (v0.098)
-  play(f, gain = 1, rate = 1, pan = 0) {
+  play(f, gain = 1, rate = 1, pan = 0, dry = false) {
     if (!this.ctx || !this.buf[f] || !this.on || this.ctx.state !== 'running') return null;
     const c = this.ctx, src = c.createBufferSource(), g = c.createGain();
     src.buffer = this.buf[f];
     src.playbackRate.value = rate;
     g.gain.value = gain;
     src.connect(g);
-    if (pan && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = clamp(pan, -1, 1); g.connect(p); p.connect(this.out); } else g.connect(this.out);
+    if (pan && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = clamp(pan, -1, 1); g.connect(p); p.connect(dry ? this.dry : this.out); } else g.connect(dry ? this.dry : this.out);
     src.start();
     return { stop: () => { g.gain.setTargetAtTime(0, c.currentTime, 0.05); src.stop(c.currentTime + 0.3); } };
   }
@@ -180,6 +186,7 @@ class Sfx {
     set('fire-loop', MIX.fire * clamp(s.fire || 0, 0, 1), 0.95 + 0.12 * clamp(s.kmh / 250, 0, 1), s.fire ? 0.06 : 0.25); // (필살기 '불길'·불에 타는 중: 가까운 불)
     set('herd-loop', MIX.herd * clamp(s.herd || 0, 0, 1), 1, s.herd ? 0.1 : 0.35); // (필살기 '말 떼': 가까운 말들의 발굽)
     set('ice-loop', MIX.ice * clamp(s.ice || 0, 0, 1), 0.96 + 0.1 * clamp(s.kmh / 250, 0, 1), s.ice ? 0.15 : 0.6); // (필살기 '빙판': 찬 바람과 잔금)
+    set('rush-loop', MIX.rush * clamp(s.rush || 0, 0, 1), 1, s.rush ? 0.12 : 0.25); // (필살기 '잔상': 심장 소리와 낮은 떨림)
   }
 }
 

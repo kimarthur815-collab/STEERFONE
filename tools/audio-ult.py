@@ -3,6 +3,7 @@
 #   throw-grab 로봇이 땅을 찍고 쇠를 움켜쥠 · throw-swing 들어 올려 넘김 (0.8초에 놓음) · throw-land 던져진 차가 떨어짐
 #   herd-loop 말 떼가 달리는 땅울림 (반복 2.2초)
 #   eject-rev 스로틀을 끝까지 감아 한계까지 치솟는 엔진 · eject-go 박차고 뛰어오르며 오토바이가 불을 뿜고 멀어짐 · eject-boom 큰 폭발 · eject-land 새 오토바이에 내려앉고 엔진이 확 붙음
+#   rush-on 시간이 멎기 직전 딸깍하고 빨려 드는 소리 · rush-go 터져 나가며 세상 소리가 아래로 늘어짐 · rush-loop 느려진 세상: 심장 소리와 낮은 떨림 (반복 2.4초) · rush-off 시간이 돌아옴 · rush-step 지붕을 딛음
 #   ice-on 땅이 쩍 갈라지며 얼어붙음 · ice-loop 얼음 위를 도는 찬 바람과 잔금 가는 소리 (반복 2.4초)
 import sys, os
 import numpy as np
@@ -149,6 +150,42 @@ def eject_land():  # 서스펜션이 끝까지 눌리는 쿵 + 타이어 끽 →
     f = env(n, [(0, 130), (0.10, 150), (0.34, 400), (0.52, 445), (0.8, 330), (1.7, 300)]); x += four(n, f, env(n, [(0, .5), (0.3, 1), (0.6, 1), (0.9, .5), (1.7, .4)])) * env(n, [(0, 0), (0.09, 0.1), (0.2, 0.75), (0.5, 0.9), (0.85, 0.42), (1.7, 0)]) * 0.85
     return tail_out(peak_to(np.tanh(room(x, 0.6, 0.15) * 0.95), -1.0), 260)
 
-ALL = {'eject-rev': eject_rev, 'eject-go': eject_go, 'eject-boom': eject_boom, 'eject-land': eject_land, 'ice-on': ice_on, 'ice-loop': ice_loop, 'ult-full': ult_full, 'fire-on': fire_on, 'fire-loop': fire_loop, 'throw-grab': throw_grab, 'throw-swing': throw_swing, 'throw-land': throw_land, 'herd-loop': herd_loop}
+def gliss(n, f, k=1.0, rough=0.0):  # 미끄러지는 톱니파 (f = Hz n개)
+    ph = 2 * np.pi * np.cumsum(f) / SR; y = np.zeros(n)
+    for h in range(1, 9): y += np.sin(h * ph + rough * h) / h ** k * np.clip(1.4 - f * h / 9000, 0, 1)
+    return y
+def rush_on():  # 딸깍 → 거꾸로 빨려 드는 소리가 0.36초에 뚝 끊김
+    n = N(0.52); t = T(n); up = np.clip(t / 0.355, 0, 1); cut = np.where(t < 0.355, 1.0, np.exp(-(t - 0.355) / 0.012))
+    x = metal(n, [2100, 3350, 5200, 7900], 0.018, [.5, .5, .4, .25]) * 0.7 + np.sin(2 * np.pi * np.cumsum(150 * np.exp(-t * 26) + 52) / SR) * np.exp(-t / 0.07) * 0.9
+    f = 85 * (9.0 ** up); x += gliss(n, f, 1.25) * up ** 2.2 * cut * 0.34 + gliss(n, f * 1.505, 1.3, 0.7) * up ** 2.6 * cut * 0.2
+    a = pink(n); x += (lp(a, 700) * (1 - up) + bpf(a, 700, 6500) * up) * up ** 2.4 * cut * 1.5; z = np.sin(2 * np.pi * 58 * t) > 0.35; x += bpf(noise(n), 2400, 9000) * z * up ** 1.5 * cut * 0.22
+    return tail_out(peak_to(np.tanh(room(x, 0.4, 0.12) * 1.1), -2.0), 40)
+def rush_go():  # 쾅 하고 터져 나감 → 세상 소리가 아래로 길게 늘어지며 먹먹해짐
+    n = N(1.9); t = T(n); x = np.sin(2 * np.pi * np.cumsum(88 * np.exp(-t * 11) + 31) / SR) * np.exp(-t / 0.30) * 2.0 + noise(n) * np.exp(-t / 0.004) * 0.7
+    a = pink(n); x += bpf(a, 900, 8000) * np.exp(-t / 0.07) * 1.6 + lp(a, 1500) * env(n, [(0, 1), (0.12, 0.7), (0.6, 0.2), (1.9, 0)]) * 1.3
+    k = np.clip(t / 1.15, 0, 1); f = 660 * 0.115 ** (k ** 0.62); y = gliss(n, f, 1.1) + 0.7 * gliss(n, f * 1.335, 1.15, 1.1) + 0.5 * gliss(n, f * 2.02, 1.3, 2.0); lo = [lp(y, c) for c in (7000, 2600, 1000, 380)]; w = k * 3; i = np.clip(w.astype(int), 0, 2); fr = w - i; B = np.array(lo); ix = np.arange(n)
+    x += (B[i, ix] * (1 - fr) + B[i + 1, ix] * fr) * env(n, [(0, 0.2), (0.05, 1), (0.6, 0.75), (1.3, 0.4), (1.9, 0)]) * 0.30
+    x += bpf(noise(n), 3000, 11000) * env(n, [(0, 0), (0.04, 0.5), (0.3, 0.16), (1.0, 0.03), (1.9, 0)]) * 0.5 * (1 + 0.5 * np.sin(2 * np.pi * 31 * t))
+    return tail_out(peak_to(np.tanh(room(x, 1.4, 0.26, 140, 6000) * 0.95), -0.8), 300)
+def rush_loop():  # 심장 두 번 (2.4초에) + 낮게 떠는 소리 + 유리처럼 얇은 떨림
+    n = N(2.75); t = T(n); y = np.zeros(n)
+    for at in (0.12, 1.32, 2.52):
+        for d, a, f0 in ((0, 1.0, 62), (0.21, 0.72, 74)):
+            i = N(at + d); m = max(0, n - i); tt = T(m); y[i:] += a * np.sin(2 * np.pi * np.cumsum(f0 * np.exp(-tt * 14) + 40) / SR) * np.exp(-tt / 0.075) * np.minimum(1, tt / 0.006)
+    b = np.zeros(n)
+    for f, a in ((55, 1), (55.42, .9), (82.5, .55), (110.3, .4), (164.6, .22)): b += a * np.sin(2 * np.pi * round(f * 2.4) / 2.4 * t + f)
+    w = lp(pink(n), 260) * 0.8; sh = bpf(noise(n), 5200, 11500) * (0.5 + 0.5 * np.sin(2 * np.pi * (20 / 2.4) * t)) ** 3
+    x = y * 1.25 + b * 0.16 * (1 + 0.35 * np.sin(2 * np.pi * (2 / 2.4) * t)) + w * 0.5 + sh * 0.055 + bpf(pink(n), 260, 900) * 0.10
+    return peak_to(np.tanh(loop(x, 2.4) * 0.9), -3.0)
+def rush_off():  # 늘어졌던 소리가 위로 감기며 제 빠르기로 → 툭
+    n = N(1.25); t = T(n); k = np.clip(t / 0.52, 0, 1); f = 74 * 8.2 ** (k ** 1.5); y = gliss(n, f, 1.15) + 0.6 * gliss(n, f * 1.335, 1.2, 1.1); e = env(n, [(0, 0), (0.1, 0.35), (0.46, 1), (0.54, 0.15), (0.75, 0)])
+    x = lp(y, 5200) * e * 0.30; a = pink(n); x += (lp(a, 600) * (1 - k) + bpf(a, 500, 7000) * k) * env(n, [(0, 0), (0.2, 0.3), (0.5, 1), (0.6, 0.5), (1.25, 0)]) * 1.15
+    i = N(0.52); m = n - i; tt = T(m); x[i:] += np.sin(2 * np.pi * np.cumsum(104 * np.exp(-tt * 12) + 42) / SR) * np.exp(-tt / 0.13) * 1.25; return tail_out(peak_to(np.tanh(room(x, 0.7, 0.18) * 0.95), -2.0), 200)
+def rush_step():  # 지붕을 콩 딛고 전기가 지짐
+    n = N(0.5); t = T(n); x = metal(n, [410, 690, 1180, 2050, 3300], 0.045, [.7, .6, .45, .3, .2]) * 0.6 + np.sin(2 * np.pi * np.cumsum(170 * np.exp(-t * 24) + 80) / SR) * np.exp(-t / 0.045) * 1.2
+    z = np.sin(2 * np.pi * np.cumsum(3400 * np.exp(-t * 16) + 420) / SR + 2.2 * np.sin(2 * np.pi * 190 * t)); x += z * np.exp(-t / 0.05) * 0.38 + bpf(noise(n), 2600, 9500) * np.exp(-t / 0.035) * 0.55 * (0.5 + 0.5 * np.sign(np.sin(2 * np.pi * 118 * t)))
+    return tail_out(peak_to(np.tanh(room(x, 0.35, 0.16) * 1.05), -2.0), 90)
+
+ALL = {'rush-on': rush_on, 'rush-go': rush_go, 'rush-loop': rush_loop, 'rush-off': rush_off, 'rush-step': rush_step, 'eject-rev': eject_rev, 'eject-go': eject_go, 'eject-boom': eject_boom, 'eject-land': eject_land, 'ice-on': ice_on, 'ice-loop': ice_loop, 'ult-full': ult_full, 'fire-on': fire_on, 'fire-loop': fire_loop, 'throw-grab': throw_grab, 'throw-swing': throw_swing, 'throw-land': throw_land, 'herd-loop': herd_loop}
 for name in want or ALL:
     x = ALL[name](); save(name, x); print(name, round(len(x) / SR, 2), 's', round(20 * np.log10(np.sqrt(np.mean(x ** 2)) + 1e-9), 1), 'dB')

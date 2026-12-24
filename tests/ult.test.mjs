@@ -8,6 +8,7 @@ import { THROW, RELEASE, throwPhase, grab, heldAt, gripOf } from '../js/ult/clas
 import { HERD, PACK, herdAt } from '../js/ult/horse.js';
 import { ICE, Frost, iceGrip } from '../js/ult/sled.js';
 import { EJECT, COME, ejectAir, ejectNo, ejectTarget, ejectSee, ejectLook, ejectSlow, rocketAt } from '../js/ult/bike.js';
+import { RUSH, rushIn, rushK, rushSlow, rushTime, rushWorld, rushHop } from '../js/ult/runner.js';
 import { Track } from '../js/track.js';
 import { Online, packCar, applyCar, proxyStep } from '../js/online.js';
 import { Recorder } from '../js/replay.js';
@@ -181,6 +182,38 @@ const burn = (kind, y, o = {}) => {
   { // 그림이 쓰는 값: 타던 오토바이는 바로 사라지고, 새 오토바이는 뒤에서 와서 내려앉을 때 딱 맞음 · 느려지는 때
     const v = { th: EJECT.rev + 0.05, hint: 300, x: T.x[300], y: T.y[300], z: T.z[300] + 0.4 }, o = {}; ejectSee(v, T); assert.ok(Math.abs(v.eh - 0.4) < 0.05); ejectLook(v, o); assert.ok(o.on && o.away); v.th = EJECT.rev + EJECT.air - COME.t + 0.05; ejectLook(v, o); assert.ok(o.on && !o.away && o.z > COME.back * 0.7 && o.y < 0); v.th = EJECT.rev + EJECT.air - 0.05; ejectLook(v, o); assert.ok(o.on && o.z < 0.01); v.th = EJECT.rev + EJECT.air + 0.05; v.z = T.z[300]; ejectSee(v, T); ejectLook(v, o); assert.ok(!o.on && o.k === 0); ejectSee({ th: 0 }, T);
     assert.equal(ejectSlow(0.2), 1); assert.ok(ejectSlow(EJECT.rev + EJECT.boom + 0.1) < 0.5); assert.equal(ejectSlow(EJECT.dur - 0.1), 1);
+  }
+}
+// 마라토너 '잔상' (진짜 코스에서)
+{
+  const T = new Track(), L = T.length, at = (c, i, d = 0, kmh = 140) => { i = (i + T.count) % T.count; c.reset(T.x[i] - T.ty[i] * d, T.y[i] + T.tx[i] * d, Math.atan2(T.ty[i], T.tx[i]), T.z[i]); c.hint = i; c.trackS = T.s[i]; c.trackD = d; c.u = kmh / 3.6; c.gear = 4; ultReset(c); };
+  const go = (c, max) => { const j = (c.hint + 9 + Math.round(c.kmh / 11)) % T.count, d = Math.atan2(T.y[j] - T.ty[j] * 0 - c.y, T.x[j] - c.x) - c.heading, w = Math.atan2(Math.sin(d), Math.cos(d)); return { steer: Math.max(-1, Math.min(1, -2.6 * w)), gas: c.kmh < max ? 1 : 0, brake: 0 }; };
+  const far = (c, s0) => { const d = c.trackS - s0; return d - Math.round(d / L) * L; };
+  const run = (all, X, sec, f = null, max = 140) => { for (let i = 0; i < sec / DT; i++) { X.now += DT; X.t += DT; for (const c of all) if (c.remote) proxyStep(c, DT, T); else c.step(DT, go(c, max), T); ultAll(all, T, DT, X); if (f) f(i); } };
+  { // 켜면 남들만 느려짐: 간 거리는 그만큼 짧고 몰던 빠르기는 그대로 · 끝나면 모두 제 시간
+    const a = mk('a', 'runner', 0), b = mk('b', 'sport', 0), c = mk('c', 'bike', 0), X = ctx(); at(a, 300, 0, 140); at(b, 420, 3, 140); at(c, 250, -3, 140);
+    a.ult.g = 1; a.ult.req = true; run([a, b, c], X, 0.05); assert.ok(a.rush && ultOn(a) && a.rushes === 1); const s = [a, b, c].map((q) => q.trackS); let lo = 1;
+    run([a, b, c], X, RUSH.dur - 0.05, () => { lo = Math.min(lo, b.slowK); assert.equal(a.slowK, 1); });
+    const [da, db, dc] = [a, b, c].map((q, i) => far(q, s[i])); assert.ok(Math.abs(lo - RUSH.k) < 0.01, `가장 느릴 때 ${lo}`); assert.ok(db < da * 0.6 && dc < da * 0.6, `간 거리 ${da.toFixed(0)} ${db.toFixed(0)} ${dc.toFixed(0)}`); assert.ok(b.kmh > 120 && c.kmh > 120, '몰던 빠르기 그대로');
+    run([a, b, c], X, 0.05); assert.ok(!a.rush && !ultOn(a) && b.slowK === 1 && a.ultF === 1); assert.equal(rushWorld([a, b, c]), 1);
+  }
+  { // 앞차를 그대로 지나감: 안 부딪히고 안 넘어짐 · 딛힌 차만 조금 닳음 (한 번) · 말은 안 닳음
+    const a = mk('a', 'runner', 0), b = mk('b', 'classic', 0), h = mk('h', 'horse', 0), X = ctx(); at(a, 300, 0, 160); at(b, 300 + Math.round(18 / T.seg), 0, 60); at(h, 300 + Math.round(60 / T.seg), 0, 60);
+    a.ult.g = 1; a.ult.req = true; let up = 0, falls = a.falls || 0; run([a, b, h], X, 3, () => { up = Math.max(up, rushHop(a, b, 'classic', b.p.halfLength, b.p.halfWidth)); }, 160);
+    assert.ok(far(a, b.trackS) > 20 && far(a, h.trackS) > 5, '앞지름'); assert.equal(a.dmg.hp, 100); assert.equal(a.falls || 0, falls); assert.ok(b.dmg.hp < 99 && b.dmg.hp > 92, `딛힌 차 ${b.dmg.hp}`); assert.equal(b.treads, 1); assert.equal(h.dmg.hp, 100); assert.ok(up >= RUSH.hop.over.classic - 0.02, `뜬 높이 ${up}`);
+  }
+  { // 로봇은 안 닳음 · 둘이 같이 켜면 둘 다 제 시간 · 느려진 차의 필살기도 느리게 흐름
+    const a = mk('a', 'runner', 0), b = mk('b', 'runner', 0), c = mk('c', 'sport', 0), X = ctx(); at(a, 300); at(b, 320, 3); at(c, 700); a.ult.g = b.ult.g = c.ult.g = 1; a.ult.req = b.ult.req = c.ult.req = true; run([a, b, c], X, 1.5);
+    assert.ok(a.slowK === 1 && b.slowK === 1 && c.slowK < 0.45); assert.ok(FIRE.dur - c.ult.t < 0.95 && FIRE.dur - c.ult.t > 0.5, `불길이 흐른 초 ${FIRE.dur - c.ult.t}`);
+  }
+  { // 온라인: 남의 마라토너가 켰다는 소식 → 내 차가 느려짐 · 남의 차도 느려진 만큼만 나아감
+    const a = mk('a', 'runner', 0), b = mk('b', 'sport', 0), r = mk('r', 'sport', 0), X = ctx(); at(a, 300); at(b, 420, 3); at(r, 520, -3); a.remote = r.remote = true; for (const q of [a, r]) q.net = { seen: true, x: q.x, y: q.y, z: q.z, heading: q.heading, pitch: 0, roll: 0 };
+    a.ult.t = RUSH.dur - 0.4; a.ult.k = 'runner'; const x = [r.x, r.y]; run([a, b, r], X, 0.1); assert.ok(a.rush && Math.abs(a.rush.t - 0.5) < 0.06, `맞춘 때 ${a.rush && a.rush.t}`); assert.ok(b.slowK < 0.45 && r.slowK < 0.45);
+    const x1 = [r.x, r.y]; run([a, b, r], X, 0.5); const d = Math.hypot(r.x - x1[0], r.y - x1[1]); assert.ok(d < 0.5 * (140 / 3.6) * 0.45 && d > 0.5 * (140 / 3.6) * 0.33, `남의 차 ${d}`); assert.ok(x[0] !== undefined);
+  }
+  { // 셈: 들고 남 · 켜는 순간만 멎는 듯 · 넘는 높이
+    assert.equal(rushIn(0), 0); assert.equal(rushIn(2), 1); assert.equal(rushIn(RUSH.dur), 0); assert.ok(Math.abs(rushK(2) - RUSH.k) < 1e-9); assert.ok(rushSlow(0.001) < 0.2 && rushSlow(0.3) === 1); const c = mk('c', 'runner', 0); assert.equal(rushTime(c), 0);
+    const o = { x: 0, y: 0, z: 0, heading: 0 }, v = (x, y) => ({ x, y, z: 0, heading: 0 }), h = (x, y = 0) => rushHop(v(x, y), o, 'sport', 2.2, 0.95); assert.equal(h(-20), 0); assert.equal(h(20), 0); assert.equal(h(0, 3), 0); const O = RUSH.hop.over.sport; assert.ok(h(0) > O * 0.99 && h(-2.2) > O * 0.78 && h(2.2) > O * 0.78 && h(-6) > O * 0.15 && h(-6) < h(-3));
   }
 }
 console.log('ult ok');
