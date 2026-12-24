@@ -5,6 +5,7 @@ import { CityView, LOOK, cityFile } from './cityview.js';
 import { MAX_LAMPS } from './lamps.js';
 import { PROPS } from './cityplan.js';
 import { AIR } from './cityglass.js';
+import { sampler } from './citygeo.js';
 import { CityProps } from './cityprops.js';
 import { ZONES, zoneAt, airTo } from './cityzone.js';
 import { bake, dry } from '../warm.js';
@@ -33,7 +34,7 @@ export class CityWorld {
     w.sky.dome.visible = false; w.sky.uniforms.uSunDir.value.set(-0.86, 0.3, 0.42).normalize();
     const V = { scene: w.scene, terrain: w.terrain, lamps: w.lampU, mirror: T.mirror > 0, top: T.top, low: !!T.low, plain: !!T.plain, half: !!T.plain, flat: !!T.low, lod: T.lod, bytes: coarse, later: true, life: { rain: T.rain, drones: w.Q.name !== 'min', fire: w.Q.name === 'min' ? 0 : T.low ? 60 : 110, bits: w.Q.name === 'min' ? 0.4 : T.low ? 0.6 : 1 } }; this.view = new CityView(w.track, w.renderer, { later: true }); yield* this.view._build(w.track, w.renderer, V); this.solids = this.view.data.solids; this.U = this.view.U;
     // 둘레 비침: 차가 아직 없을 때 구간마다 찍어 둠 → 유리·길은 상자 그림, 탈것은 흐린 단계까지 있는 그림(PMREM)
-    const pm = new THREE.PMREMGenerator(w.renderer), Z = (this.zones = ZONES.map((z) => ({ id: z.id, sun: z.sun[0], k: z.sun[1], lamp: z.lamp, cube: null, env: null })));
+    const pm = new THREE.PMREMGenerator(w.renderer), at = sampler(w.track), Z = (this.zones = ZONES.map((z) => ({ id: z.id, cap: [at(z.cap[0]).tx, -at(z.cap[0]).ty, z.cap[0], z.cap[1]], sun: z.sun[0], k: z.sun[1], lamp: z.lamp, cube: null, env: null })));
     const shot = (i) => { const z = ZONES[i], o = Z[i]; if (o.rt) { o.rt.dispose(); o.crt.dispose(); } if (!i) this.U.uEnv.value = null; airTo(AIR, z.cap[0]); o.cube = this.view.capture(T.env, z.cap[0], T.low ? 1 : 2, z.cap[1]); o.crt = this.view.capRT; o.rt = pm.fromCubemap(o.cube); o.env = o.rt.texture; };
     Z.forEach((o, i) => bake(() => { if (i && w.renderer.warm) { o.cube = Z[0].cube; o.env = Z[0].env; return; } shot(i); if (!i) { this.U.uEnvK.value = 1; this.now = null; this.zone(o); } })); bake(() => { if (!w.renderer.warm) pm.dispose(); }); yield; this.airS = [null, null]; // 밤공기 색이 따라가는 코스 자리 (화면마다)
     { const [a, b] = CITY.alley.path, k = CITY.alley.sign; w.scene.add((this.cut = cutSign({ x: a[0] + (b[0] - a[0]) * k, y: a[1] + (b[1] - a[1]) * k, z: CITY.street + 6.3, a: -1.85, w: 9 }))); } // (v0.207 지름길 간판)
@@ -74,7 +75,7 @@ export class CityWorld {
   }
   // 구역이 바뀌면 둘레 비침을 갈아 끼움. (v0.212) 그림(scene.environment)은 늘 하나로 두고 그 속만 바꿈 — 그림을 바꾸면 three.js가 탈것 재질 백 가지를 모두 다시 살펴보느라 구역마다 20ms씩 멈칫했음 (사용자 PC에서 잼. 한 바퀴에 여덟 번)
   zone(z) {
-    if (this.now === z) return; this.now = z; this.U.uEnv.value = z.cube; const P = this.w.renderer.properties; if (!this.env) { this.env = z.env.clone(); this.env.isPMREMTexture = true; this.env.version = 0; }
+    if (this.now === z) return; this.now = z; this.U.uEnv.value = z.cube; this.U.uCap.value.set(...z.cap); const P = this.w.renderer.properties; if (!this.env) { this.env = z.env.clone(); this.env.isPMREMTexture = true; this.env.version = 0; }
     P.get(this.env).__webglTexture = P.get(z.env).__webglTexture; this.w.scene.environment = this.env;
   }
   setSize(x, y) { const k = this.T.mirror; this.U.uRes.value.set(x, y); this.U.uPxH.value = y; this.view.setSize(x, y); if (!k) return; this.view.mirror.setSize(x * k, y * k); if (this.mir) this.mir.setSize(Math.max(4, x >> 1), Math.max(4, y >> 1)); }

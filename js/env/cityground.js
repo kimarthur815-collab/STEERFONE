@@ -15,7 +15,7 @@ export function* bakeGlow(track, lights) {
   const t = new THREE.DataTexture(Uint16Array.from(F, (v) => THREE.DataUtils.toHalfFloat(Math.min(v, 60))), nx, ny, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; const z = new THREE.DataTexture(Z, nx, ny); z.minFilter = z.magFilter = THREE.LinearFilter; z.needsUpdate = true; return [t, z];
 }
 
-const VERT = 'varying vec3 vW, vN; varying vec4 vR; uniform mat4 uReflM; void main() { vW = position; vN = normal; vR = uReflM * vec4(position, 1.); gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }';
+const VERT = 'varying vec3 vW, vN; void main() { vW = position; vN = normal; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }';
 const FRAG = /* glsl */ `
 ${CITY_GLSL} ${WET_GLSL}
 varying vec3 vN; uniform sampler2D uGlowC;
@@ -27,8 +27,8 @@ void main() {
   float fd = fwidth(dr), T = 1.6, wet = smoothstep(.40, .66, a.r * .6 + b.r * .4), side = smoothstep(6.4, 6.9, dr) * smoothstep(13., 12.2, dr); vec2 tp = p / T, ti = floor(tp); ti.x += 0.; float seam = max(bar(p.x, T, .05, f.x), bar(p.y, T, .05, f.y)), tone = .75 + .5 * h12(ti);
   vec3 alb = mix(vec3(.026, .027, .034), vec3(.050, .050, .062), side) * tone * (.6 + .8 * c.a) * (1. - .55 * seam * near);
   float guide = bar(dr - 8.9, 50., .35, fd) * near; alb = mix(alb, vec3(.34, .22, .03) * (.6 + .4 * step(.5, fract((p.x + p.y) * 2.2))), guide * .8);
-  float rough = mix(.66, .07, wet) + seam * .2; vec2 dn = (c.gb - .5) * mix(.040, .004, wet) + (b.gb - .5) * mix(.018, .004, wet);
-  vec3 r = wetRefl(V, L, dn, rough, wet), E = vec3(.05, .045, .14) + g.rgb + lampPools(vW) * 4.; float up = clamp(-V.y, 0., 1.), F = mix(.06, .85, powp(max(1. - up, 0.), 3.4)) * mix(.45, 1., wet) * (1. - .5 * seam * near) * smoothstep(.6, .95, vN.y);
+  float rough = mix(.85, .06, wet) + seam * .2; vec2 dn = (c.gb - .5) * mix(.045, .004, wet) + (b.gb - .5) * mix(.014, .005, wet);
+  vec3 r = wetRefl(V, normalize(vN), L, dn, min(rough, 1.), wet), E = vec3(.05, .045, .14) + g.rgb + lampPools(vW) * 4.; float up = clamp(-V.y, 0., 1.), F = mix(.06, .85, powp(max(1. - up, 0.), 3.4)) * mix(.45, 1., wet) * (1. - .5 * seam * near) * smoothstep(.6, .95, vN.y);
   float sh = carShade(vW); vec3 col = alb * E * (1. - F) * sh + r * F * mix(sh, 1., .35);
   col += texture2D(uGlowC, (vec2(p.x, -p.y) - uGlowR.xy) * uGlowR.zw).rgb * 4.5 * bar(dr - 7.1, 50., .07, fd) * near;
   // 멀리(고가에서 내려다보는 데): 길거리 불빛과 오가는 차
