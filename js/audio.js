@@ -9,8 +9,9 @@ const FILES = ['engine-start', 'engine-loop', 'tire-loop', 'wind-loop', 'scrape-
   'score-tick', 'score-hit', 'score-win', 'drift-rate', 'slowmo', 'boost-full',
   'horse-step', 'horse-step-b', 'horse-step-soft', 'horse-neigh', 'horse-snort', 'horse-fall', 'rc-loop', 'rc-zap', 'rc-on', 'bells-loop', 'bells-up', 'snow-poof',
   'bit-loop', 'bit-on', 'bit-shift', 'bit-hit', 'bit-back', 'bit-drop', 'bit-glitch', 'bit-boom', 'bit-build', 'bit-cont']; // (v0.163 8비트 — tools/audio-bit.py) // (v0.131 RC카 — tools/audio-rc.py) · (v0.095 말 — 일레븐랩스)
+const ULT_FILES = ['ult-full', 'fire-on', 'fire-loop']; // (필살기 — tools/audio-ult.py. sfx.ult가 켜져 있을 때만 받음)
 const PAD = 0.25;
-const LOOP = { 'engine-loop': 8.0, 'tire-loop': 0.5, 'wind-loop': 1.9, 'scrape-loop': 1.2, 'offroad-loop': 1.6, 'boost-loop': 2.0, 'rc-loop': 1.0, 'bells-loop': 1.6, 'bit-loop': 1.0 }; // 반복 몸통 길이 (초)
+const LOOP = { 'engine-loop': 8.0, 'tire-loop': 0.5, 'wind-loop': 1.9, 'scrape-loop': 1.2, 'offroad-loop': 1.6, 'boost-loop': 2.0, 'rc-loop': 1.0, 'bells-loop': 1.6, 'bit-loop': 1.0, 'fire-loop': 2.0 }; // 반복 몸통 길이 (초)
 export const PASS_PEAK = 1.15; // 지나가는 소리가 가장 클 때 (초, 파일 처음부터)
 
 // 섞는 크기 (임시값 — 들어 보고 바꿀 것)
@@ -33,6 +34,7 @@ export const MIX = {
   poof: 0.8, // v0.143 눈사람 펑
   bitLoop: [0.07, 0.2], bitOn: 0.45, bitCont: 0.6, bitFx: { 'bit-shift': 0.3, 'bit-hit': 0.7, 'bit-back': 0.5, 'bit-drop': 0.4, 'bit-glitch': 0.55, 'bit-boom': 0.8, 'bit-build': 0.6 }, // v0.163 8비트 엔진 [가만히, 꽉] · 켜는 소리 · 컨티뉴 · 이펙트
   bells: 0.34, bellsUp: 0.6, // v0.142 썰매 방울 (tools/audio-sled.py)
+  ultFull: 0.6, fireOn: 0.85, fire: 0.5, // 필살기: 게이지가 다 참 · 불이 확 붙음 · 타는 소리
   boostFull: 0.5, // v0.093 부스트·변신 게이지가 가득 찬 순간
 };
 
@@ -46,7 +48,7 @@ class Sfx {
     this.ctx = null;
     this.buf = {};
     this.loops = {};
-    this.on = true;
+    this.on = true; this.ult = false;
     this.voices = []; // (v0.042 한 화면 2인용) 반복 소리 묶음: 0 = 1P, 1 = 2P (각자 왼쪽·오른쪽 귀)
   }
 
@@ -60,7 +62,7 @@ class Sfx {
     this.out.gain.value = MIX.master;
     this.out.connect(this.ctx.destination);
     const ready = (f) => { if (LOOP[f]) for (const v of this._allVoices()) this._startLoop(f, v); };
-    for (const f of FILES) { // (v0.088 파일 주소는 이 파일 기준 — preview/sfx.html에서도)
+    for (const f of this.ult ? [...FILES, ...ULT_FILES] : FILES) { // (v0.088 파일 주소는 이 파일 기준 — preview/sfx.html에서도)
       again(() => fetch(asset(`${BASE}audio/sfx/${f}.mp3`)).then((r) => r.arrayBuffer())).then((a) => new Promise((ok, no) => this.ctx.decodeAudioData(a, ok, no)))
         .then((b) => { this.buf[f] = b; ready(f); })
         .catch(() => { /* 못 불러오면 그 소리만 빠짐 */ });
@@ -175,6 +177,7 @@ class Sfx {
     set('offroad-loop', s.horse ? 0 : MIX.offroad * clamp(s.offroad || 0, 0, 1), 0.7 + 0.6 * clamp(s.kmh / 150, 0, 1), 0.08);
     // (v0.086) 부스트 동안 터보: 켜면 0.15초에 걸쳐, 끄면 0.3초에 걸쳐 (빠를수록 조금 높게)
     set('boost-loop', s.boost && !s.horse ? MIX.boostLoop : 0, 0.92 + 0.16 * clamp(s.kmh / 250, 0, 1), s.boost ? 0.05 : 0.1);
+    set('fire-loop', MIX.fire * clamp(s.fire || 0, 0, 1), 0.95 + 0.12 * clamp(s.kmh / 250, 0, 1), s.fire ? 0.06 : 0.25); // (필살기 '불길'·불에 타는 중: 가까운 불)
   }
 }
 

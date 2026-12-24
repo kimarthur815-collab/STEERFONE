@@ -200,6 +200,9 @@ export class Damage {
     return amt;
   }
 
+  // (필살기) 불에 탐: 내구도만 조금씩 — 찌그러지거나 부품이 떨어지지 않음, 0이 되면 부서짐
+  burn(amt) { if (this.dead || this.god || !(amt > 0)) return 0; amt /= this.tough; this._wear(amt, -1); return amt; }
+
   // v0.046 뒤집힌 채 지붕으로 떨어짐: 리어 윙·양쪽 거울이 떨어지고, 지붕 가운데가 찌그러지고, 앞유리에 금
   roof(rnd = Math.random) {
     if (this.dead || this.god) return;
@@ -243,9 +246,7 @@ export class Damage {
   _wear(amt, zone) {
     this.hp = Math.max(0, this.hp - amt);
     let low = 0; for (const h of HP_NOTES) if (this.hp < h && this.noteHp > h) this.noteHp = low = h; if (low && this.notes && this.hp > 0) this.notes.push({ hp: low }); // (v0.040 · v0.221 한 번에 많이 닳으면 가장 낮은 것만 — 예전엔 '75% 밑'과 '50% 밑'이 같은 글로 두 줄 떴음)
-    this.zone[zone] += amt;
-    this.zone[(zone + 1) % 8] += amt * DMG.spread;
-    this.zone[(zone + 7) % 8] += amt * DMG.spread;
+    if (zone >= 0) { this.zone[zone] += amt; this.zone[(zone + 1) % 8] += amt * DMG.spread; this.zone[(zone + 7) % 8] += amt * DMG.spread; } // (−1: 온몸 — 불)
     if (this.hp <= 0 && !this.dead) { this.dead = true; this._ev(['x']); this._blowOff(); }
     this.ver++;
   }

@@ -38,6 +38,7 @@ import { ask, soon } from './crew.js';
 import { RailView } from './env/railview.js';
 import { buildGantry } from './env/gantry.js';
 import { Wreck, DamageLook, flatScale } from './env/wreck.js';
+import { UltView, ULT_VIEW } from './ult/view.js'; // (필살기)
 import { loadClassicKit, ClassicCar } from './classic/game.js';
 import { loadHorseKit, HorseCar } from './horse/horse.js';
 import { loadRiderKit, Rider, CAR_SEAT } from './horse/rider.js';
@@ -658,6 +659,7 @@ export class World {
     yield 0.94;
     const film = this.desert ? sandOnRoad(this.track) : null;
     this.wreck = new Wreck({ main: this.scene, kit: this.kit, track: this.track, sand: { k: Q.sand, wind: this.treeKit.uniforms.uWindDir.value, film: film && ((i) => film[i] || 0) } }); // (v0.118 모래 튐)
+    this.ultV = ULT_VIEW.on ? new UltView(this.scene, Q) : null; // (필살기)
     yield 0.98;
     this.resize();
   }
@@ -714,7 +716,7 @@ export class World {
   sleep() { this._off = true; this._buf = null; this.post.setSize(4, 4); if (this.cityW) this.cityW.setSize(16, 16); const s = this.sun.shadow; if (s.map) { s.map.dispose(); s.map = null; } }
 
   // 새 판: 길에 떨어진 조각·연기 치움 (차 모습은 각 차 손상이 처음으로 돌아갈 때 같이)
-  clearWreck() { this.wreck.clear(); }
+  clearWreck() { this.wreck.clear(); if (this.ultV) this.ultV.clear(); }
 
   // (v0.071 처음 화면은 노을) 서킷은 '낮 고정'이라 처음 화면 동안만 해를 풀어 노을로, 나가면 다시 낮
   lobbySun(on) {
@@ -809,7 +811,7 @@ export class World {
     this.scene.add(g);
     return g;
   }
-  _warm() { if (this._warmed) return; this._warmed = true; this.wreck.warm((this._meSport || (this._meSport = this._carOutside(this._myLv))).models[0].paint); if (this.cityW) this.cityW.view.life.brk.warm(); }
+  _warm() { if (this._warmed) return; this._warmed = true; this.wreck.warm((this._meSport || (this._meSport = this._carOutside(this._myLv))).models[0].paint); if (this.cityW) this.cityW.view.life.brk.warm(); if (this.ultV) this.ultV.warm(); }
   // (v0.161 사용자 "맵 바꾸고 시작할 때 … 좀 늦게 불러와지는 버그") 맵을 바꿔 바로 출발할 때: 이번 판에 나올 탈것(kinds)·사람·맵 소품을 바로 받고, 다 오면 끝나는 약속
   //   (예전엔 첫 화면 뒤 1~4초에 하나씩 받아서, 출발하고도 오토바이·썰매가 늦게 나타났음)
   readyFor(kinds) {
@@ -818,7 +820,7 @@ export class World {
   }
   missing(kinds) { return [...new Set(kinds)].filter((k) => KITS[k] && !this[KITS[k][0]]); } // 아직 모양이 없는 탈것
   coming(kind) { const K = KITS[kind]; return !!K && !this[K[0]] && !!this[K[2]]; } // 지금 받는 중 (못 받으면 약속이 지워짐)
-  propsReady() { return Promise.all([this.desertTex && this.desertTex.ready, this.desertProps && this.desertProps.userData.ready, this.winterView && this.winterView.ready, this.cityW && this.cityW.ready]); } // 맵 소품 (주유소·선인장 / 집·교회)
+  propsReady() { return Promise.all([this.desertTex && this.desertTex.ready, this.desertProps && this.desertProps.userData.ready, this.winterView && this.winterView.ready, this.ultV && this.ultV.ready, this.cityW && this.cityW.ready]); } // 맵 소품 (주유소·선인장 / 집·교회)
   _loadRider() { return this._rdrP || this._loadHorse() && this._rdrP; }
   _loadHorse() {
     if (!this._rdrP) this._rdrP = loadRiderKit().then((kit) => { this.riderKit = kit; for (const g of [...(this._oppPool || []), ...(this._hrsPool || []), ...(this._rcPool || []), ...(this._slPool || []), ...(this._bkPool || []), this._meSport, this._meHrs, this._meRc, this._meSl, this._meBk]) if (g) g.setRider(kit, g.userData.lv); }).catch((e) => { this._rdrP = null; console.warn('사람 모양을 못 불러옴', e); });
@@ -1792,7 +1794,7 @@ export class World {
     }
     if (D) this._swExtra(shared ? dt : 0); // (v0.153 자리 뺏기 움직임)
     if (shared) this._ghost(opt.ghost || null, dt, car); // (v0.103)
-    if (shared) { const L = [[mo, meV], ...others.map((o, k) => [opp[k], o && !o.hide ? o : null])]; this._operators(L, dt, !!opt.show); if (!this.pick) this._skillFx(L, dt); else if (this.rcWave) this.rcWave.update(dt); for (const [g] of L) if (g && g.rc) g.showOp = !!(this.pick || opt.show); } // (v0.131)
+    if (shared) { const L = [[mo, meV], ...others.map((o, k) => [opp[k], o && !o.hide ? o : null])]; this._operators(L, dt, !!opt.show); if (!this.pick) { this._skillFx(L, dt); if (this.ultV) this.ultV.update(L, dt, this.wreck, this.post.exposure * (this.cityW ? 1.25 : 1)); } else if (this.rcWave) this.rcWave.update(dt); for (const [g] of L) if (g && g.rc) g.showOp = !!(this.pick || opt.show); } // (v0.131)
     // (v0.080) 3인칭 카메라가 따라가는 차가 클래식 로봇이면 카메라를 위·뒤로 (키 4.6m)
     const fm = split || watchOut ? opp[watch] : mo; if (fm && fm.bike) fm.userData.look.eyeT = this.wreck.t; // (eyeT: 이 오토바이를 바로 뒤에서 보는 화면이 있음 — 2P·관전에서도 뒷불 빛 꼬리를 짧게, js/bike/fx.js)
     this._tall = fm && fm.classic ? this.classicKit.tf.robotK(fm.k) : fm && fm.horse ? 0.16 : fm && fm.sled ? 0 : fm && fm.rc ? 0.1 * (fm.big - 1) : 0; this._small = (this._small || 0) + ((fm && fm.rc ? 1 - Math.min(1, (fm.big - 1) / 5) : fm && fm.runner ? 0.3 : fm && fm.bike ? 0.15 : 0) - (this._small || 0)) * (1 - Math.exp(-dt * 8)); // (v0.095 말: 차보다 커서 카메라를 조금 위로)

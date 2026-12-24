@@ -24,9 +24,9 @@ window.__again = function () {
 <title>STEERFONE 핸들</title>
 <style>html[lang=en]:not(.tr) body { visibility:hidden; }</style> <!-- (영어로 바꾸기 전 한국어가 잠깐 보이지 않게, js/ko.js가 .tr을 붙임) -->
 <script>if (window.__lang === 'en') setTimeout(function () { document.documentElement.classList.add('tr'); }, 4000);</script>
-<link rel="stylesheet" href="dist/phone.css?v=e6b35bcc">
+<link rel="stylesheet" href="dist/phone.css?v=f24cf6ec">
 <script defer src="vendor/peerjs.min.js?v=7604d8c3"></script>
-<script type="module" src="dist/phone.js?v=6765e474" onerror="__again()"></script>
+<script type="module" src="dist/phone.js?v=e011d53f" onerror="__again()"></script>
 <link rel="stylesheet" href="fonts/pretendard/pretendardvariable-dynamic-subset.css?v=2973bcae" media="print" onload="this.media='all'">
 </head>
 <body>
@@ -61,6 +61,7 @@ window.__again = function () {
     <div id="center">
       <div class="phud" hidden><span class="ph-r"><b>1</b><small>/4</small></span><span class="ph-v"><b>0</b><small>km/h</small></span><span class="ph-g"><small>부스트</small><i><b></b></i></span></div>
       <svg id="wheel" viewBox="-50 -50 100 100" aria-hidden="true"><circle r="42" fill="none" stroke="currentColor" stroke-width="6"/><path d="M-39 0H39M0 4V39" stroke="currentColor" stroke-width="6"/><circle r="9" fill="currentColor"/><path class="wTop" d="M-9 -41.500A42 42 0 0 1 9 -41.500" fill="none" stroke-width="8"/></svg>
+      <div class="pult" hidden></div> <!-- (필살기: 게임 화면과 같은 동그란 게이지 — 다 차면 누름) -->
       <div id="flat" hidden>폰을 조금 더 세워 주세요</div>
       <div id="status2" class="st"></div>
       <div class="pbtns"><button id="rezero">가운데</button><button id="reset">복귀</button><button id="padMenu">일시정지</button></div>
@@ -75,6 +76,7 @@ window.__again = function () {
       <div class="bp-r"><button data-b="side">드리프트</button><button data-b="boost">부스트</button><button data-b="brake">브레이크</button><button data-b="gas">가속</button></div>
     </div>
     <div class="phud" hidden><span class="ph-r"><b>1</b><small>/4</small></span><span class="ph-v"><b>0</b><small>km/h</small></span><span class="ph-g"><small>부스트</small><i><b></b></i></span></div>
+    <div class="pult" hidden></div>
     <div id="status3" class="st"></div>
     <div class="pbtns"><button id="bShDown" class="shift dn" aria-label="기어 내림" hidden></button><button id="bShUp" class="shift" aria-label="기어 올림" hidden></button><button id="bReset">복귀</button><button id="bMenu">일시정지</button></div>
   </section>

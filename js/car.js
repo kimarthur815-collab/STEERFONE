@@ -7,6 +7,7 @@
 import { Damage, DMG, spark } from './damage.js';
 import { Tumble, TUMBLE } from './tumble.js';
 import { towStep } from './sled/tow.js'; // (v0.149)
+import { FIRE } from './ult/sport.js'; // (필살기: 불에 탐)
 
 const D2R = Math.PI / 180;
 const G = 9.81;
@@ -169,6 +170,7 @@ export const BIKE = { dur: 3, force: 1.7, rise: 0.25, push: 7.5, over: 0.45, hop
 //     minV 이보다 느리면(m/s) 안 됨 · gap 점프대 앞 이만큼 m 안에선 안 됨 (끊긴 길 위에 나타나지 않게) · 길 밖에서도 안 됨
 //   컨티뉴 (기본 효과): 한 판에 한 번, 부서져도 wait초 뒤 그 자리에서 내구도 hp%로 바로 이어서 달림 (리타이어로 안 침 — js/main.js respawnTick · js/score.js)
 export const BIT = { cost: 0.5, t: 0.36, dist: 18, pass: 0.45, minV: 8, gap: 70, wait: 1.1, hp: 60 };
+const ULT_BOTH = 0.3; // 필살기로 미는 동안 부스트도 같이 쓰면 더해지는 배율
 const LIGHT = { rc: 30, runner: 14, bike: 4 }; // 부딪힐 때 가벼운 탈것
 const KIND_P = {
   runner: { drag: 0.91, mu: 1.58, brakeForce: 17500, brakeManual: 26000, halfLength: 0.35, halfWidth: 0.3, offGrip: 1, offDrag: 0, offRoll: 2.2 },
@@ -219,12 +221,13 @@ export class Car {
     this.boost = { g: BOOST.start, on: false, n: 0 }; // (v0.048) 게이지 0~1 · 지금 켜짐 · 켠 횟수 — 복귀(R)로는 그대로, 새 판에 boostReset()
     this.launchT = 0; this.penT = 0; // (v0.051 출발) 빠른 출발 부스트 남은 초 · 부정 출발 엔진 고장 남은 초
     this.bigT = 0; this.bigK = 0; this.bigs = 0; this.bashT = 0; this.bashes = 0; // (v0.135) RC카 거대화 남은 초 · 커진 정도 0~1 · 쓴 횟수 | 거대한 RC카에 튕겨 힘이 빠진 남은 초 · 튕긴 횟수
+    this.ult = null; this.ultF = 1; this.burnT = 0; this.burnK = 0; this.fire = null; // (필살기 js/ult) 게이지·쓰는 중 · 미는 힘 배율 · 불에 타는 남은 초 · 타는 정도 0~1 · 스포츠카가 남긴 불길
     this.deadT = 0; this.safeT = 0; // (v0.110) 부서져 있은 초 (main.js respawnTick) · 다시 나온 뒤 안 부딪히는 남은 초
     this.reset(0, 0, 0);
   }
 
   // 부스트 중에 미는 힘 배율 (출발 부스트는 다 같음) (v0.206 스포츠카는 더 세게)
-  get _bst() { return !this.boost.on ? 1 : this.launchT > 0 ? BOOST.force : this._kind === 'bike' ? BIKE.force : this._kind === 'sport' ? BOOST.sport : BOOST.force; }
+  get _bst() { const b = !this.boost.on ? 1 : this.launchT > 0 ? BOOST.force : this._kind === 'bike' ? BIKE.force : this._kind === 'sport' ? BOOST.sport : BOOST.force; return this.ultF > 1 ? Math.max(b, this.ultF) + (b > 1 ? ULT_BOTH : 0) : b; } // (필살기로 미는 동안 부스트까지 쓰면 조금 더)
 
   // (v0.095) 탈것 종류: 'sport' | 'classic' | 'horse' — 말은 몸 크기·땅 성질이 다르고, 떨어질 부품이 없음
   get kind() { return this._kind; }
@@ -691,7 +694,7 @@ export class Car {
     // 손상 (v0.034): 엔진 힘·공기 저항·앞뒤 다운포스. 부서지면 엔진이 꺼짐
     const dg = this.dmg, dead = !!(dg && dg.dead);
     const hi = this.kind === 'runner' ? this.high : 0; // (v0.133 러너스 하이)
-    const pw = (dg ? dg.power : 1) * (1 + RUNNER.pow * hi), dragK = (dg ? dg.dragK : 1) * (1 - RUNNER.drag * hi) * (1 - SLED.drag * this.sky), aF = dg ? dg.aeroF : 1, aR = dg ? dg.aeroR : 1;
+    const pw = (dg ? dg.power : 1) * (1 + RUNNER.pow * hi) * (1 - FIRE.slow * this.burnK), dragK = (dg ? dg.dragK : 1) * (1 - RUNNER.drag * hi) * (1 - SLED.drag * this.sky), aF = dg ? dg.aeroF : 1, aR = dg ? dg.aeroR : 1;
 
     // --- 노면·높이 ---
     let ch0 = Math.cos(this.heading), sh0 = Math.sin(this.heading), grade = 0;
@@ -759,7 +762,7 @@ export class Car {
     if (this.gear === -1 && !this.manual) { const t = throttle; throttle = brake; brake = t; }
     if (hbOn) { this.hbRev = throttle; throttle = 0; brake = this.u < -0.5 ? 1 : 0; } // 드리프트: 엔진 헛돎(소리·회전수만), 발 브레이크 안 걸림 (뒤로 가던 중이면 섬)
     this._boost(dt, !!inp.boost, !dead && !inp.hold && !hbOn && throttle > 0.5 && brake < 0.3 && this.gear >= 1, sp); // (v0.048)
-    const bst = this._bst, bRev = this.boost.on ? BOOST.rev : 1;
+    const bst = this._bst, bRev = this.boost.on || this.ultF > 1 ? BOOST.rev : 1;
     const pwr = pw * (this.penT > 0 ? LAUNCH.pen : 1), lGrip = this.launchT > 0 && this.boost.on ? LAUNCH.grip : 1; // (v0.051 출발)
 
     // --- 엔진·변속 ---
@@ -806,7 +809,7 @@ export class Car {
     const brakeF = brakeFf + brakeFr;
     // 급브레이크 자국 세기 0..1 (화면: 네 바퀴 자국)
     this.brkSkid = hb || sp < p.skidBrakeSpeed ? 0 : clamp((Math.abs(brakeF) / (m * G) - p.skidBrakeG) / p.skidBrakeSpan, 0, 1);
-    const resist = -p.drag * dragK * (1 - p.draftDrag * this.draft) * this.u * Math.abs(this.u) - p.rolling * this.u - (off ? p.offDrag * clamp(this.u / 3, -1, 1) : 0)
+    const resist = -p.drag * dragK * (1 - p.draftDrag * this.draft) * this.u * Math.abs(this.u) - p.rolling * this.u - (off ? p.offDrag * clamp(this.u / 3, -1, 1) : 0) - (this.burnK > 0 ? this._burnDrag(m) : 0)
       - (m * G * grade) / Math.sqrt(1 + grade * grade); // 오르막이면 뒤로, 내리막이면 앞으로
 
     // --- 타이어 옆 힘 ---
@@ -1024,9 +1027,12 @@ export class Car {
     }
   }
 
+  // (필살기) 불에 타는 동안 느려짐: 초속 floor m까지만
+  _burnDrag(m) { return m * FIRE.drag * this.burnK * clamp((this.u - FIRE.floor) / 8, 0, 1); }
+
   // 맵 밖 운전 (v0.040): 2D 물리와 같은 핸들·페달·변속 → 강체 바퀴에 줄 힘
   _offControl(dt, inp, tb) {
-    const p = this.p, dg = this.dmg, dead = !!(dg && dg.dead), hi = this.kind === 'runner' ? this.high : 0, pw = (dg ? dg.power : 1) * (1 + RUNNER.pow * hi), dragK = (dg ? dg.dragK : 1) * (1 - RUNNER.drag * hi);
+    const p = this.p, dg = this.dmg, dead = !!(dg && dg.dead), hi = this.kind === 'runner' ? this.high : 0, pw = (dg ? dg.power : 1) * (1 + RUNNER.pow * hi) * (1 - FIRE.slow * this.burnK), dragK = (dg ? dg.dragK : 1) * (1 - RUNNER.drag * hi);
     const sp = Math.abs(this.u);
     // (v0.043 사용자 질문 "맵 밖에서 커브 불편": 예전엔 핸들 끝 각도를 그 땅 접지에 맞춰 줄여서(풀 70%·모래 60%) 같은 만큼 돌려도 덜 돌았음
     //  → 도로와 같은 각도: 살짝 돌릴 땐 도로처럼 돌고, 끝까지 돌리면 접지가 모자라 바깥으로 밀림)
@@ -1052,7 +1058,7 @@ export class Car {
     if (hbOn) { this.hbRev = throttle; if (!hb) throttle = 0; brake = 0; }
     this._boost(dt, !!inp.boost, !dead && !inp.hold && !hbOn && throttle > 0.5 && brake < 0.3 && this.gear >= 1, sp); // (v0.048)
     if (tb.air && !this.boost.on && !(this.out && this.out.hop && !this.out.jump)) this.boost.g = Math.min(1, this.boost.g + BOOST.air * dt); // 점프: 공중에 뜬 만큼
-    const bst = this._bst, bRev = this.boost.on ? BOOST.rev : 1;
+    const bst = this._bst, bRev = this.boost.on || this.ultF > 1 ? BOOST.rev : 1;
     const ratio = this.ratio(), rpmWheels = (sp / p.wheelRadius) * (60 / (2 * Math.PI)) * ratio * p.finalDrive;
     // (v0.040) 자동 변속은 엔진 회전수로: 모래·흙에서 바퀴가 헛돌면 차는 느려도 엔진은 높게 돎 → 실제 자동처럼 올림
     // (예전엔 차 속도로만 봐서 모래에서 회전수 막대가 끝까지 차도 1단에 머물렀음). 바꾼 뒤 1초는 반대로 안 바꿈 (1↔2단 왔다 갔다 막기)

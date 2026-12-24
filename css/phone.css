@@ -37,6 +37,9 @@ html.por { --u:min(1.15px, calc(var(--vw) / 3.7)); }
 .ph-v { grid-column:2; display:flex; align-items:baseline; justify-content:flex-end; gap:.25rem; } .ph-v b { font:900 2.375rem/.86 var(--fn); font-stretch:125%; letter-spacing:-.045em; font-variant-numeric:tabular-nums; } .ph-v small { font:700 .6875rem/1 var(--fn); opacity:.85; }
 .ph-g { grid-column:1 / -1; display:flex; align-items:center; gap:.625rem; } .ph-g small { font:700 .8125rem/1 var(--f); white-space:nowrap; } .ph-g i { position:relative; flex:1; height:.375rem; background:rgba(255,255,255,.25); } .ph-g i b { position:absolute; left:0; top:0; bottom:0; width:0; background:var(--y); } .phud.low .ph-g i b { background:rgba(255,255,255,.7); } .phud.on .ph-g i b { background:#fff; } .phud.full .ph-g small { color:var(--y); }
 
+/* 필살기 (js/ult/hud.js): 게임 화면과 같은 동그라미가 단추 */
+.pult { flex:none; } .pult[hidden] { display:none; } .pult .ult { position:relative; left:0; bottom:0; margin:0; display:block; } #pad .pult { --h:min(1.24px, calc(var(--vh) / 3.3)); } .pult .u-bg { fill:#1c1c1c; } #bwrap > .pult { position:absolute; z-index:3; left:calc(50% + calc(2 * var(--h))); bottom:calc(20 * var(--h)); transform:translateX(-50%); }
+
 /* ---------- 달리는 동안: 버튼 (누르는 자리는 게임 화면의 폰 단추와 같은 자리, 더 크게) ---------- */
 #bwrap { position:absolute; inset:0; background:var(--k); touch-action:none; --h:max(min(1.4px, calc(var(--vh) / 3.1), calc(var(--vw) / 6.5)), min(calc(var(--vh) / 4.2), calc(var(--vw) / 7.6))); }
 #bwrap .bpad { position:absolute; } #bwrap .bpad button::before { background:#1c1c1c; } #bwrap .bpad button.on::before { background:#fff; } #bwrap .bpad [data-b="gas"].on::before { background:var(--y); border-color:var(--y); }
