@@ -1,12 +1,13 @@
 // 필살기 그림 모음 (js/scene.js가 매 프레임 부름). 게임에 켜져 있을 때만 만듦 (ULT_VIEW.on — js/main.js)
 import { FireView } from './fire.js';
+import { ThrowView } from './throw.js';
 
 export const ULT_VIEW = { on: false };
 export class UltView {
-  constructor(scene, Q) { this.fire = new FireView(scene, Q.name); }
+  constructor(scene, Q) { this.fire = new FireView(scene, Q.name); this.throw = new ThrowView(scene, Q.name); }
   get ready() { return this.fire.ready; }
   // list: [[그림, 보기]] · W: js/env/wreck.js (불티·연기·소리) · expo: 지금 화면 노출
-  update(list, dt, W, expo) { this.fire.update(list, dt, W, expo); }
-  warm(n = 4) { this.fire.warm = n; }
-  clear() { this.fire.clear(); }
+  update(list, dt, W, expo) { this.fire.update(list, dt, W, expo); this.throw.update(list, dt, W, expo); }
+  warm(n = 4) { this.fire.warm = this.throw.warm = n; }
+  clear() { this.fire.clear(); this.throw.clear(); }
 }

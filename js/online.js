@@ -7,6 +7,7 @@ import { PREFIX, peerOptions, Relay, RelayConn, RELAY, randomCode } from './net.
 import { seatFor } from './modes.js';
 
 export const MAX_PLAYERS = 4;
+import { carried, carriedStep } from './ult/classic.js'; // (필살기: 로봇에게 들려 던져짐)
 import { towStep } from './sled/tow.js';
 import { ko } from './ko.js';
 export const KINDS = ['sport', 'classic', 'horse', 'runner', 'rc', 'sled', 'bike', 'bit']; // 탈것 (v0.095 말)
@@ -52,13 +53,14 @@ export function applyCar(c, a, lag = 0.05) {
   t.back = a[19] || 0;
   c.burnOn = !!(a[12] & 32768); if (c.ult) { const U = c.ult, left = a[20] || 0; if (left > 0.3 && !(U.t > 0)) { U.n++; U.k = c.kind; U.t = left; } else if (U.t > 0) { U.t = left; if (!(left > 0)) U.k = null; } } // (남의 필살기)
   // 너무 멀면(복귀·처음) 바로 옮김
-  if (!t.seen || Math.hypot(t.x - c.x, t.y - c.y) > 8) { c.x = t.x; c.y = t.y; c.z = t.z; c.heading = t.heading; c.pitch = t.pitch; c.roll = t.roll; }
+  if (!t.seen || (Math.hypot(t.x - c.x, t.y - c.y) > 8 && !carried(c))) { c.x = t.x; c.y = t.y; c.z = t.z; c.heading = t.heading; c.pitch = t.pitch; c.roll = t.roll; }
   t.seen = true;
 }
 // 물리 스텝마다 남의 차: 받은 속도로 앞으로 + 받은 자리로 조금씩 당김 (부딪혀 밀려도 곧 제자리로)
 export function proxyStep(c, dt, track) {
   const t = c.net;
   if (!t || !t.seen) return;
+  if (carried(c)) { c.tow = null; carriedStep(c, dt, track); return; } // (필살기: 던져지는 동안은 이 기기에서 셈)
   const ch = Math.cos(c.heading), sh = Math.sin(c.heading);
   c.x += (c.u * ch - c.v * sh) * dt; c.y += (c.u * sh + c.v * ch) * dt; c.heading += c.r * dt;
   const th = Math.cos(t.heading), ts = Math.sin(t.heading);
@@ -229,6 +231,11 @@ export class Online extends Emitter {
       }
       else if (d.t === 'kick' && d.a === `p${L.slot}` && typeof d.b === 'string') { // (오토바이 발차기: 받고, 다른 친구들에게 전함)
         const m = { t: 'kick', a: d.a, b: d.b, s: d.s < 0 ? -1 : 1 };
+        this.emit('ctl', m);
+        for (const L2 of this.links.values()) if (L2 !== L) this._send(L2.ctl, m);
+      }
+      else if (d.t === 'throw' && d.a === `p${L.slot}` && typeof d.b === 'string') { // (필살기: 친구 로봇이 앞차를 움켜쥠 — 받고, 다른 친구들에게 전함)
+        const m = { t: 'throw', a: d.a, b: d.b };
         this.emit('ctl', m);
         for (const L2 of this.links.values()) if (L2 !== L) this._send(L2.ctl, m);
       }
@@ -452,6 +459,8 @@ export class Online extends Emitter {
   }
   // (오토바이 발차기) 내 기기가 모는 오토바이 a가 b를 왼쪽(1)·오른쪽(−1)으로 참
   sendKick(m) { const x = { t: 'kick', a: m.a, b: m.b, s: m.s }; if (this.role === 'guest') this.toHost(x); else this.broadcast(x); }
+  // (필살기) 내 기기가 모는 로봇 a가 b를 움켜쥠 → 다들 그때부터 같은 셈으로 던져짐
+  sendThrow(m) { const x = { t: 'throw', a: m.a, b: m.b }; if (this.role === 'guest') this.toHost(x); else this.broadcast(x); }
   // (v0.160) 내 기기가 모는 차 a가 RC카 b를 조종하는 사람을 침 (v = 치던 빠르기 x·y m/s)
   sendOwn(m) { const x = { t: 'own', a: m.a, b: m.b, v: vec2(m.v) }; if (this.role === 'guest') this.toHost(x); else this.broadcast(x); }
   // (v0.047 점수 합산) 방장 → 다들: 남은 시간·레이스 끝(최종 순위)·점수 / 친구 → 방장: 내 차 기록

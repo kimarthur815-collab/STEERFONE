@@ -11,6 +11,7 @@ import { RULES, LOOSE, OFF } from '../damage.js';
 import { VERSION } from '../version.js';
 import { Dance } from './dance.js';
 import { DriftPose } from '../driftpose.js';
+import { ThrowPose, poseMix } from '../ult/throwpose.js'; // (필살기 '던지기')
 import { fixLamps } from './lampfix.js';
 import { buildGuts } from './guts.js';
 
@@ -24,6 +25,7 @@ export const GAME = {
   legOut: 0.25, // 달리기 다리 벌림 (rad, 엉덩이에서 바깥으로 약 14°) — 사용자 "달리기에 다리 겹치는 거": 믹사모 달리기는 발이 한 줄로 떨어져 두꺼운 로봇 다리가 서로 겹침
   lean: [0.012, 0.2], // 로봇이 도는 쪽으로 기울기 (옆 가속도 1m/s²마다 rad, 최대)
   morph: 1.5, // 변신 시간 (초) — 사용자 결정. 부스트가 켜져 있는 동안 로봇 쪽으로, 꺼지면 같은 빠르기로 되돌아옴
+  quick: 0.44, // 필살기로 뛰어드는 동안의 변신 시간 (초)
   back: 0.083, // 모델을 이만큼 뒤로: 뒷바퀴 축이 물리(스포츠카) 뒷바퀴 자리(가운데에서 1.4m 뒤)에 오게
   idle: [0.8, 3, 0.35], // (v0.093 사용자 "로봇 상태에서 가만히 있으면 멈추게") 초속 idle[0]m 밑이면 똑바로 서고 idle[1]m부터 달리기, 바뀌는 데 idle[2]초쯤
   farPx: 90, // 차 길이가 화면에서 이만큼(픽셀) 밑으로 작아지면 먼 모양
@@ -294,6 +296,8 @@ export class ClassicCar extends THREE.LOD {
   matOf(i) { return this.carMats[CAR_KINDS.indexOf(this.kit.car.parts[i].mat)]; }
   setLodK(k) { this.levels[1].distance = (k * CLASSIC.carLength) / GAME.farPx; } // (scene.js _lodK: 1m가 1m 거리에서 몇 픽셀)
   setDistances() {} // (CarLOD와 같은 자리 — 거리는 setLodK로)
+  // (필살기) 지금 자세의 발 가운데 (화면 좌표). i: 0 왼발 · 1 오른발
+  footAt(i, out) { this.updateWorldMatrix(true, false); this.rig.updateWorldMatrix(false, false); out.setFromMatrixPosition(this.feet[i].J.matrixWorld).applyMatrix4(this.kit.run.A); out.x += this.kit.tf.robotX; out.y = Math.max(0, out.y - 0.15); return out.applyMatrix4(this.rig.matrixWorld); }
   setLivery(lv) { this.tint.set(lv.base || '#ffffff'); this.userData.look.color = this.tint.toArray(); }
   setWheels(spin, steer = 0) { this._drv.spin = spin; this._drv.steer = steer; }
   setLamps(a) { this.kit.setLamps(a); }
@@ -301,7 +305,7 @@ export class ClassicCar extends THREE.LOD {
   // 매 프레임 (자리·방향·바퀴를 넣은 뒤): o.robot(v0.081 변신 게이지로 켠 로봇) 쪽으로 변신, 부서진 부품, 로봇이면 똑바로 섬
   drive(o, dt, time) {
     const kit = this.kit, want = o && o.robot ? 1 : 0;
-    this.k += Math.max(-dt / GAME.morph, Math.min(dt / GAME.morph, want - this.k));
+    const mt = o && o.th > 0 && want ? GAME.quick : GAME.morph; this.k += Math.max(-dt / mt, Math.min(dt / mt, want - this.k));
     const t = this.k;
     const run = t > 0.1 ? this._run(o, dt) : null; // (로봇이 일어나기 시작할 때부터 달림)
     if (t > 0 || this._dirty) { kit.tf.apply(t, time, this.carBones, this.robotBones, this._drv, run); this._dirty = t > 0; }
@@ -365,8 +369,10 @@ export class ClassicCar extends THREE.LOD {
     // (v0.145) 드리프트: 달리던 자세에서 미끄러지며 버티는 자세로 (뼈를 잠깐 바꿔 쓰고 되돌림 — 달리기 셈이 안 흐트러지게)
     const dk = (this.dp || (this.dp = new DriftPose())).update(o, dt, dn !== null), dA = Math.abs(dk), sl = dA > 0.01 && dn === null;
     if (sl) { if (!this.dance) this.dance = new Dance(R.scene, this.rigRoot); this._dt = (this._dt || 0) + dt; this.dance.slide(dA * dA * (3 - 2 * dA), dk, this._dt); this.rigRoot.updateMatrixWorld(true); }
+    // (필살기) 앞차를 던지는 자세
+    const tw = o && dn === null ? poseMix(o.th || 0) : 0; if (tw > 0) { if (!this.dance) this.dance = new Dance(R.scene, this.rigRoot); if (!this.thp) this.thp = new ThrowPose(this.dance, R.scene, this.rigRoot, R.A, GAME.back); if (sl) this.dance.restore(); this.thp.apply(o.th, o.tk, tw); this.rigRoot.updateMatrixWorld(true); mv = Math.max(mv, tw); }
     // 발 디딤: 발끝 뼈가 (지금까지 가장 낮았던 높이 + 18cm) 밑으로 내려오는 순간 (먼지 — wreck.js)
-    if (dt > 0 && dn === null && dA < 0.4) for (const f of this.feet) {
+    if (dt > 0 && dn === null && dA < 0.4 && !(tw > 0)) for (const f of this.feet) {
       const p = this._fp || (this._fp = new THREE.Vector3());
       p.setFromMatrixPosition(f.J.matrixWorld).applyMatrix4(R.A);
       f.y = p.y; f.min = Math.min(f.min, p.y);
@@ -381,11 +387,12 @@ export class ClassicCar extends THREE.LOD {
       this.pose.pos[j].copy(rest[j]).sub(R.p0[j]).applyQuaternion(q).add(P.applyMatrix4(R.A));
       if (mv < 1) { this.pose.pos[j].lerpVectors(rest[j], this.pose.pos[j], mv); q.slerpQuaternions(STAND, q, mv); } // 서 있는 자세(차렷)와 섞음
     });
-    if (sl) { // 낮은 발이 땅에 닿게
+    if (tw > 0) this.dance.restore();
+    else if (sl) { // 낮은 발이 땅에 닿게
       let lo = 9; this.feet.forEach((f, i) => { lo = Math.min(lo, P.setFromMatrixPosition(f.J.matrixWorld).applyMatrix4(R.A).y - R.footRest[i]); }); lo *= dA; this._slo = lo;
       for (const q of this.pose.pos) q.y -= lo;
     }
-    if (sl) { if (this.dp.puff(dt)) (this.slideAt || (this.slideAt = [])).push((this._sv || (this._sv = new THREE.Vector3())).setFromMatrixPosition(this.feet[dk > 0 ? 1 : 0].J.matrixWorld).applyMatrix4(R.A).clone()); this.dance.restore(); }
+    if (sl && !(tw > 0)) { if (this.dp.puff(dt)) (this.slideAt || (this.slideAt = [])).push((this._sv || (this._sv = new THREE.Vector3())).setFromMatrixPosition(this.feet[dk > 0 ? 1 : 0].J.matrixWorld).applyMatrix4(R.A).clone()); this.dance.restore(); }
     return this.pose;
   }
 

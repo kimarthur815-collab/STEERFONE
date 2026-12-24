@@ -6,11 +6,12 @@ const e = src.findIndex((l) => l.startsWith('const jumpCam = (c) =>'));
 const code = src.slice(s, e + 1).join('\n');
 const cls = () => { const set = new Set(); return { toggle(c, on) { on ? set.add(c) : set.delete(c); }, contains: (c) => set.has(c), add: (c) => set.add(c), remove: (c) => set.delete(c) }; };
 const els = { cine1: { classList: cls() }, cine2: { classList: cls() } };
-const env = { split: false, online: false, p2car: null, sounds: [] };
+const env = { split: false, online: false, p2car: null, sounds: [], player: {} };
 const f = new Function('env', 'els', `
   const document = { body: { classList: (${cls.toString()})() } };
   const $ = (id) => els[id];
   const isSplit = () => env.split; let p2car; let race = null; let paused = false;
+  const RELEASE = 0.8, carried = (c) => !!(c && (c.held || c.thrown)), player = env.player; // (필살기 js/ult/classic.js)
   const driving = () => true; const sfx = { play: (k) => env.sounds.push(k) }; const MIX = {};
   const track = { gap: [100, 140], length: 1000, wallHalf: 10, seg: 1, count: 1000, x: new Array(1000).fill(0), y: new Array(1000).fill(0), z: new Array(1000).fill(0), tx: new Array(1000).fill(1), ty: new Array(1000).fill(0) };
   ${code}
@@ -44,4 +45,9 @@ G.jumpCheck(p1); check('solo jump slows', G.slomoScale(0.3) < 0.6 && G.body.clas
 G.jumpReset(); G.slomoScale(0.01);
 // 5 온라인: 사고 연출 없음
 G.set({ online: true }); G.SMS[0].cool = 0; G.slomoCheck(p1, 30); check('online crash none', G.SMS[0].t < 0 && G.slomoScale(0.1) === 1);
+G.set({ online: false }); G.slomoEnd(); G.slomoScale(0.01);
+// 6 필살기: 로봇에게 던져지는 동안 옆 카메라 + 검은 띠, 시간은 그대로 (2인용은 그 사람 반쪽만)
+env.player.held = { t: 0.4 }; check('thrown solo: bars, side cam, no slowdown', G.slomoScale(0.1) === 1 && G.body.classList.contains('cine') && G.crashCam(env.player).held);
+env.player.held = null; env.player.thrown = { t: 0.5, T: 1.5 }; const k1 = G.crashCam(env.player).k; env.player.thrown.t = 1; check('thrown cam turns on', G.crashCam(env.player).k > k1); env.player.thrown = null; G.slomoScale(0.1); check('thrown ends', !G.body.classList.contains('cine') && !G.crashCam(env.player));
+env.split = true; const q2 = car(3); q2.thrown = { t: 0.2, T: 1.5 }; G.set({ p2car: q2 }); G.slomoScale(0.1); check('thrown split: that half only', els.cine2.classList.contains('on') && !els.cine1.classList.contains('on'));
 if (!ok) process.exit(1); console.log('slomo ok');

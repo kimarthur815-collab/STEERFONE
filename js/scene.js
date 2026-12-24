@@ -108,11 +108,14 @@ const JUMP_BIKE = { ...JUMP_CAM, r: JUMP_CAM.r * BIKE_CAM.jump, h: 3.6, look: 0.
 //   (고가 밑 나무가 상판을 뚫고 나오거나 옆 카메라가 나무에 가리지 않게)
 const JUMP_CLEAR = { before: 50, after: 90, side: 22 };
 const CRASH_FEEL = { flash: [9, 0.04, 0.5], ca: [6, 18], flashFade: 9, caFade: 4.5, cam: { r: 7.2, h: 2.0, from: 1.9, turn: 0.75 } }; // (cam 각: 0 = 차 뒤, π = 차 앞)
+// (필살기 '던지기') 던지는 로봇을 따라가는 화면: 낮게 물러나 조금 옆에서 올려다봄 → 들린 차가 머리 위로 넘어와 카메라 위로 지나감 (임시값: 옆·높이·뒤 m, 위아래 각 rad, 로봇 쪽으로 돌리는 몫, 바뀌는 빠르기 [들어갈 때, 나올 때])
+//   HELD: 붙잡혀 날아가는 차를 모는 사람 화면 — 옆에서 로봇과 차를 같이 봄 (각: 0 = 뒤, π = 앞)
+export const THROW_CAM = { x: 2.6, up: 1.25, back: 9.2, pitch: 0.17, aim: 0.85, rate: [9, 3.2] }, HELD_CAM = { r: 10.5, h: 1.6, from: 1.5, turn: 0.95 };
 const CHASE_FEEL = { kmh: [40, 230], back: 0.6, up: -0.65, fov: 18, vMax: 78, blur: 1.8, blurIn: 0.27, long: 0.09, longMax: [-0.7, 1.1], lat: 0.055, latMax: 0.75, w: 5, z: 0.55 };
 // (v0.042 한 화면 2인용) 사람마다 따로인 것: 카메라·미니맵·카메라 흔들림 상태
 const AXIS_Z = new THREE.Vector3(0, 0, 1);
 const RIG_KEYS = ['car', 'cam', 'camera', '_camYaw', '_hbCam', '_camX', '_camY', '_camLift', '_spd3', '_bkK', '_flK', '_cs', '_bst', '_flash', '_ca', '_fovKick', '_hbWas', '_glWas', '_hNow', '_vMax',
-  'navCanvas', '_navI', '_cwK', '_cwA', '_small', '_rdK', '_rdT', '_rdD', '_rdL', '_rdA', '_ln', '_lnV'];
+  'navCanvas', '_navI', '_cwK', '_cwA', '_small', '_rdK', '_rdT', '_rdD', '_rdL', '_rdA', '_ln', '_lnV', '_lpWas', '_thK', '_thP', '_qk', '_qt', '_thS'];
 // 코스 지도 (v0.170 사용자가 고른 새 화면: 판 없이 코스 전체를 선으로): 캔버스 크기, 커브로 칠 반지름·합칠 거리, 급커브 반지름, 선 굵기
 const NAV = { w: 480, h: 360, curveR: 110, merge: 40, hairpinR: 50, pad: 20, line: 9 };
 
@@ -1703,6 +1706,7 @@ export class World {
     if (dash && dash.hb && !this._hbWas) this._fovKick = 1;
     this._hbWas = !!(dash && dash.hb);
     if (dash && dash.gl && !this._glWas && !calm) { this._fovKick = 1.6; this._ca = Math.max(this._ca || 0, 0.85); } this._glWas = !!(dash && dash.gl); // (v0.163 8비트 글리치: 확 넓어지며 색이 갈라짐)
+    if (dash && dash.leap && !this._lpWas && !calm) this._fovKick = 1.5; this._lpWas = !!(dash && dash.leap); // (필살기: 앞차로 뛰어듦)
     this._fovKick = (this._fovKick || 0) * Math.exp(-dt * 3.5);
     // (v0.048) 부스트: 켜면 시야가 확 넓어지고 가장자리가 더 흐름 (켜질 때 빨리, 꺼지면 천천히)
     const bTo = dash && dash.boost && on && kmh > 5 ? 1 : 0; // (v0.093 멈춰 선 로봇은 화면이 안 흐르게)
@@ -1816,7 +1820,8 @@ export class World {
     this.cam.position.set(k3.x, k3.up + 2.4 * (this._tall || 0), k3.back + 3.2 * (this._tall || 0)); // (v0.080 클래식 로봇: 위·뒤로)
     if (fm && fm.sled) { this.cam.position.z += SLED_CAM.back; this.cam.position.y += SLED_CAM.up; k3.pitch += SLED_CAM.pitch; }
     if (this._small > 0.01) { const C = RC_CAM, k = this._small, back = this.cam.position.z; this.cam.position.set(k3.x * (1 - 0.4 * k), k3.up + (C.up + (k3.up - CHASE.up) * 0.4 - k3.up) * k, back + (C.back + (back - CHASE.back) * 0.5 - back) * k); k3.pitch += C.pitch * k; } // (v0.131 RC카: 낮고 가까이)
-    this.cam.rotation.set(k3.pitch, 0, this.viewRoll); // (폰 한 대 모드: 폰을 돌려도 세상은 수평)
+    const thYaw = this._throwCam(fm && fm.classic ? (split || watchOut ? others[watch] : meV) : null, k3, dt); // (필살기 '던지기')
+    this.cam.rotation.set(k3.pitch, thYaw, this.viewRoll); // (폰 한 대 모드: 폰을 돌려도 세상은 수평)
     const ln = bikeTilt(this, fm && fm.bike ? fm.lean * (1 - fm.fall) : 0, dt, this.camK || 1);
     if (ln) { // (v0.162) 바퀴가 땅에 닿은 앞뒤 축을 중심으로 카메라 자리와 방향을 같이 돌림
       const c = Math.cos(ln), s = Math.sin(ln), p = this.cam.position, x = p.x, y = p.y; p.x = x * c - y * s; p.y = x * s + y * c;
@@ -1856,7 +1861,7 @@ export class World {
       this.cam.position.copy(this.car.worldToLocal(wp));
       this._camLift = 0;
     } else if (opt.crash && !(fm && fm.bike && fm.down)) { // (v0.049 큰 사고 슬로모션) 차 옆 앞에서 차를 보며 천천히 돎 — 왼쪽·오른쪽은 사고마다
-      const CC = CRASH_FEEL.cam; if (this.city && !(this._cwA && this._cwA.k <= opt.crash.k)) this._cwA = this._crashAngle(CC, opt.crash.side); if (this._cwA) this._cwA.k = opt.crash.k; // (도시: 빌딩 밖에서 깨진 창이 보이게)
+      const CC = opt.crash.held ? HELD_CAM : CRASH_FEEL.cam; if (this.city && !(this._cwA && this._cwA.k <= opt.crash.k)) this._cwA = this._crashAngle(CC, opt.crash.side); if (this._cwA) this._cwA.k = opt.crash.k; // (도시: 빌딩 밖에서 깨진 창이 보이게)
       const th = this._cwA ? this._cwA.from + this._cwA.turn * opt.crash.k : opt.crash.side * (CC.from + CC.turn * opt.crash.k);
       this.cam.position.set(CC.r * Math.sin(th), CC.h, CC.r * Math.cos(th)); // (차 기준: 각 0 = 바로 뒤)
       this.cam.rotation.set(-Math.atan2(CC.h - 0.6, CC.r), th, 0); // 차 가운데를 봄
@@ -1922,6 +1927,16 @@ export class World {
     return crashAngle((a) => this._wallFree(v.set(CC.r * Math.sin(a), CC.h, CC.r * Math.cos(a))), side, CC.from, CC.turn, wall);
   }
   // (도시) 카메라와 차 사이에 건물 벽이 있으면 벽 앞까지 당기고, 가까운 만큼 위에서 내려다봄. 당길 땐 바로, 풀 땐 천천히
+  // (필살기 '던지기') v = 따라가는 클래식의 보기. 카메라 자리(this.cam)와 k3.pitch를 바꾸고 옆으로 돌릴 각을 돌려줌
+  _throwCam(v, k3, dt) {
+    const C = THROW_CAM, tp = v ? v.th || 0 : 0, on = tp > 0.5 && tp < 3.55 ? 1 : 0, was = this._thP || 0, p = this.cam.position; this._thP = tp;
+    if (tp >= 1 && was < 1 && was > 0) { this._qk = 1; this._qt = 0; } if (tp >= 3 && was < 3 && was > 1) { this._qk = Math.max(this._qk || 0, 0.55); this._qt = 0; } // 쿵: 내려앉을 때 · 놓을 때
+    if (on && !(this._thK > 0.02)) this._thS = (v.d || 0) > 0 ? 1 : -1; // (길 가운데 쪽으로 비켜서 봄: + = 오른쪽)
+    this._thK = (this._thK || 0) + (on - (this._thK || 0)) * (1 - Math.exp(-dt * C.rate[on ? 0 : 1])); const k0 = this._thK, k = k0 * k0 * (3 - 2 * k0); let yaw = 0;
+    if (k > 0.002) { const x = C.x * this._thS; p.x += (x - p.x) * k; p.y += (C.up - p.y) * k; p.z += (C.back - p.z) * k; k3.pitch += (C.pitch - k3.pitch) * k; yaw = Math.atan2(x, C.back) * C.aim * k; }
+    if (this._qk > 0.01) { this._qt += dt; this._qk *= Math.exp(-dt * 6.5); p.y -= 0.24 * this._qk * Math.cos(this._qt * 34); p.x += 0.07 * this._qk * Math.sin(this._qt * 41); }
+    return yaw;
+  }
   _wallCam(dt) {
     const p = this.cam.position, d = Math.hypot(p.x, p.z), y = p.y, a = Math.atan2(p.x, p.z), k = Math.max(0.06, this._wallFree(p, true)), was = this._cwK ?? 1; this.cam.rotation.y += Math.atan2(p.x, p.z) - a; // (옆으로 밀린 만큼 차 쪽으로 돌아봄)
     this._cwK = k < was ? k : was + (k - was) * (1 - Math.exp(-dt * 3)); if (this._cwK > 0.995) return;

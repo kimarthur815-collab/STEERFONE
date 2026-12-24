@@ -4,6 +4,10 @@ import { Car } from '../js/car.js';
 import { CarStats } from '../js/score.js';
 import { ULT, FILL, ultReset, ultAll, ultFill, ultOn, ultHas } from '../js/ult/ult.js';
 import { FIRE } from '../js/ult/sport.js';
+import { THROW, RELEASE, throwPhase, grab, heldAt, gripOf } from '../js/ult/classic.js';
+import { Track } from '../js/track.js';
+import { Online, packCar, applyCar, proxyStep } from '../js/online.js';
+import { Recorder } from '../js/replay.js';
 
 const DT = 1 / 240, flat = null;
 const mk = (id, kind, x, y = 0, u = 40) => { const c = new Car(); c.kind = kind; c.reset(x, y, 0); c.u = u; c.meta = { id }; c.stats = new CarStats(); ultReset(c); return c; };
@@ -58,5 +62,50 @@ const burn = (kind, y, o = {}) => {
 { // 타는 동안 느려짐: 같은 힘으로 달려도 안 타는 차보다 뒤처짐 (평지 시험 코스)
   const { Track } = await import('../js/track.js'); const T = new Track(), run = (hot) => { const c = new Car(); c.kind = 'sport'; c.abs = false; const g = 200; c.reset(T.x[g], T.y[g], Math.atan2(T.ty[g], T.tx[g]), T.z[g]); c.hint = g; c.u = 50; for (let i = 0; i < 240; i++) { if (hot) c.burnK = 1; c.step(DT, { steer: 0, gas: 1, brake: 0 }, T); } return c.u; };
   const cold = run(false), hot = run(true); assert.ok(cold - hot > 3 && hot > FIRE.floor, `${cold.toFixed(1)} → ${hot.toFixed(1)}`);
+}
+// 클래식 '던지기' (진짜 코스에서)
+{
+  const T = new Track(), at = (c, i, d = 0, kmh = 150) => { i = (i + T.count) % T.count; c.reset(T.x[i] - T.ty[i] * d, T.y[i] + T.tx[i] * d, Math.atan2(T.ty[i], T.tx[i]), T.z[i]); c.hint = i; c.trackS = T.s[i]; c.trackD = d; c.u = kmh / 3.6; c.gear = 4; };
+  const go = (c, v) => { const j = (c.hint + 9 + Math.round(c.kmh / 11)) % T.count, d = Math.atan2(T.y[j] - c.y, T.x[j] - c.x) - c.heading, w = Math.atan2(Math.sin(d), Math.cos(d)); return { steer: Math.max(-1, Math.min(1, -2.6 * w)), gas: c.kmh < v ? 1 : 0, brake: 0 }; };
+  const run = (cars, X, sec, f = null) => { for (let i = 0; i < sec / DT; i++) { X.now += DT; X.t += DT; for (const c of cars) if (!c.remote) c.step(DT, go(c, 150), T); ultAll(cars, T, DT, X); if (f && f(i) === false) return; } };
+  const gap = (a, b) => { let d = b.trackS - a.trackS; return d - Math.round(d / T.length) * T.length; };
+  const pair = (kind = 'sport', m = 30, i = 200) => { const a = mk('a', 'classic', 0), b = mk('b', kind, 0); at(a, i, -1); at(b, i + Math.round(m / T.seg), 2); ultFill(a, 1000); return [a, b]; };
+  { // 앞에 던질 차가 없으면 안 켜지고 게이지는 그대로
+    const [a, b] = pair(); at(b, 200 + 300); a.ult.req = true; const X = ctx(); run([a, b], X, 0.1); assert.ok(!ultOn(a)); assert.equal(a.ult.g, 1); assert.equal(a.ult.nos, 1); assert.equal(X.ev.length, 0);
+    at(b, 200 - 20); a.ult.req = true; run([a, b], X, 0.1); assert.ok(!ultOn(a), '뒤차는 안 던짐');
+    for (const f of [(c) => { c.robotOn = true; }, (c) => { c.bigT = 5; c.kind = 'rc'; }, (c) => { c.safeT = 1; }, (c) => { c.dmg.blast(); }]) { const [p, q] = pair(); f(q); p.ult.req = true; ultAll([p, q], T, DT, ctx()); assert.ok(!ultOn(p), '못 던지는 상대'); }
+  }
+  for (const kind of ['sport', 'horse', 'sled', 'bike', 'rc', 'runner', 'bit', 'classic']) { // 뛰어들어 움켜쥐고 넘겨 던짐 → 뒤로 날아가 바퀴로 내려앉음
+    const [a, b] = pair(kind), X = ctx(), got = []; X.grab = (p, q) => got.push([p, q]); a.ult.req = true; let top = 0, last = null, far = 0, seen = 0, landed = 0; const g0 = gap(a, b);
+    run([a, b], X, 3.6, () => { const c = [b.x, b.y, b.z]; if (last) far = Math.max(far, Math.hypot(c[0] - last[0], c[1] - last[1], c[2] - last[2])); last = c; seen = Math.max(seen, throwPhase(a)); if (b.held || b.thrown) { top = Math.max(top, b.z - T.z[b.hint]); assert.ok(b.passT > 0 && b.dmg.god, '들려 있는 동안은 안 부딪힘'); } else if (b.tosses && !landed) landed = X.now; });
+    assert.equal(got.length, 1, `${kind} 움켜쥠`); assert.ok(g0 > 20 && gap(a, b) < -20, `${kind} 뒤로 ${gap(a, b).toFixed(1)}`); assert.ok(top > 5 && top < 13, `${kind} 높이 ${top.toFixed(1)}`); assert.ok(far < 1, `${kind} 껑충 ${far.toFixed(2)}`); assert.ok(seen > 3.9);
+    assert.ok(landed > 1.5 && landed < 3.4, `${kind} ${landed}`); assert.ok(!b.held && !b.thrown && Math.abs(b.pitch) < 0.4 && !b.dmg.god, kind); assert.ok(b.dmg.hp < 95 && b.dmg.hp > 40, `${kind} 내구도 ${b.dmg.hp}`); assert.equal(b.stats.by, 'a', '던진 쪽이 깎은 것'); assert.ok(b.u > 2 && Number.isFinite(b.x)); assert.ok(a.robotOn && a.dmg.hp === 100);
+    run([a, b], X, 1.2); assert.ok(!ultOn(a) && !a.robotOn && a.ultF === 1, `${kind} 끝나면 차로`); assert.equal(a.th, null);
+  }
+  { // 뛰어드는 사이에 상대가 못 던질 차가 되면 게이지를 돌려줌
+    const [a, b] = pair(); a.ult.req = true; const X = ctx(); run([a, b], X, 0.2); assert.ok(ultOn(a) && throwPhase(a) > 0 && throwPhase(a) < 1); b.robotOn = true; ultAll([a, b], T, DT, X); assert.ok(!ultOn(a) && !a.robotOn); assert.equal(a.ult.g, 1);
+  }
+  if (T.gap) for (const v of [90, 150, 200]) for (let i = -110; i < 10; i += 12) { // 점프대·끊긴 길에는 안 내려앉음
+    const [a, b] = pair('sport', 20, Math.round(T.gap[0] / T.seg) + i); if (T.inGap(b.trackS) || T.inGap(a.trackS)) continue; a.u = b.u = v / 3.6; a.ult.req = true; let was = false, ok = null; run([a, b], ctx(), 3.6, () => { if (b.thrown) was = true; else if (was) { ok = !T.inGap(b.trackS) && Math.abs(b.trackD) < T.roadHalf; return false; } return true; }); assert.ok(ok !== false, `점프대 ${v} ${i}`);
+  }
+  { // 온라인: 남의 로봇이 움켜쥐었다는 소식을 받으면 그때부터 이 기기에서 같은 셈으로 (남의 차 자리는 고정해 둠)
+    const [a, b] = pair('sport', 4); a.remote = true; a.ult.t = 3.7; a.ult.k = 'classic'; a.robotOn = true; grab(a, b); const X = ctx(); let t = 0; run([a, b], X, 3.2, () => { a.ult.t = Math.max(0.5, a.ult.t); if (b.held || b.thrown) t += DT; }); assert.ok(t > RELEASE + 1 && !b.held && !b.thrown); assert.ok(b.dmg.hp < 95); assert.equal(b.stats.by, 'a');
+  }
+  { // 온라인: 던지는 쪽 화면 — 남의 차가 던져지는 동안은 받은 자리로 안 끌려가고 이 기기에서 날아감 → 내려앉은 뒤 다시 받은 자리로
+    const [a, b] = pair('sport', 6), X = ctx(); b.remote = true; const pk = () => { const q = packCar(b); q[0] = b.x + 30; return q; }; applyCar(b, packCar(b)); a.ult.req = true; let far = 0, last = null, hp = b.dmg.hp;
+    run([a, b], X, 3.4, (i) => { proxyStep(b, DT, T); if (b.held || b.thrown) { if (i % 8 === 0) applyCar(b, pk()); if (last) far = Math.max(far, Math.hypot(b.x - last[0], b.y - last[1])); last = [b.x, b.y]; } else last = null; }); assert.ok(b.tosses === 1 && far < 1, `${far}`); assert.equal(b.dmg.hp, hp, '내구도는 그 차를 모는 기기가');
+  }
+  { // 온라인 소식: 친구가 움켜쥔 것을 방장이 받고 다른 친구에게 전함 · 남의 이름으로 보낸 것은 버림
+    const conn = (peer) => { const h = {}, sent = []; return { peer, metadata: { role: 'racer', ch: 'ctl', ver: '9', map: 'desert', car: 'rc', color: 0 }, open: true, sent, on(e, f) { (h[e] ||= []).push(f); }, send(m) { sent.push(m); }, close() {}, fire(e, ...a) { for (const f of h[e] || []) f(...a); } }; };
+    const h = {}, on = new Online({ code: 'HOST1', on(e, f) { h[e] = f; } }, '9', 'desert'), got = []; on.create(); on.on('ctl', (m) => got.push(m)); const [p, q] = ['steerfone-AAA', 'steerfone-BBB'].map((n) => { const c = conn(n); h.racer(c); c.fire('open'); return c; });
+    p.fire('data', { t: 'throw', a: 'p1', b: 'a0' }); p.fire('data', { t: 'throw', a: 'p2', b: 'p1' }); const M = { t: 'throw', a: 'p1', b: 'a0' }; assert.deepEqual(got, [M]); assert.deepEqual(q.sent.filter((m) => m.t === 'throw'), [M]); assert.equal(p.sent.filter((m) => m.t === 'throw').length, 0); on.sendThrow({ a: 'p0', b: 'p2' }); assert.deepEqual(q.sent.at(-1), { t: 'throw', a: 'p0', b: 'p2' }); for (const L of on.links.values()) clearInterval(L.timer);
+  }
+  { // 리플레이: 로봇의 단계는 이어서, 끝나면 바로 0 · 뒤집히는 차의 앞뒤 각은 짧은 쪽으로
+    const R = new Recorder(); R.reset(1); for (let i = 0; i < 60; i++) { const t = i / 30; R.sample(t, [{ x: 0, y: 0, z: 0, pitch: Math.atan2(Math.sin(t * 7), Math.cos(t * 7)), th: t < 1 ? t * 3.9 : 0, tk: 4 }]); } const o = R.pose(0, 0.5167, {}); assert.ok(Math.abs(o.th - 0.5167 * 3.9) < 0.02 && o.tk === 4); assert.ok(R.pose(0, 0.985, {}).th < 0.1 || R.pose(0, 0.985, {}).th > 3.6);
+    for (let t = 0.1; t < 1.9; t += 0.013) { const e = R.pose(0, t, {}).pitch - t * 7; assert.ok(Math.abs(Math.atan2(Math.sin(e), Math.cos(e))) < 0.03, `${t}`); }
+  }
+  { // 손과 쥔 자리: 움켜쥔 동안 꽁무니 바로 뒤에 서고, 놓을 땐 머리 위
+    const H = { g: gripOf('sport'), d0: gripOf('sport')[0] + THROW.stand }, p = heldAt(0, H), q = heldAt(RELEASE, H, {}); assert.ok(Math.abs(p.f - H.d0) < 0.01 && p.z === 0 && p.p === 0); assert.ok(q.p > 1.4 && q.z > 5);
+  }
 }
 console.log('ult ok');

@@ -50,6 +50,7 @@ import { codeText } from './roomcode.js'; // (v0.179 방 코드 칸)
 import { asset, FILES } from './assets.js';
 import { nap, prepare, mark } from './warm.js';
 import { ULT, ultAll, ultReset, ultOn, ultHas, ultName, ultStart } from './ult/ult.js'; // (필살기)
+import { GRIPS, RELEASE, grab, throwable, throwPhase, carried } from './ult/classic.js';
 import { ULT_VIEW } from './ult/view.js';
 import { UltHud } from './ult/hud.js';
 
@@ -62,7 +63,7 @@ if (TOUCH || /[?&]touch\b/.test(location.search)) document.body.classList.add('t
 autoFullscreen('landscape');
 
 // 필살기 (만드는 중): 여덟 탈것 것이 다 될 때까지는 주소 뒤에 ?ult 를 붙였을 때만 나옴
-const ULTS = { on: /[?&]ult\b/.test(location.search), now: 0, ev: [], hud: [null, null] }; ULT_VIEW.on = sfx.ult = ULTS.on;
+const ULTS = { on: /[?&]ult\b/.test(location.search), now: 0, ev: [], hud: [null, null], was: [{ n: 0, g: 0, c: null }, { n: 0, g: 0, c: null }] }; ULT_VIEW.on = sfx.ult = ULTS.on;
 
 // 맵 (v0.044): 해안 고가 / 서킷 … — 메뉴에서 고르면 이 기기에 기억
 // (v0.202 사용자 "로딩시간 1초로 아예 기다릴 일 없게") 코스와 세상은 처음 화면이 뜬 뒤에 뒤에서 잘게 나눠 만듦 (아래 makeMap). 맵을 바꾸면 페이지는 그대로 두고 맵만 갈아 끼움 (swapMap)
@@ -1568,6 +1569,7 @@ onlineNet.on('ctl', (d) => {
   else if (d.t === 'pick') pickMsg(d); // (v0.220 다 같이 탈것 고르기)
   else if (d.t === 'swap') swapMsg(d); // (v0.150 남의 자리 뺏기)
   else if (d.t === 'kick') kickMsg(d); // (남의 오토바이 발차기)
+  else if (d.t === 'throw') throwMsg(d); // (필살기: 남의 로봇이 앞차를 움켜쥠)
   else if (d.t === 'own') ownMsg(d); // (v0.160 남의 차가 RC카 조종하는 사람을 침)
   else if (d.t === 'surv') survMsg(d); // (v0.148 온라인 서바이벌: 방장이 정한 탈락·우승)
   else if (d.t === 'map') { // (v0.202 방장이 맵을 바꿈 → 나도 그 맵으로 갈아 끼우고 기다림. gp: 그랑프리 다음 맵)
@@ -1685,7 +1687,7 @@ function phoneHud(now) {
   [[P1, player], [P2, isSplit() ? p2car : null]].forEach(([P, c], i) => {
     if (PH.link[i] !== P.link) { PH.link[i] = P.link; PH.last[i] = ''; }
     if (!P.link || !c) return;
-    const B = c.boost, d = { t: 'hud', v: Math.round(Math.abs(c.kmh)), g: B ? Math.round(B.g * 100) : 0, b: (B && B.on) || c.big || c.sky > 0.02 ? 1 : 0, k: c.kind, r: race ? race.rankOf(c) : 0, n: race ? race.racers.length : 0, st: stuckOn(i) ? 1 : 0 }; if (ULTS.on && c.ult && ultHas(c)) { d.u = Math.floor(c.ult.g * 100); if (ultOn(c)) d.ua = Math.round((c.ult.t / ULT[c.kind].dur) * 100); } const s = JSON.stringify(d); // (v0.158 st: 걸림 → 복귀 단추 빛남)
+    const B = c.boost, d = { t: 'hud', v: Math.round(Math.abs(c.kmh)), g: B ? Math.round(B.g * 100) : 0, b: (B && B.on) || c.big || c.sky > 0.02 ? 1 : 0, k: c.kind, r: race ? race.rankOf(c) : 0, n: race ? race.racers.length : 0, st: stuckOn(i) ? 1 : 0 }; if (ULTS.on && c.ult && ultHas(c)) { d.u = Math.floor(c.ult.g * 100); if (ultOn(c)) d.ua = Math.round((c.ult.t / ULT[c.kind].dur) * 100); else if (c.ult.g >= 1 && ULT[c.kind].aim && !c.ult.aim) d.un = 1; } const s = JSON.stringify(d); // (v0.158 st: 걸림 → 복귀 단추 빛남)
     if (s !== PH.last[i]) { PH.last[i] = s; net.send(i, d); }
   });
 }
@@ -1932,6 +1934,7 @@ function viewOf(c, a) {
   v.pen = c.remote ? !!c.penOn : (c.penT || 0) > 0; // (v0.051 부정 출발 엔진 고장: 보닛 연기)
   v.robot = !!c.robotOn; // (v0.081 클래식 로봇)
   v.ult = ultOn(c); v.burn = c.remote ? !!c.burnOn : c.burnT > 0; // (필살기를 쓰는 중 · 불에 타는 중)
+  v.th = c.kind === 'classic' ? throwPhase(c) : 0; if (c.th) v.tk = GRIPS.indexOf(c.th.o.kind); v.hd = c.held ? 1 : c.thrown ? 2 : 0; v.aim = c.ult && c.ult.aim ? allCars.indexOf(c.ult.aim) + 1 : 0; // (필살기 '던지기': 로봇의 단계 · 던지는 탈것 번호 · 들렸나 1 날아가나 2 · 노리는 차 + 1)
   v.sky = c.sky; // (v0.142 썰매 하늘 날기)
   if (c.kind === 'sled') towView(c, v); // (v0.149 줄에 매인 썰매 자리)
   v.big = c.big; // (v0.135 RC카 거대화)
@@ -1951,7 +1954,7 @@ function viewOf(c, a) {
   const dh = wrap(c.heading - p.heading), dr = wrap((c.roll || 0) - (p.roll || 0));
   // (v0.038 구르는 차: 거의 수직으로 서면 방향·기울기 풀이가 반 바퀴씩 바뀜 → 그때는 섞지 않음)
   if (Math.abs(dh) > 1.2 || Math.abs(dr) > 1.2) { for (const k of LERP_KEYS) v[k] = c[k]; return v; }
-  v.x = p.x + (c.x - p.x) * a; v.y = p.y + (c.y - p.y) * a; v.z = p.z + (c.z - p.z) * a; v.pitch = p.pitch + (c.pitch - p.pitch) * a;
+  v.x = p.x + (c.x - p.x) * a; v.y = p.y + (c.y - p.y) * a; v.z = p.z + (c.z - p.z) * a; v.pitch = p.pitch + wrap(c.pitch - p.pitch) * a;
   v.roll = (p.roll || 0) + dr * a;
   v.heading = p.heading + dh * a;
   if (v.flip > p.flip && p.flip > 0) v.flip = p.flip + (c.flip - p.flip) * a; // (v0.164 오토바이 공중 회전: 느린 화면에서 툭툭 끊겨 돌던 것)
@@ -2223,12 +2226,24 @@ function physics(dt) {
 
 // ---------- 필살기 (js/ult) ----------
 function ultNewRace(c) { if (ULTS.on) ultReset(c); else c.ult = null; c.fire = null; c.burnT = c.burnK = 0; c.burnOn = false; }
-const ULT_CTX = { on: false, now: 0, t: 0, ev: null, rank: null, prog: null, ok: null, ai: null };
+// 로봇이 앞차를 움켜쥠: 던지는 로봇을 모는 기기가 정하고 온라인으로 알림 → 모든 기기가 그때부터 같은 셈으로 (js/ult/classic.js grab)
+const ultGrab = (a, b) => { if (race && race.online && onlineNet.inRoom) onlineNet.sendThrow({ a: a.meta.id, b: b.meta.id }); };
+function throwMsg(d) {
+  const a = allCars.find((c) => c.meta && c.meta.id === d.a), b = allCars.find((c) => c.meta && c.meta.id === d.b);
+  if (ULTS.on && a && b && a !== b && a.remote && a.kind === 'classic' && (b.remote ? !b.gone : throwable(b) && swapOk(b))) grab(a, b);
+}
+const ULT_CTX = { on: false, now: 0, t: 0, ev: null, rank: null, prog: null, ok: null, ai: null, grab: ultGrab };
 const ultRank = (c) => (race.racers.length > 1 ? (race.rankOf(c) - 1) / (race.racers.length - 1) : 1), ultProg = (c) => race.progress(race.racer(c)), ultRuns = (c) => !c.gone && !race.racer(c).done, ultBot = (c) => c !== player && !c.p2;
 function ultTick(cars, dt, on) {
   const X = ULT_CTX, r = !!race; X.on = on; X.now = ULTS.now += dt; X.t = r ? race.time : ULTS.now; X.ev = ULTS.ev; X.rank = r ? ultRank : null; X.prog = r ? ultProg : null; X.ok = r ? ultRuns : null; X.ai = r ? ultBot : null;
   ultAll(cars, track, dt, X);
   for (const c of ULTS.ev.splice(0)) { if (c === player) buzz([40, 30, 220]); else if (c === p2car && P2.link) net.send(1, { t: 'vib', p: [40, 30, 220] }); }
+  [player, isSplit() ? p2car : null].forEach((c, i) => { // 눌렀는데 못 씀: 까닭을 알림 · 붙잡힘: 진동
+    if (!c || !c.ult) return; const n = c.ult.nos, g = c.grabs || 0, W = ULTS.was[i];
+    if (n > W.n && W.c === c) showTip((i ? '2P ' : '') + (c.ult.no === 'tunnel' ? ko('터널 안에서는 못 던져요') : ko('앞에 던질 차가 없어요')), 1.4);
+    if (g > W.g && W.c === c) { if (!i) buzz([50, 40, 120]); else if (P2.link) net.send(1, { t: 'vib', p: [50, 40, 120] }); }
+    W.n = n; W.g = g; W.c = c;
+  });
 }
 const fireNear = (c) => { let k = 0; if (ULTS.on) for (const e of allCars) if (!e.gone && ((ultOn(e) && e.kind === 'sport') || (e.remote ? e.burnOn : e.burnT > 0))) k = Math.max(k, e === c ? 1 : 1 / (1 + ((e.x - c.x) ** 2 + (e.y - c.y) ** 2) / 200)); return k; }; // 가장 가까운 불 0~1 (소리)
 // 단추·키 (키보드 G · 2P는 ' · 폰은 동그란 게이지)
@@ -2240,7 +2255,7 @@ function ultHud(dt) {
   [player, two ? p2car : null].forEach((c, i) => {
     let H = ULTS.hud[i]; const show = run && !!c && !!c.ult && ultHas(c) && !(race && race.racer(c).done);
     if (!H) { if (!show) return; H = ULTS.hud[i] = new UltHud(i, i ? doUlt2 : doUlt); }
-    H.draw(show ? c : null, dt, { key: SOLO.on || (two ? (i ? p2Phone() : p1Phone()) : !kbMode) ? '' : i ? "'" : 'G', dur: show ? ULT[c.kind].dur : 1, name: show ? ultName(c.kind) : '', full: () => { sfx.play('ult-full', MIX.ultFull, 1, two ? (i ? 0.55 : -0.55) : 0); if (!i) buzz([45, 60, 45, 60, 160]); } });
+    H.draw(show ? c : null, dt, { key: SOLO.on || (two ? (i ? p2Phone() : p1Phone()) : !kbMode) ? '' : i ? "'" : 'G', dur: show ? ULT[c.kind].dur : 1, name: show ? ultName(c.kind) : '', no: show && !!ULT[c.kind].aim && !c.ult.aim, full: () => { sfx.play('ult-full', MIX.ultFull, 1, two ? (i ? 0.55 : -0.55) : 0); if (!i) buzz([45, 60, 45, 60, 160]); } });
   });
 }
 
@@ -2354,12 +2369,18 @@ function sounds(now, dt, offroad, hit) {
       if ((c.ownN || 0) > (e.own ?? (c.ownN || 0)) && c.kind === 'rc') { const p = ownCam(c) ? fc : ownerSpot(track, c.ownS); S.push({ k: 'stomp', x: p.x, y: p.y, gain: 0.8, rate: 1.35 }); S.push({ k: 'horse-fall', x: p.x, y: p.y, gain: 0.8, rate: 1.45 }); S.push({ k: 'part-light', x: p.x, y: p.y, gain: 0.7, rate: 1.1 }); } e.own = c.ownN || 0; // (v0.160 사람이 치임: 퍽 + 쿵 + 조종기 떨어지는 소리)
       if ((c.bashT || 0) > (e.bash || 0) + 0.2) S.push({ k: 'stomp', x: c.x, y: c.y, gain: 0.7, rate: 1.15 }); e.bash = c.bashT || 0;
       { const sw = c.swap ? (c.swap.thief ? 1 : c.swap.come ? 3 : 2) : 0; if (sw !== (e.sw || 0)) { S.push({ k: sw === 3 ? 'pass-by' : 'jump-air', x: c.x, y: c.y, gain: 1, rate: sw === 3 ? 1.05 : sw ? 1.1 : 1.3 }); if (sw === 1 || e.sw === 3) S.push({ k: 'part-metal', x: c.x, y: c.y, gain: 0.6, rate: 1.4 }); } e.sw = sw; } // (v0.150 자리 뺏기: 휙 + 문 덜컹 · v0.176 새 탈것이 오는 소리 + 문)
-      if (!!c.robotOn !== e.robot) S.push({ k: 'transform', x: c.x, y: c.y, gain: 1, rate: c.robotOn ? 1 : 1.12 });
+      if (!!c.robotOn !== e.robot) S.push({ k: 'transform', x: c.x, y: c.y, gain: 1, rate: !c.robotOn ? 1.12 : c.th ? 1.7 : 1 });
+      if (ULTS.on) { // (필살기 '던지기': 뛰어오름 · 움켜쥐고 넘김 · 떨어짐)
+        const n = [c.throws || 0, c.grabs || 0, c.drops || 0], w = e.thr || n; e.thr = n;
+        if (n[0] > w[0]) S.push({ k: 'jump-air', x: c.x, y: c.y, gain: 1, rate: 0.72 });
+        if (n[1] > w[1]) { S.push({ k: 'throw-grab', x: c.x, y: c.y, gain: 1, rate: 1 }); S.push({ k: 'throw-swing', x: c.x, y: c.y, gain: 1, rate: 1 }); }
+        if (n[2] > w[2]) { S.push({ k: 'throw-land', x: c.x, y: c.y, gain: 1, rate: 0.95 + Math.random() * 0.1 }); S.push({ k: 'part-metal', x: c.x, y: c.y, gain: c.legs ? 0 : 0.8, rate: 0.9 }); }
+      }
       if ((c.jumps || 0) > e.jumps) S.push({ k: 'jump-land', x: c.x, y: c.y, gain: 1, rate: 0.95 + Math.random() * 0.1 });
       e.robot = !!c.robotOn; e.jumps = c.jumps || 0; SND.ev.set(c, e);
     }
     base['pass-by'] = MIX.pass; base.transform = MIX.transform; base['jump-land'] = MIX.jumpLand; base['jump-air'] = MIX.jumpAir;
-    if (S_men.length) S.push(...S_men.splice(0, 6)); base['snow-poof'] = MIX.poof; base['fire-on'] = MIX.fireOn;
+    if (S_men.length) S.push(...S_men.splice(0, 6)); base['snow-poof'] = MIX.poof; base['fire-on'] = MIX.fireOn; base['throw-grab'] = MIX.thGrab; base['throw-swing'] = MIX.thSwing; base['throw-land'] = MIX.thLand;
     for (const e of S.splice(0, 12)) {
       const dx = e.x - fc.x, dy = e.y - fc.y, d = Math.hypot(dx, dy);
       if (d > 80) continue;
@@ -2413,14 +2434,14 @@ function splitRender(dt, ms, meView) {
   const j = others.indexOf(p2car), v2 = botViews[j], c2 = p2car;
   const live = driving() && !paused;
   world.useRig(0);
-  world.update(meView, dt, botViews, { kmh: player.kmh, hit: hitMax, driving: live, hb: player.hb, boost: player.boost.on, gl: player.glitch, rdt: realDt },
+  world.update(meView, dt, botViews, { kmh: player.kmh, hit: hitMax, driving: live, hb: player.hb, boost: player.boost.on || player.ultF > 1, leap: !!(player.th && player.th.ph === 0), gl: player.glitch, rdt: realDt },
     { crash: crashCam(player), jump: jumpCam(player), own: ownCam(player), start: gridCam() });
   const mm1 = !playerDone() && !slomoOn(player) && !jumpOn(player), mm2 = !p2Done() && !slomoOn(c2) && !jumpOn(c2); // (v0.070 3인칭 미니맵, 반쪽마다)
   if (navT <= 0 && mm1) { world.drawNav(player, navOthers2(player), navGone(player)); mmCopy('mmap'); }
   mmShow('mmap', mm1);
   world.splitView(0); world.render(dt, ms, false);
   world.useRig(1);
-  world.update(v2, dt, botViews, { kmh: c2.kmh, hit: hitMax2, driving: live, hb: c2.hb, boost: c2.boost.on, gl: c2.glitch, rdt: realDt },
+  world.update(v2, dt, botViews, { kmh: c2.kmh, hit: hitMax2, driving: live, hb: c2.hb, boost: c2.boost.on || c2.ultF > 1, leap: !!(c2.th && c2.th.ph === 0), gl: c2.glitch, rdt: realDt },
     { split: true, watch: j, me: meView, shared: false, crash: crashCam(c2), jump: jumpCam(c2), own: ownCam(c2), start: gridCam() });
   if (navT <= 0 && mm2) { world.drawNav(c2, navOthers2(c2), navGone(c2)); mmCopy('mmap2'); }
   mmShow('mmap2', mm2);
@@ -2470,13 +2491,15 @@ function slomoEnd(i) {
 }
 // (v0.194) 검은 띠: 혼자·온라인은 화면 전체(body.cine) · 2인용은 그 사람 반쪽만(#cine1 · #cine2)
 function cineSync() {
-  const a = SMS[0].t >= 0 || JCS[0].t >= 0, b = SMS[1].t >= 0 || JCS[1].t >= 0, sp = isSplit();
+  const sp = isSplit(), a = SMS[0].t >= 0 || JCS[0].t >= 0 || (driving() && carried(player)), b = SMS[1].t >= 0 || JCS[1].t >= 0 || (sp && !!p2car && carried(p2car)); // (필살기: 로봇에게 붙잡혀 날아가는 동안도)
   document.body.classList.toggle('cine', !sp && a);
   $('cine1')?.classList.toggle('on', sp && a); $('cine2')?.classList.toggle('on', sp && b);
 }
 const slomoOn = (c) => SMS.some((s) => s.car && s.car === c && s.t >= 0); // (그 차가 사고 연출 중)
 // 그 차 화면의 사고 카메라 (슬로모션 동안만): 얼마나 지났나(0~1)·왼쪽/오른쪽
-const crashCam = (c) => { const SM = SMS.find((s) => s.car && s.car === c && s.t >= 0); return SM ? { k: Math.min(1, SM.t / SLOMO.dur), side: SM.side } : null; };
+const crashCam = (c) => {
+  if (carried(c)) { const H = c.held, T = c.thrown; return { k: H ? 0.3 * Math.min(1, H.t / RELEASE) : 0.3 + 0.7 * Math.min(1, T.t / T.T), side: (c.grabs || 0) % 2 ? 1 : -1, held: true }; } // (필살기: 로봇에게 던져지는 동안)
+  const SM = SMS.find((s) => s.car && s.car === c && s.t >= 0); return SM ? { k: Math.min(1, SM.t / SLOMO.dur), side: SM.side } : null; };
 
 // ---------- (v0.074 해안 맵 점프대) 점프: 옆에서 느리게 + 위아래 검은 띠 ----------
 // 사용자 결정: (v0.081 "뛸 때 모든 차들 시간 느려지게" → '뛸 때마다 + 옆 카메라') 내 차가 뛸 때마다, 온라인은 안 느려지고 옆 카메라·검은 띠만
@@ -2855,7 +2878,7 @@ function tickFrame(now) {
     world.update(botViews[wk], dt, botViews,
       { kmh: c.kmh, hit: 0, driving: !paused, hb: botViews[wk].hb, boost: botViews[wk].boost }, { watch: wk, me: meView, ...orb }); // (v0.080 관전도 3인칭: 그 차 뒤에서)
   } else {
-    world.update(meView, dt, botViews, { kmh: player.kmh, hit: hitMax, driving: driving() && !paused, hb: player.hb, boost: player.boost.on, gl: player.glitch, rdt },
+    world.update(meView, dt, botViews, { kmh: player.kmh, hit: hitMax, driving: driving() && !paused, hb: player.hb, boost: player.boost.on || player.ultF > 1, leap: !!(player.th && player.th.ph === 0), gl: player.glitch, rdt },
       orb || (screen === 'lobby' ? LOBBY_CAM : { crash: crashCam(player), jump: jumpCam(player), own: ownCam(player), start: gridCam(), ghost: ghostView(meView) })); // (v0.080 1인칭 뺌: 메뉴 뒤 배경도 3인칭)
   }
   world.setTime(PK.live ? PK.stage.tod : PD.on ? PD.s.tod : timeOfDay());

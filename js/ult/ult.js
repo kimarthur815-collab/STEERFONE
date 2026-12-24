@@ -5,18 +5,21 @@
 import { ko } from '../ko.js';
 import { SCORE } from '../score.js';
 import { FIRE, fireStart, fireStep, fireBurn, fireAi } from './sport.js';
+import { THROW, throwStart, throwStep, throwEnd, throwAi, throwNo, throwTarget, throwClear, carriedPlace } from './classic.js';
 
-// cost: 다 차는 데 드는 점수 · dur: 켜져 있는 초 · start/step/ai: 켜는 순간 · 켜져 있는 동안 물리 스텝마다 · AI가 지금 쓰면 좋은지 0~1
+// cost: 다 차는 데 드는 점수 · dur: 켜져 있는 초 · start/step/end/ai: 켜는 순간 · 켜져 있는 동안 물리 스텝마다 · 끝날 때 · AI가 지금 쓰면 좋은지 0~1
+//   no: 지금은 못 쓰는 까닭 (''이면 쓸 수 있음 — 못 쓰면 게이지는 그대로) · aim: 노리는 상대 (표시용)
 export const ULT = {
   sport: { name: () => ko('불길'), cost: 110, dur: FIRE.dur, start: fireStart, step: fireStep, ai: fireAi },
+  classic: { name: () => ko('던지기'), cost: 125, dur: THROW.dur, start: throwStart, step: throwStep, end: throwEnd, ai: throwAi, no: throwNo, aim: (c, cars, track, o) => throwTarget(c, cars, track, o && o.ok) },
 };
 // 1초마다 저절로 [1등, 꼴찌] · 추월 (같은 차는 wait초에 한 번) · 드리프트 평가 · 점프대 · 지름길 [줄인 1m에, 최대] · 깎은 내구도 1%에 · 완전히 부숨
 export const FILL = { time: [0.45, 1.2], pass: 12, wait: 20, gap: 1.5, early: 4, drift: { GOOD: 4, GREAT: 8, PERFECT: 14 }, jump: 8, cut: [0.1, 15], dealt: 0.6, kill: 25 };
 const TICK = 0.1; // 채우기는 1초에 10번만 셈
 const AI_USE = { wait: [0.6, 2.6], late: 9 }; // AI: 쓰기 좋은 때가 온 뒤 이만큼 있다가 · 다 찬 뒤 이만큼 지나면 그냥 씀 (초)
 
-export const ultNew = () => ({ g: 0, t: 0, n: 0, k: null, req: false, full: 0, add: null, adds: 0, w: null, ai: 0 });
-export const ultReset = (c) => { c.ult = ultNew(); c.ultF = 1; c.burnT = c.burnK = 0; return c.ult; };
+export const ultNew = () => ({ g: 0, t: 0, n: 0, k: null, req: false, full: 0, add: null, adds: 0, w: null, ai: 0, no: '', nos: 0, aim: null }); // (no·nos: 눌렀는데 못 쓴 까닭·횟수)
+export const ultReset = (c) => { c.ult = ultNew(); c.ultF = 1; c.burnT = c.burnK = 0; throwClear(c); return c.ult; };
 export const ultName = (kind) => (ULT[kind] ? ULT[kind].name() : '');
 export const ultOn = (c) => !!(c.ult && c.ult.t > 0); // 지금 쓰는 중
 export const ultHas = (c) => !!ULT[c.kind] && !c.swap; // 이 탈것에 필살기가 있음 (자리를 뺏거나 뺏긴 동안은 못 씀)
@@ -31,13 +34,14 @@ export function ultFill(c, pts, why = '') {
 // 지금 쓸 수 있나 (구르는 중·부서짐·쓰러짐이면 못 씀 — 게이지는 그대로)
 export const ultCan = (c) => !!c.ult && c.ult.g >= 1 && !(c.ult.t > 0) && ultHas(c) && !c.dmg.dead && !(c.out && !c.out.upright) && !c.down && !c.riding && !c.gone;
 
-export function ultStart(c, cars, track) {
+export function ultStart(c, cars, track, o = null) {
   const U = c.ult, D = ULT[c.kind]; if (!U || !D) return false;
-  U.g = 0; U.full = 0; U.t = D.dur; U.k = c.kind; U.n++; U.ai = 0;
-  if (D.start) D.start(c, cars, track);
+  const no = D.no ? D.no(c, cars, track, o) : ''; if (no) { U.no = no; U.nos++; return false; }
+  U.g = 0; U.full = 0; U.t = D.dur; U.k = c.kind; U.n++; U.ai = 0; U.aim = null;
+  if (D.start) D.start(c, cars, track, o);
   return true;
 }
-export function ultEnd(c) { const U = c.ult; if (!U) return; U.t = 0; U.k = null; c.ultF = 1; }
+export function ultEnd(c) { const U = c.ult; if (!U) return; const D = ULT[U.k]; U.t = 0; U.k = null; c.ultF = 1; if (D && D.end) D.end(c); }
 
 // 물리 스텝마다 (모두 움직인 뒤에 한 번).
 //   o: { on 지금 쓰고 채울 수 있음(레이스 중), rank(c) 0 = 1등 ~ 1 = 꼴찌, prog(c) 간 거리 m (없으면 추월 안 셈), ok(c) 아직 달리는 차, t 레이스 시각, ev: [] 이 기기에서 켠 것 }
@@ -52,9 +56,13 @@ export function ultAll(cars, track, dt, o) {
     }
     if (c.remote) { U.req = false; continue; }
     if (!o.on || (o.ok && !o.ok(c))) { U.req = false; if (U.t > 0 && o.ok && !o.ok(c)) ultEnd(c); continue; }
-    if ((U.tick = (U.tick || 0) + dt) >= TICK) { fill(c, cars, U.tick, o); if (o.ai && o.ai(c)) think(c, cars, track, U.tick); U.tick = 0; }
-    if (U.req) { U.req = false; if (ultCan(c)) { ultStart(c, cars, track); if (o.ev) o.ev.push(c); } }
+    if ((U.tick = (U.tick || 0) + dt) >= TICK) {
+      fill(c, cars, U.tick, o); const D = ULT[c.kind], bot = !!(o.ai && o.ai(c)); if (bot) think(c, cars, track, U.tick); U.tick = 0;
+      U.aim = D && D.aim && !bot && ultCan(c) ? D.aim(c, cars, track, o) : null;
+    }
+    if (U.req) { U.req = false; if (ultCan(c) && ultStart(c, cars, track, o) && o.ev) o.ev.push(c); }
   }
+  for (const c of cars) if (c.held || c.thrown) { const by = c.held ? c.held.by.meta && c.held.by.meta.id : c.thrown.by; if (by && c.stats) c.stats.contact(by, o.t); if (c.held) carriedPlace(c, track); } // (던진 쪽이 깎은 것으로 셈 · 로봇이 움직인 자리에 맞게)
   fireBurn(cars, dt, o);
 }
 

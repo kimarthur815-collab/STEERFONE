@@ -1,0 +1,131 @@
+// 클래식 필살기 '던지기' (사용자가 고른 것 "예전 것 중 추천은 클래식" — 로봇이 앞차를 집어 던짐):
+//   누르면 뛰어오르며 로봇으로 변해 앞차 바로 뒤에 내려앉고, 꽁무니를 움켜쥐어 머리 위로 넘겨 뒤로 내던짐.
+//   던져진 차는 공중에서 두 바퀴 돌고 뒤쪽 길에 바퀴로 내려앉아 휘청거리며 다시 달림. 던진 로봇은 dur초가 될 때까지 그대로 달리며 밟고 지나감 (js/car.js ROBOT)
+//   앞에 던질 차가 없거나 터널 안이면 안 켜짐 (게이지 그대로). 뛰어드는 사이에 못 던지게 되면(로봇으로 변함·점프대에서 뜀) 게이지를 돌려줌
+// 순수 JS (물리·시험·그림이 같이 씀). 손이 가는 길을 여기서 정하고 로봇의 팔이 그 길을 따라감 (js/ult/throwpose.js). 값은 임시값
+export const THROW = {
+  dur: 4.2, ahead: [1, 60], side: 13, // 켜져 있는 초 · 앞 몇 m까지 · 옆으로 몇 m까지
+  leap: [0.42, 0.62], leapV: 80, hop: 2.4, stand: 1.35, // 뛰어드는 초 [가까울 때, 멀 때] · 1초에 좁히는 m · 뛰는 높이 m · 꽁무니에서 이만큼 뒤에 섬 m
+  grip: 0.18, swing: 0.62, // 움켜쥐는 초 · 들어서 넘기는 초
+  back: 26, up: 6, g: 13, turns: 2, keep: 9, land: 0.8, // 로봇에서 뒤로 m/s · 위로 m/s · 떨어지는 빠르기 m/s² · 바퀴로 설 때까지 모두 몇 바퀴 · 땅 기준 적어도 앞으로 m/s · 내려앉으며 남는 빠르기
+  hp: 18, crush: 5, wob: 1.3, force: 1.7, // 내려앉으며 · 움켜쥐일 때 닳는 내구도 % · 휘청거리는 초 · 던진 뒤 미는 힘 배율
+  ai: 45, // AI: 이만큼 안에 앞차가 있으면 씀 m
+};
+export const RELEASE = THROW.grip + THROW.swing;
+const D2R = Math.PI / 180, TAU = 2 * Math.PI, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wrap = (a) => a - Math.round(a / TAU) * TAU, sm = (x) => { const k = clamp(x, 0, 1); return k * k * (3 - 2 * k); };
+// 손으로 쥐는 자리 (그 탈것 기준): 뒤로 m · 높이 m · 두 손 사이의 반 m · 무게중심 [높이, 앞으로] m (썰매는 뒤의 썰매 꽁무니를 쥐고 루돌프까지 통째로)
+const GRIP = { sport: [2.05, 0.5, 0.82, 0.45, 0], classic: [2.05, 0.55, 0.82, 0.5, 0], bit: [2.05, 0.5, 0.82, 0.45, 0], horse: [0.95, 1.15, 0.36, 1.0, 0], sled: [4.1, 0.55, 0.42, 0.6, -2.2], runner: [0.05, 0.98, 0.26, 0.95, 0], bike: [0.75, 0.72, 0.26, 0.6, 0], rc: [0.42, 0.16, 0.3, 0.13, 0] };
+export const GRIPS = Object.keys(GRIP); // (번호 = 탈것 종류 — 그림·리플레이)
+export const gripOf = (kind) => GRIP[typeof kind === 'number' ? GRIPS[kind] : kind] || GRIP.sport;
+
+// 넘기는 동안 (s 0~1): 손 자리 [앞, 높이] (로봇 발밑 기준 m), 들린 탈것이 젖혀진 각 ps (0 = 앞을 봄, 90° = 하늘을 봄). 어깨가 숙였다 젖혀지며 팔이 아래에서 머리 위까지 돎
+const ARM = { f: [0.78, -0.95], z: [2.14, 1.64], r: 1.72, a: [-71, 151], b: 88, e: [1.75, 2.9] };
+export function swingAt(s, out = {}) {
+  const a = clamp(s, 0, 1), ph = (ARM.a[0] + ARM.a[1] * a ** ARM.e[0]) * D2R, k = sm(a);
+  out.ps = ARM.b * a ** ARM.e[1] * D2R; out.f = ARM.f[0] + ARM.f[1] * k + ARM.r * Math.cos(ph); out.z = ARM.z[0] + ARM.z[1] * k + ARM.r * Math.sin(ph); return out;
+}
+// 들린 탈것의 자리: 로봇 발밑에서 [앞 f, 높이 z], 젖혀진 각 p, 땅에서 뗀 정도 m. t = 움켜쥔 뒤 초, H = { g: gripOf(), d0: 움켜쥔 순간 떨어져 있던 m }
+const W = {};
+export function heldAt(t, H, out = {}) {
+  const g = H.g, s = (t - THROW.grip) / THROW.swing, p = swingAt(s, W), c = Math.cos(p.ps), q = Math.sin(p.ps), m = sm(s / 0.3), D = H.d0 + (g[0] + THROW.stand - H.d0) * sm(t / THROW.grip);
+  const f = p.f + g[0] * c + g[1] * q, z = p.z + g[0] * q - g[1] * c; // 손 − (돌린 쥔 자리)
+  out.f = D + (f - D) * m; out.z = Math.max(0, z * m); out.p = p.ps; out.m = m; return out;
+}
+
+const inTunnel = (track, s) => !!track.tunnel && s > track.tunnel[0] - 45 && s < track.tunnel[1] + 5; // (천장에 닿아서)
+export const throwable = (o) => !(o.gone || o.out || o.robotOn || o.big || o.sky > 0 || o.riding || o.swap || o.held || o.thrown || o.th || o.safeT > 0 || o.glitch || o.dmg.dead || o.down);
+// 던질 상대: 코스 거리로 앞 ahead m 안 가장 가까운 탈것
+export function throwTarget(c, cars, track, ok = null) {
+  if (c.out || !track || !track.closest || inTunnel(track, c.trackS)) return null;
+  const L = track.length; let best = null, bd = THROW.ahead[1];
+  for (const o of cars) {
+    if (o === c || !throwable(o) || Math.abs(o.z - c.z) > 6 || (ok && !ok(o))) continue;
+    let d = o.trackS - c.trackS; d -= Math.round(d / L) * L;
+    if (d < THROW.ahead[0] || d > bd || Math.hypot(o.x - c.x, o.y - c.y) > THROW.ahead[1] + 10 || Math.abs((o.trackD || 0) - (c.trackD || 0)) > THROW.side || Math.cos(o.heading - c.heading) < 0.5) continue;
+    bd = d; best = o;
+  }
+  return best;
+}
+// 못 쓰는 까닭 (없으면 '')
+export const throwNo = (c, cars, track, o) => (throwTarget(c, cars, track, o && o.ok) ? '' : track && track.tunnel && inTunnel(track, c.trackS) ? 'tunnel' : 'none');
+
+export function throwStart(c, cars, track, o) {
+  const v = throwTarget(c, cars, track, o && o.ok); if (!v) return false;
+  const q = along(track, c.trackS, {}), d = Math.hypot(v.x - c.x, v.y - c.y);
+  c.th = { o: v, ph: 0, t: 0, T: clamp(d / THROW.leapV, ...THROW.leap), s: c.trackS, d: c.trackD || 0, dh: wrap(c.heading - q.h), z: c.z }; c.robotOn = c.ultR = true; c.throws = (c.throws || 0) + 1; return true;
+}
+// 켜져 있는 동안 물리 스텝마다 (모두 움직인 뒤): 뛰어들기 → 움켜쥐고 넘기기 → 놓고 달리기
+export function throwStep(c, cars, track, dt, X) {
+  c.robotOn = c.ultR = true; const S = c.th; if (!S) return;
+  const o = S.o; S.t += dt; if (S.ph > 1) return;
+  if (S.ph === 0) {
+    if (!throwable(o) || (X.ok && !X.ok(o))) { if (!c.remote) { throwEnd(c); c.ult.t = 0; c.ult.g = 1; } return; } // (그새 못 던지게 됨: 게이지를 돌려줌)
+    const L = track.length, k = clamp(S.t / S.T, 0, 1), e = k * k * (3 - 2 * k), to = o.trackS - gripOf(o.kind)[0] - THROW.stand; S.s += c.u * dt; // (뛴 자리도 달리던 빠르기로 앞으로 흐름)
+    let ds = to - S.s; ds -= Math.round(ds / L) * L; const p = along(track, S.s + ds * e, {}), oh = wrap(o.heading - p.h), dd = S.d + ((o.trackD || 0) - (gripOf(o.kind)[0] + THROW.stand) * Math.sin(oh) - S.d) * e;
+    c.x = p.x - p.ty * dd; c.y = p.y + p.tx * dd; c.z = Math.max(floor(track, S.s + ds * e, p.z), S.z + (o.z - S.z) * e) + THROW.hop * 4 * k * (1 - k); c.heading = p.h + S.dh * (1 - e) + oh * e; c.pitch = 0; where(c, track, p.i);
+    if (k >= 1) { c.u = Math.max(c.u * 0.9, o.u, 12); c.z = o.z; if (!c.remote) { grab(c, o); if (X.grab) X.grab(c, o); } else S.ph = 2; }
+    return;
+  }
+  c.passT = 0.2; if (S.t >= RELEASE) { S.ph = 2; S.t = 0; if (!c.remote) c.ultF = THROW.force; }
+}
+// 뛰어드는 동안의 한 걸음 (js/car.js _step 맨 앞): 자리는 throwStep이 옮김
+export function leapStep(c) { c.passT = 0.2; c.v = c.r = 0; c.delta = 0; c.accLong = c.accLat = 0; c.hit = 0; c.railHit = null; c.skid = c.brkSkid = 0; c.hb = false; c.surface = 0; c.dmg.god = true; }
+// 땅에서 떠 있어도 바로 밑의 길로 셈 (높이까지 넣으면 비탈에서 앞뒤로 밀림)
+function where(c, track, hint) { const q = track.closest(c.x, c.y, hint, hint >= 0 ? track.z[hint] : c.z, c._qs || (c._qs = {})); c.hint = q.i; c.trackD = q.d; c.trackS = q.s; c.vAlong = c.u; return q; }
+const floor = (track, s, z) => (track.gap && track.inGap(s) ? -1e9 : z); // (끊긴 길 위에는 바닥이 없음)
+// 코스 s 자리의 도로 가운데
+function along(track, s, out) {
+  const L = track.length, f = (((s % L) + L) % L) / track.seg, i = Math.floor(f) % track.count, j = (i + 1) % track.count, k = f - Math.floor(f);
+  out.i = i; out.x = track.x[i] + (track.x[j] - track.x[i]) * k; out.y = track.y[i] + (track.y[j] - track.y[i]) * k; out.z = track.z[i] + (track.z[j] - track.z[i]) * k;
+  const tx = track.tx[i] + (track.tx[j] - track.tx[i]) * k, ty = track.ty[i] + (track.ty[j] - track.ty[i]) * k, l = Math.hypot(tx, ty) || 1; out.tx = tx / l; out.ty = ty / l; out.h = Math.atan2(ty, tx); return out;
+}
+
+const wear = (o, amt, f, l, u) => o.dmg.roll((amt * o.dmg.tough) / clamp(o.dmg.tough, 0.7, 1.3), f, l, u); // (약한 RC카도 한 방에 부서지지는 않게)
+// 움켜쥠 (온라인은 던지는 쪽 기기가 알리고, 그때부터 모든 기기가 같은 셈으로)
+export function grab(c, o) {
+  c.th = { o, ph: 1, t: 0, T: 0 }; c.robotOn = c.ultR = true; const g = gripOf(o.kind);
+  o.held = { by: c, t: 0, g, d0: clamp(Math.hypot(o.x - c.x, o.y - c.y), g[0] + 0.6, g[0] + 3) }; o.thrown = null; o.grabs = (o.grabs || 0) + 1;
+  o.dmg.god = false; if (!o.remote) { wear(o, THROW.crush * 0.7, -2.1, 0.6, 0); wear(o, THROW.crush * 0.3, -2.1, -0.6, 0); }
+  o.dmg.god = true; o.passT = 0.3; if (o.boost) o.boost.on = o.boost.was = false; o.climb = null; o.hopReq = false; o.sl = null; o.flung = null; o.downT = 0;
+}
+// 들려 있거나 날아가는 차의 한 걸음 (js/car.js _step 맨 앞 — 조종이 안 먹음). 막 내려앉았으면 true
+export function carriedStep(o, dt, track) {
+  o.passT = 0.3; o.dmg.god = true; o.hit = 0; o.railHit = null; o.touched = true; o.accLong = o.accLat = 0; o.delta = 0; o.draft = 0; o.inGas = o.inBrk = 0; o.hb = false; o.skid = o.brkSkid = 0; o.kerb = 0; o.slam = 0; o.surface = 0; o.v = o.r = 0; o.roll = 0;
+  const H = o.held; if (H) { H.t += dt; if (H.by.gone || H.by.dmg.dead) { o.held = null; return drop(o, track, null); } carriedPlace(o, track); if (H.t >= RELEASE) toss(o, track); return false; }
+  const T = o.thrown; T.t += dt; const t = Math.min(T.t, T.T), pc = T.p + T.w * t, c = Math.cos(pc), n = Math.sin(pc), s = T.s + T.v * t - (T.cf * c - T.cu * n), q = along(track, s, P), d = T.d + (T.d1 - T.d) * (t / T.T), h = T.z0 + (T.z1 - T.z0) * (t / T.T) + T.h + THROW.up * t - 0.5 * THROW.g * t * t - (T.cf * n + T.cu * c);
+  o.x = q.x - q.ty * d; o.y = q.y + q.tx * d; o.z = Math.max(h, floor(track, s, q.z)); o.heading = q.h + T.dh * (1 - t / T.T); o.pitch = wrap(pc); o.u = T.v; where(o, track, q.i);
+  if (T.t < T.T) return false; o.thrown = null; return drop(o, track, T);
+}
+const P = {}, Q = {};
+// 손에 들린 자리로 (모두 움직인 뒤 한 번 더 부름 — 로봇의 새 자리에 맞게)
+export function carriedPlace(o, track) {
+  const H = o.held, c = H.by, h = heldAt(H.t, H, P), ch = Math.cos(c.heading), sh = Math.sin(c.heading), sl = (c.pitch || 0) * (1 - h.m);
+  o.x = c.x + h.f * ch; o.y = c.y + h.f * sh; o.z = c.z + h.z + Math.sin(sl) * h.f; o.heading = c.heading; o.pitch = h.p + sl; o.u = c.u; where(o, track, c.hint);
+}
+// 놓음: 무게중심이 포물선을 그리며 뒤로 날아감 (땅 기준으론 앞으로 천천히 — 로봇과 뒤차들이 앞질러 감)
+function toss(o, track) {
+  const H = o.held, c = H.by, L = track.length, cu = H.g[3], cf = H.g[4], p0 = o.pitch, z0 = along(track, o.trackS, Q).z, h = o.z - z0 + cf * Math.sin(p0) + cu * Math.cos(p0), T = (THROW.up + Math.sqrt(THROW.up ** 2 + 2 * THROW.g * Math.max(0.1, h - cu))) / THROW.g; let v = Math.max(THROW.keep, c.u - THROW.back);
+  if (track.gap) { const w = track.gap[1] - track.gap[0]; let a = track.gap[0] - o.trackS; a -= Math.round(a / L) * L; const e = v * T; if (a > -w - 5 && e > a - 44 && e < a + w + 12) v = (a > 30 ? a - 46 : a + w + 14) / T; } // (점프대·끊긴 길에는 안 내려앉게: 점프대 앞이나 건너편으로)
+  const W2 = track.roadHalf ? track.roadHalf - 2 : 4;
+  const s0 = o.trackS + cf * Math.cos(p0) - cu * Math.sin(p0);
+  o.held = null; o.thrown = { t: 0, T, s: s0, v, h, z0, z1: along(track, s0 + v * T - cf, Q).z, d: o.trackD, d1: clamp(o.trackD, -W2, W2), p: p0, w: (THROW.turns * TAU - p0) / T, dh: wrap(o.heading - along(track, o.trackS, Q).h), side: (o.tosses || 0) % 2 ? 1 : -1, cu, cf, by: c.meta ? c.meta.id : null }; o.tosses = (o.tosses || 0) + 1;
+}
+// 내려앉음: 바퀴로 쿵, 휘청거리며 다시 달림
+function drop(o, track, T) {
+  const q = where(o, track, o.hint), th = Math.atan2(q.ty, q.tx); o.z = q.z; o.pitch = 0; o.roll = 0; o.passT = 0.5; o.dmg.god = false; o.heading = th + wrap(o.heading - th) * 0.4; o.drops = (o.drops || 0) + (T ? 1 : 0);
+  if (o.remote) return true; // (남의 차: 그 뒤는 받은 자리로)
+  if (T) { o.u = Math.max(4, T.v * THROW.land); o.v = 1.5 * T.side; o.r = 0.45 * T.side; o.wobT = THROW.wob; o.wobS = T.side; o.thBy = T.by; wear(o, THROW.hp * 0.6, -1.9, 0.5 * T.side, -0.2); wear(o, THROW.hp * 0.4, 1.9, -0.4 * T.side, -0.2); o.hit = 11; o.kickL = (o.kickL || 0) - 4; o.kickT = (o.kickT || 0) + 2.5 * T.side; }
+  return true;
+}
+export function throwEnd(c) { c.th = null; c.ultR = false; if (!c.remote) c.robotOn = !!(c.boost && c.boost.robotT > 0); }
+export const carried = (c) => !!(c.held || c.thrown);
+export function throwClear(c) { c.th = c.held = c.thrown = null; c.ultR = false; c.thBy = null; }
+// 그림: 로봇이 어디까지 했나 — 0 없음 · 0~1 뛰어듦 · 1~2 움켜쥠 · 2~3 넘김 · 3~4 놓고 난 뒤
+export const AFTER = 0.75; // 놓고 나서 팔이 돌아오는 초
+export function throwPhase(c) {
+  const S = c.th, left = c.remote && !S && c.ult ? c.ult.t : 0; if (!S) return left > THROW.dur - 0.6 ? clamp((THROW.dur - left) / 0.55, 0.001, 0.999) : 0; // (온라인 남의 로봇: 움켜쥐었다는 소식이 오기 전까지는 뛰어드는 중)
+  if (S.ph === 0) return clamp(S.t / S.T, 0.001, 0.999);
+  if (S.ph === 1) return S.t < THROW.grip ? 1 + S.t / THROW.grip : Math.min(3, 2 + (S.t - THROW.grip) / THROW.swing);
+  return S.t < AFTER ? 3 + S.t / AFTER : 0;
+}
+export function throwAi(c, cars, track) { const o = throwTarget(c, cars, track); return o && Math.hypot(o.x - c.x, o.y - c.y) < THROW.ai ? 1 : 0; }

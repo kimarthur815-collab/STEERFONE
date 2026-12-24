@@ -8,6 +8,7 @@ import { Damage, DMG, spark } from './damage.js';
 import { Tumble, TUMBLE } from './tumble.js';
 import { towStep } from './sled/tow.js'; // (v0.149)
 import { FIRE } from './ult/sport.js'; // (필살기: 불에 탐)
+import { carried, carriedStep, leapStep } from './ult/classic.js'; // (필살기: 로봇에게 들려 던져짐)
 
 const D2R = Math.PI / 180;
 const G = 9.81;
@@ -221,7 +222,7 @@ export class Car {
     this.boost = { g: BOOST.start, on: false, n: 0 }; // (v0.048) 게이지 0~1 · 지금 켜짐 · 켠 횟수 — 복귀(R)로는 그대로, 새 판에 boostReset()
     this.launchT = 0; this.penT = 0; // (v0.051 출발) 빠른 출발 부스트 남은 초 · 부정 출발 엔진 고장 남은 초
     this.bigT = 0; this.bigK = 0; this.bigs = 0; this.bashT = 0; this.bashes = 0; // (v0.135) RC카 거대화 남은 초 · 커진 정도 0~1 · 쓴 횟수 | 거대한 RC카에 튕겨 힘이 빠진 남은 초 · 튕긴 횟수
-    this.ult = null; this.ultF = 1; this.burnT = 0; this.burnK = 0; this.fire = null; // (필살기 js/ult) 게이지·쓰는 중 · 미는 힘 배율 · 불에 타는 남은 초 · 타는 정도 0~1 · 스포츠카가 남긴 불길
+    this.ult = null; this.ultF = 1; this.burnT = 0; this.burnK = 0; this.fire = null; this.ultR = false; // (필살기 js/ult, ultR: 필살기로 로봇인 중) 게이지·쓰는 중 · 미는 힘 배율 · 불에 타는 남은 초 · 타는 정도 0~1 · 스포츠카가 남긴 불길
     this.deadT = 0; this.safeT = 0; // (v0.110) 부서져 있은 초 (main.js respawnTick) · 다시 나온 뒤 안 부딪히는 남은 초
     this.reset(0, 0, 0);
   }
@@ -315,12 +316,12 @@ export class Car {
     if (B.robotT > 0) {
       B.robotT = Math.max(0, B.robotT - dt);
       B.g = B.robotT / ROBOT.dur;
-      B.on = this.robotOn = B.robotT > 0;
+      B.on = B.robotT > 0; this.robotOn = B.on || this.ultR;
       B.was = B.on; B.reqWas = req;
       return;
     }
     if (req && ok && B.g >= 0.999) { B.robotT = ROBOT.dur; B.on = B.was = this.robotOn = true; B.n++; B.reqWas = req; return; }
-    B.on = B.was = this.robotOn = false; B.reqWas = req;
+    B.on = B.was = false; this.robotOn = this.ultR; B.reqWas = req;
     let add = BOOST.draft * (this.draft || 0);
     const beta = sp > 3 ? Math.abs(Math.atan2(this.v, Math.abs(this.u))) * (180 / Math.PI) : 0;
     if (beta > 10 && sp > 8.3) add += (beta - 8) * sp * 0.05 * BOOST.drift;
@@ -528,7 +529,7 @@ export class Car {
   }
 
   reset(x, y, heading, z = 0) {
-    this.x = x; this.y = y; this.heading = heading; this.z = z; this.tow = null;
+    this.x = x; this.y = y; this.heading = heading; this.z = z; this.tow = null; this.th = this.held = this.thrown = null;
     this.skyT = 0; this.skyHold = false; this.skyB = null; // (v0.193 R·복귀하면 썰매 비행도 끝 — 예전엔 길 가운데에 놓여도 계속 날며 게이지가 닳음)
     this.pitch = 0; // 앞이 들리면 + (rad)
     this.vAlong = 0; // 코스 진행 방향으로의 속도 (거꾸로 가면 −)
@@ -625,7 +626,7 @@ export class Car {
   // (v0.149 썰매) 조종하는 몸은 루돌프, 썰매는 줄에 매여 따로 (js/sled/tow.js)
   step(dt, inp, track) {
     this._step(dt, inp, track);
-    if (this._kind === 'sled') towStep(this, dt, track, true); else if (this.tow) this.tow = null;
+    if (this._kind === 'sled' && !carried(this)) towStep(this, dt, track, true); else if (this.tow) this.tow = null; // (로봇에게 들리면 썰매까지 통째로)
   }
   // (v0.209) 드리프트 한 걸음: 앞·옆·도는 빠르기의 변화와 화면에 쓸 가속도. s: 핸들(-1..1, + = 왼쪽), aMax: 이 땅에서 옆으로 버티는 가속도, pull: 가는 쪽으로 밀거나 당기는 가속도
   _slide(dt, s, aMax, pull, track) {
@@ -670,6 +671,8 @@ export class Car {
     const hold = clamp((s * dir - 0.35) / 0.4, 0, 1) * P.hold, q = clamp(go, P.aim, L.q); L.q = q + (L.q - q) * hold; // (핸들을 돈 쪽으로 꺾은 채 놓으면 차가 보는 쪽으로 좀 더)
   }
   _step(dt, inp, track) {
+    if (this.held || this.thrown) { if (carriedStep(this, dt, track) && !this.legs) fitGear(this); return; } // (필살기: 로봇에게 들려 날아가는 중)
+    if (this.th && this.th.ph === 0) { leapStep(this); return; } // (필살기: 앞차로 뛰어드는 중)
     if (this.passT > 0) this.passT = Math.max(0, this.passT - dt); // (v0.133 막 뛰어내림: 잠깐 안 부딪힘)
     if (this.ride) { this._riding(dt, inp); return; } // (남의 차 위 — 자리는 rideAll이 옮김)
     this.touched0 = this.touched; this.touched = false; // (v0.047 깨끗한 주행) 이번 스텝 벽·가드레일·나무·남의 차에 닿았나
@@ -1246,7 +1249,7 @@ export function draftAll(cars) {
 export function rideTarget(c, cars, len) {
   let best = null, bd = RUNNER.range;
   for (const o of cars) {
-    if (o === c || o.kind === 'runner' || o.sky > 0 || o.gone || o.out || o.robotOn || o.down || (o.dmg && (o.dmg.dead || o.dmg.flatT > 0)) || Math.abs(o.z - c.z) > 4) continue;
+    if (o === c || o.kind === 'runner' || o.sky > 0 || o.gone || o.out || carried(o) || o.robotOn || o.down || (o.dmg && (o.dmg.dead || o.dmg.flatT > 0)) || Math.abs(o.z - c.z) > 4) continue;
     if (cars.some((q) => q !== c && q.ride && q.ride.host === o)) continue;
     let d = o.trackS - c.trackS; d -= Math.round(d / len) * len;
     if (d > 1 && d < bd) { bd = d; best = o; }
@@ -1269,7 +1272,7 @@ export function rideAll(cars, track) {
     if (!R) continue;
     const o = R.host, S = o.bigK > 0 ? RUNNER.seat.rc.map((x) => x * o.bigSize) : RUNNER.seat[o.kind] || RUNNER.seat.sport, ch = Math.cos(o.heading), sh = Math.sin(o.heading), cp = Math.cos(o.pitch || 0), sp = Math.sin(o.pitch || 0);
     const f = S[0] * cp - S[1] * sp, sx = o.x + f * ch, sy = o.y + f * sh, sz = o.z + S[1] * cp + S[0] * sp;
-    const bad = o.gone || o.out || o.robotOn || o.down || (o.dmg && (o.dmg.dead || o.dmg.flatT > 0)) || Math.hypot(o.x - R.x, o.y - R.y) > 900;
+    const bad = o.gone || o.out || carried(o) || o.robotOn || o.down || (o.dmg && (o.dmg.dead || o.dmg.flatT > 0)) || Math.hypot(o.x - R.x, o.y - R.y) > 900;
     const k = Math.min(1, R.t / RUNNER.jump), e = k * k * (3 - 2 * k);
     if (k < 1) { // 뛰어오름: 뛴 자리도 차와 같은 빠르기로 앞으로 흐름 (따라잡으며 날아감)
       R.x += (c.u * Math.cos(R.h)) / 240; R.y += (c.u * Math.sin(R.h)) / 240;
@@ -1290,7 +1293,7 @@ export function rideAll(cars, track) {
 export function swapTarget(c, cars, len, ok = null) {
   let best = null, bd = Infinity;
   for (const o of cars) {
-    if (o === c || o.kind === 'runner' || o.swap || o.sky > 0 || o.gone || o.out || o.robotOn || o.big || o.down || o.riding || o.safeT > 0 || (o.dmg && (o.dmg.dead || o.dmg.flatT > 0)) || Math.abs(o.z - c.z) > 4) continue;
+    if (o === c || o.kind === 'runner' || o.swap || o.sky > 0 || o.gone || o.out || carried(o) || o.robotOn || o.big || o.down || o.riding || o.safeT > 0 || (o.dmg && (o.dmg.dead || o.dmg.flatT > 0)) || Math.abs(o.z - c.z) > 4) continue;
     if (ok && !ok(o)) continue;
     let d = o.trackS - c.trackS; d -= Math.round(d / len) * len;
     if (d > STEAL.ahead || d < -STEAL.behind || Math.hypot(o.x - c.x, o.y - c.y) > STEAL.ahead + 8) continue;

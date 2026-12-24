@@ -254,14 +254,14 @@ $('pcL').onclick = () => veh('l'); $('pcR').onclick = () => veh('r'); $('pcGo').
 // d: { v 시속, g 게이지 0~100, b 쓰는 중, k 탈것, r 순위, n 몇 대 (자유 주행이면 0) } — 게임 화면이 바뀔 때만 1초에 10번까지 보냄
 const HUDS = [...document.querySelectorAll('.phud')].map((el) => ({ el, r: el.querySelector('.ph-r'), v: el.querySelector('.ph-v b'), g: el.querySelector('.ph-g i b'), nm: el.querySelector('.ph-g small') }));
 const skillName = (k) => (k === 'sled' ? ko('날기') : k === 'runner' ? ko('뺏기') : k === 'rc' ? ko('거대화') : k === 'classic' ? ko('변신') : k === 'horse' ? ko('점프') : k === 'bike' ? ko('윌리') : k === 'bit' ? ko('글리치') : ko('부스트'));
-// (필살기) 게임 화면과 같은 동그란 게이지, 다 차면 누름. d.u 찬 정도 0~100 (없으면 이 탈것은 필살기가 없음), d.ua 쓰는 동안 남은 % — 기울이기 판에선 핸들 그림 자리
+// (필살기) 게임 화면과 같은 동그란 게이지, 다 차면 누름. d.u 찬 정도 0~100 (없으면 이 탈것은 필살기가 없음), d.ua 쓰는 동안 남은 %, d.un 다 찼지만 지금은 못 씀 — 기울이기 판에선 핸들 그림 자리
 const PULT = [...document.querySelectorAll('.pult')].map((el) => ({ el, H: null, c: { kind: '', ult: { g: 0, t: 0, adds: 0, add: null } } }));
 function pUlt(d) {
   const on = !!d.k && d.u !== undefined; $('wheel').style.display = on ? 'none' : '';
   for (const P of PULT) {
     P.el.hidden = !on; if (!on) { if (P.H) P.H.draw(null); continue; }
     if (!P.H) P.H = new UltHud(0, () => sendEvent({ kind: 'ult' }), P.el);
-    P.c.kind = d.k; P.c.ult.g = d.u / 100; P.c.ult.t = (d.ua || 0) / 100; P.H.draw(P.c, 0.1, { key: '', dur: 1, name: '', full: () => {} });
+    P.c.kind = d.k; P.c.ult.g = d.u / 100; P.c.ult.t = (d.ua || 0) / 100; P.H.draw(P.c, 0.1, { key: '', dur: 1, name: '', no: !!d.un, full: () => {} });
   }
 }
 function pHud(d) {
