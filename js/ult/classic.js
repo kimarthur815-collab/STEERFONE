@@ -74,7 +74,7 @@ export function leapStep(c) { c.passT = 0.2; c.v = c.r = 0; c.delta = 0; c.accLo
 function where(c, track, hint) { const q = track.closest(c.x, c.y, hint, hint >= 0 ? track.z[hint] : c.z, c._qs || (c._qs = {})); c.hint = q.i; c.trackD = q.d; c.trackS = q.s; c.vAlong = c.u; return q; }
 const floor = (track, s, z) => (track.gap && track.inGap(s) ? -1e9 : z); // (끊긴 길 위에는 바닥이 없음)
 // 코스 s 자리의 도로 가운데
-function along(track, s, out) {
+export function along(track, s, out) {
   const L = track.length, f = (((s % L) + L) % L) / track.seg, i = Math.floor(f) % track.count, j = (i + 1) % track.count, k = f - Math.floor(f);
   out.i = i; out.x = track.x[i] + (track.x[j] - track.x[i]) * k; out.y = track.y[i] + (track.y[j] - track.y[i]) * k; out.z = track.z[i] + (track.z[j] - track.z[i]) * k;
   const tx = track.tx[i] + (track.tx[j] - track.tx[i]) * k, ty = track.ty[i] + (track.ty[j] - track.ty[i]) * k, l = Math.hypot(tx, ty) || 1; out.tx = tx / l; out.ty = ty / l; out.h = Math.atan2(ty, tx); return out;

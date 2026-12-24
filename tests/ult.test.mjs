@@ -5,6 +5,7 @@ import { CarStats } from '../js/score.js';
 import { ULT, FILL, ultReset, ultAll, ultFill, ultOn, ultHas } from '../js/ult/ult.js';
 import { FIRE } from '../js/ult/sport.js';
 import { THROW, RELEASE, throwPhase, grab, heldAt, gripOf } from '../js/ult/classic.js';
+import { HERD, PACK, herdAt } from '../js/ult/horse.js';
 import { Track } from '../js/track.js';
 import { Online, packCar, applyCar, proxyStep } from '../js/online.js';
 import { Recorder } from '../js/replay.js';
@@ -106,6 +107,24 @@ const burn = (kind, y, o = {}) => {
   }
   { // 손과 쥔 자리: 움켜쥔 동안 꽁무니 바로 뒤에 서고, 놓을 땐 머리 위
     const H = { g: gripOf('sport'), d0: gripOf('sport')[0] + THROW.stand }, p = heldAt(0, H), q = heldAt(RELEASE, H, {}); assert.ok(Math.abs(p.f - H.d0) < 0.01 && p.z === 0 && p.p === 0); assert.ok(q.p > 1.4 && q.z > 5);
+  }
+}
+// 말 '말 떼' (진짜 코스에서)
+{
+  const T = new Track(), L = T.length, at = (c, i, d = 0, kmh = 140) => { i = (i + T.count) % T.count; c.reset(T.x[i] - T.ty[i] * d, T.y[i] + T.tx[i] * d, Math.atan2(T.ty[i], T.tx[i]), T.z[i]); c.hint = i; c.trackS = T.s[i]; c.trackD = d; c.u = kmh / 3.6; c.gear = 4; };
+  const go = (c) => { const j = (c.hint + 9 + Math.round(c.kmh / 11)) % T.count, d = Math.atan2(T.y[j] - c.y, T.x[j] - c.x) - c.heading, w = Math.atan2(Math.sin(d), Math.cos(d)); return { steer: Math.max(-1, Math.min(1, -2.6 * w)), gas: c.kmh < 140 ? 1 : 0, brake: 0 }; };
+  const gap = (a, b) => { const d = b.trackS - a.trackS; return d - Math.round(d / L) * L; };
+  const race = (kinds, f = null, sec = 7.5) => { const a = mk('a', 'horse', 0), B = kinds.map((k, i) => mk(`b${i}`, k, 0)), X = ctx(), all = [a, ...B]; at(a, 300, -1); B.forEach((b, i) => at(b, 300 + 20 + 30 * i, [2, -2.4, 0.3][i % 3])); if (f) f(a, B); const g0 = B.map((b) => gap(a, b)); ultFill(a, 1000); a.ult.req = true; for (let i = 0; i < sec / DT; i++) { X.now += DT; X.t += DT; for (const c of all) c.step(DT, go(c), T); ultAll(all, T, DT, X); } return { a, B, g0, g1: B.map((b) => gap(a, b)) }; };
+  { const r = race(['sport', 'classic', 'bit']); r.B.forEach((b, i) => { assert.ok(b.tramples >= 1, `${i} 받힘`); assert.ok(r.g0[i] - r.g1[i] > 25, `${i} 뒤처짐 ${r.g0[i].toFixed(0)} → ${r.g1[i].toFixed(0)}`); assert.ok(b.dmg.hp < 93 && b.dmg.hp > 60, `${i} 내구도 ${b.dmg.hp}`); assert.equal(b.stats.by, 'a'); }); assert.equal(r.a.dmg.hp, 100, '주인은 안 받힘'); assert.ok(!ultOn(r.a) && !r.a.herd && r.a.ultF === 1); }
+  { const r = race(['horse', 'bike', 'sled']); r.B.forEach((b) => assert.ok(b.falls >= 1 || b.tramples >= 1, b.kind)); }
+  { const r = race(['classic', 'sport'], (a, B) => { B[0].robotOn = B[0].ultR = true; B[1].trackS -= 60; at(B[1], 300 - 60, 0); }); assert.equal(r.B[0].tramples || 0, 0, '로봇은 안 밀림'); assert.equal(r.B[0].dmg.hp, 100); assert.equal(r.B[1].tramples || 0, 0, '뒤차는 안 받힘'); }
+  { // 떼는 내 옆을 비켜 가고, 길 밖으로 안 나가고, 갑자기 옮겨 가지 않음
+    const a = mk('a', 'horse', 0); at(a, 700, 4.6); ultFill(a, 1000); a.ult.req = true; const X = ctx(), P = {}, last = PACK.map(() => null); let near = 9;
+    for (let i = 0; i < HERD.dur / DT - 2; i++) { X.now += DT; a.step(DT, go(a), T); ultAll([a], T, DT, X); if (!a.herd) break; for (let k = 0; k < PACK.length; k++) { herdAt(a.herd, k, T, P); assert.ok(Math.abs(P.d) <= T.wallHalf - 1.2); let ds = P.s - a.trackS; ds -= Math.round(ds / L) * L; if (Math.abs(ds) < 0.6) near = Math.min(near, Math.abs(P.d - a.trackD)); if (last[k] !== null) assert.ok(Math.abs(P.d - last[k]) < 0.6, `${k} 옆으로 ${(P.d - last[k]).toFixed(2)}`); last[k] = P.d; } }
+    assert.ok(near > 1.4, `내 옆 ${near.toFixed(2)}m`);
+  }
+  { // 온라인: 남의 말이 쓰기 시작했다는 상태만 받아도 이 기기에서 떼가 나와 내 차를 받음
+    const a = mk('a', 'horse', 0), b = mk('b', 'sport', 0), X = ctx(); at(a, 300, -1); at(b, 322, 1); a.remote = true; a.ult.t = HERD.dur - 0.1; a.ult.k = 'horse'; a.ult.n = 1; let on = false; for (let i = 0; i < 4 / DT; i++) { X.now += DT; X.t += DT; b.step(DT, go(b), T); a.x += 0; ultAll([a, b], T, DT, X); on = on || !!a.herd; } assert.ok(on && b.tramples >= 1); assert.equal(b.stats.by, 'a');
   }
 }
 console.log('ult ok');

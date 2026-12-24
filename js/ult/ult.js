@@ -5,12 +5,14 @@
 import { ko } from '../ko.js';
 import { SCORE } from '../score.js';
 import { FIRE, fireStart, fireStep, fireBurn, fireAi } from './sport.js';
+import { HERD, herdStart, herdStep, herdEnd, herdAi } from './horse.js';
 import { THROW, throwStart, throwStep, throwEnd, throwAi, throwNo, throwTarget, throwClear, carriedPlace } from './classic.js';
 
 // cost: 다 차는 데 드는 점수 · dur: 켜져 있는 초 · start/step/end/ai: 켜는 순간 · 켜져 있는 동안 물리 스텝마다 · 끝날 때 · AI가 지금 쓰면 좋은지 0~1
 //   no: 지금은 못 쓰는 까닭 (''이면 쓸 수 있음 — 못 쓰면 게이지는 그대로) · aim: 노리는 상대 (표시용)
 export const ULT = {
   sport: { name: () => ko('불길'), cost: 110, dur: FIRE.dur, start: fireStart, step: fireStep, ai: fireAi },
+  horse: { name: () => ko('말 떼'), cost: 135, dur: HERD.dur, start: herdStart, step: herdStep, end: herdEnd, ai: herdAi },
   classic: { name: () => ko('던지기'), cost: 125, dur: THROW.dur, start: throwStart, step: throwStep, end: throwEnd, ai: throwAi, no: throwNo, aim: (c, cars, track, o) => throwTarget(c, cars, track, o && o.ok) },
 };
 // 1초마다 저절로 [1등, 꼴찌] · 추월 (같은 차는 wait초에 한 번) · 드리프트 평가 · 점프대 · 지름길 [줄인 1m에, 최대] · 깎은 내구도 1%에 · 완전히 부숨
@@ -19,7 +21,7 @@ const TICK = 0.1; // 채우기는 1초에 10번만 셈
 const AI_USE = { wait: [0.6, 2.6], late: 9 }; // AI: 쓰기 좋은 때가 온 뒤 이만큼 있다가 · 다 찬 뒤 이만큼 지나면 그냥 씀 (초)
 
 export const ultNew = () => ({ g: 0, t: 0, n: 0, k: null, req: false, full: 0, add: null, adds: 0, w: null, ai: 0, no: '', nos: 0, aim: null }); // (no·nos: 눌렀는데 못 쓴 까닭·횟수)
-export const ultReset = (c) => { c.ult = ultNew(); c.ultF = 1; c.burnT = c.burnK = 0; throwClear(c); return c.ult; };
+export const ultReset = (c) => { c.ult = ultNew(); c.ultF = 1; c.burnT = c.burnK = 0; throwClear(c); c.herd = null; return c.ult; };
 export const ultName = (kind) => (ULT[kind] ? ULT[kind].name() : '');
 export const ultOn = (c) => !!(c.ult && c.ult.t > 0); // 지금 쓰는 중
 export const ultHas = (c) => !!ULT[c.kind] && !c.swap; // 이 탈것에 필살기가 있음 (자리를 뺏거나 뺏긴 동안은 못 씀)

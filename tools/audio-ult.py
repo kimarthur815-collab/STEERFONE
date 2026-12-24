@@ -1,6 +1,7 @@
 # 필살기 소리 (직접 만든 소리): python3 tools/audio-ult.py [이름…]  → audio/sfx/*.mp3
 #   ult-full 게이지가 다 참 · fire-on 불이 확 붙음 · fire-loop 타는 소리 (반복 2초 + 앞뒤 0.25초)
 #   throw-grab 로봇이 땅을 찍고 쇠를 움켜쥠 · throw-swing 들어 올려 넘김 (0.8초에 놓음) · throw-land 던져진 차가 떨어짐
+#   herd-loop 말 떼가 달리는 땅울림 (반복 2.2초)
 import sys, os
 import numpy as np
 sys.argv, want = sys.argv[:1], sys.argv[1:]
@@ -79,6 +80,20 @@ def throw_land():  # 뒤집혀 돌던 차가 네 바퀴로 쿵: 서스펜션이 
     x += crunch(n, 0.0, 0.5, 40, 700, 5200) * 0.8 + bpf(noise(n), 1400, 6200) * env(n, [(0, 0.2), (0.12, 0.7), (0.5, 0.32), (1.35, 0)]) * 0.28
     return tail_out(peak_to(np.tanh(room(x, 0.8, 0.2) * 0.9), -1.0), 200)
 
-ALL = {'ult-full': ult_full, 'fire-on': fire_on, 'fire-loop': fire_loop, 'throw-grab': throw_grab, 'throw-swing': throw_swing, 'throw-land': throw_land}
+def herd_loop():  # 열여섯 마리의 네 박자 질주가 겹친 땅울림
+    body = 2.2; n = N(body + 0.35); x = np.zeros(n + N(0.3)); hz = 6 / body  # (한 바퀴에 여섯 걸음 — 반복해도 박자가 이어짐)
+    for h in range(16):
+        ph = rng.uniform(0, 1); near = rng.uniform(0.25, 1) ** 1.6; lo = rng.uniform(62, 96); rate = hz * (1 if h % 3 else 7 / 6 if h % 2 else 5 / 6)
+        for b in range(int((body + 0.35) * rate) + 2):
+            for off, g in [(0.0, 0.8), (0.12, 1.0), (0.36, 0.95), (0.5, 0.7)]:
+                at = (b + ph + off + rng.normal(0, 0.008)) / rate
+                if at < 0 or N(at) >= n: continue
+                m = N(0.2); t = T(m); th = np.sin(2 * np.pi * np.cumsum(lo * (1 + 0.9 * np.exp(-t * 60))) / SR) * np.exp(-t / 0.045) * 1.1
+                dirt = bpf(noise(m), 260, 1500) * np.exp(-t / 0.022) * 0.55 + bpf(noise(m), 1400, 4200) * np.exp(-t / 0.01) * 0.22 * near
+                add(x, (th + dirt) * g * near * rng.uniform(0.75, 1.1), at)
+    x = x[:n]; rum = lp(pink(n), 95) * 0.5; a = lp(noise(n), 7, 2); rum *= np.clip(1 + 0.5 * a / np.std(a), 0.3, 2)
+    return peak_to(np.tanh(loop(x * 0.42 + rum, body) * 0.95), -2.0)
+
+ALL = {'ult-full': ult_full, 'fire-on': fire_on, 'fire-loop': fire_loop, 'throw-grab': throw_grab, 'throw-swing': throw_swing, 'throw-land': throw_land, 'herd-loop': herd_loop}
 for name in want or ALL:
     x = ALL[name](); save(name, x); print(name, round(len(x) / SR, 2), 's', round(20 * np.log10(np.sqrt(np.mean(x ** 2)) + 1e-9), 1), 'dB')

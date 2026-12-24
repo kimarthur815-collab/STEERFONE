@@ -1934,6 +1934,7 @@ export class World {
     if (on && !(this._thK > 0.02)) this._thS = (v.d || 0) > 0 ? 1 : -1; // (길 가운데 쪽으로 비켜서 봄: + = 오른쪽)
     this._thK = (this._thK || 0) + (on - (this._thK || 0)) * (1 - Math.exp(-dt * C.rate[on ? 0 : 1])); const k0 = this._thK, k = k0 * k0 * (3 - 2 * k0); let yaw = 0;
     if (k > 0.002) { const x = C.x * this._thS; p.x += (x - p.x) * k; p.y += (C.up - p.y) * k; p.z += (C.back - p.z) * k; k3.pitch += (C.pitch - k3.pitch) * k; yaw = Math.atan2(x, C.back) * C.aim * k; }
+    const hs = this.ultV ? this.ultV.shake : 0; if (hs > 0.02) { const t = this.time, w = hs * hs; p.y += 0.055 * w * (Math.sin(t * 71) * 0.6 + Math.sin(t * 47 + 1.3) * 0.6); p.x += 0.03 * w * Math.sin(t * 58 + 0.4); } // (필살기 '말 떼': 땅울림)
     if (this._qk > 0.01) { this._qt += dt; this._qk *= Math.exp(-dt * 6.5); p.y -= 0.24 * this._qk * Math.cos(this._qt * 34); p.x += 0.07 * this._qk * Math.sin(this._qt * 41); }
     return yaw;
   }

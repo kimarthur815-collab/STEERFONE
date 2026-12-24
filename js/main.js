@@ -1935,6 +1935,7 @@ function viewOf(c, a) {
   v.robot = !!c.robotOn; // (v0.081 클래식 로봇)
   v.ult = ultOn(c); v.burn = c.remote ? !!c.burnOn : c.burnT > 0; // (필살기를 쓰는 중 · 불에 타는 중)
   v.th = c.kind === 'classic' ? throwPhase(c) : 0; if (c.th) v.tk = GRIPS.indexOf(c.th.o.kind); v.hd = c.held ? 1 : c.thrown ? 2 : 0; v.aim = c.ult && c.ult.aim ? allCars.indexOf(c.ult.aim) + 1 : 0; // (필살기 '던지기': 로봇의 단계 · 던지는 탈것 번호 · 들렸나 1 날아가나 2 · 노리는 차 + 1)
+  v.trm = c.tramples || 0; v.herd = c.herd || null; v.herdT = c.herd ? c.herd.t - (1 - a) * STEP : 0; // (필살기 '말 떼')
   v.sky = c.sky; // (v0.142 썰매 하늘 날기)
   if (c.kind === 'sled') towView(c, v); // (v0.149 줄에 매인 썰매 자리)
   v.big = c.big; // (v0.135 RC카 거대화)
@@ -2314,7 +2315,7 @@ function sounds(now, dt, offroad, hit) {
   const offK = fc.out && fc.out.upright ? fc.out.kind : -1; // 맵 밖을 달림 (v0.040): 풀·흙·모래·물 = 덜컹 소리 (모래·물은 조금 묵직하게)
   const rough = (offroad && !fc.out) || offK > 0 ? (kmh > 5 ? Math.max(0.25, Math.min(1, kmh / (offK >= 2 ? 60 : 80))) : 0) : 0;
   const thr = !mine ? fc.inGas || 0 : ['race', 'free'].includes(screen) && !player.dmg.dead && !playerDone() ? input.gas : 0;
-  sfx.update({ active, rpm: fc.kind === 'bike' ? fc.rpm * 1.35 : fc.rpm, redline: fc.p.redline, throttle: thr, kmh, slip, scrape, offroad: rough, startT: SND.startT, engineOff: fc.dmg.dead, boost: boostOf(fc), horse: fc.legs, rc: fc.kind === 'rc' && (fc.big ? 2 : 1), sled: fc.kind === 'sled' && (fc.sky > 0.02 ? 2 : 1), bit: fc.kind === 'bit', fire: fireNear(fc) });
+  sfx.update({ active, rpm: fc.kind === 'bike' ? fc.rpm * 1.35 : fc.rpm, redline: fc.p.redline, throttle: thr, kmh, slip, scrape, offroad: rough, startT: SND.startT, engineOff: fc.dmg.dead, boost: boostOf(fc), horse: fc.legs, rc: fc.kind === 'rc' && (fc.big ? 2 : 1), sled: fc.kind === 'sled' && (fc.sky > 0.02 ? 2 : 1), bit: fc.kind === 'bit', fire: fireNear(fc), herd: world.ultV ? world.ultV.herd.near : 0 });
   { const bo = boostOf(fc) && !fc.legs; if (bo && !SND.boost && SND.boostFc === fc && active) sfx.play('boost-start', MIX.boost, 0.95 + Math.random() * 0.1); SND.boost = bo; SND.boostFc = fc; } // (v0.086 부스트 켤 때 쉬익)
   if (isSplit() && p2car) { // (v0.042 2인용) 2P 엔진·타이어·바람은 오른쪽 귀, 사이드 소리·벽 충돌도
     const c = p2car, k2 = c.kmh, off2 = offRoad(c), ok2 = c.out && c.out.upright ? c.out.kind : -1;
@@ -2374,6 +2375,7 @@ function sounds(now, dt, offroad, hit) {
         const n = [c.throws || 0, c.grabs || 0, c.drops || 0], w = e.thr || n; e.thr = n;
         if (n[0] > w[0]) S.push({ k: 'jump-air', x: c.x, y: c.y, gain: 1, rate: 0.72 });
         if (n[1] > w[1]) { S.push({ k: 'throw-grab', x: c.x, y: c.y, gain: 1, rate: 1 }); S.push({ k: 'throw-swing', x: c.x, y: c.y, gain: 1, rate: 1 }); }
+        { const h = [c.herds || 0, c.tramples || 0], q = e.hrd || h; e.hrd = h; if (h[0] > q[0] || (c.remote && c.herd && e.hO !== c.herd)) { S.push({ k: 'horse-neigh', x: c.x, y: c.y, gain: 1, rate: 0.92 }); S.push({ k: 'horse-neigh', x: c.x, y: c.y, gain: 0.7, rate: 1.16 }); } e.hO = c.herd; if (h[1] > q[1]) { S.push({ k: 'stomp', x: c.x, y: c.y, gain: 0.9, rate: 1.05 }); if (!c.legs) S.push({ k: 'part-metal', x: c.x, y: c.y, gain: 0.7, rate: 1.05 }); } } // ('말 떼': 울음 · 받힘)
         if (n[2] > w[2]) { S.push({ k: 'throw-land', x: c.x, y: c.y, gain: 1, rate: 0.95 + Math.random() * 0.1 }); S.push({ k: 'part-metal', x: c.x, y: c.y, gain: c.legs ? 0 : 0.8, rate: 0.9 }); }
       }
       if ((c.jumps || 0) > e.jumps) S.push({ k: 'jump-land', x: c.x, y: c.y, gain: 1, rate: 0.95 + Math.random() * 0.1 });
