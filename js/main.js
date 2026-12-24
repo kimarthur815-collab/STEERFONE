@@ -2226,7 +2226,7 @@ function physics(dt) {
 }
 
 // ---------- 필살기 (js/ult) ----------
-function ultNewRace(c) { if (ULTS.on) ultReset(c); else c.ult = null; c.fire = null; c.burnT = c.burnK = 0; c.burnOn = false; }
+function ultNewRace(c) { track.frost = null; if (ULTS.on) ultReset(c); else c.ult = null; c.fire = null; c.burnT = c.burnK = 0; c.burnOn = false; }
 // 로봇이 앞차를 움켜쥠: 던지는 로봇을 모는 기기가 정하고 온라인으로 알림 → 모든 기기가 그때부터 같은 셈으로 (js/ult/classic.js grab)
 const ultGrab = (a, b) => { if (race && race.online && onlineNet.inRoom) onlineNet.sendThrow({ a: a.meta.id, b: b.meta.id }); };
 function throwMsg(d) {
@@ -2315,7 +2315,7 @@ function sounds(now, dt, offroad, hit) {
   const offK = fc.out && fc.out.upright ? fc.out.kind : -1; // 맵 밖을 달림 (v0.040): 풀·흙·모래·물 = 덜컹 소리 (모래·물은 조금 묵직하게)
   const rough = (offroad && !fc.out) || offK > 0 ? (kmh > 5 ? Math.max(0.25, Math.min(1, kmh / (offK >= 2 ? 60 : 80))) : 0) : 0;
   const thr = !mine ? fc.inGas || 0 : ['race', 'free'].includes(screen) && !player.dmg.dead && !playerDone() ? input.gas : 0;
-  sfx.update({ active, rpm: fc.kind === 'bike' ? fc.rpm * 1.35 : fc.rpm, redline: fc.p.redline, throttle: thr, kmh, slip, scrape, offroad: rough, startT: SND.startT, engineOff: fc.dmg.dead, boost: boostOf(fc), horse: fc.legs, rc: fc.kind === 'rc' && (fc.big ? 2 : 1), sled: fc.kind === 'sled' && (fc.sky > 0.02 ? 2 : 1), bit: fc.kind === 'bit', fire: fireNear(fc), herd: world.ultV ? world.ultV.herd.near : 0 });
+  sfx.update({ active, rpm: fc.kind === 'bike' ? fc.rpm * 1.35 : fc.rpm, redline: fc.p.redline, throttle: thr, kmh, slip, scrape, offroad: rough, startT: SND.startT, engineOff: fc.dmg.dead, boost: boostOf(fc), horse: fc.legs, rc: fc.kind === 'rc' && (fc.big ? 2 : 1), sled: fc.kind === 'sled' && (fc.sky > 0.02 ? 2 : 1), bit: fc.kind === 'bit', fire: fireNear(fc), herd: world.ultV ? world.ultV.herd.near : 0, ice: world.ultV ? world.ultV.ice.near : 0 });
   { const bo = boostOf(fc) && !fc.legs; if (bo && !SND.boost && SND.boostFc === fc && active) sfx.play('boost-start', MIX.boost, 0.95 + Math.random() * 0.1); SND.boost = bo; SND.boostFc = fc; } // (v0.086 부스트 켤 때 쉬익)
   if (isSplit() && p2car) { // (v0.042 2인용) 2P 엔진·타이어·바람은 오른쪽 귀, 사이드 소리·벽 충돌도
     const c = p2car, k2 = c.kmh, off2 = offRoad(c), ok2 = c.out && c.out.upright ? c.out.kind : -1;
@@ -2382,7 +2382,7 @@ function sounds(now, dt, offroad, hit) {
       e.robot = !!c.robotOn; e.jumps = c.jumps || 0; SND.ev.set(c, e);
     }
     base['pass-by'] = MIX.pass; base.transform = MIX.transform; base['jump-land'] = MIX.jumpLand; base['jump-air'] = MIX.jumpAir;
-    if (S_men.length) S.push(...S_men.splice(0, 6)); base['snow-poof'] = MIX.poof; base['fire-on'] = MIX.fireOn; base['throw-grab'] = MIX.thGrab; base['throw-swing'] = MIX.thSwing; base['throw-land'] = MIX.thLand;
+    if (S_men.length) S.push(...S_men.splice(0, 6)); base['snow-poof'] = MIX.poof; base['fire-on'] = MIX.fireOn; base['throw-grab'] = MIX.thGrab; base['throw-swing'] = MIX.thSwing; base['throw-land'] = MIX.thLand; base['ice-on'] = MIX.iceOn;
     for (const e of S.splice(0, 12)) {
       const dx = e.x - fc.x, dy = e.y - fc.y, d = Math.hypot(dx, dy);
       if (d > 80) continue;

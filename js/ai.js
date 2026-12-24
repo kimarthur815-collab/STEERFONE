@@ -1,6 +1,8 @@
 // AI 운전자: 레이싱 라인(코너 안쪽을 파고드는 선) + 속도 계획 + 조향·페달 (순수 JS)
 import { Car, CAR, HORSE, RUNNER, BIKE, SLED, STEAL, BIT, swapTarget } from './car.js';
 
+import { iceGrip } from './ult/sled.js'; // (필살기 '빙판')
+
 const G = 9.81;
 const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
 const human = (o) => !!o.meta && o.meta.id[0] !== 'a'; // 사람이 모는 차 (AI 이름표는 a0~a2 — js/main.js beginRace)
@@ -273,6 +275,10 @@ export class Driver {
     else if (boost) { this.carry = 3; target = Math.max(target, ahead + 7); }
     else if (this.carry > 0) { this.carry -= 1 / 240; target = Math.max(target, Math.min(v, ahead * 0.99)); }
     if (t.gap && (((t.gap[0] - c.trackS) % t.length) + t.length) % t.length < AI.jumpZone) target = Math.min(Math.max(target, AI.jumpV), AI.jumpMax);
+    if (c.iceU > 0.3) { // (필살기 '빙판') 얼음 위: 앞 굽이를 보고 줄이려 하지만 얼음이라 급히는 못 섬
+      let w = 0; const m = Math.max(1, Math.round(8 / t.seg)); for (let q = 0; q < 4; q++) { const a = (i + Math.round((v * (0.2 + 0.45 * q)) / t.seg)) % N, b = (a + m) % N; w = Math.max(w, Math.abs(t.tx[a] * t.ty[b] - t.ty[a] * t.tx[b]) / (m * t.seg)); }
+      target = Math.min(target, Math.sqrt((1.2 * iceGrip(c.iceU) * c.p.mu * G) / Math.max(w, 1e-4)));
+    }
     target = Math.min(target, follow);
     const err = target - v;
     let gas = 0, brake = 0;

@@ -2,15 +2,15 @@
 import { FireView } from './fire.js';
 import { ThrowView } from './throw.js';
 import { HerdView } from './herd.js';
+import { IceView } from './ice.js';
 
 export const ULT_VIEW = { on: false };
 export class UltView {
-  constructor(scene, Q) { this.fire = new FireView(scene, Q.name); this.throw = new ThrowView(scene, Q.name); this.herd = new HerdView(scene, Q.name); }
-  get ready() { return this.fire.ready; }
+  constructor(scene, Q) { this.fire = new FireView(scene, Q.name); this.throw = new ThrowView(scene, Q.name); this.herd = new HerdView(scene, Q.name); this.ice = new IceView(scene, Q.name); this.ready = Promise.all([this.fire.ready, this.ice.ready]); }
   // list: [[그림, 보기]] · W: js/env/wreck.js (불티·연기·소리) · expo: 지금 화면 노출
-  update(list, dt, W, expo) { this.fire.update(list, dt, W, expo); this.throw.update(list, dt, W, expo); this.herd.update(list, dt, W); }
+  update(list, dt, W, expo) { this.fire.update(list, dt, W, expo); this.throw.update(list, dt, W, expo); this.herd.update(list, dt, W); this.ice.update(list, dt, W, expo); }
   // 땅울림 0~1 (화면이 흔들리는 정도 · 소리)
-  get shake() { return this.herd.shake; }
-  warm(n = 4) { this.fire.warm = this.throw.warm = this.herd.warm = n; }
-  clear() { this.fire.clear(); this.throw.clear(); this.herd.clear(); }
+  get shake() { return Math.max(this.herd.shake, this.ice.kick); }
+  warm(n = 4) { this.fire.warm = this.throw.warm = this.herd.warm = this.ice.warm = n; }
+  clear() { this.fire.clear(); this.throw.clear(); this.herd.clear(); this.ice.clear(); }
 }

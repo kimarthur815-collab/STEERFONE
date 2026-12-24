@@ -6,6 +6,7 @@ import { ULT, FILL, ultReset, ultAll, ultFill, ultOn, ultHas } from '../js/ult/u
 import { FIRE } from '../js/ult/sport.js';
 import { THROW, RELEASE, throwPhase, grab, heldAt, gripOf } from '../js/ult/classic.js';
 import { HERD, PACK, herdAt } from '../js/ult/horse.js';
+import { ICE, Frost, iceGrip } from '../js/ult/sled.js';
 import { Track } from '../js/track.js';
 import { Online, packCar, applyCar, proxyStep } from '../js/online.js';
 import { Recorder } from '../js/replay.js';
@@ -126,5 +127,23 @@ const burn = (kind, y, o = {}) => {
   { // 온라인: 남의 말이 쓰기 시작했다는 상태만 받아도 이 기기에서 떼가 나와 내 차를 받음
     const a = mk('a', 'horse', 0), b = mk('b', 'sport', 0), X = ctx(); at(a, 300, -1); at(b, 322, 1); a.remote = true; a.ult.t = HERD.dur - 0.1; a.ult.k = 'horse'; a.ult.n = 1; let on = false; for (let i = 0; i < 4 / DT; i++) { X.now += DT; X.t += DT; b.step(DT, go(b), T); a.x += 0; ultAll([a, b], T, DT, X); on = on || !!a.herd; } assert.ok(on && b.tramples >= 1); assert.equal(b.stats.by, 'a');
   }
+}
+// 썰매 '빙판' (진짜 코스에서)
+{
+  const T = new Track(), at = (c, i, d = 0, kmh = 140) => { i = (i + T.count) % T.count; c.reset(T.x[i] - T.ty[i] * d, T.y[i] + T.tx[i] * d, Math.atan2(T.ty[i], T.tx[i]), T.z[i]); c.hint = i; c.trackS = T.s[i]; c.trackD = d; c.u = kmh / 3.6; c.gear = 4; };
+  const go = (c) => { const j = (c.hint + 9 + Math.round(c.kmh / 11)) % T.count, d = Math.atan2(T.y[j] - c.y, T.x[j] - c.x) - c.heading, w = Math.atan2(Math.sin(d), Math.cos(d)); return { steer: Math.max(-1, Math.min(1, -2.6 * w)), gas: c.kmh < 140 ? 1 : 0, brake: 0 }; };
+  { // 퍼지고 → 미끄럽고 → 녹음. 썰매 자신은 안 미끄러짐
+    const a = mk('a', 'sled', 0), b = mk('b', 'sport', 0), e = mk('e', 'horse', 0), all = [a, b, e], X = ctx(); T.frost = null; at(a, 300, -1); at(b, 318, 2); at(e, 278, 2); ultFill(a, 1000); a.ult.req = true; let on = [0, 0], own = 0;
+    for (let i = 0; i < 14 / DT; i++) { X.now += DT; X.t += DT; for (const c of all) c.step(DT, go(c), T); ultAll(all, T, DT, X); on[0] = Math.max(on[0], b.iceU); on[1] = Math.max(on[1], e.iceU); own = Math.max(own, a.iceU); if (i === Math.round(0.1 / DT)) assert.ok(T.frost.on && T.frost.k((a.hint + 25) % T.count) === 0, '물결이 아직 안 감'); if (i === Math.round(1 / DT)) assert.ok(T.frost.k(a.hint) === 1 && T.frost.k((a.hint + 25) % T.count) > 0.5 && T.frost.k((a.hint + 45) % T.count) === 0 && a.ultF === ICE.force); }
+    assert.ok(on[0] === 1 && on[1] === 1 && own === 0, `${on} ${own}`); assert.equal(b.stats.by, 'a'); assert.ok(!ultOn(a) && a.ultF === 1 && !T.frost.on && b.iceU === 0); assert.ok(Math.abs(iceGrip(1) - ICE.grip) < 1e-9 && iceGrip(0) === 1);
+  }
+  { // 얼음 위에서는 훨씬 멀리 가서 섬
+    const stop = (k) => { const c = mk('c', 'sport', 0); at(c, 300, 0, 120); T.frost = null; let n = 0; const x0 = c.x, y0 = c.y; while (c.u > 1 && n++ < 20 / DT) { c.iceU = k; const w = go(c); w.gas = 0; w.brake = 1; c.step(DT, w, T); } return Math.hypot(c.x - x0, c.y - y0); }; const d0 = stop(0), d1 = stop(1); assert.ok(d1 > d0 * 1.8, `${d0.toFixed(0)}m → ${d1.toFixed(0)}m`);
+  }
+  { // 온라인: 남의 썰매가 쓰는 중이라는 상태만 받아도 이 기기에서 땅이 얾 · 높이 날면 안 얾
+    const a = mk('a', 'sled', 0), b = mk('b', 'sport', 0), X = ctx(); T.frost = null; at(a, 300, -1); at(b, 303, 1); a.remote = true; a.ult.t = ICE.dur - 0.1; a.ult.k = 'sled'; for (let i = 0; i < 0.6 / DT; i++) { X.now += DT; b.step(DT, go(b), T); ultAll([a, b], T, DT, X); } assert.ok(b.iceU > 0.9);
+    T.frost = null; a.ult.t = ICE.dur - 0.1; a.ult.k = 'sled'; a.z += ICE.up + 1; for (let i = 0; i < 60; i++) ultAll([a, b], T, DT, X); assert.ok(!T.frost.on);
+  }
+  { const F = new Frost(10); F.t = 5; F.spread(1, 1, 0.03); assert.ok(F.b[0] > 5 && F.b[3] > 5 && F.b[9] > 5 && F.b[5] < 5, '이음매를 넘어서도'); }
 }
 console.log('ult ok');

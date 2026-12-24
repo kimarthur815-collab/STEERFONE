@@ -662,7 +662,7 @@ export class World {
     yield 0.94;
     const film = this.desert ? sandOnRoad(this.track) : null;
     this.wreck = new Wreck({ main: this.scene, kit: this.kit, track: this.track, sand: { k: Q.sand, wind: this.treeKit.uniforms.uWindDir.value, film: film && ((i) => film[i] || 0) } }); // (v0.118 모래 튐)
-    this.ultV = ULT_VIEW.on ? new UltView(this.scene, Q) : null; // (필살기)
+    this.ultV = ULT_VIEW.on ? new UltView(this.scene, Q) : null; if (this.ultV) this.wreck.icy = (i) => this.ultV.ice.at(i); // (필살기)
     yield 0.98;
     this.resize();
   }

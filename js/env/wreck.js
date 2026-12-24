@@ -799,6 +799,7 @@ export class Wreck {
   // (v.brk — 연기 없이 자국만). 자국은 도로 위 바퀴만: 갓길(흙길)에 걸친 바퀴는 자국 대신 자갈·먼지 (_shoulder)
   _tires(look, v, pos, vel, dt) {
     if (v.offmap || v.sky > 0.15) { for (const k of look._skidKeys || []) this.skids.cut(k); return; } // 맵 밖은 _offFx (모래·흙·물)
+    if (this.icy && this.icy(v.hint) > 0.5) { for (const k of look._skidKeys || []) this.skids.cut(k); return; } // (필살기 '빙판': 얼음 위에서는 타이어 연기·검은 자국이 아니라 얼음 가루 — _sandFx)
     const sp = Math.hypot(v.u || 0, v.v || 0), lat = Math.abs(v.v || 0);
     const rear = v.out || v.gone || sp < 3 ? 0 : v.hb ? Math.min(1, sp / 18) * Math.min(1, lat / (0.3 * sp)) : Math.max(0, Math.min(1, (lat - 2.5) / 6)); // (v0.209 누르고만 있고 안 꺾으면 안 미끄러지니 연기도 없음)
     const bk = v.out || v.gone || sp < 3 ? 0 : (v.brk || 0) * TIRE.brakeMark;
@@ -1106,7 +1107,8 @@ export class Wreck {
     const tr = this.track, st = look._sand || (look._sand = { acc: new Float32Array(16), load: [0, 0, 0, 0], pal: [PAL.side, PAL.side, PAL.side, PAL.side], h: v.heading, W: {} });
     const dh = v.heading - st.h, yaw = dt > 0 ? Math.max(-4, Math.min(4, (dh - Math.round(dh / (2 * PI)) * 2 * PI) / dt)) : 0;
     st.h = v.heading;
-    if (tr.edge || dt <= 0 || v.gone || v.air || v.sky > 0.15 || (v.out && !v.offmap) || (!tr.desert && !tr.winter && !v.offmap && !(st.load[2] + st.load[3] > 0.02))) return; // (서킷은 모래가 없음)
+    const icy = this.icy && !v.offmap ? this.icy(v.hint) : 0;
+    if ((tr.edge && !icy) || dt <= 0 || v.gone || v.air || v.sky > 0.15 || (v.out && !v.offmap) || (!icy && !tr.desert && !tr.winter && !v.offmap && !(st.load[2] + st.load[3] > 0.02))) return; // (서킷은 모래가 없음)
     const d = this.split ? 0 : pos.distanceTo(this.view);
     if (d > SAND.far[1]) return;
     const u = v.u || 0, vl = v.v || 0, sp = Math.hypot(u, vl), gas = v.inGas || 0, brk = v.offmap ? ((v.inBrk || 0) > 0.6 && (v.gear || 1) >= 1 && u > 3 ? 0.6 : 0) : (v.brk || 0) * 0.8;
@@ -1124,6 +1126,7 @@ export class Wreck {
         if (tr.winter) { const ic = w.kind === 5; pal = ic ? PAL.ice : PAL.snow; amt = ic ? 0.22 : 1; }
         else if (tr.desert) { pal = washDist(w.x, w.y) < DESERT.wash.half + 1 ? PAL.wash : w.kind === 2 ? PAL.floor : PAL.top; amt = pal === PAL.top ? 0.85 : 1; }
         else if (w.kind === 2) { const wet = landDist(w.x, w.y) < 5.5; pal = wet ? PAL.wet : PAL.beach; amt = wet ? 0.75 : 1; }
+      } else if (icy > 0.3) { film = look.sled ? 0.05 : 0.12 + 0.75 * Math.min(1, Math.abs(vl) / 5); pal = PAL.ice; // (필살기 '빙판': 썰매는 안 미끄러지니 살짝만)
       } else if (tr.winter) { // (v0.143) 갓길 눈 · 길 위 얇은 눈 · 얼음 부스러기
         const ic = tr.ice && v.hint >= 0 ? tr.ice[v.hint] : 0;
         if (ic > 0.5) { film = 0.06 + 0.5 * Math.min(1, Math.abs(vl) / 6); pal = PAL.ice; } else if (ad > R + 0.05) { pal = PAL.snow; amt = 0.95; } else { film = 0.05 + 0.3 * Math.max(0, (ad - R + 1.2) / 1.2); pal = PAL.snow; }

@@ -2,6 +2,7 @@
 #   ult-full 게이지가 다 참 · fire-on 불이 확 붙음 · fire-loop 타는 소리 (반복 2초 + 앞뒤 0.25초)
 #   throw-grab 로봇이 땅을 찍고 쇠를 움켜쥠 · throw-swing 들어 올려 넘김 (0.8초에 놓음) · throw-land 던져진 차가 떨어짐
 #   herd-loop 말 떼가 달리는 땅울림 (반복 2.2초)
+#   ice-on 땅이 쩍 갈라지며 얼어붙음 · ice-loop 얼음 위를 도는 찬 바람과 잔금 가는 소리 (반복 2.4초)
 import sys, os
 import numpy as np
 sys.argv, want = sys.argv[:1], sys.argv[1:]
@@ -94,6 +95,30 @@ def herd_loop():  # 열여섯 마리의 네 박자 질주가 겹친 땅울림
     x = x[:n]; rum = lp(pink(n), 95) * 0.5; a = lp(noise(n), 7, 2); rum *= np.clip(1 + 0.5 * a / np.std(a), 0.3, 2)
     return peak_to(np.tanh(loop(x * 0.42 + rum, body) * 0.95), -2.0)
 
-ALL = {'ult-full': ult_full, 'fire-on': fire_on, 'fire-loop': fire_loop, 'throw-grab': throw_grab, 'throw-swing': throw_swing, 'throw-land': throw_land, 'herd-loop': herd_loop}
+def pew(n, at, f0, f1, tau, amp, d):  # 호수 얼음이 갈라질 때의 '피융': 높은 소리가 먼저 오고 뚝 떨어짐
+    y = np.zeros(n); a = N(at); m = min(n - a, N(d * 6)); t = T(m); f = f1 + (f0 - f1) * np.exp(-t / tau); ph = 2 * np.pi * np.cumsum(f) / SR
+    y[a:a + m] = amp * (np.sin(ph) + 0.35 * np.sin(2.01 * ph) + 0.12 * np.sin(3.03 * ph)) * np.exp(-t / d) * np.minimum(1, t / 0.0015); return y
+def glass(n, rate, lo, hi, e):  # 잔 얼음 알갱이: 맑고 짧은 울림이 촘촘히
+    y = np.zeros(n)
+    for _ in range(rate):
+        at = float(np.interp(rng.uniform(0, 1), e[0], e[1])); m = N(rng.uniform(0.012, 0.07)); t = T(m); f = np.exp(rng.uniform(np.log(lo), np.log(hi)))
+        add(y, (np.sin(2 * np.pi * f * t) + 0.5 * np.sin(2 * np.pi * f * 1.483 * t) + 0.6 * rng.standard_normal(m) * np.exp(-t / 0.0012)) * np.exp(-t / rng.uniform(0.004, 0.016)) * rng.uniform(0.12, 1) ** 1.7, at)
+    return y[:n]
+def ice_on():  # 쿵 하고 땅이 얼며 금이 사방으로 뻗음
+    n = N(2.3); t = T(n)
+    thud = np.sin(2 * np.pi * np.cumsum(82 * np.exp(-t * 10) + 34) / SR) * np.exp(-t / 0.2) * 1.5 + lp(noise(n), 260) * np.exp(-t / 0.08) * 4
+    x = thud + crunch(n, 0.0, 0.75, 60, 900, 6500) * 0.75
+    for at, f0, f1, tau, amp, d in [(0.0, 7200, 300, 0.028, 0.85, 0.09), (0.07, 5200, 210, 0.04, 0.6, 0.12), (0.21, 6400, 360, 0.03, 0.42, 0.1), (0.4, 4300, 180, 0.05, 0.4, 0.15), (0.78, 5600, 260, 0.045, 0.2, 0.16)]: x += pew(n, at, f0, f1, tau, amp, d)
+    x += glass(n, 260, 2200, 9500, ([0, 0.35, 0.75, 1], [0.03, 0.35, 0.9, 2.1])) * 0.3
+    w = bpf(noise(n), 900, 5200) * env(n, [(0, 0), (0.06, 0.55), (0.3, 0.8), (0.9, 0.3), (2.3, 0)]) * 0.3; x += w
+    return tail_out(peak_to(np.tanh(room(x, 1.5, 0.34, 400, 9000) * 0.9), -1.0), 300)
+def ice_loop():  # 찬 바람 + 잔금
+    n = N(2.75); y = np.zeros(n); a = lp(noise(n), 2.2, 2); a = np.clip(1 + 0.6 * a / np.std(a), 0.25, 2.2); b = lp(noise(n), 3.4, 2); b = np.clip(1 + 0.6 * b / np.std(b), 0.2, 2.2)
+    y += bpf(noise(n), 420, 1100) * a * 0.55 + bpf(noise(n), 1300, 3600) * b * 0.24 + bpf(noise(n), 5200, 11000) * a * 0.07
+    y += glass(n, 46, 2600, 9000, ([0, 1], [0, 2.7])) * 0.34
+    for _ in range(3): y += pew(n, rng.uniform(0.1, 2.3), rng.uniform(3200, 5200), rng.uniform(200, 380), 0.04, 0.2, 0.08)
+    return peak_to(np.tanh(loop(room(y, 0.9, 0.2, 500, 9000), 2.4) * 0.8), -4.0)
+
+ALL = {'ice-on': ice_on, 'ice-loop': ice_loop, 'ult-full': ult_full, 'fire-on': fire_on, 'fire-loop': fire_loop, 'throw-grab': throw_grab, 'throw-swing': throw_swing, 'throw-land': throw_land, 'herd-loop': herd_loop}
 for name in want or ALL:
     x = ALL[name](); save(name, x); print(name, round(len(x) / SR, 2), 's', round(20 * np.log10(np.sqrt(np.mean(x ** 2)) + 1e-9), 1), 'dB')

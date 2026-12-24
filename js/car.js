@@ -8,6 +8,7 @@ import { Damage, DMG, spark } from './damage.js';
 import { Tumble, TUMBLE } from './tumble.js';
 import { towStep } from './sled/tow.js'; // (v0.149)
 import { FIRE } from './ult/sport.js'; // (필살기: 불에 탐)
+import { iceGrip } from './ult/sled.js'; // (필살기 '빙판': 언 땅)
 import { carried, carriedStep, leapStep } from './ult/classic.js'; // (필살기: 로봇에게 들려 던져짐)
 
 const D2R = Math.PI / 180;
@@ -723,7 +724,7 @@ export class Car {
     this.pitch = Math.atan(grade);
     const off = this.surface === 1;
     // (v0.143 얼음) 접지가 줄어듦 — 핸들 끝은 접지만큼 다 줄이지 않아서 살살 꺾으면 버티고 세게 꺾으면 미끄러짐. 썰매는 안 미끄러짐 (기본 효과)
-    const ig = track && track.ice && this.kind !== 'sled' && !(this.skyT > 0) ? track.gripAt(this.hint) : 1; this.iceK = 1 - ig; this.muS = 1 - 0.15 * (1 - ig);
+    const ig = track && (track.ice || this.iceU > 0) && this.kind !== 'sled' && !(this.skyT > 0) ? Math.min(track.gripAt(this.hint), iceGrip(this.iceU || 0)) : 1; this.iceK = 1 - ig; this.muS = 1 - 0.15 * (1 - ig);
     const mu = p.mu * ig * (off ? p.offGrip : 1) * (dg ? dg.grip : 1); // (v0.040 바퀴가 빠지면 접지 −30%)
     const df0 = p.downforce * this.u * this.u; // 다운포스 (N, 멀쩡할 때)
     const dfF = df0 * p.downforceFront * aF, dfR = df0 * (1 - p.downforceFront) * aR; // 앞·뒤 (윙·스플리터가 떨어지면 줄어듦)
