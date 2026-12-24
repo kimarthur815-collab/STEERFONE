@@ -2,6 +2,7 @@
 #   ult-full 게이지가 다 참 · fire-on 불이 확 붙음 · fire-loop 타는 소리 (반복 2초 + 앞뒤 0.25초)
 #   throw-grab 로봇이 땅을 찍고 쇠를 움켜쥠 · throw-swing 들어 올려 넘김 (0.8초에 놓음) · throw-land 던져진 차가 떨어짐
 #   herd-loop 말 떼가 달리는 땅울림 (반복 2.2초)
+#   eject-rev 스로틀을 끝까지 감아 한계까지 치솟는 엔진 · eject-go 박차고 뛰어오르며 오토바이가 불을 뿜고 멀어짐 · eject-boom 큰 폭발 · eject-land 새 오토바이에 내려앉고 엔진이 확 붙음
 #   ice-on 땅이 쩍 갈라지며 얼어붙음 · ice-loop 얼음 위를 도는 찬 바람과 잔금 가는 소리 (반복 2.4초)
 import sys, os
 import numpy as np
@@ -119,6 +120,35 @@ def ice_loop():  # 찬 바람 + 잔금
     for _ in range(3): y += pew(n, rng.uniform(0.1, 2.3), rng.uniform(3200, 5200), rng.uniform(200, 380), 0.04, 0.2, 0.08)
     return peak_to(np.tanh(loop(room(y, 0.9, 0.2, 500, 9000), 2.4) * 0.8), -4.0)
 
-ALL = {'ice-on': ice_on, 'ice-loop': ice_loop, 'ult-full': ult_full, 'fire-on': fire_on, 'fire-loop': fire_loop, 'throw-grab': throw_grab, 'throw-swing': throw_swing, 'throw-land': throw_land, 'herd-loop': herd_loop}
+def four(n, f, load, rough=0.06):  # 네 기통 엔진: f = 폭발이 이어지는 빠르기 Hz (n개), load 0~1
+    ph = 2 * np.pi * np.cumsum(f * (1 + rough * 0.25 * lp(noise(n), 60, 2) / (np.std(lp(noise(n), 60, 2)) + 1e-9) * 0.12)) / SR; y = np.zeros(n)
+    for h, a in [(0.5, .55), (1, 1.0), (1.5, .42), (2, .62), (2.5, .2), (3, .42), (4, .3), (5, .2), (6, .15), (8, .09), (10, .05)]: y += a * np.sin(h * ph + h * h * 0.7) * np.clip(1.6 - f * h / 5200, 0, 1) * (0.55 + 0.45 * load) ** (h * 0.25)
+    y = np.tanh(y * (0.8 + 1.7 * load)); nz = bpf(noise(n), 700, 5200) * (0.5 + 0.5 * np.sign(np.sin(ph))) * load; return y * 0.62 + nz * 0.20
+def eject_rev():  # 0.75초에 한계 회전수에 닿고 끊기며 버팀
+    n = N(1.15); t = T(n); f = env(n, [(0, 120), (0.12, 150), (0.45, 300), (0.74, 452), (1.15, 460)]); cut = np.where(t > 0.72, 0.35 + 0.65 * (np.sin(2 * np.pi * 21 * t) > -0.25), 1.0); cut = lp(cut, 260, 2)
+    x = four(n, f * (1 - 0.03 * (1 - cut)), env(n, [(0, .3), (0.15, .9), (1.15, 1)])) * cut * env(n, [(0, 0), (0.04, 0.6), (0.4, 0.8), (0.75, 1), (0.98, 1), (1.15, 0)])
+    x += lp(pink(n), 180) * env(n, [(0, 0), (0.7, 0.35), (1.0, 0.4), (1.15, 0)]); return tail_out(peak_to(np.tanh(room(x, 0.5, 0.14) * 1.1), -1.5), 60)
+def eject_go():  # 쿵 + 불을 뿜는 소리 → 엔진 소리가 앞으로 멀어지며 낮아짐 + 귀를 스치는 바람
+    n = N(2.0); t = T(n); far = env(n, [(0, 0), (0.25, 0.12), (0.9, 0.6), (1.5, 1), (2.0, 1)]); f = 455 * (1 - 0.30 * far)
+    e = four(n, f, np.ones(n)); k = np.zeros(n); lo = [9000, 5200, 2800, 1500, 800]; bands = [lp(e, c) for c in lo]; w = far * 4; i = np.clip(w.astype(int), 0, 3); fr = w - i; idx = np.arange(n); B = np.array(bands); k = B[i, idx] * (1 - fr) + B[i + 1, idx] * fr
+    x = k * env(n, [(0, 1), (0.3, 0.8), (0.9, 0.34), (1.5, 0.12), (2.0, 0)]) * 0.9
+    x += np.sin(2 * np.pi * np.cumsum(96 * np.exp(-t * 10) + 36) / SR) * np.exp(-t / 0.16) * 1.5 + lp(pink(n), 1300) * env(n, [(0, 1), (0.1, 0.8), (0.5, 0.32), (1.2, 0.08), (2.0, 0)]) * 1.1
+    x += bpf(noise(n), 320, 1500) * env(n, [(0, 0), (0.1, 0.25), (0.4, 0.7), (1.0, 0.5), (1.6, 0.35), (2.0, 0)]) * 0.45; return tail_out(peak_to(np.tanh(room(x, 0.8, 0.16) * 0.95), -1.0), 220)
+def eject_boom():  # 찢는 듯한 첫 소리 → 배를 때리는 낮은 쿵 → 굴러가는 우르릉과 떨어지는 쇳조각
+    n = N(3.6); t = T(n); x = np.zeros(n)
+    x += noise(n) * np.exp(-t / 0.006) * 1.6 + bpf(noise(n), 900, 7500) * np.exp(-t / 0.06) * 1.3
+    x += np.sin(2 * np.pi * np.cumsum(96 * np.exp(-t * 9) + 31) / SR) * np.exp(-t / 0.42) * 2.6 + np.sin(2 * np.pi * np.cumsum(58 * np.exp(-t * 3) + 24) / SR) * np.exp(-t / 0.75) * 1.2
+    b = pink(n); x += lp(b, 2400) * np.exp(-t / 0.16) * 2.6 + lp(b, 620) * env(n, [(0, 0.4), (0.05, 1), (0.5, 0.62), (1.4, 0.26), (3.6, 0)]) * 2.4
+    r = lp(noise(n), 5.5, 2); x += lp(pink(n), 240) * np.clip(1 + 0.8 * r / np.std(r), 0.1, 2.6) * env(n, [(0, 0), (0.3, 0.9), (1.6, 0.6), (3.6, 0)]) * 1.6
+    x += crunch(n, 0.05, 1.0, 70, 600, 5200) * 0.7 + crackle(n, 22, 0.4) * env(n, [(0, 0), (0.4, 1), (2.6, 0.4), (3.6, 0)])
+    for at in (0.9, 1.25, 1.5, 1.95, 2.2): a = N(at); m = n - a; x[a:] += metal(m, [rng.uniform(300, 520), rng.uniform(700, 1100), rng.uniform(1500, 2400), rng.uniform(2800, 4200)], 0.09, [.5, .4, .25, .12]) * rng.uniform(0.10, 0.22)
+    return tail_out(peak_to(np.tanh(room(x, 2.2, 0.30, 120, 5200) * 0.95), -0.6), 500)
+def eject_land():  # 서스펜션이 끝까지 눌리는 쿵 + 타이어 끽 → 엔진이 확 붙어 올라감
+    n = N(1.7); t = T(n); x = np.sin(2 * np.pi * np.cumsum(92 * np.exp(-t * 12) + 40) / SR) * np.exp(-t / 0.13) * 1.7 + lp(noise(n), 340) * np.exp(-t / 0.06) * 4.5 + metal(n, [240, 410, 690, 1130, 1840], 0.07, [.4, .4, .3, .2, .1]) * 0.45
+    sq = env(n, [(0, 0), (0.015, 1), (0.10, 0.6), (0.2, 0)]); x += bpf(noise(n), 1500, 3300) * sq * 0.9 + np.sin(2 * np.pi * np.cumsum(1250 - 500 * np.clip(t / 0.2, 0, 1)) / SR) * sq * 0.16
+    f = env(n, [(0, 130), (0.10, 150), (0.34, 400), (0.52, 445), (0.8, 330), (1.7, 300)]); x += four(n, f, env(n, [(0, .5), (0.3, 1), (0.6, 1), (0.9, .5), (1.7, .4)])) * env(n, [(0, 0), (0.09, 0.1), (0.2, 0.75), (0.5, 0.9), (0.85, 0.42), (1.7, 0)]) * 0.85
+    return tail_out(peak_to(np.tanh(room(x, 0.6, 0.15) * 0.95), -1.0), 260)
+
+ALL = {'eject-rev': eject_rev, 'eject-go': eject_go, 'eject-boom': eject_boom, 'eject-land': eject_land, 'ice-on': ice_on, 'ice-loop': ice_loop, 'ult-full': ult_full, 'fire-on': fire_on, 'fire-loop': fire_loop, 'throw-grab': throw_grab, 'throw-swing': throw_swing, 'throw-land': throw_land, 'herd-loop': herd_loop}
 for name in want or ALL:
     x = ALL[name](); save(name, x); print(name, round(len(x) / SR, 2), 's', round(20 * np.log10(np.sqrt(np.mean(x ** 2)) + 1e-9), 1), 'dB')

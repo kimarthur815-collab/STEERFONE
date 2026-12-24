@@ -51,6 +51,7 @@ import { asset, FILES } from './assets.js';
 import { nap, prepare, mark } from './warm.js';
 import { ULT, ultAll, ultReset, ultOn, ultHas, ultName, ultStart } from './ult/ult.js'; // (필살기)
 import { GRIPS, RELEASE, grab, throwable, throwPhase, carried } from './ult/classic.js';
+import { EJECT, ejectTime, ejectSee, ejectSlow } from './ult/bike.js';
 import { ULT_VIEW } from './ult/view.js';
 import { UltHud } from './ult/hud.js';
 
@@ -1924,6 +1925,7 @@ function savePrev() {
   }
 }
 const botViews = [];
+const seen = (c, v) => { if (c.kind === 'bike') ejectSee(v, track); return v; }; // (필살기 '오토바이 날리기': 길에서 뜬 높이)
 function viewOf(c, a) {
   let v = viewState.get(c);
   if (!v) viewState.set(c, (v = {}));
@@ -1935,6 +1937,7 @@ function viewOf(c, a) {
   v.robot = !!c.robotOn; // (v0.081 클래식 로봇)
   v.ult = ultOn(c); v.burn = c.remote ? !!c.burnOn : c.burnT > 0; // (필살기를 쓰는 중 · 불에 타는 중)
   v.th = c.kind === 'classic' ? throwPhase(c) : 0; if (c.th) v.tk = GRIPS.indexOf(c.th.o.kind); v.hd = c.held ? 1 : c.thrown ? 2 : 0; v.aim = c.ult && c.ult.aim ? allCars.indexOf(c.ult.aim) + 1 : 0; // (필살기 '던지기': 로봇의 단계 · 던지는 탈것 번호 · 들렸나 1 날아가나 2 · 노리는 차 + 1)
+  if (c.kind === 'bike') { v.th = ejectTime(c, (1 - a) * STEP); v.tk = c.ej && c.ej.o ? allCars.indexOf(c.ej.o) : -1; if (c.ej && !c.ej.o && c.ej.ph === 0 && c.ult && c.ult.aim) v.tk = allCars.indexOf(c.ult.aim); } // (필살기 '오토바이 날리기': 켠 뒤 초 · 노린 차)
   v.trm = c.tramples || 0; v.herd = c.herd || null; v.herdT = c.herd ? c.herd.t - (1 - a) * STEP : 0; // (필살기 '말 떼')
   v.sky = c.sky; // (v0.142 썰매 하늘 날기)
   if (c.kind === 'sled') towView(c, v); // (v0.149 줄에 매인 썰매 자리)
@@ -1950,16 +1953,16 @@ function viewOf(c, a) {
   // (v0.043) 급브레이크 자국 세기 — 온라인 다른 사람은 페달로 (브레이크 꽉, 가속 안 함, 앞으로 초속 6m 넘게)
   v.brk = c.remote ? ((c.inBrk || 0) > 0.7 && (c.inGas || 0) < 0.5 && (c.gear || 1) >= 1 && c.u > 6 ? Math.min(1, (c.inBrk - 0.7) / 0.3 + 0.5) : 0) : c.brkSkid || 0;
   const p = prevState.get(c);
-  if (!p || a >= 1 || Math.abs(c.x - p.x) + Math.abs(c.y - p.y) > 5) { for (const k of LERP_KEYS) v[k] = c[k]; return v; } // 순간 이동(복귀 등)은 섞지 않음
+  if (!p || a >= 1 || Math.abs(c.x - p.x) + Math.abs(c.y - p.y) > 5) { for (const k of LERP_KEYS) v[k] = c[k]; return seen(c, v); } // 순간 이동(복귀 등)은 섞지 않음
   const wrap = (d) => d - Math.round(d / (2 * Math.PI)) * 2 * Math.PI;
   const dh = wrap(c.heading - p.heading), dr = wrap((c.roll || 0) - (p.roll || 0));
   // (v0.038 구르는 차: 거의 수직으로 서면 방향·기울기 풀이가 반 바퀴씩 바뀜 → 그때는 섞지 않음)
-  if (Math.abs(dh) > 1.2 || Math.abs(dr) > 1.2) { for (const k of LERP_KEYS) v[k] = c[k]; return v; }
+  if (Math.abs(dh) > 1.2 || Math.abs(dr) > 1.2) { for (const k of LERP_KEYS) v[k] = c[k]; return seen(c, v); }
   v.x = p.x + (c.x - p.x) * a; v.y = p.y + (c.y - p.y) * a; v.z = p.z + (c.z - p.z) * a; v.pitch = p.pitch + wrap(c.pitch - p.pitch) * a;
   v.roll = (p.roll || 0) + dr * a;
   v.heading = p.heading + dh * a;
   if (v.flip > p.flip && p.flip > 0) v.flip = p.flip + (c.flip - p.flip) * a; // (v0.164 오토바이 공중 회전: 느린 화면에서 툭툭 끊겨 돌던 것)
-  return v;
+  return seen(c, v);
 }
 
 // 부딪힘 출렁임 (v0.038 사용자 요청 "자동차끼리 부딫혀도 부딫힌 느낌이랑 실감이 안나"): 차끼리·벽에서 받은 속도 변화(c.kick)만큼
@@ -2231,9 +2234,10 @@ function ultNewRace(c) { track.frost = null; if (ULTS.on) ultReset(c); else c.ul
 const ultGrab = (a, b) => { if (race && race.online && onlineNet.inRoom) onlineNet.sendThrow({ a: a.meta.id, b: b.meta.id }); };
 function throwMsg(d) {
   const a = allCars.find((c) => c.meta && c.meta.id === d.a), b = allCars.find((c) => c.meta && c.meta.id === d.b);
+  if (ULTS.on && a && b && a !== b && a.remote && a.kind === 'bike') { if (a.ej) a.ej.o = b; else a.ejO = b; return; } // (오토바이가 노린 차)
   if (ULTS.on && a && b && a !== b && a.remote && a.kind === 'classic' && (b.remote ? !b.gone : throwable(b) && swapOk(b))) grab(a, b);
 }
-const ULT_CTX = { on: false, now: 0, t: 0, ev: null, rank: null, prog: null, ok: null, ai: null, grab: ultGrab };
+const ULT_CTX = { on: false, now: 0, t: 0, ev: null, rank: null, prog: null, ok: null, ai: null, grab: ultGrab, eject: (a, b) => { if (b) ultGrab(a, b); } };
 const ultRank = (c) => (race.racers.length > 1 ? (race.rankOf(c) - 1) / (race.racers.length - 1) : 1), ultProg = (c) => race.progress(race.racer(c)), ultRuns = (c) => !c.gone && !race.racer(c).done, ultBot = (c) => c !== player && !c.p2;
 function ultTick(cars, dt, on) {
   const X = ULT_CTX, r = !!race; X.on = on; X.now = ULTS.now += dt; X.t = r ? race.time : ULTS.now; X.ev = ULTS.ev; X.rank = r ? ultRank : null; X.prog = r ? ultProg : null; X.ok = r ? ultRuns : null; X.ai = r ? ultBot : null;
@@ -2241,7 +2245,7 @@ function ultTick(cars, dt, on) {
   for (const c of ULTS.ev.splice(0)) { if (c === player) buzz([40, 30, 220]); else if (c === p2car && P2.link) net.send(1, { t: 'vib', p: [40, 30, 220] }); }
   [player, isSplit() ? p2car : null].forEach((c, i) => { // 눌렀는데 못 씀: 까닭을 알림 · 붙잡힘: 진동
     if (!c || !c.ult) return; const n = c.ult.nos, g = c.grabs || 0, W = ULTS.was[i];
-    if (n > W.n && W.c === c) showTip((i ? '2P ' : '') + (c.ult.no === 'tunnel' ? ko('터널 안에서는 못 던져요') : ko('앞에 던질 차가 없어요')), 1.4);
+    if (n > W.n && W.c === c) showTip((i ? '2P ' : '') + (c.ult.no === 'tunnel' ? ko('터널 안에서는 못 던져요') : c.ult.no === 'off' ? ko('길 위에서만 쓸 수 있어요') : ko('앞에 던질 차가 없어요')), 1.4);
     if (g > W.g && W.c === c) { if (!i) buzz([50, 40, 120]); else if (P2.link) net.send(1, { t: 'vib', p: [50, 40, 120] }); }
     W.n = n; W.g = g; W.c = c;
   });
@@ -2254,9 +2258,9 @@ function ultHud(dt) {
   if (!ULTS.on) return;
   const run = ['race', 'free'].includes(screen) && !TUT.on && !KHINT.on, two = isSplit();
   [player, two ? p2car : null].forEach((c, i) => {
-    let H = ULTS.hud[i]; const show = run && !!c && !!c.ult && ultHas(c) && !(race && race.racer(c).done);
+    let H = ULTS.hud[i]; const show = run && !!c && !!c.ult && ultHas(c) && !(race && race.racer(c).done) && !(c.ej && c.ej.t > 0.3); // (1인칭으로 보는 동안은 계기판을 안 가리게)
     if (!H) { if (!show) return; H = ULTS.hud[i] = new UltHud(i, i ? doUlt2 : doUlt); }
-    H.draw(show ? c : null, dt, { key: SOLO.on || (two ? (i ? p2Phone() : p1Phone()) : !kbMode) ? '' : i ? "'" : 'G', dur: show ? ULT[c.kind].dur : 1, name: show ? ultName(c.kind) : '', no: show && !!ULT[c.kind].aim && !c.ult.aim, full: () => { sfx.play('ult-full', MIX.ultFull, 1, two ? (i ? 0.55 : -0.55) : 0); if (!i) buzz([45, 60, 45, 60, 160]); } });
+    H.draw(show ? c : null, dt, { key: SOLO.on || (two ? (i ? p2Phone() : p1Phone()) : !kbMode) ? '' : i ? "'" : 'G', dur: show ? ULT[c.kind].dur : 1, name: show ? ultName(c.kind) : '', no: show && !!ULT[c.kind].aim && !ULT[c.kind].free && !c.ult.aim, full: () => { sfx.play('ult-full', MIX.ultFull, 1, two ? (i ? 0.55 : -0.55) : 0); if (!i) buzz([45, 60, 45, 60, 160]); } });
   });
 }
 
@@ -2315,13 +2319,13 @@ function sounds(now, dt, offroad, hit) {
   const offK = fc.out && fc.out.upright ? fc.out.kind : -1; // 맵 밖을 달림 (v0.040): 풀·흙·모래·물 = 덜컹 소리 (모래·물은 조금 묵직하게)
   const rough = (offroad && !fc.out) || offK > 0 ? (kmh > 5 ? Math.max(0.25, Math.min(1, kmh / (offK >= 2 ? 60 : 80))) : 0) : 0;
   const thr = !mine ? fc.inGas || 0 : ['race', 'free'].includes(screen) && !player.dmg.dead && !playerDone() ? input.gas : 0;
-  sfx.update({ active, rpm: fc.kind === 'bike' ? fc.rpm * 1.35 : fc.rpm, redline: fc.p.redline, throttle: thr, kmh, slip, scrape, offroad: rough, startT: SND.startT, engineOff: fc.dmg.dead, boost: boostOf(fc), horse: fc.legs, rc: fc.kind === 'rc' && (fc.big ? 2 : 1), sled: fc.kind === 'sled' && (fc.sky > 0.02 ? 2 : 1), bit: fc.kind === 'bit', fire: fireNear(fc), herd: world.ultV ? world.ultV.herd.near : 0, ice: world.ultV ? world.ultV.ice.near : 0 });
+  sfx.update({ active, rpm: fc.kind === 'bike' ? fc.rpm * 1.35 : fc.rpm, redline: fc.p.redline, throttle: thr, kmh, slip, scrape, offroad: rough, startT: SND.startT, engineOff: fc.dmg.dead || !!(fc.ej && fc.ej.ph === 1), boost: boostOf(fc), horse: fc.legs, rc: fc.kind === 'rc' && (fc.big ? 2 : 1), sled: fc.kind === 'sled' && (fc.sky > 0.02 ? 2 : 1), bit: fc.kind === 'bit', fire: fireNear(fc), herd: world.ultV ? world.ultV.herd.near : 0, ice: world.ultV ? world.ultV.ice.near : 0 });
   { const bo = boostOf(fc) && !fc.legs; if (bo && !SND.boost && SND.boostFc === fc && active) sfx.play('boost-start', MIX.boost, 0.95 + Math.random() * 0.1); SND.boost = bo; SND.boostFc = fc; } // (v0.086 부스트 켤 때 쉬익)
   if (isSplit() && p2car) { // (v0.042 2인용) 2P 엔진·타이어·바람은 오른쪽 귀, 사이드 소리·벽 충돌도
     const c = p2car, k2 = c.kmh, off2 = offRoad(c), ok2 = c.out && c.out.upright ? c.out.kind : -1;
     const slip2 = c.out || off2 || k2 < 12 ? 0 : c.hb ? Math.min(1, Math.abs(c.v) / (k2 / 12)) : Math.max(0, Math.min(1, (Math.abs(c.v) - 1.5) / 4));
     const rough2 = (off2 && !c.out) || ok2 > 0 ? (k2 > 5 ? Math.max(0.25, Math.min(1, k2 / 80)) : 0) : 0;
-    sfx.update({ active, rpm: c.kind === 'bike' ? c.rpm * 1.35 : c.rpm, redline: c.p.redline, throttle: screen === 'race' && !p2Done() ? input2.gas : 0, kmh: k2, slip: slip2, scrape: 0, offroad: rough2, startT: SND.startT, engineOff: c.dmg.dead, boost: boostOf(c), horse: c.legs, rc: c.kind === 'rc' && (c.big ? 2 : 1), /* (v0.191 2P 거대화 RC도 큰 소리) */ sled: c.kind === 'sled' && (c.sky > 0.02 ? 2 : 1), bit: c.kind === 'bit', fire: fireNear(c) }, 1);
+    sfx.update({ active, rpm: c.kind === 'bike' ? c.rpm * 1.35 : c.rpm, redline: c.p.redline, throttle: screen === 'race' && !p2Done() ? input2.gas : 0, kmh: k2, slip: slip2, scrape: 0, offroad: rough2, startT: SND.startT, engineOff: c.dmg.dead || !!(c.ej && c.ej.ph === 1), boost: boostOf(c), horse: c.legs, rc: c.kind === 'rc' && (c.big ? 2 : 1), /* (v0.191 2P 거대화 RC도 큰 소리) */ sled: c.kind === 'sled' && (c.sky > 0.02 ? 2 : 1), bit: c.kind === 'bit', fire: fireNear(c) }, 1);
     { const bo = boostOf(c) && !c.legs; if (bo && !P2.boost && active) sfx.play('boost-start', MIX.boost, 0.95 + Math.random() * 0.1, 0.55); P2.boost = bo; }
     if ((c.hbPulled || 0) !== (P2.hbN ?? -1)) { if (P2.hbN !== undefined && !c.legs && c.kind !== 'rc' && c.kind !== 'bit') sfx.play('handbrake', MIX.hb, 0.95 + Math.random() * 0.1, 0.55); P2.hbN = c.hbPulled || 0; }
     if (active && hitMax2 > 3 && now - (P2.crashAt || 0) > 250) { sfx.play('crash', MIX.wall * Math.min(1, 0.2 + hitMax2 / 10), 0.95 + Math.random() * 0.15, 0.55); P2.crashAt = now; if (P2.link) net.send(1, { t: 'vib', p: Math.min(140, 30 + hitMax2 * 6) }); }
@@ -2382,12 +2386,12 @@ function sounds(now, dt, offroad, hit) {
       e.robot = !!c.robotOn; e.jumps = c.jumps || 0; SND.ev.set(c, e);
     }
     base['pass-by'] = MIX.pass; base.transform = MIX.transform; base['jump-land'] = MIX.jumpLand; base['jump-air'] = MIX.jumpAir;
-    if (S_men.length) S.push(...S_men.splice(0, 6)); base['snow-poof'] = MIX.poof; base['fire-on'] = MIX.fireOn; base['throw-grab'] = MIX.thGrab; base['throw-swing'] = MIX.thSwing; base['throw-land'] = MIX.thLand; base['ice-on'] = MIX.iceOn;
+    if (S_men.length) S.push(...S_men.splice(0, 6)); base['snow-poof'] = MIX.poof; base['fire-on'] = MIX.fireOn; base['throw-grab'] = MIX.thGrab; base['throw-swing'] = MIX.thSwing; base['throw-land'] = MIX.thLand; base['ice-on'] = MIX.iceOn; base['eject-rev'] = MIX.ejRev; base['eject-go'] = MIX.ejGo; base['eject-boom'] = MIX.ejBoom; base['eject-land'] = MIX.ejLand;
     for (const e of S.splice(0, 12)) {
       const dx = e.x - fc.x, dy = e.y - fc.y, d = Math.hypot(dx, dy);
-      if (d > 80) continue;
+      if (d > (e.far || 80)) continue; // (far·hear: 큰 폭발은 멀리서도 들림)
       const lat = -dx * sh + dy * ch;
-      sfx.play(e.k, base[e.k] * e.gain / (1 + (d / MIX.hear) ** 2), e.rate, d < 2.5 ? 0 : Math.max(-0.8, Math.min(0.8, -lat / 8)));
+      sfx.play(e.k, base[e.k] * e.gain / (1 + (d / (e.hear || MIX.hear)) ** 2), e.rate, d < 2.5 ? 0 : Math.max(-0.8, Math.min(0.8, -lat / 8)));
     }
     S.length = 0;
   }
@@ -2465,7 +2469,7 @@ const noSlow = () => !!(race && race.online) || isSplit(); // (v0.194) 사람이
 let realDt = 1 / 60; // 이번 프레임 진짜 시간 (번쩍·색 번짐은 슬로모션이어도 진짜 시간으로 사라짐)
 function slomoCheck(c, hit) {
   const i = slotOf(c), SM = SMS[i], JC = JCS[i];
-  if (SM.t >= 0 || SM.cool > 0 || JC.t >= 0 || (race && race.online) || paused || c.robotOn || c.big || c.sky > 0) return; // (v0.081 무적 로봇은 밟고 지나가도 사고 연출 없음)
+  if (SM.t >= 0 || SM.cool > 0 || JC.t >= 0 || (race && race.online) || paused || c.robotOn || c.big || c.sky > 0 || c.ej) return; // (v0.081 무적 로봇은 밟고 지나가도 사고 연출 없음)
   if (!isSplit() && (SMS[1].t >= 0 || JCS[1].t >= 0)) return;
   const kmh = c.kmh, tb = c.tumble;
   const roll = !c.legs && !!c.out && !c.out.upright && !!tb && Math.hypot(tb.w[0], tb.w[1], tb.w[2]) > SLOMO.roll && kmh > SLOMO.rollKmh;
@@ -2475,7 +2479,7 @@ function slomoCheck(c, hit) {
 function slomoScale(rdt) {
   const k0 = slotScale(0, rdt), k1 = slotScale(1, rdt);
   cineSync();
-  return noSlow() ? 1 : Math.min(k0, k1);
+  return noSlow() ? 1 : Math.min(k0, k1, player.ej && !paused && driving() ? ejectSlow(player.ej.t) : 1); // (필살기 '오토바이 날리기')
 }
 function slotScale(i, rdt) {
   const SM = SMS[i];
@@ -2517,7 +2521,7 @@ const JCS = [{ t: -1, car: null, at: null, j0: 0, hit: -1, end: -1, cam: false }
 const JDONE = new Map(); // 차마다 마지막으로 뛴 때
 function jumpCheck(c) {
   const now = performance.now() / 1000;
-  if (!c || !track.gap || c.out || paused || now - (JDONE.get(c) ?? -1e9) < JCINE.again) return;
+  if (!c || !track.gap || c.out || c.ej || paused || now - (JDONE.get(c) ?? -1e9) < JCINE.again) return;
   const L = track.length, ahead = (((track.gap[0] - c.trackS) % L) + L) % L;
   if (c.vAlong < JCINE.minV || ahead > c.vAlong * JCINE.pre || Math.abs(c.trackD) > track.wallHalf) return;
   if (c.skyT > 0 || c.sky > 0) return; // (썰매 날기 버그: 날아서 건너면 땅에 '내려앉음'이 없어 레터박스·고정 카메라가 9초씩 남았음 — 나는 썰매는 점프 연출 없음)
@@ -3439,6 +3443,7 @@ function replayTick(rdt) {
     const c = REC.list[k], v = (RPL.views[k] = REC.pose(k, R.t, RPL.views[k] || {}));
     if (!v) return null;
     v.wc = null; v.jR = v.jP = 0; v.ownS = c.ownS; v.dmg = null;
+    seen(c, v);
     // (v0.058 사용자 요청 "리플레이 속 차는 그 순간 모습으로") 적어 둔 부서짐을 그 시각까지 다시 해서 그때 모습으로 — 되감기면(장면이 처음으로) 새로
     let s = RPL.dm[k];
     const back = !s || R.t < s.t;

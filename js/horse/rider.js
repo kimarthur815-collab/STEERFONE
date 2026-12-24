@@ -18,16 +18,16 @@ const SPHERE = new THREE.Sphere(v3(0, 1.2, 0), 6);
 // 털 대신 천: 헬멧(머리 뼈)만 반짝, 옷은 은은하게. 자리 색 = 알파가 있는 곳
 function riderMaterial(src, matte = false) { // matte (마라토너): 검은 반바지가 햇빛에 허옇게 번들거리지 않게
   const m = new THREE.MeshStandardMaterial({ map: src.map, normalMap: src.normalMap, roughness: 1, metalness: 0, side: THREE.DoubleSide });
-  m.userData.tint = { value: new THREE.Color(0.8, 0.02, 0.02) };
+  m.userData.tint = { value: new THREE.Color(0.8, 0.02, 0.02) }; m.userData.fp = { value: 0 }; // (fp: 오토바이 필살기의 1인칭 — 내 눈에는 다리만 보임)
   m.onBeforeCompile = (s) => {
-    s.uniforms.uTint = m.userData.tint;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vHelm;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vHelm = abs( skinIndex.x - 4.0 ) < 0.5 ? skinWeight.x : 0.0;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vHelm; uniform vec3 uTint;')
+    s.uniforms.uTint = m.userData.tint; s.uniforms.uFp = m.userData.fp;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vHelm, vLeg;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vHelm = abs( skinIndex.x - 4.0 ) < 0.5 ? skinWeight.x : 0.0; { vec4 lg = step( vec4( 7.5 ), skinIndex ) * ( 1.0 - step( vec4( 10.5 ), skinIndex ) ) + step( vec4( 13.5 ), skinIndex ) + step( skinIndex, vec4( 0.5 ) ); vLeg = dot( lg, skinWeight ); }');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vHelm, vLeg; uniform vec3 uTint; uniform float uFp;').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n if ( uFp > 0.5 && vLeg < 0.55 ) discard;')
       .replace('#include <map_fragment>', '#ifdef USE_MAP\n vec4 rt = texture2D( map, vMapUv ); rt.a = clamp( ( rt.a - 0.19 ) / 0.8, 0.0, 1.0 );\n diffuseColor.rgb *= mix( rt.rgb, rt.r * uTint * 1.25, rt.a );\n#endif')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix( 0.74, 0.2, smoothstep( 0.6, 0.95, vHelm ) );');
     if (matte) s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n { float dk = ( 1.0 - smoothstep( 0.01, 0.09, dot( diffuseColor.rgb, vec3( 0.333 ) ) ) ) * ( 1.0 - smoothstep( 0.4, 0.8, vHelm ) ); material.specularColorBlended *= 1.0 - 0.97 * dk; material.diffuseColor *= 1.0 - 0.7 * dk; }');
   };
-  m.customProgramCacheKey = () => (matte ? 'rider1m' : 'rider1');
+  m.customProgramCacheKey = () => (matte ? 'rider2m' : 'rider2');
   return m;
 }
 

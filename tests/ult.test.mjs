@@ -7,6 +7,7 @@ import { FIRE } from '../js/ult/sport.js';
 import { THROW, RELEASE, throwPhase, grab, heldAt, gripOf } from '../js/ult/classic.js';
 import { HERD, PACK, herdAt } from '../js/ult/horse.js';
 import { ICE, Frost, iceGrip } from '../js/ult/sled.js';
+import { EJECT, COME, ejectAir, ejectNo, ejectTarget, ejectSee, ejectLook, ejectSlow, rocketAt } from '../js/ult/bike.js';
 import { Track } from '../js/track.js';
 import { Online, packCar, applyCar, proxyStep } from '../js/online.js';
 import { Recorder } from '../js/replay.js';
@@ -145,5 +146,37 @@ const burn = (kind, y, o = {}) => {
     T.frost = null; a.ult.t = ICE.dur - 0.1; a.ult.k = 'sled'; a.z += ICE.up + 1; for (let i = 0; i < 60; i++) ultAll([a, b], T, DT, X); assert.ok(!T.frost.on);
   }
   { const F = new Frost(10); F.t = 5; F.spread(1, 1, 0.03); assert.ok(F.b[0] > 5 && F.b[3] > 5 && F.b[9] > 5 && F.b[5] < 5, '이음매를 넘어서도'); }
+}
+// 오토바이 '날리기' (진짜 코스에서)
+{
+  const T = new Track(), L = T.length, at = (c, i, d = 0, kmh = 140) => { i = (i + T.count) % T.count; c.reset(T.x[i] - T.ty[i] * d, T.y[i] + T.tx[i] * d, Math.atan2(T.ty[i], T.tx[i]), T.z[i]); c.hint = i; c.trackS = T.s[i]; c.trackD = d; c.u = kmh / 3.6; c.gear = 4; };
+  const go = (c) => { const j = (c.hint + 9 + Math.round(c.kmh / 11)) % T.count, d = Math.atan2(T.y[j] - c.y, T.x[j] - c.x) - c.heading, w = Math.atan2(Math.sin(d), Math.cos(d)); return { steer: Math.max(-1, Math.min(1, -2.6 * w)), gas: c.kmh < 140 ? 1 : 0, brake: 0 }; };
+  const run = (a, B, X, sec, f = null) => { const all = [a, ...B], R = { h: 0, up: B.map(() => 0), wall: 0, land: null, dmax: 0 }; for (let i = 0; i < sec / DT; i++) { X.now += DT; X.t += DT; for (const c of all) if (!c.remote) c.step(DT, go(c), T); ultAll(all, T, DT, X); if (ejectAir(a)) { R.h = Math.max(R.h, a.z - T.z[a.hint]); R.dmax = Math.max(R.dmax, Math.abs(a.trackD)); if (a.touched) R.wall++; } if (!R.land && a.lands) R.land = { u: a.u, s: a.trackS, hp: a.dmg.hp, out: !!a.out, t: X.now }; B.forEach((b, k) => { if (b.thrown) R.up[k] = Math.max(R.up[k], b.z - T.z[b.hint]); }); if (f) f(i, all); } return R; };
+  { // 눌러서 끝까지: 뛰어올라 날다가 새 오토바이에 내려앉음 (내구도 100) · 노린 차 둘레는 튕겨 오름 · 먼 차와 로봇은 그대로
+    const a = mk('a', 'bike', 0), B = [['sport', 45, -1.2], ['classic', 51, 2], ['horse', 56, -3], ['sport', 104, 0]].map(([k, g, d], i) => { const b = mk(`b${i}`, k, 0); at(b, 300 + Math.round(g / T.seg), d, 120); return b; }), X = ctx(), sent = []; X.eject = (p, o) => sent.push([p, o]); at(a, 300, -1); a.dmg.setHp(40); ultFill(a, 1000); assert.equal(ejectNo(a), ''); a.ult.req = true;
+    const R = run(a, B, X, 6.5); assert.ok(R.h > 3 && R.h < 4.6, `높이 ${R.h}`); assert.equal(R.wall, 0); assert.ok(R.dmax < T.wallHalf); assert.ok(R.land && !R.land.out && R.land.u > 20, '내려앉음'); assert.equal(R.land.hp, 100); assert.ok(Math.abs(R.land.t - EJECT.rev - EJECT.air) < 0.1, `${R.land.t}`);
+    assert.ok(!a.ej && !ultOn(a) && a.ultF === 1); assert.equal(a.booms, 1); assert.equal(sent.length, 1); assert.ok(sent[0][0] === a && B.includes(sent[0][1]));
+    B.slice(0, 3).forEach((b, i) => { assert.equal(b.blasts, 1, `${b.kind} 한 번 튕김`); assert.ok(R.up[i] > 1.2, `${b.kind} ${R.up[i].toFixed(1)}m`); assert.ok(b.dmg.hp < 92 && b.dmg.hp > 40, `${b.kind} 내구도 ${b.dmg.hp}`); assert.equal(b.stats.by, 'a'); assert.ok(!b.thrown && Math.abs(b.pitch) < 0.3 && !b.dmg.dead, '바퀴로 내려앉음'); }); assert.ok(!B[3].blasts && B[3].dmg.hp === 100, '먼 차');
+  }
+  { // 로봇은 안 날아감 · 앞에 아무도 없어도 쓸 수 있음 · 게이지를 쓰는 동안 안 다침
+    const a = mk('a', 'bike', 0), b = mk('b', 'classic', 0), X = ctx(); at(a, 900, 1); at(b, 900 + Math.round(40 / T.seg), 1, 120); b.robotOn = b.ultR = true; ultFill(a, 1000); a.ult.req = true; run(a, [b], X, 5); assert.ok(!b.blasts && b.dmg.hp === 100); assert.equal(a.booms, 1); assert.equal(a.lands, 1); assert.equal(ejectTarget(a, [a], T), null);
+  }
+  { // 끊긴 길(점프대) 위에는 안 내려앉음 · 출발선의 신호 문 밑에서는 낮게
+    for (const back of [60, 90, 120, 150]) { const a = mk('a', 'bike', 0), X = ctx(), i = Math.round((((T.gap[0] - back - 36) % L) + L) % L / T.seg); at(a, i, 0, 140); ultFill(a, 1000); a.ult.req = true; const R = run(a, [], X, 4.2); if (a.lands) { assert.ok(!R.land.out && !T.inGap(R.land.s), `틈 앞 ${back}m`); let q = R.land.s - T.gap[0]; q -= Math.round(q / L) * L; assert.ok(q < -30 || q > T.gap[1] - T.gap[0] + 5, `틈에서 ${q.toFixed(0)}m`); } }
+    const a = mk('a', 'bike', 0), X = ctx(); at(a, T.count - 60, 0); ultFill(a, 1000); a.ult.req = true; const R = run(a, [], X, 4.2); assert.ok(R.h < EJECT.low + 0.4, `문 밑 ${R.h.toFixed(1)}m`);
+  }
+  { // 길 밖이면 못 씀 (게이지 그대로)
+    const a = mk('a', 'bike', 0), X = ctx(); at(a, 300); a.out = { t: 0, upright: true }; ultFill(a, 1000); a.ult.req = true; ultAll([a], T, DT, X); assert.ok(!ultOn(a) && a.ult.g === 1 && a.ult.no === 'off');
+  }
+  { // 온라인: 남의 오토바이가 쓰는 중이라는 상태와 노린 차 번호만 받아도 이 기기의 내 차가 튕겨 오름
+    const a = mk('a', 'bike', 0), b = mk('b', 'sport', 0), X = ctx(); at(a, 300, -1); at(b, 300 + Math.round(48 / T.seg), 1); a.remote = true; a.ult.t = EJECT.dur - 0.1; a.ult.k = 'bike'; a.ult.n = 1; let up = 0; for (let i = 0; i < 4 / DT; i++) { X.now += DT; X.t += DT; if (i === 300) a.ej.o = b; b.step(DT, go(b), T); const j = (a.hint + 1) % T.count; if (i % 9 === 0) { a.hint = j; a.x = T.x[j]; a.y = T.y[j]; a.trackS = T.s[j]; } a.ult.t = Math.max(0, a.ult.t - (i % 24 ? 0 : 0)); ultAll([a, b], T, DT, X); if (b.thrown) up = Math.max(up, b.z - T.z[b.hint]); } assert.ok(up > 2 && b.blasts === 1, `${up}`);
+  }
+  { // 날아가는 길: 뛰어오른 자리에서 시작해 노린 차에 닿음 · 뒤로 안 감
+    const R = { s: 100, d: 2, u: 40 }, o = { trackS: 190, trackD: -3 }, q = rocketAt(R, o, EJECT.boom, T, {}); assert.ok(Math.abs(q.s - 190) < 1e-6 && Math.abs(q.d + 3) < 1e-6); let p = rocketAt(R, o, 0, T, {}); assert.ok(p.s === 100 && p.d === 2); for (let t = 0; t < EJECT.boom; t += 0.05) { const n = rocketAt(R, o, t, T, {}); assert.ok(n.s >= p.s - 1e-9); p = n; } assert.ok(Math.abs(rocketAt(R, null, EJECT.boom, T, {}).s - (100 + 40 * EJECT.boom + EJECT.miss)) < 1e-6);
+  }
+  { // 그림이 쓰는 값: 타던 오토바이는 바로 사라지고, 새 오토바이는 뒤에서 와서 내려앉을 때 딱 맞음 · 느려지는 때
+    const v = { th: EJECT.rev + 0.05, hint: 300, x: T.x[300], y: T.y[300], z: T.z[300] + 0.4 }, o = {}; ejectSee(v, T); assert.ok(Math.abs(v.eh - 0.4) < 0.05); ejectLook(v, o); assert.ok(o.on && o.away); v.th = EJECT.rev + EJECT.air - COME.t + 0.05; ejectLook(v, o); assert.ok(o.on && !o.away && o.z > COME.back * 0.7 && o.y < 0); v.th = EJECT.rev + EJECT.air - 0.05; ejectLook(v, o); assert.ok(o.on && o.z < 0.01); v.th = EJECT.rev + EJECT.air + 0.05; v.z = T.z[300]; ejectSee(v, T); ejectLook(v, o); assert.ok(!o.on && o.k === 0); ejectSee({ th: 0 }, T);
+    assert.equal(ejectSlow(0.2), 1); assert.ok(ejectSlow(EJECT.rev + EJECT.boom + 0.1) < 0.5); assert.equal(ejectSlow(EJECT.dur - 0.1), 1);
+  }
 }
 console.log('ult ok');

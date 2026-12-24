@@ -115,7 +115,7 @@ const CHASE_FEEL = { kmh: [40, 230], back: 0.6, up: -0.65, fov: 18, vMax: 78, bl
 // (v0.042 한 화면 2인용) 사람마다 따로인 것: 카메라·미니맵·카메라 흔들림 상태
 const AXIS_Z = new THREE.Vector3(0, 0, 1);
 const RIG_KEYS = ['car', 'cam', 'camera', '_camYaw', '_hbCam', '_camX', '_camY', '_camLift', '_spd3', '_bkK', '_flK', '_cs', '_bst', '_flash', '_ca', '_fovKick', '_hbWas', '_glWas', '_hNow', '_vMax',
-  'navCanvas', '_navI', '_cwK', '_cwA', '_small', '_rdK', '_rdT', '_rdD', '_rdL', '_rdA', '_ln', '_lnV', '_lpWas', '_thK', '_thP', '_qk', '_qt', '_thS'];
+  'navCanvas', '_navI', '_cwK', '_cwA', '_small', '_rdK', '_rdT', '_rdD', '_rdL', '_rdA', '_ln', '_lnV', '_lpWas', '_thK', '_thP', '_qk', '_qt', '_thS', '_fp'];
 // 코스 지도 (v0.170 사용자가 고른 새 화면: 판 없이 코스 전체를 선으로): 캔버스 크기, 커브로 칠 반지름·합칠 거리, 급커브 반지름, 선 굵기
 const NAV = { w: 480, h: 360, curveR: 110, merge: 40, hairpinR: 50, pad: 20, line: 9 };
 
@@ -1870,6 +1870,7 @@ export class World {
     if (this.city && !opt.jump && !opt.show && !opt.pick) this._wallCam(dt);
     const own = !opt.pick && opt.own && this._ownCam(opt.own.slot, dt); // (v0.160)
     if (!own && !opt.pick && !opt.jump && !opt.orbit && !opt.show) this._riderCam(fm && fm.bike ? fm : null, dt); else this._rdK = 0; // (v0.161)
+    if (this.ultV) { const v = split || watchOut ? others[watch] : meV, ok = fm && fm.bike && !own && !opt.pick && !opt.jump && !opt.orbit && !opt.show && !opt.crash; this.ultV.eye(this, ok ? fm : null, ok ? v : null, dt); } // (필살기 '오토바이 날리기': 레이서의 눈으로)
     if (opt.start < 2) this._startCam(opt.start); // (v0.210)
     if (opt.pick) this._pickCam(opt.pick); // (v0.098 탈것 고르기 무대)
     const film = this.film && this.film(this, fm, dt); if (film) this._filmCam(film); // (v0.163 시험·촬영용: 밖에서 정한 카메라)

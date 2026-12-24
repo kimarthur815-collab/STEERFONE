@@ -602,7 +602,7 @@ class Trails {
 const JV = /* glsl */ `
 attribute vec3 iA;
 attribute vec3 iB;
-attribute vec4 iW; // 반 두께, 밝기, 씨앗, 심(1)·바깥(0)
+attribute vec4 iW; // 반 두께(음수면 뿌리가 좁은 불길 — 오토바이 필살기), 밝기, 씨앗, 심(1)·바깥(0)
 attribute vec3 iC0;
 attribute vec3 iC1;
 varying vec2 vUv;
@@ -614,12 +614,13 @@ void main() {
   vec2 d = b.xy - a.xy;
   float L = length(d);
   d = L > 1e-4 ? d / L : vec2(1.0, 0.0);
-  float t = position.x;
-  float prof = (0.55 + 0.45 * sin(min(t / 0.3, 1.0) * 1.5708)) * pow(1.0 - t, 0.55);
+  float t = position.x, hw = abs(iW.x);
+  float prof = mix(0.55, 1.0, sin(min(t / 0.3, 1.0) * 1.5708)) * pow(1.0 - t, 0.55);
+  if (iW.x < 0.0) prof = mix(0.12, 1.0, sin(min(t / 0.38, 1.0) * 1.5708)) * pow(1.0 - t, 0.62);
   vec4 mv = mix(a, b, t);
-  mv.xy += vec2(-d.y, d.x) * iW.x * prof * position.y;
+  mv.xy += vec2(-d.y, d.x) * hw * prof * position.y;
   // 불길이 카메라 쪽을 똑바로 보면(띠가 짧아짐) 조금 앞으로 당겨 차 몸에 덜 묻히게
-  mv.xyz += normalize(-a.xyz) * iW.x * 0.6 * (1.0 - clamp(L / max(length(b.xyz - a.xyz), 1e-4), 0.0, 1.0));
+  mv.xyz += normalize(-a.xyz) * hw * 0.6 * (1.0 - clamp(L / max(length(b.xyz - a.xyz), 1e-4), 0.0, 1.0));
   gl_Position = projectionMatrix * mv;
   vUv = position.xy; vW = iW; vC0 = iC0; vC1 = iC1;
 }`;

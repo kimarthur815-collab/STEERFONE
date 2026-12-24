@@ -33,7 +33,7 @@ export function heldAt(t, H, out = {}) {
 }
 
 const inTunnel = (track, s) => !!track.tunnel && s > track.tunnel[0] - 45 && s < track.tunnel[1] + 5; // (천장에 닿아서)
-export const throwable = (o) => !(o.gone || o.out || o.robotOn || o.big || o.sky > 0 || o.riding || o.swap || o.held || o.thrown || o.th || o.safeT > 0 || o.glitch || o.dmg.dead || o.down);
+export const throwable = (o) => !(o.gone || o.out || o.robotOn || o.big || o.sky > 0 || o.riding || o.swap || o.held || o.thrown || o.th || o.ej || o.safeT > 0 || o.glitch || o.dmg.dead || o.down);
 // 던질 상대: 코스 거리로 앞 ahead m 안 가장 가까운 탈것
 export function throwTarget(c, cars, track, ok = null) {
   if (c.out || !track || !track.closest || inTunnel(track, c.trackS)) return null;
@@ -71,7 +71,7 @@ export function throwStep(c, cars, track, dt, X) {
 // 뛰어드는 동안의 한 걸음 (js/car.js _step 맨 앞): 자리는 throwStep이 옮김
 export function leapStep(c) { c.passT = 0.2; c.v = c.r = 0; c.delta = 0; c.accLong = c.accLat = 0; c.hit = 0; c.railHit = null; c.skid = c.brkSkid = 0; c.hb = false; c.surface = 0; c.dmg.god = true; }
 // 땅에서 떠 있어도 바로 밑의 길로 셈 (높이까지 넣으면 비탈에서 앞뒤로 밀림)
-function where(c, track, hint) { const q = track.closest(c.x, c.y, hint, hint >= 0 ? track.z[hint] : c.z, c._qs || (c._qs = {})); c.hint = q.i; c.trackD = q.d; c.trackS = q.s; c.vAlong = c.u; return q; }
+export function where(c, track, hint) { const q = track.closest(c.x, c.y, hint, hint >= 0 ? track.z[hint] : c.z, c._qs || (c._qs = {})); c.hint = q.i; c.trackD = q.d; c.trackS = q.s; c.vAlong = c.u; return q; }
 const floor = (track, s, z) => (track.gap && track.inGap(s) ? -1e9 : z); // (끊긴 길 위에는 바닥이 없음)
 // 코스 s 자리의 도로 가운데
 export function along(track, s, out) {
@@ -92,8 +92,8 @@ export function grab(c, o) {
 export function carriedStep(o, dt, track) {
   o.passT = 0.3; o.dmg.god = true; o.hit = 0; o.railHit = null; o.touched = true; o.accLong = o.accLat = 0; o.delta = 0; o.draft = 0; o.inGas = o.inBrk = 0; o.hb = false; o.skid = o.brkSkid = 0; o.kerb = 0; o.slam = 0; o.surface = 0; o.v = o.r = 0; o.roll = 0;
   const H = o.held; if (H) { H.t += dt; if (H.by.gone || H.by.dmg.dead) { o.held = null; return drop(o, track, null); } carriedPlace(o, track); if (H.t >= RELEASE) toss(o, track); return false; }
-  const T = o.thrown; T.t += dt; const t = Math.min(T.t, T.T), pc = T.p + T.w * t, c = Math.cos(pc), n = Math.sin(pc), s = T.s + T.v * t - (T.cf * c - T.cu * n), q = along(track, s, P), d = T.d + (T.d1 - T.d) * (t / T.T), h = T.z0 + (T.z1 - T.z0) * (t / T.T) + T.h + THROW.up * t - 0.5 * THROW.g * t * t - (T.cf * n + T.cu * c);
-  o.x = q.x - q.ty * d; o.y = q.y + q.tx * d; o.z = Math.max(h, floor(track, s, q.z)); o.heading = q.h + T.dh * (1 - t / T.T); o.pitch = wrap(pc); o.u = T.v; where(o, track, q.i);
+  const T = o.thrown; T.t += dt; const t = Math.min(T.t, T.T), pc = T.p + T.w * t, rl = (T.rw || 0) * t, cr = Math.cos(rl), c = Math.cos(pc), n = Math.sin(pc), s = T.s + T.v * t - (T.cf * c - T.cu * n * cr), q = along(track, s, P), d = T.d + (T.d1 - T.d) * (t / T.T) - T.cu * Math.sin(rl), h = T.z0 + (T.z1 - T.z0) * (t / T.T) + T.h + (T.up ?? THROW.up) * t - 0.5 * (T.g ?? THROW.g) * t * t - (T.cf * n + T.cu * c * cr); // (up·g·rw: 폭발에 튕겨 오름 — js/ult/bike.js)
+  o.x = q.x - q.ty * d; o.y = q.y + q.tx * d; o.z = Math.max(h, floor(track, s, q.z)); o.heading = q.h + T.dh * (1 - t / T.T); o.pitch = wrap(pc); o.roll = wrap(rl); o.u = T.v; where(o, track, q.i);
   if (T.t < T.T) return false; o.thrown = null; return drop(o, track, T);
 }
 const P = {}, Q = {};
@@ -114,7 +114,7 @@ function toss(o, track) {
 function drop(o, track, T) {
   const q = where(o, track, o.hint), th = Math.atan2(q.ty, q.tx); o.z = q.z; o.pitch = 0; o.roll = 0; o.passT = 0.5; o.dmg.god = false; o.heading = th + wrap(o.heading - th) * 0.4; o.drops = (o.drops || 0) + (T ? 1 : 0);
   if (o.remote) return true; // (남의 차: 그 뒤는 받은 자리로)
-  if (T) { o.u = Math.max(4, T.v * THROW.land); o.v = 1.5 * T.side; o.r = 0.45 * T.side; o.wobT = THROW.wob; o.wobS = T.side; o.thBy = T.by; wear(o, THROW.hp * 0.6, -1.9, 0.5 * T.side, -0.2); wear(o, THROW.hp * 0.4, 1.9, -0.4 * T.side, -0.2); o.hit = 11; o.kickL = (o.kickL || 0) - 4; o.kickT = (o.kickT || 0) + 2.5 * T.side; }
+  if (T) { o.u = Math.max(4, T.v * (T.land ?? THROW.land)); o.v = 1.5 * T.side; o.r = 0.45 * T.side; o.wobT = THROW.wob; o.wobS = T.side; o.thBy = T.by; const hp = T.hp ?? THROW.hp; wear(o, hp * 0.6, -1.9, 0.5 * T.side, -0.2); wear(o, hp * 0.4, 1.9, -0.4 * T.side, -0.2); o.hit = 11; o.kickL = (o.kickL || 0) - 4; o.kickT = (o.kickT || 0) + 2.5 * T.side; }
   return true;
 }
 export function throwEnd(c) { c.th = null; c.ultR = false; if (!c.remote) c.robotOn = !!(c.boost && c.boost.robotT > 0); }

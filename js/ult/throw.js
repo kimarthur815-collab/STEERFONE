@@ -35,7 +35,7 @@ export class ThrowView {
     list.forEach(([g, v], k) => {
       if (!g || !v || v.gone) { this.cars.delete(k); return; }
       // 노리는 차 위의 세모 (게이지가 다 차고 던질 차가 있을 때)
-      let E = this.cars.get(k); const th = v.th || 0, hd = v.hd || 0, aim = v.aim ? list[v.aim - 1] : null;
+      let E = this.cars.get(k); const th = g.classic ? v.th || 0 : 0, hd = v.hd || 0, aim = v.aim ? list[v.aim - 1] : null; // (th: 오토바이는 '날리기'가 씀 — js/ult/eject.js)
       if (!E) { if (!th && !hd && !aim) return; this.cars.set(k, (E = { th: 0, hd: 0, ak: 0, em: 0, sm: 0, ch: 0, R: [], x: v.x, y: v.y })); }
       E.ak = clamp(E.ak + (aim && aim[0] && aim[1] && aim[0].visible ? dt / 0.12 : -dt / 0.12), 0, 1);
       if (aim && aim[1]) { const o = aim[1]; E.ax = o.x; E.ay = o.z + TOP(aim[0]) + 0.75; E.az = -o.y; }

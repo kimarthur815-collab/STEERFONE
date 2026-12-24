@@ -12,6 +12,7 @@ import { box, lathe, basisFor } from '../carmodel/geom.js';
 import { DriftPose } from '../driftpose.js';
 import { Rider, RiderRag } from '../horse/rider.js';
 import { VERSION } from '../version.js';
+import { ejectLook } from '../ult/bike.js'; // (필살기 '오토바이 날리기')
 
 // 전부 임시값 (모델 좌표 m: 앞 −z · 오른쪽 +x)
 export const BIKE_LOOK = {
@@ -29,6 +30,7 @@ export const BIKE_LOOK = {
 };
 const V = THREE.Vector3, Q = THREE.Quaternion, AX = new V(1, 0, 0), AY = new V(0, 1, 0), AZ = new V(0, 0, 1), SPHERE = new THREE.Sphere(new V(0, 0.7, 0), 2.2);
 const _v = new V(), _w = new V(), _q = new Q(), _q2 = new Q(), _e = new THREE.Euler(0, 0, 0, 'YXZ');
+const NONE = {};
 const ease = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), mix = (a, b, k) => a + (b - a) * k;
 const STEER_AX = new V(0, Math.cos(BIKE_LOOK.rake), Math.sin(BIKE_LOOK.rake)); // 위로 갈수록 뒤로
 const ON_FORK = { steer: 1, splitter: 1, wheel_f: 1 };
@@ -50,16 +52,16 @@ export const loadBikeKit = once(() => buildKit());
 const PAINT = '#ifdef USE_MAP\n vec4 rt = texture2D( map, vMapUv ); float bkK = clamp( ( rt.a - 0.19 ) / 0.78, 0.0, 1.0 );\n diffuseColor.rgb *= mix( rt.rgb * 1.1, uTint * ( 0.5 + 0.62 * rt.r ) * smoothstep( 0.0, 0.24, rt.r ), bkK );\n#endif';
 function bikeMaterial(src, tires) {
   const m = new THREE.MeshPhysicalMaterial({ map: src.map, normalMap: src.normalMap, normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.5, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.07, side: THREE.DoubleSide });
-  m.userData.tint = { value: new THREE.Color(0.8, 0.02, 0.02) };
+  m.userData.tint = { value: new THREE.Color(0.8, 0.02, 0.02) }; m.userData.fp = { value: 0 }; // (fp: 1인칭으로 보는 동안 핸들·앞유리·거울은 안 그림 — js/ult/eyes.js가 새로 그림)
   m.onBeforeCompile = (s) => {
-    s.uniforms.uTint = m.userData.tint;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vTire;').replace('#include <begin_vertex>', `#include <begin_vertex>\n vTire = skinIndex.x > ${(tires - 0.5).toFixed(1)} ? 1.0 : 0.0;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vTire; uniform vec3 uTint; float bkP;')
+    s.uniforms.uTint = m.userData.tint; s.uniforms.uFp = m.userData.fp;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vTire, vFp;').replace('#include <begin_vertex>', `#include <begin_vertex>\n vTire = skinIndex.x > ${(tires - 0.5).toFixed(1)} ? 1.0 : 0.0; vFp = ( abs( skinIndex.x - 6.0 ) < 1.5 || ( abs( skinIndex.x - 1.0 ) < 0.5 && position.y > 0.80 ) ) ? 1.0 : 0.0;`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vTire, vFp; uniform vec3 uTint; uniform float uFp; float bkP;').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n if ( uFp * vFp > 0.5 ) discard;')
       .replace('#include <map_fragment>', `${PAINT}\n#ifdef USE_MAP\n bkP = bkK;\n#endif`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix( mix( 0.46, 0.36, bkP ), 0.82, vTire );')
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n #ifdef USE_CLEARCOAT\n material.clearcoat *= mix( 0.16, 1.0, bkP ) * ( 1.0 - vTire );\n #endif');
   };
-  m.customProgramCacheKey = () => 'bike1';
+  m.customProgramCacheKey = () => 'bike2';
   return m;
 }
 function plainMaterial(map, tint) { // 떨어진 조각 (뼈 없음)
@@ -119,6 +121,8 @@ class BikeLook {
     this.car.updateMatrixWorld(true);
     debris.add([{ geo: g, mat: this.car.plain() }], K.rest[i], this.car.bones[i].matrixWorld, this.car.getWorldPosition(new V()), false, vel, scene);
   }
+  // 이름으로 아무 부품이나 (필살기: 터진 오토바이의 바퀴·핸들)
+  loose(debris, n, vel, scene) { const K = this.car.kit, i = K.names.indexOf(n), g = K.debris[n] || (K.debris[n] = cutGeo(K.near.geo, K.near.cut[n])); this.car.updateMatrixWorld(true); return debris.add([{ geo: g, mat: this.car.plain() }], K.rest[i], this.car.bones[i].matrixWorld, this.car.getWorldPosition(new V()), n.startsWith('wheel'), vel, scene); }
 }
 function cutGeo(src, [v0, v1, i0, i1]) {
   const g = new THREE.BufferGeometry();
@@ -155,7 +159,7 @@ export class BikeCar extends THREE.LOD {
     this.guts = new THREE.Mesh(kit.guts.geo, kit.guts.mat); this.guts.receiveShadow = true; this._gw = 4; this.tilt.add(this.guts); // (처음 몇 장은 그려서 셰이더를 미리)
     this.models = [this]; this.userData.look = new BikeLook(this);
     this._spin = 0; this._steer = 0; this.lean = 0; this.wh = 0; this.fall = 0; this.side = 1; this.yaw = 0; this._yv = 0; this.up = 1; this.down = false; this.kickT = 9; this.kickS = 1; this.tuck = 0; this.hang = 0;
-    this._hist = []; this.dp = new DriftPose(); this.rider = null;
+    this._hist = []; this.dp = new DriftPose(); this.rider = null; this.ej = {};
     this.flA = 0; this.flK = 0; this.flM = 0; // (v0.162 공중 회전) 돈 각 (0 ~ 2π) · 도는 중 세기 0~1 (거꾸로일 때 1)
     this.shade = new THREE.Mesh(SHADE_GEO, shadeMat()); this.shade.name = 'ao'; this.shade.renderOrder = 1; this._sh = 1; this.add(this.shade); // (v0.162 사용자 결정: 바퀴 밑 그늘 — 예전엔 떠 보였음)
     this.drive(null, 0);
@@ -203,11 +207,13 @@ export class BikeCar extends THREE.LOD {
     const r = _w.set(...S.rear); T.position.copy(r).sub(_v.copy(r).applyQuaternion(T.quaternion)); T.position.x *= this.wh; T.position.z *= 1 - this.fall;
     let lo = 9; for (const p of HULL) lo = Math.min(lo, _v.copy(p).applyQuaternion(T.quaternion).y); T.position.y = -lo + 0.012;
     if (fm > 0) { _w.set(...F.c); _v.copy(_w).applyQuaternion(T.quaternion); _w.y += F.up * this.flK; T.position.lerp(_w.sub(_v), fm); } // (도는 동안은 몸 가운데를 축으로)
+    // (필살기 '오토바이 날리기') 떠 있는 동안: 타던 것은 날아갔고, 새 오토바이가 뒤에서 달려와 밑의 길에 있음 (레이서만 위에)
+    const ej = this.ej; ejectLook(o || NONE, ej); if (ej.on) { T.position.y += ej.y; T.position.z += ej.z; } this.mat.visible = !ej.away;
     { // 바퀴 밑 그늘: 뜨면 옅어지고, 누우면 그쪽으로 넓어짐
       const H = S.shade, hi = air ? 0 : 1; this._sh += (hi - this._sh) * (dt > 0 ? K(hi ? 16 : 9) : 1); const l = this.lean * (1 - this.fall) + this.side * 1.2 * this.fall, s = Math.sin(l);
-      this.shade.visible = this._sh > 0.02 && !this.noShade; this.shade.material.opacity = H.k * this._sh; this.shade.position.set(-s * 0.36, 0.012, 0.0); this.shade.scale.set(H.w * (1 + Math.abs(s) * 0.9) * (2 - this._sh), 1, H.l * (1 - 0.18 * this.wh) * (2 - this._sh)); this.shade.position.z = 0.22 * this.wh; this.shade.rotation.y = this.yaw;
+      this.shade.visible = this._sh > 0.02 && !this.noShade; this.shade.material.opacity = H.k * this._sh; this.shade.position.set(-s * 0.36, 0.012, 0.0); this.shade.scale.set(H.w * (1 + Math.abs(s) * 0.9) * (2 - this._sh), 1, H.l * (1 - 0.18 * this.wh) * (2 - this._sh)); this.shade.position.z = 0.22 * this.wh; this.shade.rotation.y = this.yaw; if (ej.on) { this.shade.position.y += ej.y; this.shade.position.z += ej.z; if (ej.away) this.shade.visible = false; }
     }
-    this._parts(); if (this._gw > 0 && dt > 0) this._gw--; const L = this.userData.look; this.guts.visible = this._gw > 0 || ['door_l', 'door_r', 'hood'].some((n) => L.state[PART[n]] !== 0);
+    this._parts(); if (this._gw > 0 && dt > 0) this._gw--; const L = this.userData.look; this.guts.visible = !ej.away && (this._gw > 0 || ['door_l', 'door_r', 'hood'].some((n) => L.state[PART[n]] !== 0));
     if (this.rider) this._rider(o, dt, now, u);
     if (o && !down && this.dp.puff(dt)) { this.updateMatrixWorld(true); (L.slide || (L.slide = [])).push(new V(0, -0.3, 0).add(_w.set(...S.rear)).applyMatrix4(T.matrixWorld)); }
     if (down && Math.hypot(u, vl) > 3 && dt > 0 && Math.random() < dt * 26) { this.updateMatrixWorld(true); (L.slide || (L.slide = [])).push(new V(this.side * -0.25, 0.4, (Math.random() - 0.5) * 1.2).applyMatrix4(T.matrixWorld).setY(this.position.y + 0.05)); }
@@ -235,8 +241,18 @@ export class BikeCar extends THREE.LOD {
       if (dt > 0) r.rag.step(this, dt); r.rag.pose(r, this);
       r.bones.forEach((b, i) => { r._sp[i].copy(b.position); r._sq[i].copy(b.quaternion); }); return;
     }
-    this._sit(dt, o || {}, u);
+    this._sit(dt, o || {}, u); if (this.ej.k > 0) this._fly(this.ej, o); // (필살기: 떠 있는 자세)
     if (this.up < 1) { const k = ease(0.05, 1, this.up), a = Math.sin(Math.PI * k) * 0.7; r.bones.forEach((b, i) => { b.position.lerp(r._sp[i], 1 - k); b.position.y += a; b.quaternion.slerp(r._sq[i], 1 - k); }); } // 달려와 뛰어올라 탐
+  }
+  // 안장을 박차고 떠 있는 자세 (필살기): 두 팔을 벌리고 무릎을 당겼다가, 내려앉을 때 다리를 뻗어 안장을 찾음. e = { k 세기, q 뜬 동안의 몫 }
+  _fly(e, o) {
+    const r = this.rider, B = r.bones, t = (o && o.th) || 0, tk = Math.sin(Math.PI * clamp(e.q * 1.15, 0, 1)), dn = ease(0.62, 0.95, e.q), sw = Math.sin(t * 6.3), P = this._fp || (this._fp = B.map(() => new V())), R = this._fq || (this._fq = B.map(() => new Q())); B.forEach((b, i) => { P[i].copy(b.position); R[i].copy(b.quaternion); });
+    const th = -(0.30 + 0.34 * tk - 0.12 * dn), hip = new V(0.02 * sw, 0.94, 0.34 + 0.05 * tk), K = new Q().setFromAxisAngle(AZ, 0.05 * sw), T = new V(), pole = new V(); r.torso(hip, K, th * 0.7, th * 0.9, th, th * 0.35, 0.10 + 0.25 * dn);
+    for (const sd of [-1, 1]) {
+      const q = sd < 0 ? 'l' : 'r', C = r.b['arm' + q].position; T.set(C.x + sd * (0.40 - 0.10 * dn), C.y + 0.12 * tk - 0.16 * dn + 0.03 * Math.sin(t * 5.1 + sd), C.z - 0.16 - 0.18 * dn); r.limb('arm' + q, 'fore' + q, 'hand' + q, T, pole.set(sd * 0.7, -0.8, 0.5), r.L.arm, r.L.fore); r.b['hand' + q].quaternion.copy(r.b['fore' + q].quaternion);
+      T.set(sd * (0.17 + 0.09 * dn), hip.y - 0.52 - 0.26 * dn, hip.z + 0.12 - 0.05 * sd * tk); r.limb('leg' + q, 'shin' + q, 'foot' + q, T, pole.set(sd * 0.45, 0.35, -1), r.L.leg, r.L.shin); r.b['foot' + q].quaternion.setFromAxisAngle(AX, -0.55 * tk + 0.1);
+    }
+    if (e.k < 1) B.forEach((b, i) => { b.position.lerp(P[i], 1 - e.k); b.quaternion.slerp(R[i], 1 - e.k); });
   }
   // 타는 자세 (오토바이 좌표로 정한 뒤 눕기·윌리를 같이 입힘)
   _sit(dt, o, u = 0) {
