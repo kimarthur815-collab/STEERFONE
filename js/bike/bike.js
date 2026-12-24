@@ -12,9 +12,10 @@ import { box, lathe, basisFor } from '../carmodel/geom.js';
 import { DriftPose } from '../driftpose.js';
 import { Rider, RiderRag } from '../horse/rider.js';
 import { VERSION } from '../version.js';
-import { ejectLook } from '../ult/bike.js'; // (필살기 '오토바이 날리기')
+import { ejectLook, stickReach } from '../ult/bike.js'; // (필살기 '오토바이 날리기')
 
 // 전부 임시값 (모델 좌표 m: 앞 −z · 오른쪽 +x)
+const HANDTO = { k: 0, p: [0, 0, 0] };
 export const BIKE_LOOK = {
   urls: ['assets/bike/bike.glb', 'assets/bike/bike-far.glb'],
   farPx: 90, // 길이가 화면에서 이만큼(픽셀) 밑이면 먼 모양
@@ -265,6 +266,7 @@ export class BikeCar extends THREE.LOD {
     for (const sd of [-1, 1]) {
       const q = sd < 0 ? 'l' : 'r', inn = Math.max(0, -sd * hg), k = sd === ks ? kk : 0;
       T.set(sd * S.grip[0], S.grip[1], S.grip[2]).sub(head).applyQuaternion(this._sq || _q2.identity()).add(head);
+      if (sd < 0 && o.th > 0 && !this.ej.on) { const h = stickReach(o.th, HANDTO); if (h.k > 0) T.fromArray(h.p); } // (필살기: 왼손으로 시한폭탄을 연료통에 붙임)
       if (ch && sd > 0) { const C = r.b.chest.position; T.lerp(new V(C.x + 0.34 + 0.1 * Math.sin((this._t || 0) * 8), C.y + 0.78, C.z - 0.1), ch); }
       r.limb('arm' + q, 'fore' + q, 'hand' + q, T, pole.set(sd * 1, -0.75, 0.35), r.L.arm, r.L.fore); r.b['hand' + q].quaternion.copy(r.b['fore' + q].quaternion);
       T.set(sd * (S.peg[0] + 0.02), S.peg[1], S.peg[2]); if (k) T.lerp(_v.set(sd * 0.98, 0.62, 0.08), k);

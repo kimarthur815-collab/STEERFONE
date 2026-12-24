@@ -51,7 +51,7 @@ import { asset, FILES } from './assets.js';
 import { nap, prepare, mark } from './warm.js';
 import { ULT, ultAll, ultReset, ultOn, ultHas, ultName, ultStart } from './ult/ult.js'; // (필살기)
 import { GRIPS, RELEASE, grab, throwable, throwPhase, carried } from './ult/classic.js';
-import { EJECT, ejectTime, ejectSee, ejectSlow } from './ult/bike.js';
+import { EJECT, ejectTime, ejectSee, ejectSlow, hushWorld } from './ult/bike.js';
 import { rushTime, rushSlow, rushWorld } from './ult/runner.js';
 import { ULT_VIEW } from './ult/view.js';
 import { UltHud } from './ult/hud.js';
@@ -1939,7 +1939,7 @@ function viewOf(c, a) {
   v.ult = ultOn(c); v.burn = c.remote ? !!c.burnOn : c.burnT > 0; // (필살기를 쓰는 중 · 불에 타는 중)
   v.th = c.kind === 'classic' ? throwPhase(c) : 0; if (c.th) v.tk = GRIPS.indexOf(c.th.o.kind); v.hd = c.held ? 1 : c.thrown ? 2 : 0; v.aim = c.ult && c.ult.aim ? allCars.indexOf(c.ult.aim) + 1 : 0; // (필살기 '던지기': 로봇의 단계 · 던지는 탈것 번호 · 들렸나 1 날아가나 2 · 노리는 차 + 1)
   if (c.kind === 'bike') { v.th = ejectTime(c, (1 - a) * STEP); v.tk = c.bomb && c.bomb.o ? allCars.indexOf(c.bomb.o) : -1; if (c.bomb && !c.bomb.o && c.bomb.ph === 0 && c.ult && c.ult.aim) v.tk = allCars.indexOf(c.ult.aim); } // (필살기 '오토바이 날리기': 켠 뒤 초 · 노린 차)
-  v.slow = c.slowK ?? 1; if (c.kind === 'runner') v.th = rushTime(c, (1 - a) * STEP); // (필살기 '잔상': 이 탈것의 시간이 흐르는 빠르기 · 켠 뒤 초)
+  v.slow = c.slowK ?? 1; v.cold = c.coldK ?? 1; if (c.kind === 'runner') v.th = rushTime(c, (1 - a) * STEP); // (필살기 '잔상': 이 탈것의 시간이 흐르는 빠르기 · 켠 뒤 초)
   v.trm = c.tramples || 0; v.herd = c.herd || null; v.herdT = c.herd ? c.herd.t - (1 - a) * STEP : 0; // (필살기 '말 떼')
   v.sky = c.sky; // (v0.142 썰매 하늘 날기)
   if (c.kind === 'sled') towView(c, v); // (v0.149 줄에 매인 썰매 자리)
@@ -2321,7 +2321,7 @@ function sounds(now, dt, offroad, hit) {
   const offK = fc.out && fc.out.upright ? fc.out.kind : -1; // 맵 밖을 달림 (v0.040): 풀·흙·모래·물 = 덜컹 소리 (모래·물은 조금 묵직하게)
   const rough = (offroad && !fc.out) || offK > 0 ? (kmh > 5 ? Math.max(0.25, Math.min(1, kmh / (offK >= 2 ? 60 : 80))) : 0) : 0;
   const thr = !mine ? fc.inGas || 0 : ['race', 'free'].includes(screen) && !player.dmg.dead && !playerDone() ? input.gas : 0;
-  sfx.update({ active, rpm: (fc.kind === 'bike' ? fc.rpm * 1.35 : fc.rpm) * (0.5 + 0.5 * (fc.slowK ?? 1)), redline: fc.p.redline, throttle: thr, kmh: kmh * (fc.slowK ?? 1), slip, scrape, offroad: rough, startT: SND.startT, engineOff: fc.dmg.dead || !!(fc.bomb && fc.bomb.ph === 1), boost: boostOf(fc), horse: fc.legs, rc: fc.kind === 'rc' && (fc.big ? 2 : 1), sled: fc.kind === 'sled' && (fc.sky > 0.02 ? 2 : 1), bit: fc.kind === 'bit', fire: fireNear(fc), herd: world.ultV ? world.ultV.herd.near : 0, ice: world.ultV ? world.ultV.ice.near : 0, rush: world.ultV ? (fc.rush ? 1 : 0.75) * world.ultV.neon.near : 0 }); if (ULTS.on) sfx.muffle(active ? (1 - RW.k) / 0.6 : 0); // (필살기 '잔상': 느려진 세상은 먹먹하게)
+  sfx.update({ active, rpm: (fc.kind === 'bike' ? fc.rpm * 1.35 : fc.rpm) * (0.5 + 0.5 * (fc.slowK ?? 1)), redline: fc.p.redline, throttle: thr, kmh: kmh * (fc.slowK ?? 1), slip, scrape, offroad: rough, startT: SND.startT, engineOff: fc.dmg.dead || !!(fc.bomb && fc.bomb.ph === 1), boost: boostOf(fc), horse: fc.legs, rc: fc.kind === 'rc' && (fc.big ? 2 : 1), sled: fc.kind === 'sled' && (fc.sky > 0.02 ? 2 : 1), bit: fc.kind === 'bit', fire: fireNear(fc), herd: world.ultV ? world.ultV.herd.near : 0, ice: world.ultV ? world.ultV.ice.near : 0, rush: world.ultV ? (fc.rush ? 1 : 0.75) * world.ultV.neon.near : 0 }); if (ULTS.on) sfx.muffle(active ? Math.min(1, (1 - RW.k) / 0.7) * (fc.hushT >= 0 ? 0.62 : 1) : 0); // (필살기 '잔상': 느려진 세상은 먹먹하게)
   { const bo = boostOf(fc) && !fc.legs; if (bo && !SND.boost && SND.boostFc === fc && active) sfx.play('boost-start', MIX.boost, 0.95 + Math.random() * 0.1); SND.boost = bo; SND.boostFc = fc; } // (v0.086 부스트 켤 때 쉬익)
   if (isSplit() && p2car) { // (v0.042 2인용) 2P 엔진·타이어·바람은 오른쪽 귀, 사이드 소리·벽 충돌도
     const c = p2car, k2 = c.kmh, off2 = offRoad(c), ok2 = c.out && c.out.upright ? c.out.kind : -1;
@@ -2388,12 +2388,12 @@ function sounds(now, dt, offroad, hit) {
       e.robot = !!c.robotOn; e.jumps = c.jumps || 0; SND.ev.set(c, e);
     }
     base['pass-by'] = MIX.pass; base.transform = MIX.transform; base['jump-land'] = MIX.jumpLand; base['jump-air'] = MIX.jumpAir;
-    if (S_men.length) S.push(...S_men.splice(0, 6)); base['snow-poof'] = MIX.poof; base['fire-on'] = MIX.fireOn; base['throw-grab'] = MIX.thGrab; base['throw-swing'] = MIX.thSwing; base['throw-land'] = MIX.thLand; base['ice-on'] = MIX.iceOn; base['eject-rev'] = MIX.ejRev; base['eject-go'] = MIX.ejGo; base['eject-boom'] = MIX.ejBoom; base['eject-land'] = MIX.ejLand; base['rush-on'] = MIX.ruOn; base['rush-go'] = MIX.ruGo; base['rush-off'] = MIX.ruOff; base['rush-step'] = MIX.ruStep;
+    if (S_men.length) S.push(...S_men.splice(0, 6)); base['snow-poof'] = MIX.poof; base['fire-on'] = MIX.fireOn; base['throw-grab'] = MIX.thGrab; base['throw-swing'] = MIX.thSwing; base['throw-land'] = MIX.thLand; base['ice-on'] = MIX.iceOn; base['eject-rev'] = MIX.ejRev; base['eject-go'] = MIX.ejGo; base['eject-boom'] = MIX.ejBoom; base['eject-land'] = MIX.ejLand; base['c4-stick'] = MIX.c4Stick; base['c4-beep'] = MIX.c4Beep; base['rush-on'] = MIX.ruOn; base['rush-go'] = MIX.ruGo; base['rush-off'] = MIX.ruOff; base['rush-step'] = MIX.ruStep;
     for (const e of S.splice(0, 12)) {
       const dx = e.x - fc.x, dy = e.y - fc.y, d = Math.hypot(dx, dy);
       if (d > (e.far || 80)) continue; // (far·hear: 큰 폭발은 멀리서도 들림)
       const lat = -dx * sh + dy * ch;
-      sfx.play(e.k, base[e.k] * e.gain / (1 + (d / (e.hear || MIX.hear)) ** 2), e.rate, d < 2.5 ? 0 : Math.max(-0.8, Math.min(0.8, -lat / 8)), e.k.startsWith('rush-'));
+      sfx.play(e.k, base[e.k] * e.gain / (1 + (d / (e.hear || MIX.hear)) ** 2), e.rate, d < 2.5 ? 0 : Math.max(-0.8, Math.min(0.8, -lat / 8)), e.k.startsWith('rush-') || e.k === 'eject-boom');
     }
     S.length = 0;
   }
@@ -2498,9 +2498,10 @@ function slomoEnd(i) {
   const SM = SMS[i]; if (SM.t >= 0) SM.cool = SLOMO.cool; SM.t = -1; SM.car = null; cineSync();
 }
 // (v0.194) 검은 띠: 혼자·온라인은 화면 전체(body.cine) · 2인용은 그 사람 반쪽만(#cine1 · #cine2)
+const ultCine = (c) => ULTS.on && !!c && driving() && screen !== 'score' && ultOn(c); // (필살기를 쓰는 동안 내내 — 사용자 "궁극기 쓰면 좀 래터박스 나오면서")
 function cineSync() {
-  const sp = isSplit(), a = SMS[0].t >= 0 || JCS[0].t >= 0 || (driving() && carried(player)), b = SMS[1].t >= 0 || JCS[1].t >= 0 || (sp && !!p2car && carried(p2car)); // (필살기: 로봇에게 붙잡혀 날아가는 동안도)
-  document.body.classList.toggle('cine', !sp && a);
+  const sp = isSplit(), u = ultCine(player), a = u || SMS[0].t >= 0 || JCS[0].t >= 0 || (driving() && carried(player)), b = SMS[1].t >= 0 || JCS[1].t >= 0 || (sp && !!p2car && (carried(p2car) || ultCine(p2car))); // (필살기: 로봇에게 붙잡혀 날아가는 동안도)
+  document.body.classList.toggle('cine', !sp && a); document.body.classList.toggle('cine-u', !sp && u);
   $('cine1')?.classList.toggle('on', sp && a); $('cine2')?.classList.toggle('on', sp && b);
 }
 const slomoOn = (c) => SMS.some((s) => s.car && s.car === c && s.t >= 0); // (그 차가 사고 연출 중)
@@ -2764,13 +2765,14 @@ let gpuQ = null; // (v0.212 그림이 안 쌓이게 — js/env/quality.js GpuQue
 function gpuSkip(now) { if (!W3.ok) return false; if (!gpuQ) gpuQ = new GpuQueue(world.renderer.getContext(), GpuQueue.wants((probeGL() || {}).gpu)); if (!gpuQ.full(now)) return false; PACE.k = PACE.n; return true; } // (k: 다음 박자에 바로 다시 봄)
 function frame(now) { try { if (TEST.manual) tickFrame(now); else if (!paceSkip(now) && !gpuSkip(now)) { tickFrame(now); if (gpuQ) gpuQ.mark(); } } finally { if (!TEST.manual) requestAnimationFrame(frame); } }
 const RW = { k: 1 };
+const HE = [null, null]; const hushEyes = () => { HE[0] = screen === 'watch' && WATCH.car ? WATCH.car : player; HE[1] = isSplit() ? p2car : null; return HE; }; // (화면이 따라가는 차들)
 function tickFrame(now) {
   if (PZ.on && !paused && !pzOnline()) paused = true; // (v0.158 일시정지 판이 열려 있는 동안 — 다른 곳에서 paused를 풀어도)
   const realMs = Math.max(0, now - last); // (첫 프레임 시각이 앞설 때 음수가 되지 않게)
   const rdt = TEST.rdt ?? Math.min(0.1, realMs / 1000);
   realDt = rdt;
   last = now;
-  RW.k = ULTS.on ? rushWorld(race ? allCars : SOLO_CAR) : 1; // (필살기 '잔상': 세상이 흐르는 빠르기)
+  RW.k = ULTS.on ? Math.min(rushWorld(race ? allCars : SOLO_CAR), hushWorld(hushEyes())) : 1; // (필살기 '잔상'과 '오토바이 날리기' 폭발: 세상이 흐르는 빠르기)
   const dt = rdt * slomoScale(rdt); // (v0.049 큰 사고 슬로모션: 게임 시간이 느리게 — 물리·레이스 시간·화면 효과 모두, 소리·글자판 알림은 그대로)
   // 신호가 1.5초 넘게 안 오면 끊긴 걸로 봄 (빠른 채널은 끊김 알림이 늦을 수 있음)
   if (!paused && !kbMode && !SOLO.on && P1.link && now - P1.link.last > 1500) phoneLost();

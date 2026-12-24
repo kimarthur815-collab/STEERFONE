@@ -1,13 +1,14 @@
 // 오토바이 필살기 '오토바이 날리기' (사용자가 고른 것: "오토바이 날리기,1인칭으로"):
-//   누르면 화면이 레이서의 눈이 되어 스로틀을 끝까지 감고(rev초), 안장을 박차고 뛰어오르며 타던 오토바이를 앞차들 속으로 쏨.
-//   날아간 오토바이는 뛰어오른 뒤 boom초에 노린 차에서 터져 둘레 차들을 하늘로 튕겨 올림. 레이서는 길을 따라 날다가 뒤에서 달려온 새 오토바이에 내려앉음 (내구도도 새것)
+//   누르면 화면이 레이서의 눈이 되어 왼손으로 시한폭탄을 연료통에 탁 붙이고(stick초 — 사용자 "C4? 시한폭탄 같은 거 오토바이에다 붙히는 컨셉으로"), 스로틀을 끝까지 감아 rev초에 안장을 박차고 뛰어오르며 타던 오토바이를 앞차들 속으로 쏨.
+//   날아간 오토바이는 붉은 숫자가 0이 되는 순간(뛰어오른 뒤 boom초) 노린 차에서 터져 둘레 차들을 하늘로 튕겨 올리고, see m 안의 모두가 잠깐 느려짐("폭팔 할 때 좀 그 주변 보고 있는 사람들이나 그런 사람들 느려지게"). 레이서는 길을 따라 날다가 뒤에서 달려온 새 오토바이에 내려앉음 (내구도도 새것)
 //   떠 있는 동안 핸들로 옆자리를 옮길 수 있고, 켜진 동안은 안 다치고 안 부딪힘. 앞에 아무도 없으면 miss m 앞에서 터짐
 // 순수 JS (물리 js/car.js · 시험 · 그림이 같이 씀). 날아가는 오토바이의 길을 여기서 정하고 그림(js/ult/eject.js)이 같은 셈을 씀. 값은 임시값
 import { along, where, gripOf, throwable } from './classic.js';
 
 export const EJECT = {
-  dur: 4.1, rev: 0.9, air: 2.15, boom: 1.2, // 켜져 있는 초 · 안장에서 회전수를 올리는 초 · 떠 있는 초 · 뛰어오른 뒤 터지는 때
-  force: 2.1, // 안장에 앉아 있는 동안 미는 힘 배율
+  dur: 6.0, stick: 0.72, rev: 1.35, air: 2.45, boom: 1.2, // 켜져 있는 초 (= 1인칭인 동안. 사용자 "1인칭 좀 오래 하게좀": 4.1 → 6.0, 내려앉은 뒤에도 2.2초 더) · 시한폭탄이 연료통에 붙는 때 · 안장에 앉아 있는 초 · 떠 있는 초 · 뛰어오른 뒤 터지는 때
+  see: 90, hush: { k: 0.35, in: 0.09, hold: 0.8, out: 0.6 }, // 터질 때 이 거리 안의 모두가 느려짐 m · 시간이 흐르는 빠르기 · 느려지는 초 · 이어지는 초 · 돌아오는 초
+  force: 2.1, ride: 1.45, // 안장에 앉아 있는 동안 미는 힘 배율 · 새 오토바이로 달리는 동안
   high: 3.9, low: 1.4, head: 2.3, // 뛰는 높이 m · 천장이나 신호 문이 있으면 적어도 이만큼 · 발밑에서 머리 위 여유까지 m
   keep: [36, 62], brake: 9, // 내려앉을 때 빠르기 [적어도, 많아야] m/s · 그 앞 굽이는 이만큼(m/s²) 줄여서 돌 수 있게
   side: 9, edge: 1.7, // 떠 있는 동안 핸들로 옆으로 가는 m/s · 벽에서 이만큼 안쪽까지
@@ -38,13 +39,26 @@ export function ejectStart(c, cars, track, X) {
   c.bomb = { t: 0, ph: 0, n: c.ult ? c.ult.n : 0, o: c.remote ? c.bombO || null : ejectTarget(c, cars, track, X), R: null }; c.bombO = null; c.ultF = EJECT.force; if (c.boost) c.boost.on = c.boost.was = false; c.ejects = (c.ejects || 0) + 1;
 }
 export function ejectEnd(c) { if (c.bomb && c.bomb.ph === 1 && !c.remote && c._ejT) land(c, c._ejT); c.bomb = null; }
+// 둘레 사람들이 느려짐: 터진 뒤 t초(진짜 시간)에 그 사람의 시간이 흐르는 빠르기
+export function hushK(t) { const H = EJECT.hush; return t >= 0 && t < H.in + H.hold + H.out ? 1 - (1 - H.k) * Math.min(sm(t / H.in), 1 - sm((t - H.in - H.hold) / H.out)) : 1; }
+// 물리 스텝마다 (js/ult/ult.js ultAll 끝): 느려진 사람마다 제 시계 (c.hushT, 없으면 −1). dt는 진짜 시간
+export function hushAll(cars, dt) { for (const c of cars) if (c.hushT >= 0) { c.hushT += dt; const k = hushK(c.hushT); if (k < 1) c.slowK = Math.min(c.slowK ?? 1, k); else if (c.hushT > EJECT.hush.in) c.hushT = -1; } }
+export const hushWorld = (mine) => { let k = 1; for (const c of mine) if (c && c.hushT >= 0) k = Math.min(k, hushK(c.hushT)); return k; }; // 이 화면의 세상이 흐르는 빠르기 (내 차가 느려졌을 때)
+// 시한폭탄에 뜨는 숫자: 터질 때까지 남은 초 (붙기 전엔 −1)
+export const fuseLeft = (th) => (th >= EJECT.stick ? Math.max(0, EJECT.rev + EJECT.boom - th) : -1);
+export const BEEPS = [1.76, 1.40, 1.07, 0.79, 0.56, 0.38, 0.25, 0.16, 0.09, 0.04]; // 남은 초가 이만큼일 때마다 삑
+// 3인칭에서 왼손 손목이 가는 자리 (오토바이 좌표) { k 핸들에서 떠난 몫, p }: 옆에서 꺼내 → 연료통 위로 → 탁 → 핸들로
+const REACH = [[0, -0.34, 0.965, -0.36], [0.24, -0.33, 0.86, 0.22], [0.52, -0.16, 1.30, 0.02], [EJECT.stick, -0.12, 1.165, -0.02], [EJECT.stick + 0.1, -0.12, 1.16, -0.02], [EJECT.stick + 0.44, -0.34, 0.965, -0.36]];
+export function stickReach(th, out) {
+  const n = REACH.length - 1; out.k = 0; if (!(th > 0) || th >= REACH[n][0]) return out; let i = 0; while (th > REACH[i + 1][0]) i++; const a = REACH[i], b = REACH[i + 1], q = (th - a[0]) / (b[0] - a[0]), e = i === 2 ? q * q : sm(q); out.k = 1; for (let j = 0; j < 3; j++) out.p[j] = a[j + 1] + (b[j + 1] - a[j + 1]) * e; return out;
+}
 export const ejectAir = (c) => !!(c.bomb && c.bomb.ph === 1); // 떠 있음
 
 // 켜져 있는 동안 물리 스텝마다 (모두 움직인 뒤): 시계 · 뛰어오름 · 날아가는 오토바이 · 터짐
 export function ejectStep(c, cars, track, dt, X) {
   let S = c.bomb; const U = c.ult; if (!S || (U && S.n !== U.n)) { ejectStart(c, cars, track, X); S = c.bomb; if (U) S.t = Math.max(0, EJECT.dur - U.t); }
   const rate = S.ph === 1 && S.T > 0 ? EJECT.air / S.T : 1; S.t += dt * rate; if (rate !== 1 && U && !c.remote) U.t += dt * (1 - rate); // (끊긴 길을 건너느라 더 오래 뜨면 시계도 그만큼 천천히)
-  c.passT = Math.max(c.passT || 0, 0.12); if (c.remote && U && Math.abs(EJECT.dur - U.t - S.t) > 0.25) S.t = EJECT.dur - U.t; if (!c.remote) c.ultF = S.ph === 1 ? 1 : EJECT.force; if (!track || !track.length) return;
+  c.passT = Math.max(c.passT || 0, 0.12); if (c.remote && U && Math.abs(EJECT.dur - U.t - S.t) > 0.25) S.t = EJECT.dur - U.t; if (!c.remote) c.ultF = S.ph === 1 ? 1 : S.ph === 2 ? EJECT.ride : EJECT.force; if (!track || !track.length) return;
   if (S.ph === 0 && S.t >= EJECT.rev) {
     if (!c.remote && (c.out || c.held || c.thrown)) { c.bomb = null; U.t = 0; U.k = null; U.g = 1; c.ultF = 1; return; } // (그새 길 밖으로 나감: 게이지를 돌려줌)
     if (!c.remote) { S.o = ejectTarget(c, cars, track, X, S.o); if (X && X.eject) X.eject(c, S.o); } S.R = { s: c.trackS, d: c.trackD || 0, u: Math.max(8, c.u), hit: false }; S.ph = 1; c.leaps = (c.leaps || 0) + 1; if (!c.remote) takeoff(c, track, S);
@@ -96,6 +110,7 @@ function land(c, track) {
 // 가운데 (코스 s, 옆 d)에서 r m 안의 탈것을 튕겨 올림 — 각 기기가 제 차만. 로봇·거대한 RC카는 밀리기만 함
 export function blast(c, cars, track, at, X) {
   const E = EJECT, L = track.length; c.booms = (c.booms || 0) + 1; c.boomS = at.s; c.boomD = at.d;
+  for (const e of cars) if (!e.gone && !(e.dmg && e.dmg.dead) && Math.abs(gapTo(L, e.trackS, at.s)) < E.see && !(X && X.ok && !X.ok(e))) { e.hushT = 0; e.hushes = (e.hushes || 0) + 1; } // (보고 있던 사람 모두 — 던진 사람도, 온라인 남의 차도 각 기기가 같은 셈으로)
   for (const e of cars) {
     if (e === c || e.remote || !e.dmg || e.gone || e.out || e.held || e.thrown || e.riding || e.sky > 0.15 || e.glitch || e.dmg.dead || ejectAir(e) || (X && X.ok && !X.ok(e))) continue;
     const ds = gapTo(L, e.trackS, at.s), dd = (e.trackD || 0) - at.d, D = Math.hypot(ds, dd); if (D > E.r + e.p.halfLength * 0.5) continue;
@@ -114,8 +129,8 @@ function fling(e, track, c, { k, sd, fw, side }) {
 }
 // 그림·리플레이: 켠 뒤 지난 초 (0 = 안 씀)
 export const ejectTime = (c, lag = 0) => (c.bomb ? Math.max(0.001, c.bomb.t - lag) : 0);
-// 혼자 할 때의 시간 배율 (켠 뒤 t초): 박차고 뛰어오르는 순간과 터지는 동안 잠깐 느려짐 (사람이 둘 이상이면 안 느려짐 — js/main.js slomoScale)
-const SLOW = [[EJECT.rev - 0.02, EJECT.rev + 0.36, 0.55, 0.07, 0.22], [EJECT.rev + EJECT.boom - 0.05, EJECT.rev + EJECT.boom + 0.42, 0.36, 0.06, 0.26]]; // [처음, 끝, 배율, 느려지는 초, 돌아오는 초]
+// 혼자 할 때의 시간 배율 (켠 뒤 t초): 박차고 뛰어오르는 순간 잠깐 느려짐. 터질 때는 hushAll (사람이 둘 이상이면 안 느려짐 — js/main.js slomoScale)
+const SLOW = [[EJECT.rev - 0.02, EJECT.rev + 0.36, 0.55, 0.07, 0.22]]; // [처음, 끝, 배율, 느려지는 초, 돌아오는 초]
 export function ejectSlow(t) { let k = 1; for (const [a, b, v, i, o] of SLOW) if (t > a - i && t < b + o) k = Math.min(k, 1 - (1 - v) * Math.min(sm((t - a + i) / i), sm((b + o - t) / o))); return k; }
 // 보기 v (th = 켠 뒤 초, hint·x·y·z)에 길에서 뜬 높이 eh를 넣음
 export function ejectSee(v, track) {

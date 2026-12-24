@@ -35,9 +35,9 @@ export function rushEnd(c) { c.rush = null; c.passT = Math.max(c.passT || 0, RUS
 // 물리 스텝마다 (모두 움직인 뒤): 저마다 시간이 흐르는 빠르기 + 이 기기의 차가 딛혔나
 export function rushAll(cars, dt, o) {
   let any = null; for (const c of cars) if (c.rush) (any || (any = [])).push(c);
-  if (!any) { for (const c of cars) if (c.slowK !== 1) c.slowK = 1; return; }
+  if (!any) { for (const c of cars) if (c.slowK !== 1) c.slowK = c.coldK = 1; return; }
   for (const c of cars) {
-    if (c.rush) { c.slowK = rushMe(c.rush.t); continue; } let k = 1; for (const e of any) k = Math.min(k, rushK(e.rush.t)); c.slowK = k;
+    if (c.rush) { c.slowK = c.coldK = rushMe(c.rush.t); continue; } let k = 1; for (const e of any) k = Math.min(k, rushK(e.rush.t)); c.slowK = c.coldK = k; // (coldK: 세상 색이 차가워지는 몫 — 폭발로 느려질 때는 안 바뀜)
     if (c.remote || !c.dmg || c.gone || c.out || c.dmg.dead || c.held || c.thrown || c.robotOn || c.big || c.sky > 0.15 || c.safeT > 0 || c.glitch || !STEPS.has(c.kind) || (o && o.ok && !o.ok(c))) continue;
     for (const e of any) {
       const at = e.rush.hit.get(c); if (e.gone || e.out || rushIn(e.rush.t) < 0.5 || (at !== undefined && e.rush.t - at < RUSH.again) || !over(e, c, RUSH.reach[0], RUSH.reach[1])) continue;

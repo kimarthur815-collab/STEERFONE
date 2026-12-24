@@ -116,7 +116,7 @@ const CHASE_FEEL = { kmh: [40, 230], back: 0.6, up: -0.65, fov: 18, vMax: 78, bl
 // (v0.042 한 화면 2인용) 사람마다 따로인 것: 카메라·미니맵·카메라 흔들림 상태
 const AXIS_Z = new THREE.Vector3(0, 0, 1);
 const RIG_KEYS = ['car', 'cam', 'camera', '_camYaw', '_hbCam', '_camX', '_camY', '_camLift', '_spd3', '_bkK', '_flK', '_cs', '_bst', '_flash', '_ca', '_fovKick', '_hbWas', '_glWas', '_hNow', '_vMax',
-  'navCanvas', '_navI', '_cwK', '_cwA', '_small', '_rdK', '_rdT', '_rdD', '_rdL', '_rdA', '_ln', '_lnV', '_lpWas', '_thK', '_thP', '_qk', '_qt', '_thS', '_fp', '_nk', '_nf', '_ns'];
+  'navCanvas', '_navI', '_cwK', '_cwA', '_small', '_rdK', '_rdT', '_rdD', '_rdL', '_rdA', '_ln', '_lnV', '_lpWas', '_thK', '_thP', '_qk', '_qt', '_thS', '_fp', '_nk', '_nf', '_ns', '_flm'];
 // 코스 지도 (v0.170 사용자가 고른 새 화면: 판 없이 코스 전체를 선으로): 캔버스 크기, 커브로 칠 반지름·합칠 거리, 급커브 반지름, 선 굵기
 const NAV = { w: 480, h: 360, curveR: 110, merge: 40, hairpinR: 50, pad: 20, line: 9 };
 
@@ -1908,7 +1908,7 @@ export class World {
         if (g.runner || g.bike ? Math.abs(lp.x) < 0.6 && lp.y < 2 && lp.y > -0.4 && Math.abs(lp.z) < 0.7 : g.rc ? Math.abs(lp.x) < 0.7 && lp.y < 0.8 && lp.y > -0.4 && Math.abs(lp.z) < 0.9 : Math.abs(lp.x) < 1.0 + 0.8 && lp.y < 1.25 + 0.8 && lp.y > -0.8 && Math.abs(lp.z) < 2.35 + 0.8) g.visible = false;
       }
     }
-    if (this.ultV) { this.car.updateMatrixWorld(true); const O = this.ultV.neon.look(this, fm, opt.pick || opt.show ? null : split || watchOut ? others[watch] : meV), u = this.post.grade && this.post.grade.uniforms.uNeo; if (u) u.value.set(O.k, O.r, O.x, O.y); } // (필살기 '잔상': 이 화면의 색)
+    if (this.ultV) { this.car.updateMatrixWorld(true); const O = this.ultV.neon.look(this, fm, opt.pick || opt.show ? null : split || watchOut ? others[watch] : meV), u = this.post.grade && this.post.grade.uniforms.uNeo; if (u) u.value.set(O.k, O.r, O.x, O.y); const fv = opt.pick || opt.show ? null : split || watchOut ? others[watch] : meV, F = this.post.grade && this.post.grade.uniforms.uFilm; this._flm = (this._flm || 0) + ((fv && fv.ult ? 1 : 0) - (this._flm || 0)) * (1 - Math.exp(-dc * 5)); if (F) F.value = this._flm < 0.004 ? 0 : this._flm; } // (필살기 '잔상': 이 화면의 색)
   }
 
   // (v0.210) 출발 전: 신호등을 크게 비추다가(k 0) 물러나 차들 위를 넘어 차 뒤로(k 1) — 늘 앞을 봐서 신호등이 화면에서 안 나감. 출발하면(k 1~2) 들었던 고개를 내림

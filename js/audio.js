@@ -9,7 +9,7 @@ const FILES = ['engine-start', 'engine-loop', 'tire-loop', 'wind-loop', 'scrape-
   'score-tick', 'score-hit', 'score-win', 'drift-rate', 'slowmo', 'boost-full',
   'horse-step', 'horse-step-b', 'horse-step-soft', 'horse-neigh', 'horse-snort', 'horse-fall', 'rc-loop', 'rc-zap', 'rc-on', 'bells-loop', 'bells-up', 'snow-poof',
   'bit-loop', 'bit-on', 'bit-shift', 'bit-hit', 'bit-back', 'bit-drop', 'bit-glitch', 'bit-boom', 'bit-build', 'bit-cont']; // (v0.163 8비트 — tools/audio-bit.py) // (v0.131 RC카 — tools/audio-rc.py) · (v0.095 말 — 일레븐랩스)
-const ULT_FILES = ['ult-full', 'fire-on', 'fire-loop', 'throw-grab', 'throw-swing', 'throw-land', 'herd-loop', 'ice-on', 'ice-loop', 'eject-rev', 'eject-go', 'eject-boom', 'eject-land', 'rush-on', 'rush-go', 'rush-loop', 'rush-off', 'rush-step']; // (필살기 — tools/audio-ult.py. sfx.ult가 켜져 있을 때만 받음)
+const ULT_FILES = ['ult-full', 'fire-on', 'fire-loop', 'throw-grab', 'throw-swing', 'throw-land', 'herd-loop', 'ice-on', 'ice-loop', 'eject-rev', 'eject-go', 'eject-boom', 'eject-land', 'c4-stick', 'c4-beep', 'rush-on', 'rush-go', 'rush-loop', 'rush-off', 'rush-step']; // (필살기 — tools/audio-ult.py. sfx.ult가 켜져 있을 때만 받음)
 const PAD = 0.25;
 const LOOP = { 'engine-loop': 8.0, 'tire-loop': 0.5, 'wind-loop': 1.9, 'scrape-loop': 1.2, 'offroad-loop': 1.6, 'boost-loop': 2.0, 'rc-loop': 1.0, 'bells-loop': 1.6, 'bit-loop': 1.0, 'fire-loop': 2.0, 'herd-loop': 2.2, 'ice-loop': 2.4, 'rush-loop': 2.4 }; // 반복 몸통 길이 (초)
 export const PASS_PEAK = 1.15; // 지나가는 소리가 가장 클 때 (초, 파일 처음부터)
@@ -34,7 +34,7 @@ export const MIX = {
   poof: 0.8, // v0.143 눈사람 펑
   bitLoop: [0.07, 0.2], bitOn: 0.45, bitCont: 0.6, bitFx: { 'bit-shift': 0.3, 'bit-hit': 0.7, 'bit-back': 0.5, 'bit-drop': 0.4, 'bit-glitch': 0.55, 'bit-boom': 0.8, 'bit-build': 0.6 }, // v0.163 8비트 엔진 [가만히, 꽉] · 켜는 소리 · 컨티뉴 · 이펙트
   bells: 0.34, bellsUp: 0.6, // v0.142 썰매 방울 (tools/audio-sled.py)
-  ultFull: 0.6, fireOn: 0.85, fire: 0.5, thGrab: 0.95, thSwing: 0.8, thLand: 1.0, herd: 0.95, iceOn: 1.0, ice: 0.42, ejRev: 0.62, ejGo: 0.95, ejBoom: 1.15, ejLand: 0.8, ruOn: 0.85, ruGo: 0.85, rush: 0.8, ruOff: 0.8, ruStep: 0.75, // 필살기: 게이지가 다 참 · 불이 확 붙음 · 타는 소리 · 로봇이 움켜쥠 · 넘김 · 던져진 차가 떨어짐 · 말 떼 땅울림 · 땅이 얼어붙음 · 얼음 위 찬 바람
+  ultFull: 0.6, fireOn: 0.85, fire: 0.5, thGrab: 0.95, thSwing: 0.8, thLand: 1.0, herd: 0.95, iceOn: 1.0, ice: 0.42, ejRev: 0.62, ejGo: 0.95, ejBoom: 1.15, ejLand: 0.8, c4Stick: 0.95, c4Beep: 0.5, ruOn: 0.85, ruGo: 0.85, rush: 0.8, ruOff: 0.8, ruStep: 0.75, // 필살기: 게이지가 다 참 · 불이 확 붙음 · 타는 소리 · 로봇이 움켜쥠 · 넘김 · 던져진 차가 떨어짐 · 말 떼 땅울림 · 땅이 얼어붙음 · 얼음 위 찬 바람
   boostFull: 0.5, // v0.093 부스트·변신 게이지가 가득 찬 순간
 };
 

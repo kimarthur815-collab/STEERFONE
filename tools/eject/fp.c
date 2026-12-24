@@ -32,7 +32,7 @@ static inline float rcyl(v3 q,float R,float h,float r){ float a=sqrtf(q.x*q.x+q.
 static float bez(v3 p,v3 a,v3 b,v3 c,v3 d,float r,int n){ float e=1e9; v3 o=a; for(int i=1;i<=n;i++){ float t=(float)i/n,u=1-t; v3 q=add(add(mul(a,u*u*u),mul(b,3*u*u*t)),add(mul(c,3*u*t*t),mul(d,t*t*t))); e=mn(e,seg(p,o,q,r)); o=q; } return e; }
 
 // ---------- 재질 번호 (색은 pack.mjs) ----------
-enum { M_LEATHER=0, M_TINT=1, M_WHITE=2, M_CARBON=3, M_RUBBER=4, M_PLATE=5, M_STRETCH=6, M_SEAM=7, M_STRAP=8, M_PALM=9, M_ALU=10, M_BLACK=11, M_GRIP=12, M_GOLD=13, M_RED=14, M_GLOSS=15, M_MIRROR=16, M_STEEL=17, M_HOSE=18, M_BLUE=19, M_YEL=20, M_FLUID=21, M_ANOD=22 };
+enum { M_LEATHER=0, M_TINT=1, M_WHITE=2, M_CARBON=3, M_RUBBER=4, M_PLATE=5, M_STRETCH=6, M_SEAM=7, M_STRAP=8, M_PALM=9, M_ALU=10, M_BLACK=11, M_GRIP=12, M_GOLD=13, M_RED=14, M_GLOSS=15, M_MIRROR=16, M_STEEL=17, M_HOSE=18, M_BLUE=19, M_YEL=20, M_FLUID=21, M_ANOD=22, M_C4=23, M_TAPE=24, M_TERM=25, M_KEY=26 };
 
 // ==================== 팔 ====================
 static const v3 MCP[4]={{-.0315f,.0040f,-.0900f},{-.0095f,.0085f,-.0955f},{.0128f,.0055f,-.0905f},{.0330f,-.0020f,-.0800f}};
@@ -115,17 +115,18 @@ static void bones(v3 p,int m,unsigned char*b,float*w){
   if(m==M_CARBON||m==M_RUBBER||m==M_STRAP) s[0]=0; if(m==M_PLATE){ if(bf==4){ s[0]=s[1]=1; s[2]=0; } else { s[0]=1; s[1]=s[2]=0; } }
   float h=1-s[0]; b[0]=1; w[0]=h*(1-fo); b[1]=base; w[1]=s[0]*(1-s[1])*(1-fo); b[2]=base+1; w[2]=s[0]*s[1]*(1-s[2])*(1-fo); b[3]=base+2; w[3]=s[0]*s[1]*s[2]*(1-fo); if(fo>0){ b[3]=0; w[3]=fo; float t=w[0]+w[1]+w[2]+w[3]; for(int i=0;i<4;i++) w[i]/=t; } }
 #include "cock.h"
+#include "bomb.h"
 static float CO[64][6]; static int PT[64];
 static void mats(void){ FILE*f=fopen("mats.txt","r"); char l[200]; while(fgets(l,200,f)){ if(l[0]=='#') continue; int i,pt; char nm[40]; float r,g,b,q,m,t; if(sscanf(l,"%d %s %f %f %f %f %f %d %f",&i,nm,&r,&g,&b,&q,&m,&pt,&t)==9){ CO[i][0]=powf(r/255,2.2f); CO[i][1]=powf(g/255,2.2f); CO[i][2]=powf(b/255,2.2f); CO[i][3]=t; CO[i][4]=q; CO[i][5]=m; PT[i]=pt; } } fclose(f); }
 
-static int COCK=0; static inline H map(v3 p){ return COCK?cock(p):arm(p); }
+static int COCK=0,BOMB=0; static inline H map(v3 p){ return BOMB?bomb(p):COCK?cock(p):arm(p); } // (BOMB도 뼈가 없어 COCK과 같은 길)
 static v3 grad(v3 p,float e){ v3 a=V(e,-e,-e),b=V(-e,-e,e),c=V(-e,e,-e),d=V(e,e,e); return nrm(add(add(mul(a,map(add(p,a)).d),mul(b,map(add(p,b)).d)),add(mul(c,map(add(p,c)).d),mul(d,map(add(p,d)).d)))); }
 #define B 16
 typedef unsigned long long u64; typedef struct { u64 k; int v; } E; static E*T; static size_t TM; static inline size_t hs(u64 k){ k^=k>>31; k*=0x9E3779B97F4A7C15ull; k^=k>>29; return (size_t)(k&TM); }
 static int get(u64 k){ size_t i=hs(k); while(T[i].v>=0){ if(T[i].k==k) return T[i].v; i=(i+1)&TM; } return -1; } static void put(u64 k,int v){ size_t i=hs(k); while(T[i].v>=0) i=(i+1)&TM; T[i].k=k; T[i].v=v; }
 int main(int ac,char**av){
-  COCK=!strcmp(av[1],"cock"); float h=atof(av[2])*1e-3f; const char*pre=av[3]; joints(); mats(); double t0=omp_get_wtime();
-  v3 lo0=COCK?V(-.50f,.80f,-.86f):V(-.095f,-.088f,-.215f), hi0=COCK?V(.50f,1.30f,-.20f):V(.088f,.088f,.655f);
+  BOMB=!strcmp(av[1],"bomb"); COCK=BOMB||!strcmp(av[1],"cock"); float h=atof(av[2])*1e-3f; const char*pre=av[3]; joints(); mats(); double t0=omp_get_wtime();
+  v3 lo0=COCK?V(-.50f,.80f,-.86f):V(-.095f,-.088f,-.215f), hi0=COCK?V(.50f,1.30f,-.20f):V(.088f,.088f,.655f); if(BOMB){ lo0=V(-.140f,-.006f,-.080f); hi0=V(.162f,.112f,.080f); }
   int n[3]={(int)((hi0.x-lo0.x)/h/B)+1,(int)((hi0.y-lo0.y)/h/B)+1,(int)((hi0.z-lo0.z)/h/B)+1}; int nb=n[0]*n[1]*n[2]; int*act=malloc(nb*4),na=0; float bh=B*h, half=bh*.866f*1.7f+3*h;
   #pragma omp parallel for schedule(dynamic,32)
   for(int b=0;b<nb;b++){ int i=b%n[0],j=(b/n[0])%n[1],k=b/(n[0]*n[1]); int on=0; for(int c=0;c<9&&!on;c++){ v3 p=V(lo0.x+(i+.5f)*bh,lo0.y+(j+.5f)*bh,lo0.z+(k+.5f)*bh); if(c){ p.x+=((c-1)&1?.25f:-.25f)*bh; p.y+=((c-1)&2?.25f:-.25f)*bh; p.z+=((c-1)&4?.25f:-.25f)*bh; } if(fabsf(map(p).d)<(c?half*.62f:half)) on=1; } act[b]=on; }

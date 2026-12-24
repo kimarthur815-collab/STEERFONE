@@ -225,7 +225,7 @@ export class Car {
     this.boost = { g: BOOST.start, on: false, n: 0 }; // (v0.048) 게이지 0~1 · 지금 켜짐 · 켠 횟수 — 복귀(R)로는 그대로, 새 판에 boostReset()
     this.launchT = 0; this.penT = 0; // (v0.051 출발) 빠른 출발 부스트 남은 초 · 부정 출발 엔진 고장 남은 초
     this.bigT = 0; this.bigK = 0; this.bigs = 0; this.bashT = 0; this.bashes = 0; // (v0.135) RC카 거대화 남은 초 · 커진 정도 0~1 · 쓴 횟수 | 거대한 RC카에 튕겨 힘이 빠진 남은 초 · 튕긴 횟수
-    this.slowK = 1; this.rush = null; // (필살기 '잔상') 내 시간이 흐르는 빠르기 · 마라토너가 쓰는 중
+    this.slowK = this.coldK = 1; this.hushT = -1; this.rush = null; // (필살기 '잔상') 내 시간이 흐르는 빠르기 · 마라토너가 쓰는 중
     this.ult = null; this.ultF = 1; this.burnT = 0; this.burnK = 0; this.fire = null; this.ultR = false; // (필살기 js/ult, ultR: 필살기로 로봇인 중) 게이지·쓰는 중 · 미는 힘 배율 · 불에 타는 남은 초 · 타는 정도 0~1 · 스포츠카가 남긴 불길
     this.deadT = 0; this.safeT = 0; // (v0.110) 부서져 있은 초 (main.js respawnTick) · 다시 나온 뒤 안 부딪히는 남은 초
     this.reset(0, 0, 0);
@@ -557,7 +557,7 @@ export class Car {
     this.tumble = null;
     this.downT = 0; this.downCd = 0; this.slam = 0; this.hopReq = false; // (v0.095 말)
     this.flung = null; this.bashT = 0; // (v0.131 RC카)
-    this.climb = null; this.trod = 0; this.wobT = 0; this.ej = this.bomb = this.rush = null; this.slowK = 1; this.whK = 0; this.kkT = 0; this.kkO = null; // (오토바이)
+    this.climb = null; this.trod = 0; this.wobT = 0; this.ej = this.bomb = this.rush = null; this.slowK = this.coldK = 1; this.hushT = -1; this.whK = 0; this.kkT = 0; this.kkO = null; // (오토바이)
     this.flip = this.flipD = this.flipX = this.flipG = this.flipV = this.flipE = 0; this.flipOk = this.flipUsed = this.flipReq = false; // (v0.162 공중 회전)
     this.ride = null; this.rideReq = false; this.faceReq = false; this.passT = 0; // (v0.133 마라토너)
     this.glT = 0; this.glV = 0; this.glReq = false; // (v0.163 8비트 글리치)

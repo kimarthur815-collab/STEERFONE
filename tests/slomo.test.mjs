@@ -12,6 +12,7 @@ const f = new Function('env', 'els', `
   const $ = (id) => els[id];
   const isSplit = () => env.split; let p2car; let race = null; let paused = false;
   const RELEASE = 0.8, carried = (c) => !!(c && (c.held || c.thrown)), player = env.player; // (필살기 js/ult/classic.js)
+  const ULTS = { on: true }, screen = 'race', ultOn = (c) => !!(c.ult && c.ult.t > 0); // (필살기 js/ult/ult.js)
   const driving = () => true; const sfx = { play: (k) => env.sounds.push(k) }; const MIX = {};
   const track = { gap: [100, 140], length: 1000, wallHalf: 10, seg: 1, count: 1000, x: new Array(1000).fill(0), y: new Array(1000).fill(0), z: new Array(1000).fill(0), tx: new Array(1000).fill(1), ty: new Array(1000).fill(0) };
   ${code}
@@ -27,6 +28,10 @@ const p1 = car(1), p2 = car(2);
 G.slomoCheck(p1, 20); check('solo crash slows', G.slomoScale(0.2) < 0.5); check('solo full letterbox', G.body.classList.contains('cine'));
 run(2); check('solo ends', !G.body.classList.contains('cine') && G.slomoScale(1 / 60) === 1);
 G.slomoEnd(); G.SMS[0].cool = 0;
+// 1-2 필살기를 쓰는 동안 내내 검은 띠 (시간은 그대로)
+env.player.ult = { t: 3 }; check('ult letterbox', G.slomoScale(1 / 60) === 1 && G.body.classList.contains('cine') && G.body.classList.contains('cine-u'));
+env.split = true; G.slomoScale(1 / 60); check('ult split: own half', !G.body.classList.contains('cine') && els.cine1.classList.contains('on') && !els.cine2.classList.contains('on')); env.split = false;
+env.player.ult.t = 0; G.slomoScale(1 / 60); check('ult letterbox ends', !G.body.classList.contains('cine') && !G.body.classList.contains('cine-u'));
 // 2 2인용: 1P 사고 → 시간 그대로, 1P 반쪽만
 env.split = true; G.set({ p2car: p2 }); env.sounds.length = 0;
 G.slomoCheck(p1, 20); check('split crash no slowdown', G.slomoScale(0.2) === 1);

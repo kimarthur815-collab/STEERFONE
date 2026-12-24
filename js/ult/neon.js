@@ -4,15 +4,18 @@
 //   + 길에 번지는 빛 + 딛는 자리의 빛 고리 + 몸 가장자리에 도는 빛 (js/horse/rider.js) + 화면 색 (js/env/post.js uNeo). 앞차를 넘을 때 뜬 높이도 여기서 정함 (보이는 자리만으로 셈)
 import * as THREE from 'three';
 import { RUSH, rushIn, rushHop, rushTreads } from './runner.js';
+import { loadGLB } from '../classic/tripo.js';
+import { once } from '../assets.js';
+import { VERSION } from '../version.js';
 
 const V = THREE.Vector3, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), sm = (x) => { const k = clamp(x, 0, 1); return k * k * (3 - 2 * k); }, rand = (a, b) => a + Math.random() * (b - a);
 export const NEON = {
-  n: { low: 7, mid: 10, high: 13 }, first: 1.75, gap: 0.62, more: 0.022, // 잔상 수 · 첫 잔상까지 m · 사이 m · 뒤로 갈수록 더 벌어지는 m
+  n: { low: 11, mid: 18, high: 24 }, first: 1.15, gap: 0.34, more: 0.0075, thin: 0.62, // (사용자 "간격이 너무 넓은 것 같고": 0.62 → 0.34m) 겹친 만큼 옅게 · 잔상 수 · 첫 잔상까지 m · 사이 m · 뒤로 갈수록 더 벌어지는 m
   hue: 6.2, // 청록에서 분홍까지 바뀌는 거리 m
   road: { len: 18, w: 1.4 }, // 길에 번지는 빛
   burst: 0.055, end: 0.5, // 터져 나가는 때 (켠 뒤 초, 게임 시간) · 끝날 때 잔상이 몸으로 모이는 초
 };
-const HIST = 110, NB = 17, ROW = NB * 3, F = NB * 12, MAXG = 40, RK = 22, RINGS = 14;
+const HIST = 110, NB = 17, ROW = NB * 3, F = NB * 12, MAXG = 72, RK = 22, RINGS = 14;
 const NEON_GLSL = /* glsl */ `
 vec3 neon(float a) { a = clamp(a, 0.0, 1.0); // 0 청록 → 파랑 → 보라 → 1 분홍
   vec3 c = mix(vec3(0.00, 0.84, 1.00), vec3(0.02, 0.34, 1.25), smoothstep(0.02, 0.32, a)); c = mix(c, vec3(0.44, 0.09, 1.25), smoothstep(0.28, 0.58, a)); return mix(c, vec3(1.18, 0.04, 0.60), smoothstep(0.56, 0.92, a)); }
@@ -33,10 +36,10 @@ const GF = /* glsl */ `
 uniform float uT, uGain, uSolid, uHue; varying vec3 vN, vP; varying vec4 vG; varying float vY;
 ${NEON_GLSL}
 void main() {
-  vec3 d = cameraPosition - vP; float D = length(d), nv = abs(dot(normalize(vN), d / D)), rim = pow(1.0 - nv, 1.9), ag = vG.y;
+  vec3 d = cameraPosition - vP; float D = length(d), nv = abs(dot(normalize(vN), d / D)), rim = pow(1.0 - nv, 2.3), ag = vG.y;
   float cut = h1(floor(vY * 24.0) + floor(abs(vG.w) * 97.0)), a = smoothstep(ag * 1.3 - 0.45, ag * 1.3 - 0.25, cut); if (a < 0.02) discard; // 낡으면 가로로 잘려 나감
-  float scan = 0.5 + 0.5 * sin(vY * 210.0 - uT * 26.0), body = 0.15 + 0.11 * scan;
-  a *= (body + 1.05 * rim) * vG.z * smoothstep(1.5, 3.6, D); vec3 c = neon(ag * uHue + 0.10 * (0.95 - vY)); c = mix(c, vec3(1.0), 0.18 * rim * rim * (1.0 - ag));
+  float scan = 0.5 + 0.5 * sin(vY * 210.0 - uT * 26.0), body = 0.27 + 0.07 * scan;
+  a *= (body + 0.72 * rim) * vG.z * smoothstep(1.5, 3.6, D); vec3 c = neon(ag * uHue + 0.10 * (0.95 - vY)); c = mix(c, vec3(1.0), 0.18 * rim * rim * (1.0 - ag));
   gl_FragColor = vec4(c * a * uGain, clamp(a * uSolid, 0.0, 0.85));
 }`;
 const RV = /* glsl */ `attribute vec3 aS; varying vec3 vS; void main() { vS = aS; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
@@ -51,6 +54,11 @@ uniform float uGain; varying vec2 vQ; varying vec4 vB;
 ${NEON_GLSL}
 void main() { float r = length(vQ), w = vB.w, k = exp(-pow((r - 0.86) / w, 2.0)) + 0.05 * step(r, 0.86) * r; if (r > 1.0) discard; gl_FragColor = vec4(neon(vB.z * 0.5 + 0.5) * k * vB.y * uGain, k * vB.y); }`;
 const ADD = { blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor }, BLEND = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, ...ADD }, LIGHT = { ...BLEND, blendDst: THREE.OneFactor }; // (알파는 더하기만 함: 1을 넘는 만큼 '색을 지킬 곳'이라는 표시 — js/env/post.js uNeo)
+// 잔상으로 쓸 촘촘한 모양 (tools/runner-echo.mjs — 마라토너의 가까운 모양을 줄인 것. 낮은 화질은 먼 모양 그대로)
+const echo = once(() => loadGLB(`assets/runner/runner-echo.glb?v=${VERSION}`).then((g) => {
+  let m = null; g.scene.updateMatrixWorld(true); g.scene.traverse((o) => { if (o.isMesh) m = o; }); const s = m.geometry, n = s.attributes.position.count, P = new Float32Array(n * 3), N = new Float32Array(n * 3), v = new V(); for (let i = 0; i < n; i++) { v.fromBufferAttribute(s.attributes.position, i).applyMatrix4(m.matrixWorld).toArray(P, i * 3); v.fromBufferAttribute(s.attributes.normal, i).normalize().toArray(N, i * 3); }
+  const d = new THREE.BufferGeometry(); d.setIndex(s.index); d.setAttribute('position', new THREE.BufferAttribute(P, 3)); d.setAttribute('normal', new THREE.BufferAttribute(N, 3)); d.setAttribute('skinIndex', s.attributes.skinIndex); d.setAttribute('skinWeight', s.attributes.skinWeight); return d;
+}));
 // 먼 모양은 줄이면서 손과 허리가 한데 붙은 세모가 있음 → 팔을 들면 막대처럼 늘어나 보여서 뺌
 function apart(src, names) {
   const I = src.index.array, B = src.attributes.skinIndex, W = src.attributes.skinWeight, arm = names.map((n) => /^(fore|hand)/.test(n)), torso = names.map((n) => /^(hips|spine|chest|leg|shin|foot)/.test(n)), top = (i) => { let b = 0, w = -1; for (let e = 0; e < 4; e++) if (W.getComponent(i, e) > w) { w = W.getComponent(i, e); b = B.getComponent(i, e); } return b; }, out = [];
@@ -68,12 +76,12 @@ export class NeonView {
   get meshes() { const L = [this.ring]; if (this.mesh) L.push(this.mesh); for (const E of this.pool || []) L.push(E.road); return L; }
   clear() { for (const E of this.cars.values()) this._drop(E); this.cars.clear(); this.rings.length = 0; this.near = this.kick = 0; this.ring.visible = false; if (this.mesh) this.mesh.visible = false; }
   _drop(E) { E.use = false; E.road.visible = false; if (E.g) { E.g.rush = E.g.vault = E.g.userData.th = 0; const n = E.g.man && E.g.man.mat.userData.neon; if (n) n.value.x = 0; } E.g = null; }
-  // 잔상 그물 (마라토너 모델이 오면 한 번만): 먼 모양 + 자세 그림
-  _build(kit) {
-    const src = kit.geo[1], g = new THREE.InstancedBufferGeometry(); g.setIndex(apart(src, kit.names)); for (const k of ['position', 'normal', 'skinIndex', 'skinWeight']) g.setAttribute(k, src.attributes[k]);
+  // 잔상 그물 (마라토너 모델이 오면 한 번만): geo 촘촘한 모양 (없으면 먼 모양) + 자세 그림
+  _build(kit, geo) {
+    const src = geo || kit.geo[1], L = (this.lod = geo ? 0 : 1), g = new THREE.InstancedBufferGeometry(); g.setIndex(apart(src, kit.names)); for (const k of ['position', 'normal', 'skinIndex', 'skinWeight']) g.setAttribute(k, src.attributes[k]);
     this.iG = new THREE.InstancedBufferAttribute(new Float32Array(MAXG * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute('iG', this.iG); g.instanceCount = 0;
     this.data = new Float32Array(ROW * MAXG * 4); this.tex = new THREE.DataTexture(this.data, ROW, MAXG, THREE.RGBAFormat, THREE.FloatType); this.tex.minFilter = this.tex.magFilter = THREE.NearestFilter; this.tex.needsUpdate = true;
-    const bp = new THREE.Matrix4().makeTranslation(...kit.rest[kit.names[0]].toArray()).multiply(kit.inv[1][0]).multiply(kit.bind[1]); this.uSolid = { value: 0.5 };
+    const bp = new THREE.Matrix4().makeTranslation(...kit.rest[kit.names[0]].toArray()).multiply(kit.inv[L][0]).multiply(kit.bind[L]); this.uSolid = { value: 0.5 };
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: GV, fragmentShader: GF, uniforms: { tB: { value: this.tex }, uBP: { value: bp }, uT: this.uT, uGain: this.uG, uSolid: this.uSolid, uCamR: this.uCamR, uHue: this.uHue }, ...BLEND })); this.mesh.frustumCulled = false; this.mesh.visible = false; this.mesh.renderOrder = 5; this.mesh.name = 'neon-ghosts'; this.scene.add(this.mesh); this.kit = kit;
   }
   _slot() {
@@ -86,7 +94,7 @@ export class NeonView {
   }
   // 지금 자세와 자리를 기억
   _push(E, g, v, dc) {
-    const i = (E.i + 1) % HIST, was = E.i, kit = this.kit, B = g.man.bones, I = kit.inv[1]; let len = was >= 0 ? E.L[was] : 0; if (was >= 0) { const o = was * 3, dx = g.position.x - E.R[o], dz = g.position.z - E.R[o + 2], d = Math.hypot(dx, dz); if (d > 9) { E.n = 0; } len += d; }
+    const i = (E.i + 1) % HIST, was = E.i, kit = this.kit, B = g.man.bones, I = kit.inv[this.lod]; let len = was >= 0 ? E.L[was] : 0; if (was >= 0) { const o = was * 3, dx = g.position.x - E.R[o], dz = g.position.z - E.R[o + 2], d = Math.hypot(dx, dz); if (d > 9) { E.n = 0; } len += d; }
     E.i = i; E.n = Math.min(HIST, E.n + 1); E.T[i] = this.t; E.L[i] = len; E.R[i * 3] = g.position.x; E.R[i * 3 + 1] = v.z + 0.03; E.R[i * 3 + 2] = g.position.z;
     for (let b = 0, o = i * F; b < NB; b++) { const e = _m.multiplyMatrices(B[b].matrixWorld, I[b]).elements; for (let r = 0; r < 3; r++) { E.M[o++] = e[r]; E.M[o++] = e[4 + r]; E.M[o++] = e[8 + r]; E.M[o++] = e[12 + r]; } }
   }
@@ -97,7 +105,7 @@ export class NeonView {
   // list: [[그림, 보기]] · dt 느려진 세상의 시간 · W: js/env/wreck.js
   update(list, dt, W, expo = 0.387) {
     const dc = this.dc || 0; this.t += dc; this.uT.value = this.t % 100; const G = clamp((0.387 / Math.max(0.05, expo)) ** 0.9, 0.2, 1.3); this.uG.value = 3.0 * G; this.oUG.value = 2.6 * G; const day = clamp((G - 0.35) / 0.6, 0, 1); if (this.uSolid) this.uSolid.value = 0.45 + 0.75 * day;
-    if (!this.mesh) { const r = list.find(([g]) => g && g.runner && g.kit); if (r) this._build(r[0].kit); } let near = 0, kick = 0, ng = 0;
+    if (!this.mesh) { const r = list.find(([g]) => g && g.runner && g.kit); if (r) { if (this.q === 'low' || this.geo !== undefined) this._build(r[0].kit, this.geo || null); else if (!this._gl) this._gl = echo().then((d) => { this.geo = d; }, () => { this.geo = null; }); } } let near = 0, kick = 0, ng = 0;
     for (let k = 0; k < list.length; k++) {
       const [g, v] = list[k]; let E = this.cars.get(k); const th = g && g.runner && v && v.th > 0 ? v.th : 0;
       if (!th || !this.mesh) { if (E) { this._drop(E); this.cars.delete(k); } if (g && g.runner && g.vault) g.vault = 0; continue; }
@@ -134,7 +142,7 @@ export class NeonView {
     const N = NEON, n = this.n, D = this.data, at = (j) => N.first + N.gap * j + N.more * j * j, top = at(N.n.high) + 0.4; let from = 0; this.uHue.value = top / N.hue; // (나이는 어느 화질에서나 거리로)
     for (let j = 0; j < n && ng < MAXG; j++) {
       const s0 = at(j), s = s0 * shut; if (s > path) break; const q = this._at(E, s, from); if (!q) break; from = q.k; const a = q.a * F, b = q.b * F, f = q.f, o = ng * ROW * 4; for (let k = 0; k < F; k++) D[o + k] = E.M[a + k] + (E.M[b + k] - E.M[a + k]) * f;
-      const ag = s0 / top; this.iG.array.set([ng, ag, on * (1 - ag) ** 0.6 * (1 - (j / n) ** 3) ** 0.5 * Math.min(1, (path - s) / 1.5) * (0.3 + 0.7 * shut), 0.05 + ((j * 0.618) % 0.94)], ng * 4); ng++;
+      const ag = s0 / top; this.iG.array.set([ng, ag, on * N.thin * (1 - ag) ** 0.6 * (1 - (j / n) ** 3) ** 0.5 * Math.min(1, (path - s) / 1.5) * (0.3 + 0.7 * shut), 0.05 + ((j * 0.618) % 0.94)], ng * 4); ng++;
     }
     return ng;
   }
@@ -160,7 +168,7 @@ export class NeonView {
   look(world, g, v) {
     const O = this._o || (this._o = { k: 0, r: 9, x: 0.5, y: 0.5 }); O.k = 0; if (!v) return O; const cam = world.camera; this.uCamR.value.setFromMatrixColumn(cam.matrixWorld, 0);
     if (g && g.runner && v.th > 0) { const th = v.th; O.k = 1; O.r = 2.1 * Math.min(sm(th / 0.06), sm((RUSH.dur - th) / 0.5)); _a.set(g.position.x, v.z + 1.0, g.position.z).project(cam); O.x = _a.x * 0.5 + 0.5; O.y = _a.y * 0.5 + 0.5; return O; }
-    const sl = v.slow ?? 1; if (sl < 0.999) { O.k = (0.62 * (1 - sl)) / (1 - RUSH.k); O.r = 9; } return O; // (느려진 쪽: 옅게)
+    const sl = v.cold ?? 1; if (sl < 0.999) { O.k = (0.62 * (1 - sl)) / (1 - RUSH.k); O.r = 9; } return O; // (느려진 쪽: 옅게)
   }
 }
 const SIZE = { sport: [2.25, 0.97], classic: [2.15, 0.88], horse: [1.3, 0.45], runner: [0.4, 0.35], rc: [0.5, 0.3], sled: [1.3, 0.6], bike: [1.05, 0.4], bit: [2.1, 0.9] }; // 반 길이 · 반 너비 m

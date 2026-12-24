@@ -1,13 +1,14 @@
-// '오토바이 날리기' 그림 (오토바이 필살기): 회전수를 올리는 동안 커지는 배기 불길과 뒷바퀴 연기 → 레이서가 뛰어오르고 빈 오토바이가 불을 뿜으며 앞으로
+// '오토바이 날리기' 그림 (오토바이 필살기): 왼손이 시한폭탄을 연료통에 탁 붙임 (js/ult/c4.js — 숫자가 줄고 불이 깜빡이며 점점 빨리 삑삑) → 회전수를 올리는 동안 커지는 배기 불길과 뒷바퀴 연기 → 레이서가 뛰어오르고 빈 오토바이가 불을 뿜으며 앞으로
 //   → 노린 자리에서 폭발 (js/ult/boom.js) · 부품과 바퀴가 튕겨 날아감 → 뒤에서 달려온 새 오토바이가 밑으로 들어와 받음. 내 화면은 1인칭 (js/ult/eyes.js)
 //   보기의 th(켠 뒤 초)·tk(노린 차 번호)와 자리만 보고 그림 → 남의 것·리플레이도 같은 모습. 날아가는 길은 js/ult/bike.js rocketAt
 import * as THREE from 'three';
-import { EJECT, rocketAt } from './bike.js';
+import { EJECT, BEEPS, fuseLeft, rocketAt } from './bike.js';
 import { along } from './classic.js';
 import { BikeCar } from '../bike/bike.js';
 import { PART } from '../carmodel/partlist.js';
 import { Boom } from './boom.js';
 import { Eyes } from './eyes.js';
+import { C4 } from './c4.js';
 
 const V = THREE.Vector3, rand = (a, b) => a + Math.random() * (b - a), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), sm = (x) => { const k = clamp(x, 0, 1); return k * k * (3 - 2 * k); }, PI = Math.PI;
 const JET = { dir: [0.06, 0.16, 1], outer: { len: 2.6, w: 0.15, c0: [3.6, 1.05, 0.14], c1: [1.8, 0.18, 0.012] }, core: { len: 1.5, w: 0.066, c0: [3.2, 4.4, 8.6], c1: [1.6, 0.9, 2.2] }, beads: 5, gap: 0.24 };
@@ -18,12 +19,20 @@ const dustOf = (T) => (T.winter ? [0.84, 0.90, 0.98] : T.desert ? [0.60, 0.395, 
 const sOf = (v, T) => { const i = v.hint >= 0 ? v.hint : 0; return T.s[i] + (v.x - T.x[i]) * T.tx[i] + (v.y - T.y[i]) * T.ty[i]; };
 
 export class EjectView {
-  constructor(scene, tier = 'high') { this.scene = scene; this.k = tier === 'min' || tier === 'low' ? 0.45 : tier === 'mid' ? 0.75 : 1; this.cars = new Map(); this.pool = []; this.boom = new Boom(scene, tier); this.eyes = new Eyes(tier); this.warm = 0; this.kick = 0; this.near = 0; this.fr = []; this.ready = this.boom.ready; }
+  constructor(scene, tier = 'high') { this.scene = scene; this.k = tier === 'min' || tier === 'low' ? 0.45 : tier === 'mid' ? 0.75 : 1; this.cars = new Map(); this.pool = []; this.c4 = []; this.boom = new Boom(scene, tier); this.eyes = new Eyes(tier); this.warm = 0; this.kick = 0; this.near = 0; this.fr = []; this.ready = this.boom.ready; }
   get meshes() { return [...this.boom.meshes, ...this.pool.map((p) => p.g)]; }
   clear() { for (const E of this.cars.values()) this._drop(E); this.cars.clear(); this.boom.clear(); this.eyes.hide(); this.kick = this.near = 0; }
   // 빈 오토바이 한 대 (같은 색)
   _ghost(g) { let p = this.pool.find((q) => !q.use); if (!p) { p = { g: new BikeCar(g.kit), use: false }; p.g.visible = false; p.g.name = 'eject-bike'; p.g.userData.spin = 0; this.scene.add(p.g); this.pool.push(p); } p.use = true; if (g.lv) p.g.setLivery(g.lv); p.g.visible = true; p.g.userData.look.reset(); for (const k of ['lean', 'wh', '_steer', '_spin', '_sp0', 'yaw']) p.g[k] = g[k]; p.g.userData.spin = g.userData.spin || 0; p.g._px = null; return p; }
-  _drop(E) { if (E.p) { E.p.use = false; E.p.g.visible = false; E.p = null; } }
+  _drop(E) { if (E.p) { E.p.use = false; E.p.g.visible = false; E.p = null; } this._c4off(E); }
+  _c4off(E) { if (E.c4) { E.c4.use = false; E.c4.off(); E.c4 = null; } }
+  // 시한폭탄: 손에 들렸다가 연료통에 붙고, 뛰어오른 뒤엔 날아가는 오토바이를 따라감. 남은 초가 BEEPS만큼일 때마다 삑 하고 불이 켜짐
+  _c4(E, tilt, v, th, dt, W, D) {
+    const l0 = fuseLeft(E.th), left = fuseLeft(th), at = E.rp && E.p ? E.rp : null, x = at ? at.x : v.x, y = at ? -at.z : v.y; E.lit = Math.max(0, (E.lit || 0) - dt);
+    if (E.th < EJECT.stick && th >= EJECT.stick && th < EJECT.stick + 0.4) W.sounds.push({ k: 'c4-stick', x, y, gain: 1, rate: 1 }); if (left >= 0) for (const b of BEEPS) if (l0 >= b && left < b) { E.lit = 0.11; if (left > b - 0.3) W.sounds.push({ k: 'c4-beep', x, y, gain: b < 0.2 ? 0.8 : 1, rate: b < 0.2 ? 1.12 : 1, hear: 26, far: 130 }); }
+    if (!this.eyes.ok || !this.eyes.bomb || th < 0.2 || D > 240) { this._c4off(E); return; } if (!E.c4) { E.c4 = this.c4.find((c) => !c.use); if (!E.c4) this.c4.push((E.c4 = new C4(this.eyes.bomb, this.eyes.mat))); E.c4.use = true; }
+    E.c4.put(tilt, th, left, left >= 0 ? (left < 0.05 ? 1.3 : Math.max(at ? 0.22 : 0.08, sm(E.lit / 0.05))) : 0, this.boom.U.uGain.value);
+  }
 
   // list = [[그림, 보기]] (js/scene.js), W = js/env/wreck.js, expo 지금 화면 노출. 그림마다 drive()가 끝난 뒤
   update(list, dt, W, expo = 0.387) {
@@ -41,14 +50,14 @@ export class EjectView {
   _one(E, g, v, th, k, list, dt, W, T, D) {
     const tu = th - EJECT.rev, ch = Math.cos(v.heading), sh = Math.sin(v.heading), u = v.u || 0, far = D > 240, vel = _d.set(u * ch, 0, -u * sh); g.updateMatrixWorld(true);
     if (tu < 0) { // 안장에서 회전수를 올림
-      if (E.th < 0.02) W.sounds.push({ k: 'eject-rev', x: v.x, y: v.y, gain: 1, rate: 1 }); const r = sm(th / 0.75); if (!far) { this._jet(g, W, r, 0.55 + 0.9 * r); this._spin(E, g, v, vel, dt, W, r); } return;
+      const go = EJECT.stick + 0.04; if (E.th < go && th >= go && th < go + 0.3) W.sounds.push({ k: 'eject-rev', x: v.x, y: v.y, gain: 1, rate: 1 }); const r = sm((th - go) / 0.48); this._c4(E, g.tilt, v, th, dt, W, D); if (!far) { this._jet(g, W, r, 0.55 + 0.9 * r); this._spin(E, g, v, vel, dt, W, r); } return;
     }
     // 뛰어오름: 타던 오토바이는 앞으로
     if (!E.R) { E.R = { s: sOf(v, T), d: v.d || 0, u: Math.max(8, u) }; E.p = this._ghost(g); E.o = null; if (!E.t0 || E.t0 < EJECT.rev + 0.3) { if (!far) this._go(g, v, vel, W, T); W.sounds.push({ k: 'eject-go', x: v.x, y: v.y, gain: 1, rate: 1 }); } }
     const gz = along(T, sOf(v, T), P).z, h = Math.max(0, v.z - gz);
     if (tu < EJECT.boom) {
-      const o = v.tk >= 0 && v.tk < list.length && list[Math.round(v.tk)] ? list[Math.round(v.tk)][1] : null, tg = o && Math.round(v.tk) !== k ? { trackS: sOf(o, T), trackD: o.d || 0 } : null; this._rocket(E, v, tu, tg, dt, W, T, far);
-    } else if (!E.boom) { const r = rocketAt(E.R, E.tg, EJECT.boom, T, Q), q = along(T, r.s, P); E.boom = new V(q.x - q.ty * r.d, q.z, -(q.y + q.tx * r.d)); E.bv = new V(q.tx * E.R.u * 0.22, 0, -q.ty * E.R.u * 0.22); E.tb = tu - EJECT.boom; if (E.tb < 0.5) this._bang(E, W, T); if (E.p) { E.p.use = false; E.p.g.visible = false; E.p = null; } }
+      const o = v.tk >= 0 && v.tk < list.length && list[Math.round(v.tk)] ? list[Math.round(v.tk)][1] : null, tg = o && Math.round(v.tk) !== k ? { trackS: sOf(o, T), trackD: o.d || 0 } : null; this._rocket(E, v, tu, tg, dt, W, T, far); if (E.p) this._c4(E, E.p.g.tilt, v, th, dt, W, D);
+    } else if (!E.boom) { const r = rocketAt(E.R, E.tg, EJECT.boom, T, Q), q = along(T, r.s, P); E.boom = new V(q.x - q.ty * r.d, q.z, -(q.y + q.tx * r.d)); E.bv = new V(q.tx * E.R.u * 0.22, 0, -q.ty * E.R.u * 0.22); E.tb = tu - EJECT.boom; this._c4off(E); if (E.tb < 0.5) this._bang(E, W, T); if (E.p) { E.p.use = false; E.p.g.visible = false; E.p = null; } }
     if (E.boom) { E.tb += dt; E.boom.addScaledVector(E.bv, dt * Math.exp(-E.tb * 1.7)); }
     // 새 오토바이: 뒤에서 달려와 밑으로
     const air = tu < EJECT.air && h > 0.02; if (air && !g.ej.away && !far) { this._jet(g, W, 0.8, 0.8); this._wake(E, g, v, vel, dt, W, T, gz); }
@@ -71,14 +80,14 @@ export class EjectView {
   }
   // 뒷바퀴가 헛돌며 나는 연기
   _spin(E, g, v, vel, dt, W, r) {
-    E.sm += dt * 95 * r * this.k; const ch = Math.cos(v.heading), sh = Math.sin(v.heading), y0 = W.ground(v.x, -v.y, v.z); while (E.sm >= 1) { E.sm -= 1; const s = rand(0.9, 2.2), q = Math.random() * dt, o = rand(1, 5), sd = rand(-1.3, 1.3); W.fx.main.smoke.emit(v.x - 0.85 * ch - vel.x * q, y0 + 0.16 + s * 0.1, -(v.y - 0.85 * sh) - vel.z * q, vel.x * rand(0.25, 0.6) - ch * o - sh * sd, rand(0.3, 1.3), vel.z * rand(0.25, 0.6) + sh * o - ch * sd, rand(0.5, 1.2), 0.35, s, 0.80, 0.80, 0.82, 0.10 * r + 0.02, 0.02); }
+    E.sm += dt * 95 * r * this.k; const ch = Math.cos(v.heading), sh = Math.sin(v.heading), y0 = W.ground(v.x, -v.y, v.z); while (E.sm >= 1) { E.sm -= 1; const s = rand(0.9, 2.2), q = Math.random() * dt, o = rand(1, 5), sd = rand(-1.3, 1.3); W.fx.main.smoke.emit(v.x - 0.85 * ch - vel.x * q, y0 + 0.2 + s * 0.30, -(v.y - 0.85 * sh) - vel.z * q, vel.x * rand(0.25, 0.6) - ch * o - sh * sd, rand(0.3, 1.3), vel.z * rand(0.25, 0.6) + sh * o - ch * sd, rand(0.5, 1.2), 0.35, s, 0.80, 0.80, 0.82, 0.10 * r + 0.02, 0.02); }
     if (W.skids && r > 0.5) W.skids.add(`ej${E.id ?? (E.id = ++ID)}`, v.x - 0.72 * ch, y0, -(v.y - 0.72 * sh), 0.9, vel.length() * dt * 2 + 0.5);
   }
   // 박차고 나가는 순간: 불길·연기·먼지 고리
   _go(g, v, vel, W, T) {
     const fx = W.fx.main, c = dustOf(T), ch = Math.cos(v.heading), sh = Math.sin(v.heading), y0 = W.ground(v.x, -v.y, v.z), rx = v.x - 0.9 * ch, rz = -(v.y - 0.9 * sh);
-    for (let i = 0; i < 46 * this.k; i++) { const s = rand(1.2, 3), a = rand(-0.7, 0.7), o = rand(3, 13); fx.smoke.emit(rx, y0 + 0.2 + s * 0.12, rz, vel.x * rand(0.3, 0.7) - Math.cos(v.heading + a) * o, rand(0.4, 2.2), vel.z * rand(0.3, 0.7) + Math.sin(v.heading + a) * o, rand(0.6, 1.4), 0.4, s, 0.76, 0.76, 0.78, 0.12, 0.02); }
-    for (let i = 0; i < 34 * this.k; i++) { const a = Math.random() * 6.283, o = rand(6, 15), s = rand(1.3, 2.8); fx.smoke.emit(v.x + Math.cos(a), y0 + 0.14 + s * 0.12, -v.y + Math.sin(a), vel.x * 0.85 + Math.cos(a) * o, rand(0.1, 0.8), vel.z * 0.85 + Math.sin(a) * o, rand(0.4, 0.9), 0.5, s, c[0], c[1], c[2], 0.09, 0.01); }
+    for (let i = 0; i < 46 * this.k; i++) { const s = rand(1.2, 3), a = rand(-0.7, 0.7), o = rand(3, 13); fx.smoke.emit(rx, y0 + 0.25 + s * 0.34, rz, vel.x * rand(0.3, 0.7) - Math.cos(v.heading + a) * o, rand(0.4, 2.2), vel.z * rand(0.3, 0.7) + Math.sin(v.heading + a) * o, rand(0.6, 1.4), 0.4, s, 0.62, 0.62, 0.64, 0.085, 0.02); }
+    for (let i = 0; i < 34 * this.k; i++) { const a = Math.random() * 6.283, o = rand(6, 15), s = rand(1.3, 2.8); fx.smoke.emit(v.x + Math.cos(a), y0 + 0.2 + s * 0.32, -v.y + Math.sin(a), vel.x * 0.85 + Math.cos(a) * o, rand(0.1, 0.8), vel.z * 0.85 + Math.sin(a) * o, rand(0.4, 0.9), 0.5, s, c[0], c[1], c[2], 0.09, 0.01); }
     for (let i = 0; i < 40 * this.k; i++) { const h = Math.random(), s = rand(0.2, 0.8), a = rand(-0.8, 0.8), o = rand(3, 12); fx.spark.emit(rx, y0 + 0.08, rz, vel.x * s - Math.cos(v.heading + a) * o, rand(0.6, 5), vel.z * s + Math.sin(v.heading + a) * o, rand(0.2, 0.6), rand(0.014, 0.028), 0.005, 14 + 10 * h, 5 + 6 * h, 1 + 2 * h, 1, 1, y0); }
   }
   // 달리는 빈 오토바이 뒤로 이는 먼지와 불꽃
@@ -106,14 +115,16 @@ export class EjectView {
     const X = { hold, rocket: gh && tu < EJECT.boom ? E.rp : null, boom: E && E.boom, tb: E && E.boom ? E.tb : -1, gain: this.boom.U.uGain.value, sun: this.boom.U.uSun.value, amb: this.boom.U.uAmb.value, far: E && E.boom ? Math.hypot(E.boom.x - g.position.x, E.boom.z - g.position.z) : 99 }, e = Y.cam(w, g, v, dt, X), cam = w.cam.getWorldPosition(_a), list = [];
     if (e > 0) { const nr = Y.near < 0.5; if (nr && !g.ej.away) { ft(0, g); list.push(g); } else if (nr) list.push(g); if (gh && gh.position.distanceTo(cam) < 14 && nr) { ft(1, gh); list.push(gh); }
       for (const b of list) b.mat.userData.fp.value = 1; if (nr && g.rider) g.rider.mat.userData.fp.value = 1; this._fp = list.length ? list : null; if (nr && this._fp && !list.includes(g)) this._fp.push(g);
-      const kmh = Math.abs(v ? v.u || 0 : 0) * 3.6, rv = on && tu < 0 ? clamp(0.35 + 0.72 * sm((v.th - 0.1) / 0.6), 0, 1) + 0.02 * Math.sin(this.time * 60) : clamp(((v && v.rpm) || 6000) / 9500, 0.3, 0.98); Y.dash.draw({ kmh, rev: rv, gear: v ? v.gear : 4, boot: on && tu > 0.6 ? clamp((tu - (EJECT.air - 0.42)) / 0.95, 0, 1) : 1, hot: on && tu < 0.1 && rv > 0.9 && Math.sin(this.time * 70) > 0 }, dt, this.expo || 0.387); }
+      const kmh = Math.abs(v ? v.u || 0 : 0) * 3.6, rv = on && tu < 0 ? clamp(0.35 + 0.72 * sm((v.th - EJECT.stick - 0.06) / 0.42), 0, 1) + 0.02 * Math.sin(this.time * 60) : clamp(((v && v.rpm) || 6000) / 9500, 0.3, 0.98); Y.dash.draw({ kmh, rev: rv, gear: v ? v.gear : 4, boot: on && tu > 0.6 ? clamp((tu - (EJECT.air - 0.42)) / 0.95, 0, 1) : 1, hot: on && tu < 0.1 && rv > 0.9 && Math.sin(this.time * 70) > 0 }, dt, this.expo || 0.387); }
     return e;
   }
   // 처음 켤 때 안 끊기게: 판이 시작될 때 팔·핸들을 안 보일 만큼 작게 두 번 그려 둠 (셰이더 준비)
   _ready(w, g) {
-    const Y = this.eyes, on = --Y.warm > 0, f = this.fr[0] || (this.fr[0] = Y.front()), s = on ? 1e-5 : 1; if (Y.grp.parent !== w.cam) w.cam.add(Y.grp); if (f.g.parent !== g.tilt) g.tilt.add(f.g);
+    if (Y0(this) && !this.c4.length) this.c4.push(new C4(this.eyes.bomb, this.eyes.mat)); const Y = this.eyes, on = --Y.warm > 0, f = this.fr[0] || (this.fr[0] = Y.front()), s = on ? 1e-5 : 1; if (Y.grp.parent !== w.cam) w.cam.add(Y.grp); if (f.g.parent !== g.tilt) g.tilt.add(f.g);
+    { const c = this.c4[0]; if (c && !c.use) { if (on) { c.put(g.tilt, 9, 1, 1, 1e-4); c.g.matrix.makeScale(1e-5, 1e-5, 1e-5); } else c.off(); } }
     f.g.scale.setScalar(s); Y.grp.scale.setScalar(s); Y.VU.uK.value = 0; f.g.visible = Y.grp.visible = Y.veil.visible = on;
   }
   _key(g) { for (const [k, E] of this.cars) if (E.g === g) return k; return -1; }
 }
 let ID = 0;
+const Y0 = (E) => E.eyes.ok && E.eyes.bomb;
