@@ -25,7 +25,7 @@ const TICK = 0.1; // 채우기는 1초에 10번만 셈
 const AI_USE = { wait: [0.6, 2.6], late: 9 }; // AI: 쓰기 좋은 때가 온 뒤 이만큼 있다가 · 다 찬 뒤 이만큼 지나면 그냥 씀 (초)
 
 export const ultNew = () => ({ g: 0, t: 0, n: 0, k: null, req: false, full: 0, add: null, adds: 0, w: null, ai: 0, no: '', nos: 0, aim: null }); // (no·nos: 눌렀는데 못 쓴 까닭·횟수)
-export const ultReset = (c) => { c.ult = ultNew(); c.ultF = 1; c.burnT = c.burnK = 0; throwClear(c); c.herd = null; c.iceU = 0; c.ej = c.ejO = null; return c.ult; };
+export const ultReset = (c) => { c.ult = ultNew(); c.ultF = 1; c.burnT = c.burnK = 0; throwClear(c); c.herd = null; c.iceU = 0; c.bomb = c.bombO = null; return c.ult; };
 export const ultName = (kind) => (ULT[kind] ? ULT[kind].name() : '');
 export const ultOn = (c) => !!(c.ult && c.ult.t > 0); // 지금 쓰는 중
 export const ultHas = (c) => !!ULT[c.kind] && !c.swap; // 이 탈것에 필살기가 있음 (자리를 뺏거나 뺏긴 동안은 못 씀)

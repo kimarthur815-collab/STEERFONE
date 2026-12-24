@@ -532,7 +532,7 @@ export class Car {
   }
 
   reset(x, y, heading, z = 0) {
-    this.x = x; this.y = y; this.heading = heading; this.z = z; this.tow = null; this.th = this.held = this.thrown = this.ej = null;
+    this.x = x; this.y = y; this.heading = heading; this.z = z; this.tow = null; this.th = this.held = this.thrown = this.bomb = null;
     this.skyT = 0; this.skyHold = false; this.skyB = null; // (v0.193 R·복귀하면 썰매 비행도 끝 — 예전엔 길 가운데에 놓여도 계속 날며 게이지가 닳음)
     this.pitch = 0; // 앞이 들리면 + (rad)
     this.vAlong = 0; // 코스 진행 방향으로의 속도 (거꾸로 가면 −)
@@ -556,7 +556,7 @@ export class Car {
     this.tumble = null;
     this.downT = 0; this.downCd = 0; this.slam = 0; this.hopReq = false; // (v0.095 말)
     this.flung = null; this.bashT = 0; // (v0.131 RC카)
-    this.climb = null; this.trod = 0; this.wobT = 0; this.ej = null; this.whK = 0; this.kkT = 0; this.kkO = null; // (오토바이)
+    this.climb = null; this.trod = 0; this.wobT = 0; this.ej = this.bomb = null; this.whK = 0; this.kkT = 0; this.kkO = null; // (오토바이)
     this.flip = this.flipD = this.flipX = this.flipG = this.flipV = this.flipE = 0; this.flipOk = this.flipUsed = this.flipReq = false; // (v0.162 공중 회전)
     this.ride = null; this.rideReq = false; this.faceReq = false; this.passT = 0; // (v0.133 마라토너)
     this.glT = 0; this.glV = 0; this.glReq = false; // (v0.163 8비트 글리치)
@@ -677,13 +677,13 @@ export class Car {
     if (this.held || this.thrown) { if (carriedStep(this, dt, track) && !this.legs) fitGear(this); return; } // (필살기: 로봇에게 들려 날아가는 중)
     if (this.th && this.th.ph === 0) { leapStep(this); return; } // (필살기: 앞차로 뛰어드는 중)
     if (ejectAir(this) && !this.remote) { ejectFly(this, inp, track, dt); return; } // (필살기: 오토바이를 날리고 떠 있는 중)
-    if (this.ej) { this.slam = 0; this.passT = Math.max(this.passT || 0, 0.12); if (this.ej.ph === 0 && !inp.hold) inp = REV_PAD(inp); }
+    if (this.bomb) { this.slam = 0; this.passT = Math.max(this.passT || 0, 0.12); if (this.bomb.ph === 0 && !inp.hold) inp = REV_PAD(inp); }
     if (this.passT > 0) this.passT = Math.max(0, this.passT - dt); // (v0.133 막 뛰어내림: 잠깐 안 부딪힘)
     if (this.ride) { this._riding(dt, inp); return; } // (남의 차 위 — 자리는 rideAll이 옮김)
     this.touched0 = this.touched; this.touched = false; // (v0.047 깨끗한 주행) 이번 스텝 벽·가드레일·나무·남의 차에 닿았나
     if (this.safeT > 0) this.safeT = Math.max(0, this.safeT - dt); // (v0.110 부서졌다 다시 나온 뒤 잠깐)
     if (this.fell && (this.fell.t -= dt) < 0) this.fell = null;
-    this.dmg.god = !!this.robotOn || this.big || this.safeT > 0 || this.glT > 0 || !!this.ej; // (v0.081 클래식 로봇은 무적 · v0.135 거대한 RC카도)
+    this.dmg.god = !!this.robotOn || this.big || this.safeT > 0 || this.glT > 0 || !!this.bomb; // (v0.081 클래식 로봇은 무적 · v0.135 거대한 RC카도)
     if (this.kind === 'rc') { this._grow(dt); if (this.ownT > 0 && !inp.hold) inp = LOST_PAD; } // (v0.160 조종하는 사람이 치임: 스스로 섬)
     if (this.dmg.flatT > 0) this.dmg.flatT = Math.max(0, this.dmg.flatT - dt); // (밟혀 납작한 동안은 또 안 밟힘)
     if (this._kind === 'bike') { const on = this.wheelie ? 1 : 0; this.whK = clamp((this.whK || 0) + (on ? dt : -dt) / BIKE.rise, 0, 1); this._flip(dt, inp); }
@@ -1254,7 +1254,7 @@ export function draftAll(cars) {
 export function rideTarget(c, cars, len) {
   let best = null, bd = RUNNER.range;
   for (const o of cars) {
-    if (o === c || o.kind === 'runner' || o.sky > 0 || o.gone || o.out || carried(o) || o.ej || o.robotOn || o.down || (o.dmg && (o.dmg.dead || o.dmg.flatT > 0)) || Math.abs(o.z - c.z) > 4) continue;
+    if (o === c || o.kind === 'runner' || o.sky > 0 || o.gone || o.out || carried(o) || o.bomb || o.robotOn || o.down || (o.dmg && (o.dmg.dead || o.dmg.flatT > 0)) || Math.abs(o.z - c.z) > 4) continue;
     if (cars.some((q) => q !== c && q.ride && q.ride.host === o)) continue;
     let d = o.trackS - c.trackS; d -= Math.round(d / len) * len;
     if (d > 1 && d < bd) { bd = d; best = o; }
@@ -1298,7 +1298,7 @@ export function rideAll(cars, track) {
 export function swapTarget(c, cars, len, ok = null) {
   let best = null, bd = Infinity;
   for (const o of cars) {
-    if (o === c || o.kind === 'runner' || o.swap || o.sky > 0 || o.gone || o.out || carried(o) || o.ej || o.robotOn || o.big || o.down || o.riding || o.safeT > 0 || (o.dmg && (o.dmg.dead || o.dmg.flatT > 0)) || Math.abs(o.z - c.z) > 4) continue;
+    if (o === c || o.kind === 'runner' || o.swap || o.sky > 0 || o.gone || o.out || carried(o) || o.bomb || o.robotOn || o.big || o.down || o.riding || o.safeT > 0 || (o.dmg && (o.dmg.dead || o.dmg.flatT > 0)) || Math.abs(o.z - c.z) > 4) continue;
     if (ok && !ok(o)) continue;
     let d = o.trackS - c.trackS; d -= Math.round(d / len) * len;
     if (d > STEAL.ahead || d < -STEAL.behind || Math.hypot(o.x - c.x, o.y - c.y) > STEAL.ahead + 8) continue;

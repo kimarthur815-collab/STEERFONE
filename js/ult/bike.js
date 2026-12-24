@@ -35,18 +35,18 @@ export const ejectNo = (c) => (c.out || c.air ? 'off' : '');
 export function ejectAi(c, cars, track) { const o = ejectTarget(c, cars, track); if (!o) return 0; const d = gapTo(track.length, o.trackS, c.trackS); return d > EJECT.ai[0] && d < EJECT.ai[1] ? 1 : 0; }
 
 export function ejectStart(c, cars, track, X) {
-  c.ej = { t: 0, ph: 0, n: c.ult ? c.ult.n : 0, o: c.remote ? c.ejO || null : ejectTarget(c, cars, track, X), R: null }; c.ejO = null; c.ultF = EJECT.force; if (c.boost) c.boost.on = c.boost.was = false; c.ejects = (c.ejects || 0) + 1;
+  c.bomb = { t: 0, ph: 0, n: c.ult ? c.ult.n : 0, o: c.remote ? c.bombO || null : ejectTarget(c, cars, track, X), R: null }; c.bombO = null; c.ultF = EJECT.force; if (c.boost) c.boost.on = c.boost.was = false; c.ejects = (c.ejects || 0) + 1;
 }
-export function ejectEnd(c) { if (c.ej && c.ej.ph === 1 && !c.remote && c._ejT) land(c, c._ejT); c.ej = null; }
-export const ejectAir = (c) => !!(c.ej && c.ej.ph === 1); // 떠 있음
+export function ejectEnd(c) { if (c.bomb && c.bomb.ph === 1 && !c.remote && c._ejT) land(c, c._ejT); c.bomb = null; }
+export const ejectAir = (c) => !!(c.bomb && c.bomb.ph === 1); // 떠 있음
 
 // 켜져 있는 동안 물리 스텝마다 (모두 움직인 뒤): 시계 · 뛰어오름 · 날아가는 오토바이 · 터짐
 export function ejectStep(c, cars, track, dt, X) {
-  let S = c.ej; const U = c.ult; if (!S || (U && S.n !== U.n)) { ejectStart(c, cars, track, X); S = c.ej; if (U) S.t = Math.max(0, EJECT.dur - U.t); }
+  let S = c.bomb; const U = c.ult; if (!S || (U && S.n !== U.n)) { ejectStart(c, cars, track, X); S = c.bomb; if (U) S.t = Math.max(0, EJECT.dur - U.t); }
   const rate = S.ph === 1 && S.T > 0 ? EJECT.air / S.T : 1; S.t += dt * rate; if (rate !== 1 && U && !c.remote) U.t += dt * (1 - rate); // (끊긴 길을 건너느라 더 오래 뜨면 시계도 그만큼 천천히)
   c.passT = Math.max(c.passT || 0, 0.12); if (c.remote && U && Math.abs(EJECT.dur - U.t - S.t) > 0.25) S.t = EJECT.dur - U.t; if (!c.remote) c.ultF = S.ph === 1 ? 1 : EJECT.force; if (!track || !track.length) return;
   if (S.ph === 0 && S.t >= EJECT.rev) {
-    if (!c.remote && (c.out || c.held || c.thrown)) { c.ej = null; U.t = 0; U.k = null; U.g = 1; c.ultF = 1; return; } // (그새 길 밖으로 나감: 게이지를 돌려줌)
+    if (!c.remote && (c.out || c.held || c.thrown)) { c.bomb = null; U.t = 0; U.k = null; U.g = 1; c.ultF = 1; return; } // (그새 길 밖으로 나감: 게이지를 돌려줌)
     if (!c.remote) { S.o = ejectTarget(c, cars, track, X, S.o); if (X && X.eject) X.eject(c, S.o); } S.R = { s: c.trackS, d: c.trackD || 0, u: Math.max(8, c.u), hit: false }; S.ph = 1; c.leaps = (c.leaps || 0) + 1; if (!c.remote) takeoff(c, track, S);
   }
   if (S.R && !S.R.hit && S.t >= EJECT.rev + EJECT.boom) { S.R.hit = true; blast(c, cars, track, rocketAt(S.R, S.o, EJECT.boom, track, Q), X); }
@@ -80,7 +80,7 @@ function takeoff(c, track, S) {
 }
 // 떠 있는 동안의 한 걸음 (js/car.js _step 맨 앞): 길을 따라 날아감 — 굽은 길도 따라가고, 핸들은 옆자리만 옮김
 export function ejectFly(c, inp, track, dt) {
-  const S = c.ej, E = EJECT; c.passT = Math.max(c.passT || 0, 0.2); c.dmg.god = true; c.v = c.r = 0; c.delta = 0; c.accLong = c.accLat = 0; c.hit = 0; c.railHit = null; c.skid = c.brkSkid = 0; c.hb = false; c.surface = 0; c.slam = 0; c.touched = false; c.inGas = 1; c.inBrk = 0; c.roll = c.pitch = 0;
+  const S = c.bomb, E = EJECT; c.passT = Math.max(c.passT || 0, 0.2); c.dmg.god = true; c.v = c.r = 0; c.delta = 0; c.accLong = c.accLat = 0; c.hit = 0; c.railHit = null; c.skid = c.brkSkid = 0; c.hb = false; c.surface = 0; c.slam = 0; c.touched = false; c.inGas = 1; c.inBrk = 0; c.roll = c.pitch = 0;
   if (!track || !track.length) return; S.f = Math.min(S.T, S.f + dt); const k = S.f / S.T; c.u = S.u0 + (S.v1 - S.u0) * sm(k * 1.1); S.s += c.u * dt;
   const want = c.autoReturn ? clamp((S.aim ?? S.d) - S.d, -1, 1) * 5 : -clamp(+inp.steer || 0, -1, 1) * E.side; S.dv += (want - S.dv) * (1 - Math.exp(-dt * 6)); const q = along(track, S.s, P), lim = track.wallHalf + (track.wide ? track.wide[q.i] : 0) - E.edge;
   S.d = clamp(S.d + S.dv * dt, -lim, lim); if (Math.abs(S.d) >= lim && S.dv * S.d > 0) S.dv = 0;
@@ -88,7 +88,7 @@ export function ejectFly(c, inp, track, dt) {
   if (k >= 1) land(c, track);
 }
 function land(c, track) {
-  const S = c.ej, q = where(c, track, c.hint); c.z = q.z; c._ejT = null; if (S) S.ph = 2; c.passT = Math.max(c.passT || 0, EJECT.after); c.lands = (c.lands || 0) + 1; c.gear = Math.max(1, c.gear || 1);
+  const S = c.bomb, q = where(c, track, c.hint); c.z = q.z; c._ejT = null; if (S) S.ph = 2; c.passT = Math.max(c.passT || 0, EJECT.after); c.lands = (c.lands || 0) + 1; c.gear = Math.max(1, c.gear || 1);
   if (c.dmg && !c.dmg.dead) c.dmg.revive(); // (새 오토바이)
 }
 
@@ -113,7 +113,7 @@ function fling(e, track, c, { k, sd, fw, side }) {
   e.thrown = { t: 0, T, s: e.trackS + g[4], v, h: h0 + g[3], z0, z1: along(track, e.trackS + v * T, Q).z, d: e.trackD || 0, d1: clamp((e.trackD || 0) + sd * (1.5 + 4 * k), -W, W), p: 0, w: side ? 0 : (-fw * n * TAU) / T, rw: side ? (sd * n * TAU) / T : 0, dh: wrap(e.heading - along(track, e.trackS, Q).h), side: sd, cu: g[3], cf: g[4], by: c.meta ? c.meta.id : null, up, g: E.g, hp: (E.hp[0] + (E.hp[1] - E.hp[0]) * k) * 0.45, land: 0.86 }; e.tosses = (e.tosses || 0) + 1;
 }
 // 그림·리플레이: 켠 뒤 지난 초 (0 = 안 씀)
-export const ejectTime = (c, lag = 0) => (c.ej ? Math.max(0.001, c.ej.t - lag) : 0);
+export const ejectTime = (c, lag = 0) => (c.bomb ? Math.max(0.001, c.bomb.t - lag) : 0);
 // 혼자 할 때의 시간 배율 (켠 뒤 t초): 박차고 뛰어오르는 순간과 터지는 동안 잠깐 느려짐 (사람이 둘 이상이면 안 느려짐 — js/main.js slomoScale)
 const SLOW = [[EJECT.rev - 0.02, EJECT.rev + 0.36, 0.55, 0.07, 0.22], [EJECT.rev + EJECT.boom - 0.05, EJECT.rev + EJECT.boom + 0.42, 0.36, 0.06, 0.26]]; // [처음, 끝, 배율, 느려지는 초, 돌아오는 초]
 export function ejectSlow(t) { let k = 1; for (const [a, b, v, i, o] of SLOW) if (t > a - i && t < b + o) k = Math.min(k, 1 - (1 - v) * Math.min(sm((t - a + i) / i), sm((b + o - t) / o))); return k; }
