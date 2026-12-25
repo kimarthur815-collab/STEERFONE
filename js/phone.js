@@ -114,7 +114,7 @@ $('go').onclick = async () => {
   if (!hostId) return;
   const ok = await askPermission(); // (v0.066 권한이 없어도 '버튼으로 하기'는 됨)
   if (ok) window.addEventListener('deviceorientation', onOrient);
-  else $('zeroHint').textContent = ko('모션 센서 권한이 없어요. 버튼으로 하기를 누르세요');
+  else { $('zeroScreen').classList.add('nosens'); $('zeroHint').textContent = ko('모션 센서 권한이 없어요. 버튼으로 하기를 누르세요'); }
   goFullscreen('landscape').then(() => setTimeout(layout, 300));
   keepAwake();
   $('start').hidden = true;
@@ -131,7 +131,7 @@ $('go').onclick = async () => {
   });
   net.start();
   setTimeout(() => {
-    if (!liveUp && !S.btn) $('zeroHint').textContent = ko('이 기기는 기울이기가 안 돼요. 버튼으로 하기를 누르세요');
+    if (!liveUp && !S.btn) { $('zeroScreen').classList.add('nosens'); $('zeroHint').textContent = ko('이 기기는 기울이기가 안 돼요. 버튼으로 하기를 누르세요'); }
   }, 2500);
 };
 
@@ -175,9 +175,9 @@ function setZero() {
   send();
   return true;
 }
-const TILT_KEY = 'steerfone.padTilt'; // (v0.161) 이 폰으로 기울이기를 해 봤나 → 다음부턴 '가운데 맞추기'가 먼저
+const TILT_KEY = 'steerfone.padTilt'; // (v0.161) 이 폰으로 기울이기를 해 봤나 → 다음부턴 이름이 '가운데 맞추기' (v0.238 처음에도 기울이기가 먼저, 센서가 안 되면 .nosens)
 function zeroLook(tilt) {
-  $('zeroScreen').classList.toggle('tilt', tilt); $('zeroLead').textContent = tilt ? ko('똑바로 들고 맞추세요') : ko('어떻게 조종할까요?');
+  $('zeroScreen').classList.toggle('nosens', $('zeroScreen').classList.contains('nosens') && !liveUp); $('zeroLead').textContent = tilt ? ko('똑바로 들고 맞추세요') : ko('어떻게 조종할까요?');
   $('zero').querySelector('b').textContent = tilt ? ko('가운데 맞추기') : ko('기울여서 하기');
 }
 let tilted = false; try { tilted = localStorage.getItem(TILT_KEY) === '1'; } catch (e) { /* */ }

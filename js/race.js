@@ -1,5 +1,8 @@
 // 레이스 규칙: 출발 자리, 바퀴 세기(구간을 다 지나야 한 바퀴), 순위, 결과 (순수 JS)
 
+import { strayStep, strayS } from './stray.js';
+import { ultBusy } from './ult/ult.js';
+
 // 출발 자리: 출발선 뒤로 2열 지그재그. slot 0이 맨 앞 (임시값: 앞뒤 5m 간격, 좌우 ±3.3m)
 export function gridSpot(track, slot) {
   const g = track.grid; // (v0.044 서킷: F1처럼 넓게 — 앞뒤 8m, 옆 2.9m)
@@ -36,8 +39,11 @@ export class Race {
     const L = this.track.length;
     for (const r of this.racers) {
       if (r.done) continue;
-      if (r.car.remote) { this._seam(r, dt); continue; } // 온라인 남의 차는 그 기기가 센 바퀴·완주를 받아서 씀
-      const c = r.car, s = c.trackS, last = r.lastS;
+      const c = r.car, w = strayStep(c, this.track); // (v0.238 질러가기: 간 거리보다 크게 앞선 길로 들어서면 나간 자리로)
+      if (c.remote) { this._seam(r, dt); continue; } // 온라인 남의 차는 그 기기가 센 바퀴·완주를 받아서 씀
+      if (w === 2 && !ultBusy(c) && !(c.dmg && c.dmg.dead)) { c.backTo(this.track, c.way.s); c.strays = (c.strays || 0) + 1; r.tp = c.teleported; r.lastS = c.trackS; continue; }
+      if (c.way.off && c.way.bad) { r.lastS = c.way.s; continue; } // (인정 안 되는 길 옆을 지나는 동안은 선도 칸도 안 셈)
+      const s = c.trackS, last = r.lastS;
       r.lastS = s;
       // (v0.221) 출발선을 거꾸로 넘어가 있는 동안은 그만큼 뒤 (back) — 예전엔 출발하자마자 뒤로 넘어가면 한 바퀴를 다 돈 자리로 봐서 1등이 되고, 하늘도 저녁이 됐음
       if (last < L * 0.2 && s > L * 0.8) r.back++; else if (last > L * 0.8 && s < L * 0.2 && r.back) r.back--;
@@ -67,15 +73,16 @@ export class Race {
     }
   }
   // (v0.235 온라인) 바퀴 수는 그 기기가 세서 보내고 자리는 여기서 셈하니, 출발선에서 0.1초쯤 어긋나 한 바퀴 앞이나 뒤로 튀었음 (순위표가 잠깐 뒤집힘) → 1초까지는 앞 값에 이어지게
+  _at(r) { const L = this.track.length, s = strayS(r.car); return !r.cross && r.car.remote && s < L * 0.1 ? s : (r.cross - 1 - (r.back || 0)) * L + s; } // (v0.238 친구 차가 출발선을 막 넘었는데 바퀴 소식이 아직 안 온 동안: 출발 직전에 순위표가 한 번 튀었음)
   _seam(r, dt) {
-    const L = this.track.length, p = (r.cross - 1 - (r.back || 0)) * L + r.car.trackS, d = r.lp === undefined ? 0 : p - r.lp;
+    const L = this.track.length, p = this._at(r), d = r.lp === undefined ? 0 : p - r.lp;
     if (Math.abs(Math.abs(d) - L) < L * 0.1 && (r.seamT = (r.seamT || 0) + dt) < 1) r.seam = d > 0 ? -L : L; else r.seam = r.seamT = 0;
     r.lp = p + r.seam;
   }
 
   // 진행 거리 (순위용): 출발선 넘기 전은 음수
   progress(r) {
-    return (r.cross - 1 - (r.back || 0)) * this.track.length + r.car.trackS + (r.seam || 0);
+    return this._at(r) + (r.seam || 0);
   }
 
   // 완주한 차(빠른 순) → 달리는 차(멀리 간 순). (v0.110 리타이어 없음: 부서지면 5초 뒤 새 차로 다시 달림 — main.js respawnTick)

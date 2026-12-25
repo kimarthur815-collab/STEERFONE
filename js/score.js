@@ -8,7 +8,8 @@ import { ko, clock } from './ko.js';
 
 export const SCORE = {
   endWait: 15, // 맨 처음 차가 결승선을 지난 뒤 이만큼(초) 안에 들어와야 함 (사용자 결정)
-  pos: [500, 350, 225, 125], // 순위 (가장 큰 항목. v0.207 사용자 "순위점수 반으로": 1000·700·450·250이었는데, 먼저 들어온 차가 점수에서 거의 안 져서 발표가 싱거웠음)
+  // (v0.238 사용자가 고른 2번) 1위 500 → 650: 필살기로 남을 부순 점수가 커져서 1등으로 들어와도 셋 중 한 번(169판 중 54판)은 우승을 놓쳤음 → 다섯 판에 한 번쯤. 결승선을 못 넘은 차는 순위 점수가 없고 우승도 못 함
+  pos: [650, 350, 225, 125], // 순위 (가장 큰 항목. v0.207 사용자 "순위점수 반으로": 1000·700·450·250이었는데, 먼저 들어온 차가 점수에서 거의 안 져서 발표가 싱거웠음)
   start: [150, 100, 60, 30], jumpStart: 150, // (v0.051 사용자 결정 '반응 순서대로') 빠른 출발: 반응이 빠른 차례대로, 부정 출발은 빼기 (js/start.js)
   top: { from: 100, k: 2, max: 360 }, // 최고 속도: 시속 100km 넘은 만큼 × 2
   lap: [200, 130, 70, 30], // 가장 빠른 바퀴: 빠른 차례대로
@@ -317,8 +318,8 @@ export function scoreRace(entries, raceLen) {
     const bk = (st.deaths || []).length;
     pts.broken = -bk * S.broken || 0;
     val.broken = ko`${bk}번`;
-    pts.pos = S.pos[e.order - 1] ?? 0;
-    val.pos = ko`${e.order}위`;
+    pts.pos = e.finished ? S.pos[e.order - 1] ?? 0 : 0;
+    val.pos = e.finished ? ko`${e.order}위` : ko('못 들어옴');
     let total = 0;
     for (const c of CATS) total += pts[c.key];
     // (v0.057 리플레이) 그 차의 순간들 + 들어온 때·가장 빠른 바퀴가 끝난 때·부서진 때들·남이 나를 크게 친 것
@@ -327,6 +328,7 @@ export function scoreRace(entries, raceLen) {
   });
   // 합계 순 (같으면 순위가 앞선 차)
   const ranked = rows.slice().sort((a, b) => b.total - a.total || a.order - b.order);
+  { const k = ranked.findIndex((r) => entries.find((e) => e.id === r.id).finished); if (k > 0) ranked.unshift(ranked.splice(k, 1)[0]); } // (우승은 결승선을 넘은 차 중에서)
   ranked.forEach((r, k) => { r.rank = k + 1; });
   return { cats: CATS.map(({ key, name, desc, minus, big }) => ({ key, name, desc, minus: !!minus, big: !!big })), rows, winner: ranked[0] ? ranked[0].id : null, n };
 }

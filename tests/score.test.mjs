@@ -79,7 +79,7 @@ const dt = 1 / 240;
     mk('a2', 4, { top: 230, late: true, taken: 100, recv: { a0: 60 }, deaths: [{ t: 30, by: 'a0' }, { t: 60, by: null }] }),
   ], L);
   const R = Object.fromEntries(res.rows.map((r) => [r.id, r]));
-  assert.equal(R.me.pts.pos, 500); assert.equal(R.a2.pts.pos, 125);
+  assert.equal(R.me.pts.pos, 650); assert.equal(R.a1.pts.pos, 225); assert.equal(R.a2.pts.pos, 0); assert.equal(R.a2.val.pos, '못 들어옴'); // (v0.238 못 들어온 차는 순위 점수 없음)
   assert.equal(R.me.pts.top, Math.round((262 - 100) * 2));
   assert.equal(R.me.pts.lap, 200); assert.equal(R.a0.pts.lap, 130); assert.equal(R.a2.pts.lap, 0);
   assert.equal(R.me.pts.clean, 300);
@@ -91,11 +91,14 @@ const dt = 1 / 240;
   assert.equal(R.a0.rank, 1); assert.equal(R.me.rank, 2);
   // 순위는 합계의 3분의 1쯤 (v0.207 반으로 줄임): 깨끗하게 1등 한 차의 합계에서 순위가 30~45%, 그래도 가장 큰 항목
   for (const c of CATS) assert.ok(c.key === 'pos' || R.me.pts[c.key] < R.me.pts.pos, c.key);
-  assert.ok(R.me.pts.pos / R.me.total > 0.3 && R.me.pts.pos / R.me.total < 0.45, `순위 비중 ${(R.me.pts.pos / R.me.total).toFixed(2)}`);
+  assert.ok(R.me.pts.pos / R.me.total > 0.3 && R.me.pts.pos / R.me.total < 0.5, `순위 비중 ${(R.me.pts.pos / R.me.total).toFixed(2)}`);
   // 발표: 점수가 다 0인 항목은 건너뜀 (순위는 늘 마지막), 마지막 합계 = 합계
   const plan = revealPlan(res);
   assert.equal(plan[plan.length - 1].key, 'pos');
   for (const r of res.rows) assert.equal(plan[plan.length - 1].after[r.id], r.total);
+  // (v0.238) 결승선을 못 넘은 차는 합계가 더 높아도 우승 못 함 (예전엔 크게 앞서 혼자 들어오면 못 들어온 AI가 우승하기도 했음)
+  { const q = scoreRace([mk('x', 1, { top: 150, best: 60 }), mk('y', 2, { late: true, top: 280, drift: { pts: 400, sec: 4, deg: 40 }, jump: 80 }), mk('z', 3, { late: true })], L), Q = Object.fromEntries(q.rows.map((r) => [r.id, r]));
+    assert.ok(Q.y.total > Q.x.total && q.winner === 'x' && Q.x.rank === 1 && Q.y.rank === 2 && Q.z.rank === 3, `우승 ${q.winner} ${Q.x.total} ${Q.y.total}`); }
   // 같은 합계면 순위가 앞선 차가 이김
   const tie = scoreRace([mk('x', 2, { top: 100 }), mk('y', 1, { top: 100 })], L);
   const tx = tie.rows.find((r) => r.id === 'x'), ty = tie.rows.find((r) => r.id === 'y');

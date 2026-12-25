@@ -16,7 +16,7 @@ import { ownerAll } from '../../js/rc/owner.js';
 import { towHit } from '../../js/sled/tow.js';
 import { aiReact, launchFor } from '../../js/start.js';
 import { VEHICLES } from '../../js/vehicles.js';
-import { ultReset, ultAll } from '../../js/ult/ult.js';
+import { ULT_START, ultReset, ultAll } from '../../js/ult/ult.js';
 
 const [maps = 'all', num = '10', level = 'normal', seed = '1', me = '0', oops = '0'] = process.argv.slice(2), ME = +me, dt = 1 / 240, held = { steer: 0, gas: 0, brake: 1, hold: true }, K = process.env.KINDS ? process.env.KINDS.split(',') : Object.keys(VEHICLES), ON = !!process.env.ULT;
 let s = +seed * 7919 + 13; const rnd = () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; Math.random = rnd;
@@ -29,7 +29,7 @@ for (const id of maps === 'all' ? PLAY_MAPS : maps.split(',')) {
     const cars = slots.map((slot, k) => { const c = new Car(), q = gridSpot(tr, slot); c.kind = K[Math.floor(rnd() * K.length)]; c.abs = c.autoReturn = true; c.meta = { id: (ME && !k ? 'm' : 'a') + k }; c.reset(q.x, q.y, q.heading, q.z); c.hint = q.hint; c.step(0, held, tr); c.stats = new CarStats(); c.boostReset(); c.kind0 = c.kind; return c; });
     const D = cars.map((c, k) => { const d = new Driver(c, tr, line, plan, { seed: k + 1 }), hum = ME && !k; d.setLevel(hum ? 'normal' : level, { fit: !!ME && !hum, cut: hum ? 0 : AI.cut || 0 }); if (hum) { d.factor = ME; d.personal = 1; d.duel = false; } d.react = hum ? 0.3 + rnd() * 0.25 : aiReact(level, rnd); return d; });
     const race = new Race(tr, cars, 2), hit = Array.from({ length: +oops }, (_, k) => 15 + (110 / +oops) * (k + rnd())); let end = Infinity, lead = -1, chg = 0, near = 0, tot = 0;
-    const X = { on: true, now: 0, t: 0, ev: [], rank: (c) => (race.rankOf(c) - 1) / 3, prog: (c) => race.progress(race.racer(c)), ok: (c) => !race.racer(c).done, ai: () => true }; if (ON) cars.forEach(ultReset);
+    const X = { on: true, now: 0, t: 0, ev: [], rank: (c) => (race.rankOf(c) - 1) / 3, prog: (c) => race.progress(race.racer(c)), ok: (c) => !race.racer(c).done, ai: () => true }; if (ON) cars.forEach((c) => ultReset(c, ULT_START));
     for (let n = 0; !race.racers.every((r) => r.done) && race.time < end; n++) {
       const P = race.racers.map((r) => race.progress(r));
       cars.forEach((c, k) => {

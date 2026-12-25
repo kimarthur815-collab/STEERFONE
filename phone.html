@@ -24,9 +24,9 @@ window.__again = function () {
 <title>STEERFONE 핸들</title>
 <style>html[lang=en]:not(.tr) body { visibility:hidden; }</style> <!-- (영어로 바꾸기 전 한국어가 잠깐 보이지 않게, js/ko.js가 .tr을 붙임) -->
 <script>if (window.__lang === 'en') setTimeout(function () { document.documentElement.classList.add('tr'); }, 4000);</script>
-<link rel="stylesheet" href="dist/phone.css?v=68f77edf">
+<link rel="stylesheet" href="dist/phone.css?v=a4756240">
 <script defer src="vendor/peerjs.min.js?v=7604d8c3"></script>
-<script type="module" src="dist/phone.js?v=ae669256" onerror="__again()"></script>
+<script type="module" src="dist/phone.js?v=2dc15c1e" onerror="__again()"></script>
 <link rel="stylesheet" href="fonts/pretendard/pretendardvariable-dynamic-subset.css?v=2973bcae" media="print" onload="this.media='all'">
 </head>
 <body>
@@ -41,7 +41,7 @@ window.__again = function () {
     </div>
   </section>
 
-  <!-- (v0.161) 게임 화면의 조종 방법 판과 같게: 처음이면 '버튼으로'가 먼저, 기울이기로 해 본 폰(.tilt)은 '가운데 맞추기'가 먼저 -->
+  <!-- (v0.238) 게임 화면의 조종 방법 판과 같게: '기울여서 하기'가 먼저. 센서가 안 되면(.nosens) 자리는 그대로, '버튼으로'가 노란색 -->
   <section id="zeroScreen" class="overlay" hidden>
     <div class="sheet">
       <h2 id="zeroLead">어떻게 조종할까요?</h2>
@@ -50,8 +50,8 @@ window.__again = function () {
       <p id="zeroHint"></p>
     </div>
     <div class="stk ctl">
-      <button id="zeroBtn" class="go"><b>버튼으로 하기</b><small>폰의 화살표를 눌러서 꺾어요</small></button>
       <button id="zero" class="go"><b>기울여서 하기</b><small>폰을 가로로 두 손에 쥐고, 똑바로 든 채 누르세요</small></button>
+      <button id="zeroBtn" class="go"><b>버튼으로 하기</b><small>폰의 화살표를 눌러서 꺾어요</small></button>
     </div>
   </section>
 

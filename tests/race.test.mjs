@@ -143,4 +143,7 @@ for (const first of ['바퀴 수', '자리']) {
   race.racers[1].cross = 1; for (let i = 0; i < 90; i++) race.update(1 / 60); assert.ok(race.progress(race.racers[1]) < L * 0.1, '진짜로 뒤로 간 거면 1초 뒤에는 그대로 따름');
 }
 
+// (v0.238 온라인) 친구 기기에서 먼저 출발해 선을 넘은 차: 내 화면이 아직 출발 전이어도(update 전) 뒤로 한 바퀴 튀지 않음
+{ const a = new Car(), b = new Car(), race = new Race(t, [a, b], 3), L = t.length, R = race.racers; b.remote = true; a.trackS = L - 5; b.trackS = L - 1; const p = [race.progress(R[1])]; b.trackS = 3; p.push(race.progress(R[1])); race.update(1 / 60); p.push(race.progress(R[1])); R[1].cross = 1; race.update(1 / 60); p.push(race.progress(R[1])); assert.deepEqual(p.map((x) => Math.round(x)), [-1, 3, 3, 3]); }
+
 console.log('race ok');

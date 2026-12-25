@@ -51,14 +51,14 @@ window.__again = function () {
   location.replace(new URL('open.html' + q + location.hash, location.href).href);
 })();
 </script>
-<link rel="stylesheet" href="dist/game.css?v=3612c77f">
+<link rel="stylesheet" href="dist/game.css?v=bcdb6fa7">
 <script id="lobby-pick">
 // (v0.210 사용자 "1,2 랜덤으로 나오게", "지금도 나오게") 처음 화면 사진: 들어올 때마다 셋 중 하나 — 1 노을 해안(그대로) · 2 사막, 다 같이 달려오기 · 3 도시, 사람이 앞장. 2·3에는 왼쪽 아래에 한 줄이 같이 (css/style.css .say)
 (function () { var i = Math.floor(Math.random() * 3), l = document.createElement('link'); window.__lobby = ['img/ui/lobby.webp?v=a5804194', 'img/ui/lobby2.webp?v=7ce238c3', 'img/ui/lobby3.webp?v=ee0140d4'][i];
   l.rel = 'preload'; l.as = 'image'; l.href = window.__lobby; document.head.appendChild(l); document.documentElement.classList.add('lb' + (i + 1)); })();
 </script>
 <script defer src="vendor/peerjs.min.js?v=7604d8c3"></script>
-<script type="module" src="dist/game.js?v=78406103" onerror="__again()"></script>
+<script type="module" src="dist/game.js?v=55fc6b6a" onerror="__again()"></script>
 <link rel="stylesheet" href="fonts/pretendard/pretendardvariable-dynamic-subset.css?v=2973bcae" media="print" onload="this.media='all'">
 </head>
 <body>
@@ -262,6 +262,7 @@ if (window.__lang === 'en') { var W = { '폰을 돌리면 차가 꺾여요': 'Tu
       <label class="opt vol"><span>배경 음량</span><input id="musicVol" type="range" min="0" max="100" step="5" aria-label="배경 음량"><b id="musicVolV"></b></label> <!-- (v0.121) 효과음은 그대로 -->
       <p id="setHelp" class="hint"></p>
     </div>
+    <p id="madeBy">효과음과 음악 일부를 ElevenLabs(elevenlabs.io)와 Suno로 만들었어요</p> <!-- (v0.238) 출처: ElevenLabs는 무료로 만든 소리를 쓸 때 이름을 적어야 함 -->
   </div>
 </section>
 
@@ -328,11 +329,12 @@ if (window.__lang === 'en') { var W = { '폰을 돌리면 차가 꺾여요': 'Tu
 
 <section id="soloZero" class="overlay" hidden>
   <div class="bgs"><img alt="" loading="lazy"></div>
-  <!-- (v0.161 사용자 요청 "처음할 때 나오는 가운데 맞추기 그거 빨간색으로 크게 추천하지말고 버튼으로를 좀 추천하게해줘") 처음이면 '버튼으로'가 먼저. 기울이기로 해 본 사람(.tilt)은 예전처럼 '가운데 맞추기'가 먼저 -->
+  <!-- (v0.238 사용자가 고른 피드백 8번) 처음 화면이 '폰을 돌리면 차가 꺾여요'라고 하니 '기울여서 하기'가 먼저. 센서 값이 안 오면(.nosens) 자리는 그대로 두고 '버튼으로'가 노란색.
+       (v0.161~0.237은 사용자 요청 "가운데 맞추기 그거 빨간색으로 크게 추천하지말고 버튼으로를 좀 추천하게해줘"로 버튼이 먼저였음 — 되돌리려면 두 단추 차례와 css의 .nosens만 바꾸면 됨) -->
   <div class="sheet"><h2 id="soloZT">어떻게 조종할까요?</h2><p id="soloHint">나중에 설정에서 바꿀 수 있어요</p></div>
   <div class="stk ctl">
-    <button id="soloBtnMode" class="go"><b>버튼으로 하기</b><small>화면의 화살표를 눌러서 꺾어요</small></button>
     <button id="soloZeroBtn" class="go"><b>기울여서 하기</b><small>폰을 가로로 두 손에 쥐고, 똑바로 든 채 누르세요</small></button>
+    <button id="soloBtnMode" class="go"><b>버튼으로 하기</b><small>화면의 화살표를 눌러서 꺾어요</small></button>
   </div>
 </section>
 

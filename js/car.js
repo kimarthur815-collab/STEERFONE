@@ -548,6 +548,7 @@ export class Car {
     this.x = x; this.y = y; this.heading = heading; this.z = z; this.tow = null;
     if (ultBusy(this) && this.ult && this.ult.t > 0) this.ult.cut = true; // (필살기로 몸이 옮겨지던 중에 다른 데로 놓이면 거기서 끝. 땅에서 쓰는 동안이면 그대로 이어짐 — 예전엔 처음부터 다시 만들어져서 복귀한 자리에서 한 번 더 터졌음)
     this.th = this.held = this.thrown = this.raid = null; if (this.bomb && this.bomb.ph === 1) this.bomb = null; if (this.volt && this.volt.ph >= 1) this.volt = null;
+    this.way = null; // (v0.238 질러가기 — js/stray.js: 놓인 자리부터 새로 잼)
     this.skyT = 0; this.skyHold = false; this.skyB = null; // (v0.193 R·복귀하면 썰매 비행도 끝 — 예전엔 길 가운데에 놓여도 계속 날며 게이지가 닳음)
     this.pitch = 0; // 앞이 들리면 + (rad)
     this.vAlong = 0; // 코스 진행 방향으로의 속도 (거꾸로 가면 −)
@@ -631,7 +632,9 @@ export class Car {
   }
 
   // 도로 가운데로 다시 놓기 (복귀): 지금 위치에서 가장 가까운 중심선, 코스 방향, 멈춘 채
+  // (v0.238 사용자가 고른 1번) 레이스에서 크게 질러간 자리면 가까운 길이 아니라 길을 벗어난 자리로 — 예전엔 건너편 길 옆에서 누르면 코스를 절반 가까이 건너뛰었음
   resetToTrack(track) {
+    const w = this.way; if (w && w.track === track && w.off && w.bad) { this.backTo(track, w.s); return; }
     let q = track.closest(this.x, this.y, this.hint, this.z);
     const f = this.out && deckOver(track, this.out.s, this.z) ? this.out : this.fell; // (도시: 고가에서 떨어졌으면 밑의 다른 길이 아니라 떨어진 자리로)
     if (f && deckOver(track, f.s, this.z)) { const i = Math.round(f.s / track.seg) % track.count; q = track.closest(track.x[i], track.y[i], i, track.z[i]); }
@@ -1146,8 +1149,9 @@ export class Car {
   }
 
   // 뚫은 자리(코스 위치 s)의 도로 가운데, 코스 방향, 멈춘 채
-  respawn(track) {
-    const N = track.count, i = ((Math.round(this.out.s / track.seg) % N) + N) % N;
+  respawn(track) { this.backTo(track, this.out.s); }
+  backTo(track, s) {
+    const N = track.count, i = ((Math.round(s / track.seg) % N) + N) % N;
     this.reset(track.x[i], track.y[i], Math.atan2(track.ty[i], track.tx[i]), track.z[i]); // 수동 변속 설정은 reset이 지킴
     this.hint = i; this.trackS = track.s[i]; this.trackD = 0;
     this.teleported = (this.teleported || 0) + 1;

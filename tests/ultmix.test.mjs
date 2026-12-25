@@ -57,7 +57,7 @@ const fire = (c, all, X, t = T) => { c.autoReturn = false; c.ult.g = 1; c.ult.re
     assert.ok(!ultOn(real) && !ultOn(see), kind); for (const k of ['raid', 'volt', 'rush', 'bomb', 'herd', 'th']) assert.equal(see[k] || null, null, `${kind}: ${k}이(가) 남음`); assert.equal(see.passT, 0, `${kind}: 다시 부딪힘`); assert.equal(me.slowK, 1, `${kind}: 나는 제 빠르기`);
     const b0 = (see.booms || 0) + (see.vbooms || 0), late = packCar(real); late[20] = 0.5; applyCar(see, late, 0.1); run([me, see], Y, 0.6); assert.equal((see.booms || 0) + (see.vbooms || 0), b0, `${kind}: 늦은 소식에 또 터짐`);
   }
-  const g = mk('p1', 'runner'); g.remote = true; g.ult.t = 2; g.ult.k = 'runner'; g.ult.n = 1; const me = mk('me', 'sport'), X = ctx(); ultAll([me, g], T, DT, X); assert.ok(me.slowK < 0.5 && g.rush); ultEnd(g); ultAll([me, g], T, DT, X); assert.equal(me.slowK, 1);
+  const g = mk('p1', 'runner'); g.remote = true; g.ult.t = 2; g.ult.k = 'runner'; g.ult.n = 1; const me = mk('me', 'sport'), X = ctx(); for (let i = 0; i < 0.3 / DT; i++) ultAll([me, g], T, DT, X); assert.ok(me.slowK < 0.5 && g.rush); ultEnd(g); ultAll([me, g], T, DT, X); assert.equal(me.slowK, 1);
 }
 { // 끊긴 길(점프대) 앞에서 튕기면 높이 떠서 건너편에: 너무 빠르지 않고, 건너편 끝에 안 걸림. 폭주도 끊긴 길 위에서는 안 끝남
   const J = makeTrack(MAPS.coast), [g0, g1] = J.gap, W = g1 - g0;

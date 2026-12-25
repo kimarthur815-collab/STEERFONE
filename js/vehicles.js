@@ -46,7 +46,7 @@ export const VEHICLES = {
     real: { speed: 230, brake: 84, sand: 150, tough: 80 }, feel: { style: 8, hard: 7 },
     base: { name: ko('러너스 하이'), short: ko('안 부딪히면 점점 빨라져요'), text: ko('안 부딪히고 달리면 점점 빨라져요') },
     skill: { name: ko('자리 뺏기'), short: ko('옆 탈것을 빼앗아 6초 동안 몰아요'), text: ko('게이지가 가득 차면 옆 탈것의 레이서를 끌어내리고 6초 동안 그 탈것을 몰며 능력도 써요'), gauge: 1 }, // (v0.150 사용자 요청 "마라토너 발동능력 자리 뺏기로")
-    ult: { name: ko('잔상'), short: ko('나 말고 다들 느려져요') },
+    ult: { name: ko('잔상'), short: ko('가까이 있거나 나를 본 차가 느려져요') },
     note: { style: ko('헬멧 쓰고 자동차랑 달리기 시합'), hard: ko('어려워요. 느려서 자리 뺏기를 잘 써야 앞서요') },
   },
   sled: {

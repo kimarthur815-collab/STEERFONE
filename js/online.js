@@ -27,7 +27,7 @@ const r2 = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 
 export function packCar(c, race) {
   const rc = race && race.racer(c);
   return [r2(c.x), r2(c.y), r2(c.z), r3(c.heading), r3(c.pitch), r3(c.roll || 0), r2(c.u), r2(c.v), r3(c.r), r3(c.delta), c.gear, Math.round(c.rpm),
-    (c.out ? 1 : 0) | (c.safeT > 0 ? 2 : 0) | (c.out && c.out.upright ? 4 : 0) | (c.boost && c.boost.on ? 8 : 0) | (c.penT > 0 ? 16 : 0) | (c.robotOn ? 32 : 0) | (c.down ? 64 : 0) | (c.air ? 128 : 0) | (c.big ? 256 : 0) | (c.glitch ? 512 : 0) | (c.ride ? 1024 : 0) | (c.high > 0.95 ? 2048 : 0) | (c.sky > 0.02 ? 4096 : 0) | (c.flip > 0 ? 8192 : 0) | (c.flip > 0 && c.flipG > 1 ? 16384 : 0) | (c.burnT > 0 ? 32768 : 0), rc ? rc.cross : 0, rc && rc.finish !== null ? r3(rc.finish) : -1, // (v0.040 4 = 맵 밖을 바로 서서 달림 · v0.048 8 = 부스트 · v0.051 16 = 부정 출발 엔진 고장)
+    (c.out ? 1 : 0) | (c.safeT > 0 ? 2 : 0) | (c.out && c.out.upright ? 4 : 0) | (c.boost && c.boost.on ? 8 : 0) | (c.penT > 0 ? 16 : 0) | (c.robotOn ? 32 : 0) | (c.down ? 64 : 0) | (c.air ? 128 : 0) | (c.big ? 256 : 0) | (c.glitch ? 512 : 0) | (c.ride ? 1024 : 0) | (c.high > 0.95 ? 2048 : 0) | (c.sky > 0.02 ? 4096 : 0) | (c.flip > 0 ? 8192 : 0) | (c.flip > 0 && c.flipG > 1 ? 16384 : 0) | (c.burnT > 0 ? 32768 : 0) | (c.coldK < 0.98 && !c.rush ? 65536 : 0), rc ? rc.cross : 0, rc && rc.finish !== null ? r3(rc.finish) : -1, // (v0.040 4 = 맵 밖을 바로 서서 달림 · v0.048 8 = 부스트 · v0.051 16 = 부정 출발 엔진 고장)
     c.dmg ? Math.round(c.dmg.hp * 10) / 10 : 100, c.dmg && c.dmg.dead ? 1 : 0, // v0.034 내구도·부서짐
     Math.round((c.inGas || 0) * 10) / 10, Math.round((c.inBrk || 0) * 10) / 10, // v0.036 페달 (관전 화면·엔진 소리)
     rc ? rc.back : 0, // (v0.221 출발선을 거꾸로 넘어가 있음 — js/race.js)
@@ -52,6 +52,7 @@ export function applyCar(c, a, lag = 0.05) {
   if (c.dmg && a.length > 16) { c.dmg.setHp(a[15]); if (a[16] && !c.dmg.dead && !(performance.now() - (c.dmg.liveT || 0) < 500)) c.dmg.apply(['x']); } // (v0.188 새 차로 나온 직후 늦게 온 '부서짐'은 버림)
   if (a.length > 18) { c.inGas = a[17]; c.inBrk = a[18]; }
   t.back = a[19] || 0;
+  c.coldOn = !!(a[12] & 65536); // (v0.238 '잔상'에 걸림: 그 차를 모는 기기가 정함)
   c.burnOn = !!(a[12] & 32768); if (c.ult) { const U = c.ult, left = a[20] || 0; if (left > 0.3 && !(U.t > 0)) { U.n++; U.k = c.kind; U.t = left; } else if (U.t > 0) { if (left > 0) U.t = left; else ultEnd(c); } } // (남의 필살기 · v0.235 끝났다는 소식이면 이 기기에서도 제대로 끝냄 — 예전엔 쓰던 상태가 남아서 그 뒤로 그 차를 못 던지고, 마라토너였으면 모두가 조금씩 느린 채였음)
   // 너무 멀면(복귀·처음) 바로 옮김
   if (!t.seen || (Math.hypot(t.x - c.x, t.y - c.y) > 8 && !carried(c))) { c.x = t.x; c.y = t.y; c.z = t.z; c.heading = t.heading; c.pitch = t.pitch; c.roll = t.roll; }

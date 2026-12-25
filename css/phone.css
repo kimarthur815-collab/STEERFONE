@@ -15,8 +15,8 @@ html.por { --u:min(1.15px, calc(var(--vw) / 3.7)); }
 .por #start::before { background:linear-gradient(0deg, rgba(10,10,10,.9), rgba(10,10,10,0) 44%); }
 
 /* ---------- 조종 방법 ---------- */
-#zeroScreen:not(.tilt) #zero, #zeroScreen.tilt #zeroBtn { order:2; min-height:4.25rem; background:var(--k); color:#fff; } #zeroScreen:not(.tilt) #zero::before, #zeroScreen.tilt #zeroBtn::before { display:none; } #zeroScreen:not(.tilt) #zero b, #zeroScreen.tilt #zeroBtn b { font-size:1.3125rem; } #zeroScreen:not(.tilt) #zero small, #zeroScreen.tilt #zeroBtn small { font-weight:500; color:rgba(255,255,255,.8); }
-.por .stk.ctl .go:not(.alt) { min-height:5.75rem; } .por #zeroScreen:not(.tilt) #zero, .por #zeroScreen.tilt #zeroBtn { min-height:5.75rem; } .por .ctl .go b { font-size:1.625rem; } .por .ctl .go small { max-width:16.875rem; }
+#zeroScreen:not(.nosens) #zeroBtn, #zeroScreen.nosens #zero { background:var(--k); color:#fff; } #zeroScreen:not(.nosens) #zeroBtn::before, #zeroScreen.nosens #zero::before { display:none; } #zeroScreen:not(.nosens) #zeroBtn b, #zeroScreen.nosens #zero b { font-size:1.3125rem; } #zeroScreen:not(.nosens) #zeroBtn small, #zeroScreen.nosens #zero small { font-weight:500; color:rgba(255,255,255,.8); } .stk.ctl #zeroBtn { min-height:4.25rem; }
+.por .stk.ctl .go:not(.alt), .por .stk.ctl #zeroBtn { min-height:5.75rem; } .por .ctl .go b { font-size:1.625rem; } .por .ctl .go small { max-width:16.875rem; }
 #zeroScreen .link { margin:.375rem 0 0 -.5rem; } #zeroHint:empty { display:none; } #zeroHint { color:var(--w2); }
 
 /* ---------- 달리는 동안: 기울이기 (왼쪽 브레이크 · 가운데 · 오른쪽 가속) ---------- */
@@ -38,7 +38,7 @@ html.por { --u:min(1.15px, calc(var(--vw) / 3.7)); }
 .ph-g { grid-column:1 / -1; display:flex; align-items:center; gap:.625rem; } .ph-g small { font:700 .8125rem/1 var(--f); white-space:nowrap; } .ph-g i { position:relative; flex:1; height:.375rem; background:rgba(255,255,255,.25); } .ph-g i b { position:absolute; left:0; top:0; bottom:0; width:0; background:var(--y); } .phud.low .ph-g i b { background:rgba(255,255,255,.7); } .phud.on .ph-g i b { background:#fff; } .phud.full .ph-g small { color:var(--y); }
 
 /* 필살기 (js/ult/hud.js): 게임 화면과 같은 동그라미가 단추 */
-.pult { flex:none; } .pult[hidden] { display:none; } .pult .ult { position:relative; left:0; bottom:0; margin:0; display:block; } #pad .pult { --h:min(1.24px, calc(var(--vh) / 3.3)); } .pult .u-bg { fill:#1c1c1c; } #bwrap > .pult { position:absolute; z-index:3; left:calc(50% + calc(2 * var(--h))); bottom:calc(20 * var(--h)); transform:translateX(-50%); }
+.pult { flex:none; } .pult[hidden] { display:none; } .pult .ult { position:relative; left:0; bottom:0; margin:0; display:block; } #pad .pult { --h:min(1.24px, calc(var(--vh) / 3.3)); } .pult .u-bg { fill:#1c1c1c; } .pult :is(.u-w, .u-t, .u-a) { left:50%; bottom:calc(100% + calc(7 * var(--h))); translate:-50% 0; transform:none; } .pult .ult.u-on .u-t { animation:puName 1.6s ease-out both; } @keyframes puName { 0% { opacity:0; transform:translateY(calc(8 * var(--h))); } 14%, 68% { opacity:1; transform:none; } 100% { opacity:0; transform:none; } } #bwrap > .pult { position:absolute; z-index:3; left:calc(50% + calc(2 * var(--h))); bottom:calc(20 * var(--h)); transform:translateX(-50%); }
 
 /* ---------- 달리는 동안: 버튼 (누르는 자리는 게임 화면의 폰 단추와 같은 자리, 더 크게) ---------- */
 #bwrap { position:absolute; inset:0; background:var(--k); touch-action:none; --h:max(min(1.4px, calc(var(--vh) / 3.1), calc(var(--vw) / 6.5)), min(calc(var(--vh) / 4.2), calc(var(--vw) / 7.6))); }

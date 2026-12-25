@@ -8,7 +8,7 @@ import { THROW, RELEASE, throwPhase, grab, heldAt, gripOf } from '../js/ult/clas
 import { HERD, PACK, herdAt } from '../js/ult/horse.js';
 import { ICE, Frost, iceGrip } from '../js/ult/sled.js';
 import { EJECT, COME, ejectAir, ejectNo, ejectTarget, ejectSee, ejectLook, ejectSlow, rocketAt, hushK, hushWorld, fuseLeft, stickReach, BEEPS } from '../js/ult/bike.js';
-import { RUSH, rushIn, rushK, rushSlow, rushTime, rushWorld, rushHop } from '../js/ult/runner.js';
+import { RUSH, rushIn, rushK, rushSlow, rushTime, rushWorld, rushSees, rushHop } from '../js/ult/runner.js';
 import { Track } from '../js/track.js';
 import { Online, packCar, applyCar, proxyStep } from '../js/online.js';
 import { Recorder } from '../js/replay.js';
@@ -200,10 +200,10 @@ const burn = (kind, y, o = {}) => {
   const go = (c, max) => { const j = (c.hint + 9 + Math.round(c.kmh / 11)) % T.count, d = Math.atan2(T.y[j] - T.ty[j] * 0 - c.y, T.x[j] - c.x) - c.heading, w = Math.atan2(Math.sin(d), Math.cos(d)); return { steer: Math.max(-1, Math.min(1, -2.6 * w)), gas: c.kmh < max ? 1 : 0, brake: 0 }; };
   const far = (c, s0) => { const d = c.trackS - s0; return d - Math.round(d / L) * L; };
   const run = (all, X, sec, f = null, max = 140) => { for (let i = 0; i < sec / DT; i++) { X.now += DT; X.t += DT; for (const c of all) if (c.remote) proxyStep(c, DT, T); else c.step(DT, go(c, max), T); ultAll(all, T, DT, X); if (f) f(i); } };
-  { // 켜면 남들만 느려짐: 간 거리는 그만큼 짧고 몰던 빠르기는 그대로 · 끝나면 모두 제 시간
-    const a = mk('a', 'runner', 0), b = mk('b', 'sport', 0), c = mk('c', 'bike', 0), X = ctx(); at(a, 300, 0, 140); at(b, 420, 3, 140); at(c, 250, -3, 140);
-    a.ult.g = 1; a.ult.req = true; run([a, b, c], X, 0.05); assert.ok(a.rush && ultOn(a) && a.rushes === 1); const s = [a, b, c].map((q) => q.trackS); let lo = 1, me = 1;
-    run([a, b, c], X, RUSH.dur - 0.05, () => { lo = Math.min(lo, b.slowK); me = Math.min(me, a.slowK); });
+  { // 켜면 둘레와 뒤에서 보는 사람만 느려짐 (v0.238): 간 거리는 그만큼 짧고 몰던 빠르기는 그대로 · 끝나면 모두 제 시간 · 멀리 앞서간 차(z)는 그대로
+    const m = (d) => Math.round(d / T.seg), a = mk('a', 'runner', 0), b = mk('b', 'sport', 0), c = mk('c', 'bike', 0), z = mk('z', 'sport', 0), X = ctx(); at(a, 300, 0, 140); at(b, 300 + m(30), 3, 140); at(c, 300 - m(60), -3, 140); at(z, 300 + m(220), 0, 140);
+    a.ult.g = 1; a.ult.req = true; let zl = 1; run([a, b, c, z], X, 0.05); assert.ok(a.rush && ultOn(a) && a.rushes === 1); const s = [a, b, c].map((q) => q.trackS); let lo = 1, me = 1;
+    run([a, b, c, z], X, RUSH.dur - 0.05, () => { lo = Math.min(lo, Math.max(b.slowK, c.slowK)); me = Math.min(me, a.slowK); zl = Math.min(zl, z.slowK); }); assert.equal(zl, 1, '멀리 앞선 차는 그대로');
     const [da, db, dc] = [a, b, c].map((q, i) => far(q, s[i])); assert.ok(Math.abs(lo - RUSH.k) < 0.01 && Math.abs(me - RUSH.me) < 0.01, `가장 느릴 때 ${lo} ${me}`); assert.ok(db < da * 0.6 && dc < da * 0.6, `간 거리 ${da.toFixed(0)} ${db.toFixed(0)} ${dc.toFixed(0)}`); assert.ok(b.kmh > 120 && c.kmh > 120, '몰던 빠르기 그대로');
     run([a, b, c], X, 0.05); assert.ok(!a.rush && !ultOn(a) && b.slowK === 1 && a.slowK === 1 && a.ultF === 1); assert.equal(rushWorld([a, b, c]), 1);
   }
@@ -213,13 +213,20 @@ const burn = (kind, y, o = {}) => {
     assert.ok(far(a, b.trackS) > 20 && far(a, h.trackS) > 5, '앞지름'); assert.equal(a.dmg.hp, 100); assert.equal(a.falls || 0, falls); assert.ok(b.dmg.hp < 99 && b.dmg.hp > 92, `딛힌 차 ${b.dmg.hp}`); assert.equal(b.treads, 1); assert.equal(h.dmg.hp, 100); assert.ok(up >= RUSH.hop.over.classic - 0.02, `뜬 높이 ${up}`);
   }
   { // 로봇은 안 닳음 · 둘이 같이 켜면 둘 다 제 시간 · 느려진 차의 필살기도 느리게 흐름
-    const a = mk('a', 'runner', 0), b = mk('b', 'runner', 0), c = mk('c', 'sport', 0), X = ctx(); at(a, 300); at(b, 320, 3); at(c, 700); a.ult.g = b.ult.g = c.ult.g = 1; a.ult.req = b.ult.req = c.ult.req = true; run([a, b, c], X, 1.5);
+    const a = mk('a', 'runner', 0), b = mk('b', 'runner', 0), c = mk('c', 'sport', 0), X = ctx(); at(a, 300); at(b, 320, 3); at(c, 300 - Math.round(35 / T.seg)); a.ult.g = b.ult.g = c.ult.g = 1; a.ult.req = b.ult.req = c.ult.req = true; run([a, b, c], X, 1.5);
     assert.ok(a.slowK === RUSH.me && b.slowK === RUSH.me && c.slowK < RUSH.k + 0.01); assert.ok(FIRE.dur - c.ult.t < 0.8 && FIRE.dur - c.ult.t > 0.4, `불길이 흐른 초 ${FIRE.dur - c.ult.t}`);
   }
   { // 온라인: 남의 마라토너가 켰다는 소식 → 내 차가 느려짐 · 남의 차도 느려진 만큼만 나아감
     const a = mk('a', 'runner', 0), b = mk('b', 'sport', 0), r = mk('r', 'sport', 0), X = ctx(); at(a, 300); at(b, 420, 3); at(r, 520, -3); a.remote = r.remote = true; for (const q of [a, r]) q.net = { seen: true, x: q.x, y: q.y, z: q.z, heading: q.heading, pitch: 0, roll: 0 };
-    a.ult.t = RUSH.dur - 0.4; a.ult.k = 'runner'; const x = [r.x, r.y]; run([a, b, r], X, 0.1); assert.ok(a.rush && Math.abs(a.rush.t - 0.5) < 0.06, `맞춘 때 ${a.rush && a.rush.t}`); assert.ok(b.slowK < 0.45 && r.slowK < 0.45);
+    r.coldOn = true; at(b, 330, 3); a.ult.t = RUSH.dur - 0.4; a.ult.k = 'runner'; const x = [r.x, r.y]; run([a, b, r], X, 0.1); assert.ok(a.rush && Math.abs(a.rush.t - 0.5) < 0.06, `맞춘 때 ${a.rush && a.rush.t}`); run([a, b, r], X, 0.2); assert.ok(b.slowK < 0.45 && r.slowK < 0.45, `느려짐 ${b.slowK} ${r.slowK}`);
     const x1 = [r.x, r.y]; run([a, b, r], X, 0.5); const d = Math.hypot(r.x - x1[0], r.y - x1[1]); assert.ok(d < 0.5 * (140 / 3.6) * (RUSH.k + 0.06) && d > 0.5 * (140 / 3.6) * (RUSH.k - 0.05), `남의 차 ${d}`); assert.ok(x[0] !== undefined);
+  }
+  { // 누가 걸리나: 둘레 near m는 어느 쪽이든 · 앞쪽 see m 안에서 보이면 · 뒤돌아 있거나 언덕·건물에 가리면 안 걸림 · 아무도 안 걸리면 나도 안 느려짐
+    const e = { x: 0, y: 0, z: 0 }, w = (x, y, h) => ({ x, y, z: 0, heading: h }), N = RUSH.near, S = RUSH.see, no = { obstacles: null, groundAt: () => -1 };
+    assert.ok(rushSees(w(N - 2, 0, 0), e, no) && !rushSees(w(N + 5, 0, 0), e, no) && rushSees(w(-(N + 5), 0, 0), e, no) && rushSees(w(-(S - 2), 0, 0), e, no) && !rushSees(w(-(S + 2), 0, 0), e, no) && !rushSees(w(-90, 0, Math.PI / 2), e, no) && !rushSees({ ...w(N - 2, 0, 0), z: 60 }, e, no));
+    assert.ok(!rushSees(w(-90, 0, 0), e, { obstacles: null, groundAt: (x) => (x > -50 && x < -30 ? 6 : -1) }), '언덕에 가림'); const wall = [{ x: -40, y: 0, r: 3, z: 0, h: 30, soft: false }], bush = [{ ...wall[0], soft: true }], near = (L) => ({ near: (x, y, r, out) => { out.length = 0; for (const o of L) if (Math.hypot(o.x - x, o.y - y) < o.r + r) out.push(o); return out; } });
+    assert.ok(!rushSees(w(-90, 0, 0), e, { obstacles: near(wall), groundAt: () => -1 }) && rushSees(w(-90, 0, 0), e, { obstacles: near(bush), groundAt: () => -1 }), '건물에 가림');
+    const a = mk('a', 'runner', 0), b = mk('b', 'sport', 0), X = ctx(); at(a, 300); at(b, 300 + Math.round(200 / T.seg)); a.ult.g = 1; a.ult.req = true; let lo = 1; run([a, b], X, 2, () => { lo = Math.min(lo, a.slowK, b.slowK); }); assert.ok(a.rush && lo === 1 && rushWorld([b]) === 1 && rushWorld([a]) < 0.4, `아무도 안 걸림 ${lo}`);
   }
   { // 셈: 들고 남 · 켜는 순간만 멎는 듯 · 넘는 높이
     assert.equal(rushIn(0), 0); assert.equal(rushIn(2), 1); assert.equal(rushIn(RUSH.dur), 0); assert.ok(Math.abs(rushK(2) - RUSH.k) < 1e-9); assert.ok(rushSlow(0.001) < 0.2 && rushSlow(0.3) === 1); const c = mk('c', 'runner', 0); assert.equal(rushTime(c), 0);

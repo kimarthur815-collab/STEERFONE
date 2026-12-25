@@ -35,6 +35,7 @@ import { Podium } from './pick/podium.js';
 import { Picker, hexColor } from './pick/picker.js';
 import { VEHICLES } from './vehicles.js';
 import { Race, gridSpot, LAP } from './race.js';
+import { strayStep } from './stray.js';
 import { SCORE, CarStats, scoreRace, revealPlan, driftRate, driftLevel, driftGrow } from './score.js';
 import { racingLine, speedPlan, Driver, AI, parkInput, loadFit, fitAfter } from './ai.js';
 import { OFF, FX, PART_INFO, BIKE_PART, Damage } from './damage.js';
@@ -49,7 +50,7 @@ import qrcode from '../vendor/qrcode.js';
 import { codeText } from './roomcode.js'; // (v0.179 방 코드 칸)
 import { asset, FILES } from './assets.js';
 import { nap, prepare, mark } from './warm.js';
-import { ULT, ultAll, ultReset, ultOn, ultHas, ultName, ultStart, ultEnd } from './ult/ult.js'; // (필살기)
+import { ULT, ULT_START, ultAll, ultReset, ultOn, ultHas, ultName, ultStart, ultEnd } from './ult/ult.js'; // (필살기)
 import { GRIPS, RELEASE, grab, throwable, throwPhase, carried, ultBusy } from './ult/classic.js';
 import { EJECT, ejectTime, ejectSee, ejectSlow, hushWorld } from './ult/bike.js';
 import { rushTime, rushSlow, rushWorld } from './ult/runner.js';
@@ -364,7 +365,7 @@ function show(name) {
   paintMe();
   $('finish').hidden = name !== 'finish';
   $('score').hidden = name !== 'score'; // (v0.047 점수 합산)
-  $('hud').hidden = !['grid', 'race', 'free', 'finish', 'watch'].includes(name);
+  $('hud').hidden = !['grid', 'race', 'free', 'finish', 'watch'].includes(name); document.body.classList.toggle('drv', name === 'race' || name === 'free'); // (drv: 달리는 중 — 안내 글을 차 위쪽에)
   $('raceHud').hidden = !['grid', 'race', 'finish', 'watch'].includes(name);
   $('watchBar').hidden = name !== 'watch';
   if (name === 'watch' || left) { tipTimer = 0; $('tip').classList.add('off'); } // (운전하는 법 안내가 남아 있지 않게 · v0.216 메뉴에도 — 출발하고 바로 나오면 '빨간 불이 다 꺼지면…'이 메뉴 위에 떠 있었음)
@@ -685,7 +686,7 @@ function beginRace(msg, myId) {
   world.setPlayerKind(player.kind);
   boostLabel();
   race = new Race(track, [player, ...others], msg.laps); race.rule = rule; race.round = 1;
-  for (const c of [player, ...others]) { c.stats = new CarStats(); c.boostReset(); ultNewRace(c); } // (v0.047 점수 합산) 그 차를 모는 기기가 셈 · (v0.048) 부스트 게이지 처음으로
+  for (const c of [player, ...others]) { c.stats = new CarStats(); c.boostReset(); ultNewRace(c, ULT_START); } // (v0.047 점수 합산) 그 차를 모는 기기가 셈 · (v0.048) 부스트 게이지 처음으로
   scoreReset();
   race.online = !!online;
   race.split = split;
@@ -728,6 +729,7 @@ function jumpStart(m, early, lurch = true) {
 }
 // 불이 다 꺼짐 = 출발
 function lightsOut(now) {
+  tipTimer = 0; $('tip').classList.add('off'); $('tip').textContent = ''; // (v0.238 '빨간 불이 다 꺼지면…'은 꺼지는 순간 지움 — 예전엔 출발하고도 2~3초 남아 내 차를 덮었음)
   show('race'); sfx.play('start-go', MIX.go);
   ST.outAt = now;
   for (const m of ST.me) if (m.jumped) m.car.penT = Math.max(m.car.penT, START.jump.t);
@@ -1265,18 +1267,18 @@ function doReset() {
   if (ownCam(player)) return; // (v0.160 조종기를 놓친 동안)
   if (ultBusy(player)) { showTip(ko('지금은 복귀할 수 없어요'), 1.4); return; } // (v0.235 필살기로 날거나 던져지는 동안 — 예전엔 길로 내려놓았다가 다시 하늘로 튀었음)
   if (TUT.on) TUT.resets++; // (v0.075 튜토리얼 '복귀')
-  player.resetToTrack(track);
+  const far = strayed(player); player.resetToTrack(track);
   const fix = player.dmg.repair(performance.now() / 1000);
-  showTip(fix > 0 ? ko`도로로 돌아왔어요. 수리 +${Math.round(fix)}%` : fix < 0 ? ko`도로로 돌아왔어요. 수리는 ${Math.ceil(-fix)}초 뒤에 다시 돼요` : ko('도로로 돌아왔어요'), 2);
+  showTip(far ? ko('나간 자리로 돌아왔어요') : fix > 0 ? ko`도로로 돌아왔어요. 수리 +${Math.round(fix)}%` : fix < 0 ? ko`도로로 돌아왔어요. 수리는 ${Math.ceil(-fix)}초 뒤에 다시 돼요` : ko('도로로 돌아왔어요'), 2);
 }
 
 // 2P 복귀·변속 (v0.042): 두 번째 폰 '복귀'·▲▼, 키보드 / (또는 숫자판 0)·. ,
 function doReset2() {
   if (!isSplit() || screen !== 'race' || paused || !p2car || p2car.dmg.dead || ownCam(p2car)) return;
   if (ultBusy(p2car)) { showTip(ko('지금은 복귀할 수 없어요'), 1.4); return; }
-  p2car.resetToTrack(track);
+  const far = strayed(p2car); p2car.resetToTrack(track);
   const fix = p2car.dmg.repair(performance.now() / 1000);
-  showTip(fix > 0 ? ko`2P가 도로로 돌아왔어요. 수리 +${Math.round(fix)}%` : fix < 0 ? ko`2P가 도로로 돌아왔어요. 수리는 ${Math.ceil(-fix)}초 뒤에 다시 돼요` : ko('2P가 도로로 돌아왔어요'), 2);
+  showTip(far ? ko('2P가 나간 자리로 돌아왔어요') : fix > 0 ? ko`2P가 도로로 돌아왔어요. 수리 +${Math.round(fix)}%` : fix < 0 ? ko`2P가 도로로 돌아왔어요. 수리는 ${Math.ceil(-fix)}초 뒤에 다시 돼요` : ko('2P가 도로로 돌아왔어요'), 2);
 }
 function doShift2(d) {
   if (!manual() || paused || !isSplit() || !p2car || !['grid', 'race'].includes(screen)) return;
@@ -1791,7 +1793,6 @@ async function soloBegin() {
   keepAwake();
   $('lobby').hidden = true;
   soloZeroShow(steerTilt());
-  setTimeout(() => { if (!SOLO.up && !$('soloZero').hidden) $('soloHint').textContent = ko('모션 센서 값이 안 들어와요. 이 기기는 센서가 없거나 권한이 꺼져 있어요'); }, 2500);
 }
 $('solo').onclick = () => soloBegin();
 // (v0.038 세로로 고정된 폰: 쥔 방향을 센서로 알아내 페이지를 돌려 세움)
@@ -1824,13 +1825,16 @@ $('soloZeroBtn').onclick = () => {
   enterMenu();
 };
 pressNow($('soloRezero'), () => { if (soloSetZero()) showTip(ko('가운데 맞춤'), 1.2); }); // (v0.187 페달을 밟은 채로도)
-// (v0.161) 조종 방법 판: 처음이면 '버튼으로'를 추천, 기울이기를 고른 적이 있으면(tilt) 가운데 맞추기가 먼저
+// (v0.161 → v0.238) 조종 방법 판: '기울여서 하기'가 먼저 (해 본 적이 있으면(tilt) 이름이 '가운데 맞추기'). 센서 값이 2.5초 안 오면 '버튼으로'가 노란색
+let soloWait = 0;
 function steerTilt() { try { return localStorage.getItem('steerfone.steer') === 'tilt'; } catch (e) { return false; } }
 function soloZeroShow(tilt) {
-  $('soloZero').classList.toggle('tilt', tilt); $('soloZero').hidden = false;
+  $('soloZero').classList.remove('nosens'); $('soloZero').hidden = false;
   $('soloZT').textContent = tilt ? ko('가운데 맞추기') : ko('어떻게 조종할까요?');
   $('soloZeroBtn').querySelector('b').textContent = tilt ? ko('가운데 맞추기') : ko('기울여서 하기');
   $('soloHint').textContent = tilt ? ko('폰을 돌리면 꺾여요. 얼마나 예민할지는 설정에서 바꿀 수 있어요') : ko('나중에 설정에서 바꿀 수 있어요');
+  clearTimeout(soloWait);
+  soloWait = setTimeout(() => { if (SOLO.up || $('soloZero').hidden) return; $('soloZero').classList.add('nosens'); $('soloHint').textContent = ko('모션 센서 값이 안 들어와요. 이 기기는 센서가 없거나 권한이 꺼져 있어요'); }, 2500);
 }
 // (v0.066) 폰 한 대 버튼 운전
 function soloBtnStart() {
@@ -2025,7 +2029,7 @@ function ghostLap(t, was) {
   } else { GH.tape.reset(); if (t && GH.ult && GH.show && GH.run && (!rec || t < rec)) showTip(ko('필살기를 쓴 바퀴는 기록에 안 들어가요'), 3); }
   GH.run = true; GH.dirty = GH.ult = false; GH.kind = player.kind;
 }
-function lapReset(on = false) { lapClock.x0 = player.x; lapClock.y0 = player.y; lapClock.far = 0; lapClock.tp = player.teleported || 0; lapClock.t = 0; lapClock.best = 0; lapClock.on = on; lapClock.lastS = sNow(); lapClock.fresh = true; lapBins(); } // on: 바로 재기 시작 (자유 주행)
+function lapReset(on = false) { lapClock.way = null; lapClock.skip = false; lapClock.x0 = player.x; lapClock.y0 = player.y; lapClock.far = 0; lapClock.tp = player.teleported || 0; lapClock.t = 0; lapClock.best = 0; lapClock.on = on; lapClock.lastS = sNow(); lapClock.fresh = true; lapBins(); } // on: 바로 재기 시작 (자유 주행)
 // 지금 코스 위치: 방금 놓은 차는 trackS가 0으로 비어 있어서, 출발선 위면 다음 스텝에 L 바로 앞으로 나와 거꾸로 넘은 것처럼 보였음 (v0.182)
 function sNow() { return track.closest(player.x, player.y, player.hint, player.z).s; }
 // (v0.182 사용자 "자유주행 할 때 한번 통과하고 계속 이어할 수 있으면 가속도 붙어서 계속하는 게 너무 유리해" → 고른 것 '멈춰서 다시 출발')
@@ -2038,7 +2042,7 @@ function freeRestart() {
   player.boostReset(); // (v0.193 사용자 "고쳐주고": 바퀴마다 부스트 게이지·쓰던 능력도 처음으로 — 모든 바퀴가 같은 출발)
   placeAtStart();
   player.teleported = (player.teleported || 0) + 1;
-  lapClock.tp = player.teleported; lapClock.lastS = sNow(); lapClock.t = 0; lapClock.on = true; lapClock.fresh = true; lapBins();
+  lapClock.tp = player.teleported; lapClock.way = null; lapClock.skip = false; lapClock.lastS = sNow(); lapClock.t = 0; lapClock.on = true; lapClock.fresh = true; lapBins();
   lapClock.x0 = player.x; lapClock.y0 = player.y; lapClock.far = 0;
   fadeV = 1; // (잠깐 어두웠다 밝아짐)
 }
@@ -2046,6 +2050,10 @@ function freeRestart() {
 //   예전엔 결승선 둘레를 맴돌다 20초 뒤 다시 넘기만 해도 한 바퀴로 쳐서, 그게 '기록'으로 저장되고 진짜 기록이 안 남았음
 function lapBins() { const n = Math.max(1, Math.round(track.length / LAP.bin)); if (!lapClock.bins || lapClock.bins.length !== n) lapClock.bins = new Uint8Array(n); else lapClock.bins.fill(0); lapClock.cov = 0; }
 function lapTick(dt) {
+  if (screen === 'free') { // (v0.238 자유 주행은 어디로 다시 들어가도 돌려놓지 않고, 크게 질러간 바퀴만 기록에서 뺌)
+    const W = lapClock.way, bad = W && W.off && W.bad, at = W && W.tp;
+    if (strayStep(player, track, lapClock) === 2 || (bad && lapClock.way.tp !== at)) { lapClock.skip = true; lapClock.way = null; }
+  }
   const L = track.length, s = player.trackS, last = lapClock.lastS, B = lapClock.bins;
   if (lapClock.fresh) lapClock.far = Math.max(lapClock.far || 0, Math.hypot(player.x - (lapClock.x0 ?? player.x), player.y - (lapClock.y0 ?? player.y))); // (v0.192 출발선에서 얼마나 움직였나)
   // (v0.040) 복귀로 옮겨진 건 선을 지난 게 아님, 맵 밖은 결승선 둘레만 (race.js LAP과 같게)
@@ -2053,7 +2061,9 @@ function lapTick(dt) {
   lapClock.tp = player.teleported || 0;
   if (!tp && Math.abs(player.trackD) < (track.wide && player.hint >= 0 ? track.wallAt(player.hint) : track.wallHalf) + LAP.road) { const b = Math.min(B.length - 1, Math.floor((s / L) * B.length)); if (!B[b]) { B[b] = 1; lapClock.cov++; } }
   if (near && last > L * 0.8 && s < L * 0.2 && L - last + s < LAP.jump) {
-    const lapT = lapClock.on && lapClock.t > 20 && lapClock.cov >= B.length * LAP.need ? lapClock.t : 0, was = lapClock.best; // 출발 직후 선을 넘는 짧은 조각은 빼고
+    const lapT = lapClock.on && !lapClock.skip && lapClock.t > 20 && lapClock.cov >= B.length * LAP.need ? lapClock.t : 0, was = lapClock.best; // 출발 직후 선을 넘는 짧은 조각은 빼고
+    if (lapClock.skip && screen === 'free' && !TUT.on) showTip(ko('크게 질러간 바퀴는 기록에 안 들어가요'), 3);
+    lapClock.skip = false;
     if (lapT) {
       lapClock.best = was ? Math.min(was, lapT) : lapT;
       if (!(race && race.racer(player).done)) sfx.play('finish', MIX.lap); // 한 바퀴 (마지막 바퀴는 완주음)
@@ -2141,6 +2151,19 @@ function offTick(dt) {
   if (!o || OFFMAP.tipT > 0 || !['race', 'free'].includes(screen)) return;
   if (o.stuckT > 1.5) { showTip(o.floating ? ko`물에 떠서 못 가요. ${key}로 돌아가세요` : ko`뒤집혔어요. ${key}로 돌아가세요`, 3); OFFMAP.tipT = 5; }
   else if (o.far) { showTip(ko`코스에서 너무 멀어요. ${key}로 돌아가세요`, 3); OFFMAP.tipT = 5; }
+}
+
+// (v0.238 사용자가 고른 1번 '크게 질러가면 나간 자리로') 인정 안 되는 길 옆까지 가면 미리 알리고, 그 길로 들어서서 돌려놓았으면 (js/race.js) 그것도 알림
+const strayed = (c) => !!(c.way && c.way.off && c.way.bad);
+const STRAYED = [{ c: null, n: 0, on: false }, { c: null, n: 0, on: false }];
+function strayTick() {
+  [player, isSplit() ? p2car : null].forEach((c, i) => {
+    const S = STRAYED[i], n = c ? c.strays || 0 : 0, two = isSplit() ? `${i + 1}P ` : '';
+    if (!c || S.c !== c || screen !== 'race') { S.c = c; S.n = n; S.on = false; return; }
+    if (n > S.n) { showTip(two + ko('크게 질러가면 나간 자리로 돌아와요'), 3); if (!isSplit()) fadeV = 0.9; if (!i) buzz([40, 40, 40]); }
+    const on = strayed(c); if (on && !S.on) showTip(two + ko('이쪽 길로 들어가면 나간 자리로 돌아가요'), 3);
+    S.n = n; S.on = on;
+  });
 }
 
 // 이번 화면 프레임 동안 벽에 부딪힌 가장 큰 세기 (m/s): 화면 흔들림·진동용
@@ -2239,7 +2262,7 @@ function physics(dt) {
 }
 
 // ---------- 필살기 (js/ult) ----------
-function ultNewRace(c) { if (track) track.frost = null; if (ULTS.on) ultReset(c); else c.ult = null; c.fire = null; c.burnT = c.burnK = 0; c.burnOn = false; }
+function ultNewRace(c, g = 0) { if (track) track.frost = null; if (ULTS.on) ultReset(c, g); else c.ult = null; c.fire = null; c.burnT = c.burnK = 0; c.burnOn = false; }
 // 하던 판에서 나감 · 자유 주행에서 바퀴를 새로 시작함: 쓰던 필살기를 끝냄 (날거나 들려 있었으면 길에 내려놓음)
 function ultStop(c) { if (!ULTS.on || !c.ult) return; const fly = ultBusy(c); if (ultOn(c)) ultEnd(c); if (fly) { c.held = c.thrown = null; c.pitch = c.roll = 0; if (track && c.hint >= 0) c.resetToTrack(track); } c.ult.cut = c.ult.req = false; c.herd = null; c.slowK = c.coldK = 1; c.hushT = -1; }
 function ultLeave(c) { ultStop(c); ultNewRace(c); }
@@ -2785,7 +2808,7 @@ function tickFrame(now) {
   const rdt = TEST.rdt ?? Math.min(0.1, realMs / 1000);
   realDt = rdt;
   last = now;
-  RW.k = ULTS.on ? Math.min(rushWorld(race ? allCars : SOLO_CAR), hushWorld(hushEyes())) : 1; // (필살기 '잔상'과 '오토바이 날리기' 폭발: 세상이 흐르는 빠르기)
+  RW.k = ULTS.on ? Math.min(rushWorld(hushEyes()), hushWorld(HE)) : 1; // (필살기 '잔상'과 '오토바이 날리기' 폭발: 세상이 흐르는 빠르기)
   const dt = rdt * slomoScale(rdt); // (v0.049 큰 사고 슬로모션: 게임 시간이 느리게 — 물리·레이스 시간·화면 효과 모두, 소리·글자판 알림은 그대로)
   // 신호가 1.5초 넘게 안 오면 끊긴 걸로 봄 (빠른 채널은 끊김 알림이 늦을 수 있음)
   if (!paused && !kbMode && !SOLO.on && P1.link && now - P1.link.last > 1500) phoneLost();
@@ -2849,7 +2872,7 @@ function tickFrame(now) {
     if (screen === 'score') scoreTick(rdt);
     if (race && ['race', 'finish', 'watch', 'score'].includes(screen)) partyTick(rdt);
     { const back = (c, t) => (['race', 'free'].includes(screen) && c.vAlong < -2 && !c.out ? t + dt : 0); wrongT = back(player, wrongT); wrongT2 = isSplit() && p2car ? back(p2car, wrongT2) : 0; } // 코스 반대 방향 (맵 밖에선 안 셈) (v0.216 2P도 — 1P 쪽에만 '역주행'이 떴음)
-    offTick(dt);
+    offTick(dt); strayTick();
     stuckTick(0, player, input, dt); if (isSplit() && p2car) stuckTick(1, p2car, input2, dt); // (v0.158)
     if (TUT.on) tutTick(rdt, now); // (v0.075)
     if (['race', 'free'].includes(screen)) {
