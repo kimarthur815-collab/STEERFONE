@@ -253,7 +253,7 @@ $('pcL').onclick = () => veh('l'); $('pcR').onclick = () => veh('r'); $('pcGo').
 // ---------- (v0.103 사용자 요청) 달리는 동안 속도·순위·능력 게이지 ----------
 // d: { v 시속, g 게이지 0~100, b 쓰는 중, k 탈것, r 순위, n 몇 대 (자유 주행이면 0) } — 게임 화면이 바뀔 때만 1초에 10번까지 보냄
 const HUDS = [...document.querySelectorAll('.phud')].map((el) => ({ el, r: el.querySelector('.ph-r'), v: el.querySelector('.ph-v b'), g: el.querySelector('.ph-g i b'), nm: el.querySelector('.ph-g small') }));
-const skillName = (k) => (k === 'sled' ? ko('날기') : k === 'runner' ? ko('뺏기') : k === 'rc' ? ko('거대화') : k === 'classic' ? ko('변신') : k === 'horse' ? ko('점프') : k === 'bike' ? ko('윌리') : k === 'bit' ? ko('글리치') : ko('부스트'));
+const skillName = (k) => (k === 'sled' ? ko('날기') : k === 'runner' ? ko('뺏기') : k === 'rc' ? ko('거대화') : k === 'classic' ? ko('로봇 팔') : k === 'horse' ? ko('점프') : k === 'bike' ? ko('윌리') : k === 'bit' ? ko('글리치') : ko('부스트'));
 // (필살기) 게임 화면과 같은 동그란 게이지, 다 차면 누름. d.u 찬 정도 0~100 (없으면 이 탈것은 필살기가 없음), d.ua 쓰는 동안 남은 %, d.un 다 찼지만 지금은 못 씀, d.um 쓰는 동안 한 번 더 누를 수 있음 — 기울이기 판에선 핸들 그림 자리
 const PULT = [...document.querySelectorAll('.pult')].map((el) => ({ el, H: null, c: { kind: '', ult: { g: 0, t: 0, adds: 0, add: null } } }));
 function pUlt(d) {
@@ -261,13 +261,13 @@ function pUlt(d) {
   for (const P of PULT) {
     P.el.hidden = !on; if (!on) { if (P.H) P.H.draw(null); continue; }
     if (!P.H) P.H = new UltHud(0, () => sendEvent({ kind: 'ult' }), P.el);
-    P.c.kind = d.k; P.c.ult.g = d.u / 100; P.c.ult.t = (d.ua || 0) / 100; P.H.draw(P.c, 0.1, { key: '', dur: 1, name: '', no: !!d.un, more: d.um || 0, act: d.um ? ko('터뜨리기') : '', full: () => {} });
+    P.c.kind = d.k; P.c.ult.g = d.u / 100; P.c.ult.t = (d.ua || 0) / 100; P.H.draw(P.c, 0.1, { key: '', dur: 1, name: '', no: !!d.un, more: d.um || 0, act: d.um ? (d.k === 'classic' ? ko('던지기') : ko('터뜨리기')) : '', full: () => {} });
   }
 }
 function pHud(d) {
   pUlt(d);
   for (const id of ['reset', 'bReset']) { const b = $(id), on = !!d.st; if (b.classList.contains('rescue') !== on) { b.classList.toggle('rescue', on); if (on && navigator.vibrate) navigator.vibrate([40, 60, 40]); } } // (v0.158 걸려서 못 움직이면 복귀 단추가 깜빡임)
-  const jumps = d.k === 'horse', rc = d.k === 'runner', need = d.k === 'bit' ? 50 : d.k === 'sled' ? 15 : d.k === 'classic' || d.k === 'rc' || rc ? 100 : jumps ? 33 : 10; // 이만큼 차야 쓸 수 있음 (v0.221 마라토너도 100 — 뺏기는 가득 차야 하는데 폰에선 절반부터 쓸 수 있는 것처럼 보였음)
+  const jumps = d.k === 'horse', rc = d.k === 'runner', need = d.k === 'bit' || d.k === 'classic' ? 50 : d.k === 'sled' ? 15 : d.k === 'rc' || rc ? 100 : jumps ? 33 : 10; // 이만큼 차야 쓸 수 있음 (v0.221 마라토너도 100 — 뺏기는 가득 차야 하는데 폰에선 절반부터 쓸 수 있는 것처럼 보였음)
   for (const h of HUDS) {
     const c = h.el.classList;
     h.el.hidden = !d.k;
@@ -309,7 +309,7 @@ function applyUi() {
   $('bwrap').hidden = !padOn || !S.btn; // (v0.066 버튼 운전 판)
   const man = !!(ui.menu && ui.menu.gearbox === 'manual') && ui.kind !== 'horse' && ui.kind !== 'runner' && ui.kind !== 'sled'; // 수동일 때만 변속 버튼 (말은 단이 없음)
   for (const id of ['shUp', 'shDown', 'bShUp', 'bShDown']) $(id).hidden = !man;
-  for (const b of document.querySelectorAll('[data-b="boost"]')) { const t = skillName(ui.kind); if (b.textContent !== t) b.textContent = t; } // (v0.081 클래식: 부스트 자리가 변신)
+  for (const b of document.querySelectorAll('[data-b="boost"]')) { const t = skillName(ui.kind); if (b.textContent !== t) b.textContent = t; } // (v0.245 클래식: 부스트 자리가 로봇 팔)
   if (sc === 'menu' && lastSc !== 'menu') pPanel(false); // (v0.045 메뉴로 올 때마다 처음 판부터 — 1초마다 오는 화면 알림엔 그대로)
   lastSc = sc;
   if (sc === 'menu' && ui.menu) {

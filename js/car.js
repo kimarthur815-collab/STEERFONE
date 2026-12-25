@@ -14,6 +14,8 @@ import { carried, carriedStep, leapStep, ultBusy } from './ult/classic.js'; // (
 import { voltRun, voltRuns } from './ult/volt.js'; // (필살기 '배터리 과충전')
 import { raidFly } from './ult/raid.js'; // (필살기 '슈팅 모드')
 import { ejectFly, ejectAir } from './ult/bike.js'; // (필살기 '오토바이 날리기')
+import { chasePow, chaseRev, chaseGrip, chaseFill } from './chase.js'; // (v0.245 따라잡기)
+import { ARM, armRun, armRuns, armClear } from './classic/arm.js'; // (v0.245 클래식 '로봇 팔')
 
 const D2R = Math.PI / 180;
 const G = 9.81;
@@ -115,10 +117,9 @@ export const BOOST = {
   air: 0.25, // 맵 밖에서 공중에 뜬 1초에
 };
 
-// (v0.081 사용자 결정) 클래식 변신: 부스트 게이지 자리가 '변신 게이지' — 드리프트·슬립스트림·점프로만 참 (시간으로는 안 참),
-//   가득 차면 가속 두 번 → dur초 로봇 (부스트처럼 빠름 · 무적 · 다른 차를 밟으면 그 차는 납작 + 내구도 −50%), 클래식엔 부스트 없음
-//   mass: 로봇과 차가 부딪힐 때 로봇이 몇 배 무거운 셈 (로봇은 거의 안 밀리고 밟고 지나감)
-export const ROBOT = { dur: 10, mass: 12 };
+// (v0.081 사용자 결정 → v0.245 필살기로 옮김: 사용자 "클래식 궁을 변신으로 하고 발동능력을 다르게 바꾸자") 클래식 로봇: 부스트처럼 빠름 · 무적 · 다른 차를 밟으면 그 차는 납작 + 내구도 −50% (js/ult/classic.js MORPH)
+//   mass: 로봇과 차가 부딪힐 때 로봇이 몇 배 무거운 셈 (로봇은 거의 안 밀리고 밟고 지나감). 발동 능력은 '로봇 팔' (js/classic/arm.js)
+export const ROBOT = { mass: 12 };
 
 // (v0.095 사용자 결정) 말: 빠르기·내구도는 스포츠카와 같고, 특수 능력 = 점프 + 험지 질주 (부스트 없음)
 //   점프: 가속 두 번 → 게이지(부스트와 같이 참) cost만큼 쓰고 초속 v m로 뛰어오름 (높이 약 2.5m — 차와 가드레일을 넘음). 제 점프로 뜬 동안은 게이지가 안 참
@@ -271,7 +272,7 @@ export class Car {
   get air() { return this.remote ? !!this.airOn : !!(this.out && this.tumble && this.tumble.air); }
   _spark(x, y, z, vx, vy, k, sx = 0, sy = 0) { if (this.kind === 'rc') spark(x, y, z - 0.15, vx, vy, k * 0.4, sx, sy, 0.4); else if (!this.legs) spark(x, y, z, vx, vy, k, sx, sy); } // (말은 불꽃이 안 튐, RC카는 작게)
 
-  boostReset(g = BOOST.start) { const B = this.boost; B.g = g; B.on = B.was = B.reqWas = B.lock = false; B.robotT = 0; this.robotOn = false; this.launchT = 0; this.padOn = false; this.penT = 0; this.bigT = 0; this.bashT = 0; this.skyT = 0; this.glT = 0; this.contUsed = false; } // (v0.163 컨티뉴도 새 판마다) // (v0.051 새 판: 출발 부스트·엔진 고장도 없앰 · v0.081 로봇도)
+  boostReset(g = BOOST.start) { const B = this.boost; B.g = g; B.on = B.was = B.reqWas = B.lock = false; this.robotOn = false; this.chase = 0; armClear(this); this.launchT = 0; this.padOn = false; this.penT = 0; this.bigT = 0; this.bashT = 0; this.skyT = 0; this.glT = 0; this.contUsed = false; } // (v0.163 컨티뉴도 새 판마다) // (v0.051 새 판: 출발 부스트·엔진 고장도 없앰 · v0.081 로봇도)
 
   // (v0.048) 부스트: 켤지 정하고 게이지를 씀 / 안 쓰면 드리프트·슬립스트림·시간으로 채움 (점프는 fly에서)
   //   req = 가속 두 번 누르고 있음, ok = 지금 쓸 수 있음 (가속 꽉·브레이크·사이드 아님·앞으로)
@@ -303,13 +304,13 @@ export class Car {
     let add = BOOST.time + BOOST.draft * (this.draft || 0);
     const beta = sp > 3 ? Math.abs(Math.atan2(this.v, Math.abs(this.u))) * (180 / Math.PI) : 0;
     if (beta > 10 && sp > 8.3) add += (beta - 8) * sp * 0.05 * BOOST.drift;
-    B.g = Math.min(1, B.g + add * dt);
+    B.g = Math.min(1, B.g + add * chaseFill(this.chase) * dt);
   }
 
   // 부스트 대신 쓰는 탈것별 능력 (능력이 따로 없는 스포츠카·종류 없는 차면 false)
   _skill(dt, req, ok, sp) {
     if (this.swap && !this.swap.thief) { this._swapped(req); return true; } // (v0.150 자리 뺏기: 뺏긴 쪽은 능력 없음 · v0.155 뺏은 쪽은 그 탈것 능력을 씀 — 아래 kind대로)
-    if (this.kind === 'classic') this._robot(dt, req, ok, sp); // (v0.081 클래식은 부스트 대신 변신)
+    if (this.kind === 'classic') this._reach(dt, req, ok, sp); // (v0.245 클래식은 부스트 대신 로봇 팔 — v0.244까지는 변신)
     else if (this.kind === 'horse') this._jump(dt, req, ok, sp); // (v0.095 말은 부스트 대신 점프)
     else if (this.kind === 'rc') this._giant(dt, req, sp); // (v0.135 RC카는 부스트 대신 거대화)
     else if (this.kind === 'runner') this._hitch(dt, req, sp);
@@ -319,22 +320,13 @@ export class Car {
     return true;
   }
 
-  // (v0.081) 클래식 변신: 로봇인 동안 게이지가 dur초에 걸쳐 닳고 그동안 부스트 힘 (가속을 떼도 로봇은 그대로), 끝나면 드리프트·슬립스트림으로만 참
-  _robot(dt, req, ok, sp) {
+  // (v0.245) 클래식 로봇 팔: 두 번 누른 순간 한 번 → 잡을 차는 armAll이 고름 (게이지도 거기서 씀). 앞지른 뒤 slingT초 동안은 부스트처럼 밀림. 게이지는 부스트와 같은 법으로 참 (js/classic/arm.js)
+  _reach(dt, req, ok, sp) {
     const B = this.boost;
-    if (B.robotT > 0) {
-      B.robotT = Math.max(0, B.robotT - dt);
-      B.g = B.robotT / ROBOT.dur;
-      B.on = B.robotT > 0; this.robotOn = B.on || this.ultR;
-      B.was = B.on; B.reqWas = req;
-      return;
-    }
-    if (req && ok && B.g >= 0.999) { B.robotT = ROBOT.dur; B.on = B.was = this.robotOn = true; B.n++; B.reqWas = req; return; }
-    B.on = B.was = false; this.robotOn = this.ultR; B.reqWas = req;
-    let add = BOOST.draft * (this.draft || 0);
-    const beta = sp > 3 ? Math.abs(Math.atan2(this.v, Math.abs(this.u))) * (180 / Math.PI) : 0;
-    if (beta > 10 && sp > 8.3) add += (beta - 8) * sp * 0.05 * BOOST.drift;
-    B.g = Math.min(1, B.g + add * dt);
+    if (this.slingT > 0) this.slingT = Math.max(0, this.slingT - dt);
+    B.on = this.slingT > 0 && ok; B.was = B.on;
+    if (req && !B.reqWas && !this.arm && B.g >= ARM.cost - 1e-6 && !this.dmg.dead) this.armReq = true;
+    B.reqWas = req; this._fill(dt, sp, ARM.fill);
   }
 
   // (v0.095) 말 점프: 두 번 누른 순간 한 번 (누르고 있어도 또 안 뜀). 게이지는 부스트와 같은 법으로 참
@@ -346,7 +338,7 @@ export class Car {
     let add = BOOST.time + BOOST.draft * (this.draft || 0);
     const beta = sp > 3 ? Math.abs(Math.atan2(this.v, Math.abs(this.u))) * (180 / Math.PI) : 0;
     if (beta > 10 && sp > 8.3) add += (beta - 8) * sp * 0.05 * BOOST.drift;
-    B.g = Math.min(1, B.g + add * dt);
+    B.g = Math.min(1, B.g + add * chaseFill(this.chase) * dt);
   }
   // (v0.135) RC카 거대화: 가득 차야 쓰고, 거대한 동안 게이지가 닳음. 평소엔 부스트와 같은 법으로 참
   _giant(dt, req, sp) {
@@ -483,7 +475,7 @@ export class Car {
     let add = BOOST.time + BOOST.draft * (this.draft || 0);
     const beta = sp > 3 ? Math.abs(Math.atan2(this.v, Math.abs(this.u))) * (180 / Math.PI) : 0;
     if (beta > 10 && sp > 8.3) add += (beta - 8) * sp * 0.05 * BOOST.drift;
-    B.g = Math.min(1, B.g + add * k * dt);
+    B.g = Math.min(1, B.g + add * k * chaseFill(this.chase) * dt);
   }
   // 거대한 RC카에 튕긴 뒤: 옆으로 비켜난 뒤 끌리듯 느려짐 (핸들은 그대로)
   _bashed(inp) { const o = this._bi || (this._bi = {}); o.steer = inp.steer; const t = RC.slow - this.bashT; o.gas = 0; o.brake = Math.max(+inp.brake || 0, t > 0.25 ? RC.drag : 0); o.hold = inp.hold; o.boost = false; return o; }
@@ -574,7 +566,7 @@ export class Car {
   reset(x, y, heading, z = 0) {
     this.x = x; this.y = y; this.heading = heading; this.z = z; this.tow = null;
     if (ultBusy(this) && this.ult && this.ult.t > 0) this.ult.cut = true; // (필살기로 몸이 옮겨지던 중에 다른 데로 놓이면 거기서 끝. 땅에서 쓰는 동안이면 그대로 이어짐 — 예전엔 처음부터 다시 만들어져서 복귀한 자리에서 한 번 더 터졌음)
-    this.th = this.held = this.thrown = this.raid = null; if (this.bomb && this.bomb.ph === 1) this.bomb = null; if (this.volt && this.volt.ph >= 1) this.volt = null; this.vcoast = null;
+    this.th = this.held = this.thrown = this.raid = null; if (this.bomb && this.bomb.ph === 1) this.bomb = null; if (this.volt && this.volt.ph >= 1) this.volt = null; this.vcoast = null; armClear(this);
     this.way = null; // (v0.238 질러가기 — js/stray.js: 놓인 자리부터 새로 잼)
     this.skyT = 0; this.skyHold = false; this.skyB = null; // (v0.193 R·복귀하면 썰매 비행도 끝 — 예전엔 길 가운데에 놓여도 계속 날며 게이지가 닳음)
     this.pitch = 0; // 앞이 들리면 + (rad)
@@ -593,6 +585,7 @@ export class Car {
     this.brkSkid = 0; // 급브레이크 자국 세기 (v0.043)
     this.hb = false; this.driftT = 0; this.hbRev = 0; this.sl = null; // 드리프트 (sl: v0.209 버티는 중이거나 놓고 서는 중의 셈)
     this.draft = 0; // 슬립스트림 세기 0~1 (draftAll이 정함)
+    this.chase = 0; // (v0.245) 1등에게 뒤처진 정도 0~1 (js/chase.js chaseAll이 정함)
     this.roll = 0; // 옆으로 기운 각 (rad, 맵 밖으로 날아갈 때만)
     this.breach = null; // 방금 가드레일을 뚫음 { side, t: 남은 초 }
     this.out = null; // 가드레일을 뚫고 맵 밖: { t: 지난 시간, s: 뚫은 코스 위치, hitCd } (움직임은 this.tumble 강체)
@@ -729,6 +722,7 @@ export class Car {
     if (this.th && this.th.ph === 0) { leapStep(this); return; } // (필살기: 앞차로 뛰어드는 중)
     if (this.raid && this.raid.ph === 1 && !this.remote) { raidFly(this, inp, track, dt); return; } // (필살기 '슈팅 모드': 전투기로 나는 중)
     if (voltRuns(this) && !this.remote) { voltRun(this, inp, track, dt); return; } // (필살기 '배터리 과충전': 폭주하는 중)
+    if (armRuns(this) && !this.remote) { armRun(this, inp, track, dt); fitGear(this); return; } // (v0.245 클래식 '로봇 팔': 줄에 끌려가는 중)
     if (ejectAir(this) && !this.remote) { ejectFly(this, inp, track, dt); return; } // (필살기: 오토바이를 날리고 떠 있는 중)
     if (this.bomb) { this.slam = 0; this.passT = Math.max(this.passT || 0, 0.12); if (this.bomb.ph === 0 && !inp.hold) inp = REV_PAD(inp); }
     if (this.rush || this.volt) { this.slam = 0; this.passT = Math.max(this.passT || 0, 0.12); } // (필살기 '잔상': 안 넘어지고 안 부딪힘)
@@ -755,7 +749,7 @@ export class Car {
     // 손상 (v0.034): 엔진 힘·공기 저항·앞뒤 다운포스. 부서지면 엔진이 꺼짐
     const dg = this.dmg, dead = !!(dg && dg.dead);
     const hi = this.kind === 'runner' ? this.high : 0; // (v0.133 러너스 하이)
-    const pw = (dg ? dg.power : 1) * (1 + RUNNER.pow * hi) * (1 - FIRE.slow * this.burnK), dragK = (dg ? dg.dragK : 1) * (1 - RUNNER.drag * hi) * (1 - SLED.drag * this.sky), aF = dg ? dg.aeroF : 1, aR = dg ? dg.aeroR : 1;
+    const pw = (dg ? dg.power : 1) * (1 + RUNNER.pow * hi) * (1 - FIRE.slow * this.burnK) * chasePow(this.chase), dragK = (dg ? dg.dragK : 1) * (1 - RUNNER.drag * hi) * (1 - SLED.drag * this.sky), aF = dg ? dg.aeroF : 1, aR = dg ? dg.aeroR : 1;
 
     // --- 노면·높이 ---
     let ch0 = Math.cos(this.heading), sh0 = Math.sin(this.heading), grade = 0;
@@ -782,7 +776,7 @@ export class Car {
     const off = this.surface === 1;
     // (v0.143 얼음) 접지가 줄어듦 — 핸들 끝은 접지만큼 다 줄이지 않아서 살살 꺾으면 버티고 세게 꺾으면 미끄러짐. 썰매는 안 미끄러짐 (기본 효과)
     const ig = track && (track.ice || this.iceU > 0) && this.kind !== 'sled' && !(this.skyT > 0) ? Math.min(track.gripAt(this.hint), iceGrip(this.iceU || 0)) : 1; this.iceK = 1 - ig; this.muS = 1 - 0.15 * (1 - ig);
-    const mu = p.mu * ig * (off ? p.offGrip : 1) * (dg ? dg.grip : 1); // (v0.040 바퀴가 빠지면 접지 −30%)
+    const mu = p.mu * ig * (off ? p.offGrip : 1) * (dg ? dg.grip : 1) * chaseGrip(this.chase); // (v0.040 바퀴가 빠지면 접지 −30%)
     const df0 = p.downforce * this.u * this.u; // 다운포스 (N, 멀쩡할 때)
     const dfF = df0 * p.downforceFront * aF, dfR = df0 * (1 - p.downforceFront) * aR; // 앞·뒤 (윙·스플리터가 떨어지면 줄어듦)
     const df = dfF + dfR;
@@ -823,7 +817,7 @@ export class Car {
     if (this.gear === -1 && !this.manual) { const t = throttle; throttle = brake; brake = t; }
     if (hbOn) { this.hbRev = throttle; throttle = 0; brake = this.u < -0.5 ? 1 : 0; } // 드리프트: 엔진 헛돎(소리·회전수만), 발 브레이크 안 걸림 (뒤로 가던 중이면 섬)
     this._boost(dt, !!inp.boost, !dead && !inp.hold && !hbOn && throttle > 0.5 && brake < 0.3 && this.gear >= 1, sp); // (v0.048)
-    const bst = this._bst, bRev = this.boost.on || this.ultF > 1 ? BOOST.rev : 1;
+    const bst = this._bst, bRev = (this.boost.on || this.ultF > 1 ? BOOST.rev : 1) * chaseRev(this.chase);
     const pwr = pw * (this.penT > 0 ? LAUNCH.pen : 1), lGrip = this.launchT > 0 && this.boost.on ? LAUNCH.grip : 1; // (v0.051 출발)
 
     // --- 엔진·변속 ---
@@ -1011,7 +1005,7 @@ export class Car {
     }
     // (v0.074) 점프해서 나는 동안은 AI도 사람처럼 운전 (공기 힘·다운포스가 같아야 같은 빠르기로 같은 거리를 남)
     tb.ctl = o.fell || (this.autoReturn && !o.jump && !o.hop) ? null : this._offControl(dt, inp || {}, tb);
-    if (!tb.ctl) { if (this.boost.robotT > 0) this._robot(dt, false, false, 0); if (this.bigT > 0) this._giant(dt, false, 0); } // (v0.192 조종 못 하는 동안에도 로봇·거대화 시간은 흐름 — 예전엔 맵 밖에서 멈춰서 돌아와도 10초가 그대로)
+    if (!tb.ctl && this.bigT > 0) this._giant(dt, false, 0); // (v0.192 조종 못 하는 동안에도 거대화 시간은 흐름 — 예전엔 맵 밖에서 멈춰서 돌아와도 그대로)
     if (this.hopReq && !o.fell && !tb.air) this._hop(); // (v0.095 맵 밖에서 점프)
     this.hopReq = false;
     // (v0.074 점프 착지 손상 절반) 공중에 JUMP.airT초 넘게 떠 있다 바로 선 채 내려앉으면 JUMP.landT초 동안 구르기 손상을 JUMP.land배로
@@ -1093,12 +1087,12 @@ export class Car {
 
   // 맵 밖 운전 (v0.040): 2D 물리와 같은 핸들·페달·변속 → 강체 바퀴에 줄 힘
   _offControl(dt, inp, tb) {
-    const p = this.p, dg = this.dmg, dead = !!(dg && dg.dead), hi = this.kind === 'runner' ? this.high : 0, pw = (dg ? dg.power : 1) * (1 + RUNNER.pow * hi) * (1 - FIRE.slow * this.burnK), dragK = (dg ? dg.dragK : 1) * (1 - RUNNER.drag * hi);
+    const p = this.p, dg = this.dmg, dead = !!(dg && dg.dead), hi = this.kind === 'runner' ? this.high : 0, pw = (dg ? dg.power : 1) * (1 + RUNNER.pow * hi) * (1 - FIRE.slow * this.burnK) * chasePow(this.chase), dragK = (dg ? dg.dragK : 1) * (1 - RUNNER.drag * hi);
     const sp = Math.abs(this.u);
     // (v0.043 사용자 질문 "맵 밖에서 커브 불편": 예전엔 핸들 끝 각도를 그 땅 접지에 맞춰 줄여서(풀 70%·모래 60%) 같은 만큼 돌려도 덜 돌았음
     //  → 도로와 같은 각도: 살짝 돌릴 땐 도로처럼 돌고, 끝까지 돌리면 접지가 모자라 바깥으로 밀림)
     this.muS = 1;
-    const steerMax = this.maxSteerAngle(p.mu * (dg ? dg.grip : 1));
+    const steerMax = this.maxSteerAngle(p.mu * (dg ? dg.grip : 1) * chaseGrip(this.chase));
     const rawGas = clamp(+inp.gas || 0, 0, 1), rawBrk = clamp(+inp.brake || 0, 0, 1), sIn = -clamp(inp.steer || 0, -1, 1);
     const hbOn = !dead && !inp.hold && rawGas > 0.5 && rawBrk > 0.5, hb = hbOn && this.u > p.hbMinSpeed; let slip = null; // slip: 드리프트로 버틸 각 (v0.209 맵 밖에서도 안 돌아감 — tumble.js)
     if (hb || this.sl) tb.slT = p.slide.back2; else if (tb.slT > 0) tb.slT -= dt;
@@ -1119,7 +1113,7 @@ export class Car {
     if (hbOn) { this.hbRev = throttle; if (!hb) throttle = 0; brake = 0; }
     this._boost(dt, !!inp.boost, !dead && !inp.hold && !hbOn && throttle > 0.5 && brake < 0.3 && this.gear >= 1, sp); // (v0.048)
     if (tb.air && !this.boost.on && !(this.out && this.out.hop && !this.out.jump)) this.boost.g = Math.min(1, this.boost.g + BOOST.air * dt); // 점프: 공중에 뜬 만큼
-    const bst = this._bst, bRev = this.boost.on || this.ultF > 1 ? BOOST.rev : 1;
+    const bst = this._bst, bRev = (this.boost.on || this.ultF > 1 ? BOOST.rev : 1) * chaseRev(this.chase);
     const ratio = this.ratio(), rpmWheels = (sp / p.wheelRadius) * (60 / (2 * Math.PI)) * ratio * p.finalDrive;
     // (v0.040) 자동 변속은 엔진 회전수로: 모래·흙에서 바퀴가 헛돌면 차는 느려도 엔진은 높게 돎 → 실제 자동처럼 올림
     // (예전엔 차 속도로만 봐서 모래에서 회전수 막대가 끝까지 차도 1단에 머물렀음). 바꾼 뒤 1초는 반대로 안 바꿈 (1↔2단 왔다 갔다 막기)
@@ -1145,7 +1139,7 @@ export class Car {
     const df0 = p.downforce * this.u * this.u, aF = dg ? dg.aeroF : 1, aR = dg ? dg.aeroR : 1;
     const c = this._ctl || (this._ctl = {});
     c.delta = this.delta; c.drive = drive; c.brake = brake * p.brakeForce; c.slip = slip;
-    c.df = [df0 * p.downforceFront * aF, df0 * (1 - p.downforceFront) * aR]; c.drag = p.drag * dragK; c.grip = dg ? dg.grip : 1;
+    c.df = [df0 * p.downforceFront * aF, df0 * (1 - p.downforceFront) * aR]; c.drag = p.drag * dragK; c.grip = (dg ? dg.grip : 1) * chaseGrip(this.chase);
     return c;
   }
 
@@ -1381,7 +1375,7 @@ export function swapStart(c, o) {
   c.swap = { mate: o, thief: true, t: STEAL.dur, kind: ck, high: hi };
   o.swap = { mate: c, thief: false, t: STEAL.dur, kind: vk, g, u: Math.max(0, b.u || 0) }; // (g·u: 뺏길 때 게이지·빠르기 — 새 탈것에 탈 때)
   c.kind = vk; o.kind = 'runner';
-  c.swapReq = o.swapReq = c.swapOff = o.swapOff = false; c.swapHold = true;
+  c.swapReq = o.swapReq = c.swapOff = o.swapOff = false; c.swapHold = true; armClear(c); armClear(o);
   c.steals = (c.steals || 0) + 1; o.robbed = (o.robbed || 0) + 1;
   if (!c.remote) { c.ride = null; c.downT = 0; c.slam = 0; c.flung = null; for (const k of BODY) c[k] = b[k]; c.passT = STEAL.pass; }
   if (!o.remote) { // 옆(도로 가운데 쪽)으로 끌려 나와 넘어짐
@@ -1399,7 +1393,7 @@ export function swapEnd(c, track = null, crash = false, now = false) {
   const t = S.thief ? c : S.mate, v = S.thief ? S.mate : c, T = t.swap, V = v.swap, vh = v.high || 0;
   const d = t.dmg; t.dmg = v.dmg; v.dmg = d;
   const B = t.boost; t.boost = v.boost; v.boost = B; // (v0.155 게이지는 탈것과 함께 — v0.176 새 탈것이라 뺏길 때만큼)
-  B.g = V.g ?? B.g; B.on = B.was = false; B.robotT = 0; t.robotOn = v.robotOn = false;
+  B.g = V.g ?? B.g; B.on = B.was = false; t.robotOn = v.robotOn = false; armClear(t); armClear(v);
   t.bigT = t.bigK = v.bigT = v.bigK = 0; t.skyT = 0; t.skyHold = false; t.hopReq = false;
   t.glT = t.glV = 0; t.glReq = false; t.whK = 0; t.slam = 0; // (v0.192 뺏은 탈것의 남은 것을 지움: 8비트 글리치가 끝없이 무적 · 오토바이 윌리로 꺾임 70% · 부딪힌 충격으로 돌려받자마자 넘어짐)
   t.swap = null; t.kind = T.kind; t.high = T.high; t.swapOff = v.swapOff = false;

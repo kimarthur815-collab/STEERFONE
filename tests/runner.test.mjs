@@ -6,6 +6,7 @@ import { Rails } from '../js/rails.js';
 import { buildTerrain, makeGround } from '../js/terrain.js';
 import { Car, STEAL, collideCars, rideAll, swapAll, swapStart, swapEnd } from '../js/car.js';
 import { racingLine, speedPlan, Driver } from '../js/ai.js';
+import { armAll } from '../js/classic/arm.js';
 
 const tr = new Track(); tr.rails = new Rails(tr);
 const T = buildTerrain(tr); tr.groundAt = T.heightAt; tr.ground = makeGround(tr, T);
@@ -31,7 +32,7 @@ for (const kind of ['sport', 'classic', 'horse', 'rc', 'sled']) for (const skill
   for (let t = 0; t < 12; t += dt) {
     const hold = kind === 'sport' || kind === 'sled', press = t < 0.1 || (skill && t > 1.5 && t < (hold ? 2.5 : 1.6));
     const s0 = o.trackS;
-    c.step(dt, { ...GO, boost: press }, tr); o.step(dt, c.swap ? GO : dr.control(0, [c, o]), tr); collideCars(c, o); swapAll([c, o], tr, dt, null, ev);
+    c.step(dt, { ...GO, boost: press }, tr); o.step(dt, c.swap ? GO : dr.control(0, [c, o]), tr); collideCars(c, o); swapAll([c, o], tr, dt, null, ev); armAll([c, o], tr, dt);
     if (c.swap && t0 === null) {
       t0 = t; sOld = s0; n0 = ob.n; ob.g = 1; // (뺏은 탈것 게이지가 가득 — 로봇·거대화도 쓸 수 있게)
       assert.equal(c.kind, kind); assert.equal(o.kind, 'runner'); assert.ok(c.dmg === od && o.dmg === cd, '부서짐은 탈것을 따라감'); assert.ok(c.boost === ob && o.boost === cb && cb.g < 0.01, '게이지도 탈것을 따라감 · 꽉 찬 게이지를 다 씀');
@@ -39,7 +40,7 @@ for (const kind of ['sport', 'classic', 'horse', 'rc', 'sled']) for (const skill
       assert.ok(Math.abs(Math.abs(o.trackD - c.trackD) - STEAL.side) < 0.6 && o.downT > 0, '옆에 끌려 나와 넘어짐');
       last = o.trackS;
     }
-    if (c.swap) { px = c.x; py = c.y; on += dt; let d = o.trackS - last; d -= Math.round(d / tr.length) * tr.length; run += d; last = o.trackS; if (o.down) down += dt; assert.ok(!o.boost.on, '뺏긴 쪽은 능력 없음'); if (ob.n > n0 || c.robotOn || c.big || c.sky > 0 || c.hopReq || (c.boost.on && t > 1)) used = true; }
+    if (c.swap) { px = c.x; py = c.y; on += dt; let d = o.trackS - last; d -= Math.round(d / tr.length) * tr.length; run += d; last = o.trackS; if (o.down) down += dt; assert.ok(!o.boost.on, '뺏긴 쪽은 능력 없음'); if (ob.n > n0 || c.arm || c.big || c.sky > 0 || c.hopReq || (c.boost.on && t > 1)) used = true; }
     else if (t0 !== null && t1 === null) { t1 = t; jump = Math.hypot(o.x - qx, o.y - qy); door = Math.hypot(c.x - px, c.y - py); gap = Math.hypot(c.x - o.x, c.y - o.y); assert.ok(o.swap && o.swap.come && o.kind === 'runner' && o.dmg === od && od.hp === 100 && !od.dead, '새 탈것을 기다림'); }
     else if (t1 !== null && t2 === null) { if (!o.swap) { t2 = t; jump = Math.max(jump, Math.hypot(o.x - qx, o.y - qy)); u1 = o.u; } }
     qx = o.x; qy = o.y;
@@ -48,7 +49,7 @@ for (const kind of ['sport', 'classic', 'horse', 'rc', 'sled']) for (const skill
   assert.ok(jump < 0.6, '(v0.176) 뺏긴 사람은 순간 이동하지 않음'); assert.ok(door > 0.6 && door < 2.5, '마라토너는 운전석 옆으로'); assert.ok(t2 - t1 > STEAL.come - 0.05 && t2 - t1 < STEAL.come + 2.5, `${t2 - t1}`); assert.ok(u1 > 15, `${u1}`);
   assert.ok(on > STEAL.dur - 0.1 && on < STEAL.dur + STEAL.wait + 0.1, `${on}`); assert.equal(used, skill, '두 번 누르면 그 탈것 능력 (내리지 않음)');
   assert.ok(t1 !== null && c.kind === 'runner' && o.kind === kind && c.dmg === cd && o.dmg === od && c.boost === cb && o.boost === ob, '끝나면 원래대로'); assert.ok(o.dmg.hp > 95, '새 탈것');
-  assert.ok(!c.robotOn && !o.robotOn && !(c.skyT > 0) && !(c.bigT > 0), '능력은 내릴 때 끝남');
+  assert.ok(!c.arm && !o.arm && !c.robotOn && !(c.skyT > 0) && !(c.bigT > 0), '능력은 내릴 때 끝남');
   assert.ok(down > 1 && down < 2.6 && run > 25, `달림 ${run}`); assert.equal(c.steals, 1); assert.equal(ev.length, 2); assert.ok(ev[0].on && !ev[1].on && ev[0].a === c && ev[0].b === o);
   assert.ok(o.rpm <= o.p.redline + 1 && !o.dmg.dead, '돌아온 탈것');
 }

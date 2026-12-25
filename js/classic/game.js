@@ -14,6 +14,7 @@ import { DriftPose } from '../driftpose.js';
 import { ThrowPose, poseMix } from '../ult/throwpose.js'; // (필살기 '던지기')
 import { fixLamps } from './lampfix.js';
 import { buildGuts } from './guts.js';
+import { buildArm } from './armshape.js'; // (v0.245 '로봇 팔')
 
 export const GAME = {
   urls: ['assets/classic/game-car.glb', 'assets/classic/game-car-far.glb', 'assets/classic/game-robot.glb', 'assets/classic/game-robot-far.glb', 'assets/classic/robot-run.glb'],
@@ -168,6 +169,7 @@ async function buildKit() {
   const scale = new THREE.Vector3().setFromMatrixColumn(A, 0).length();
   const feet = ['mixamorigLeftToeBase', 'mixamorigRightToeBase'];
   kit.run = { scene: rr.scene, clip: rr.animations[0], A, qG, qGi: qG.clone().invert(), jn, p0, q0i, v0: (RG.stride * scale) / RG.dur, feet, footRest: feet.map((n) => _p.setFromMatrixPosition(rr.scene.getObjectByName(n).matrixWorld).applyMatrix4(A).y) };
+  kit.arm = buildArm(kit); kit.roof = [at.get(12), at.get(63)]; // (v0.245 '로봇 팔': 팔의 그물 · 뒤로 밀리는 지붕 판과 안테나)
   // 등 (모든 클래식이 같이): 주간등·미등은 늘 조금, 해 지면 밝게
   kit.setLamps = (a) => { kit.mats.head.emissiveIntensity = 0.5 + 1.6 * a; kit.mats.tail.emissiveIntensity = 0.7 + 1.8 * a; };
   kit.setLamps(0);
@@ -241,6 +243,10 @@ class ClassicLook {
   }
 }
 
+// 로봇의 눈 (v0.245): 눈썹판 밑 어두운 틈에 가늘게. at: [옆, 앞, 윗선, 아랫선] m (클래식 좌표, 왼쪽은 뒤집음) — 얼굴 겉면을 재서 그보다 조금 앞
+const EYE = { part: 16, on: 0.78, col: [1.5, 1.85, 2.3], at: [[0.034, 0.326, 4.2555, 4.2465], [0.055, 0.315, 4.2645, 4.25], [0.075, 0.29, 4.273, 4.2535], [0.095, 0.256, 4.2815, 4.258], [0.112, 0.234, 4.2885, 4.2635], [0.124, 0.223, 4.292, 4.281]] };
+function eyeGeo(kit) { const c = kit.robot.rest[EYE.part], P = [], I = []; for (const s of [1, -1]) EYE.at.forEach(([z, x, a, b], i) => { const n = P.length / 3; P.push(x - c.x, a - c.y, z * s - c.z, x - c.x, b - c.y, z * s - c.z); if (i) I.push(n - 2, n - 1, n, n, n - 1, n + 1); }); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); return g; }
+
 // ---------- 차 한 대 ----------
 export class ClassicCar extends THREE.LOD {
   constructor(kit) {
@@ -270,6 +276,7 @@ export class ClassicCar extends THREE.LOD {
     this.addLevel(L0, 0, 0.06); this.addLevel(L1, 60, 0.06);
     this.guts = new THREE.Mesh(kit.guts.geo, kit.guts.mat); this.guts.receiveShadow = true; this._gw = 4; // (처음 몇 장은 그려서 셰이더를 미리 — 온전한 차는 껍데기에 가려 안 보임)
     this.add(this.guts);
+    this.eyes = new THREE.Mesh(kit.eyeGeo || (kit.eyeGeo = eyeGeo(kit)), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); this.eyeT = 0; rig.add(this.eyes); // (v0.245 로봇의 눈: 다 일어서면 켜짐)
     this.models = [this]; // (wreck.car가 받는 '모양' 자리 — 조각은 look.detach가 만듦)
     this.userData.look = new ClassicLook(this);
     // 달리기: 뼈 묶음을 차마다 하나씩 (장면엔 안 넣고 움직임만 셈)
@@ -301,6 +308,12 @@ export class ClassicCar extends THREE.LOD {
   setLivery(lv) { this.tint.set(lv.base || '#ffffff'); this.userData.look.color = this.tint.toArray(); }
   setWheels(spin, steer = 0) { this._drv.spin = spin; this._drv.steer = steer; }
   setLamps(a) { this.kit.setLamps(a); }
+
+  // (v0.245 '로봇 팔') 지붕이 살짝 들렸다가 뒷유리 위로 밀려 열림. k 0 닫힘 ~ 1 열림
+  openRoof(k) {
+    this.roofK = k; const c0 = this.kit.car.rest[this.kit.roof[0]], q = this._q.setFromAxisAngle(AX.z, 0.34 * k), up = 0.05 * Math.sin(Math.PI * Math.min(1, k * 1.6)); for (const i of this.kit.roof) { const b = this.carBones[i]; if (!b) continue; b.position.copy(this.kit.car.rest[i]).sub(c0).applyQuaternion(q).add(c0); b.position.x -= 1.0 * k; b.position.y += 0.02 * k + up; b.quaternion.copy(q); }
+    this.guts.visible = k > 0 || this.guts.visible;
+  }
 
   // 매 프레임 (자리·방향·바퀴를 넣은 뒤): o.robot(v0.081 변신 게이지로 켠 로봇) 쪽으로 변신, 부서진 부품, 로봇이면 똑바로 섬
   drive(o, dt, time) {
@@ -335,8 +348,9 @@ export class ClassicCar extends THREE.LOD {
     const robotOn = t > 0.02, carOn = t < 0.995;
     for (const m of this.robotMesh) m.visible = robotOn;
     for (const m of this.carMesh) m.visible = carOn;
+    this.eyeT = t > EYE.on ? this.eyeT + dt : 0; const ey = this.eyes, hb = this.robotBones[EYE.part]; ey.visible = this._gw > 0 || t > EYE.on; if (ey.visible) { ey.position.copy(hb.position); ey.quaternion.copy(hb.quaternion); ey.scale.setScalar(t > EYE.on ? hb.scale.x : 0); const e = this.eyeT, b = e < 0.05 ? 0 : e < 0.11 ? 1 : e < 0.17 ? 0.15 : 1 + 1.4 * Math.exp(-(e - 0.17) * 5); ey.material.color.setRGB(EYE.col[0] * b, EYE.col[1] * b, EYE.col[2] * b); }
     if (this._gw > 0 && dt > 0) this._gw--;
-    this.guts.visible = t === 0 && (this._gw > 0 || LOOK_IDS.some((id) => L.state[id] !== 0));
+    this.guts.visible = t === 0 && (this._gw > 0 || this.roofK > 0 || LOOK_IDS.some((id) => L.state[id] !== 0));
   }
 
   // 달리기 한 순간: 속도에 맞춰 돌린 뒤, 부품마다 붙은 뼈가 쉰 자세에서 움직인 만큼 부품도 (통째로)

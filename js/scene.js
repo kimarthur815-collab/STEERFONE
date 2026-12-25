@@ -40,6 +40,7 @@ import { RailView } from './env/railview.js';
 import { buildGantry } from './env/gantry.js';
 import { Wreck, DamageLook, flatScale } from './env/wreck.js';
 import { UltView, ULT_VIEW } from './ult/view.js'; // (필살기)
+import { ArmView } from './classic/armview.js'; // (v0.245 클래식 '로봇 팔')
 import { SKY } from './ult/ship.js';
 import { loadClassicKit, ClassicCar } from './classic/game.js';
 import { loadHorseKit, HorseCar } from './horse/horse.js';
@@ -119,7 +120,7 @@ const LID = { from: 26, rise: 0.22, gap: 0.55, back: 3, look: 0.6 }; // (v0.242 
 const CHASE_FEEL = { kmh: [40, 230], back: 0.6, up: -0.65, fov: 18, vMax: 78, blur: 1.8, blurIn: 0.27, long: 0.09, longMax: [-0.7, 1.1], lat: 0.055, latMax: 0.75, w: 5, z: 0.55 };
 // (v0.042 한 화면 2인용) 사람마다 따로인 것: 카메라·미니맵·카메라 흔들림 상태
 const AXIS_Z = new THREE.Vector3(0, 0, 1);
-const RIG_KEYS = ['car', 'cam', 'camera', '_camYaw', '_hbCam', '_camX', '_camY', '_camLift', '_spd3', '_bkK', '_flK', '_cs', '_bst', '_flash', '_ca', '_fovKick', '_hbWas', '_glWas', '_hNow', '_vMax',
+const RIG_KEYS = ['_armC', 'car', 'cam', 'camera', '_camYaw', '_hbCam', '_camX', '_camY', '_camLift', '_spd3', '_bkK', '_flK', '_cs', '_bst', '_flash', '_ca', '_fovKick', '_hbWas', '_glWas', '_hNow', '_vMax',
   'navCanvas', '_navI', '_cwK', '_cwA', '_lidK', '_small', '_rdK', '_rdT', '_rdD', '_rdL', '_rdA', '_ln', '_lnV', '_lpWas', '_thK', '_thP', '_qk', '_qt', '_thS', '_fp', '_nk', '_nf', '_ns', '_flm', '_sky', '_sky1', '_vlt'];
 // 코스 지도 (v0.170 사용자가 고른 새 화면: 판 없이 코스 전체를 선으로): 캔버스 크기, 커브로 칠 반지름·합칠 거리, 급커브 반지름, 선 굵기
 const NAV = { w: 480, h: 360, curveR: 110, merge: 40, hairpinR: 50, pad: 20, line: 9 };
@@ -668,6 +669,7 @@ export class World {
     yield 0.94;
     const film = this.desert ? sandOnRoad(this.track) : null;
     this.wreck = new Wreck({ main: this.scene, kit: this.kit, track: this.track, sand: { k: Q.sand, wind: this.treeKit.uniforms.uWindDir.value, film: film && ((i) => film[i] || 0) } }); // (v0.118 모래 튐)
+    this.armV = new ArmView(this.scene, Q.name); // (v0.245)
     this.ultV = ULT_VIEW.on ? new UltView(this.scene, Q) : null; if (this.ultV) this.wreck.icy = (i) => this.ultV.ice.at(i); // (필살기)
     yield 0.98;
     this.resize();
@@ -726,7 +728,7 @@ export class World {
   sleep() { this._off = true; this._buf = null; this.post.setSize(4, 4); if (this.cityW) this.cityW.setSize(16, 16); const s = this.sun.shadow; if (s.map) { s.map.dispose(); s.map = null; } }
 
   // 새 판: 길에 떨어진 조각·연기 치움 (차 모습은 각 차 손상이 처음으로 돌아갈 때 같이)
-  clearWreck() { this.wreck.clear(); if (this.ultV) this.ultV.clear(); }
+  clearWreck() { this.wreck.clear(); this.armV.clear(); if (this.ultV) this.ultV.clear(); }
 
   // (v0.071 처음 화면은 노을) 서킷은 '낮 고정'이라 처음 화면 동안만 해를 풀어 노을로, 나가면 다시 낮
   lobbySun(on) {
@@ -951,6 +953,7 @@ export class World {
   // 클래식 모양을 다 불러옴: 지금 레이스의 클래식 차를 바꿔 그림
   _classicReady() {
     if (this.gone) return;
+    this.armV.warm = 4;
     if (this._opp) this.setOpponents(this._opp.n, this._opp.liveries, this._opp.kinds);
     if (this.meOut) this._meOutside();
     if (this._ghKind && !this.ghost) this.setGhost(this._ghKind);
@@ -1815,7 +1818,7 @@ export class World {
     }
     if (D) this._swExtra(shared ? dt : 0); // (v0.153 자리 뺏기 움직임)
     if (shared) this._ghost(opt.ghost || null, dt, car); // (v0.103)
-    if (shared) { const L = [[mo, meV], ...others.map((o, k) => [opp[k], o && !o.hide ? o : null])]; this._operators(L, dt, !!opt.show); if (!this.pick) { this._skillFx(L, dt); if (this.ultV) { this.ultV.dc = dc; this.ultV.update(L, dt, this.wreck, this.post.exposure * (this.cityW ? 1.25 : 1)); } } else if (this.rcWave) this.rcWave.update(dt); for (const [g] of L) if (g && g.rc) g.showOp = !!(this.pick || opt.show); } // (v0.131)
+    if (shared) { const L = [[mo, meV], ...others.map((o, k) => [opp[k], o && !o.hide ? o : null])]; this._operators(L, dt, !!opt.show); this.armV.update(L, dt, this.wreck, this.pick ? null : this.wreck.track); if (!this.pick) { this._skillFx(L, dt); if (this.ultV) { this.ultV.dc = dc; this.ultV.update(L, dt, this.wreck, this.post.exposure * (this.cityW ? 1.25 : 1)); } } else if (this.rcWave) this.rcWave.update(dt); for (const [g] of L) if (g && g.rc) g.showOp = !!(this.pick || opt.show); } // (v0.131)
     // (v0.080) 3인칭 카메라가 따라가는 차가 클래식 로봇이면 카메라를 위·뒤로 (키 4.6m)
     const fm = split || watchOut ? opp[watch] : mo; if (fm && fm.bike) fm.userData.look.eyeT = this.wreck.t; // (eyeT: 이 오토바이를 바로 뒤에서 보는 화면이 있음 — 2P·관전에서도 뒷불 빛 꼬리를 짧게, js/bike/fx.js)
     this._tall = fm && fm.classic ? this.classicKit.tf.robotK(fm.k) : fm && fm.horse ? 0.16 : fm && fm.sled ? 0 : fm && fm.rc ? 0.1 * (fm.big - 1) : 0; this._small = (this._small || 0) + ((fm && fm.rc ? 1 - Math.min(1, (fm.big - 1) / 5) : fm && fm.runner ? 0.3 : fm && fm.bike ? 0.15 : 0) - (this._small || 0)) * (1 - Math.exp(-dc * 8)); // (v0.095 말: 차보다 커서 카메라를 조금 위로)
@@ -1845,7 +1848,8 @@ export class World {
       if (this._nk + this._nf > 0.003) { const k = this._nk, f = this._nf, p = this.cam.position; p.z += NEON_CAM.back * k - NEON_CAM.near * f; p.y += NEON_CAM.up * k - NEON_CAM.low * f; k3.pitch += NEON_CAM.pitch * k + NEON_CAM.look * f; neonYaw = NEON_CAM.yaw * k * this._ns; p.x += NEON_CAM.side * k * this._ns; }
     }
     const thYaw = this._throwCam(fm && fm.classic ? (split || watchOut ? others[watch] : meV) : null, k3, dc); // (필살기 '던지기')
-    this.cam.rotation.set(k3.pitch, thYaw + neonYaw, this.viewRoll); // (폰 한 대 모드: 폰을 돌려도 세상은 수평)
+    const armYaw = this.armV.cam(opt.jump || opt.pick || opt.show || opt.crash || opt.own ? null : fm, this._armC || (this._armC = {}), this.cam.position, dc); // (v0.245 '로봇 팔')
+    this.cam.rotation.set(k3.pitch + (this._armC.p || 0), thYaw + neonYaw + armYaw, this.viewRoll); // (폰 한 대 모드: 폰을 돌려도 세상은 수평)
     const ln = bikeTilt(this, fm && fm.bike ? fm.lean * (1 - fm.fall) : 0, dc, this.camK || 1);
     if (ln) { // (v0.162) 바퀴가 땅에 닿은 앞뒤 축을 중심으로 카메라 자리와 방향을 같이 돌림
       const c = Math.cos(ln), s = Math.sin(ln), p = this.cam.position, x = p.x, y = p.y; p.x = x * c - y * s; p.y = x * s + y * c;

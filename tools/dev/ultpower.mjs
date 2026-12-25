@@ -12,14 +12,15 @@ import { racingLine, speedPlan, Driver, AI, parkInput } from '../../js/ai.js';
 import { Race, gridSpot } from '../../js/race.js';
 import { CarStats } from '../../js/score.js';
 import { ownerAll } from '../../js/rc/owner.js';
+import { chaseAll } from '../../js/chase.js';
 import { towHit } from '../../js/sled/tow.js';
 import { aiReact, launchFor } from '../../js/start.js';
 import { VEHICLES } from '../../js/vehicles.js';
 import { ultReset, ultAll, ULT } from '../../js/ult/ult.js';
-import { VOLT } from '../../js/ult/volt.js'; import { RAID } from '../../js/ult/raid.js'; import { FIRE } from '../../js/ult/sport.js'; import { HERD } from '../../js/ult/horse.js'; import { ICE } from '../../js/ult/sled.js'; import { THROW } from '../../js/ult/classic.js'; import { EJECT } from '../../js/ult/bike.js'; import { RUSH } from '../../js/ult/runner.js';
+import { VOLT } from '../../js/ult/volt.js'; import { RAID } from '../../js/ult/raid.js'; import { FIRE } from '../../js/ult/sport.js'; import { HERD } from '../../js/ult/horse.js'; import { ICE } from '../../js/ult/sled.js'; import { MORPH, THROW } from '../../js/ult/classic.js'; import { ARM, armAll } from '../../js/classic/arm.js'; import { EJECT } from '../../js/ult/bike.js'; import { RUSH } from '../../js/ult/runner.js';
 
 // 값을 바꿔서 재 보기: SET='rc.run=4.3,rc.dur=6.3' node tools/dev/ultpower.mjs rc 20
-for (const e of (process.env.SET || '').split(',').filter(Boolean)) { const [k, v] = e.split('='), [o, n, i] = k.split('.'), D = { rc: VOLT, bit: RAID, sport: FIRE, horse: HERD, sled: ICE, classic: THROW, bike: EJECT, runner: RUSH }[o]; if (i !== undefined) D[n][i] = +v; else D[n] = +v; if (n === 'dur') ULT[o].dur = +v; }
+for (const e of (process.env.SET || '').split(',').filter(Boolean)) { const [k, v] = e.split('='), [o, n, i] = k.split('.'), D = { rc: VOLT, bit: RAID, sport: FIRE, horse: HERD, sled: ICE, classic: MORPH, thr: THROW, arm: ARM, bike: EJECT, runner: RUSH }[o]; if (i !== undefined) D[n][i] = +v; else D[n] = +v; if (n === 'dur' && ULT[o]) ULT[o].dur = +v; }
 
 const [kinds = 'all', num = '20', seed0 = '1', after = '20'] = process.argv.slice(2), dt = 1 / 240, held = { steer: 0, gas: 0, brake: 1, hold: true }, KS = Object.keys(VEHICLES);
 let s = 1; Math.random = () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -31,9 +32,9 @@ function play(id, kind, seed, on) {
   let used = -1; const end = T0 + 9 + +after; for (let n = 0; race.time < (used >= 0 ? used + +after : end); n++) {
     const P = race.racers.map((r) => race.progress(r)); cars.forEach((c, k) => { const d = D[k]; if (c.dmg.dead) { if ((c.deadT += dt) < (c.canContinue ? 1.1 : 5)) { c.step(dt, parkInput(c, tr, park[k]), tr); return; } c.deadT = 0; if (c.canContinue) c.continueHere(tr); else { c.resetToTrack(tr); c.dmg.revive(); c.safeT = 2; } d.stuckT = d.backT = 0; d.side = 0; } if (!d.go) { if (race.time < d.react) { c.step(dt, held, tr); return; } d.go = true; c.launchT = launchFor(d.react); } c.step(dt, d.control(0, cars), tr); if (!(c.ownT > 0)) d.watchdog(dt, race.time); });
     draftAll(cars); for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++) if (collideCars(cars[a], cars[b]) > 0.3) { cars[a].stats.contact(cars[b].meta.id, race.time); cars[b].stats.contact(cars[a].meta.id, race.time); }
-    for (const c of cars) if (c.tow) for (const o of cars) if (o !== c) towHit(c, o); rideAll(cars, tr); swapAll(cars, tr, dt, null, []); kickAll(cars, dt, null, []); ownerAll(cars, tr, dt, []);
+    for (const c of cars) if (c.tow) for (const o of cars) if (o !== c) towHit(c, o); rideAll(cars, tr); swapAll(cars, tr, dt, null, []); kickAll(cars, dt, null, []); armAll(cars, tr, dt, null, [], race.time); ownerAll(cars, tr, dt, []);
     if (on && race.time >= T0) { if (!me.ult) { ultReset(me); me.ult.g = 1; me.g0 = 1; } me.ult.g = used >= 0 ? 0 : 1; X.now += dt; X.t = race.time; ultAll(cars, tr, dt, X); if (X.ev.splice(0).length && used < 0) { used = race.time; me.hp0 = cars.map((c) => c.dmg.hp); } }
-    if (process.env.TRACE && n % 120 === 0 && race.time > T0 - 1) (play.tr = play.tr || []).push([on ? 1 : 0, +race.time.toFixed(1), Math.round(race.progress(race.racers[0])), Math.round(me.kmh), used >= 0 ? +(race.time - used).toFixed(1) : -1, cars.slice(1).map((c, k) => Math.round(race.progress(race.racers[k + 1]))).join('/')]); race.update(dt); race.racers.forEach((r, k) => { cars[k].stats.update(dt, cars[k], race.time, tr); }); if (!on && used < 0 && play.at >= 0 && race.time >= play.at) used = play.at; // (안 쓴 판은 쓴 판과 같은 때까지)
+    if (process.env.TRACE && n % 120 === 0 && race.time > T0 - 1) (play.tr = play.tr || []).push([on ? 1 : 0, +race.time.toFixed(1), Math.round(race.progress(race.racers[0])), Math.round(me.kmh), used >= 0 ? +(race.time - used).toFixed(1) : -1, cars.slice(1).map((c, k) => Math.round(race.progress(race.racers[k + 1]))).join('/')]); race.update(dt); chaseAll(cars, (c) => race.progress(race.racer(c)), dt); race.racers.forEach((r, k) => { cars[k].stats.update(dt, cars[k], race.time, tr); }); if (!on && used < 0 && play.at >= 0 && race.time >= play.at) used = play.at; // (안 쓴 판은 쓴 판과 같은 때까지)
   }
   play.at = on ? used : -1; const P = race.racers.map((r) => race.progress(r)); return { used, me: P[0], ot: (P[1] + P[2] + P[3]) / 3, rank: 1 + P.slice(1).filter((p) => p > P[0]).length, hp: cars.slice(1).reduce((a, c) => a + (c.dmg.dead ? 100 : 100 - c.dmg.hp), 0) / 3 };
 }

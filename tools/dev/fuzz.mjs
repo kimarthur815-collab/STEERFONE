@@ -3,6 +3,7 @@
 import { MAPS } from '../../js/maps.js';
 import { makeTrack } from '../../js/maketrack.js';
 import { Car, collideCars, draftAll, rideAll, swapAll, kickAll } from '../../js/car.js';
+import { armAll } from '../../js/classic/arm.js';
 import { Rails } from '../../js/rails.js';
 import { buildTerrain, makeGround } from '../../js/terrain.js';
 import { buildObstacles } from '../../js/obstacles.js';
@@ -10,6 +11,7 @@ import { racingLine, speedPlan, Driver, AI, parkInput } from '../../js/ai.js';
 import { Race, gridSpot } from '../../js/race.js';
 import { CarStats, scoreRace } from '../../js/score.js';
 import { ownerAll } from '../../js/rc/owner.js';
+import { chaseAll } from '../../js/chase.js';
 import { towHit } from '../../js/sled/tow.js';
 import { aiReact, launchFor } from '../../js/start.js';
 import { VEHICLES } from '../../js/vehicles.js';
@@ -49,8 +51,8 @@ for (let g = +seed0; g < +seed0 + +num; g++) {
     draftAll(cars);
     for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++) if (collideCars(cars[a], cars[b]) > 0.3) { cars[a].stats.contact(cars[b].meta.id, race.time); cars[b].stats.contact(cars[a].meta.id, race.time); }
     for (const c of cars) if (c.tow) for (const o of cars) if (o !== c) towHit(c, o);
-    rideAll(cars, tr); swapAll(cars, tr, dt, (c) => !race.racer(c).done, []); kickAll(cars, dt, (c) => !race.racer(c).done, []); ownerAll(cars, tr, dt, []);
-    race.update(dt); race.racers.forEach((r, k) => { if (r.done) cars[k].stats.finish(); else cars[k].stats.update(dt, cars[k], race.time, tr); });
+    rideAll(cars, tr); swapAll(cars, tr, dt, (c) => !race.racer(c).done, []); kickAll(cars, dt, (c) => !race.racer(c).done, []); armAll(cars, tr, dt, (c) => !race.racer(c).done, [], race.time); ownerAll(cars, tr, dt, []);
+    race.update(dt); chaseAll(cars, (c) => race.progress(race.racer(c)), dt); race.racers.forEach((r, k) => { if (r.done) cars[k].stats.finish(); else cars[k].stats.update(dt, cars[k], race.time, tr); });
     // 살피기
     cars.forEach((c, k) => {
       const w = W[k], r = race.racers[k], P = race.progress(r), tp = c.teleported || 0, ex = `${k < H ? '사람' : 'AI'} ${c.kind} s=${c.trackS.toFixed(0)} d=${c.trackD.toFixed(1)} z=${c.z.toFixed(1)} u=${c.u.toFixed(1)}`;

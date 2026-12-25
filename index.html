@@ -51,14 +51,14 @@ window.__again = function () {
   location.replace(new URL('open.html' + q + location.hash, location.href).href);
 })();
 </script>
-<link rel="stylesheet" href="dist/game.css?v=864d6803">
+<link rel="stylesheet" href="dist/game.css?v=97d7a37b">
 <script id="lobby-pick">
 // (v0.210 사용자 "1,2 랜덤으로 나오게", "지금도 나오게") 처음 화면 사진: 들어올 때마다 셋 중 하나 — 1 노을 해안(그대로) · 2 사막, 다 같이 달려오기 · 3 도시, 사람이 앞장. 2·3에는 왼쪽 아래에 한 줄이 같이 (css/style.css .say)
 (function () { var i = Math.floor(Math.random() * 3), l = document.createElement('link'); window.__lobby = ['img/ui/lobby.webp?v=a5804194', 'img/ui/lobby2.webp?v=7ce238c3', 'img/ui/lobby3.webp?v=ee0140d4'][i];
   l.rel = 'preload'; l.as = 'image'; l.href = window.__lobby; document.head.appendChild(l); document.documentElement.classList.add('lb' + (i + 1)); })();
 </script>
 <script defer src="vendor/peerjs.min.js?v=7604d8c3"></script>
-<script type="module" src="dist/game.js?v=382078af" onerror="__again()"></script>
+<script type="module" src="dist/game.js?v=9750ad39" onerror="__again()"></script>
 <link rel="stylesheet" href="fonts/pretendard/pretendardvariable-dynamic-subset.css?v=2973bcae" media="print" onload="this.media='all'">
 </head>
 <body>

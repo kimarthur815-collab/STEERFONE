@@ -1,6 +1,6 @@
 // 탈것 고르기 무대 (v0.098 사용자 요청 "탈 것 선택창 … 왼쪽에 탈 것 외형같은 거 뜨게", '능력도 … 누르면 능력 나오게 3d에서')
 //   (v0.170 새 화면) 빛나는 받침대를 없애고 맵 안의 트인 땅에 그냥 세워 둠 — 낮은 햇빛과 진짜 그림자. 탈것이 도는 게 아니라 카메라가 둘레를 천천히 돎 (끌면 따라 돎),
-//   바꾸면 화면이 잠깐 어두워졌다 새 탈것, 능력을 누르면 그 자리에서 보여 줌 (스포츠카 = 부스트 불길, 클래식 = 로봇 변신, 말 = 점프 …)
+//   바꾸면 화면이 잠깐 어두워졌다 새 탈것, 능력을 누르면 그 자리에서 보여 줌 (스포츠카 = 부스트 불길, 클래식 = 로봇 팔, 말 = 점프 …)
 //   카메라는 화면의 빈자리(frame: 화면에 대한 비율)에 탈것이 꽉 차게 스스로 맞춤 — 넓은 화면·폰 화면 모두
 import * as THREE from 'three';
 import { Damage } from '../damage.js';
@@ -22,7 +22,7 @@ export const STAGE = {
   sway: 0.26, swayW: 0.22, idle: 2.2, // 저절로 천천히 왔다 갔다 하는 폭(rad)·빠르기, 손을 떼고 제자리로 돌아가기 시작할 때까지 (초)
   key: 150, keyAng: 0.46, env: 1.12, // 등 세기·폭 (rad), 하늘빛이 탈것에 비치는 세기
   // 탈것마다: top 꼭대기 높이 (받침대 앞 끝부터 여기까지 빈자리에 들어오게, m), eye 카메라 높이 (받침대 위 m)
-  view: { sport: { top: 1.3, eye: 1.35 }, classic: { top: 1.5, eye: 1.4 }, horse: { top: 2.8, eye: 1.4 }, robot: { top: 5.5, eye: 1.5 }, jump: { top: 5.05, eye: 1.6 }, rc: { top: 1.95, eye: 1.15 }, runner: { top: 2.1, eye: 1.2 }, steal: { top: 2.3, eye: 1.5 }, giant: { top: 3.9, eye: 1.5 }, sled: { top: 2.9, eye: 1.5 }, soar: { top: 5.4, eye: 1.6 }, bike: { top: 1.85, eye: 1.2 }, wheelie: { top: 2.55, eye: 1.3 }, bit: { top: 1.45, eye: 1.35 } },
+  view: { sport: { top: 1.3, eye: 1.35 }, classic: { top: 1.5, eye: 1.4 }, horse: { top: 2.8, eye: 1.4 }, arm: { top: 2.75, eye: 1.55 }, jump: { top: 5.05, eye: 1.6 }, rc: { top: 1.95, eye: 1.15 }, runner: { top: 2.1, eye: 1.2 }, steal: { top: 2.3, eye: 1.5 }, giant: { top: 3.9, eye: 1.5 }, sled: { top: 2.9, eye: 1.5 }, soar: { top: 5.4, eye: 1.6 }, bike: { top: 1.85, eye: 1.2 }, wheelie: { top: 2.55, eye: 1.3 }, bit: { top: 1.45, eye: 1.35 } },
   wide: 1.12, // 빈자리 폭보다 이만큼 넓어도 됨
   swap: { off: 0.13, on: 0.5 }, // 바꿀 때 조명이 꺼지고 켜지는 시간 (초)
   wait: 60, // 모양이 오길 기다리는 시간 (초)
@@ -30,7 +30,7 @@ export const STAGE = {
 // 능력 시범 (초)
 const DEMO = {
   sport: { dur: 4.3, on: [0.6, 3.4], yaw: PI + 0.66 },
-  classic: { dur: 6.4, on: [0.15, 4.7], run: [2.2, 4.2], yaw: 0.34 },
+  classic: { dur: 4.4, open: 0.3, fire: 0.78, grab: 1.0, let: 2.3, home: 3.1, far: 3.1, go: 0.8, yaw: 0.27 }, // (v0.245 '로봇 팔': 지붕이 열림 · 쏨 · 바닥을 움켜쥠 · 놓음 · 다 접힘, 손이 닿는 데 m, 끌려 나가는 m)
   // (v0.161 사용자 "마라토너 자리뺏기 선택화면에서 볼 때 제대로 나오게" — 예전엔 옛 능력 '얻어 타기'가 그대로 나왔음) dip 불이 깜빡하는 때 · jump 뛰어드는 때(leap초) · out 레이서가 끌려 나오는 초 · up 레이서가 일어나는 때 · boost 뺏은 차로 부스트 · side·me·he 차 옆 자리 (왼쪽 +, 앞 +, m)
   runner: { dur: 6.4, dip: [0.3, 5.8], jump: 1.3, leap: 0.6, out: 0.45, up: 2.7, turn: 2.55, boost: [3.15, 5.4], side: -1.72, me: 0.75, he: -0.95, yaw: 0.5, yaw2: PI - 0.95 },
   rc: { dur: 4.6, on: [0.7, 3.6], run: [0.2, 3.9], yaw: 0.5 },
@@ -110,7 +110,7 @@ export class PickStage {
     this.demo = { t: 0, k: this.kind, air: false }; this.yawT = null; this.drag = null;
     return true;
   }
-  _end() { this.demo = null; Object.assign(this.v, { boost: false, robot: false, air: false, inGas: 0, rpm: 0, wu: 0, pitch: 0, x: this.x, y: this.y, z: this.z, delta: 0, press: 0, hide: false, big: false, sky: 0, whl: undefined, gl: false }); if (this.prop) this.prop.visible = this.racer.visible = false; if (this.shP) for (const m of this.shP) m.visible = false; }
+  _end() { this.demo = null; Object.assign(this.v, { boost: false, robot: false, arm: 0, air: false, inGas: 0, rpm: 0, wu: 0, pitch: 0, x: this.x, y: this.y, z: this.z, delta: 0, press: 0, hide: false, big: false, sky: 0, whl: undefined, gl: false }); if (this.prop) this.prop.visible = this.racer.visible = false; if (this.shP) for (const m of this.shP) m.visible = false; }
   propLv(W) { return W.oppLv(this.lv); }
   get demoDur() { return DEMO[this.kind].dur; }
 
@@ -167,11 +167,12 @@ export class PickStage {
       if (hit(D.on[0])) this.sounds.push({ k: 'boost-start', gain: 1, rate: 1 });
       this._burnout(dt, k);
     } else if (d.k === 'classic') {
-      const was = v.robot; v.robot = t >= D.on[0] && t < D.on[1];
-      if (v.robot !== was) this.sounds.push({ k: 'transform', gain: 1, rate: v.robot ? 1 : 1.12 });
-      v.wu = t < D.on[1] ? 12.5 * ease(D.run[0], D.run[0] + 0.5, t) * (1 - ease(D.run[1] - 0.4, D.run[1], t)) : 0;
-      this.shake = 0.25 * (v.wu > 2 ? 1 : 0);
-      this.gauge = 1 - ease(D.on[0] + 1.5, D.on[1], t);
+      // (v0.245) 지붕이 열리며 팔이 서고 → 손이 날아가 받침대 앞 바닥을 움켜쥠 → 줄을 감아 차가 앞으로 끌려 나감 → 손이 돌아와 접히고 차는 제자리로
+      v.arm = t < D.open || t >= D.home ? 0 : t < D.fire ? Math.max(0.001, (0.46 * (t - D.open)) / (D.fire - D.open)) : t < D.grab ? 0.46 + (0.54 * (t - D.fire)) / (D.grab - D.fire) : t < D.let ? 1 + 0.36 * (t - D.grab) : Math.min(2.999, 2.001 + (t - D.let) / (D.home - D.let)); v.armO = -1; v.armFar = D.far;
+      const p = ease(D.grab + 0.05, D.let - 0.25, t) * (1 - ease(D.home - 0.2, D.dur - 0.1, t)), f = D.go * p, c = Math.cos(v.heading), s = Math.sin(v.heading), b = ease(D.grab, D.grab + 0.2, t) * (1 - ease(D.let - 0.4, D.let, t)); v.x = this.x + c * f; v.y = this.y + s * f;
+      v.wu = 26 * b - 2.4 * ease(D.home - 0.2, D.home + 0.2, t) * (1 - ease(D.dur - 0.5, D.dur - 0.1, t)); v.pitch = -0.02 * b; this._burnout(dt, b); this.shake = Math.max(0.5 * b, damp(this.shake, 0, 7, dt));
+      if (hit(D.open)) this.sounds.push({ k: 'arm-fire', gain: 0.5, rate: 0.8 }); if (hit(D.fire)) this.sounds.push({ k: 'arm-fire', gain: 0.9, rate: 1.1 }); if (hit(D.grab)) { this.sounds.push({ k: 'arm-grab', gain: 0.9, rate: 1 }); this.shake = 1; } if (hit(D.let)) this.sounds.push({ k: 'arm-back', gain: 0.9, rate: 0.9 });
+      this.gauge = 1 - 0.5 * ease(D.open, D.open + 0.25, t);
     } else if (d.k === 'runner') { this._steal(D, t, dt, hit);
     } else if (d.k === 'sled') { // (v0.142) 달리다 둥실 떠올라 살짝 흔들리며 날다 사뿐히 내려앉음
       const k = ease(D.up, D.up + 0.9, t) * (1 - ease(D.down, D.down + 0.9, t)); v.wu = 11 * ease(0.1, 0.8, t) * (1 - ease(D.down + 0.8, D.dur, t)); v.sky = k; v.z = this.z + D.h * k + 0.12 * k * Math.sin(t * 3.2); v.pitch = 0.16 * (ease(D.up, D.up + 0.4, t) * (1 - ease(D.up + 0.4, D.up + 1, t))) - 0.1 * (ease(D.down, D.down + 0.4, t) * (1 - ease(D.down + 0.4, D.down + 1, t)));
@@ -259,7 +260,7 @@ export class PickStage {
     const S = STAGE, W = this.world, F = this.frame, asp = W.camera.aspect, T = Math.tan((S.fov * PI) / 360), d = this.demo, c = this.cam;
     // 보는 크기·높이: 로봇일 땐 키에 맞춰, 말이 뛸 땐 조금 물러나 위를 봄
     let to = S.view[this.kind];
-    if (d && d.k === 'classic') { const k = this.robotK = W.classicKit ? W.classicKit.tf.robotK(W.meOut.k || 0) : 0; to = mixV(to, S.view.robot, k); }
+    if (d && d.k === 'classic') to = mixV(to, S.view.arm, ease(0.1, 0.6, d.t) * (1 - ease(3.0, 3.6, d.t)));
     if (d && d.k === 'runner') to = mixV(to, S.view.steal, ease(0.3, 1.0, d.t) * (1 - ease(5.6, 6.2, d.t)));
     if (d && d.k === 'sled') to = mixV(to, S.view.soar, ease(0.6, 1.5, d.t) * (1 - ease(3.8, 4.7, d.t)));
     if (d && d.k === 'rc') to = mixV(to, S.view.giant, ease(0.4, 1.0, d.t) * (1 - ease(3.6, 4.2, d.t)));

@@ -7,11 +7,11 @@ import { along, where, throwable, syncClock, easeIn } from './classic.js';
 import { safeV, fling, bend, EJECT } from './bike.js';
 
 export const VOLT = {
-  dur: 6.0, charge: 0.85, run: 4.2, fuse: 0.22, // 켜져 있는 초 · 전기를 밀어 넣는 초 · 안 눌러도 저절로 터지기 시작하는 때 · 누른 뒤 터지기까지 초 (그동안 24m쯤 더 달림)
-  top: 111.2, grip: 34, floor: 29, acc: [115, 64], stop: 56, // 가장 빠르게 m/s (시속 400km) · 굽이에서 버티는 옆 힘 m/s² · 아무리 굽어도 이만큼은 m/s · 치고 나가는 힘과 굽이 앞에서 줄이는 힘 m/s² · 완주한 뒤 줄이는 힘
+  dur: 12.7, charge: 0.85, run: 10.85, fuse: 0.22, // 켜져 있는 초 · 전기를 밀어 넣는 초 · 안 눌러도 저절로 터지기 시작하는 때 · 누른 뒤 터지기까지 초 (그동안 24m쯤 더 달림)
+  top: 111.2, grip: 22, floor: 25, acc: [115, 64], stop: 56, // 가장 빠르게 m/s (시속 400km) · 굽이에서 버티는 옆 힘 m/s² · 아무리 굽어도 이만큼은 m/s · 치고 나가는 힘과 굽이 앞에서 줄이는 힘 m/s² · 완주한 뒤 줄이는 힘
   side: 17, edge: 1.1, // 핸들로 옆으로 가는 m/s · 벽에서 이만큼 안쪽까지
   zap: { s: 5, d: 5.0, again: 1.6, hp: 7, k: 0.16 }, // 전기가 튀는 거리 [앞뒤, 옆] m · 같은 차에 다시 튀기까지 초 · 내구도 % · 튕기는 세기 0~1
-  r: 28, kill: 9, hp: [14, 50], wreck: 27, // 폭발이 닿는 반지름 m · 이 안에 있던 차는 같이 리타이어 m · 그 밖의 내구도 % [끝, 가운데] · 부서진 제 차가 앞으로 날아가는 빠르기 m/s
+  r: 17, kill: 6, hp: [10, 42], late: 6, size: 0.45, wreck: 27, // 폭발이 닿는 반지름 m · 이 안에 있던 차는 같이 리타이어 m · 그 밖의 내구도 % [끝, 가운데] · AI: 이만큼 달린 뒤에는 한 대만 휘말려도 터뜨림 초 · 폭발 그림의 크기 (오토바이 폭탄이 1) · 부서진 제 차가 앞으로 날아가는 빠르기 m/s
   again: 0.25, after: 1.0, ai: [8, 170], // 달린 지 이만큼 지나면 한 번 더 눌러 터뜨릴 수 있음 (초) · 끝난 뒤에도 안 부딪히는 초 · AI: 이 거리에 앞차가 있으면 씀 m
 };
 const TAU = Math.PI * 2, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), sm = (x) => { const k = clamp(x, 0, 1); return k * k * (3 - 2 * k); }, wrap = (a) => a - Math.round(a / TAU) * TAU;
@@ -72,7 +72,7 @@ export function voltStep(c, cars, track, dt, X) {
   }
   if (S.ph === 1) {
     // AI: 앞차 옆을 스치게 비켜 감 · 폭발에 둘 넘게 휘말리거나, 앞에 더 없거나 오래 달렸으면 하나라도 휘말릴 때 터뜨림
-    if (!c.remote && c.autoReturn && (S.tick = (S.tick || 0) - dt) <= 0) { S.tick = 0.12; let b = null, bd = 150; for (const e of cars) { if (!live(e, c, X)) continue; const d = gapTo(L, e.trackS, c.trackS); if (d > 3 && d < bd) { bd = d; b = e; } } const n = voltCatch(c, cars, track, X), k = voltCatch(c, cars, track, X, V.kill); if (b && bd < 70) { const w = track.wallHalf - V.edge, d = b.trackD || 0; S.aim = clamp(d + (d > 0 ? -2.6 : 2.6), -w, w); } else S.aim = 0; if (k >= 2 || (n >= 2 && k) || (n && !b) || (k && S.t > V.charge + 1.6)) voltAgain(c); }
+    if (!c.remote && c.autoReturn && (S.tick = (S.tick || 0) - dt) <= 0) { S.tick = 0.12; let b = null, bd = 150; for (const e of cars) { if (!live(e, c, X)) continue; const d = gapTo(L, e.trackS, c.trackS); if (d > 3 && d < bd) { bd = d; b = e; } } const n = voltCatch(c, cars, track, X), k = voltCatch(c, cars, track, X, V.kill); if (b && bd < 70) { const w = track.wallHalf - V.edge, d = b.trackD || 0; S.aim = clamp(d + (d > 0 ? -2.6 : 2.6), -w, w); } else S.aim = 0; if (k >= 2 || (n >= 3 && k) || (k && S.t > V.charge + V.late)) voltAgain(c); }
     for (const e of cars) {
       if (!live(e, c, X) || S.t - (S.hit.get(e) ?? -9) < V.zap.again) continue; const d = gapTo(L, e.trackS, c.trackS), dd = (e.trackD || 0) - (c.trackD || 0); if (Math.abs(d) > V.zap.s + e.p.halfLength || Math.abs(dd) > V.zap.d || Math.abs(e.z - c.z) > 3) continue;
       S.hit.set(e, S.t); e.zaps = (e.zaps || 0) + 1; e.zapT = 1.2; c.shocks = (c.shocks || 0) + 1; if (c.meta && e.stats) e.stats.contact(c.meta.id, X ? X.t : 0); if (!e.remote) { e.touched = true; fling(e, track, c, { k: V.zap.k, sd: Math.abs(dd) > 0.3 ? Math.sign(dd) : (e.trackD || 0) > 0 ? -1 : 1, fw: 1, side: true, hp: V.zap.hp }); }

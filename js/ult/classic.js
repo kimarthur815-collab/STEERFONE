@@ -1,15 +1,21 @@
-// 클래식 필살기 '던지기' (사용자가 고른 것 "예전 것 중 추천은 클래식" — 로봇이 앞차를 집어 던짐):
-//   누르면 뛰어오르며 로봇으로 변해 앞차 바로 뒤에 내려앉고, 꽁무니를 움켜쥐어 머리 위로 넘겨 뒤로 내던짐.
-//   던져진 차는 공중에서 두 바퀴 돌고 뒤쪽 길에 바퀴로 내려앉아 휘청거리며 다시 달림. 던진 로봇은 dur초가 될 때까지 그대로 달리며 밟고 지나감 (js/car.js ROBOT)
-//   앞에 던질 차가 없거나 터널 안이면 안 켜짐 (게이지 그대로). 뛰어드는 사이에 못 던지게 되면(로봇으로 변함·점프대에서 뜀) 게이지를 돌려줌
+// 클래식 필살기 '변신' (v0.245 사용자 "그리고 클래식 궁을 변신으로 하고 발동능력을 다르게 바꾸자" — v0.244까지는 필살기가 '던지기', 변신은 발동 능력이었음. 이제 발동 능력은 '로봇 팔': js/classic/arm.js)
+//   누르면 달리는 채로 로봇으로 일어섬 (MORPH.dur초: 부스트처럼 밀리고 · 무적 · 다른 차를 밟으면 납작 + 내구도 −50% — js/car.js collideCars)
+//   로봇인 동안 한 번 더 누르면 앞차를 집어 던짐 (한 번 변신에 한 번): 뛰어올라 앞차 바로 뒤에 내려앉고, 꽁무니를 움켜쥐어 머리 위로 넘겨 뒤로 내던짐.
+//   던져진 차는 공중에서 두 바퀴 돌고 뒤쪽 길에 바퀴로 내려앉아 휘청거리며 다시 달림
+//   앞에 던질 차가 없거나 터널 안이면 안 던져짐. 뛰어드는 사이에 못 던지게 되면(로봇으로 변함·점프대에서 뜀) 그냥 내려앉고 다시 던질 수 있음
 // 순수 JS (물리·시험·그림이 같이 씀). 손이 가는 길을 여기서 정하고 로봇의 팔이 그 길을 따라감 (js/ult/throwpose.js). 값은 임시값
+export const MORPH = {
+  dur: 10, force: 1.5, // 로봇인 초 · 미는 힘 배율 (부스트와 같음)
+  up: 1.2, left: 1.3, // 변신한 지 이만큼 지나면 던질 수 있음 (다 일어선 뒤) · 던진 뒤에도 이만큼은 더 로봇 (초)
+  ai: [6, 70], // AI: 이 거리에 앞차가 있으면 변신 m
+};
 export const THROW = {
-  dur: 4.2, ahead: [1, 60], side: 13, // 켜져 있는 초 · 앞 몇 m까지 · 옆으로 몇 m까지
+  ahead: [1, 60], side: 13, // 앞 몇 m까지 · 옆으로 몇 m까지
   leap: [0.42, 0.62], leapV: 80, hop: 2.4, stand: 1.35, // 뛰어드는 초 [가까울 때, 멀 때] · 1초에 좁히는 m · 뛰는 높이 m · 꽁무니에서 이만큼 뒤에 섬 m
   grip: 0.18, swing: 0.62, // 움켜쥐는 초 · 들어서 넘기는 초
   back: 26, up: 6, g: 13, turns: 2, keep: 9, land: 0.8, // 로봇에서 뒤로 m/s · 위로 m/s · 떨어지는 빠르기 m/s² · 바퀴로 설 때까지 모두 몇 바퀴 · 땅 기준 적어도 앞으로 m/s · 내려앉으며 남는 빠르기
-  hp: 18, crush: 5, wob: 1.3, force: 1.7, // 내려앉으며 · 움켜쥐일 때 닳는 내구도 % · 휘청거리는 초 · 던진 뒤 미는 힘 배율
-  ai: 45, // AI: 이만큼 안에 앞차가 있으면 씀 m
+  hp: 18, crush: 5, wob: 1.3, // 내려앉으며 · 움켜쥐일 때 닳는 내구도 % · 휘청거리는 초
+  ai: 45, // AI: 이만큼 안에 앞차가 있으면 던짐 m
 };
 export const RELEASE = THROW.grip + THROW.swing;
 const D2R = Math.PI / 180, TAU = 2 * Math.PI, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wrap = (a) => a - Math.round(a / TAU) * TAU, sm = (x) => { const k = clamp(x, 0, 1); return k * k * (3 - 2 * k); };
@@ -55,24 +61,41 @@ export function throwStart(c, cars, track, o) {
   const q = along(track, c.trackS, {}), d = Math.hypot(v.x - c.x, v.y - c.y);
   c.th = { o: v, ph: 0, t: 0, T: clamp(d / THROW.leapV, ...THROW.leap), s: c.trackS, d: c.trackD || 0, dh: wrap(c.heading - q.h), z: c.z }; c.robotOn = c.ultR = true; c.throws = (c.throws || 0) + 1; return true;
 }
-// 켜져 있는 동안 물리 스텝마다 (모두 움직인 뒤): 뛰어들기 → 움켜쥐고 넘기기 → 놓고 달리기
-export function throwStep(c, cars, track, dt, X) {
-  c.robotOn = c.ultR = true; const S = c.th; if (!S) return;
-  const o = S.o; S.t += dt; if (S.ph > 1) return;
+// ---------- 변신 ----------
+export function morphStart(c) { c.robotOn = c.ultR = true; c.thr = 0; if (!c.remote) c.ultF = MORPH.force; c.morphs = (c.morphs || 0) + 1; }
+// 켜져 있는 동안 물리 스텝마다 (모두 움직인 뒤). 던지는 중이면 다 던질 때까지 로봇으로 있음
+export function morphStep(c, cars, track, dt, X) {
+  c.robotOn = c.ultR = true; if (!c.remote) c.ultF = MORPH.force; if (c.th) throwStep(c, cars, track, dt, X); const S = c.th, U = c.ult; if (S && !c.remote && U && U.t > 0) U.t = Math.max(U.t, S.ph === 0 ? S.T - S.t + RELEASE + MORPH.left : S.ph === 1 ? RELEASE - S.t + MORPH.left : 0.01);
+}
+// 게이지에 보일 것: 0 = 지금은 못 던짐 · 2 = 한 번 더 누르면 앞차를 던짐
+export const morphMore = (c, cars, track, X) => (c.thr || c.th || !c.ult || c.ult.t > MORPH.dur - MORPH.up || c.out || carried(c) || !throwTarget(c, cars, track, X && X.ok) ? 0 : 2);
+// 로봇인 동안 한 번 더 누름: 앞차를 던짐 (한 번 변신에 한 번)
+export function morphAgain(c, cars, track, X) {
+  const U = c.ult; if (c.remote || c.thr || c.th || !U || U.t > MORPH.dur - MORPH.up || c.out || carried(c)) return false;
+  const no = throwNo(c, cars, track, X); if (no) { U.no = no; U.nos++; return false; }
+  if (!throwStart(c, cars, track, X)) return false; c.thr = 1; if (X && X.leap) X.leap(c, c.th.o); return true;
+}
+// 온라인: 남의 로봇이 뛰어드는 중 (자리는 받은 대로 — 몸짓만)
+export function leapSeen(c, o) { c.th = { o, ph: 0, t: 0, T: THROW.leap[1], seen: true }; }
+export function morphEnd(c) { c.th = null; c.ultR = false; c.thr = 0; if (!c.remote) c.robotOn = false; }
+export function morphAi(c, cars, track) { const L = track.length; for (const o of cars) { if (o === c || o.gone || o.out || o.dmg.dead) continue; let d = o.trackS - c.trackS; d -= Math.round(d / L) * L; if (d > MORPH.ai[0] && d < MORPH.ai[1]) return 1; } return 0; }
+// 던지는 동안 물리 스텝마다: 뛰어들기 → 움켜쥐고 넘기기 → 놓고 달리기
+function throwStep(c, cars, track, dt, X) {
+  const S = c.th, o = S.o; S.t += dt; if (S.seen) { if (S.t > S.T + 0.6) c.th = null; return; } if (S.ph > 1) { if (S.t >= AFTER) c.th = null; return; }
   if (S.ph === 0) {
     const L = track.length, k = clamp(S.t / S.T, 0, 1), e = k * k * (3 - 2 * k), back = gripOf(o.kind)[0] + THROW.stand; S.s += c.u * dt; // (뛴 자리도 달리던 빠르기로 앞으로 흐름)
-    if (!S.lost && (!throwable(o) || (X.ok && !X.ok(o)))) { S.lost = true; if (S.ds === undefined) { S.ds = 8; S.od = S.d; S.oz = null; } } // (그새 못 던지게 됨: 노리던 데에 그냥 내려앉고 게이지를 돌려받음 — 예전엔 공중에서 차로 돌아와 땅으로 뚝 떨어졌음)
+    if (!S.lost && (!throwable(o) || (X.ok && !X.ok(o)))) { S.lost = true; if (S.ds === undefined) { S.ds = 8; S.od = S.d; S.oz = null; } } // (그새 못 던지게 됨: 노리던 데에 그냥 내려앉고 다시 던질 수 있음 — 예전엔 공중에서 차로 돌아와 땅으로 뚝 떨어졌음)
     if (!S.lost) { S.ds = o.trackS - back - S.s; S.ds -= Math.round(S.ds / L) * L; S.oz = o.z; } else if (track.gap) { const x = S.s + S.ds, w = track.gap[1] - track.gap[0]; let a = x - track.gap[0]; a -= Math.round(a / L) * L; if (a > -4 && a < w + 5) { S.ds += (w + 6 - a) * Math.min(1, dt * 12); S.T = Math.max(S.T, S.t + 0.06); } } // (끊긴 길에는 안 내려앉게 건너편으로)
     const p = along(track, S.s + S.ds * e, {}); if (S.hop === undefined) S.hop = track.over && track.over.low(S.s, Math.max(4, S.ds) + 5, S.d, 4.3 + THROW.hop) ? 0.3 : THROW.hop; /* (v0.242 신호 문 밑에서는 낮게 뛰어듦) */ if (S.lost) S.oz = (S.oz ?? p.z) + (p.z - (S.oz ?? p.z)) * Math.min(1, dt * 14); const oh = S.lost ? 0 : wrap(o.heading - p.h), W0 = (track.wallHalf || 8) - 1.2; if (!S.lost) S.od = (o.trackD || 0) - back * Math.sin(oh); const dd = S.d + ((S.lost ? clamp(S.od, -W0, W0) : S.od) - S.d) * e;
     c.x = p.x - p.ty * dd; c.y = p.y + p.tx * dd; c.z = Math.max(floor(track, S.s + S.ds * e, p.z), S.z + ((S.oz ?? p.z) - S.z) * e) + S.hop * 4 * k * (1 - k); c.heading = p.h + S.dh * (1 - e) + oh * e; c.pitch = 0; where(c, track, p.i);
-    if (k >= 1 && S.lost) { c.u = Math.max(c.u * 0.9, 12); c.z = along(track, c.trackS, {}).z; c.passT = 0.6; if (!c.remote) { throwEnd(c); c.ult.t = 0; c.ult.k = null; c.ult.g = 1; c.ultF = 1; } else S.ph = 2; return; }
+    if (k >= 1 && S.lost) { c.u = Math.max(c.u * 0.9, 12); c.z = along(track, c.trackS, {}).z; c.passT = 0.6; if (!c.remote) { c.th = null; c.thr = 0; } else S.ph = 2; return; }
     if (k >= 1) { c.u = Math.max(c.u * 0.9, o.u, 12); c.z = o.z; if (!c.remote) { grab(c, o); if (X.grab) X.grab(c, o); } else S.ph = 2; }
     return;
   }
-  c.passT = 0.2; if (S.t >= RELEASE) { S.ph = 2; S.t = 0; if (!c.remote) c.ultF = THROW.force; }
+  c.passT = 0.2; if (S.t >= RELEASE) { S.ph = 2; S.t = 0; }
 }
 // 완주·탈락한 뒤: 뛰어들거나 던지던 건 마저
-export const throwStop = (c) => !!(c.th && c.th.ph < 2);
+export const morphStop = (c) => !!(c.th && c.th.ph < 2);
 // 뛰어드는 동안의 한 걸음 (js/car.js _step 맨 앞): 자리는 throwStep이 옮김
 export function leapStep(c) { c.passT = 0.2; c.v = c.r = 0; c.delta = 0; c.accLong = c.accLat = 0; c.hit = 0; c.railHit = null; c.skid = c.brkSkid = 0; c.hb = false; c.surface = 0; c.dmg.god = true; }
 // 땅에서 떠 있어도 바로 밑의 길로 셈 (높이까지 넣으면 비탈에서 앞뒤로 밀림)
@@ -85,7 +108,7 @@ export function along(track, s, out) {
   const tx = track.tx[i] + (track.tx[j] - track.tx[i]) * k, ty = track.ty[i] + (track.ty[j] - track.ty[i]) * k, l = Math.hypot(tx, ty) || 1; out.tx = tx / l; out.ty = ty / l; out.h = Math.atan2(ty, tx); return out;
 }
 
-const wear = (o, amt, f, l, u) => o.dmg.roll((amt * o.dmg.tough) / clamp(o.dmg.tough, 0.7, 1.3), f, l, u); // (약한 RC카도 한 방에 부서지지는 않게)
+export const wear = (o, amt, f, l, u) => o.dmg.roll((amt * o.dmg.tough) / clamp(o.dmg.tough, 0.7, 1.3), f, l, u); // (약한 RC카도 한 방에 부서지지는 않게)
 // 움켜쥠 (온라인은 던지는 쪽 기기가 알리고, 그때부터 모든 기기가 같은 셈으로)
 export function grab(c, o) {
   c.th = { o, ph: 1, t: 0, T: 0 }; c.robotOn = c.ultR = true; const g = gripOf(o.kind);
@@ -140,21 +163,21 @@ function drop(o, track, T) {
   if (T) { o.u = Math.max(4, T.v * (T.land ?? THROW.land)); o.v = 1.5 * T.side; o.r = 0.45 * T.side; o.wobT = THROW.wob; o.wobS = T.side; o.thBy = T.by; const hp = T.hp ?? THROW.hp; wear(o, hp * 0.6, -1.9, 0.5 * T.side, -0.2); wear(o, hp * 0.4, 1.9, -0.4 * T.side, -0.2); o.hit = 11; o.kickL = (o.kickL || 0) - 4; o.kickT = (o.kickT || 0) + 2.5 * T.side; }
   return true;
 }
-export function throwEnd(c) { c.th = null; c.ultR = false; if (!c.remote) c.robotOn = !!(c.boost && c.boost.robotT > 0); }
 export const carried = (c) => !!(c.held || c.thrown);
 // 필살기가 몸을 대신 옮기는 중인가: 들려 던져짐 · 뛰어들어 던지는 로봇 · 나는 전투기 · 폭주 · 떠 있는 레이서 (그동안은 복귀·점프 연출을 안 함)
-export const ultBusy = (c) => !!(c.held || c.thrown || (c.th && c.th.ph < 2) || (c.raid && c.raid.ph === 1) || (c.volt && c.volt.ph >= 1) || c.vcoast || (c.bomb && c.bomb.ph === 1));
+export const ultBusy = (c) => !!(c.held || c.thrown || (c.th && c.th.ph < 2) || (c.raid && c.raid.ph === 1) || (c.volt && c.volt.ph >= 1) || c.vcoast || (c.bomb && c.bomb.ph === 1) || (c.arm && c.arm.ph === 1)); // (arm: v0.245 '로봇 팔'의 줄에 끌려가는 중)
 // 벽에 붙어 있던 채로 날아오르면 (갈 수 있는 끝 lim보다 바깥이면) 한 번에 튀지 않고 조금씩 안쪽으로 → 지금 끝
 export function easeIn(S, lim, dt) { S.sk = Math.max(0, (S.sk ?? Math.max(0, Math.abs(S.d) - lim)) - 6 * dt); return lim + S.sk; }
 // 온라인 남의 필살기 시계: 이 기기에서 센 때 S.t를 받은 때 t에 맞춤 (조금 앞선 건 기다리고, 뒤처지면 바로)
 export function syncClock(S, t) { if (t - S.t > 0.25) S.t = t; else if (S.t - t > 0.12) S.t = t + 0.12; }
-export function throwClear(c) { c.th = c.held = c.thrown = null; c.ultR = false; c.thBy = null; }
+export function throwClear(c) { c.th = c.held = c.thrown = null; if (c.ultR && !c.remote) c.robotOn = false; c.ultR = false; c.thr = 0; c.thBy = null; }
 // 그림: 로봇이 어디까지 했나 — 0 없음 · 0~1 뛰어듦 · 1~2 움켜쥠 · 2~3 넘김 · 3~4 놓고 난 뒤
 export const AFTER = 0.75; // 놓고 나서 팔이 돌아오는 초
 export function throwPhase(c) {
-  const S = c.th, left = c.remote && !S && c.ult ? c.ult.t : 0; if (!S) return left > THROW.dur - 0.6 ? clamp((THROW.dur - left) / 0.55, 0.001, 0.999) : 0; // (온라인 남의 로봇: 움켜쥐었다는 소식이 오기 전까지는 뛰어드는 중)
+  const S = c.th; if (!S) return 0;
   if (S.ph === 0) return clamp(S.t / S.T, 0.001, 0.999);
   if (S.ph === 1) return S.t < THROW.grip ? 1 + S.t / THROW.grip : Math.min(3, 2 + (S.t - THROW.grip) / THROW.swing);
   return S.t < AFTER ? 3 + S.t / AFTER : 0;
 }
-export function throwAi(c, cars, track) { const o = throwTarget(c, cars, track); return o && Math.hypot(o.x - c.x, o.y - c.y) < THROW.ai ? 1 : 0; }
+// AI 로봇: 다 일어선 뒤 던질 차가 가까우면 던짐 (0.1초에 한 번 — js/ult/ult.js think)
+export function morphThink(c, cars, track, X) { if (!morphMore(c, cars, track, X)) return; const o = throwTarget(c, cars, track, X && X.ok); if (o && Math.hypot(o.x - c.x, o.y - c.y) < THROW.ai && c.ult.t < MORPH.dur - MORPH.up - 0.8) morphAgain(c, cars, track, X); }

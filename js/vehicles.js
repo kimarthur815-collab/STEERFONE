@@ -29,8 +29,8 @@ export const VEHICLES = {
     id: 'classic', name: ko('클래식'), line: ko('평범한 자동차입니다. 로봇으로 변하는 것만 빼면요.'),
     real: { speed: 250, brake: 105, sand: 66, tough: 130 }, feel: { style: 10, hard: 3 },
     base: null, // (사용자 결정: 상시 효과 없음)
-    skill: { name: ko('변신'), short: ko('10초 동안 로봇이 돼서 차를 밟아요'), text: ko('게이지가 가득 차면 10초 동안 로봇이 돼서 차를 밟아요'), gauge: 1 },
-    ult: { name: ko('던지기'), short: ko('로봇이 돼서 앞차를 뒤로 던져요') },
+    skill: { name: ko('로봇 팔'), short: ko('앞차를 잡아당기고 앞질러요'), text: ko('게이지 절반으로 로봇 팔을 날려 앞차를 잡아당기고 앞질러요'), gauge: 1 / 2 }, // (v0.245)
+    ult: { name: ko('변신'), short: ko('10초 동안 로봇이 돼서 차를 밟고 던져요') },
     note: { style: ko('멀쩡한 세단이 로봇이 되니까'), hard: ko('가장 쉬워요. 튼튼해서 부딪혀도 잘 버텨요') },
   },
   horse: {
@@ -63,7 +63,7 @@ export const VEHICLES = {
     real: { speed: 259, brake: 100, sand: 102, tough: 40 }, feel: { style: 8, hard: 9 },
     base: { name: ko('미니 사이즈'), short: ko('차 사이로 쏙 빠져나가요'), text: ko('길이 1m라 차 사이로 쏙 빠져나가요') },
     skill: { name: ko('거대화'), short: ko('8초 동안 6m로 커져서 다 튕겨 내요'), text: ko('8초 동안 6m로 커져서 부딪히는 차를 다 튕겨 내요'), gauge: 1 },
-    ult: { name: ko('배터리 과충전'), short: ko('시속 400km로 달리다 한 번 더 누르면 같이 터져요') },
+    ult: { name: ko('배터리 과충전'), short: ko('10초까지 폭주해요. 한 번 더 누르면 같이 터져요') },
     note: { style: ko('작아서 더 눈에 띄는 빨간 버기'), hard: ko('가장 어려워요. 작고 약해서 치이면 바로 날아가요') },
   },
   bike: {

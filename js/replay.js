@@ -29,6 +29,7 @@ export const REPLAY = {
 // 한 차 한 번에 적는 것
 const KEYS = ['x', 'y', 'z', 'heading', 'pitch', 'roll', 'u', 'v', 'delta', 'accLat', 'accLong', 'inGas', 'inBrk', 'gear', 'rpm', 'brk', 'hint', 'd', 'hp', 'tdx', 'tdy', 'tdz', 'tdh', 'flip', 'sw', 'th', 'tk']; // (th·tk: 필살기로 던지는 로봇의 단계 0~4·던지는 탈것 번호) · (v0.162 flip: 오토바이 공중 회전 각) (v0.149 썰매 자리: js/sled/tow.js towView) · (v0.150 sw: 자리 뺏기 — 섞지 않고 가까운 쪽)
 const SW = KEYS.indexOf('sw'), TH = KEYS.indexOf('th'), TK = KEYS.indexOf('tk'), HI = KEYS.indexOf('hint'); // (hint: 코스 칸 번호라 안 섞음 — v0.235까지는 섞여서 소수가 됐고, 리플레이 속 오토바이 폭탄이 안 보이고 소리에서 오류가 났음)
+const ARM0 = 10; // (v0.245 th가 이 위면 던지기가 아니라 클래식의 로봇 팔: 10 + 단계 0~3)
 const F = KEYS.length + 1; // + 표시 (부스트·엔진 고장·사이드·길 밖·드리프트·구름·맵 밖·사라짐)
 const FLAGS = ['boost', 'pen', 'hb', 'off', 'drift', 'out', 'offmap', 'gone', 'robot', 'down', 'air', 'big', 'ride', 'whl', 'own', 'gl', 'ult', 'burn']; // (v0.163 gl: 8비트 글리치) // (v0.081 robot: 클래식 로봇 · v0.095 down·air: 말이 쓰러짐·공중)
 const GONE = 1 << FLAGS.indexOf('gone'); // (v0.161 고침: 256으로 적혀 있어서 나간 친구의 차가 리플레이에서 안 숨고 로봇 표시가 됐음)
@@ -55,6 +56,7 @@ export class Recorder {
       const v = views[k], p = o + k * F;
       if (!v) { this.buf[p + F - 1] = GONE; continue; } // (없어진 차)
       for (let j = 0; j < KEYS.length; j++) this.buf[p + j] = KEYS[j] === 'hp' ? (v.dmg ? v.dmg.hp : 100) : +v[KEYS[j]] || 0;
+      if (v.arm > 0) { this.buf[p + TH] = ARM0 + v.arm; this.buf[p + TK] = v.armO; } // (v0.245 로봇 팔: 로봇일 때는 못 써서 던지기와 같은 칸을 나눠 씀)
       let fl = 0;
       for (let j = 0; j < FLAGS.length; j++) if (v[FLAGS[j]]) fl |= 1 << j;
       this.buf[p + F - 1] = fl;
@@ -81,6 +83,7 @@ export class Recorder {
     const fl = B[(a < 0.5 ? pa : pb) + F - 1];
     for (let j = 0; j < FLAGS.length; j++) out[FLAGS[j]] = !!(fl & (1 << j));
     out.gear = Math.round(out.gear);
+    const arm = out.th >= ARM0; out.arm = arm ? out.th - ARM0 : 0; out.armO = arm ? out.tk : -1; if (arm) { out.th = 0; out.tk = -1; }
     return out;
   }
 }

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 
 const V = THREE.Vector3, rand = (a, b) => a + Math.random() * (b - a), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), TAU = Math.PI * 2;
 const ROAD = [0.62, 0.6, 0.57], SNOW = [0.84, 0.89, 0.97], RED = [0.74, 0.5, 0.31];
-const JET = { outer: { len: 2.6, w: 0.2, c0: [1.7, 2.5, 7.0], c1: [3.6, 0.8, 3.4] }, core: { len: 1.1, w: 0.09, c0: [4.8, 5.8, 9.0], c1: [2.1, 2.8, 7.5] } }; // (부스트 불길과 같은 색 — js/env/wreck.js)
+export const JET = { outer: { len: 2.6, w: 0.2, c0: [1.7, 2.5, 7.0], c1: [3.6, 0.8, 3.4] }, core: { len: 1.1, w: 0.09, c0: [4.8, 5.8, 9.0], c1: [2.1, 2.8, 7.5] } }; // (부스트 불길과 같은 색 — js/env/wreck.js)
 const BACK = 6; // 불꽃이 뒤로 처질 수 있는 m
 const _a = new V(), _b = new V(), _c = new V(), _d = new V();
 

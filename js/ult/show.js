@@ -4,11 +4,11 @@
 // 순수 JS (시험 tests/show.test.mjs). 값은 임시값
 import { collideCars, draftAll } from '../car.js';
 import { towHit } from '../sled/tow.js';
-import { ULT, ultAll, ultReset, ultOn } from './ult.js';
+import { ULT, ultAll, ultReset, ultOn, ultEnd } from './ult.js';
 import { along } from './classic.js';
 import { VOLT, voltFar } from './volt.js';
 
-// lane 내 옆자리 m (왼쪽 +) · v 내 빠르기 m/s · lead 달리다 켜기까지 초 · tail 끝나고 더 보여 주는 초 · foes 상대 [앞으로 m, 옆자리 m, 빠르기 m/s] · len 이만큼 곧아야 함 m · slide 얼음에서 허둥댐 · again 켠 뒤 이때 한 번 더 누름 초 · meet 둘째·셋째 상대는 켠 뒤 at초에 내 앞 gap m에 있게 빠르기를 맞춤 (맵마다 폭주하는 빠르기가 달라서)
+// lane 내 옆자리 m (왼쪽 +) · v 내 빠르기 m/s · lead 달리다 켜기까지 초 · tail 끝나고 더 보여 주는 초 · foes 상대 [앞으로 m, 옆자리 m, 빠르기 m/s] · len 이만큼 곧아야 함 m · slide 얼음에서 허둥댐 · again 켠 뒤 이때 한 번 더 누름 초 · stomp 로봇이 밟을 상대 · end 켠 뒤 이때 일찍 끝냄 초 (변신 10초를 다 보여 주면 길어서) · meet 둘째·셋째 상대는 켠 뒤 at초에 내 앞 gap m에 있게 빠르기를 맞춤 (맵마다 폭주하는 빠르기가 달라서)
 // shots 카메라: at 켠 뒤 이 초부터 · on 누구를 따라가나 (0 나, 1~3 상대) · p·q 처음과 끝의 카메라 자리 [앞으로 m, 옆자리 m, 높이 m] · look 보는 곳 (eye: 1이면 그 차에서 [앞으로, 옆으로, 위로] — 떠오르면 따라 봄) · f 시야 [처음, 끝] · T 처음에서 끝까지 걸리는 초
 //   game: 게임 안의 카메라 그대로 · hold: 그 자리에 세워 둠
 export const SCENE = {
@@ -24,11 +24,13 @@ export const SCENE = {
     { at: -9, on: 0, p: [15, 4.8, 5.4], q: [13, 5.4, 6.6], look: [1.5, 0, 0.6], f: [48, 52], T: 2.8 },
     { at: 1.9, on: 0, p: [-9.5, -3.6, 3.2], q: [-8.5, -2.6, 2.6], look: [14, 0.4, 0.5], f: [54, 56], T: 2.5 },
     { at: 4.2, on: 0, p: [4.6, -6.6, 1.5], q: [1.6, -7.0, 1.8], look: [-1.6, 0, 1.0], f: [58, 62], T: 2.4 }] },
-  classic: { lane: 1.4, v: 37, lead: 0.8, tail: 0.4, len: 420, foes: [[27, 1.2, 33], [62, -2.4, 35], [84, 2.2, 36]], shots: [
-    { at: -9, on: 0, game: 1 },
-    { at: 0.42, on: 1, p: [2.6, -6.6, 1.0], q: [-0.6, -7.2, 1.3], look: [-3.0, 1.2, 3.2], f: [66, 74], T: 1.0 },
-    { at: 1.32, on: 1, p: [-4.5, -3.0, 0.9], q: [-7.5, -3.4, 1.0], look: [0, 0, 0.3], eye: 1, f: [70, 52], T: 1.5, hold: 1 },
-    { at: 2.85, on: 0, game: 1 }] },
+  classic: { lane: 1.4, v: 37, lead: 0.8, tail: 1.2, len: 520, foes: [[23, 1.2, 33], [54, -2.2, 35], [92, 2.2, 36]], stomp: 1, again: 2.75, end: 5.5, shots: [
+    { at: -9, on: 0, p: [10.5, -3.4, 0.9], q: [8.4, -2.9, 1.2], look: [0, 0.4, 1.7], f: [40, 48], T: 2.2 },
+    { at: 1.5, on: 1, p: [6.4, -4.4, 0.8], q: [4.6, -4.8, 1.0], look: [-2.2, 0.2, 1.5], f: [58, 62], T: 1.2 },
+    { at: 2.6, on: 0, game: 1 },
+    { at: 3.14, on: 2, p: [2.6, -6.6, 1.0], q: [-0.6, -7.2, 1.3], look: [-3.0, 1.2, 3.2], f: [66, 74], T: 1.0 },
+    { at: 4.05, on: 2, p: [-4.5, -3.0, 0.9], q: [-7.5, -3.4, 1.0], look: [0, 0, 0.3], eye: 1, f: [70, 52], T: 1.4, hold: 1 },
+    { at: 5.4, on: 0, game: 1 }] },
   bike: { lane: 1.2, v: 40, lead: 0.8, tail: 0.2, len: 520, foes: [[58, 0.6, 33], [66, -2.4, 33], [71, 2.8, 32]], shots: [{ at: -9, on: 0, game: 1 }] },
   runner: { lane: 0.6, v: 38, lead: 0.8, tail: 0.4, len: 420, foes: [[24, -2.0, 38], [40, 2.6, 38], [58, -0.4, 38]], shots: [
     { at: -9, on: 0, game: 1 },
@@ -61,7 +63,7 @@ export class UltShow {
   constructor(track, me, foes, kind = me.kind) {
     const S = (this.S = SCENE[kind] || SCENE.sport); Object.assign(this, { track, me, foes, kind, cars: [me, ...foes], t: 0, a: -S.lead, now: 0, fired: false, ended: -1, cut: -1 });
     this.s0 = showSpot(track, S.len) + 40 + Math.max(0, ...S.foes.map((f) => -f[0]));
-    this.X = { on: true, now: 0, t: 0, ev: [], rank: null, prog: null, ok: null, ai: null, fill: () => 0, grab: null, eject: null };
+    this.X = { on: true, now: 0, t: 0, ev: [], rank: null, prog: null, ok: S.stomp ? (o) => o !== foes[S.stomp - 1] : null, ai: null, fill: () => 0, grab: null, eject: null };
     this.lane = this.cars.map((c, k) => (k ? S.foes[k - 1][1] : S.lane)); this.vel = this.cars.map((c, k) => (k ? S.foes[k - 1][2] : S.v)); this.inp = this.cars.map(() => ({ steer: 0, gas: 0.5, brake: 0, boost: false }));
     const ds = S.foes.map((f) => f[0]); if (S.meet) { const x = S.v * S.lead + 37 * VOLT.charge, far = x + voltFar(track, (this.s0 + x) % track.length, 39, S.meet.at - VOLT.charge); for (const k of [1, 2]) ds[k] = far + S.meet.gap + (k - 1) * 7 - S.foes[k][2] * (S.lead + S.meet.at); } // (폭주가 끝나는 자리에 와 있게)
     this.cars.forEach((c, k) => this._put(c, this.s0 + (k ? ds[k - 1] : 0), this.lane[k], this.vel[k])); track.frost = null;
@@ -73,8 +75,10 @@ export class UltShow {
   // 앞을 막은 상대가 있으면 비켜 갈 옆자리
   _dodge() {
     const c = this.me, L = this.track.length, W = (this.track.wallHalf || 8) - 1.7, hit = (d) => { let m = 0; for (const e of this.foes) { if (e.z - c.z > 1.6) continue; let q = e.trackS - c.trackS; q -= Math.round(q / L) * L; const near = 10 + Math.max(0, c.u - e.u) * 1.5; if (q > -3 && q < near) m += Math.max(0, 2.5 - Math.abs(e.trackD - d)) * (1.2 - q / near); } return m; };
-    let best = this.S.lane, bv = hit(best); if (bv > 0) for (let d = -W; d <= W; d += 0.6) { const v = hit(d) + 0.05 * Math.abs(d - c.trackD) + 0.02 * Math.abs(d - this.S.lane); if (v < bv - 1e-6) { bv = v; best = d; } } return best;
+    const prey = this._prey(); if (prey) return prey.trackD; let best = this.S.lane, bv = hit(best); if (bv > 0) for (let d = -W; d <= W; d += 0.6) { const v = hit(d) + 0.05 * Math.abs(d - c.trackD) + 0.02 * Math.abs(d - this.S.lane); if (v < bv - 1e-6) { bv = v; best = d; } } return best;
   }
+  // 로봇이 지금 밟으러 갈 상대 (밟고 나면 없음)
+  _prey() { const c = this.me, o = this.S.stomp ? this.cars[this.S.stomp] : null; return o && c.robotOn && !c.th && !this.crushed && !o.dmg.dead ? o : null; }
   // 길을 따라 몰기 (사람·AI 대신)
   _drive(k, dt) {
     const c = this.cars[k], T = this.track, I = this.inp[k], p = along(T, c.trackS + 9 + c.u * 0.32, B), d = this.lane[k], want = this.vel[k], me = k === 0;
@@ -86,9 +90,11 @@ export class UltShow {
   step(dt) {
     const L = this.cars, me = this.me, T = this.track, X = this.X; this.t += dt; if ((this.dg = (this.dg || 0) - dt) <= 0) { this.dg = 0.1; this.to = this._dodge(); } this.lane[0] += clamp((this.to ?? this.lane[0]) - this.lane[0], -7 * dt, 7 * dt);
     me.autoReturn = !!me.raid; const M = this.S.meet; if (M && me.volt && this.a > 1 && this.a < M.at - 0.15) for (const k of [2, 3]) { const c = L[k]; if (!c || c.thrown || c.out || c.flung) continue; let q = c.trackS - me.trackS; q -= Math.round(q / T.length) * T.length; const to = clamp(me.u - (q - M.gap - (k - 2) * 7) / (M.at - this.a), ...M.v); this.vel[k] = to; c.u += clamp(to - c.u, -20 * dt, 20 * dt); }
-    me.passT = 0.2; // (장면을 망치지 않게 나는 상대와 안 부딪힘 — 필살기가 닿는 것과는 다른 셈)
+    const F = this.S.stomp && L[this.S.stomp]; if (F && F.dmg.flatT > 0) this.crushed = true; if (this.crushed && F.u > 20) F.u -= 45 * dt; // (밟힌 차는 뒤로 처지고, 던질 차는 그 앞의 차)
+    me.passT = this._prey() ? 0 : 0.2; // (장면을 망치지 않게 나는 상대와 안 부딪힘 — 필살기가 닿는 것과는 다른 셈)
     if (!this.fired && this.t >= this.S.lead) { me.ult.g = 1; me.ult.req = true; this.fired = true; }
     if (this.S.again && !this.re && this.a >= this.S.again) this.re = me.ult.req = true;
+    if (this.S.end && this.a >= this.S.end && ultOn(me) && !(me.th && me.th.ph < 2)) ultEnd(me);
     for (let k = 0; k < L.length; k++) L[k].step(dt, this._drive(k, dt), T);
     draftAll(L); for (let a = 0; a < L.length; a++) for (let b = a + 1; b < L.length; b++) collideCars(L[a], L[b]);
     for (const c of L) if (c.tow) for (const o of L) if (o !== c) towHit(c, o);

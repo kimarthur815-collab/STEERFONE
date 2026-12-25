@@ -241,7 +241,12 @@ export class Online extends Emitter {
         for (const L2 of this.links.values()) if (L2 !== L) this._send(L2.ctl, m);
       }
       else if (d.t === 'throw' && d.a === `p${L.slot}` && typeof d.b === 'string') { // (필살기: 친구 로봇이 앞차를 움켜쥠 — 받고, 다른 친구들에게 전함)
-        const m = { t: 'throw', a: d.a, b: d.b };
+        const m = { t: 'throw', a: d.a, b: d.b, j: d.j ? 1 : 0 };
+        this.emit('ctl', m);
+        for (const L2 of this.links.values()) if (L2 !== L) this._send(L2.ctl, m);
+      }
+      else if (d.t === 'arm' && d.a === `p${L.slot}` && typeof d.b === 'string') { // (v0.245 클래식 '로봇 팔': 받고, 다른 친구들에게 전함)
+        const m = { t: 'arm', a: d.a, b: d.b };
         this.emit('ctl', m);
         for (const L2 of this.links.values()) if (L2 !== L) this._send(L2.ctl, m);
       }
@@ -475,7 +480,9 @@ export class Online extends Emitter {
   // (오토바이 발차기) 내 기기가 모는 오토바이 a가 b를 왼쪽(1)·오른쪽(−1)으로 참
   sendKick(m) { const x = { t: 'kick', a: m.a, b: m.b, s: m.s }; if (this.role === 'guest') this.toHost(x); else this.broadcast(x); }
   // (필살기) 내 기기가 모는 로봇 a가 b를 움켜쥠 → 다들 그때부터 같은 셈으로 던져짐
-  sendThrow(m) { const x = { t: 'throw', a: m.a, b: m.b }; if (this.role === 'guest') this.toHost(x); else this.broadcast(x); }
+  sendThrow(m) { const x = { t: 'throw', a: m.a, b: m.b, j: m.j ? 1 : 0 }; if (this.role === 'guest') this.toHost(x); else this.broadcast(x); }
+  // (v0.245 클래식 '로봇 팔') 내 기기가 모는 클래식 a가 b에게 손을 쏨 (b가 ''이면 앞길 바닥)
+  sendArm(m) { const x = { t: 'arm', a: m.a, b: m.b || '' }; if (this.role === 'guest') this.toHost(x); else this.broadcast(x); }
   // (v0.160) 내 기기가 모는 차 a가 RC카 b를 조종하는 사람을 침 (v = 치던 빠르기 x·y m/s)
   sendOwn(m) { const x = { t: 'own', a: m.a, b: m.b, v: vec2(m.v) }; if (this.role === 'guest') this.toHost(x); else this.broadcast(x); }
   // (v0.047 점수 합산) 방장 → 다들: 남은 시간·레이스 끝(최종 순위)·점수 / 친구 → 방장: 내 차 기록

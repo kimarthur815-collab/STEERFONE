@@ -2,6 +2,8 @@
 import { Car, CAR, HORSE, RUNNER, BIKE, SLED, STEAL, BIT, swapTarget } from './car.js';
 
 import { iceGrip } from './ult/sled.js'; // (필살기 '빙판')
+import { CHASE } from './chase.js'; // (v0.245)
+import { ARM, armAi } from './classic/arm.js'; // (v0.245 클래식 '로봇 팔')
 
 const G = 9.81;
 const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
@@ -173,7 +175,7 @@ export class Driver {
     const W = this.fit && !E && gap < 0 && this.base <= AI.levels.normal ? AI.normalWait : null;
     const g = clamp(gap / (E ? E.gap : W ? W.gap : AI.bandGap), -1, 1);
     const band = 1 + g * (!this.fit ? AI.band : E ? (g < 0 ? E.behind : E.ahead) : W ? W.behind : g < 0 ? AI.bandBehind : AI.bandAhead);
-    const k = Math.min(0.99, this.factor * this.personal * band);
+    const k = Math.min(0.99 * (1 + 0.5 * CHASE.grip * c.chase), this.factor * this.personal * band);
     if (E) { const w = this._oops(gap, others, i, v); if (w) { this.dr = null; return w; } }
     if (t.cuts && this.cutP) { const w = this._short(others, v, k, gap); if (w) { this.dr = null; return w; } }
 
@@ -223,7 +225,10 @@ export class Driver {
       const keep = this.base >= AI.levels.hard ? 0 : this.base >= AI.levels.normal ? 0.12 : 0.3; // 남겨 둘 게이지
       boost = minAhead >= this.plan[i] * 0.98 && B.g > (B.on ? keep : keep + 0.3);
     }
-    if (this.duel && c.kind === 'classic' && !c.robotOn && blk && !human(blk) && B.g >= 0.999 && v > 14 && !c.out) { boost = true; follow = Infinity; } // (v0.206 AI 클래식: 앞이 막혔을 때 변신 — 예전엔 앞이 뚫린 빠른 길에서만 변신해서, 앞차 뒤에서 게이지가 다 차도 거의 못 썼음)
+    if (c.kind === 'classic') { // (v0.245) AI 클래식: 앞 9~42m에 차가 있고 곧 급한 굽이가 아니면 로봇 팔로 잡아당김 (한 번 쓰고 rest초 쉼)
+      boost = false; this.hopT = Math.max(0, (this.hopT || 0) - 1 / 240);
+      if (!this.hopT && B.g >= ARM.cost && this.lookK++ % 24 === 0 && armAi(c, others, t, human)) { boost = true; this.hopT = ARM.rest; }
+    }
     if (P && c.kind === 'sport') boost = P.go && (beside || P.a > 9); // (v0.206 AI 스포츠카: 제칠 때 부스트)
     if (c.kind === 'horse') { // (v0.095 사용자 결정 'AI 말도 점프를 씀') 앞을 막은 느린 차를, 길이 곧을 때 뛰어넘음 (한 번 누른 셈, 뛰고 나서 3초는 또 안 뜀)
       boost = false;
@@ -268,11 +273,12 @@ export class Driver {
       this.whN = c.climbs || 0;
     }
     if (c.swap && !c.swap.thief) boost = false; // (v0.150 뺏은 탈것·끌려난 동안: 능력 없음 — 누르면 바로 내려 버림)
-    const hop = boost && (c.kind === 'horse' || c.kind === 'rc' || c.kind === 'runner' || c.kind === 'sled' || c.kind === 'bit');
+    const hop = boost && (c.kind === 'classic' || c.kind === 'horse' || c.kind === 'rc' || c.kind === 'runner' || c.kind === 'sled' || c.kind === 'bit');
     if (hop) boost = false;
     // 쓰는 동안: 계획 최고 + 초속 7m까지 / 끈 뒤 3초: 계획을 넘지 않는 만큼은 빨라진 속도 그대로 (부스트로 번 걸 바로 브레이크로 버리지 않게)
     if ((P && P.go) || (this.duel && (c.robotOn || c.big) && v > 20 && this._clear(i, 70, 0.88) && !others.some((o) => human(o) && this._ahead(o) > 0 && this._ahead(o) < 40))) { this.carry = 2; target += AI.pass.speed[c.kind]; } // (v0.206)
     else if (boost) { this.carry = 3; target = Math.max(target, ahead + 7); }
+    else if ((c.arm && c.arm.ph < 2) || c.slingT > 0) { this.carry = 2.5; if (this._clear(i, 60, 0.92)) target = Math.max(target, ahead + 7); } // (v0.245 로봇 팔로 앞지르는 중)
     else if (this.carry > 0) { this.carry -= 1 / 240; target = Math.max(target, Math.min(v, ahead * 0.99)); }
     if (t.gap && (((t.gap[0] - c.trackS) % t.length) + t.length) % t.length < AI.jumpZone) target = Math.min(Math.max(target, AI.jumpV), AI.jumpMax);
     if (c.iceU > 0.3) { // (필살기 '빙판') 얼음 위: 앞 굽이를 보고 줄이려 하지만 얼음이라 급히는 못 섬

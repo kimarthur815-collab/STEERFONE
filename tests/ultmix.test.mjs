@@ -32,7 +32,7 @@ const fire = (c, all, X, t = T) => { c.autoReturn = false; c.ult.g = 1; c.ult.re
 }
 { // 떠 있는 동안 누르면 내려앉자마자 켜짐 (0.7초까지 기억) · 그보다 일찍 눌렀으면 까닭만 알림
   const G = makeTrack(MAPS.coast); G.ground = makeGround(G, buildTerrain(G, G.terrainOpts || undefined)); const a = mk('a', 'bit'), X = ctx(); at(a, 300, 0, 140, G); a.autoReturn = false; a.goOut(a.trackS, G, false); a.tumble.v[2] = 2.2; a.out.hop = true; run([a], X, 0.05, null, G); a.ult.g = 1; a.ult.req = true; run([a], X, DT * 2, null, G); assert.ok(!ultOn(a) && a.out, '떠 있음'); let t = 0; run([a], X, 1.2, () => { t += DT; return !ultOn(a); }, G); assert.ok(ultOn(a) && t < 0.7, `${t}`);
-  const b = mk('b', 'classic'), Y = ctx(); b.ult.g = 1; b.ult.req = true; run([b], Y, DT * 2); assert.equal(b.ult.nos, 1, '던질 차가 없으면 바로 알림'); run([b], Y, 1); assert.equal(b.ult.nos, 1, '한 번만'); assert.equal(b.ult.g, 1);
+  const b = mk('b', 'classic'), Y = ctx(); fire(b, [b], Y); run([b], Y, 1.4); b.ult.req = true; run([b], Y, DT * 2); assert.equal(b.ult.nos, 1, '로봇: 던질 차가 없으면 바로 알림'); run([b], Y, 1); assert.equal(b.ult.nos, 1, '한 번만'); assert.ok(ultOn(b) && b.robotOn);
 }
 { // 글리치로 흩어져 있다가 켜면 거기서 끝 · 깜빡이는 시간은 나는 동안에도 줄어듦
   const a = mk('a', 'bit'), X = ctx(); a.glT = 0.3; a.safeT = 2; fire(a, [a], X); assert.ok(!a.glitch); run([a], X, 2.2); assert.equal(a.safeT, 0);
