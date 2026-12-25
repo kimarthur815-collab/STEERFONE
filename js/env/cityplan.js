@@ -5,6 +5,7 @@ import { wallPosts } from './citysolid.js';
 import { Geo, PART, HUE, LEDC, sampler } from './citygeo.js';
 import { ZONES, zoneAt } from './cityzone.js';
 import { run } from '../steps.js';
+import { Obstacles } from '../obstacles.js';
 
 // 전부 임시값
 export const LOOK = {
@@ -107,9 +108,15 @@ export function* citySteps(track, fine = 2) { // fine: 화면에 그리는 가�
   }
   for (const b of list) if (b.k === 'mgate') for (const l of [-10.05, 10.05]) solid(b.x - Math.sin(b.a) * l, b.y + Math.cos(b.a) * l, b.z - 0.5, 0.7, 9, b);
   for (let i = 0; i < track.count; i++) if (track.z[i] < CITY.street - 0.7) for (const e of [1, -1]) { const d = e * (CITY.tunnel.wall + 1), z = track.z[i] - 0.5, top = track.s[i] > track.tunnel[0] && track.s[i] < track.tunnel[1] ? CITY.roof - 0.2 : CITY.street + 0.75; solid(track.x[i] - track.ty[i] * d, track.y[i] + track.tx[i] * d, z, 1, top - z); }
+  // (v0.236) 나는 썰매 높이에서 튀어나온 것(가게 차양·간판 받침): 길가 건물을 3.2·4·4.8m에서 잘라, 땅의 벽보다 0.8m 넘게 나온 자리만 기둥으로 [x, y, 반지름, …] — 땅의 차는 그 밑으로 지나감
+  yield; const air = [], G0 = new Obstacles(), G1 = new Obstacles(); for (const p of solids) if (p.z < base + 3) G0.add(p.x, p.y, p.r, p.z, p.h);
+  for (const b of list) {
+    if (b.geo || b.still || b.prop || b.k === 'lamp' || b.k === 'pier' || b.z > base + 1.5 || Math.abs(track.closest(b.x, b.y, -1, null, {}).d) - Math.hypot(b.w, b.d) / 2 - track.wallHalf > 14) continue; yield;
+    for (const h of [3.2, 4, 4.8]) for (const [x, y, r] of wallPosts(b, base + h, 1)) if (!G0.near(x, y, 9).some((o) => Math.hypot(o.x - x, o.y - y) - o.r + r < 0.8) && !G1.near(x, y, 4).some((o) => Math.hypot(o.x - x, o.y - y) + r < o.r + 0.35)) { G1.add(x, y, r, 0, 1); air.push(Math.round(x * 10) / 10, Math.round(y * 10) / 10, r); }
+  }
   // 불꽃놀이(비가 그친 뒤)가 터지는 하늘 [x, y, 높이, 퍼진 반지름] · 하늘을 훑는 빛기둥 [x, y, 밑 높이, 색]
   const fires = [[LOOK.wheel[0] - 20, LOOK.wheel[1], 100, 90], [LOOK.globe[0] + 30, LOOK.globe[1], 124, 90]], beams = [[404, -60, 40, HUE.cyan], [404, 44, 40, HUE.gold], [120, 420, 20, HUE.pink], [-160, 330, 20, HUE.violet], [-250, 60, 60, HUE.cyan], [-560, -240, 20, HUE.orange], [-530, -110, 20, HUE.pink], [-420, 120, 30, HUE.green], [470, 200, 30, HUE.red]];
-  return { list, ads, L, lights, solids, props, signs, drones, holos, fires, beams };
+  return { list, ads, L, lights, solids, air, props, signs, drones, holos, fires, beams };
 }
 // 모양 이름이 없는 것의 그물 [가까이, 중간, 멀리] (top보다 자세한 것은 안 만듦): 구름다리 · 터널 빛 고리 한 토막
 function meshOf(track, [k, i], top = 2) {

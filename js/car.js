@@ -435,15 +435,16 @@ export class Car {
     let a = vx, b = vy; const stop = (nx, ny) => { const o = a * nx + b * ny; if (o > 0) { a -= nx * o; b -= ny * o; } }; // (nx, ny) 쪽으로 더 못 감
     if (Math.abs(q.d) > TUMBLE.far * 0.9) stop(q.nx * Math.sign(q.d), q.ny * Math.sign(q.d)); // (너무 멀리는 못 감)
     if (C && C.e > 0) {
-      if (C.e < 1 && zNow < C.over) stop(C.nx, C.ny);
+      if (C.e < 1 && (zNow < C.over || (C.high && C.e < 0.6 && ch * C.nx + sh * C.ny < 0.26 && vx * C.nx + vy * C.ny < 9))) stop(C.nx, C.ny);
       else if (ob) { // 건물 벽: 부드럽게 밀려나고, 벽을 보고 있으면 벽을 따라 저절로 돎 (그냥 막기만 하면 벽 앞에 서 버림)
-        let ox = 0, oy = 0; for (const o of ob.near(x0, y0, w, L)) { const dx = o.x - x0, dy = o.y - y0, l = Math.hypot(dx, dy) || 1, p = w + o.r - l, t = o.z + o.h; if (o.r < 0.3 || o.z > this.z + 1 || t < f || (t < track.skyLow && t < this.z)) continue; ox += (dx / l) * p; oy += (dy / l) * p; } // (가로등은 지나가고, 발밑의 옹벽은 넘어감)
+        let ox = 0, oy = 0; for (let n = 0; n < 2; n++) { const O = n ? track.air : ob, m = n ? w : w + 0.5 /* (벽에서는 조금 더 떨어짐: 위로 나온 턱에 안 닿게. air: 가게 차양) */; if (O) for (const o of O.near(x0, y0, m, L)) { const dx = o.x - x0, dy = o.y - y0, l = Math.hypot(dx, dy) || 1, p = m + o.r - l, t = o.z + o.h; if (o.r < 0.3 || o.z > this.z + 1 || t < f || (t < track.skyLow && t < this.z)) continue; ox += (dx / l) * p; oy += (dy / l) * p; } } // (가로등은 지나가고, 발밑의 옹벽은 넘어감)
         const p = Math.hypot(ox, oy); if (p > 1e-6) {
-          const nx = ox / p, ny = oy / p, in_ = p * Math.min(1, dt * 12), v0 = Math.hypot(a, b); stop(nx, ny); this.x -= nx * in_; this.y -= ny * in_;
+          const nx = ox / p, ny = oy / p, in_ = p * Math.min(1, dt * 12), v0 = Math.hypot(a, b); stop(nx, ny); this.x -= nx * in_; this.y -= ny * in_; this._skyW = { nx, ny, t: 0.3 };
           if (ch * nx + sh * ny > 0.05) { const e = (b + 3 * q.ty) * nx - (a + 3 * q.tx) * ny < 0 ? -1 : 1, tx = -ny * e, ty = nx * e, up = Math.max(0, 0.55 * v0 - (a * tx + b * ty)); a += tx * up; b += ty * up; this.heading += clamp(Math.atan2(ch * ty - sh * tx, ch * tx + sh * ty), -5 * dt, 5 * dt); } // (벽 쪽으로 가던 빠르기의 절반쯤은 벽을 따라 이어짐)
         }
       }
     }
+    if (this._skyW) { const W = this._skyW, s = this.tow; if ((W.t -= dt) <= 0) this._skyW = null; else if (s) { const o = s.vx * W.nx + s.vy * W.ny; if (o > 0) { const k = o * (1 - Math.exp(-14 * dt)); s.vx -= W.nx * k; s.vy -= W.ny * k; } } } // (끌려오는 썰매도 벽 쪽으로는 같이 멈춤 — 안 그러면 루돌프를 앞질러 벽을 뚫고 지나갔다가 뒤로 옮겨졌음)
     if (a !== vx || b !== vy) { const c1 = Math.cos(this.heading), s1 = Math.sin(this.heading); this.u = a * c1 + b * s1; this.v = -a * s1 + b * c1; }
     if (this.skyT > 0) return false;
     this.skyB = null; const from = this._skyS, down = deckOver(track, from, this.z); if (on && this.z < q.z + 0.6) { if (down) this.fell = { s: from, t: 12 }; return false; }

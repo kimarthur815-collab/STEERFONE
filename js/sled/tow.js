@@ -81,7 +81,7 @@ function capsuleHit(s, c, R, L, M, react) {
 export function towStep(c, dt, track, react = true) {
   const T = TOW, ch = Math.cos(c.heading), sh = Math.sin(c.heading), hx = c.x - ch * T.deer, hy = c.y - sh * T.deer;
   let s = c.tow;
-  if (!s || c.gone || Math.hypot(hx - s.hx, hy - s.hy) > 6 || Math.hypot(s.x - hx, s.y - hy) > T.len + T.hook + 6) s = c.tow = towPlace(c); // 처음·복귀(순간 이동)
+  if (!s || c.gone || Math.hypot(hx - s.hx, hy - s.hy) > 6 || Math.hypot(s.x - hx, s.y - hy) > T.len + T.hook + 9) s = c.tow = towPlace(c); // 처음·복귀(순간 이동)
   if (!(dt > 0)) { s.hx = hx; s.hy = hy; return s; }
   s.hvx = (hx - s.hx) / dt; s.hvy = (hy - s.hy) / dt; s.hx = hx; s.hy = hy;
   react = react && !c.remote && !c.ride;
@@ -90,9 +90,10 @@ export function towStep(c, dt, track, react = true) {
   let ground = s.z, off = false, gap = false, rail = Infinity;
   if (track && track.closest) {
     const q = track.closest(s.x, s.y, s.hint, s.z, s.q); s.hint = q.i;
-    const wall = track.wallAt ? track.wallAt(q.i) : track.wallHalf, inside = Math.abs(q.d) < wall + 1;
+    const wall = track.wallAt ? track.wallAt(q.i) : track.wallHalf, up = !!track.city && q.z > Math.max(s.z, (c.z || 0) - 0.5) + 1.2, lid = !!track.tunnel && s.z > track.roof - 0.6 && q.s > track.tunnel[0] && q.s < track.tunnel[1]; // (v0.236 도시) up: 길이 머리 위 고가, lid: 터널 뚜껑 위 — 예전엔 고가 밑을 달리면 썰매만 고가 위로 올라붙어 줄이 하늘로 섰음
+    const inside = Math.abs(q.d) < wall + 1 && !((up || lid) && track.groundAt);
     gap = !!track.gap && inside && track.inGap(q.s);
-    ground = inside || !track.groundAt ? q.z : track.groundAt(s.x, s.y);
+    ground = inside || !track.groundAt ? q.z : lid ? Math.max(track.groundAt(s.x, s.y), track.roof + 0.3) : track.groundAt(s.x, s.y);
     off = !inside || track.surface(q.d, q.i) === 1;
     if (track.rails && !c.out && !(c.skyT > 0) && Math.abs(c.trackD || 0) < wall) rail = wall - T.half; // (루돌프가 코스 안일 때만 — 뚫고 나가면 썰매도 따라 나감)
     s.q = q;
@@ -101,7 +102,7 @@ export function towStep(c, dt, track, react = true) {
   const air = deerAir || gap;
   if (air) { const want = deerAir ? c.z - 0.3 * (c.sky || 0) : Math.max(ground, c.z); const nz = s.z + (want - s.z) * (1 - Math.exp(-dt * T.lift)); s.vz = (nz - s.z) / dt; s.z = nz; }
   else if (s.z > ground + 0.02) { s.vz -= G * dt; s.z = Math.max(ground, s.z + s.vz * dt); if (s.z === ground) s.vz = 0; }
-  else { s.z = ground; s.vz = 0; }
+  else { s.z = Math.min(ground, s.z + 0.05); s.vz = 0; } // (땅이 벽처럼 솟은 데서는 초속 12m로 이어서 올라감)
   const onGround = !air && s.z <= ground + 0.12;
   s.air = !onGround;
 
@@ -113,8 +114,8 @@ export function towStep(c, dt, track, react = true) {
     dx /= dist; dy /= dist; // 고리 → 썰매 (가로만)
     const vax = s.vx - s.w * (ay - s.y), vay = s.vy + s.w * (ax - s.x), rel = (vax - s.hvx) * dx + (vay - s.hvy) * dy;
     const ten = Math.min(T.max, Math.max(0, T.k * (dist - T.len) + T.c * rel)); s.ten = ten;
-    pushSled(s, -dx * ten * dt, -dy * ten * dt, ax, ay);
-    if (react) pushDeer(c, dx * ten * dt, dy * ten * dt, hx, hy);
+    pushSled(s, -dx * ten * dt, -dy * ten * dt, ax, ay); const pull = (s.wt || 0) > 0 ? 0.2 : 1; // (썰매가 건물 모서리에 걸린 동안은 루돌프를 덜 잡아당김)
+    if (react) pushDeer(c, dx * ten * dt * pull, dy * ten * dt * pull, hx, hy);
     const px = -dy, py = dx, vp = (vax - s.hvx) * px + (vay - s.hvy) * py, fp = Math.max(-1500, Math.min(1500, -T.side * vp)); // 옆 흔들림 감쇠
     pushSled(s, px * fp * dt, py * fp * dt, ax, ay);
     if (react) pushDeer(c, -px * fp * dt, -py * fp * dt, hx, hy);
@@ -140,13 +141,20 @@ export function towStep(c, dt, track, react = true) {
   // --- 움직임 ---
   s.x += s.vx * dt; s.y += s.vy * dt; s.h = wrap(s.h + s.w * dt);
 
+  // --- 도시: 건물 벽·터널 벽 (v0.236 예전엔 루돌프가 벽에 박으면 썰매만 벽을 뚫고 10m 나갔다가 뒤로 옮겨졌음) ---
+  if (s.wt > 0) s.wt -= dt;
+  if (track && track.city && track.obstacles) for (let n = 0; n < 2; n++) { const O = n ? (s.air ? track.air : null) : track.obstacles; if (O) for (const o of O.near(s.x, s.y, T.half + 0.15, s.ob || (s.ob = []))) {
+    if (o.r < 0.3 || o.z > s.z + 1.2 || o.z + o.h < s.z + 0.3) continue; const dx = s.x - o.x, dy = s.y - o.y, l = Math.hypot(dx, dy) || 1, nx = dx / l, ny = dy / l, vn = s.vx * nx + s.vy * ny, mv = Math.min(o.r + T.half + 0.15 - l, 0.04 + Math.max(0, -vn) * dt);
+    s.x += nx * mv; s.y += ny * mv; s.wt = 0.15; if (vn < 0) { s.vx -= 1.1 * vn * nx; s.vy -= 1.1 * vn * ny; s.w *= 0.98; } } }
+  // --- 줄은 이보다 더 안 늘어남 ---
+  { const ex = s.x - hx, ey = s.y - hy, l = Math.hypot(ex, ey), most = T.len + T.hook + 1.8; if (l > most) { const nx = ex / l, ny = ey / l, vn = (s.vx - s.hvx) * nx + (s.vy - s.hvy) * ny, mv = Math.min(l - most, 0.06 + Math.max(0, vn) * dt); s.x -= nx * mv; s.y -= ny * mv; if (vn > 0) { s.vx -= nx * vn; s.vy -= ny * vn; } } }
+
   // --- 가드레일 ---
   if (rail < Infinity && onGround && s.q) {
     const q = track.closest(s.x, s.y, s.hint, s.z, s.q), ad = Math.abs(q.d);
     if (ad > rail && ad < rail + 4) {
       const sg = Math.sign(q.d), nx = q.nx * sg, ny = q.ny * sg; // 바깥쪽
-      s.x -= nx * (ad - rail); s.y -= ny * (ad - rail);
-      const vn = s.vx * nx + s.vy * ny;
+      const vn = s.vx * nx + s.vy * ny, mv = Math.min(ad - rail, 0.05 + Math.max(0, vn) * dt); s.x -= nx * mv; s.y -= ny * mv; // (날다가 내려앉으며 난간 위에 걸치면 조금씩 안으로)
       if (vn > 0) { s.vx -= (1 + T.railE) * vn * nx; s.vy -= (1 + T.railE) * vn * ny; const tx = q.tx, ty = q.ty, vt = s.vx * tx + s.vy * ty, cut = Math.min(Math.abs(vt), 0.3 * vn) * Math.sign(vt); s.vx -= cut * tx; s.vy -= cut * ty; s.w *= 0.7; s.railHit = vn; }
     }
   }

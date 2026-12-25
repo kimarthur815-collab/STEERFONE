@@ -4,6 +4,7 @@
 //   → 남쪽으로 꺾어 큰길 위를 건넘 → 내려오며 서쪽으로 → 지하 네온 터널 → 북쪽으로 돌아 나와 큰길로
 // 순수 JS: 화면·물리·테스트가 같이 씀
 import { Track } from './track.js';
+import { Obstacles } from './obstacles.js';
 
 const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
 
@@ -39,12 +40,14 @@ export function alleyAt(x, y) {
 // 나는 썰매가 다니는 자리 = 길 위와 골목 안. q: track.closest, w: 썰매 반폭 + 여유, z: 지금 높이 (고가 밑·터널 위는 길 위가 아님)
 // → { e: 넘어선 만큼 m (0 밑이면 안쪽), nx, ny: 바깥쪽, over: 이보다 높이 떠 있으면 바깥으로 넘어감, lo: 바깥 땅이 적어도 이 높이 }
 // (v0.235 사용자 "루돌프 날기로 도시 가드레일 못넘는 거 고쳐줘") 길·고가의 난간은 넘어가고, 건물 벽에만 막힘. 터널 안·골목 가운데는 양옆이 벽이라 그대로, 지하로 내려가는 길은 옆 옹벽보다 높이 떠 있을 때만
-const SK = { e: 0, nx: 0, ny: 0, over: 0, lo: 0 };
+const SK = { e: 0, nx: 0, ny: 0, over: 0, lo: 0, high: false }; // high: 고가 — 살짝 스치면 난간을 따라가고, 바깥으로 확실히 꺾어야 넘어감 (굽이에서 모르고 떨어지지 않게)
 export function citySky(track, x, y, q, w, z) {
   const A = alleyAt(x, y), g = Math.sign(q.d) || 1, G = CITY.street, r = q.z > z + 3 || (q.z < CITY.lid + 0.1 && z > CITY.roof - 0.6) ? 1e9 : Math.abs(q.d) - (track.wallHalf - w + 0.4), a = A.d - (CITY.alley.half - w + 0.4), pit = r < 1e8 && q.z < G - 0.6;
   if (r < a) { SK.e = r; SK.nx = q.nx * g; SK.ny = q.ny * g; SK.over = !pit ? -1e9 : q.z < CITY.lid + 0.1 ? 1e9 : G + 1.05; } else { SK.e = a; SK.nx = A.nx; SK.ny = A.ny; SK.over = A.s > CITY.alley.wall[0] && A.s < CITY.alley.wall[1] ? 1e9 : -1e9; }
-  SK.lo = SK.e > 0 && (r > 1e8 || !pit || z > G + 1) ? G - 0.3 : -1e9; return SK;
+  SK.lo = SK.e > 0 && (r > 1e8 || !pit || z > G + 1) ? G - 0.3 : -1e9; SK.high = r < a && q.z > CITY.deck; return SK;
 }
+// (v0.236) 나는 썰매만 부딪히는 자리: 가게 차양처럼 땅의 벽보다 튀어나온 것 (js/env/cityplan.js air = [x, y, 반지름, …])
+export function cityAir(air) { const O = new Obstacles(); for (let i = 0; i < air.length; i += 3) O.add(air[i], air[i + 1], air[i + 2], CITY.street + 2.4, 4.6); return O; }
 // 기본 지형: 평평한 도시 (길 판은 땅보다 30cm 높음 — terrain.js와 같게)
 export const cityBase = () => CITY.street - 0.3;
 // 땅 종류: 맵 밖도 다 포장된 땅 (terrain.js KIND.road) — 골목에서 안 느려지고 안 미끄러움

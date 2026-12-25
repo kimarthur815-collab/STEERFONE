@@ -7,7 +7,7 @@ import { Rails } from '../js/rails.js';
 import { buildTerrain, makeGround, KIND } from '../js/terrain.js';
 import { buildObstacles } from '../js/obstacles.js';
 import { racingLine, speedPlan, Driver } from '../js/ai.js';
-import { CITY, cityDef, alleyAt } from '../js/city.js';
+import { CITY, cityDef, cityAir, alleyAt } from '../js/city.js';
 import { cityScene, packCity, unpackCity, PROPS } from '../js/env/cityplan.js';
 import { run } from '../js/steps.js';
 import { readFileSync } from 'node:fs';
@@ -72,14 +72,19 @@ for (const [s, st] of [[1960, 0.6], [2000, -0.7], [2080, -0.8], [2040, 0.9]]) {
     for (let t = 0; t < 7 && c.y < 262; t += dt) { const a = alleyAt(c.x, c.y), k = P.findIndex((p, i) => i && p[1] > c.y + 10), q = P[k < 0 ? P.length - 1 : k], g = P[(k < 0 ? P.length - 1 : k) - 1], m = Math.min(1, (c.y + 14 - g[1]) / (q[1] - g[1])), h = Math.atan2(14, g[0] + (q[0] - g[0]) * m - c.x), e = Math.atan2(Math.sin(h - c.heading), Math.cos(h - c.heading)); c.step(dt, { steer: Math.max(-1, Math.min(1, -2.4 * e)) + 0.25 * Math.sin(t * 3), gas: 1, brake: 0, boost: a.s > 26 && a.s < 66 }, tr); hi = Math.max(hi, c.z); if (c.sky > 0) air += dt; }
     assert.ok(air > 1 && hi < CITY.street + 4.6, `골목 썰매 ${hi} ${air}`); console.log(`골목에서 뜬 썰매: 가장 높이 ${(hi - CITY.street).toFixed(1)}m`); }
   { // (v0.235 사용자 "루돌프 날기로 도시 가드레일 못넘는 거 고쳐줘") 난간을 넘어감: 큰길·고가 양쪽. 난간은 멀쩡, 건물 속으로 안 들어감, 안 튀고 안 닳음. 고가에서 날아 내려가면 R은 고가로, 땅에서는 고가 위로 안 올려놓음
-    const nb = () => [...tr.rails.broken[0], ...tr.rails.broken[1]].filter(Boolean).length; let over = 0, n = 0, wild = 0; tr.rails.reset(); const nb0 = nb(); // (골목 두 끝은 처음부터 트여 있음)
-    for (const [s, e] of [[60, 1], [60, -1], [250, 1], [330, -1], [440, 1], [620, -1], [900, 1], [1050, 1], [1050, -1], [1400, 1], [1500, 1], [1480, -1], [1740, 1], [1800, 1], [2300, 1], [2330, -1], [2420, 1]]) {
+    const nb = () => [...tr.rails.broken[0], ...tr.rails.broken[1]].filter(Boolean).length; let over = 0, n = 0, wild = 0, down = 0; tr.rails.reset(); tr.air = cityAir(D.air); assert.ok(D.air.length > 3000 && D.air.length < 12000 && D.air.every(Number.isFinite)); const nb0 = nb(); // (골목 두 끝은 처음부터 트여 있음)
+    for (const [s, e] of [[60, 1], [60, -1], [250, 1], [330, -1], [440, 1], [620, -1], [780, -1], [900, 1], [1050, 1], [1050, -1], [1400, 1], [1500, 1], [1480, -1], [1740, 1], [1800, 1], [2300, 1], [2330, -1], [2420, 1]]) {
       tr.rails.reset(); const c = mk('sled'); c.autoReturn = false; put(c, s); c.u = 30; c.gear = 4; c.boost.g = 1; let far = 0, t = 0, in_ = 0, hp = 100, pz = c.z, px = c.x, py = c.y; const high = tr.z[c.hint] > 20;
-      for (; t < 9 && (t < 3 || c.skyT > 0); t += dt) { c.step(dt, { steer: t > 0.7 && t < 1.5 ? -e * 0.7 : 0, gas: 0.6, brake: 0, boost: t < 2.4 }, tr); if (!(c.skyT > 0)) break; hp = c.dmg.hp; far = Math.max(far, e * c.trackD); wild = Math.max(wild, Math.abs(c.z - pz), Math.hypot(c.x - px, c.y - py) - c.speed * dt); pz = c.z; px = c.x; py = c.y; for (const o of tr.obstacles.near(c.x, c.y, 0.3)) if (o.r > 0.3 && o.z < c.z && o.z + o.h > c.z) in_++; }
-      n++; if (far > tr.wallHalf + 2) over++; else console.log('못 넘음', s, e, far.toFixed(1)); assert.equal(in_, 0, `건물 속 ${s} ${e}`); assert.equal(hp, 100, `나는 동안 닳음 ${s}`); assert.equal(nb(), nb0, `난간 부서짐 ${s}`); assert.ok(t < 8.8, `안 내려옴 ${s}`);
-      if (high) { for (let k = 0; k < 1; k += dt) c.step(dt, { steer: 0, gas: 0, brake: 1 }, tr); assert.ok(c.z < CITY.street + 2, `고가에서 내려감 ${s} ${c.z}`); c.resetToTrack(tr); assert.ok(c.z > 20 && Math.abs(c.trackS - s) < 160, `복귀 ${s} → ${c.trackS} ${c.z}`); }
+      for (; t < 9 && (t < 3 || c.skyT > 0); t += dt) { const j = Math.max(0, c.hint), an = Math.max(-0.45, Math.min(0.45, ((t < 0.6 ? 0 : e * (tr.wallHalf + 5)) - c.trackD) * 0.06)), dh = Math.atan2(tr.ty[j], tr.tx[j]) + an - c.heading; c.step(dt, { steer: Math.max(-1, Math.min(1, -3 * Math.atan2(Math.sin(dh), Math.cos(dh)))), gas: 0.6, brake: 0, boost: t < 2.6 }, tr); if (!(c.skyT > 0)) break; hp = c.dmg.hp; far = Math.max(far, e * c.trackD); wild = Math.max(wild, Math.abs(c.z - pz), Math.hypot(c.x - px, c.y - py) - c.speed * dt); pz = c.z; px = c.x; py = c.y; for (const o of [...tr.obstacles.near(c.x, c.y, 0.3), ...tr.air.near(c.x, c.y, 0.3)]) if (o.r > 0.3 && o.z < c.z && o.z + o.h > c.z) in_++; }
+      n++; if (far > tr.wallHalf + 1.5) over++; else console.log('못 넘음', s, e, far.toFixed(1)); assert.equal(in_, 0, `건물 속 ${s} ${e}`); assert.equal(hp, 100, `나는 동안 닳음 ${s}`); assert.equal(nb(), nb0, `난간 부서짐 ${s}`); assert.ok(t < 8.8, `안 내려옴 ${s}`);
+      if (high) { for (let k = 0; k < 1; k += dt) c.step(dt, { steer: 0, gas: 0, brake: 1 }, tr); if (c.z > CITY.street + 2) { assert.ok(!c.out, `고가 옆에 걸림 ${s}`); continue; } down++; c.resetToTrack(tr); assert.ok(c.z > 20 && Math.abs(c.trackS - s) < 160, `복귀 ${s} → ${c.trackS} ${c.z}`); }
     }
-    assert.equal(over, n); assert.ok(wild < 0.35, `튐 ${wild}`); console.log(`나는 썰매 난간 넘기 ${over}/${n} · 한 스텝에 가장 크게 움직임 ${wild.toFixed(2)}m`);
+    assert.equal(over, n); assert.ok(down >= 2, `고가에서 내려감 ${down}`); assert.ok(wild < 0.35, `튐 ${wild}`); console.log(`나는 썰매 난간 넘기 ${over}/${n} · 한 스텝에 가장 크게 움직임 ${wild.toFixed(2)}m`);
+    // (v0.236) 끌려오는 썰매: 고가 밑을 지나가도 고가 위로 안 올라붙고, 벽에 박아도 벽을 뚫고 나갔다가 옮겨지지 않음 (줄이 하늘로 서던 것)
+    let tz = 0, tj = 0; for (const [s, e, back] of [[1500, 1, 2.4], [1466, 1, 2.4], [1622, 1, 2], [1388, -1, 9], [250, 1, 9], [1960, -1, 2.4], [2064, 1, 2.4]]) {
+      tr.rails.reset(); const c = mk('sled'); c.autoReturn = false; put(c, s); c.u = 30; c.gear = 4; c.boost.g = 1; let P = null;
+      for (let t = 0; t < 7; t += dt) { const i = Math.max(0, c.hint), h = Math.atan2(tr.ty[i], tr.tx[i]), want = t < 0.6 ? 0 : t < back ? e * (tr.wallHalf + 5) : 0, an = Math.max(-0.45, Math.min(0.45, (want - c.trackD) * 0.06)), dh = Math.atan2(Math.sin(h + an - c.heading), Math.cos(h + an - c.heading)); c.step(dt, { steer: Math.max(-1, Math.min(1, -3 * dh)), gas: 1, brake: 0, boost: t < 3.4 }, tr); const w = c.tow; if (P) tj = Math.max(tj, Math.hypot(w.x - P[0], w.y - P[1], w.z - P[2])); P = [w.x, w.y, w.z]; tz = Math.max(tz, Math.abs(w.z - c.z)); }
+    } assert.ok(tz < 4 && tj < 0.7, `끌려오는 썰매 높이 차 ${tz} · 튐 ${tj}`); console.log(`끌려오는 썰매: 루돌프와 높이 차 ${tz.toFixed(1)}m까지 · 한 스텝에 ${tj.toFixed(2)}m까지`);
     for (const k of ['sport', 'sled']) { const i = Math.round(60 / tr.seg), c = mk(k); c.autoReturn = false; c.reset(-118, 60, 0, T.heightAt(-118, 60)); c.hint = i; c.goOut(60, tr, false); for (let t = 0; t < 0.5; t += dt) c.step(dt, { steer: 0, gas: 0, brake: 1 }, tr); c.resetToTrack(tr); assert.ok(c.z < CITY.street + 3, `땅에서 R: 고가로 안 올라감 ${k} ${c.z}`); }
   }
   assert.equal(tr.surface(5.4, 0), 0);

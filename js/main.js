@@ -195,6 +195,7 @@ function mapRules(track, world) {
     if (S.solid) track.obstacles.add(p.x, p.y, S.r * h, world.terrain.heightAt(p.x, p.y) - 0.5, (p.h || h) + 0.5);
   }
   if (world.cityW) for (const p of world.cityW.solids) track.obstacles.add(p.x, p.y, p.r, p.z, p.h).it = p.it; // 도시: 건물 둘레·기둥·가로등·터널 벽 (it: 박으면 부서질 것)
+  track.air = world.cityW ? world.cityW.air : null; // (나는 썰매만 부딪히는 가게 차양)
   if (world.winterP) for (const p of world.winterP.solids) track.obstacles.add(p.x, p.y, p.r, world.terrain.heightAt(p.x, p.y) - 0.5, p.h + 0.5); // (v0.143) 겨울 산장: 집·등불·전나무·큰 트리
 }
 // (v0.143) 눈사람: 차가 닿으면 펑 부서지고 속도는 거의 그대로 (사용자 결정). 기기마다 따로 셈 (온라인 남의 차도 부숨)
