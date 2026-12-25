@@ -243,7 +243,7 @@ function pCars(v) {
   if (v.demo && !pCar.demo) pSkill.play(v.demo);
   pCar = { kind: v.kind, demo: v.demo };
 }
-$('pcL').onclick = () => veh('l'); $('pcR').onclick = () => veh('r'); $('pcGo').onclick = () => veh('next'); $('pcBack').onclick = () => veh('back'); $('pcSkill').onclick = () => veh('demo');
+$('pcL').onclick = () => veh('l'); $('pcR').onclick = () => veh('r'); $('pcGo').onclick = () => veh('next'); $('pcBack').onclick = () => veh('back'); $('pcSkill').onclick = () => veh('demo'); pSkill.ut.el.onclick = () => veh('ult'); // (v0.243 필살기도 게임 화면에서 보여 줌)
 { // 그림을 옆으로 밀어서 넘기기 (화면을 돌려 세웠어도 내가 보는 왼쪽·오른쪽)
   let s = null; const el = $('pcPic');
   el.addEventListener('pointerdown', (e) => { s = [e.clientX, e.clientY]; });

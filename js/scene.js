@@ -1898,7 +1898,7 @@ export class World {
     if (this.ultV) { const v = split || watchOut ? others[watch] : meV, ok = fm && fm.bike && !own && !opt.pick && !opt.jump && !opt.orbit && !opt.show && !opt.crash; this.ultV.eye(this, ok ? fm : null, ok ? v : null, dc); const bt = fm && fm.bit && !own && !opt.pick && !opt.jump && !opt.orbit && !opt.show && !opt.crash; this._sky1 = this.ultV.sky(this, bt ? fm : null, bt ? v : null, dc); const rt = fm && fm.rc && !own && !opt.pick && !opt.jump && !opt.orbit && !opt.show && !opt.crash; this.ultV.volt(this, rt ? fm : null, rt ? v : null, dc); } // (필살기 '오토바이 날리기': 레이서의 눈으로 · '슈팅 모드': 위에서 내려다봄 · '배터리 과충전': 낮고 넓게, 끝에는 앞에서)
     if (opt.start < 2) this._startCam(opt.start); // (v0.210)
     if (opt.pick) this._pickCam(opt.pick); // (v0.098 탈것 고르기 무대)
-    const film = this.film && this.film(this, fm, dc); if (film) this._filmCam(film); // (v0.163 시험·촬영용: 밖에서 정한 카메라)
+    this._fmK = 0; const film = this.film && this.film(this, fm, dc); if (film) this._filmCam(film); // (v0.163 시험·촬영용: 밖에서 정한 카메라)
     if (own) { const cp = this.cam.getWorldPosition(this._chaseP || (this._chaseP = new THREE.Vector3())); for (const g of opp) if (g && g.visible && g.position.distanceToSquared(cp) < 6) g.visible = false; } // (카메라를 뚫고 지나가는 차)
     if (!opt.jump && !opt.pick && !own && !film) {
       this.car.updateMatrixWorld(true);
@@ -2009,7 +2009,8 @@ export class World {
     const p = this._fmP || (this._fmP = new THREE.Vector3()), t = this._fmT || (this._fmT = new THREE.Vector3()), q = (this._fmQ || (this._fmQ = new THREE.Quaternion())).setFromRotationMatrix((this._fmM || (this._fmM = new THREE.Matrix4())).lookAt(p.set(...F.pos), t.set(...F.look), UP_Y));
     if (F.roll) q.multiply((this._fmR || (this._fmR = new THREE.Quaternion())).setFromAxisAngle(AXIS_Z, F.roll));
     this.car.updateMatrixWorld(true); this.cam.quaternion.copy(this.car.getWorldQuaternion(this._fmR2 || (this._fmR2 = new THREE.Quaternion())).invert().multiply(q)); this.cam.position.copy(this.car.worldToLocal(p)); this._camLift = 0;
-    if (F.fov && this.camera.fov !== F.fov) { this.camera.fov = F.fov; this.camera.updateProjectionMatrix(); }
+    if (F.fov && this.camera.fov !== F.fov) { this.camera.fov = F.fov; this.camera.updateProjectionMatrix(); } this._hNow = -1; // (다음 장에 보통 카메라로 돌아가면 시야를 다시 맞춤)
+    if (F.key) { this.headlight.position.copy(this.car.worldToLocal(p.set(...F.key.pos))); this.headlight.target.position.copy(this.car.worldToLocal(t.set(...F.key.to))); this._fmK = F.key.i; } // (v0.243 카메라 어깨 위에서 비추는 등: 밤 맵에서 주인공이 보이게)
   }
 
   // (v0.098) 탈것 고르기 무대 (js/pick/stage.js): 세상 좌표로 정한 카메라·조명을 차에 붙은 자리로 바꿔 넣음
@@ -2081,7 +2082,7 @@ export class World {
     const [e0, e1] = LAMPS.on;
     const x = Math.min(1, Math.max(0, (e0 - light.el) / (e0 - e1)));
     const amt = (this.lampAmt = this.lampsOff ? 0 : this.winter ? 1 : x * x * (3 - 2 * x)); // (v0.071 처음 화면은 끔 — 사용자 요청)
-    this.headlight.intensity = this.pick ? this.pick.keyI : LAMPS.spot * amt; // (v0.098 탈것 고르기: 이 등 하나를 무대 조명으로 — 등을 더 만들면 셰이더를 다시 만들어야 해서)
+    this.headlight.intensity = this.pick ? this.pick.keyI : this._fmK || LAMPS.spot * amt; // (v0.098 탈것 고르기: 이 등 하나를 무대 조명으로 — 등을 더 만들면 셰이더를 다시 만들어야 해서)
     // 빛 웅덩이: 내 차 + AI 차 (차 앞 끝 위치, 앞 방향)
     const P = this.lampU.uLampP.value, D = this.lampU.uLampD.value;
     const cars = [this.rigs && this.rigs.length > 1 && this.rigIdx !== 0 ? this.rigs[0].car : this.car, ...this.opponents]; // (2인용: 헤드라이트 웅덩이는 1P 차)

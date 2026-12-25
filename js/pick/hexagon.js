@@ -1,6 +1,7 @@
 // 탈것 고르기의 육각형 능력표 + 능력 단추 (v0.098) — 게임 화면(js/pick/picker.js)과 핸들 폰(js/phone.js)이 같이 씀, 모양은 css/pick.css
 import { AXES, VEHICLES, scores, axisNote } from '../vehicles.js';
 import { ko } from '../ko.js';
+import { ultIcon } from '../ult/icon.js';
 
 const R = 112, VB = [-200, -168, 400, 336]; // 그림 크기: 반지름, 보이는 칸 (꼭짓점 글자 자리까지)
 const at = (i, r) => { const a = ((i * 60 - 90) * Math.PI) / 180; return [Math.cos(a) * r, Math.sin(a) * r]; };
@@ -65,17 +66,17 @@ export class Hexagon {
 
 // 능력 단추: 이름 · 짧은 설명 · 밑줄 게이지 (누르면 게임 화면의 3D에서 보여 줌) + 그 아래 늘 켜져 있는 효과 한 줄
 export class SkillCard {
-  constructor(el) {
+  constructor(el, ult = true) { // ult: 필살기 한 줄도 여기에 (핸들 폰). 게임 화면은 왼쪽 목록에 따로 (v0.243)
     this.el = el; this.id = null;
     el.classList.add('ab');
     el.innerHTML = '<b><i></i><span></span></b><small></small><span class="ab-g"><i></i></span>';
     this.ps = document.createElement('p'); this.ps.className = 'pv'; el.after(this.ps);
-    this.ps.innerHTML = '<b></b><small></small>'; this.ut = document.createElement('p'); this.ut.className = 'pv ut'; this.ut.innerHTML = '<b><em></em> <span></span></b><small></small>'; this.ut.querySelector('em').textContent = ko('필살기'); el.after(this.ut); // (능력 → 필살기 → 늘 켜져 있는 효과)
+    this.ps.innerHTML = '<b></b><small></small>'; this.ut = null; if (ult) { const b = document.createElement('button'); b.type = 'button'; el.after(b); this.ut = new UltCard(b); } // (능력 → 필살기 → 늘 켜져 있는 효과)
     this.nm = el.querySelector('b span'); this.tx = el.querySelector('small'); this.g = el.querySelector('.ab-g i'); this.gv = -1;
   }
   set(id) {
     if (id === this.id) return;
-    const s = VEHICLES[id].skill, p = VEHICLES[id].base, u = VEHICLES[id].ult; this.id = id; this.ut.querySelector('span').textContent = u.name; this.ut.lastChild.textContent = u.short;
+    const s = VEHICLES[id].skill, p = VEHICLES[id].base; this.id = id; if (this.ut) this.ut.set(id);
     this.ps.classList.toggle('none', !p); if (p) { this.ps.firstChild.textContent = p.name; this.ps.lastChild.textContent = p.short || p.text || ''; }
     clearTimeout(this.pt); clearTimeout(this.pt2); this.el.classList.remove('on'); this.g.style.transition = ''; this.g.style.width = '100%'; this.gv = 100; // (보여 주던 중에 넘기면 처음으로)
     this.nm.textContent = s.name; this.tx.textContent = s.short || s.text; this.el.dataset.kind = id;
@@ -92,4 +93,13 @@ export class SkillCard {
     this.el.classList.add('on'); s.transition = `width ${use}s linear ${this.id === 'sport' ? 0.5 : 0.9}s`; s.width = `${left}%`;
     this.pt = setTimeout(() => { this.el.classList.remove('on'); s.transition = 'width .9s ease-out'; s.width = '100%'; this.pt2 = setTimeout(() => { s.transition = ''; }, 950); }, dur * 1000);
   }
+}
+
+// 필살기 한 덩이 (v0.243 사용자 "탈것 목록에서 궁극기 설명 밑에 뜨고 미리 보기 가능하게"): 그림 · 이름 · 설명 · 미리 보기. 누르면 진짜로 쓰는 장면
+export class UltCard {
+  constructor(el) {
+    this.el = el; this.id = null; el.classList.add('uc');
+    el.innerHTML = '<span class="uc-i"></span><span class="uc-t"><em></em><b></b><small></small><i></i></span>'; this.im = el.firstChild; [this.k, this.nm, this.tx, this.go] = el.lastChild.children; this.k.textContent = ko('필살기'); this.go.textContent = ko('미리 보기');
+  }
+  set(id) { if (id === this.id) return; const u = VEHICLES[id].ult; this.id = id; this.nm.textContent = u.name; this.tx.textContent = u.short; ultIcon(this.im, id); if (this.el.tagName === 'BUTTON') this.el.setAttribute('aria-label', ko`필살기 ${u.name}: ${u.short}. 누르면 보여 줘요`); }
 }

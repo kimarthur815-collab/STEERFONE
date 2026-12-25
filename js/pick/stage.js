@@ -68,9 +68,7 @@ export class PickStage {
   open(kind, lv) {
     const W = this.world;
     if (!this.g) { this.g = new THREE.Group(); W.scene.add(this.g); }
-    this.on = true; this.g.visible = true; this.g.position.set(this.x, this.z, -this.y);
-    W.pick = this; W.lobbySun(true); W._hNow = -1;
-    this._env = W.scene.environmentIntensity; this._ang = W.headlight.angle; W.headlight.angle = STAGE.keyAng; W.headlight.penumbra = 0.9;
+    this.on = true; this.g.position.set(this.x, this.z, -this.y); this._enter();
     this.setColor(lv); W.setPlayerKind(kind);
     this.kind = kind; this.next = null; this.demo = null; this.light = 0; this.swT = -0.35; this.waitT = 0; // (어둠에서 밝아짐)
     this.warm = 2; // 처음 두 장은 조명을 켠 채로 눈 밝기(노출)를 맞춤 — 화면은 그동안 까맣게 (main.js fadeV)
@@ -81,13 +79,22 @@ export class PickStage {
   close() { // (도색은 부른 쪽이 정함: 메뉴로 돌아가면 내 색, 출발하면 그 판의 색)
     const W = this.world;
     if (!this.on) return;
-    this.on = false; this.g.visible = false; this._end();
-    W.pick = null; W.lobbySun(false); W._hNow = -1; W._camYaw = undefined;
+    this.on = false; this._end(); this._exit(); W.post.snap();
+  }
+  // 무대 조명과 카메라를 켜고 끔 (열고 닫을 때 · v0.243 필살기 미리 보기로 길에 나갔다 올 때)
+  _enter() {
+    const W = this.world; if (this.lit) return; this.lit = true; this.g.visible = true; W.pick = this; W.lobbySun(true); W._hNow = -1;
+    this._env = W.scene.environmentIntensity; this._ang = W.headlight.angle; W.headlight.angle = STAGE.keyAng; W.headlight.penumbra = 0.9;
+  }
+  _exit() {
+    const W = this.world; if (!this.lit) return; this.lit = false; this.g.visible = false; W.pick = null; W.lobbySun(false); W._hNow = -1; W._camYaw = undefined;
     W.scene.environmentIntensity = this._env; W.headlight.angle = this._ang; W.headlight.penumbra = 0.65;
     W.post.haze.uniforms.uBlurC.value.set(0.5, 0.58);
     W.camera.clearViewOffset(); W.resize(); // (시야·LOD 거리 되돌림)
-    W.post.snap();
   }
+  // (v0.243) 필살기 미리 보기: 무대를 잠깐 비웠다가(leave) 어둠에서 그대로 돌아옴(back)
+  leave() { this._end(); this._exit(); }
+  back() { if (!this.on) return; this._enter(); this.light = 0; this.swT = -0.05; this.warm = 2; this.yaw = this.yawT = this.y0; this.vy = 0; this.idle = 0; this.gauge = 1; this.cam = { ...STAGE.view[this.kind] }; this.blur = this.shake = 0; this.world.post.snap(); }
   setColor(lv) {
     this.lv = lv; this.world.setPlayerLivery(lv);
   }
@@ -99,7 +106,7 @@ export class PickStage {
     this.next = kind; this.dir = dir; this.nextLv = lv; this.swT = STAGE.swap.off * (1 - Math.min(1, this.light)); this._end();
   }
   play() {
-    if (this.next || this.demo || this.light < 0.6) return false;
+    if (this.next || this.demo || this.warm > 0 || this.light < 0.6) return false;
     this.demo = { t: 0, k: this.kind, air: false }; this.yawT = null; this.drag = null;
     return true;
   }

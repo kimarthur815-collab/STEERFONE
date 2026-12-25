@@ -29,6 +29,8 @@ function limit(track, s) {
   const i = Math.round(s / track.seg), m = Math.max(1, Math.round(8 / track.seg)); let v = VOLT.top;
   for (let x = 0; x < 130; x += 7) { const q = Math.abs(bend(track, i + Math.round(x / track.seg), m)); if (q > 1e-4) v = Math.min(v, Math.sqrt(VOLT.grip / q + 2 * VOLT.acc[1] * 0.8 * Math.max(0, x - 6))); } return Math.max(VOLT.floor, v);
 }
+// 이 길 s에서 u로 튀어 나가 T초 동안 가는 거리 m (v0.243 미리 보기: 상대를 터질 자리에 두려고)
+export function voltFar(track, s, u, T) { let x = 0; for (let t = 0; t < T; t += 0.02) { const w = limit(track, (s + x) % track.length); u = w > u ? Math.min(w, u + VOLT.acc[0] * (1 - 0.62 * (u / VOLT.top) ** 2) * 0.02) : Math.max(w, u - VOLT.acc[1] * 1.25 * 0.02); x += u * 0.02; } return x; }
 export function voltStart(c, cars, track) {
   c.volt = { t: 0, ph: 0, n: c.ult ? c.ult.n : 0, s: 0, d: 0, dv: 0, hit: new Map(), pack: null, done: false }; c.ultF = 1.35; c.volts = (c.volts || 0) + 1; if (c.boost) c.boost.on = c.boost.was = false; if (!c.remote) c.bigT = 0;
 }

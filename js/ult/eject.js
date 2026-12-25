@@ -38,7 +38,8 @@ export class EjectView {
   update(list, dt, W, expo = 0.387) {
     const T = W.track; let near = 0; this.time = (this.time || 0) + dt; this.kick = Math.max(0, this.kick - dt * 2.2);
     if (!this.eyes.ok && !this.eyes._p && list.some(([g]) => g && g.bike)) this.eyes.load(); // (오토바이가 나오는 판에서만)
-    if (this.warm > 0) { this.boom.warm = this.warm--; const b = list.find(([g]) => g && g.bike); if (b && !this.pool.length) { this._ghost(b[0]); this.pool[0].use = false; this.pool[0].g.visible = false; } }
+    if (this.wg && !(this.warm > 0)) { if (!this.wg.use) this.wg.g.visible = false; this.wg = null; }
+    if (this.warm > 0) { this.boom.warm = this.warm--; const b = list.find(([g]) => g && g.bike); if (b && !this.pool.length) { this.wg = this._ghost(b[0]); this.wg.use = false; this.wg.g.position.set(0, -500, 0); } } // (날아갈 오토바이도 땅속에서 몇 장 그려 셰이더를 준비)
     list.forEach(([g, v], k) => {
       const th = g && v && g.bike && !v.gone ? v.th || 0 : 0; let E = this.cars.get(k);
       if (!(th > 0)) { if (E) { this._drop(E); this.cars.delete(k); } return; }

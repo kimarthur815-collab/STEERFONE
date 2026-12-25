@@ -12,7 +12,7 @@ const f = new Function('env', 'els', `
   const $ = (id) => els[id];
   const isSplit = () => env.split; let p2car; let race = null; let paused = false;
   const RELEASE = 0.8, carried = (c) => !!(c && (c.held || c.thrown)), ultBusy = (c) => !!(c && (c.held || c.thrown || c.busy)), player = env.player; // (필살기 js/ult/classic.js)
-  const ULTS = { on: true }, screen = 'race', ultOn = (c) => !!(c.ult && c.ult.t > 0); // (필살기 js/ult/ult.js)
+  const ULTS = { on: true }, screen = 'race', ultOn = (c) => !!(c.ult && c.ult.t > 0), showing = () => false; // (필살기 js/ult/ult.js · 미리 보기 중인지)
   const driving = () => true; const sfx = { play: (k) => env.sounds.push(k) }; const MIX = {};
   const track = { gap: [100, 140], length: 1000, wallHalf: 10, seg: 1, count: 1000, x: new Array(1000).fill(0), y: new Array(1000).fill(0), z: new Array(1000).fill(0), tx: new Array(1000).fill(1), ty: new Array(1000).fill(0) };
   ${code}
