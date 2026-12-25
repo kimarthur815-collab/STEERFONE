@@ -63,7 +63,7 @@ export const VEHICLES = {
     real: { speed: 259, brake: 100, sand: 102, tough: 40 }, feel: { style: 8, hard: 9 },
     base: { name: ko('미니 사이즈'), short: ko('차 사이로 쏙 빠져나가요'), text: ko('길이 1m라 차 사이로 쏙 빠져나가요') },
     skill: { name: ko('거대화'), short: ko('8초 동안 6m로 커져서 다 튕겨 내요'), text: ko('8초 동안 6m로 커져서 부딪히는 차를 다 튕겨 내요'), gauge: 1 },
-    ult: { name: ko('배터리 과충전'), short: ko('시속 400km로 달리다 배터리가 터져요') },
+    ult: { name: ko('배터리 과충전'), short: ko('시속 400km로 달리다 한 번 더 누르면 같이 터져요') },
     note: { style: ko('작아서 더 눈에 띄는 빨간 버기'), hard: ko('가장 어려워요. 작고 약해서 치이면 바로 날아가요') },
   },
   bike: {

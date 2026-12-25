@@ -1,19 +1,19 @@
-// RC카 필살기 '배터리 과충전'의 배터리와 차 몸: 전기를 밀어 넣으면 배터리가 부풀어 뚜껑(운전석 덮개)을 밀어 올리고, 폭주하는 동안 덜덜 떨다가, 끝에 빵빵하게 부푼 채 튀어나감
+// RC카 필살기 '배터리 과충전'의 배터리와 차 몸: 전기를 밀어 넣으면 배터리가 부풀어 뚜껑(운전석 덮개)을 밀어 올리고, 폭주하는 동안 덜덜 떨다가, 터뜨리면 뚜껑이 활짝 열리며 빵빵하게 부풀었다가 차 안에서 터짐 (v0.244)
 //   진짜 RC카의 리튬 폴리머 배터리처럼: 수축 비닐에 싸인 납작한 벽돌 → 과충전하면 가운데가 베개처럼 부풂. 앞쪽에 빨간·검은 전선과 노란 단자
 import * as THREE from 'three';
-import { VOLT } from './volt.js';
+import { VOLT, voltFuse } from './volt.js';
 import { MeshBuilder } from '../carmodel/mesh.js';
 import { box, tube, smoothPath } from '../carmodel/geom.js';
 
 const V = THREE.Vector3, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), sm = (x) => { const k = clamp(x, 0, 1); return k * k * (3 - 2 * k); };
-export const CELL = { h: [0.052, 0.030, 0.128], at: [0, 0.150, 0.035], fat: 2.3, burst: 2.5 }; // 반쪽 크기 m (옆·위·앞뒤) · 차 안의 자리 · 다 부풀었을 때 두께가 늘어나는 배 · 튀어나와 터지기 직전의 크기 배
+export const CELL = { h: [0.052, 0.030, 0.128], at: [0, 0.150, 0.035], fat: 2.3, burst: 2.5, last: 0.55 }; // 반쪽 크기 m (옆·위·앞뒤) · 차 안의 자리 · 다 부풀었을 때 두께가 늘어나는 배 · 풍선처럼 커진 크기 배 · 터지기 직전에 거기까지 가는 몫
 const LID = { z: -0.215, y: 0.212, open: 0.40, buzz: 0.022, pop: 1.25 }; // 뚜껑 경첩 자리 · 들리는 각 rad · 떨림 · 배터리가 나갈 때 활짝
 
 // 부푼 정도 0~1 (켠 뒤 t초)
 export const swell = (t) => (t <= 0 ? 0 : t < VOLT.charge ? sm(t / VOLT.charge) * 0.72 : 0.72 + 0.28 * clamp((t - VOLT.charge) / (VOLT.run - VOLT.charge), 0, 1));
 // 뚜껑이 들린 각 (켠 뒤 t초, time: 떨림)
 export function lid(t, time) {
-  if (t <= 0 || t >= VOLT.dur) return 0; const p = t - VOLT.run; if (p > 0) { const o = LID.pop * Math.min(1, p / 0.07), b = Math.max(0, p - 0.16); return Math.max(0, p < 0.16 ? o : LID.pop * Math.exp(-b * 6.5) * Math.abs(Math.cos(b * 13))); }
+  if (t <= 0 || t >= VOLT.dur) return 0; const p = t - VOLT.run; if (p > 0) return LID.open + (LID.pop - LID.open) * sm(p / 0.09) + (p < VOLT.fuse ? LID.buzz * 2 * Math.sin(time * 173) : 0); // (활짝 열린 채로)
   const k = swell(t), run = t > VOLT.charge ? 1 : 0.6; return LID.open * k ** 1.3 + LID.buzz * k * run * (Math.sin(time * 151) + 0.7 * Math.sin(time * 97 + 1.7));
 }
 
@@ -55,7 +55,7 @@ const _q = new THREE.Quaternion(), _v = new V(), AX = new V(1, 0, 0);
 export function poseVolt(car, t, time) {
   const on = t > 0 && t < VOLT.dur; if (!on) { if (car._cell) car._cell.g.visible = false; car.mat.userData.zap.value.w = 0; return false; }
   if (!car._cell) { car._cell = new Cell(); car._cell.g.position.set(...CELL.at); car.add(car._cell.g); }
-  const K = car.kit, B = car.bones, a = lid(t, time), out = t >= VOLT.run; car._cell.g.visible = !out; if (!out) { const k = swell(t); car._cell.shape(k); const w = 0.006 * k; car._cell.g.position.set(CELL.at[0] + w * Math.sin(time * 173), CELL.at[1] + CELL.h[1] * 0.9 * k + w * Math.sin(time * 131), CELL.at[2]); car._cell.hot(0.45 * sm((t - VOLT.charge) / (VOLT.run - VOLT.charge))); }
+  const K = car.kit, B = car.bones, a = lid(t, time), out = t >= VOLT.run + VOLT.fuse; car._cell.g.visible = !out; if (!out) { const f = voltFuse(t), k = f > 0 ? 1 : swell(t); car._cell.shape(k + CELL.last * f); const w = 0.006 * k * (1 + 1.5 * f); car._cell.g.position.set(CELL.at[0] + w * Math.sin(time * 173), CELL.at[1] + CELL.h[1] * (0.9 * k + 1.6 * f) + w * Math.sin(time * 131), CELL.at[2]); car._cell.hot(0.45 * sm((t - VOLT.charge) / (VOLT.run - VOLT.charge)) + 0.9 * f); }
   _q.setFromAxisAngle(AX, -a); for (const n of ['trunk', 'mirror_l']) { const i = K.names.indexOf(n), b = B[i]; if (i < 0) continue; const r = K.rest[i]; _v.set(r.x, r.y - LID.y, r.z - LID.z).applyQuaternion(_q); b.position.set(_v.x, LID.y + _v.y, LID.z + _v.z); b.quaternion.premultiply(_q); }
   return true;
 }

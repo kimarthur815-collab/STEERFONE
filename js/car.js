@@ -11,7 +11,7 @@ import { towStep } from './sled/tow.js'; // (v0.149)
 import { FIRE } from './ult/sport.js'; // (필살기: 불에 탐)
 import { iceGrip } from './ult/sled.js'; // (필살기 '빙판': 언 땅)
 import { carried, carriedStep, leapStep, ultBusy } from './ult/classic.js'; // (필살기: 로봇에게 들려 던져짐)
-import { voltRun } from './ult/volt.js'; // (필살기 '배터리 과충전')
+import { voltRun, voltRuns } from './ult/volt.js'; // (필살기 '배터리 과충전')
 import { raidFly } from './ult/raid.js'; // (필살기 '슈팅 모드')
 import { ejectFly, ejectAir } from './ult/bike.js'; // (필살기 '오토바이 날리기')
 
@@ -230,7 +230,7 @@ export class Car {
     this.boost = { g: BOOST.start, on: false, n: 0 }; // (v0.048) 게이지 0~1 · 지금 켜짐 · 켠 횟수 — 복귀(R)로는 그대로, 새 판에 boostReset()
     this.launchT = 0; this.penT = 0; // (v0.051 출발) 빠른 출발 부스트 남은 초 · 부정 출발 엔진 고장 남은 초
     this.bigT = 0; this.bigK = 0; this.bigs = 0; this.bashT = 0; this.bashes = 0; // (v0.135) RC카 거대화 남은 초 · 커진 정도 0~1 · 쓴 횟수 | 거대한 RC카에 튕겨 힘이 빠진 남은 초 · 튕긴 횟수
-    this.slowK = this.coldK = 1; this.hushT = -1; this.rush = this.raid = this.volt = this.bomb = this.th = this.held = this.thrown = null; // (필살기 '잔상') 내 시간이 흐르는 빠르기 · 마라토너가 쓰는 중
+    this.slowK = this.coldK = 1; this.hushT = -1; this.rush = this.raid = this.volt = this.vcoast = this.bomb = this.th = this.held = this.thrown = null; // (필살기 '잔상') 내 시간이 흐르는 빠르기 · 마라토너가 쓰는 중
     this.ult = null; this.ultF = 1; this.burnT = 0; this.burnK = 0; this.fire = null; this.ultR = false; // (필살기 js/ult, ultR: 필살기로 로봇인 중) 게이지·쓰는 중 · 미는 힘 배율 · 불에 타는 남은 초 · 타는 정도 0~1 · 스포츠카가 남긴 불길
     this.deadT = 0; this.safeT = 0; // (v0.110) 부서져 있은 초 (main.js respawnTick) · 다시 나온 뒤 안 부딪히는 남은 초
     this.reset(0, 0, 0);
@@ -574,7 +574,7 @@ export class Car {
   reset(x, y, heading, z = 0) {
     this.x = x; this.y = y; this.heading = heading; this.z = z; this.tow = null;
     if (ultBusy(this) && this.ult && this.ult.t > 0) this.ult.cut = true; // (필살기로 몸이 옮겨지던 중에 다른 데로 놓이면 거기서 끝. 땅에서 쓰는 동안이면 그대로 이어짐 — 예전엔 처음부터 다시 만들어져서 복귀한 자리에서 한 번 더 터졌음)
-    this.th = this.held = this.thrown = this.raid = null; if (this.bomb && this.bomb.ph === 1) this.bomb = null; if (this.volt && this.volt.ph >= 1) this.volt = null;
+    this.th = this.held = this.thrown = this.raid = null; if (this.bomb && this.bomb.ph === 1) this.bomb = null; if (this.volt && this.volt.ph >= 1) this.volt = null; this.vcoast = null;
     this.way = null; // (v0.238 질러가기 — js/stray.js: 놓인 자리부터 새로 잼)
     this.skyT = 0; this.skyHold = false; this.skyB = null; // (v0.193 R·복귀하면 썰매 비행도 끝 — 예전엔 길 가운데에 놓여도 계속 날며 게이지가 닳음)
     this.pitch = 0; // 앞이 들리면 + (rad)
@@ -728,7 +728,7 @@ export class Car {
     if (this.held || this.thrown) { if (carriedStep(this, dt, track) && !this.legs) fitGear(this); return; } // (필살기: 로봇에게 들려 날아가는 중)
     if (this.th && this.th.ph === 0) { leapStep(this); return; } // (필살기: 앞차로 뛰어드는 중)
     if (this.raid && this.raid.ph === 1 && !this.remote) { raidFly(this, inp, track, dt); return; } // (필살기 '슈팅 모드': 전투기로 나는 중)
-    if (this.volt && this.volt.ph >= 1 && !this.remote) { voltRun(this, inp, track, dt); return; } // (필살기 '배터리 과충전': 폭주하는 중)
+    if (voltRuns(this) && !this.remote) { voltRun(this, inp, track, dt); return; } // (필살기 '배터리 과충전': 폭주하는 중)
     if (ejectAir(this) && !this.remote) { ejectFly(this, inp, track, dt); return; } // (필살기: 오토바이를 날리고 떠 있는 중)
     if (this.bomb) { this.slam = 0; this.passT = Math.max(this.passT || 0, 0.12); if (this.bomb.ph === 0 && !inp.hold) inp = REV_PAD(inp); }
     if (this.rush || this.volt) { this.slam = 0; this.passT = Math.max(this.passT || 0, 0.12); } // (필살기 '잔상': 안 넘어지고 안 부딪힘)

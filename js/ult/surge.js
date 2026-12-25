@@ -1,12 +1,11 @@
 // '배터리 과충전' 그림 (RC카 필살기 — 사용자가 고른 것: 시속 400km 폭주 · 스치는 차 감전 · 마지막에 배터리 폭발)
 //   충전: 배터리가 부풀어 뚜껑이 들리고(js/ult/pack.js) 차 몸을 타고 전기가 기어 다님 → 폭주: 길과 가드레일로 번개가 튀고(바닥에 닿은 끝은 그 자리에 남아 뒤로 늘어나다 끊어짐), 지나간 길에 나뭇가지 모양으로 지진 자국
-//   → 스친 차로 굵은 번개가 건너뛰고 그 차 몸에도 전기가 남음 → 부푼 배터리가 튀어나와 터짐 (불덩이는 오토바이 필살기의 js/ult/boom.js 를 같이 씀)
+//   → 스친 차로 굵은 번개가 건너뛰고 그 차 몸에도 전기가 남음 → 뚜껑이 열리며 흰 연기를 뿜다가 차 안에서 터짐 (v0.244 쓴 RC카도 같이 부서져 날아감. 불덩이는 오토바이 필살기의 js/ult/boom.js 를 같이 씀)
 //   보기의 th(켠 뒤 초)와 자리만 보고 그림 → 남의 것·리플레이도 같은 모습
 import * as THREE from 'three';
-import { VOLT, voltK, packAt } from './volt.js';
+import { VOLT, voltK, voltFuse } from './volt.js';
 import { along } from './classic.js';
 import { Arcs, Pool, Burns } from './arcs.js';
-import { Cell } from './pack.js';
 
 const V = THREE.Vector3, R = Math.random, rnd = (a, b) => a + R() * (b - a), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), sm = (x) => { const k = clamp(x, 0, 1); return k * k * (3 - 2 * k); }, mix = (a, b, k) => a + (b - a) * k, TAU = Math.PI * 2, D2R = Math.PI / 180;
 const _a = new V(), _b = new V(), _c = new V(), _vel = new V(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _m = new THREE.Matrix4(), P = {}, Q = {}, O = {}, UP = new V(0, 1, 0);
@@ -21,44 +20,41 @@ const bodyOf = (g) => BODY[g.rc ? 'rc' : g.runner ? 'runner' : g.bike ? 'bike' :
 export const VCAM = {
   charge: { back: -1.35, up: -0.60, pitch: 0.09, fov: -12 }, // 충전하는 동안: 낮게 다가감
   run: { back: 0.15, up: -0.34, pitch: 0.05, fov: 15 }, lag: 2.1, // 폭주: 낮고 넓게 · 튀어 나가는 순간 뒤로 처지는 m
-  front: { from: 0.05, to: 0.34, near: 2.7, far: 5.4, side: 1.15, up: 0.56, look: 1.0, fov: 84 }, // 배터리가 튀어나오면 차 앞으로 넘어가 폭발을 등지고 빠져나오는 모습을 봄 (끝나기 to초 전에 원래 자리로)
+  hold: { tau: 0.05, up: 4.6, side: 3.4, back: 5, rise: 1.2, to: 0.55, turn: 5 }, // 터뜨리면 카메라가 손을 놓음: tau초 만에 멈춰 서서(RC카만 앞으로 24m쯤 더 달려 나가 터짐) 올라가며 봄 · 올라가고, 옆으로 비켜서고, 물러나는 m · 그 초 · 끝나기 to초 전부터 날아간 잔해 뒤로 다가감 · 눈길이 따라가는 빠르기
 };
 
 export class SurgeView {
   constructor(scene, tier = 'high', eject = null) {
-    this.scene = scene; this.low = tier === 'low' || tier === 'min'; this.k = this.low ? 0.55 : tier === 'mid' ? 0.8 : 1; this.eject = eject; this.arcs = new Arcs(scene, this.low ? 56 : 104); this.burns = new Burns(scene, this.low); this.pools = []; this.cells = []; this.cars = new Map(); this.kick = 0; this.near = 0; this.rush = 0; this._w = 0; this.time = 0; // near·rush: 가까운 RC카의 전기·폭주 세기 0~1 (소리)
+    this.scene = scene; this.low = tier === 'low' || tier === 'min'; this.k = this.low ? 0.55 : tier === 'mid' ? 0.8 : 1; this.eject = eject; this.arcs = new Arcs(scene, this.low ? 56 : 104); this.burns = new Burns(scene, this.low); this.pools = []; this.cars = new Map(); this.kick = 0; this.near = 0; this.rush = 0; this._w = 0; this.time = 0; // near·rush: 가까운 RC카의 전기·폭주 세기 0~1 (소리)
   }
-  get meshes() { return [this.arcs.mesh, this.burns.mesh, ...this.pools.map((p) => p.mesh), ...this.cells.map((c) => c.g)]; }
+  get meshes() { return [this.arcs.mesh, this.burns.mesh, ...this.pools.map((p) => p.mesh)]; }
   set warm(n) { this._w = n; this.arcs.warm = this.burns.warm = n; } get warm() { return this._w; }
   clear() { this.arcs.clear(); this.burns.clear(); for (const E of this.cars.values()) this._drop(E); this.cars.clear(); this.kick = this.near = this.rush = 0; }
-  _drop(E) { if (E.pool) { E.pool.use = false; E.pool.mesh.visible = false; E.pool = null; } if (E.cell) { E.cell.use = false; E.cell.g.visible = false; E.cell = null; } if (E.g && E.g.mat) E.g.mat.userData.zap.value.w = 0; }
+  _drop(E) { if (E.pool) { E.pool.use = false; E.pool.mesh.visible = false; E.pool = null; } if (E.g && E.g.mat) E.g.mat.userData.zap.value.w = 0; }
   _pool() { let p = this.pools.find((q) => !q.use); if (!p) { p = new Pool(this.scene); this.pools.push(p); } p.use = true; return p; }
-  _cell() { let c = this.cells.find((q) => !q.use); if (!c) { c = new Cell(); this.scene.add(c.g); this.cells.push(c); } c.use = true; return c; }
 
   // list = [[그림, 보기]] (js/scene.js), W = js/env/wreck.js, expo = 지금 화면 노출
   update(list, dt, W, expo = 0.387) {
     const T = W.track; this.time += dt; this.kick = Math.max(0, this.kick - dt * 2.6); let nr = 0, rs = 0; const gain = (this.gain = clamp((0.387 / Math.max(0.05, expo)) ** 0.9, 0.12, 1.3)); this.dark = clamp(expo / 0.387, 0.7, 5);
-    if (this._w > 0) { this._w--; if (!this.pools.length) this.pools.push(new Pool(this.scene)); if (!this.cells.length) { const c = new Cell(); this.scene.add(c.g); this.cells.push(c); } const p = this.pools[0], c = this.cells[0], on = this._w > 0; if (!p.use) { p.mesh.visible = on; p.K.x = 0; } if (!c.use) { c.g.visible = on; c.g.scale.setScalar(1e-4); c.g.position.set(W.eye.x, W.eye.y - 3, W.eye.z); } }
+    if (this._w > 0) { this._w--; if (!this.pools.length) this.pools.push(new Pool(this.scene)); const p = this.pools[0], on = this._w > 0; if (!p.use) { p.mesh.visible = on; p.K.x = 0; } }
     list.forEach(([g, v], j) => {
       const th = g && v && g.rc && !v.gone && T && T.length ? v.th || 0 : 0; let E = this.cars.get(j); if (!(th > 0)) { if (E) { this._drop(E); this.cars.delete(j); } return; }
-      if (!E || E.g !== g || th < E.th - 0.5) { if (E) this._drop(E); this.cars.set(j, (E = { g, th: th > 0.4 ? th : 0, body: 0, road: 0, rail: 0, sp: 0, trail: 0, tick: 0, fl: 1, hit: new Map(), vic: new Map(), pool: this._pool(), foot: [0, 0, 0], pk: null, cell: null, bang: th > VOLT.run + VOLT.fuse, s: 0 })); }
-      this._one(E, g, v, th, j, list, dt, W, T); E.th = th; const q = clamp(1.25 - Math.hypot(v.x - W.view.x, v.y + W.view.z) / 90, 0, 1); nr = Math.max(nr, q * voltK(th)); if (th > VOLT.charge && th < VOLT.run) rs = Math.max(rs, q * clamp((v.u || 0) / VOLT.top, 0.3, 1));
+      if (!E || E.g !== g || th < E.th - 0.5) { if (E) this._drop(E); this.cars.set(j, (E = { g, th: th > 0.4 ? th : 0, body: 0, road: 0, rail: 0, sp: 0, trail: 0, tick: 0, fl: 1, hit: new Map(), vic: new Map(), pool: this._pool(), foot: [0, 0, 0], leak: 0, bang: th > VOLT.run + VOLT.fuse, s: 0 })); }
+      this._one(E, g, v, th, j, list, dt, W, T); E.th = th; const q = clamp(1.25 - Math.hypot(v.x - W.view.x, v.y + W.view.z) / 90, 0, 1); nr = Math.max(nr, q * voltK(th)); if (th > VOLT.charge && th < VOLT.run + VOLT.fuse) rs = Math.max(rs, q * clamp((v.u || 0) / VOLT.top, 0.3, 1));
     });
     this.near = nr; this.rush = rs; this.arcs.update(dt, gain); this.burns.update(dt, gain);
   }
   _snd(W, k, v, gain = 1, rate = 1, o = null) { W.sounds.push({ k, x: v.x, y: v.y, gain, rate, ...o }); }
 
   _one(E, g, v, th, j, list, dt, W, T) {
-    const O2 = VOLT, K = voltK(th), run = th >= O2.charge && th < O2.run, u = v.u || 0, s = sOf(v, T), d = v.d || 0, far = Math.hypot(v.x - W.view.x, v.y + W.view.z) > 230, was = E.th, k = this.k, over = (t) => was < t && th >= t; g.updateMatrixWorld(true); const M = g.matrixWorld, loc = (p) => (o) => o.set(p[0], p[1], p[2]).applyMatrix4(M), q = along(T, s, P), vel = _vel.set(q.tx * u, 0, -q.ty * u); E.s = s;
-    if (was < 0.02) this._snd(W, 'volt-charge', v); if (over(O2.charge)) { this._snd(W, 'volt-go', v); if (!far) this._go(E, v, s, d, u, vel, W, T, loc); } if (over(O2.run)) { this._snd(W, 'volt-pop', v); E.pk = { s, d, u: Math.max(20, u * 0.9), dd: 0 }; }
-    // 배터리가 이미 나가 있던 채로 처음 봄 (끼어든 리플레이): 자리만 어림
-    if (!E.pk && th >= O2.run && !E.bang) E.pk = { s: s - u * (th - O2.run), d, u: Math.max(20, u), dd: 0 };
-    if (E.pk && !E.bang) this._pack(E, th - O2.run, dt, W, T, far); if (!E.bang && th >= O2.run + O2.fuse) { E.bang = true; this._bang(E, v, th, j, list, W, T, far); }
+    const O2 = VOLT, K = voltK(th), end = O2.run + O2.fuse, run = th >= O2.charge && th < end, u = v.u || 0, s = sOf(v, T), d = v.d || 0, far = Math.hypot(v.x - W.view.x, v.y + W.view.z) > 230, was = E.th, k = this.k, over = (t) => was < t && th >= t; g.updateMatrixWorld(true); const M = g.matrixWorld, loc = (p) => (o) => o.set(p[0], p[1], p[2]).applyMatrix4(M), q = along(T, s, P), vel = _vel.set(q.tx * u, 0, -q.ty * u); E.s = s;
+    if (was < 0.02) this._snd(W, 'volt-charge', v); if (over(O2.charge)) { this._snd(W, 'volt-go', v); if (!far) this._go(E, v, s, d, u, vel, W, T, loc); } if (over(O2.run)) { this._snd(W, 'volt-pop', v); if (!far) this._spit(v.x, P.z + 0.35, -v.y, 34, vel, W, P.z); }
+    if (th >= O2.run && th < end && !far && dt > 0) this._leak(E, th, dt, W, vel, M, u); if (!E.bang && th >= end) { E.bang = true; this._bang(E, v, s, d, j, list, W, T, far); }
     if (far) { E.pool.mesh.visible = false; if (g.mat) g.mat.userData.zap.value.w = 0; return; }
     // 깜빡임: 1초에 스무 번쯤 세기와 비추는 쪽이 바뀜
     E.tick -= dt; if (E.tick <= 0) { E.tick = rnd(0.028, 0.07); E.fl = R() < 0.16 ? rnd(0.05, 0.3) : rnd(0.6, 1.25); if (g.mat) { const a = R() * TAU, z = g.mat.userData.zap.value; z.x = Math.cos(a) * 0.8; z.y = Math.sin(a) * 0.6 + 0.2; z.z = 0.45; } }
-    if (g.mat) { const z = g.mat.userData.zap.value, C = g.mat.userData.zapC.value; if (th < O2.run + 0.3) { z.w = K * E.fl * 0.85 * this.gain * Math.min(2.2, this.dark); C.setRGB(0.66, 0.78, 1); } // (번개가 비춘 빛)
-      if (th >= O2.run) { const n = clamp((this.dark - 1.2) / 1.6, 0, 1), tb = th - O2.run - O2.fuse, fire = tb > 0 ? 1.5 * Math.exp(-tb * 1.6) : 0; if (fire > 0) { z.x = 0.45; z.y = 0.62; z.z = 0.3; C.setRGB(1, 0.62, 0.30); } z.w = Math.max(z.w * (tb > 0 ? 0 : 1), (0.45 + fire) * n * this.gain * 1.6 + fire * 0.35 * this.gain); } } // (밤에는 뒤에서 터지는 불빛이 차를 비춤)
+    if (g.mat) { const z = g.mat.userData.zap.value, C = g.mat.userData.zapC.value; if (th < end + 0.2) { const f = voltFuse(th); z.w = K * E.fl * 0.85 * this.gain * Math.min(2.2, this.dark) * (1 + 2 * f); C.setRGB(0.66 + 0.34 * f, 0.78, 1 - 0.3 * f); } // (번개가 비춘 빛, 터지기 직전엔 하얗게)
+      if (th >= end) { const n = clamp((this.dark - 1.2) / 1.6, 0, 1), tb = th - end, fire = tb > 0 ? 1.5 * Math.exp(-tb * 1.6) : 0; if (fire > 0) { z.x = 0.45; z.y = 0.62; z.z = 0.3; C.setRGB(1, 0.62, 0.30); } z.w = Math.max(z.w * (tb > 0 ? 0 : 1), (0.45 + fire) * n * this.gain * 1.6 + fire * 0.35 * this.gain); } } // (불덩이가 잔해를 비춤)
     // 몸을 타고 기어 다니는 전기
     if (K > 0.03) { E.body += dt * (16 + 40 * K) * k; while (E.body >= 1) { E.body -= 1; const a = Math.floor(R() * TIPS.length); let b = Math.floor(R() * TIPS.length); if (b === a) b = (a + 3) % TIPS.length; this.arcs.add({ a: loc(TIPS[a]), b: loc(TIPS[b]), w: rnd(0.0035, 0.0065), k: K * rnd(0.6, 1.2), j: 0.34, br: 1, len: 0.3, life: rnd(0.05, 0.11), re: 0.03 }); } }
     // 바닥으로 튀는 번개: 닿은 자리는 길에 남고 차만 지나감 → 뒤로 늘어나다 끊어짐
@@ -100,17 +96,14 @@ export class SurgeView {
     this.burns.add(T, s, d, 3.4, 1, Q); this.burns.add(T, s + 0.6, d, 2.1, 1, Q); E.foot = [0, 0, 7]; this.kick = Math.max(this.kick, clamp(0.75 - Math.hypot(v.x - W.view.x, v.y + W.view.z) / 60, 0, 0.7)); this._spit(v.x, y0 + 0.08, -v.y, 60, vel, W, y0);
     for (let i = 0; i < 20 * this.k; i++) { const sd = i % 2 ? 1 : -1, z = rnd(0.7, 1.5), o = rnd(2, 8), g0 = rnd(0.42, 0.55); fx.smoke.emit(v.x - q0(T, sd, 0.3, 'x'), y0 + 0.2 + z * 0.22, -v.y - q0(T, sd, 0.3, 'z'), vel.x * rnd(0.05, 0.4) - P.ty * sd * o, rnd(0.2, 1.1), vel.z * rnd(0.05, 0.4) - P.tx * sd * o, rnd(0.35, 0.8), 0.2, z, g0, g0, g0 * 1.05, 0.055, 0.01); }
   }
-  // 튀어나온 배터리: 부풀며 돌고, 옆구리에서 흰 연기와 불꽃이 샘
-  _pack(E, t, dt, W, T, far) {
-    if (!E.cell) { E.cell = this._cell(); E.cell.g.scale.setScalar(1); E.cell.g.visible = !far; E.jet = [0, 1, 2].map(() => new V(rnd(-1, 1), rnd(-0.3, 0.5), rnd(-1, 1)).normalize()); E.je = 0; if (!far) this._spit(E.g.position.x, E.g.position.y + 0.3, E.g.position.z, 30, _vel, W, P.z); }
-    const p = packAt(E.pk, Math.min(t, VOLT.fuse), O), q = along(T, p.s, Q), k = clamp(t / VOLT.fuse, 0, 1), c = E.cell, x = q.x - q.ty * p.d, z = -(q.y + q.tx * p.d), y = q.z + p.h; c.shape(1 + k ** 1.5); c.hot(0.35 + 0.75 * k); c.g.position.set(x, y, z); c.g.rotation.set(-3.4 * t, q.h - Math.PI / 2 + 1.6 * t, 0.8 * t, 'YXZ'); c.g.visible = !far && t < VOLT.fuse; if (far || !(dt > 0) || t >= VOLT.fuse) return;
-    const fx = W.fx.main, vx = q.tx * E.pk.u * 0.8, vz = -q.ty * E.pk.u * 0.8; E.je += dt * 150 * this.k; while (E.je >= 1) { E.je -= 1; const J = _a.copy(E.jet[Math.floor(R() * 3)]).applyQuaternion(c.g.quaternion), o = rnd(5, 11), r = 0.14 * (1 + k), f = R() * dt, g0 = rnd(0.7, 0.9); fx.smoke.emit(x + J.x * r - vx * f, y + J.y * r, z + J.z * r - vz * f, vx + J.x * o, J.y * o + 0.8, vz + J.z * o, rnd(0.3, 0.7), 0.09, rnd(0.5, 1.1), g0, g0, g0, 0.20, 0); if (R() < 0.45) fx.flame.emit(x + J.x * r, y + J.y * r, z + J.z * r, vx + J.x * o, J.y * o, vz + J.z * o, rnd(0.08, 0.18), 0.20, 0.10, 3.4, 3.1, 2.8, 0.9, 0); }
-    E.body += dt * 46 * this.k; while (E.body >= 1) { E.body -= 1; const a = R() * TAU, r = rnd(0.6, 2.6), g1 = along(T, p.s + Math.sin(a) * r, O); _b.set(g1.x - g1.ty * (E.pk.d + Math.cos(a) * r), g1.z + 0.02, -(g1.y + g1.tx * (E.pk.d + Math.cos(a) * r))); const at = c.g.position; this.arcs.add({ a: (o) => o.copy(at), b: _b, w: rnd(0.008, 0.015), k: 0.6 + k, j: 0.26, br: 2, life: rnd(0.05, 0.1), re: 0.03 }); }
+  // 터지기 직전: 열린 뚜껑에서 흰 연기와 불꽃이 세차게 뿜어 나와 뒤로 길게 남음
+  _leak(E, th, dt, W, vel, M, u) {
+    const fx = W.fx.main, k = voltFuse(th); E.leak += dt * 330 * this.k; while (E.leak >= 1) { E.leak -= 1; const f = R() * dt, g0 = rnd(0.72, 0.92), o = rnd(3, 8) * (0.6 + k); _a.set(rnd(-0.06, 0.06), 0.24, 0.05).applyMatrix4(M); const x = _a.x - vel.x * f, z = _a.z - vel.z * f; fx.smoke.emit(x, _a.y, z, vel.x * 0.55 + rnd(-2.2, 2.2), o, vel.z * 0.55 + rnd(-2.2, 2.2), rnd(0.3, 0.75), 0.10, rnd(0.6, 1.3), g0, g0, g0, 0.20, 0); if (R() < 0.6) fx.flame.emit(x, _a.y, z, vel.x * 0.8 + rnd(-1, 1), o * 0.9, vel.z * 0.8 + rnd(-1, 1), rnd(0.07, 0.17), 0.20, 0.08, 3.6, 3.3, 3.0, 0.9, 0); }
   }
   // 터짐: 불덩이 + 사방으로 뻗는 번개 + 흰 연기
-  _bang(E, v, th, j, list, W, T, far) {
-    const p = packAt(E.pk || { s: E.s, d: v.d || 0, u: v.u || 20, dd: 0 }, VOLT.fuse, O), q = along(T, p.s, Q), x = q.x - q.ty * p.d, z = -(q.y + q.tx * p.d), y0 = q.z, s0 = p.s, d0 = p.d, k = this.k; if (E.cell) { E.cell.use = false; E.cell.g.visible = false; E.cell = null; } this._snd(W, 'eject-boom', { x, y: -z }, 1, 1.12, { far: 320, hear: 70 }); this._snd(W, 'volt-zap', { x, y: -z }, 1, 0.55, { far: 200 }); this.kick = Math.max(this.kick, clamp(1.1 - Math.hypot(x - W.view.x, z - W.view.z) / 120, 0, 1)); if (far) return;
-    _vel.set(q.tx * (v.u || 0) * 0.34, 0, -q.ty * (v.u || 0) * 0.34); if (this.eject) this.eject.boom.fire(_a.set(x, y0, z), _vel, W, 1.12, 0.34);
+  _bang(E, v, s0, d0, j, list, W, T, far) {
+    const q = along(T, s0, Q), x = q.x - q.ty * d0, z = -(q.y + q.tx * d0), y0 = q.z, k = this.k; E.at = new V(x, y0, z); this._snd(W, 'eject-boom', { x, y: -z }, 1, 1.12, { far: 320, hear: 70 }); this._snd(W, 'volt-zap', { x, y: -z }, 1, 0.55, { far: 200 }); this.kick = Math.max(this.kick, clamp(1.1 - Math.hypot(x - W.view.x, z - W.view.z) / 120, 0, 1)); if (far) return;
+    _vel.set(q.tx * 15, 0, -q.ty * 15); if (this.eject) this.eject.boom.fire(_a.set(x, y0, z), _vel, W, 1.06, 0.28);
     const RX = (T.wallAt ? T.wallAt(q.i) : T.wallHalf) - 0.12, n = Math.round(24 * k), src = new V(x, y0 + 1.1, z); for (let i = 0; i < n; i++) { const a = ((i + R() * 0.8) / n) * TAU, r = rnd(6, 19), d1 = clamp(d0 + Math.cos(a) * r, -RX, RX), g1 = along(T, s0 + Math.sin(a) * r, O); _b.set(g1.x - g1.ty * d1, g1.z + (Math.abs(d1) >= RX - 0.01 ? 0.6 : 0.02), -(g1.y + g1.tx * d1)); this.arcs.add({ a: src, b: _b, w: rnd(0.02, 0.045), k: rnd(1.1, 1.9), j: 0.19, br: 3, life: rnd(0.16, 0.42), re: 0.045, y: [y0, g1.z] }); }
     this.burns.add(T, s0, d0, 6.2, 1, O); this.burns.add(T, s0, d0, 4.4, 1, O); for (let i = 0; i < 9 * k; i++) { const a = R() * TAU, r = rnd(4, 13); this.burns.add(T, s0 + Math.sin(a) * r, clamp(d0 + Math.cos(a) * r, -RX, RX), rnd(0.8, 2), 0.9, O); }
     const fx = W.fx.main; for (let i = 0; i < 26 * k; i++) { const a = R() * TAU, o = rnd(5, 17), z1 = rnd(1.6, 3.6), g0 = rnd(0.62, 0.8); fx.smoke.emit(x + Math.cos(a) * 0.8, y0 + 0.9, z + Math.sin(a) * 0.8, _vel.x + Math.cos(a) * o, rnd(1.5, 7), _vel.z + Math.sin(a) * o, rnd(0.8, 1.8), 0.5, z1, g0, g0, g0, 0.13, 0.05); }
@@ -120,18 +113,22 @@ export class SurgeView {
   get shake() { return Math.max(this.kick, this.rush * 0.24); }
 
   // ---------- 카메라 (js/scene.js, 화면마다) ----------
-  // 평소 뒤 카메라에 얹음: 충전 = 낮게 다가감, 튀어 나감 = 뒤처졌다 따라붙음, 폭주 = 낮고 넓게. 배터리가 튀어나오면 차 앞으로 자리를 바꿔 폭발을 봄. 돌려줌: 앞에서 보는 중 1
+  // 평소 뒤 카메라에 얹음: 충전 = 낮게 다가감, 튀어 나감 = 뒤처졌다 따라붙음, 폭주 = 낮고 넓게. 터뜨리면 그 자리에 멈춰 서서 폭발을 봄. 돌려줌: 멈춰서 보는 중 1
   cam(w, g, v, dt) {
-    const Z = w._vlt || (w._vlt = { b: 0, u: 0, p: 0, f: 0, s: 1, on: false }), T = w.track, th = g && v ? v.th || 0 : 0, C = VCAM, V0 = VOLT, live = th > 0 && T && T.length; if (!live && Math.abs(Z.f) + Math.abs(Z.u) + Math.abs(Z.b) < 0.004) { Z.b = Z.u = Z.p = Z.f = 0; Z.on = false; return 0; }
-    const F = C.front; if (live && th > V0.run + F.from && th < V0.dur - F.to) { this._front(w, g, v, th, Z, T); return 1; } if (Z.on) { Z.on = false; Z.b = Z.u = Z.p = Z.f = 0; }
-    const c = live && th < V0.charge ? sm(th / 0.55) : 0, r = live && th >= V0.charge && th < V0.run + F.from ? 1 : 0, t1 = th - V0.charge, lag = r ? C.lag * Math.exp(-t1 * 3.4) * sm(t1 / 0.16) : 0, e = 1 - Math.exp(-dt * (r ? 7 : 5)), to = (k) => C.charge[k] * c + C.run[k] * r;
+    const Z = w._vlt || (w._vlt = { b: 0, u: 0, p: 0, f: 0, on: false }), T = w.track, th = g && v ? v.th || 0 : 0, C = VCAM, V0 = VOLT, live = th > 0 && T && T.length; if (!live && Math.abs(Z.f) + Math.abs(Z.u) + Math.abs(Z.b) < 0.004) { Z.b = Z.u = Z.p = Z.f = 0; Z.on = false; return 0; }
+    const c = live && th < V0.charge ? sm(th / 0.55) : 0, r = live && th >= V0.charge && th < V0.run ? 1 : 0, t1 = th - V0.charge, lag = r ? C.lag * Math.exp(-t1 * 3.4) * sm(t1 / 0.16) : 0, e = 1 - Math.exp(-dt * (r ? 7 : 5)), to = (k) => C.charge[k] * c + C.run[k] * r;
     Z.b += (to('back') - Z.b) * e; Z.u += (to('up') - Z.u) * e; Z.p += (to('pitch') - Z.p) * e; Z.f += (to('fov') - Z.f) * e; w.cam.position.z += Z.b + lag; w.cam.position.y += Z.u + lag * 0.16; w.cam.rotation.x += Z.p;
-    if (Math.abs(Z.f) > 0.05) { const h0 = w._hNow > 0 ? w._hNow : 90; w._applyFov(h0 + Z.f, 92); w._hNow = -1; const hz = w.post.haze.uniforms; hz.uBlur.value *= 1 - 0.5 * Math.max(r, clamp(Z.f / C.run.fov, 0, 1)); } return 0; // (흐림이 길면 가는 번개가 빗살로 갈라져 보임)
+    if (Math.abs(Z.f) > 0.05) { const h0 = w._hNow > 0 ? w._hNow : 90; w._applyFov(h0 + Z.f, 92); w._hNow = -1; const hz = w.post.haze.uniforms; hz.uBlur.value *= 1 - 0.5 * Math.max(r, clamp(Z.f / C.run.fov, 0, 1)); } // (흐림이 길면 가는 번개가 빗살로 갈라져 보임)
+    if (live && th >= V0.run) { this._hold(w, g, v, th, Z, T, dt); return 1; } Z.on = false; return 0;
   }
-  _front(w, g, v, th, Z, T) {
-    const F = VCAM.front, V0 = VOLT, k = clamp((th - V0.run - F.from) / (V0.dur - F.to - V0.run - F.from), 0, 1), s = sOf(v, T), d = v.d || 0; if (!Z.on) { Z.on = true; Z.s = d > T.wallHalf - 2.4 ? -1 : 1; } // (차가 화면 왼쪽, 터지는 자리가 그 오른쪽 — 오른쪽 아래 속도계에 안 가리게)
-    const q = along(T, s + mix(F.near, F.far, sm(k)), P), d1 = clamp(d + Z.s * F.side, 1 - T.wallHalf, T.wallHalf - 1); _b.set(q.x - q.ty * d1, q.z + F.up + 0.35 * k, -(q.y + q.tx * d1)); const c = along(T, s - 1.5, Q); _c.set(c.x - c.ty * d, v.z + F.look, -(c.y + c.tx * d)); _q.setFromRotationMatrix(_m.lookAt(_b, _c, UP));
-    w.car.updateMatrixWorld(true); w.cam.quaternion.copy(w.car.getWorldQuaternion(_q2).invert().multiply(_q)); w.cam.position.copy(w.car.worldToLocal(_b)); w._camLift = 0; const as = w.camera.aspect || 1.7, vf = as < 1.25 ? 66 : 54, HF = (2 * Math.atan(Math.tan((vf * D2R) / 2) * as)) / D2R; w._applyFov(HF, 100); w._hNow = -1; const hz = w.post.haze.uniforms; hz.uBlur.value *= 0.15;
+  _hold(w, g, v, th, Z, T, dt) {
+    const H = VCAM.hold, V0 = VOLT; w.car.updateMatrixWorld(true); const cp = w.cam.getWorldPosition(_b), cq = w.cam.getWorldQuaternion(_q);
+    const L1 = T.wallHalf - 1.3, at1 = (o, s, d, h) => { const q = along(T, s, P), e = clamp(d, -L1, L1); return o.set(q.x - q.ty * e, q.z + h, -(q.y + q.tx * e)); }; // (굽은 길에서도 가드레일 안쪽에 섬)
+    if (!Z.on) { const s = sOf(v, T), q = along(T, s, P), x = cp.x - v.x, y = -cp.z - v.y; Z.on = true; Z.t = 0; Z.s0 = s + x * q.tx + y * q.ty; Z.d0 = (v.d || 0) - x * q.ty + y * q.tx; Z.h0 = cp.y - along(T, Z.s0, P).z; Z.r = cp.clone().sub(at1(_vel, Z.s0, Z.d0, Z.h0)); Z.u0 = Math.max(0, v.u || 0); Z.sd = (v.d || 0) > 0 ? -1 : 1; Z.look = new V(0, 0, -30).applyQuaternion(cq).add(cp); Z.q0 = cq.clone(); }
+    Z.t += dt; const E = [...this.cars.values()].find((x) => x.g === g), at = E && E.at, k = sm(Z.t / H.rise), tb = th - V0.run - V0.fuse, car = _c.set(v.x, v.z + 0.5, -v.y); // 터지기 전에는 차를, 터진 뒤에는 터진 자리와 날아가는 잔해 사이를 봄
+    if (at && tb > 0) car.lerp(_a.set(at.x, at.y + 2.2, at.z), 0.62); Z.look.lerp(car, 1 - Math.exp(-dt * (H.turn + 9 * clamp(tb * 4, 0, 1))));
+    const go = Z.u0 * H.tau * (1 - Math.exp(-Z.t / H.tau)), blend = sm(Z.t / 0.16), pos = at1(_vel, Z.s0 + go - H.back * k, Z.d0 + Z.sd * H.side * k, Z.h0 + H.up * k).addScaledVector(Z.r, 1 - sm(Z.t / 0.5)); const q1 = _q2.setFromRotationMatrix(_m.lookAt(pos, Z.look, UP)), back = sm((th - (V0.dur - H.to)) / H.to);
+    q1.slerp(Z.q0, 1 - blend); pos.lerp(cp, back); q1.slerp(cq, back); const wq = w.car.getWorldQuaternion(new THREE.Quaternion()).invert(); w.cam.quaternion.copy(wq.multiply(q1)); w.cam.position.copy(w.car.worldToLocal(pos)); w._camLift = 0; const hz = w.post.haze.uniforms; hz.uBlur.value *= back;
   }
 }
 // 길의 옆쪽으로 m만큼 (sd ±1)

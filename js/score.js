@@ -65,8 +65,8 @@ export class CarStats {
     this._t = t;
     // 손상: 줄어든 만큼 (부딪힌 남의 차가 3초 안이면 그 차 몫)
     const hp = car.dmg ? car.dmg.hp : 100, d = this.hp - hp;
-    const recent = this.by !== null && t - this.byT <= SCORE.credit;
-    if (d > 0) {
+    const recent = this.by !== null && t - this.byT <= SCORE.credit, self = !!(car.dmg && car.dmg.self); // (self: 배터리 과충전으로 스스로 터짐 — 받은 피해도 리타이어도 아님)
+    if (d > 0 && !self) {
       this.taken += d;
       if (recent) this.recv[this.by] = (this.recv[this.by] || 0) + d;
       if (d > this.ev.bigD) { this.ev.bigD = d; this.ev.big = t; }
@@ -76,7 +76,7 @@ export class CarStats {
     if (car.dmg && car.dmg.dead) { // (v0.110) 부서져 있는 동안은 아무것도 안 셈 (5초 뒤 새 차로 이어서)
       if (!this.deadNow && !car.canContinue) { // (v0.163 8비트 컨티뉴: 바로 이어서 달리니 부서진 걸로 안 셈)
         this.deadNow = true;
-        this.deaths.push({ t, by: this.by !== null && t - this.byT <= SCORE.killCredit ? this.by : null });
+        if (!self) this.deaths.push({ t, by: this.by !== null && t - this.byT <= SCORE.killCredit ? this.by : null });
         if (this.cur) this._badDrift();
         if (this.run > this.clean) this.clean = this.run;
         this.run = 0; this.air = null; this.off = null; this.lastS = null; this.by = null; this.byT = -1e9;

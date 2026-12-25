@@ -8,7 +8,7 @@ import { ULT, ultAll, ultReset, ultOn } from './ult.js';
 import { along } from './classic.js';
 import { VOLT, voltFar } from './volt.js';
 
-// lane 내 옆자리 m (왼쪽 +) · v 내 빠르기 m/s · lead 달리다 켜기까지 초 · tail 끝나고 더 보여 주는 초 · foes 상대 [앞으로 m, 옆자리 m, 빠르기 m/s] · len 이만큼 곧아야 함 m · slide 얼음에서 허둥댐 · meet 둘째·셋째 상대는 켠 뒤 at초에 내 앞 gap m에 있게 빠르기를 맞춤 (맵마다 폭주하는 빠르기가 달라서)
+// lane 내 옆자리 m (왼쪽 +) · v 내 빠르기 m/s · lead 달리다 켜기까지 초 · tail 끝나고 더 보여 주는 초 · foes 상대 [앞으로 m, 옆자리 m, 빠르기 m/s] · len 이만큼 곧아야 함 m · slide 얼음에서 허둥댐 · again 켠 뒤 이때 한 번 더 누름 초 · meet 둘째·셋째 상대는 켠 뒤 at초에 내 앞 gap m에 있게 빠르기를 맞춤 (맵마다 폭주하는 빠르기가 달라서)
 // shots 카메라: at 켠 뒤 이 초부터 · on 누구를 따라가나 (0 나, 1~3 상대) · p·q 처음과 끝의 카메라 자리 [앞으로 m, 옆자리 m, 높이 m] · look 보는 곳 (eye: 1이면 그 차에서 [앞으로, 옆으로, 위로] — 떠오르면 따라 봄) · f 시야 [처음, 끝] · T 처음에서 끝까지 걸리는 초
 //   game: 게임 안의 카메라 그대로 · hold: 그 자리에 세워 둠
 export const SCENE = {
@@ -35,7 +35,7 @@ export const SCENE = {
     { at: 1.55, on: 0, p: [6.8, -3.4, 0.9], q: [5.4, -2.6, 1.0], look: [-0.6, 0.6, 1.0], f: [46, 52], T: 1.4 },
     { at: 2.9, on: 0, game: 1 }] },
   bit: { lane: 0.4, v: 40, lead: 0.7, tail: 0.3, len: 560, foes: [[44, -2.6, 36], [66, 2.4, 36], [92, -0.4, 37]], shots: [{ at: -9, on: 0, game: 1 }] },
-  rc: { lane: 0.6, v: 34, lead: 0.8, tail: 0.5, len: 620, foes: [[64, -2.2, 38], [0, 2.7, 40], [0, -2.6, 40]], meet: { at: 4.4, gap: 8, v: [28, 56] }, shots: [
+  rc: { lane: 0.6, v: 34, lead: 0.8, tail: 0.5, len: 620, foes: [[64, -2.2, 38], [0, 2.7, 40], [0, -2.6, 40]], again: 3.4, meet: { at: 3.62, gap: 4, v: [28, 56] }, shots: [
     { at: -9, on: 0, p: [2.9, -1.5, 0.62], q: [1.9, -1.15, 0.52], look: [0, 0.6, 0.24], f: [40, 36], T: 1.8 },
     { at: 0.86, on: 0, game: 1 }] },
 };
@@ -88,6 +88,7 @@ export class UltShow {
     me.autoReturn = !!me.raid; const M = this.S.meet; if (M && me.volt && this.a > 1 && this.a < M.at - 0.15) for (const k of [2, 3]) { const c = L[k]; if (!c || c.thrown || c.out || c.flung) continue; let q = c.trackS - me.trackS; q -= Math.round(q / T.length) * T.length; const to = clamp(me.u - (q - M.gap - (k - 2) * 7) / (M.at - this.a), ...M.v); this.vel[k] = to; c.u += clamp(to - c.u, -20 * dt, 20 * dt); }
     me.passT = 0.2; // (장면을 망치지 않게 나는 상대와 안 부딪힘 — 필살기가 닿는 것과는 다른 셈)
     if (!this.fired && this.t >= this.S.lead) { me.ult.g = 1; me.ult.req = true; this.fired = true; }
+    if (this.S.again && !this.re && this.a >= this.S.again) this.re = me.ult.req = true;
     for (let k = 0; k < L.length; k++) L[k].step(dt, this._drive(k, dt), T);
     draftAll(L); for (let a = 0; a < L.length; a++) for (let b = a + 1; b < L.length; b++) collideCars(L[a], L[b]);
     for (const c of L) if (c.tow) for (const o of L) if (o !== c) towHit(c, o);

@@ -261,20 +261,27 @@ const burn = (kind, y, o = {}) => {
 }
 // RC카 '배터리 과충전' (진짜 코스에서)
 {
-  const { VOLT, voltK, voltNo, voltTime, voltMore, voltCatch, packAt } = await import('../js/ult/volt.js');
+  const { VOLT, voltK, voltNo, voltTime, voltMore, voltCatch, voltFuse, voltBoom, voltStop } = await import('../js/ult/volt.js');
   const T = new Track(), L = T.length, at = (c, i, d = 0, kmh = 140) => { i = (i + T.count) % T.count; c.reset(T.x[i] - T.ty[i] * d, T.y[i] + T.tx[i] * d, Math.atan2(T.ty[i], T.tx[i]), T.z[i]); c.hint = i; c.trackS = T.s[i]; c.trackD = d; c.u = kmh / 3.6; c.gear = 4; };
   const go = (c, st = null) => { const j = (c.hint + 9 + Math.round(c.kmh / 11)) % T.count, d = Math.atan2(T.y[j] - c.y, T.x[j] - c.x) - c.heading, w = Math.atan2(Math.sin(d), Math.cos(d)); return { steer: st ?? Math.max(-1, Math.min(1, -2.6 * w)), gas: c.kmh < 140 ? 1 : 0, brake: 0 }; };
-  const run = (a, B, X, sec, f = null, st = null) => { const all = [a, ...B], R = { umax: 0, dmax: 0, zmax: 0, n: 0, wall: 0, up: B.map(() => 0), end: null }; for (let i = 0; i < sec / DT; i++) { X.now += DT; X.t += DT; for (const c of all) if (!c.remote) c.step(DT, go(c, c === a ? st : null), T); ultAll(all, T, DT, X); if (a.volt && a.volt.ph >= 1) { R.n += DT; R.umax = Math.max(R.umax, a.u); R.dmax = Math.max(R.dmax, Math.abs(a.trackD)); R.zmax = Math.max(R.zmax, a.z - T.z[a.hint]); if (a.touched) R.wall++; } else if (R.n && !R.end) R.end = { z: a.z - T.z[a.hint], u: a.u, out: !!a.out }; B.forEach((b, k) => { if (b.thrown) R.up[k] = Math.max(R.up[k], b.z - T.z[b.hint]); }); if (f) f(i, all); } return R; };
+  const run = (a, B, X, sec, f = null, st = null) => { const all = [a, ...B], R = { umax: 0, dmax: 0, zmax: 0, n: 0, wall: 0, up: B.map(() => 0), end: null }; for (let i = 0; i < sec / DT; i++) { X.now += DT; X.t += DT; for (const c of all) if (!c.remote) c.step(DT, go(c, c === a ? st : null), T); ultAll(all, T, DT, X); if (a.volt && a.volt.ph >= 1) { R.n += DT; R.umax = Math.max(R.umax, a.u); R.dmax = Math.max(R.dmax, Math.abs(a.trackD)); R.zmax = Math.max(R.zmax, a.z - T.z[a.hint]); if (a.touched && a.volt.ph < 3) R.wall++; } else if (R.n && !R.end) R.end = { z: a.z - T.z[a.hint], u: a.u, out: !!a.out }; B.forEach((b, k) => { if (b.thrown) R.up[k] = Math.max(R.up[k], b.z - T.z[b.hint]); }); if (f) f(i, all); } return R; };
   const cars = (list, i0 = 300) => list.map(([k, g, d, v = 140], i) => { const b = mk(`b${i}`, k, 0); at(b, i0 + Math.round(g / T.seg), d, v); return b; });
-  { // 충전 → 시속 400km로 폭주하며 스친 차마다 감전 → 끝에 배터리가 터지고 길 위에서 이어 달림
-    const a = mk('a', 'rc', 0), B = cars([['sport', 45, -1.2], ['classic', 80, 2], ['horse', 110, -2]]), X = ctx(); at(a, 300, 0, 150); a.autoReturn = false; ultFill(a, 1000); assert.equal(voltNo(a), ''); a.ult.req = true;
-    const R = run(a, B, X, VOLT.dur + 0.5); assert.ok(R.umax * 3.6 > 320 && R.umax * 3.6 < 401, `${(R.umax * 3.6).toFixed(0)}km/h`); assert.ok(Math.abs(R.n - (VOLT.dur - VOLT.charge)) < 0.1); assert.ok(R.dmax < T.wallHalf && R.zmax < 0.5 && R.wall === 0 && a.dmg.hp === 100, `${R.dmax} ${R.zmax}`); assert.ok(R.end && Math.abs(R.end.z) < 0.3 && !R.end.out && R.end.u > 15 && R.end.u < 70, JSON.stringify(R.end)); assert.ok(!a.volt && !ultOn(a) && a.passT > 0 && !a.roll);
-    assert.ok(a.shocks >= 2, `감전 ${a.shocks}`); assert.equal(a.vbooms, 1); B.forEach((b, i) => { if (b.zaps) { assert.ok(R.up[i] > 0.5, `${b.kind} 튕김`); assert.ok(b.dmg.hp < 99 && b.dmg.hp > 50, `${b.kind} ${b.dmg.hp}`); assert.equal(b.stats.by, 'a'); } });
+  { // 충전 → 시속 400km로 폭주하며 스친 차마다 감전 → 안 눌러도 끝에 터지고, 쓴 RC카도 같이 부서져 길 위에 떨어짐 (스스로 터진 건 감점 없음)
+    const a = mk('a', 'rc', 0), B = cars([['sport', 45, -1.2], ['classic', 80, 2], ['horse', 110, -2]]), X = ctx(); at(a, 300, 0, 150); a.autoReturn = false; ultFill(a, 1000); assert.equal(voltNo(a), ''); a.ult.req = true; let boom = 0, alive = 0;
+    const R = run(a, B, X, VOLT.dur + 4, (i) => { a.stats.update(DT, a, X.t, T); if (a.vbooms && !boom) boom = i * DT; if (!a.vbooms && a.volt && a.dmg.hp === 100) alive++; }); assert.ok(R.umax * 3.6 > 320 && R.umax * 3.6 < 401, `${(R.umax * 3.6).toFixed(0)}km/h`); assert.ok(Math.abs(boom - VOLT.run - VOLT.fuse) < 0.05, `터진 때 ${boom}`); assert.ok(alive > 700 && R.dmax < T.wallHalf && R.wall === 0, `${R.dmax}`);
+    assert.ok(a.dmg.dead && a.dmg.self && !a.volt && !ultOn(a) && !a.thrown && !a.out && Math.abs(a.z - T.z[a.hint]) < 0.3 && R.zmax > 1.5, JSON.stringify([a.dmg.dead, a.dmg.self, !!a.volt, ultOn(a), !!a.thrown, !!a.out, a.z - T.z[a.hint], R.zmax])); assert.equal(a.stats.deaths.length, 0, '감점 없음'); assert.equal(a.stats.taken, 0); a.dmg.revive(); assert.ok(!a.dmg.self && !a.dmg.dead);
+    assert.ok(a.shocks >= 2, `감전 ${a.shocks}`); assert.equal(a.vbooms, 1); B.forEach((b, i) => { if (b.zaps && !b.volted) { assert.ok(R.up[i] > 0.5, `${b.kind} 튕김`); assert.ok(b.dmg.hp < 99 && b.dmg.hp > 50, `${b.kind} ${b.dmg.hp}`); assert.equal(b.stats.by, 'a'); } });
   }
-  { // 한 번 더 누르면 그 자리에서 터짐: 둘레 차가 한꺼번에 · 너무 일찍은 안 됨 · 로봇은 밀리기만 · 먼 차는 그대로
-    const a = mk('a', 'rc', 0), B = cars([['sport', 92, 5.5], ['classic', 100, -5.5], ['bike', 420, 0]]), X = ctx(); at(a, 300, 0, 150); a.autoReturn = false; ultFill(a, 1000); a.ult.req = true; B[1].robotOn = true; B[1].boost.robotT = 99; let early = false, done = 0;
-    const R = run(a, B, X, 6, (i, all) => { const m = voltMore(a, all, T, X); if (a.volt && a.volt.t > 0.9 && a.volt.t < 1.5 && !early) { early = true; a.ult.req = true; assert.equal(m, 0); } if (m === 2 && !done) { assert.equal(voltCatch(a, all, T, X), 1); done = a.volt.t; a.ult.req = true; } B[1].robotOn = true; B[1].boost.robotT = 99; });
-    assert.ok(early && done > VOLT.charge + VOLT.again && done < VOLT.run - 0.5, `누른 때 ${done}`); assert.equal(a.vbooms, 1); assert.equal(B[0].volted, 1); assert.ok(R.up[0] > 1); assert.ok(!B[1].volted && !B[2].volted && B[2].dmg.hp === 100);
+  { // 한 번 더 누르면 바로 터짐 (튀어 나가자마자는 안 됨) · 로봇은 밀리기만 · 먼 차는 그대로
+    const a = mk('a', 'rc', 0), B = cars([['sport', 92, 5.5], ['classic', 100, -5.5], ['bike', 420, 0]]), X = ctx(); at(a, 300, 0, 150); a.autoReturn = false; ultFill(a, 1000); a.ult.req = true; B[1].robotOn = true; B[1].boost.robotT = 99; let early = false, done = 0, at0 = 0;
+    const R = run(a, B, X, 6, (i, all) => { const m = voltMore(a, all, T, X); if (a.volt && a.volt.t > 0.9 && !early) { early = true; a.ult.req = true; assert.equal(m, 0); } if (m === 2 && !done) { assert.equal(voltCatch(a, all, T, X), 1); done = a.volt.t; a.ult.req = true; } if (a.vbooms && !at0) at0 = i * DT; B[1].robotOn = true; B[1].boost.robotT = 99; });
+    assert.ok(early && done > VOLT.charge + VOLT.again && done < VOLT.run - 0.5, `누른 때 ${done}`); assert.ok(at0 - done < VOLT.fuse + 0.05, `누른 뒤 ${at0 - done}초에 터짐`); assert.equal(a.vbooms, 1); assert.equal(B[0].volted, 1); assert.ok(R.up[0] > 1); assert.ok(!B[1].volted && !B[1].dmg.dead && !B[2].volted && B[2].dmg.hp === 100); assert.ok(a.dmg.dead);
+  }
+  { // 가까이 있던 차는 같이 리타이어, 조금 떨어진 차는 다치고 튕기고, 더 먼 차는 그대로 · 부순 건 RC카 몫 · 본 사람은 잠깐 느려짐
+    const a = mk('a', 'rc', 0), B = cars([['sport', 6, 2], ['horse', 19, -3], ['classic', 60, 0]]), X = ctx(); at(a, 300, 0, 150); voltBoom(a, [a, ...B], T, { s: a.trackS, d: 0 }, X); assert.ok(B[0].dmg.dead && B[0].thrown && B[0].stats.by === 'a'); assert.ok(!B[1].dmg.dead && B[1].dmg.hp < 90 && B[1].thrown, `${B[1].dmg.hp}`); assert.ok(!B[2].thrown && B[2].dmg.hp === 100 && B[2].hushT === 0 && a.hushT === 0);
+  }
+  { // 달리다가 결승선을 넘으면: 안 터지고 필살기만 끝난 뒤, 길을 따라 줄이고 보통 달리기로
+    let fin = false; const a = mk('a', 'rc', 0), X = { ...ctx(), ok: () => !fin }; at(a, 300, 0, 150); a.autoReturn = false; ultFill(a, 1000); a.ult.req = true; run(a, [], X, 2); assert.ok(a.u > 60); fin = true; run(a, [], X, DT * 3); assert.ok(!ultOn(a) && !a.volt && a.vcoast); run(a, [], X, 2.5); assert.ok(!a.vcoast && !a.vbooms && !a.dmg.dead && !a.out && a.u < 70 && a.u > 15, `${a.u}`); assert.equal(voltStop(a), false);
   }
   { // 핸들로 옆으로: 벽 안쪽까지만 · 거대해진 채로 켜면 작아짐 · 끊긴 길은 떠서 건넘
     const a = mk('a', 'rc', 0), X = ctx(); at(a, 700, 0, 150); a.autoReturn = false; a.bigT = 5; ultFill(a, 1000); a.ult.req = true; const R = run(a, [], X, 4, null, 1); assert.ok(R.dmax > 4 && R.dmax < T.wallHalf, `옆 ${R.dmax}`); assert.equal(a.bigT, 0); assert.ok(a.bigK < 0.01 && a.p.halfLength < 0.7); assert.equal(R.wall, 0);
@@ -284,14 +291,14 @@ const burn = (kind, y, o = {}) => {
     const a = mk('a', 'rc', 0), b = mk('b', 'sport', 0), X = ctx(); at(a, 300, 0, 150); at(b, 300 + Math.round(30 / T.seg), 1, 120); a.remote = true; a.ult.t = VOLT.dur - 0.1; a.ult.k = 'rc'; a.ult.n = 1; let up = 0; for (let i = 0; i < 3 / DT; i++) { X.now += DT; X.t += DT; const n = (a.hint + (i % 5 === 0 ? 1 : 0)) % T.count; a.hint = n; a.u = 70; a.trackS = T.s[n]; a.x = T.x[n]; a.y = T.y[n]; a.z = T.z[n]; b.step(DT, go(b), T); ultAll([a, b], T, DT, X); if (b.thrown) up++; if (i === Math.round(2 / DT)) a.ult.t = VOLT.dur - VOLT.run; } assert.ok(up > 0 && b.zaps >= 1 && b.dmg.hp < 99); assert.equal(a.vbooms, 1);
   }
   { // 때와 모습
-    assert.equal(voltK(0), 0); assert.ok(voltK(0.4) < voltK(0.8) && voltK(2) === 1 && voltK(VOLT.dur) === 0); assert.equal(voltTime({ volt: null }), 0); const o = {}; packAt({ s: 10, d: 1, u: 60, dd: 0 }, VOLT.fuse, o); assert.ok(o.s > 25 && o.s < 45 && o.h > 1.5); const c = mk('c', 'rc', 0); c.out = {}; assert.equal(voltNo(c), 'off');
+    assert.equal(voltK(0), 0); assert.ok(voltK(0.4) < voltK(0.8) && voltK(2) === 1 && voltK(VOLT.dur) === 0); assert.equal(voltTime({ volt: null }), 0); assert.ok(voltFuse(VOLT.run) === 0 && voltFuse(VOLT.run + VOLT.fuse) > 0.999); const c = mk('c', 'rc', 0); c.out = {}; assert.equal(voltNo(c), 'off');
   }
   void L;
 }
 // 탈것마다 하나씩 · 고르기 화면의 이름과 같음 · 센 것일수록 비쌈 (tools/dev/ultpower.mjs로 잰 차례) · 저절로 차는 빠르기 배율
 {
   const { VEHICLES } = await import('../js/vehicles.js'); assert.deepEqual(Object.keys(ULT).sort(), Object.keys(VEHICLES).sort()); for (const k in ULT) { assert.equal(ULT[k].name(), VEHICLES[k].ult.name, k); assert.ok(VEHICLES[k].ult.short.length > 6 && ULT[k].cost >= 90 && ULT[k].cost <= 190, k); }
-  assert.deepEqual(['sport', 'bike', 'horse', 'sled', 'runner', 'classic', 'bit', 'rc'].map((k) => ULT[k].cost), Object.values(ULT).map((u) => u.cost).sort((a, b) => a - b));
+  assert.deepEqual(['rc', 'sport', 'bike', 'horse', 'sled', 'runner', 'classic', 'bit'].map((k) => ULT[k].cost), Object.values(ULT).map((u) => u.cost).sort((a, b) => a - b));
   const a = mk('a', 'sport', 0), b = mk('b', 'sport', 500); roll([a, b], ctx({ fill: (c) => (c === a ? 5 : 1) }), 5); assert.ok(Math.abs(a.ult.g / b.ult.g - 5) < 0.01);
 }
 console.log('ult ok');

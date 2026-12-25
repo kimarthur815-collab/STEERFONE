@@ -31,7 +31,7 @@ for (const id of [...PLAY_MAPS, 'circuit']) {
       S.inp.forEach((i, k) => { if (g0[k] - i.gas > 0.5) cut++; g0[k] = i.gas; }); // (한 번에 놓으면 배기 불꽃이 터짐)
       if (Math.round(S.t / STEP) % 24 === 0) { const C = S.cam([me, ...foes]); if (C) { for (const x of [...C.pos, ...C.look, C.fov]) assert.ok(Number.isFinite(x), `${id} ${kind} 카메라 ${S.t}`); assert.ok(C.fov > 20 && C.fov < 100); assert.ok(C.pos[1] > T.heightAt(C.pos[0], -C.pos[2]) - 0.4, `${id} ${kind} 카메라가 땅속이 아님 ${S.t.toFixed(1)}초`); } }
     }
-    assert.ok(S.on0 !== undefined && S.ended > S.on0, `${id} ${kind} 켜지고 끝남`); assert.ok(!ultOn(me)); assert.ok(S.t < 11, `${id} ${kind} ${S.t.toFixed(1)}초`); assert.ok(!me.dmg.dead && wall < 0.05, `${id} ${kind} 나는 길 위`);
+    assert.ok(S.on0 !== undefined && S.ended > S.on0, `${id} ${kind} 켜지고 끝남`); assert.ok(!ultOn(me)); assert.ok(S.t < 11, `${id} ${kind} ${S.t.toFixed(1)}초`); assert.ok(me.dmg.dead === (kind === 'rc') && wall < 0.05, `${id} ${kind} 나는 길 위`); // (RC카는 제 배터리와 같이 터짐)
     if (kind === 'runner') assert.ok(slow < 0.5, '느려짐'); else if (kind === 'sled') assert.ok(ice > 0.5, '얼음'); else assert.ok(hp < 97, `${id} ${kind} 상대에게 닿음 ${hp}`);
     assert.ok(cut < 12, `${id} ${kind} 가속을 딱딱 끊음 ${cut}`); out.push(`${kind} ${S.t.toFixed(1)}초`);
   }

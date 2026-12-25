@@ -143,7 +143,7 @@ function drop(o, track, T) {
 export function throwEnd(c) { c.th = null; c.ultR = false; if (!c.remote) c.robotOn = !!(c.boost && c.boost.robotT > 0); }
 export const carried = (c) => !!(c.held || c.thrown);
 // 필살기가 몸을 대신 옮기는 중인가: 들려 던져짐 · 뛰어들어 던지는 로봇 · 나는 전투기 · 폭주 · 떠 있는 레이서 (그동안은 복귀·점프 연출을 안 함)
-export const ultBusy = (c) => !!(c.held || c.thrown || (c.th && c.th.ph < 2) || (c.raid && c.raid.ph === 1) || (c.volt && c.volt.ph >= 1) || (c.bomb && c.bomb.ph === 1));
+export const ultBusy = (c) => !!(c.held || c.thrown || (c.th && c.th.ph < 2) || (c.raid && c.raid.ph === 1) || (c.volt && c.volt.ph >= 1) || c.vcoast || (c.bomb && c.bomb.ph === 1));
 // 벽에 붙어 있던 채로 날아오르면 (갈 수 있는 끝 lim보다 바깥이면) 한 번에 튀지 않고 조금씩 안쪽으로 → 지금 끝
 export function easeIn(S, lim, dt) { S.sk = Math.max(0, (S.sk ?? Math.max(0, Math.abs(S.d) - lim)) - 6 * dt); return lim + S.sk; }
 // 온라인 남의 필살기 시계: 이 기기에서 센 때 S.t를 받은 때 t에 맞춤 (조금 앞선 건 기다리고, 뒤처지면 바로)

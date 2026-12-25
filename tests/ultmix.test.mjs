@@ -26,7 +26,7 @@ const fire = (c, all, X, t = T) => { c.autoReturn = false; c.ult.g = 1; c.ult.re
 { // 제 필살기로 날거나 폭주하는 동안엔 남의 폭탄·말 떼에 안 튕김 (튕겼다가 끝나면 수십 m 뒤로 되돌아갔음)
   for (const kind of ['bit', 'rc', 'runner', 'bike']) {
     const a = mk('a', kind), b = mk('b', 'bike', 300, 3), X = ctx(), all = [a, b]; fire(a, all, X); run(all, X, 1.6); blast(b, all, T, { s: a.trackS, d: a.trackD }, X); assert.ok(!a.thrown, `${kind}: 안 튕김`); assert.equal(a.hushT, 0, '그래도 느려지기는 함');
-    const h = mk('h', 'horse', a.hint - 15); all.push(h); fire(h, all, X); const R = run(all, X, 5.5, () => ultOn(a)); assert.ok(!a.tramples && a.dmg.hp > 99 && R.dp < 0.35, `${kind}: 말 떼 ${a.tramples} ${a.dmg.hp} ${R.dp}`);
+    const h = mk('h', 'horse', a.hint - 15); all.push(h); fire(h, all, X); let hp = 100; const R = run(all, X, 5.5, () => { if (a.vbooms) return false; hp = a.dmg.hp; return ultOn(a); }); assert.ok(!a.tramples && hp > 99 && R.dp < 0.35, `${kind}: 말 떼 ${a.tramples} ${hp} ${R.dp}`); // (RC카는 제 배터리가 터질 때까지)
   }
   const s = mk('s', 'sport'), b = mk('b', 'bike', 300, 3); blast(b, [s, b], T, { s: s.trackS, d: 0 }, ctx()); assert.ok(s.thrown && !ultCan(Object.assign(s, { ult: { ...s.ult, g: 1 } })), '튕겨 날아가는 동안엔 못 켬');
 }
@@ -37,9 +37,9 @@ const fire = (c, all, X, t = T) => { c.autoReturn = false; c.ult.g = 1; c.ult.re
 { // 글리치로 흩어져 있다가 켜면 거기서 끝 · 깜빡이는 시간은 나는 동안에도 줄어듦
   const a = mk('a', 'bit'), X = ctx(); a.glT = 0.3; a.safeT = 2; fire(a, [a], X); assert.ok(!a.glitch); run([a], X, 2.2); assert.equal(a.safeT, 0);
 }
-{ // 쓰다가 결승선을 넘음: 떠 있으면 그 높이에서 내려앉고, 폭주는 터뜨리고 줄이고, 잔상은 서서히 풀리고, 말 떼는 먼지 속으로
+{ // 쓰다가 결승선을 넘음: 떠 있으면 그 높이에서 내려앉고, 폭주는 안 터지고 줄이고, 잔상은 서서히 풀리고, 말 떼는 먼지 속으로
   for (const [kind, when] of [['bit', 0.5], ['bit', 3], ['bike', 1.6], ['bike', 2.6], ['rc', 2]]) {
-    let done = false; const a = mk('a', kind), X = ctx({ ok: () => !done }); fire(a, [a], X); run([a], X, when); assert.ok(ultBusy(a), kind); done = true; const R = run([a], X, 4, () => ultOn(a)); assert.ok(R.dz < 0.12, `${kind} ${when}초에 결승: 뚝 ${R.dz.toFixed(2)}m`);
+    let done = false; const a = mk('a', kind), X = ctx({ ok: () => !done }); fire(a, [a], X); run([a], X, when); assert.ok(ultBusy(a), kind); done = true; const R = run([a], X, 4, () => ultOn(a) || ultBusy(a)); assert.ok(R.dz < 0.12, `${kind} ${when}초에 결승: 뚝 ${R.dz.toFixed(2)}m`);
     assert.ok(!ultOn(a) && !ultBusy(a) && Math.abs(a.z - T.z[a.hint]) < 0.1 && a.u < 62, `${kind}: 땅에서 ${a.u.toFixed(0)}m/s`);
   }
   { let done = false; const a = mk('a', 'runner'), b = mk('b', 'sport', 340), X = ctx({ ok: (c) => c !== a || !done }); fire(a, [a, b], X); run([a, b], X, 2); assert.ok(b.slowK < 0.31); done = true; let k = b.slowK, big = 0; run([a, b], X, 1, () => { big = Math.max(big, Math.abs(b.slowK - k)); k = b.slowK; }); assert.ok(big < 0.02 && b.slowK === 1 && !a.rush, `한 번에 ${big}`); }
@@ -59,12 +59,12 @@ const fire = (c, all, X, t = T) => { c.autoReturn = false; c.ult.g = 1; c.ult.re
   }
   const g = mk('p1', 'runner'); g.remote = true; g.ult.t = 2; g.ult.k = 'runner'; g.ult.n = 1; const me = mk('me', 'sport'), X = ctx(); for (let i = 0; i < 0.3 / DT; i++) ultAll([me, g], T, DT, X); assert.ok(me.slowK < 0.5 && g.rush); ultEnd(g); ultAll([me, g], T, DT, X); assert.equal(me.slowK, 1);
 }
-{ // 끊긴 길(점프대) 앞에서 튕기면 높이 떠서 건너편에: 너무 빠르지 않고, 건너편 끝에 안 걸림. 폭주도 끊긴 길 위에서는 안 끝남
+{ // 끊긴 길(점프대) 앞에서 튕기면 높이 떠서 건너편에: 너무 빠르지 않고, 건너편 끝에 안 걸림. 끊긴 길 위에서 터진 RC카도 틈으로 안 떨어짐
   const J = makeTrack(MAPS.coast), [g0, g1] = J.gap, W = g1 - g0;
   for (const [d, k] of [[25, 0.9], [12, 0.3], [2, 0.6], [-10, 0.9]]) {
     const a = mk('a', 'bike'), e = mk('e', 'sport'), X = ctx(); at(e, Math.round((g0 - d) / J.seg), 0, 130, J); fling(e, J, a, { k, sd: 1, fw: 1, side: false }); assert.ok(e.thrown.v < 56, `${(e.thrown.v * 3.6).toFixed(0)}km/h`); const R = run([e], X, 4, () => !!e.thrown, J); assert.ok(R.dz < 0.35, `끝에 걸려 튐 ${R.dz}`); const s = e.trackS - g1; assert.ok(s > 0 && s < W + 60, `내려앉은 데 ${s}`);
   }
-  const r = mk('r', 'rc'), X = ctx(); at(r, Math.round((g0 - 7) / J.seg), 0, 150, J); r.autoReturn = false; r.ult.t = 0.3; r.ult.k = 'rc'; r.ult.n = 1; r.volt = { t: VOLT.dur - 0.3, ph: 2, n: 1, s: r.trackS, d: 0, dv: 0, dh: 0, z: 0, sl: 0, done: true, hit: new Map() }; const R = run([r], X, 3, () => ultOn(r), J); assert.ok(r.trackS > g1 && !r.out && R.dz < 0.35, `${r.trackS} ${R.dz}`);
+for (const back of [30, 12, -8]) { const r = mk('r', 'rc'), X = ctx(); at(r, Math.round((g0 - back) / J.seg), 0, 150, J); r.autoReturn = false; fire(r, [r], X, J); r.volt = { t: VOLT.run - 0.02, ph: 1, n: r.ult.n, s: r.trackS, d: 0, dv: 0, dh: 0, z: 0, sl: 0, done: false, hit: new Map() }; r.ult.t = VOLT.dur - r.volt.t; r.u = 90; run([r], X, 7, null, J); const q = r.trackS - g0; assert.ok(r.dmg.dead && !r.thrown && !r.out && (q < 1 || q > g1 - g0 - 1), `끊긴 길에서 터짐 ${back}: ${q.toFixed(0)}`); }
 }
 { // 안 부딪히는 동안 겹쳐 있다가 그 시간이 끝나면: 한 번에 안 튀고 부드럽게 떨어짐. 그 뒤엔 보통처럼 부딪힘
   const a = mk('a', 'sport', 300, 0, 0), b = mk('b', 'sport', 300, 0.4, 0); a.passT = 0.01; assert.equal(collideCars(a, b), 0); a.passT = 0; let big = 0, n = 0;

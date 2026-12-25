@@ -2468,7 +2468,7 @@ function ultHud(dt) {
   if (!ULTS.on) return;
   const run = ['race', 'free'].includes(screen) && !TUT.on && !KHINT.on, two = isSplit();
   [player, two ? p2car : null].forEach((c, i) => {
-    let H = ULTS.hud[i]; const show = run && !!c && !!c.ult && ultHas(c) && !(race && race.racer(c).done) && !(c.bomb && c.bomb.t > 0.3) && !(c.raid && c.raid.t > 0.3) && !(c.volt && c.volt.ph === 2); // (1인칭으로 보는 동안은 계기판을, 위에서 보는 동안은 전투기를, 앞에서 보는 동안은 RC카를 안 가리게)
+    let H = ULTS.hud[i]; const show = run && !!c && !!c.ult && ultHas(c) && !(race && race.racer(c).done) && !(c.bomb && c.bomb.t > 0.3) && !(c.raid && c.raid.t > 0.3) && !(c.volt && c.volt.ph >= 2); // (1인칭으로 보는 동안은 계기판을, 위에서 보는 동안은 전투기를, 앞에서 보는 동안은 RC카를 안 가리게)
     if (!H) { if (!show) return; H = ULTS.hud[i] = new UltHud(i, i ? doUlt2 : doUlt); }
     H.draw(show ? c : null, dt, { key: padL(i) ? padL(i).y : SOLO.on || (two ? (i ? p2Phone() : p1Phone()) : !kbMode) ? '' : i ? "'" : 'G', dur: show ? ULT[c.kind].dur : 1, name: show ? ultName(c.kind) : '', no: show && !!ULT[c.kind].aim && !ULT[c.kind].free && !c.ult.aim, more: show ? ultMore(c) : 0, act: show && ULT[c.kind].act ? ULT[c.kind].act() : '', full: () => { sfx.play('ult-full', MIX.ultFull, 1, two ? (i ? 0.55 : -0.55) : 0); if (!i) buzz([45, 60, 45, 60, 160]); } });
   });
@@ -2532,13 +2532,13 @@ function sounds(now, dt, offroad, hit) {
   const offK = fc.out && fc.out.upright ? fc.out.kind : -1; // 맵 밖을 달림 (v0.040): 풀·흙·모래·물 = 덜컹 소리 (모래·물은 조금 묵직하게)
   const rough = (offroad && !fc.out) || offK > 0 ? (kmh > 5 ? Math.max(0.25, Math.min(1, kmh / (offK >= 2 ? 60 : 80))) : 0) : 0;
   const thr = !mine || showing() ? fc.inGas || 0 : ['race', 'free'].includes(screen) && !player.dmg.dead && !playerDone() ? input.gas : 0;
-  sfx.update({ active, rpm: (fc.kind === 'bike' ? fc.rpm * 1.35 : fc.rpm) * (0.5 + 0.5 * (fc.slowK ?? 1)), redline: fc.p.redline, throttle: thr, kmh: kmh * (fc.slowK ?? 1), slip, scrape, offroad: rough, startT: SND.startT, engineOff: fc.dmg.dead || !!(fc.bomb && fc.bomb.ph === 1) || !!(fc.raid && fc.raid.ph === 1 && fc.raid.t > 0.35) || !!(fc.volt && fc.volt.ph === 2), boost: boostOf(fc), horse: fc.legs, rc: fc.kind === 'rc' && (fc.big ? 2 : 1), sled: fc.kind === 'sled' && (fc.sky > 0.02 ? 2 : 1), bit: fc.kind === 'bit', fire: fireNear(fc), herd: world.ultV ? world.ultV.herd.near : 0, ice: world.ultV ? world.ultV.ice.near : 0, rush: world.ultV ? (fc.rush ? 1 : 0.75) * world.ultV.neon.near : 0, raid: world.ultV ? (fc.raid ? 1 : world.ultV.ship.near) * (fc.raid ? raidShip(fc.raid.t) : 0.8) : 0, volt: world.ultV ? world.ultV.surge.rush * (fc.volt ? 1 : 0.8) : 0 }); if (ULTS.on) sfx.muffle(active ? Math.min(1, (1 - RW.k) / 0.7) * (fc.hushT >= 0 ? 0.62 : 1) : 0); // (필살기 '잔상': 느려진 세상은 먹먹하게)
+  sfx.update({ active, rpm: (fc.kind === 'bike' ? fc.rpm * 1.35 : fc.rpm) * (0.5 + 0.5 * (fc.slowK ?? 1)), redline: fc.p.redline, throttle: thr, kmh: kmh * (fc.slowK ?? 1), slip, scrape, offroad: rough, startT: SND.startT, engineOff: fc.dmg.dead || !!(fc.bomb && fc.bomb.ph === 1) || !!(fc.raid && fc.raid.ph === 1 && fc.raid.t > 0.35) || !!(fc.volt && fc.volt.ph === 3), boost: boostOf(fc), horse: fc.legs, rc: fc.kind === 'rc' && (fc.big ? 2 : 1), sled: fc.kind === 'sled' && (fc.sky > 0.02 ? 2 : 1), bit: fc.kind === 'bit', fire: fireNear(fc), herd: world.ultV ? world.ultV.herd.near : 0, ice: world.ultV ? world.ultV.ice.near : 0, rush: world.ultV ? (fc.rush ? 1 : 0.75) * world.ultV.neon.near : 0, raid: world.ultV ? (fc.raid ? 1 : world.ultV.ship.near) * (fc.raid ? raidShip(fc.raid.t) : 0.8) : 0, volt: world.ultV ? world.ultV.surge.rush * (fc.volt ? 1 : 0.8) : 0 }); if (ULTS.on) sfx.muffle(active ? Math.min(1, (1 - RW.k) / 0.7) * (fc.hushT >= 0 ? 0.62 : 1) : 0); // (필살기 '잔상': 느려진 세상은 먹먹하게)
   { const bo = boostOf(fc) && !fc.legs; if (bo && !SND.boost && SND.boostFc === fc && active) sfx.play('boost-start', MIX.boost, 0.95 + Math.random() * 0.1); SND.boost = bo; SND.boostFc = fc; } // (v0.086 부스트 켤 때 쉬익)
   if (isSplit() && p2car) { // (v0.042 2인용) 2P 엔진·타이어·바람은 오른쪽 귀, 사이드 소리·벽 충돌도
     const c = p2car, k2 = c.kmh, off2 = offRoad(c), ok2 = c.out && c.out.upright ? c.out.kind : -1;
     const slip2 = c.out || off2 || k2 < 12 ? 0 : c.hb ? Math.min(1, Math.abs(c.v) / (k2 / 12)) : Math.max(0, Math.min(1, (Math.abs(c.v) - 1.5) / 4));
     const rough2 = (off2 && !c.out) || ok2 > 0 ? (k2 > 5 ? Math.max(0.25, Math.min(1, k2 / 80)) : 0) : 0;
-    sfx.update({ active, rpm: c.kind === 'bike' ? c.rpm * 1.35 : c.rpm, redline: c.p.redline, throttle: screen === 'race' && !p2Done() ? input2.gas : 0, kmh: k2, slip: slip2, scrape: 0, offroad: rough2, startT: SND.startT, engineOff: c.dmg.dead || !!(c.bomb && c.bomb.ph === 1) || !!(c.raid && c.raid.ph === 1 && c.raid.t > 0.35) || !!(c.volt && c.volt.ph === 2), boost: boostOf(c), horse: c.legs, rc: c.kind === 'rc' && (c.big ? 2 : 1), /* (v0.191 2P 거대화 RC도 큰 소리) */ sled: c.kind === 'sled' && (c.sky > 0.02 ? 2 : 1), bit: c.kind === 'bit', fire: fireNear(c) }, 1);
+    sfx.update({ active, rpm: c.kind === 'bike' ? c.rpm * 1.35 : c.rpm, redline: c.p.redline, throttle: screen === 'race' && !p2Done() ? input2.gas : 0, kmh: k2, slip: slip2, scrape: 0, offroad: rough2, startT: SND.startT, engineOff: c.dmg.dead || !!(c.bomb && c.bomb.ph === 1) || !!(c.raid && c.raid.ph === 1 && c.raid.t > 0.35) || !!(c.volt && c.volt.ph === 3), boost: boostOf(c), horse: c.legs, rc: c.kind === 'rc' && (c.big ? 2 : 1), /* (v0.191 2P 거대화 RC도 큰 소리) */ sled: c.kind === 'sled' && (c.sky > 0.02 ? 2 : 1), bit: c.kind === 'bit', fire: fireNear(c) }, 1);
     { const bo = boostOf(c) && !c.legs; if (bo && !P2.boost && active) sfx.play('boost-start', MIX.boost, 0.95 + Math.random() * 0.1, 0.55); P2.boost = bo; }
     if ((c.hbPulled || 0) !== (P2.hbN ?? -1)) { if (P2.hbN !== undefined && !c.legs && c.kind !== 'rc' && c.kind !== 'bit') sfx.play('handbrake', MIX.hb, 0.95 + Math.random() * 0.1, 0.55); P2.hbN = c.hbPulled || 0; }
     if (active && hitMax2 > 3 && now - (P2.crashAt || 0) > 250) { sfx.play('crash', MIX.wall * Math.min(1, 0.2 + hitMax2 / 10), 0.95 + Math.random() * 0.15, 0.55); P2.crashAt = now; if (P2.link) net.send(1, { t: 'vib', p: Math.min(140, 30 + hitMax2 * 6) }); }
@@ -2721,7 +2721,8 @@ function cineSync() {
 const slomoOn = (c) => SMS.some((s) => s.car && s.car === c && s.t >= 0); // (그 차가 사고 연출 중)
 // 그 차 화면의 사고 카메라 (슬로모션 동안만): 얼마나 지났나(0~1)·왼쪽/오른쪽
 const crashCam = (c) => {
-  if (carried(c)) { const H = c.held, T = c.thrown; return { k: H ? 0.3 * Math.min(1, H.t / RELEASE) : 0.3 + 0.7 * Math.min(1, T.t / T.T), side: (c.grabs || 0) % 2 ? 1 : -1, held: true }; } // (필살기: 로봇에게 던져지는 동안)
+  if (carried(c) && !c.volt) { // (volt: 제 배터리를 터뜨린 RC카는 그 필살기의 카메라로 — js/ult/surge.js _hold)
+    const H = c.held, T = c.thrown; return { k: H ? 0.3 * Math.min(1, H.t / RELEASE) : 0.3 + 0.7 * Math.min(1, T.t / T.T), side: (c.grabs || 0) % 2 ? 1 : -1, held: true }; } // (필살기: 로봇에게 던져지는 동안)
   const SM = SMS.find((s) => s.car && s.car === c && s.t >= 0); return SM ? { k: Math.min(1, SM.t / SLOMO.dur), side: SM.side } : null; };
 
 // ---------- (v0.074 해안 맵 점프대) 점프: 옆에서 느리게 + 위아래 검은 띠 ----------
@@ -3317,7 +3318,7 @@ function hud2() {
   q('#brk').firstElementChild.style.height = `${(live ? input2.brake : 0) * 100}%`;
   // 손상 판
   const d = c.dmg, dz = H2.dz;
-  $('retire2').hidden = !(d.dead && screen === 'race' && !c.canContinue); // (v0.188 2P 8비트는 컨티뉴인데 '리타이어' 판이 뜨던 것)
+  $('retire2').hidden = !(d.dead && screen === 'race' && !c.canContinue && !c.volt); // (v0.188 2P 8비트는 컨티뉴인데 '리타이어' 판이 뜨던 것)
   if (d.dead) drawDown($('retire2'), c);
   drawOwn($('own2'), c);
   dmgShape(q('#dmgBox'), q('#dmgSide'), d, c.kind, c);
@@ -3435,7 +3436,7 @@ function drawDamage() {
   const dead = d.dead && ['race', 'free', 'watch'].includes(screen);
   // (v0.049) 부서짐 판은 폭발이 보이게 1.2초 뒤에 (진짜 시간) · (v0.110) 새 차가 나올 때까지 남은 초
   if (!dead) DZ.deadAt = 0; else if (!DZ.deadAt || DZ.deadDmg !== d) { DZ.deadAt = performance.now(); DZ.deadDmg = d; }
-  $('retire').hidden = !(dead && performance.now() - DZ.deadAt > 1200 && !focusCar().canContinue);
+  $('retire').hidden = !(dead && performance.now() - DZ.deadAt > 1200 && !focusCar().canContinue && !focusCar().volt); // (volt: 제 배터리를 터뜨린 RC카는 폭발을 다 본 뒤에)
   if (dead) drawDown($('retire'), focusCar());
   drawOwn($('own'), player);
   dmgShape($('dmgBox'), $('dmgSide'), d, focusCar().kind, focusCar());

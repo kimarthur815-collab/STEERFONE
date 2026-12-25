@@ -10,12 +10,12 @@ import { ICE, iceStart, iceStep, iceAll, iceAi } from './sled.js';
 import { EJECT, ejectStart, ejectStep, ejectEnd, ejectStop, ejectAi, ejectNo, ejectTarget, hushAll } from './bike.js';
 import { RUSH, rushStart, rushStep, rushEnd, rushStop, rushAll, rushAi } from './runner.js';
 import { RAID, raidStart, raidStep, raidEnd, raidStop, raidAi, raidNo } from './raid.js';
-import { VOLT, voltStart, voltStep, voltEnd, voltStop, voltAi, voltNo, voltAgain, voltMore } from './volt.js';
+import { VOLT, voltStart, voltStep, voltEnd, voltStop, voltAi, voltNo, voltAgain, voltMore, voltPast } from './volt.js';
 import { THROW, throwStart, throwStep, throwEnd, throwStop, throwAi, throwNo, throwTarget, throwClear, carriedPlace, carried, ultBusy } from './classic.js';
 export { ultBusy };
 
 // cost: 다 차는 데 드는 점수 (사용자 "사기성에 따라 게이지 바뀌게": tools/dev/ultpower.mjs로 잰 세기 차례 — 20초 뒤 남들과 벌어진 거리 + 깎은 내구도) · dur: 켜져 있는 초 · start/step/end/ai: 켜는 순간 · 켜져 있는 동안 물리 스텝마다 · 끝날 때 · AI가 지금 쓰면 좋은지 0~1
-//   no: 지금은 못 쓰는 까닭 (''이면 쓸 수 있음 — 못 쓰면 게이지는 그대로) · aim: 노리는 상대 (표시용) · free: 노리는 상대가 없어도 쓸 수 있음 · again: 쓰는 동안 한 번 더 누르면 · more: 지금 그럴 수 있나 (0 아니오 · 1 예 · 2 지금이 좋음) · act: 그 이름 · stop: 완주·탈락한 뒤에도 하던 걸 마저 끝내야 하면 true (떠 있으면 내려앉고, 폭주 중이면 줄이고 — 없거나 false면 바로 끝)
+//   no: 지금은 못 쓰는 까닭 (''이면 쓸 수 있음 — 못 쓰면 게이지는 그대로) · aim: 노리는 상대 (표시용) · free: 노리는 상대가 없어도 쓸 수 있음 · again: 쓰는 동안 한 번 더 누르면 · more: 지금 그럴 수 있나 (0 아니오 · 1 예 · 2 지금이 좋음) · act: 그 이름 · past: 부서진 뒤에도 마저 이어감 · stop: 완주·탈락한 뒤에도 하던 걸 마저 끝내야 하면 true (떠 있으면 내려앉고, 폭주 중이면 줄이고 — 없거나 false면 바로 끝)
 export const ULT = {
   sport: { name: () => ko('불길'), cost: 95, dur: FIRE.dur, start: fireStart, step: fireStep, ai: fireAi },
   horse: { name: () => ko('말 떼'), cost: 110, dur: HERD.dur, start: herdStart, step: herdStep, end: herdEnd, ai: herdAi },
@@ -24,7 +24,7 @@ export const ULT = {
   bike: { name: () => ko('오토바이 날리기'), cost: 105, dur: EJECT.dur, start: ejectStart, step: ejectStep, end: ejectEnd, stop: ejectStop, ai: ejectAi, no: ejectNo, aim: (c, cars, track, o) => ejectTarget(c, cars, track, o), free: true },
   runner: { name: () => ko('잔상'), cost: 125, dur: RUSH.dur, start: rushStart, step: rushStep, end: rushEnd, stop: rushStop, ai: rushAi },
   bit: { name: () => ko('슈팅 모드'), cost: 175, dur: RAID.dur, start: raidStart, step: raidStep, end: raidEnd, stop: raidStop, ai: raidAi, no: raidNo },
-  rc: { name: () => ko('배터리 과충전'), cost: 185, dur: VOLT.dur, start: voltStart, step: voltStep, end: voltEnd, stop: voltStop, ai: voltAi, no: voltNo, again: voltAgain, more: voltMore, act: () => ko('터뜨리기') },
+  rc: { name: () => ko('배터리 과충전'), cost: 90, dur: VOLT.dur, start: voltStart, step: voltStep, end: voltEnd, stop: voltStop, ai: voltAi, no: voltNo, again: voltAgain, more: voltMore, act: () => ko('눌러서 터뜨리기'), past: voltPast },
 };
 // 1초마다 저절로 [1등, 꼴찌] · 추월 (같은 차는 wait초에 한 번) · 드리프트 (미끄러지며 돈 굽이 1°에 turn × 평가마다 — v0.235 사용자 "그냥 대충 왼오로 드리프트 마구하면 궁이 차는 문제": 예전엔 평가 한 번마다 4·8·14점이라 곧은 길에서 흔들기만 해도 1분에 두세 번 찼음) · 점프대 · 지름길 [줄인 1m에, 최대] · 깎은 내구도 1%에 · 완전히 부숨
 export const FILL = { time: [0.45, 1.2], pass: 12, wait: 20, gap: 1.5, early: 4, drift: { turn: 0.08, GOOD: 0.5, GREAT: 1, PERFECT: 1.4 }, jump: 8, cut: [0.1, 15], dealt: 0.6, kill: 25 };
@@ -33,7 +33,7 @@ const AI_USE = { wait: [0.6, 2.6], late: 9 }; // AI: 쓰기 좋은 때가 온 �
 
 export const ultNew = () => ({ g: 0, t: 0, n: 0, k: null, req: false, full: 0, add: null, adds: 0, w: null, ai: 0, no: '', nos: 0, aim: null, want: 0, cut: false }); // (no·nos: 눌렀는데 못 쓴 까닭·횟수)
 export const ULT_START = 0.3; // (v0.238 사용자가 고른 3번) 레이스는 이만큼 찬 채로 출발: 2바퀴로는 셋 중 한 판이 한 번도 못 쓰고 끝났음
-export const ultReset = (c, g = 0) => { c.ult = ultNew(); c.ult.g = g; c.ultF = 1; c.burnT = c.burnK = 0; throwClear(c); c.herd = null; c.iceU = 0; c.bomb = c.bombO = null; c.rush = c.raid = c.volt = null; c.slowK = c.coldK = 1; c.hushT = -1; return c.ult; };
+export const ultReset = (c, g = 0) => { c.ult = ultNew(); c.ult.g = g; c.ultF = 1; c.burnT = c.burnK = 0; throwClear(c); c.herd = null; c.iceU = 0; c.bomb = c.bombO = null; c.rush = c.raid = c.volt = c.vcoast = null; c.slowK = c.coldK = 1; c.hushT = -1; return c.ult; };
 export const ultName = (kind) => (ULT[kind] ? ULT[kind].name() : '');
 export const ultOn = (c) => !!(c.ult && c.ult.t > 0); // 지금 쓰는 중
 export const ultHas = (c) => !!ULT[c.kind] && !c.swap; // 이 탈것에 필살기가 있음 (자리를 뺏거나 뺏긴 동안은 못 씀)
@@ -65,7 +65,7 @@ export function ultAll(cars, track, dt, o) {
     if (U.cut) { U.cut = false; if (U.t > 0) ultEnd(c); } // (몸을 옮기던 중에 다른 데로 놓임 — js/car.js reset)
     if (U.t > 0) {
       const D = ULT[U.k], h = c.rush ? dt : dt * (c.slowK ?? 1); U.t = Math.max(0, U.t - h); // (느려진 탈것은 필살기도 느리게 흐름)
-      if (U.k !== c.kind || c.dmg.dead || c.gone || !D) { ultEnd(c); continue; }
+      if (U.k !== c.kind || c.gone || !D || (c.dmg.dead && !(D.past && D.past(c)))) { ultEnd(c); continue; }
       if (D.step) D.step(c, cars, track, h, o);
       if (!(U.t > 0)) ultEnd(c);
     }

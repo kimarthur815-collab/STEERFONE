@@ -116,7 +116,7 @@ export class Damage {
   reset() {
     this.hp = 100;
     this.flatT = 0; // (v0.081) 밟혀 납작한 남은 시간
-    this.dead = false;
+    this.dead = false; this.self = false; // (self: 제 필살기로 스스로 부서짐 — js/ult/volt.js. 점수에서 안 깎음)
     this.zone = new Float32Array(8);
     this.parts = new Uint8Array(PARTS.length);
     this.dents = []; // { x, y, z: 차 모양 좌표 (오른쪽 +x, 위 +y, 앞 −z), r: 반지름, dx, dy, dz: 안으로 미는 방향, d: 깊이 }
