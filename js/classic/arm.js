@@ -8,7 +8,7 @@ import { along, where, throwable, gripOf, easeIn, wear, carried } from '../ult/c
 import { bend } from '../ult/bike.js';
 
 export const ARM = {
-  cost: 0.5, fill: 0.6, // 게이지 (다 차면 두 번) · 차는 빠르기 (부스트의 이만큼)
+  cost: 0.5, fill: 0.5, // 게이지 (다 차면 두 번) · 차는 빠르기 (부스트의 이만큼)
   ahead: [5, 48], side: 9, // 앞 몇 m까지 · 옆으로 몇 m까지
   open: 0.15, fly: [0.1, 0.25, 180], // 팔이 서는 초 · 손이 날아가는 초 [가까울 때, 멀 때] · 1초에 나는 m
   pull: 42, top: [10, 1.0, 33], least: 10, // 끌어당기는 힘 m/s² · 앞차보다 빠른 만큼 m/s [바탕, 거리 1m마다, 최대] · 굽이에서도 앞차보다 이만큼은 빠르게
@@ -17,7 +17,7 @@ export const ARM = {
   road: { far: 32, acc: 28, add: 15 }, // 바닥을 잡을 때: 앞으로 m · 힘 m/s² · 더 빨라지는 m/s
   grip: 27, brake: 40, floor: 16, // 끌려가는 동안 굽이에서 버티는 옆 힘 m/s² · 굽이 앞에서 줄이는 힘 m/s² · 아무리 굽어도 이만큼은 m/s
   long: 2.0, sling: 0.5, back: 0.55, after: 0.4, // 많아야 이만큼 끌려감 초 · 놓은 뒤 밀어 주는 초 · 손이 돌아와 접히는 초 · 놓은 뒤 안 부딪히는 초
-  gapNo: 130, ai: [9, 42], rest: 5, spare: 14, // 끊긴 길 앞 이만큼에서는 못 씀 m · AI: 이 거리에 앞차가 있으면 씀 m · 한 번 쓰고 쉬는 초 · 같은 사람은 이만큼 안에 두 번 안 잡음 초
+  gapNo: 130, ai: [9, 42], rest: 14, spare: 14, // 끊긴 길 앞 이만큼에서는 못 씀 m · AI: 이 거리에 앞차가 있으면 씀 m · 한 번 쓰고 쉬는 초 · 같은 사람은 이만큼 안에 두 번 안 잡음 초
 };
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), TAU = Math.PI * 2, wrap = (a) => a - Math.round(a / TAU) * TAU, P = {}, Q = {};
 const sm = (x) => { const k = clamp(x, 0, 1); return k * k * (3 - 2 * k); };
