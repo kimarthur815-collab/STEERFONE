@@ -140,6 +140,7 @@ class Sfx {
 
   // 한 번 트는 소리. pan −1(왼쪽) ~ 1(오른쪽). 돌려준 것의 stop()으로 도중에 줄여 끌 수 있음 (v0.098)
   play(f, gain = 1, rate = 1, pan = 0, dry = false) {
+    if (!Number.isFinite(gain) || !Number.isFinite(rate)) { this.bad = f; return null; } // (잘못된 숫자 하나 때문에 그 장의 나머지가 멈추지 않게 — v0.235)
     if (!this.ctx || !this.buf[f] || !this.on || this.ctx.state !== 'running') return null;
     const c = this.ctx, src = c.createBufferSource(), g = c.createGain();
     src.buffer = this.buf[f];

@@ -67,7 +67,7 @@ export class Track {
     this.desert = !!def.desert;
     this.winter = !!def.winter; // (v0.143) 겨울 산장
     this.city = !!def.city; this.decks = def.decks || []; this.tunnel = def.tunnel || null; // (도시) decks: 고가 구간 [[s0, s1]], tunnel: 천장이 있는 구간 [s0, s1]
-    this.skyIn = def.skyIn || null; this.roof = def.roof || 0; // (도시) skyIn: 나는 썰매는 길 위와 골목 안으로만 (js/city.js citySky) — 빌딩 속으로 못 날아감. roof: 터널 천장 높이
+    this.skyIn = def.skyIn || null; this.skyLow = def.skyLow || 0; this.roof = def.roof || 0; // (도시) skyIn: 나는 썰매가 막히는 자리 (js/city.js citySky). 난간은 넘어가고 빌딩은 못 넘음 — 꼭대기가 skyLow보다 낮은 것(옹벽)만 넘음. roof: 터널 천장 높이
     this.railGaps = def.railGaps || []; this.cuts = def.cuts || null; // (v0.207) cuts: 지름길마다 AI가 다니는 길 [{ mu 땅 접지 m/s², path [[x, y]…] }] (js/ai.js)
     this.terrainOpts = def.terrain || null;
     // 1) 촘촘한 꺾은선 (높이 없으면 0)

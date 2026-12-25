@@ -60,10 +60,10 @@ export class HerdView {
     this.t += dt; const T = W.track, N = [0, 0]; let near = 0; this.dust = T.winter ? DUST.snow : T.desert ? DUST.red : T.city ? DUST.city : DUST.road;
     list.forEach(([g, v], k) => {
       if (g && g.horse && !this.mesh) this._build(g.kit); // (말이 나오는 판에서만 — 출발 전에 만들어 둠)
-      const live = g && v && !v.gone && g.horse && v.ult; let E = this.cars.get(k); if (!live) { if (E) this.cars.delete(k); return; }
+      const live = g && v && !v.gone && g.horse && (v.ult || v.herd); let E = this.cars.get(k); if (!live) { if (E) this.cars.delete(k); return; }
       if (!E || (v.herd && E.H0 !== v.herd)) { this.cars.set(k, (E = { H0: v.herd || null, H: { t: 0, s: 0, v: 0, own: { trackS: 0, trackD: 0 } }, a: PACK.map((p) => ({ f: p[4] * F, d: null, y: 0, r: 0, em: Math.random(), on: false })) })); if (!v.herd) { const q = T.closest(v.x, v.y, v.hint ?? -1, v.z); Object.assign(E.H, { t: 0, s: q.s, v: Math.max(HERD.min, v.u || 0) + HERD.rel }); } }
-      const H = E.H; if (v.herd) { H.t = v.herdT; H.s = v.herd.s; H.v = v.herd.v; H.own.trackS = v.herd.own.trackS; H.own.trackD = v.herd.own.trackD; } else { H.t += dt; const q = T.closest(v.x, v.y, v.hint ?? -1, v.z, R1); H.own.trackS = q.s; H.own.trackD = q.d; } // (리플레이: 적어 둔 표시로 다시 만듦)
-      if (H.t > HERD.dur) return; const L = T.length, vx = W.view;
+      const H = E.H; if (v.herd) { H.t = v.herdT; H.end = v.herd.end; H.s = v.herd.s; H.v = v.herd.v; H.own.trackS = v.herd.own.trackS; H.own.trackD = v.herd.own.trackD; } else { H.t += dt; const q = T.closest(v.x, v.y, v.hint ?? -1, v.z, R1); H.own.trackS = q.s; H.own.trackD = q.d; } // (리플레이: 적어 둔 표시로 다시 만듦)
+      if (H.t > (H.end ?? HERD.dur)) return; const L = T.length, vx = W.view;
       for (let i = 0; i < PACK.length; i++) {
         const A = E.a[i]; herdAt(H, i, T, P); if (!(P.k > 0.003)) { A.d = null; continue; }
         if (A.d === null) A.d = P.d; const d0 = A.d; A.d += (P.d - A.d) * (1 - Math.exp(-dt * 9)); const c = along(T, P.s, R0), x = c.x - c.ty * A.d, y = c.y + c.tx * A.d;

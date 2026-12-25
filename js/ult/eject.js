@@ -16,7 +16,7 @@ const PIECES = ['splitter', 'door_l', 'door_r', 'hood', 'mirror_l', 'mirror_r', 
 const _a = new V(), _b = new V(), _c = new V(), _d = new V(), _d2 = new V(), P = {}, Q = {};
 const dustOf = (T) => (T.winter ? [0.84, 0.90, 0.98] : T.desert ? [0.60, 0.395, 0.245] : T.city ? [0.62, 0.67, 0.75] : [0.62, 0.58, 0.52]);
 // 보기의 정확한 코스 거리 (hint는 표본 번호라 칸마다 튐)
-const sOf = (v, T) => { const i = v.hint >= 0 ? v.hint : 0; return T.s[i] + (v.x - T.x[i]) * T.tx[i] + (v.y - T.y[i]) * T.ty[i]; };
+const sOf = (v, T) => { const i = v.hint >= 0 ? Math.min(T.count - 1, Math.round(v.hint)) : 0; return T.s[i] + (v.x - T.x[i]) * T.tx[i] + (v.y - T.y[i]) * T.ty[i]; };
 
 export class EjectView {
   constructor(scene, tier = 'high') { this.scene = scene; this.k = tier === 'min' || tier === 'low' ? 0.45 : tier === 'mid' ? 0.75 : 1; this.cars = new Map(); this.pool = []; this.c4 = []; this.boom = new Boom(scene, tier); this.eyes = new Eyes(tier); this.warm = 0; this.kick = 0; this.near = 0; this.fr = []; this.ready = this.boom.ready; }

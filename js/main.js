@@ -35,7 +35,7 @@ import { Podium } from './pick/podium.js';
 import { Picker, hexColor } from './pick/picker.js';
 import { VEHICLES } from './vehicles.js';
 import { Race, gridSpot, LAP } from './race.js';
-import { SCORE, CarStats, scoreRace, revealPlan, driftRate } from './score.js';
+import { SCORE, CarStats, scoreRace, revealPlan, driftRate, driftLevel, driftGrow } from './score.js';
 import { racingLine, speedPlan, Driver, AI, parkInput, loadFit, fitAfter } from './ai.js';
 import { OFF, FX, PART_INFO, BIKE_PART, Damage } from './damage.js';
 const DMG_OFF = OFF; // (부품 상태 '떨어짐')
@@ -49,8 +49,8 @@ import qrcode from '../vendor/qrcode.js';
 import { codeText } from './roomcode.js'; // (v0.179 방 코드 칸)
 import { asset, FILES } from './assets.js';
 import { nap, prepare, mark } from './warm.js';
-import { ULT, ultAll, ultReset, ultOn, ultHas, ultName, ultStart } from './ult/ult.js'; // (필살기)
-import { GRIPS, RELEASE, grab, throwable, throwPhase, carried } from './ult/classic.js';
+import { ULT, ultAll, ultReset, ultOn, ultHas, ultName, ultStart, ultEnd } from './ult/ult.js'; // (필살기)
+import { GRIPS, RELEASE, grab, throwable, throwPhase, carried, ultBusy } from './ult/classic.js';
 import { EJECT, ejectTime, ejectSee, ejectSlow, hushWorld } from './ult/bike.js';
 import { rushTime, rushSlow, rushWorld } from './ult/runner.js';
 import { raidTime, raidShip } from './ult/raid.js';
@@ -426,6 +426,7 @@ function clearGame() {
   if (TUT.on) tutStop(); // (v0.205 튜토리얼을 하던 친구: 방장이 맵을 바꾸면 할 일 판이 메뉴에 남던 것)
   if (isSplit()) splitMode(false);
   swapClear();
+  for (const c of [player, ...bots]) ultLeave(c); // (v0.235 필살기를 쓰다가 메뉴로 나오면 전투기로 뜬 채·느려진 채 메뉴 뒤에 남던 것)
   race = null;
   scoreReset();
   slomoEnd(); jumpReset(); ghostStop();
@@ -1261,6 +1262,7 @@ function doReset() {
   if (TUT.on && TUT.ok < 0 && TUT_STEPS[TUT.i].key === 'long') { tutRunUp(); return; } // (v0.093)
   if (TUT.on && TUT.hold) return; // (v0.111 출발 신호를 기다리는 중)
   if (ownCam(player)) return; // (v0.160 조종기를 놓친 동안)
+  if (ultBusy(player)) { showTip(ko('지금은 복귀할 수 없어요'), 1.4); return; } // (v0.235 필살기로 날거나 던져지는 동안 — 예전엔 길로 내려놓았다가 다시 하늘로 튀었음)
   if (TUT.on) TUT.resets++; // (v0.075 튜토리얼 '복귀')
   player.resetToTrack(track);
   const fix = player.dmg.repair(performance.now() / 1000);
@@ -1270,6 +1272,7 @@ function doReset() {
 // 2P 복귀·변속 (v0.042): 두 번째 폰 '복귀'·▲▼, 키보드 / (또는 숫자판 0)·. ,
 function doReset2() {
   if (!isSplit() || screen !== 'race' || paused || !p2car || p2car.dmg.dead || ownCam(p2car)) return;
+  if (ultBusy(p2car)) { showTip(ko('지금은 복귀할 수 없어요'), 1.4); return; }
   p2car.resetToTrack(track);
   const fix = p2car.dmg.repair(performance.now() / 1000);
   showTip(fix > 0 ? ko`2P가 도로로 돌아왔어요. 수리 +${Math.round(fix)}%` : fix < 0 ? ko`2P가 도로로 돌아왔어요. 수리는 ${Math.ceil(-fix)}초 뒤에 다시 돼요` : ko('2P가 도로로 돌아왔어요'), 2);
@@ -2030,6 +2033,7 @@ function sNow() { return track.closest(player.x, player.y, player.hint, player.z
 const FREE_LAP = { sliver: 5 };
 function freeRestart() {
   if (player.stats && player.stats.cur) player.stats.cur = null; // (v0.192 결승선을 드리프트로 넘으면 옮겨질 때 '부딪힘 · BAD 0점'이 뜨던 것 — 그 드리프트는 조용히 버림)
+  ultStop(player); // (v0.235 쓰던 필살기도 바퀴와 함께 끝 — 예전엔 출발선에서 처음부터 다시 켜졌음)
   player.boostReset(); // (v0.193 사용자 "고쳐주고": 바퀴마다 부스트 게이지·쓰던 능력도 처음으로 — 모든 바퀴가 같은 출발)
   placeAtStart();
   player.teleported = (player.teleported || 0) + 1;
@@ -2206,7 +2210,7 @@ function physics(dt) {
     }
     const gap = race.split ? splitGap(race.progress(race.racer(c))) : myProg - race.progress(race.racer(c)); // (v0.193 사용자 "고쳐주고": 2인용은 아직 달리는 사람 중 가까운 쪽 기준 — 예전엔 1P만 봄)
     c.step(dt, drivers[k].control(gap, allCars), track);
-    if (!(c.ownT > 0)) drivers[k].watchdog(dt, race.time); // (v0.160 조종하는 사람이 넘어져 서 있는 건 걸린 게 아님)
+    if (!(c.ownT > 0) && !ultBusy(c)) drivers[k].watchdog(dt, race.time); // (v0.160 조종하는 사람이 넘어져 서 있는 건 걸린 게 아님)
   }
   const all = allCars;
   draftAll(all); // 슬립스트림 (다음 스텝 공기 저항)
@@ -2234,7 +2238,10 @@ function physics(dt) {
 }
 
 // ---------- 필살기 (js/ult) ----------
-function ultNewRace(c) { track.frost = null; if (ULTS.on) ultReset(c); else c.ult = null; c.fire = null; c.burnT = c.burnK = 0; c.burnOn = false; }
+function ultNewRace(c) { if (track) track.frost = null; if (ULTS.on) ultReset(c); else c.ult = null; c.fire = null; c.burnT = c.burnK = 0; c.burnOn = false; }
+// 하던 판에서 나감 · 자유 주행에서 바퀴를 새로 시작함: 쓰던 필살기를 끝냄 (날거나 들려 있었으면 길에 내려놓음)
+function ultStop(c) { if (!ULTS.on || !c.ult) return; const fly = ultBusy(c); if (ultOn(c)) ultEnd(c); if (fly) { c.held = c.thrown = null; c.pitch = c.roll = 0; if (track && c.hint >= 0) c.resetToTrack(track); } c.ult.cut = c.ult.req = false; c.herd = null; c.slowK = c.coldK = 1; c.hushT = -1; }
+function ultLeave(c) { ultStop(c); ultNewRace(c); }
 // 로봇이 앞차를 움켜쥠: 던지는 로봇을 모는 기기가 정하고 온라인으로 알림 → 모든 기기가 그때부터 같은 셈으로 (js/ult/classic.js grab)
 const ultGrab = (a, b) => { if (race && race.online && onlineNet.inRoom) onlineNet.sendThrow({ a: a.meta.id, b: b.meta.id }); };
 function throwMsg(d) {
@@ -2529,7 +2536,7 @@ const JCS = [{ t: -1, car: null, at: null, j0: 0, hit: -1, end: -1, cam: false }
 const JDONE = new Map(); // 차마다 마지막으로 뛴 때
 function jumpCheck(c) {
   const now = performance.now() / 1000;
-  if (!c || !track.gap || c.out || c.bomb || c.rush || c.raid || c.volt || paused || now - (JDONE.get(c) ?? -1e9) < JCINE.again) return;
+  if (!c || !track.gap || c.out || c.bomb || c.rush || c.raid || c.volt || ultBusy(c) || paused || now - (JDONE.get(c) ?? -1e9) < JCINE.again) return;
   const L = track.length, ahead = (((track.gap[0] - c.trackS) % L) + L) % L;
   if (c.vAlong < JCINE.minV || ahead > c.vAlong * JCINE.pre || Math.abs(c.trackD) > track.wallHalf) return;
   if (c.skyT > 0 || c.sky > 0) return; // (썰매 날기 버그: 날아서 건너면 땅에 '내려앉음'이 없어 레터박스·고정 카메라가 9초씩 남았음 — 나는 썰매는 점프 연출 없음)
@@ -2549,7 +2556,7 @@ function jumpScale(s, rdt) {
   if (paused || !driving() || (s === 1 && !isSplit())) { jumpEnd(s); return 1; }
   JC.t += rdt;
   const c = JC.car;
-  if (c.skyT > 0 || c.sky > 0) { JC.cam = false; if (JC.end < 0) JC.end = JC.t + JCINE.out; } // (점프 중에 날아오르면 바로 돌아옴)
+  if (c.skyT > 0 || c.sky > 0 || ultBusy(c)) { JC.cam = false; if (JC.end < 0) JC.end = JC.t + JCINE.out; } // (점프 중에 날아오르면 바로 돌아옴 · v0.235 필살기로 날거나 던져져도 — '내려앉음'이 없어 느린 화면이 9초씩 이어지던 것)
   jumpCut(JC);
   if (noSlow()) { if (JC.t >= JCINE.online || JC.end >= 0) jumpEnd(s); return 1; }
   if (JC.end < 0) {
@@ -2956,7 +2963,7 @@ function noteTick(d = player.dmg, box = $('notes')) {
 const HUDD = { t: 0, deg: 0, pts: 0 }; // 드리프트 각 표시 (손 떼고도 0.6초 남김) · (v0.047) 지금 드리프트 점수
 const Q1 = (sel) => document.querySelector(sel); // 1P 계기 (2인용 2P는 #rb2 안에서 찾음: H2.q)
 // 드리프트 판 (v0.039 각 · v0.047 점수 · v0.063 사용자 요청 "UI 더 화려하게" — 드리프트 표시): 지금 드리프트가 받을 평가(점수 + 깔끔함, v0.060)를
-//   칩과 왼쪽 띠 색으로 보여 줌 (GOOD 노랑·GREAT 초록·PERFECT 보라), 아래 막대는 점수 25·70·160에 눈금 — 넘을 때마다 그 색으로,
+//   칩으로 보여 주고, 아래 막대는 다음 단계까지 간 정도 (v0.235 점수 + 미끄러지며 돈 굽이),
 //   평가가 올라가면 칩이 튀며 번쩍, 각이 클수록 숫자가 더 빛남, 끝나면 남는 0.6초 동안 받은 평가 (BAD는 빨강)
 const DRIFT_RANK = { GOOD: 1, GREAT: 2, PERFECT: 3 };
 function drawDrift(q, c, H) {
@@ -2969,11 +2976,11 @@ function drawDrift(q, c, H) {
   const box = q('#drift');
   box.hidden = H.t <= 0;
   q('#hbLamp').hidden = !hbOn || H.t > 0; // (v0.110 누르고 있는데 아직 안 미끄러질 때만 — 미끄러지면 각 판이 대신)
-  if (H.t <= 0) { H.pts = H.raw = 0; H.rate = null; H.n = c.stats && c.stats.rated ? c.stats.rated.n : 0; return; }
+  if (H.t <= 0) { H.pts = H.raw = 0; H.lv = -1; H.rate = null; H.n = c.stats && c.stats.rated ? c.stats.rated.n : 0; return; }
   q('#driftDeg').textContent = `${Math.round(H.deg)}°`;
   const st = (race ? !race.over : screen === 'free') ? c.stats : null, dc = st ? st.cur : null; // (v0.047) 지금 드리프트 점수 · (v0.060) 자유 주행도
   let rate = H.rate;
-  if (dc) { H.raw = dc.pts; H.pts = Math.min(SCORE.drift.max, Math.round(dc.pts)); rate = driftRate(dc); }
+  if (dc) { H.raw = driftGrow(dc); H.lv = driftLevel(dc); H.pts = Math.min(SCORE.drift.max, Math.round(dc.pts)); rate = driftRate(dc); }
   else if (st && st.rated && st.rated.n !== H.n) { H.n = st.rated.n; rate = st.rated.rate; } // 막 끝남: 받은 평가 (BAD 포함)
   if (rate !== H.rate) {
     if (dc && (DRIFT_RANK[rate] || 0) > (DRIFT_RANK[H.rate] || 0)) { box.classList.remove('tup'); void box.offsetWidth; box.classList.add('tup'); }
@@ -2982,7 +2989,7 @@ function drawDrift(q, c, H) {
     q('#driftTier').textContent = rate ? (rate === 'GREAT' || rate === 'PERFECT' ? `${rate} ×${SCORE.drift.rate.mult[rate]}` : rate) : '';
   }
   q('#driftPts').textContent = H.pts > 0 ? `+${H.pts}` : '';
-  const R = SCORE.drift.rate, x = Math.min(1, H.raw / R.perfect), lv = H.raw >= R.perfect ? 'perfect' : H.raw >= R.great ? 'great' : H.raw >= R.min ? 'good' : '';
+  const x = H.raw || 0, lv = ['', 'good', 'great', 'perfect'][(H.lv ?? -1) + 1]; // (v0.235 막대 = 다음 단계까지: 점수와 돈 굽이 중 모자란 쪽)
   const bar = q('#driftBar');
   bar.firstElementChild.style.width = `${(x * 100).toFixed(1)}%`;
   if (bar.dataset.lv !== lv) bar.dataset.lv = lv;

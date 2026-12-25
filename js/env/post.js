@@ -534,6 +534,9 @@ export class Post {
       type: THREE.HalfFloatType, samples, depthTexture: fast ? null : new THREE.DepthTexture(size.x, size.y), resolveDepthBuffer: !fast,
     });
     this.composer = new EffectComposer(renderer, rt);
+    // (v0.235 사용자 사진 "도시 바닥이 아직 이런식으로 이상하게 떠") 크기는 늘 진짜 픽셀 수로 넘기는데, three.js가 화면 배율(폰은 1.5)을 한 번 더 곱해서
+    //   안쪽 그림만 가로세로 1.5배로 커졌음 → 도시 길 바탕을 엉뚱한 자리에서 읽어 길이 까맣게 나왔고, 다른 맵도 픽셀을 2.25배 그렸음 (배율이 1인 PC에서는 안 보이던 것)
+    this.composer.setPixelRatio(1);
     this.composer.addPass(new RenderPass(scene, camera));
     if (overlay) this.composer.addPass(new OverlayPass(overlay.scene, camera, overlay.near, overlay.far));
     if (fast) { this._fast(renderer, size, fxaa, meterMinY, bloomDiv, look, quick); return; } // (v0.101 게임)

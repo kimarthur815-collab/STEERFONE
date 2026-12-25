@@ -13,6 +13,9 @@ assert.equal(r.pose(0, 0.5, {}).boost, false); assert.equal(r.pose(0, 1.5, {}).b
 const h = r.pose(0, 4.2, {}).heading; // 3.1 + 0.042 → π를 넘어 −π 쪽으로 감겨도 한 바퀴 돌지 않음
 assert.ok(Math.abs(Math.sin(h) - Math.sin(3.142)) < 0.01, `각 ${h}`);
 assert.equal(r.pose(1, 99, {}).y, 8); // 끝 밖이면 끝
+{ // (v0.235) 코스 칸 번호는 안 섞음: 소수가 되거나(그림이 그 칸을 못 찾음) 출발선에서 코스 한가운데 값이 되지 않게
+  const q = new Recorder(); q.reset(1); for (let i = 0; i < 60; i++) q.sample(i / 30, [{ x: i, y: 0, z: 0, hint: (2470 + i) % 2492, th: 1 + i / 30, d: 1 }]); let n = 0; for (let t = 0; t < 1.9; t += 0.007) { const v = q.pose(0, t, {}); assert.ok(Number.isInteger(v.hint) && (v.hint >= 2470 || v.hint < 60), `칸 ${v.hint}`); n++; } assert.ok(n > 200);
+}
 // 항목마다 장면
 const row = (id, order, pts, ev) => ({ id, name: id, order, pts, ev });
 const res = { rows: [row('a', 1, { start: 150, top: 40, drift: 0, pos: 1000 }, { top: 3.2, fin: 7 }), row('b', 2, { start: 100, top: 60, drift: 90, pos: 700 }, { top: 5.5, d0: 2, d1: 4.5 })] };

@@ -41,6 +41,7 @@ export function throwTarget(c, cars, track, ok = null) {
   for (const o of cars) {
     if (o === c || !throwable(o) || Math.abs(o.z - c.z) > 6 || (ok && !ok(o))) continue;
     let d = o.trackS - c.trackS; d -= Math.round(d / L) * L;
+    if (track.gap) { const b = gripOf(o.kind)[0] + THROW.stand, w = track.gap[1] - track.gap[0]; let a = o.trackS - b - track.gap[0]; a -= Math.round(a / L) * L; if (a > -1 && a < w + 1) continue; } // (끊긴 길 위에는 못 섬)
     if (d < THROW.ahead[0] || d > bd || Math.hypot(o.x - c.x, o.y - c.y) > THROW.ahead[1] + 10 || Math.abs((o.trackD || 0) - (c.trackD || 0)) > THROW.side || Math.cos(o.heading - c.heading) < 0.5) continue;
     bd = d; best = o;
   }
@@ -59,15 +60,19 @@ export function throwStep(c, cars, track, dt, X) {
   c.robotOn = c.ultR = true; const S = c.th; if (!S) return;
   const o = S.o; S.t += dt; if (S.ph > 1) return;
   if (S.ph === 0) {
-    if (!throwable(o) || (X.ok && !X.ok(o))) { if (!c.remote) { throwEnd(c); c.ult.t = 0; c.ult.g = 1; } return; } // (그새 못 던지게 됨: 게이지를 돌려줌)
-    const L = track.length, k = clamp(S.t / S.T, 0, 1), e = k * k * (3 - 2 * k), to = o.trackS - gripOf(o.kind)[0] - THROW.stand; S.s += c.u * dt; // (뛴 자리도 달리던 빠르기로 앞으로 흐름)
-    let ds = to - S.s; ds -= Math.round(ds / L) * L; const p = along(track, S.s + ds * e, {}), oh = wrap(o.heading - p.h), dd = S.d + ((o.trackD || 0) - (gripOf(o.kind)[0] + THROW.stand) * Math.sin(oh) - S.d) * e;
-    c.x = p.x - p.ty * dd; c.y = p.y + p.tx * dd; c.z = Math.max(floor(track, S.s + ds * e, p.z), S.z + (o.z - S.z) * e) + THROW.hop * 4 * k * (1 - k); c.heading = p.h + S.dh * (1 - e) + oh * e; c.pitch = 0; where(c, track, p.i);
+    const L = track.length, k = clamp(S.t / S.T, 0, 1), e = k * k * (3 - 2 * k), back = gripOf(o.kind)[0] + THROW.stand; S.s += c.u * dt; // (뛴 자리도 달리던 빠르기로 앞으로 흐름)
+    if (!S.lost && (!throwable(o) || (X.ok && !X.ok(o)))) { S.lost = true; if (S.ds === undefined) { S.ds = 8; S.od = S.d; S.oz = null; } } // (그새 못 던지게 됨: 노리던 데에 그냥 내려앉고 게이지를 돌려받음 — 예전엔 공중에서 차로 돌아와 땅으로 뚝 떨어졌음)
+    if (!S.lost) { S.ds = o.trackS - back - S.s; S.ds -= Math.round(S.ds / L) * L; S.oz = o.z; } else if (track.gap) { const x = S.s + S.ds, w = track.gap[1] - track.gap[0]; let a = x - track.gap[0]; a -= Math.round(a / L) * L; if (a > -4 && a < w + 5) { S.ds += (w + 6 - a) * Math.min(1, dt * 12); S.T = Math.max(S.T, S.t + 0.06); } } // (끊긴 길에는 안 내려앉게 건너편으로)
+    const p = along(track, S.s + S.ds * e, {}); if (S.lost) S.oz = (S.oz ?? p.z) + (p.z - (S.oz ?? p.z)) * Math.min(1, dt * 14); const oh = S.lost ? 0 : wrap(o.heading - p.h), W0 = (track.wallHalf || 8) - 1.2; if (!S.lost) S.od = (o.trackD || 0) - back * Math.sin(oh); const dd = S.d + ((S.lost ? clamp(S.od, -W0, W0) : S.od) - S.d) * e;
+    c.x = p.x - p.ty * dd; c.y = p.y + p.tx * dd; c.z = Math.max(floor(track, S.s + S.ds * e, p.z), S.z + ((S.oz ?? p.z) - S.z) * e) + THROW.hop * 4 * k * (1 - k); c.heading = p.h + S.dh * (1 - e) + oh * e; c.pitch = 0; where(c, track, p.i);
+    if (k >= 1 && S.lost) { c.u = Math.max(c.u * 0.9, 12); c.z = along(track, c.trackS, {}).z; c.passT = 0.6; if (!c.remote) { throwEnd(c); c.ult.t = 0; c.ult.k = null; c.ult.g = 1; c.ultF = 1; } else S.ph = 2; return; }
     if (k >= 1) { c.u = Math.max(c.u * 0.9, o.u, 12); c.z = o.z; if (!c.remote) { grab(c, o); if (X.grab) X.grab(c, o); } else S.ph = 2; }
     return;
   }
   c.passT = 0.2; if (S.t >= RELEASE) { S.ph = 2; S.t = 0; if (!c.remote) c.ultF = THROW.force; }
 }
+// 완주·탈락한 뒤: 뛰어들거나 던지던 건 마저
+export const throwStop = (c) => !!(c.th && c.th.ph < 2);
 // 뛰어드는 동안의 한 걸음 (js/car.js _step 맨 앞): 자리는 throwStep이 옮김
 export function leapStep(c) { c.passT = 0.2; c.v = c.r = 0; c.delta = 0; c.accLong = c.accLat = 0; c.hit = 0; c.railHit = null; c.skid = c.brkSkid = 0; c.hb = false; c.surface = 0; c.dmg.god = true; }
 // 땅에서 떠 있어도 바로 밑의 길로 셈 (높이까지 넣으면 비탈에서 앞뒤로 밀림)
@@ -84,7 +89,7 @@ const wear = (o, amt, f, l, u) => o.dmg.roll((amt * o.dmg.tough) / clamp(o.dmg.t
 // 움켜쥠 (온라인은 던지는 쪽 기기가 알리고, 그때부터 모든 기기가 같은 셈으로)
 export function grab(c, o) {
   c.th = { o, ph: 1, t: 0, T: 0 }; c.robotOn = c.ultR = true; const g = gripOf(o.kind);
-  o.held = { by: c, t: 0, g, d0: clamp(Math.hypot(o.x - c.x, o.y - c.y), g[0] + 0.6, g[0] + 3) }; o.thrown = null; o.grabs = (o.grabs || 0) + 1;
+  const ch = Math.cos(c.heading), sh = Math.sin(c.heading), dx = o.x - c.x, dy = o.y - c.y; o.held = { by: c, t: 0, g, d0: clamp(dx * ch + dy * sh, g[0] + 0.3, g[0] + 8), l0: clamp(-dx * sh + dy * ch, -6, 6), h0: wrap(o.heading - c.heading) }; // (l0·h0: 옆으로 비껴 있고 다른 쪽을 보고 있던 만큼 — 움켜쥐는 동안 손 쪽으로 끌려옴. 예전엔 한 번에 1.7m 옮겨졌음) o.thrown = null; o.grabs = (o.grabs || 0) + 1;
   o.dmg.god = false; if (!o.remote) { wear(o, THROW.crush * 0.7, -2.1, 0.6, 0); wear(o, THROW.crush * 0.3, -2.1, -0.6, 0); }
   o.dmg.god = true; o.passT = 0.3; if (o.boost) o.boost.on = o.boost.was = false; o.climb = null; o.hopReq = false; o.sl = null; o.flung = null; o.downT = 0;
 }
@@ -99,16 +104,26 @@ export function carriedStep(o, dt, track) {
 const P = {}, Q = {};
 // 손에 들린 자리로 (모두 움직인 뒤 한 번 더 부름 — 로봇의 새 자리에 맞게)
 export function carriedPlace(o, track) {
-  const H = o.held, c = H.by, h = heldAt(H.t, H, P), ch = Math.cos(c.heading), sh = Math.sin(c.heading), sl = (c.pitch || 0) * (1 - h.m);
-  o.x = c.x + h.f * ch; o.y = c.y + h.f * sh; o.z = c.z + h.z + Math.sin(sl) * h.f; o.heading = c.heading; o.pitch = h.p + sl; o.u = c.u; where(o, track, c.hint);
+  const H = o.held, c = H.by, h = heldAt(H.t, H, P), ch = Math.cos(c.heading), sh = Math.sin(c.heading), sl = (c.pitch || 0) * (1 - h.m), q = 1 - sm(H.t / THROW.grip), l = (H.l0 || 0) * q;
+  o.x = c.x + h.f * ch - l * sh; o.y = c.y + h.f * sh + l * ch; o.z = c.z + h.z + Math.sin(sl) * h.f; o.heading = c.heading + (H.h0 || 0) * q; o.pitch = h.p + sl; o.u = c.u; where(o, track, c.hint);
 }
 // 놓음: 무게중심이 포물선을 그리며 뒤로 날아감 (땅 기준으론 앞으로 천천히 — 로봇과 뒤차들이 앞질러 감)
 function toss(o, track) {
-  const H = o.held, c = H.by, L = track.length, cu = H.g[3], cf = H.g[4], p0 = o.pitch, z0 = along(track, o.trackS, Q).z, h = o.z - z0 + cf * Math.sin(p0) + cu * Math.cos(p0), T = (THROW.up + Math.sqrt(THROW.up ** 2 + 2 * THROW.g * Math.max(0.1, h - cu))) / THROW.g; let v = Math.max(THROW.keep, c.u - THROW.back);
-  if (track.gap) { const w = track.gap[1] - track.gap[0]; let a = track.gap[0] - o.trackS; a -= Math.round(a / L) * L; const e = v * T; if (a > -w - 5 && e > a - 44 && e < a + w + 12) v = (a > 30 ? a - 46 : a + w + 14) / T; } // (점프대·끊긴 길에는 안 내려앉게: 점프대 앞이나 건너편으로)
+  const H = o.held, c = H.by, L = track.length, cu = H.g[3], cf = H.g[4], p0 = o.pitch, z0 = along(track, o.trackS, Q).z, h = o.z - z0 + cf * Math.sin(p0) + cu * Math.cos(p0); let T = (THROW.up + Math.sqrt(THROW.up ** 2 + 2 * THROW.g * Math.max(0.1, h - cu))) / THROW.g, v = Math.max(THROW.keep, c.u - THROW.back);
+  const s0 = o.trackS + cf * Math.cos(p0) - cu * Math.sin(p0); let up = THROW.up;
+  if (track.gap) { const w = track.gap[1] - track.gap[0]; let a = track.gap[0] - o.trackS; a -= Math.round(a / L) * L; const e = v * T; if (a > -w - 5 && e > a - 44 && e < a + w + 12) { if (a > 30) v = Math.max(1, (a - 46) / T); else { const J = longToss(track, s0, a + w + 14, h - cu, THROW.g, T); T = J.T; up = J.up; v = (a + w + 14) / T; } } } // (점프대·끊긴 길에는 안 내려앉게: 점프대 앞이나 건너편으로)
   const W2 = track.roadHalf ? track.roadHalf - 2 : 4;
-  const s0 = o.trackS + cf * Math.cos(p0) - cu * Math.sin(p0);
-  o.held = null; o.thrown = { t: 0, T, s: s0, v, h, z0, z1: along(track, s0 + v * T - cf, Q).z, d: o.trackD, d1: clamp(o.trackD, -W2, W2), p: p0, w: (THROW.turns * TAU - p0) / T, dh: wrap(o.heading - along(track, o.trackS, Q).h), side: (o.tosses || 0) % 2 ? 1 : -1, cu, cf, by: c.meta ? c.meta.id : null }; o.tosses = (o.tosses || 0) + 1;
+  o.held = null; o.thrown = { t: 0, T, s: s0, v, h, z0, z1: along(track, s0 + v * T - cf, Q).z, d: o.trackD, d1: clamp(o.trackD, -W2, W2), p: p0, w: (THROW.turns * TAU - p0) / T, dh: wrap(o.heading - along(track, o.trackS, Q).h), side: (o.tosses || 0) % 2 ? 1 : -1, cu, cf, by: c.meta ? c.meta.id : null, up }; o.tosses = (o.tosses || 0) + 1;
+}
+// 끊긴 길을 넘어 던질 때: 너무 빠르지 않고(초속 52m) 건너편 끝에 안 걸리게 더 높이, 오래 떠 있음 → { T 떠 있는 초, up 위로 m/s } (dist: 날아갈 거리, h0: 땅에서 뜬 높이)
+export function longToss(track, s0, dist, h0, g, T) {
+  const L = track.length, w = track.gap[1] - track.gap[0], z0 = along(track, s0, Q).z, z1 = along(track, s0 + dist, Q).z; let t = Math.max(T, dist / 52);
+  for (; t < 3; t += 0.06) {
+    const up = g * t / 2 - h0 / t; let ok = true;
+    for (let x = 1; x < dist - 1 && ok; x += 1.5) { const s = s0 + x; let r = s - track.gap[0]; r -= Math.round(r / L) * L; if (r < -3 || (r >= 0 && r <= w)) continue; const k = x / dist, q = k * t; if (z0 + (z1 - z0) * k + h0 + up * q - 0.5 * g * q * q < along(track, s, Q).z - 0.03) ok = false; } // (점프대 끝과 건너편 길보다 위로)
+    if (ok) break;
+  }
+  return { T: t, up: g * t / 2 - h0 / t };
 }
 // 내려앉음: 바퀴로 쿵, 휘청거리며 다시 달림
 function drop(o, track, T) {
@@ -119,6 +134,12 @@ function drop(o, track, T) {
 }
 export function throwEnd(c) { c.th = null; c.ultR = false; if (!c.remote) c.robotOn = !!(c.boost && c.boost.robotT > 0); }
 export const carried = (c) => !!(c.held || c.thrown);
+// 필살기가 몸을 대신 옮기는 중인가: 들려 던져짐 · 뛰어들어 던지는 로봇 · 나는 전투기 · 폭주 · 떠 있는 레이서 (그동안은 복귀·점프 연출을 안 함)
+export const ultBusy = (c) => !!(c.held || c.thrown || (c.th && c.th.ph < 2) || (c.raid && c.raid.ph === 1) || (c.volt && c.volt.ph >= 1) || (c.bomb && c.bomb.ph === 1));
+// 벽에 붙어 있던 채로 날아오르면 (갈 수 있는 끝 lim보다 바깥이면) 한 번에 튀지 않고 조금씩 안쪽으로 → 지금 끝
+export function easeIn(S, lim, dt) { S.sk = Math.max(0, (S.sk ?? Math.max(0, Math.abs(S.d) - lim)) - 6 * dt); return lim + S.sk; }
+// 온라인 남의 필살기 시계: 이 기기에서 센 때 S.t를 받은 때 t에 맞춤 (조금 앞선 건 기다리고, 뒤처지면 바로)
+export function syncClock(S, t) { if (t - S.t > 0.25) S.t = t; else if (S.t - t > 0.12) S.t = t + 0.12; }
 export function throwClear(c) { c.th = c.held = c.thrown = null; c.ultR = false; c.thBy = null; }
 // 그림: 로봇이 어디까지 했나 — 0 없음 · 0~1 뛰어듦 · 1~2 움켜쥠 · 2~3 넘김 · 3~4 놓고 난 뒤
 export const AFTER = 0.75; // 놓고 나서 팔이 돌아오는 초

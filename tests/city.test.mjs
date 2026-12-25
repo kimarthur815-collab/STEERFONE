@@ -41,10 +41,10 @@ for (const k of ['sport', 'classic', 'horse', 'runner', 'rc', 'sled', 'bike', 'b
   const c = mk(k), dr = new Driver(c, tr, line, plan, { level: 'hard' }); put(c, tr.length - 20); let t = 0, ok = false, out = 0; for (; t < 170; t += dt) { c.step(dt, dr.control(0, []), tr); dr.watchdog(dt, t); if (c.out) out += dt; if (t > 20 && c.trackS < 30) { ok = true; break; } }
   console.log(`AI ${k} 한 바퀴 ${t.toFixed(1)}초 · 밖 ${out.toFixed(1)}초`); assert.ok(ok && out < 3, k);
 }
-// 5) 나는 썰매는 빌딩 쪽으로 못 나가고(길 위에서만) 터널 천장에 안 닿음
-for (const [s, st] of [[300, 0.5], [1100, -0.6], [1700, 0.6], [2000, 0.4]]) {
-  const c = mk('sled'); put(c, s); c.u = 40; c.boost.g = 1; let far = 0, up = 0; for (let t = 0; t < 4; t += dt) { c.step(dt, { steer: t > 0.6 ? st : 0, gas: 1, brake: 0, boost: true }, tr); if (c.sky > 0.05) far = Math.max(far, Math.abs(c.trackD)); if (c.trackS > tr.tunnel[0] && c.trackS < tr.tunnel[1]) up = Math.max(up, c.z); }
-  assert.ok(far < tr.wallHalf + 0.6, `썰매 ${s} 옆 ${far.toFixed(1)}`); assert.ok(up <= CITY.roof - 2.9, `썰매 터널 ${up.toFixed(1)}`); console.log(`나는 썰매 ${s}m에서 꺾음: 가장 옆 ${far.toFixed(1)}m`);
+// 5) 나는 썰매 (건물 없이 길만): 터널 안에서는 옆 벽을 못 넘고 천장에 안 닿음
+for (const [s, st] of [[1960, 0.6], [2000, -0.7], [2080, -0.8], [2040, 0.9]]) {
+  const c = mk('sled'); c.autoReturn = false; put(c, s); c.u = 40; c.boost.g = 1; let far = 0, up = 0; for (let t = 0; t < 3 && c.trackS < tr.tunnel[1]; t += dt) { c.step(dt, { steer: t > 0.6 ? st : 0, gas: 1, brake: 0, boost: true }, tr); if (c.sky > 0.05) far = Math.max(far, Math.abs(c.trackD)); up = Math.max(up, c.z); }
+  assert.ok(far > 2 && far < tr.wallHalf + 0.6, `썰매 ${s} 옆 ${far.toFixed(1)}`); assert.ok(up <= CITY.roof - 2.9, `썰매 터널 ${up.toFixed(1)}`); console.log(`나는 썰매 ${s}m 터널에서 꺾음: 가장 옆 ${far.toFixed(1)}m`);
 }
 { // 6) 구역: 코스 길이·고가·터널과 맞음, 이어짐
   assert.ok(Math.abs(LAP - tr.length) < 1); const Z = (id) => ZONES.find((z) => z.id === id); assert.ok(Math.abs(Z('tunnel').s - tr.tunnel[0]) < 6 && Math.abs(Z('exit').s - tr.tunnel[1]) < 6); assert.ok(ZONES.every((z, i) => !i || z.s > ZONES[i - 1].s)); for (const z of ZONES) assert.equal(ZONES[zoneAt(z.cap[0])].id, z.id, '비침 찍는 자리'); assert.ok(ZONES.every((z) => z.art.every((k) => SHAPES[k])));
@@ -71,6 +71,17 @@ for (const [s, st] of [[300, 0.5], [1100, -0.6], [1700, 0.6], [2000, 0.4]]) {
   { const P = CITY.alley.path, c = mk('sled'); c.autoReturn = false; tr.rails.reset(); c.reset(P[0][0], P[0][1] - 4, Math.PI / 2, 10); c.hint = tr.closest(P[0][0], P[0][1], -1, 10, {}).i; c.u = 26; c.boost.g = 1; let hi = 0, air = 0;
     for (let t = 0; t < 7 && c.y < 262; t += dt) { const a = alleyAt(c.x, c.y), k = P.findIndex((p, i) => i && p[1] > c.y + 10), q = P[k < 0 ? P.length - 1 : k], g = P[(k < 0 ? P.length - 1 : k) - 1], m = Math.min(1, (c.y + 14 - g[1]) / (q[1] - g[1])), h = Math.atan2(14, g[0] + (q[0] - g[0]) * m - c.x), e = Math.atan2(Math.sin(h - c.heading), Math.cos(h - c.heading)); c.step(dt, { steer: Math.max(-1, Math.min(1, -2.4 * e)) + 0.25 * Math.sin(t * 3), gas: 1, brake: 0, boost: a.s > 26 && a.s < 66 }, tr); hi = Math.max(hi, c.z); if (c.sky > 0) air += dt; }
     assert.ok(air > 1 && hi < CITY.street + 4.6, `골목 썰매 ${hi} ${air}`); console.log(`골목에서 뜬 썰매: 가장 높이 ${(hi - CITY.street).toFixed(1)}m`); }
+  { // (v0.235 사용자 "루돌프 날기로 도시 가드레일 못넘는 거 고쳐줘") 난간을 넘어감: 큰길·고가 양쪽. 난간은 멀쩡, 건물 속으로 안 들어감, 안 튀고 안 닳음. 고가에서 날아 내려가면 R은 고가로, 땅에서는 고가 위로 안 올려놓음
+    const nb = () => [...tr.rails.broken[0], ...tr.rails.broken[1]].filter(Boolean).length; let over = 0, n = 0, wild = 0; tr.rails.reset(); const nb0 = nb(); // (골목 두 끝은 처음부터 트여 있음)
+    for (const [s, e] of [[60, 1], [60, -1], [250, 1], [330, -1], [440, 1], [620, -1], [900, 1], [1050, 1], [1050, -1], [1400, 1], [1500, 1], [1480, -1], [1740, 1], [1800, 1], [2300, 1], [2330, -1], [2420, 1]]) {
+      tr.rails.reset(); const c = mk('sled'); c.autoReturn = false; put(c, s); c.u = 30; c.gear = 4; c.boost.g = 1; let far = 0, t = 0, in_ = 0, hp = 100, pz = c.z, px = c.x, py = c.y; const high = tr.z[c.hint] > 20;
+      for (; t < 9 && (t < 3 || c.skyT > 0); t += dt) { c.step(dt, { steer: t > 0.7 && t < 1.5 ? -e * 0.7 : 0, gas: 0.6, brake: 0, boost: t < 2.4 }, tr); if (!(c.skyT > 0)) break; hp = c.dmg.hp; far = Math.max(far, e * c.trackD); wild = Math.max(wild, Math.abs(c.z - pz), Math.hypot(c.x - px, c.y - py) - c.speed * dt); pz = c.z; px = c.x; py = c.y; for (const o of tr.obstacles.near(c.x, c.y, 0.3)) if (o.r > 0.3 && o.z < c.z && o.z + o.h > c.z) in_++; }
+      n++; if (far > tr.wallHalf + 2) over++; else console.log('못 넘음', s, e, far.toFixed(1)); assert.equal(in_, 0, `건물 속 ${s} ${e}`); assert.equal(hp, 100, `나는 동안 닳음 ${s}`); assert.equal(nb(), nb0, `난간 부서짐 ${s}`); assert.ok(t < 8.8, `안 내려옴 ${s}`);
+      if (high) { for (let k = 0; k < 1; k += dt) c.step(dt, { steer: 0, gas: 0, brake: 1 }, tr); assert.ok(c.z < CITY.street + 2, `고가에서 내려감 ${s} ${c.z}`); c.resetToTrack(tr); assert.ok(c.z > 20 && Math.abs(c.trackS - s) < 160, `복귀 ${s} → ${c.trackS} ${c.z}`); }
+    }
+    assert.equal(over, n); assert.ok(wild < 0.35, `튐 ${wild}`); console.log(`나는 썰매 난간 넘기 ${over}/${n} · 한 스텝에 가장 크게 움직임 ${wild.toFixed(2)}m`);
+    for (const k of ['sport', 'sled']) { const i = Math.round(60 / tr.seg), c = mk(k); c.autoReturn = false; c.reset(-118, 60, 0, T.heightAt(-118, 60)); c.hint = i; c.goOut(60, tr, false); for (let t = 0; t < 0.5; t += dt) c.step(dt, { steer: 0, gas: 0, brake: 1 }, tr); c.resetToTrack(tr); assert.ok(c.z < CITY.street + 3, `땅에서 R: 고가로 안 올라감 ${k} ${c.z}`); }
+  }
   assert.equal(tr.surface(5.4, 0), 0);
   // 카메라 (v0.197): 길 위에선 안 당겨짐 · 빌딩 쪽으로는 벽 앞에서 막힘 · 빌딩에 박으면 사고 카메라가 빌딩 밖
   for (let i = 0; i < N; i += 3) assert.equal(reach(tr.obstacles, [tr.x[i], tr.y[i], tr.z[i] + 1], [tr.x[i] - tr.tx[i] * 6.4, tr.y[i] - tr.ty[i] * 6.4, tr.z[i] + 3]), 1, `길 위 카메라 ${i}`);

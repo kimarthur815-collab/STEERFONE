@@ -8,6 +8,7 @@ import { seatFor } from './modes.js';
 
 export const MAX_PLAYERS = 4;
 import { carried, carriedStep } from './ult/classic.js'; // (필살기: 로봇에게 들려 던져짐)
+import { ultEnd } from './ult/ult.js';
 import { towStep } from './sled/tow.js';
 import { ko } from './ko.js';
 export const KINDS = ['sport', 'classic', 'horse', 'runner', 'rc', 'sled', 'bike', 'bit']; // 탈것 (v0.095 말)
@@ -51,7 +52,7 @@ export function applyCar(c, a, lag = 0.05) {
   if (c.dmg && a.length > 16) { c.dmg.setHp(a[15]); if (a[16] && !c.dmg.dead && !(performance.now() - (c.dmg.liveT || 0) < 500)) c.dmg.apply(['x']); } // (v0.188 새 차로 나온 직후 늦게 온 '부서짐'은 버림)
   if (a.length > 18) { c.inGas = a[17]; c.inBrk = a[18]; }
   t.back = a[19] || 0;
-  c.burnOn = !!(a[12] & 32768); if (c.ult) { const U = c.ult, left = a[20] || 0; if (left > 0.3 && !(U.t > 0)) { U.n++; U.k = c.kind; U.t = left; } else if (U.t > 0) { U.t = left; if (!(left > 0)) U.k = null; } } // (남의 필살기)
+  c.burnOn = !!(a[12] & 32768); if (c.ult) { const U = c.ult, left = a[20] || 0; if (left > 0.3 && !(U.t > 0)) { U.n++; U.k = c.kind; U.t = left; } else if (U.t > 0) { if (left > 0) U.t = left; else ultEnd(c); } } // (남의 필살기 · v0.235 끝났다는 소식이면 이 기기에서도 제대로 끝냄 — 예전엔 쓰던 상태가 남아서 그 뒤로 그 차를 못 던지고, 마라토너였으면 모두가 조금씩 느린 채였음)
   // 너무 멀면(복귀·처음) 바로 옮김
   if (!t.seen || (Math.hypot(t.x - c.x, t.y - c.y) > 8 && !carried(c))) { c.x = t.x; c.y = t.y; c.z = t.z; c.heading = t.heading; c.pitch = t.pitch; c.roll = t.roll; }
   t.seen = true;
@@ -60,6 +61,7 @@ export function applyCar(c, a, lag = 0.05) {
 export function proxyStep(c, dt, track) {
   const t = c.net;
   if (!t || !t.seen) return;
+  if (c.passT > 0) c.passT = Math.max(0, c.passT - dt); // (v0.235 예전엔 안 줄어서, 필살기를 쓰거나 던져진 뒤로 그 차와 영영 안 부딪혔음)
   if (carried(c)) { c.tow = null; carriedStep(c, dt, track); return; } // (필살기: 던져지는 동안은 이 기기에서 셈)
   const ch = Math.cos(c.heading), sh = Math.sin(c.heading);
   const vt = dt * (c.slowK ?? 1); // (필살기 '잔상': 남의 차도 느려진 만큼만 나아감)

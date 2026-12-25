@@ -5,32 +5,33 @@
 import { ko } from '../ko.js';
 import { SCORE } from '../score.js';
 import { FIRE, fireStart, fireStep, fireBurn, fireAi } from './sport.js';
-import { HERD, herdStart, herdStep, herdEnd, herdAi } from './horse.js';
+import { HERD, herdStart, herdStep, herdEnd, herdAi, herdAll } from './horse.js';
 import { ICE, iceStart, iceStep, iceAll, iceAi } from './sled.js';
-import { EJECT, ejectStart, ejectStep, ejectEnd, ejectAi, ejectNo, ejectTarget, hushAll } from './bike.js';
-import { RUSH, rushStart, rushStep, rushEnd, rushAll, rushAi } from './runner.js';
-import { RAID, raidStart, raidStep, raidEnd, raidAi, raidNo } from './raid.js';
-import { VOLT, voltStart, voltStep, voltEnd, voltAi, voltNo, voltAgain, voltMore } from './volt.js';
-import { THROW, throwStart, throwStep, throwEnd, throwAi, throwNo, throwTarget, throwClear, carriedPlace } from './classic.js';
+import { EJECT, ejectStart, ejectStep, ejectEnd, ejectStop, ejectAi, ejectNo, ejectTarget, hushAll } from './bike.js';
+import { RUSH, rushStart, rushStep, rushEnd, rushStop, rushAll, rushAi } from './runner.js';
+import { RAID, raidStart, raidStep, raidEnd, raidStop, raidAi, raidNo } from './raid.js';
+import { VOLT, voltStart, voltStep, voltEnd, voltStop, voltAi, voltNo, voltAgain, voltMore } from './volt.js';
+import { THROW, throwStart, throwStep, throwEnd, throwStop, throwAi, throwNo, throwTarget, throwClear, carriedPlace, carried, ultBusy } from './classic.js';
+export { ultBusy };
 
 // cost: 다 차는 데 드는 점수 (사용자 "사기성에 따라 게이지 바뀌게": tools/dev/ultpower.mjs로 잰 세기 차례 — 20초 뒤 남들과 벌어진 거리 + 깎은 내구도) · dur: 켜져 있는 초 · start/step/end/ai: 켜는 순간 · 켜져 있는 동안 물리 스텝마다 · 끝날 때 · AI가 지금 쓰면 좋은지 0~1
-//   no: 지금은 못 쓰는 까닭 (''이면 쓸 수 있음 — 못 쓰면 게이지는 그대로) · aim: 노리는 상대 (표시용) · free: 노리는 상대가 없어도 쓸 수 있음 · again: 쓰는 동안 한 번 더 누르면 · more: 지금 그럴 수 있나 (0 아니오 · 1 예 · 2 지금이 좋음) · act: 그 이름
+//   no: 지금은 못 쓰는 까닭 (''이면 쓸 수 있음 — 못 쓰면 게이지는 그대로) · aim: 노리는 상대 (표시용) · free: 노리는 상대가 없어도 쓸 수 있음 · again: 쓰는 동안 한 번 더 누르면 · more: 지금 그럴 수 있나 (0 아니오 · 1 예 · 2 지금이 좋음) · act: 그 이름 · stop: 완주·탈락한 뒤에도 하던 걸 마저 끝내야 하면 true (떠 있으면 내려앉고, 폭주 중이면 줄이고 — 없거나 false면 바로 끝)
 export const ULT = {
   sport: { name: () => ko('불길'), cost: 95, dur: FIRE.dur, start: fireStart, step: fireStep, ai: fireAi },
   horse: { name: () => ko('말 떼'), cost: 110, dur: HERD.dur, start: herdStart, step: herdStep, end: herdEnd, ai: herdAi },
   sled: { name: () => ko('빙판'), cost: 115, dur: ICE.dur, start: iceStart, step: iceStep, ai: iceAi },
-  classic: { name: () => ko('던지기'), cost: 140, dur: THROW.dur, start: throwStart, step: throwStep, end: throwEnd, ai: throwAi, no: throwNo, aim: (c, cars, track, o) => throwTarget(c, cars, track, o && o.ok) },
-  bike: { name: () => ko('오토바이 날리기'), cost: 105, dur: EJECT.dur, start: ejectStart, step: ejectStep, end: ejectEnd, ai: ejectAi, no: ejectNo, aim: (c, cars, track, o) => ejectTarget(c, cars, track, o), free: true },
-  runner: { name: () => ko('잔상'), cost: 125, dur: RUSH.dur, start: rushStart, step: rushStep, end: rushEnd, ai: rushAi },
-  bit: { name: () => ko('슈팅 모드'), cost: 175, dur: RAID.dur, start: raidStart, step: raidStep, end: raidEnd, ai: raidAi, no: raidNo },
-  rc: { name: () => ko('배터리 과충전'), cost: 185, dur: VOLT.dur, start: voltStart, step: voltStep, end: voltEnd, ai: voltAi, no: voltNo, again: voltAgain, more: voltMore, act: () => ko('터뜨리기') },
+  classic: { name: () => ko('던지기'), cost: 140, dur: THROW.dur, start: throwStart, step: throwStep, end: throwEnd, stop: throwStop, ai: throwAi, no: throwNo, aim: (c, cars, track, o) => throwTarget(c, cars, track, o && o.ok) },
+  bike: { name: () => ko('오토바이 날리기'), cost: 105, dur: EJECT.dur, start: ejectStart, step: ejectStep, end: ejectEnd, stop: ejectStop, ai: ejectAi, no: ejectNo, aim: (c, cars, track, o) => ejectTarget(c, cars, track, o), free: true },
+  runner: { name: () => ko('잔상'), cost: 125, dur: RUSH.dur, start: rushStart, step: rushStep, end: rushEnd, stop: rushStop, ai: rushAi },
+  bit: { name: () => ko('슈팅 모드'), cost: 175, dur: RAID.dur, start: raidStart, step: raidStep, end: raidEnd, stop: raidStop, ai: raidAi, no: raidNo },
+  rc: { name: () => ko('배터리 과충전'), cost: 185, dur: VOLT.dur, start: voltStart, step: voltStep, end: voltEnd, stop: voltStop, ai: voltAi, no: voltNo, again: voltAgain, more: voltMore, act: () => ko('터뜨리기') },
 };
-// 1초마다 저절로 [1등, 꼴찌] · 추월 (같은 차는 wait초에 한 번) · 드리프트 평가 · 점프대 · 지름길 [줄인 1m에, 최대] · 깎은 내구도 1%에 · 완전히 부숨
-export const FILL = { time: [0.45, 1.2], pass: 12, wait: 20, gap: 1.5, early: 4, drift: { GOOD: 4, GREAT: 8, PERFECT: 14 }, jump: 8, cut: [0.1, 15], dealt: 0.6, kill: 25 };
-const TICK = 0.1; // 채우기는 1초에 10번만 셈
+// 1초마다 저절로 [1등, 꼴찌] · 추월 (같은 차는 wait초에 한 번) · 드리프트 (미끄러지며 돈 굽이 1°에 turn × 평가마다 — v0.235 사용자 "그냥 대충 왼오로 드리프트 마구하면 궁이 차는 문제": 예전엔 평가 한 번마다 4·8·14점이라 곧은 길에서 흔들기만 해도 1분에 두세 번 찼음) · 점프대 · 지름길 [줄인 1m에, 최대] · 깎은 내구도 1%에 · 완전히 부숨
+export const FILL = { time: [0.45, 1.2], pass: 12, wait: 20, gap: 1.5, early: 4, drift: { turn: 0.08, GOOD: 0.5, GREAT: 1, PERFECT: 1.4 }, jump: 8, cut: [0.1, 15], dealt: 0.6, kill: 25 };
+const TICK = 0.1, WANT = 0.7; // 채우기는 1초에 10번만 셈 · 누른 걸 기억하는 초
 const AI_USE = { wait: [0.6, 2.6], late: 9 }; // AI: 쓰기 좋은 때가 온 뒤 이만큼 있다가 · 다 찬 뒤 이만큼 지나면 그냥 씀 (초)
 
-export const ultNew = () => ({ g: 0, t: 0, n: 0, k: null, req: false, full: 0, add: null, adds: 0, w: null, ai: 0, no: '', nos: 0, aim: null }); // (no·nos: 눌렀는데 못 쓴 까닭·횟수)
+export const ultNew = () => ({ g: 0, t: 0, n: 0, k: null, req: false, full: 0, add: null, adds: 0, w: null, ai: 0, no: '', nos: 0, aim: null, want: 0, cut: false }); // (no·nos: 눌렀는데 못 쓴 까닭·횟수)
 export const ultReset = (c) => { c.ult = ultNew(); c.ultF = 1; c.burnT = c.burnK = 0; throwClear(c); c.herd = null; c.iceU = 0; c.bomb = c.bombO = null; c.rush = c.raid = c.volt = null; c.slowK = c.coldK = 1; c.hushT = -1; return c.ult; };
 export const ultName = (kind) => (ULT[kind] ? ULT[kind].name() : '');
 export const ultOn = (c) => !!(c.ult && c.ult.t > 0); // 지금 쓰는 중
@@ -40,11 +41,11 @@ export const ultHas = (c) => !!ULT[c.kind] && !c.swap; // 이 탈것에 필살�
 export function ultFill(c, pts, why = '') {
   const U = c.ult; if (!U || !(pts > 0) || U.t > 0 || !ultHas(c)) return;
   const was = U.g; U.g = Math.min(1, U.g + pts / ULT[c.kind].cost);
-  if (why && was < 1) U.add = { n: ++U.adds, why, p: Math.max(1, Math.round((U.g - was) * 100)) };
+  if (why && was < 1 && Math.round((U.g - was) * 100) > 0) U.add = { n: ++U.adds, why, p: Math.round((U.g - was) * 100) }; // (1%도 안 되면 글은 안 띄움)
 }
 
 // 지금 쓸 수 있나 (구르는 중·부서짐·쓰러짐이면 못 씀 — 게이지는 그대로)
-export const ultCan = (c) => !!c.ult && c.ult.g >= 1 && !(c.ult.t > 0) && ultHas(c) && !c.dmg.dead && !(c.out && !c.out.upright) && !c.down && !c.riding && !c.gone;
+export const ultCan = (c) => !!c.ult && c.ult.g >= 1 && !(c.ult.t > 0) && ultHas(c) && !c.dmg.dead && !(c.out && !c.out.upright) && !c.down && !c.riding && !c.gone && !carried(c); // (들려 있거나 날아가는 중에도 못 씀 — 예전엔 켜졌다가 내려앉으며 자리가 튀었음)
 
 export function ultStart(c, cars, track, o = null) {
   const U = c.ult, D = ULT[c.kind]; if (!U || !D) return false;
@@ -60,6 +61,7 @@ export function ultEnd(c) { const U = c.ult; if (!U) return; const D = ULT[U.k];
 export function ultAll(cars, track, dt, o) {
   for (const c of cars) {
     const U = c.ult; if (!U) continue;
+    if (U.cut) { U.cut = false; if (U.t > 0) ultEnd(c); } // (몸을 옮기던 중에 다른 데로 놓임 — js/car.js reset)
     if (U.t > 0) {
       const D = ULT[U.k], h = c.rush ? dt : dt * (c.slowK ?? 1); U.t = Math.max(0, U.t - h); // (느려진 탈것은 필살기도 느리게 흐름)
       if (U.k !== c.kind || c.dmg.dead || c.gone || !D) { ultEnd(c); continue; }
@@ -67,15 +69,19 @@ export function ultAll(cars, track, dt, o) {
       if (!(U.t > 0)) ultEnd(c);
     }
     if (c.remote) { U.req = false; continue; }
-    if (!o.on || (o.ok && !o.ok(c))) { U.req = false; if (U.t > 0 && o.ok && !o.ok(c)) ultEnd(c); continue; }
+    if (!o.on || (o.ok && !o.ok(c))) { U.req = false; U.want = 0; if (U.t > 0 && o.ok && !o.ok(c)) { const D = ULT[U.k]; if (!(D && D.stop && D.stop(c, cars, track))) ultEnd(c); } continue; }
     if ((U.tick = (U.tick || 0) + dt) >= TICK) {
       fill(c, cars, U.tick, o); const D = ULT[c.kind], bot = !!(o.ai && o.ai(c)); if (bot) think(c, cars, track, U.tick); U.tick = 0;
       U.aim = D && D.aim && !bot && ultCan(c) ? D.aim(c, cars, track, o) : null;
     }
-    if (U.req) { U.req = false; const D = ULT[U.k]; if (U.t > 0 && D && D.again) D.again(c, cars, track, o); else if (ultCan(c) && ultStart(c, cars, track, o) && o.ev) o.ev.push(c); }
+    if (U.req) { U.req = false; const D = ULT[U.k]; if (U.t > 0) { if (D && D.again) D.again(c, cars, track, o); } else if (U.g >= 1) U.want = WANT; }
+    if (U.want > 0) { // 누른 뒤 잠깐은 기억함: 떠 있거나 구르는 동안 눌렀으면 바퀴가 땅에 닿자마자 켜짐 (예전엔 그냥 안 먹었음)
+      U.want -= dt; const D = ULT[c.kind], no = !ultCan(c) ? 'wait' : D.no ? D.no(c, cars, track, o) : '';
+      if (!(U.g >= 1) || U.t > 0) U.want = 0; else if (no === '' || !['wait', 'off'].includes(no) || (no === 'off' && U.want <= 0)) { U.want = 0; if (ultStart(c, cars, track, o) && o.ev) o.ev.push(c); }
+    }
   }
   for (const c of cars) if (c.held || c.thrown) { const by = c.held ? c.held.by.meta && c.held.by.meta.id : c.thrown.by; if (by && c.stats) c.stats.contact(by, o.t); if (c.held) carriedPlace(c, track); } // (던진 쪽이 깎은 것으로 셈 · 로봇이 움직인 자리에 맞게)
-  fireBurn(cars, dt, o); iceAll(cars, track, dt, o); rushAll(cars, dt, o); hushAll(cars, dt);
+  herdAll(cars, dt); fireBurn(cars, dt, o); iceAll(cars, track, dt, o); rushAll(cars, dt, o); hushAll(cars, dt);
 }
 
 // 이번 0.1초 동안 잘 달린 만큼
@@ -84,7 +90,7 @@ function fill(c, cars, dt, o) {
   const F = FILL, r = o.rank ? o.rank(c) : 1;
   ultFill(c, (F.time[0] + (F.time[1] - F.time[0]) * r) * dt * (o.fill ? o.fill(c) : 1));
   if (S) {
-    if (S.rated && S.rated.n !== W.rated) { W.rated = S.rated.n; ultFill(c, F.drift[S.rated.rate] || 0, ko('드리프트')); }
+    if (S.rated && S.rated.n !== W.rated) { W.rated = S.rated.n; ultFill(c, F.drift.turn * (S.rated.turn || 0) * (F.drift[S.rated.rate] || 0), ko('드리프트')); }
     if (S.cut > W.cut) { ultFill(c, Math.min(F.cut[1], (S.cut - W.cut) * F.cut[0]), ko('지름길')); }
     W.cut = S.cut;
   }

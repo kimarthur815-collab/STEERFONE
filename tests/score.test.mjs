@@ -18,15 +18,16 @@ const dt = 1 / 240;
   // 벽에 닿음 → 깨끗한 주행 끊김 (가장 긴 것 100m 남음)
   car.touched = true; run(dt); car.touched = false;
   assert.ok(st.run < 1 && Math.abs(st.clean - 100) < 0.5, '벽에 닿으면 끊김');
-  // 드리프트 (v0.060 평가, v0.210 후하게): 커브 한 번 35° · 초속 20m 0.5초 → (35−8)×20×0.5×0.05 = 13.5 → GOOD ×1
+  // 드리프트 (v0.060 평가 · v0.235 단계 다시: 28·60점 + 돈 굽이 — 여기 가짜 차는 길이 없어서 점수·깊이만): 커브 한 번 35° · 초속 20m 0.5초 → (35−8)×20×0.5×0.05 = 13.5 → GOOD ×1
   const tilt = (deg, sp) => { const b = (deg * Math.PI) / 180; car.u = sp * Math.cos(b); car.v = sp * Math.sin(b); };
   const wobble = (mid, amp, sp, secs) => { let w = 0; for (let i = 0; i < secs / dt; i++) { tilt(mid + amp * Math.sign(Math.sin((w += dt) * 5)), sp); run(dt); } };
   wobble(25, 10, 20, 0.5); car.u = 20; car.v = 0; run(0.5);
   assert.ok(st.rated && st.rated.rate === 'GOOD' && st.rated.raw > 6 && st.rated.raw < 15 && st.rated.pts === st.rated.raw, `작은 드리프트 ${JSON.stringify(st.rated)}`);
   // 작은 미끄러짐은 평가 안 띄움 (점수는 그대로 셈): 15° · 초속 12m 1초 → 4.2
   { const n0 = st.rated.n; tilt(15, 12); run(1); car.u = 12; car.v = 0; run(0.5); assert.equal(st.rated.n, n0, '작은 건 안 띄움'); }
-  // 1초쯤 흔들흔들 (30°±10° · 초속 25m) → 약 28 → GREAT
-  { const n0 = st.rated.n; wobble(30, 10, 25, 1); car.u = 25; car.v = 0; run(0.5); assert.ok(st.rated.n === n0 + 1 && st.rated.rate === 'GREAT', `1초 ${JSON.stringify(st.rated)}`); }
+  // 1.2초쯤 흔들흔들 (30°±10° · 초속 25m) → 약 33 → GREAT, 고르게 1.2초여도 PERFECT는 아님 (예전엔 고르면 한 단계 위여서 PERFECT였음)
+  { const n0 = st.rated.n; tilt(30, 25); run(1.2); car.u = 25; car.v = 0; run(0.5); assert.ok(st.rated.n === n0 + 1 && st.rated.rate === 'GREAT' && st.rated.raw < 40, `고른 1.2초 ${JSON.stringify(st.rated)}`); }
+  { const n0 = st.rated.n; wobble(30, 10, 25, 1.2); car.u = 25; car.v = 0; run(0.5); assert.ok(st.rated.n === n0 + 1 && st.rated.rate === 'GREAT', `1초 ${JSON.stringify(st.rated)}`); }
   // 30° · 초속 25m 3초 → (30−8)×25×3×0.05 = 82.5 → PERFECT ×2
   tilt(30, 25); run(3); car.u = 25; car.v = 0; run(0.5); // 똑바로 → 끝
   assert.ok(Math.abs(st.drift.raw - 82.5) < 1 && st.drift.rate === 'PERFECT' && Math.abs(st.drift.pts - 165) < 2, `드리프트 ${JSON.stringify(st.drift)}`);
@@ -37,9 +38,9 @@ const dt = 1 / 240;
     assert.ok(Math.abs(st.drift.pts - 165) < 2 && st.rated.n === n0 + 1 && st.rated.rate === 'BAD' && st.rated.pts === 0, `${name}은 BAD ${JSON.stringify(st.rated)}`);
   }
   // 살짝 스침 · 스핀(차가 뒤로 미끄러짐): BAD가 아니라 한 단계 아래 (PERFECT → GREAT)
-  { const n0 = st.rated.n; tilt(30, 25); run(1); car.touched = true; car.hit = 2; run(dt); car.touched = false; car.hit = 0; run(1); car.u = 25; car.v = 0; run(0.5);
+  { const n0 = st.rated.n; tilt(30, 25); run(1.5); car.touched = true; car.hit = 2; run(dt); car.touched = false; car.hit = 0; run(1.4); car.u = 25; car.v = 0; run(0.5);
     assert.ok(st.rated.n === n0 + 1 && st.rated.rate === 'GREAT' && st.rated.raw > 50, `스침 ${JSON.stringify(st.rated)}`); }
-  { const n0 = st.rated.n; tilt(30, 25); run(2); car.u = -5; car.v = 20; run(dt); car.u = 25; car.v = 0; run(0.5);
+  { const n0 = st.rated.n; tilt(30, 25); run(2.6); car.u = -5; car.v = 20; run(dt); car.u = 25; car.v = 0; run(0.5);
     assert.ok(st.rated.n === n0 + 1 && st.rated.rate === 'GREAT', `스핀 ${JSON.stringify(st.rated)}`); }
   // 흔들흔들 큰 드리프트 (15°↔45°): 점수는 PERFECT 단계인데 고르지 않아 GREAT ×1.5
   { const n0 = st.rated.n; wobble(30, 15, 30, 8); car.u = 30; car.v = 0; run(0.5);

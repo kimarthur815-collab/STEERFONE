@@ -135,4 +135,12 @@ console.log(`AI lap: easy ${easy.finish.toFixed(1)}s, normal ${lap.toFixed(1)}s,
   assert.equal(collideCars(c, d), 0);
 }
 
+// 7) (v0.235 온라인) 남의 차가 출발선을 지날 때 바퀴 수와 자리가 0.1초쯤 어긋나 와도 순위가 안 뒤집힘
+for (const first of ['바퀴 수', '자리']) {
+  const a = new Car(), b = new Car(), race = new Race(t, [a, b], 3), L = t.length; b.remote = true; race.racers[0].cross = 1; a.trackS = L - 40; race.racers[1].cross = 1; b.trackS = L - 20; race.update(1 / 60);
+  let lo = 1e9, hi = -1e9, bad = 0; for (let i = 0; i < 60; i++) { const s = L - 20 + i; if (first === '바퀴 수') { race.racers[1].cross = i >= 14 ? 2 : 1; b.trackS = s % L; } else { race.racers[1].cross = i >= 28 ? 2 : 1; b.trackS = s % L; } race.update(1 / 60); const p = race.progress(race.racers[1]); lo = Math.min(lo, p); hi = Math.max(hi, p); if (race.rankOf(b) !== 1) bad++; }
+  assert.ok(lo > L - 25 && hi < L + 45 && bad === 0, `${first} 먼저: ${lo} ${hi} ${bad}`);
+  race.racers[1].cross = 1; for (let i = 0; i < 90; i++) race.update(1 / 60); assert.ok(race.progress(race.racers[1]) < L * 0.1, '진짜로 뒤로 간 거면 1초 뒤에는 그대로 따름');
+}
+
 console.log('race ok');

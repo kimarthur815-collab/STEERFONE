@@ -29,16 +29,16 @@ export function herdAt(H, i, track, out) {
     let ds = s - o.trackS; ds -= Math.round(ds / track.length) * track.length; const w = Math.exp(-((ds / 5.5) ** 2)), e = d - o.trackD, need = 1.75;
     if (w > 0.01) { const sg = e === 0 ? (i % 2 ? 1 : -1) : Math.sign(e), no = Math.abs(o.trackD + sg * need) > W, m = no ? clamp((need + 0.9 - Math.abs(e)) / 0.9, 0, 1) : Math.abs(e) < need ? 1 : 0; d += (o.trackD + (no ? -sg : sg) * need - d) * w * m; }
   }
-  out.s = s; out.d = clamp(d, -W, W); out.k = Math.min(sm(t / HERD.fade[0]), sm((HERD.dur - t) / HERD.fade[1])); out.size = p[2]; return out;
+  out.s = s; out.d = clamp(d, -W, W); out.k = Math.min(sm(t / HERD.fade[0]), sm(((H.end ?? HERD.dur) - t) / HERD.fade[1])); out.size = p[2]; return out;
 }
 const Q = {};
 export function herdStep(c, cars, track, dt, o) {
   const U = c.ult; if (!c.herd || (U && c.herd.n !== U.n)) { herdStart(c, cars, track); if (U) c.herd.t = Math.max(0, HERD.dur - U.t); } // (온라인 남의 말: 켜졌다는 소식을 받은 때부터 이 기기에서)
   if (!c.remote) c.ultF = HERD.force; const H = c.herd; H.t += dt; if (!track || !track.length) return;
   const L = track.length, lead = H.s - HERD.back + H.v * H.t; // (떼 한가운데에서 먼 차는 안 봄)
-  if (H.t < HERD.fade[0] || H.t > HERD.dur - 0.35) return;
+  if (H.t < HERD.fade[0] || H.t > (H.end ?? HERD.dur) - 0.35) return;
   for (const e of cars) {
-    if (e === c || e.remote || !e.dmg || e.gone || e.out || e.held || e.thrown || e.riding || e.dmg.dead || e.sky > 0.15 || e.safeT > 0 || e.glitch || e.down || (o.ok && !o.ok(e))) continue;
+    if (e === c || e.remote || !e.dmg || e.gone || e.out || e.held || e.thrown || e.riding || e.dmg.dead || e.sky > 0.15 || e.safeT > 0 || e.glitch || e.down || e.th || e.bomb || e.rush || e.raid || e.volt || (o.ok && !o.ok(e))) continue; // (제 필살기로 안 다치는 동안은 안 받힘)
     let q = lead - e.trackS; q -= Math.round(q / L) * L; if (q < -6 || q > 30) continue; const I = H.hit.get(e) || { at: -9, big: -9 };
     if (H.t - I.at < HERD.step) continue;
     for (let i = 0; i < PACK.length; i++) {
@@ -58,5 +58,7 @@ function trample(e, c, H, I, d, o) {
   e.u *= HERD.keep; e.r += side * HERD.spin; e.bashT = Math.max(e.bashT || 0, HERD.slow);
   if (e.kind === 'rc' || e.kind === 'runner') { const h = e.heading; e.flung = { v: 8, nx: -Math.sin(h) * side, ny: Math.cos(h) * side, s: side }; } else if (e.legs || e.kind === 'bike') e.slam = 99;
 }
-export function herdEnd(c) { c.herd = null; }
+// 끝: 다 달렸으면 바로, 주인이 먼저 끝났으면(완주·부서짐) 먼지 속으로 사라질 때까지 마저 달림 (예전엔 그 자리에서 한꺼번에 사라졌음)
+export function herdEnd(c) { const H = c.herd; if (!H) return; const end = H.end ?? HERD.dur; if (H.t > end - 0.05) { c.herd = null; return; } H.end = Math.min(end, H.t + HERD.fade[1]); H.free = true; }
+export function herdAll(cars, dt) { for (const c of cars) { const H = c.herd; if (H && H.free && (c.gone || (H.t += dt * (c.slowK ?? 1)) >= H.end)) c.herd = null; } }
 export function herdAi(c, cars, track) { const L = track.length, A = HERD.ai; for (const e of cars) { if (e === c || e.gone || e.dmg.dead) continue; let d = e.trackS - c.trackS; d -= Math.round(d / L) * L; if (d > A[0] && d < A[1]) return 1; } return 0; }

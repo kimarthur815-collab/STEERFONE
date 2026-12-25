@@ -14,7 +14,7 @@ export const CITY = {
   roof: 9.4, lid: 3.6, // 터널 천장 높이 · 길이 이보다 낮은 데만 천장을 덮음 (천장까지 5.8m 넘게)
   tunnel: { wall: 9.55 }, // 터널 벽: 길 가운데에서 m
   // 뒷골목 지름길: 가운데 선 (시장 거리 두 곳을 곧게 이음), 반폭. 가드레일은 양 끝만 끊김
-  alley: { path: [[351, 66], [351, 110], [347, 160], [349, 210], [345, 268]], half: 4.2, sign: 0.12, // sign: 입구 간판 자리 (첫 토막의 비율)
+  alley: { path: [[351, 66], [351, 110], [347, 160], [349, 210], [345, 268]], half: 4.2, wall: [46, 178] /* 양옆이 건물 벽인 토막 (입구에서 m) */, sign: 0.12, // sign: 입구 간판 자리 (첫 토막의 비율)
     drive: [[300, 7], [318, 14], [333, 27], [343, 44], [348.5, 64], [350, 85], [349.5, 110], [347.5, 140], [347, 165], [348.5, 195], [349, 215], [348.8, 235], [347.5, 247], [343.5, 257], [335, 264], [322, 267], [302, 268.5], [285, 270]] }, // (v0.207) AI가 다니는 길
   railHole: 20,
 };
@@ -37,12 +37,13 @@ export function alleyAt(x, y) {
   return { d: best, s: at, nx, ny };
 }
 // 나는 썰매가 다니는 자리 = 길 위와 골목 안. q: track.closest, w: 썰매 반폭 + 여유, z: 지금 높이 (고가 밑·터널 위는 길 위가 아님)
-// → { e: 넘어선 만큼 m (0 밑이면 안쪽), nx, ny: 바깥쪽 }
-const SK = { e: 0, nx: 0, ny: 0 };
+// → { e: 넘어선 만큼 m (0 밑이면 안쪽), nx, ny: 바깥쪽, over: 이보다 높이 떠 있으면 바깥으로 넘어감, lo: 바깥 땅이 적어도 이 높이 }
+// (v0.235 사용자 "루돌프 날기로 도시 가드레일 못넘는 거 고쳐줘") 길·고가의 난간은 넘어가고, 건물 벽에만 막힘. 터널 안·골목 가운데는 양옆이 벽이라 그대로, 지하로 내려가는 길은 옆 옹벽보다 높이 떠 있을 때만
+const SK = { e: 0, nx: 0, ny: 0, over: 0, lo: 0 };
 export function citySky(track, x, y, q, w, z) {
-  const A = alleyAt(x, y), g = Math.sign(q.d) || 1, r = q.z > z + 3 || (q.z < CITY.lid + 0.1 && z > CITY.roof - 0.6) ? 1e9 : Math.abs(q.d) - (track.wallHalf - w + 0.4), a = A.d - (CITY.alley.half - w + 0.4);
-  if (r < a) { SK.e = r; SK.nx = q.nx * g; SK.ny = q.ny * g; } else { SK.e = a; SK.nx = A.nx; SK.ny = A.ny; }
-  return SK;
+  const A = alleyAt(x, y), g = Math.sign(q.d) || 1, G = CITY.street, r = q.z > z + 3 || (q.z < CITY.lid + 0.1 && z > CITY.roof - 0.6) ? 1e9 : Math.abs(q.d) - (track.wallHalf - w + 0.4), a = A.d - (CITY.alley.half - w + 0.4), pit = r < 1e8 && q.z < G - 0.6;
+  if (r < a) { SK.e = r; SK.nx = q.nx * g; SK.ny = q.ny * g; SK.over = !pit ? -1e9 : q.z < CITY.lid + 0.1 ? 1e9 : G + 1.05; } else { SK.e = a; SK.nx = A.nx; SK.ny = A.ny; SK.over = A.s > CITY.alley.wall[0] && A.s < CITY.alley.wall[1] ? 1e9 : -1e9; }
+  SK.lo = SK.e > 0 && (r > 1e8 || !pit || z > G + 1) ? G - 0.3 : -1e9; return SK;
 }
 // 기본 지형: 평평한 도시 (길 판은 땅보다 30cm 높음 — terrain.js와 같게)
 export const cityBase = () => CITY.street - 0.3;
@@ -62,7 +63,7 @@ export function cityDef() {
   // 골목 두 끝: 골목 선이 가드레일을 지나는 자리
   const P = CITY.alley.path, hole = (p, from) => { let best = 1e9, s = 0; for (let k = 0; k <= 60; k++) { const x = p[0] + ((from[0] - p[0]) * k) / 60, y = p[1] + ((from[1] - p[1]) * k) / 60, q = t.closest(x, y, -1, null, {}), e = Math.abs(Math.abs(q.d) - t.wallHalf); if (e < best && k > 0) { best = e; s = q.s; } } return s; };
   const s0 = hole(P[0], P[1]), s1 = hole(P[P.length - 1], P[P.length - 2]), h = CITY.railHole / 2;
-  _def = { ...base, decks: [[t.s[a], t.s[b]]], tunnel: [t.s[c], t.s[d]], skyIn: citySky, roof: CITY.roof,
+  _def = { ...base, decks: [[t.s[a], t.s[b]]], tunnel: [t.s[c], t.s[d]], skyIn: citySky, skyLow: CITY.street + 2.5, roof: CITY.roof,
     railGaps: [{ side: 0, s0: s0 - h * 1.3, s1: s0 + h * 0.9 }, { side: 0, s0: s1 - h, s1: s1 + h }], cuts: [{ mu: 10, path: CITY.alley.drive }],
     terrain: { base: cityBase, kindOf: cityKind, reachAt: cityReach(t), cell: 4, margin: 420, reach: 30 } };
   return _def;

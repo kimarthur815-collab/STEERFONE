@@ -3,6 +3,8 @@
 //   남의 탈것은 시간이 k배로 흐름 (c.slowK — js/car.js step이 물리 스텝을 그만큼 짧게 셈): 달리던 빠르기를 그대로 간직한 채 천천히 움직이다가, 끝나면 이어서 달림
 //   나는 그동안 안 넘어지고 안 부딪힘. 앞에 있는 차는 지붕을 딛고 넘어감 (딛힌 차는 내구도가 조금 닳음)
 // 온라인: 켠 사람은 켰다는 소식만 보내고, 느려지는 것과 딛히는 것은 모든 기기가 제 차를 스스로 셈. 순수 JS (물리·시험·그림이 같이 씀). 값은 임시값
+import { syncClock } from './classic.js';
+
 export const RUSH = {
   dur: 4.6, force: 1.25, // 켜져 있는 초 · 미는 힘 배율
   k: 0.3, me: 0.8, in: 0.22, out: 0.6, // 남의 시간이 흐르는 빠르기 · 내 시간이 흐르는 빠르기 · 느려지는 데·돌아오는 데 걸리는 초
@@ -27,9 +29,11 @@ export function rushWorld(cars) { let k = 1; for (const c of cars) if (c && c.ru
 export function rushStart(c) { c.rush = { t: 0, n: c.ult ? c.ult.n : 0, hit: new Map() }; c.ultF = RUSH.force; c.slowK = 1; c.rushes = (c.rushes || 0) + 1; }
 export function rushStep(c, cars, track, dt) {
   const U = c.ult; if (!c.rush || (U && c.rush.n !== U.n)) { rushStart(c); if (U) c.rush.t = Math.max(0, RUSH.dur - U.t); } // (온라인 남의 마라토너)
-  const S = c.rush; S.t += dt; if (c.remote && U && Math.abs(RUSH.dur - U.t - S.t) > 0.25) S.t = RUSH.dur - U.t;
+  const S = c.rush; S.t += dt; if (c.remote && U) syncClock(S, RUSH.dur - U.t);
   if (!c.remote) c.ultF = RUSH.force; c.passT = Math.max(c.passT || 0, 0.12);
 }
+// 완주·탈락한 뒤: 바로 멎지 않고 out초에 걸쳐 풀림 (다 풀릴 때까지 true)
+export function rushStop(c) { const S = c.rush, R = RUSH; if (!S) return false; const t = R.dur - R.out * Math.min(1, S.t / R.in); if (S.t < t) { S.t = t; if (c.ult) c.ult.t = Math.max(1e-6, R.dur - t); } return true; }
 export function rushEnd(c) { c.rush = null; c.passT = Math.max(c.passT || 0, RUSH.after); }
 
 // 물리 스텝마다 (모두 움직인 뒤): 저마다 시간이 흐르는 빠르기 + 이 기기의 차가 딛혔나

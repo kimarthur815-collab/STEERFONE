@@ -2,7 +2,7 @@
 //   누르면 charge초 동안 배터리에 전기를 밀어 넣고(뚜껑이 들리고 전기가 지직거림) → 튀어 나가 길을 따라 폭주 (굽이는 grip만큼 버티며 돎, 핸들은 옆자리만) → 스치는 차마다 전기가 튀어 옆으로 튕김
 //   → run초에 부풀어 오른 배터리가 튀어나와 fuse초 뒤 터짐: 둘레 차들이 한꺼번에 나가떨어짐. 달리는 동안 한 번 더 누르면 그 자리에서 바로 터뜨림
 // 순수 JS (물리 js/car.js · 시험 · 그림이 같이 씀). 값은 임시값
-import { along, where, throwable } from './classic.js';
+import { along, where, throwable, syncClock, easeIn } from './classic.js';
 import { safeV, fling, bend } from './bike.js';
 
 export const VOLT = {
@@ -32,6 +32,8 @@ function limit(track, s) {
 export function voltStart(c, cars, track) {
   c.volt = { t: 0, ph: 0, n: c.ult ? c.ult.n : 0, s: 0, d: 0, dv: 0, hit: new Map(), pack: null, done: false }; c.ultF = 1.35; c.volts = (c.volts || 0) + 1; if (c.boost) c.boost.on = c.boost.was = false; if (!c.remote) c.bigT = 0;
 }
+// 완주·탈락한 뒤: 달리던 중이면 배터리를 터뜨리고 줄임 (예전엔 시속 400km인 채로 손을 놓았음)
+export function voltStop(c) { const S = c.volt; if (!S || S.ph < 1) return false; if (S.ph === 1) { S.t = VOLT.run; if (c.ult) c.ult.t = VOLT.dur - VOLT.run; } return true; }
 export function voltEnd(c) { const S = c.volt; if (S && S.ph >= 1 && !c.remote && c._vtT) { where(c, c._vtT, c.hint); c.roll = 0; c._vtT = null; c.passT = Math.max(c.passT || 0, VOLT.after); } c.volt = null; }
 // 지금 터뜨리면 폭발이 닿을 차 수 (배터리가 튀어나와 터지기까지 서로 움직이는 만큼을 셈에 넣음)
 export function voltCatch(c, cars, track, X) { let n = 0; const L = track && track.length, T = VOLT.fuse; if (!L) return 0; for (const e of cars) { if (!live(e, c, X) || e.gone) continue; const d = gapTo(L, e.trackS, c.trackS) + (e.vAlong || e.u) * T - c.u * 0.76 * T; if (Math.hypot(d, (e.trackD || 0) - (c.trackD || 0)) < VOLT.r * 0.82) n++; } return n; }
@@ -46,7 +48,7 @@ export function voltRun(c, inp, track, dt) {
   const S = c.volt, V = VOLT; c._grow(dt); c.passT = Math.max(c.passT || 0, 0.2); c.dmg.god = true; c.v = c.r = 0; c.delta = 0; c.accLong = c.accLat = 0; c.hit = 0; c.railHit = null; c.skid = c.brkSkid = 0; c.surface = 0; c.slam = 0; c.touched = false; c.inBrk = 0; c.roll = 0; c.flung = null;
   if (!track || !track.length) return; c._vtT = track; const off = S.ph >= 2, want = off ? Math.max(24, Math.min(c.u, safeV(c, track, S.s) * 0.95)) : limit(track, S.s); c.inGas = off ? 0 : 1;
   const a = want > c.u ? V.acc[0] * (1 - 0.62 * (c.u / V.top) ** 2) : -(off ? V.stop : V.acc[1] * 1.25), u0 = c.u; c.u = want > c.u ? Math.min(want, c.u + a * dt) : Math.max(want, c.u + a * dt); c.accLong = clamp((c.u - u0) / dt, -30, 30); S.s += c.u * dt;
-  const to = c.autoReturn ? clamp((S.aim ?? S.d) - S.d, -1, 1) * 11 : -clamp(+inp.steer || 0, -1, 1) * V.side; S.dv += (to - S.dv) * (1 - Math.exp(-dt * 8)); const q = along(track, S.s, P), lim = track.wallHalf + (track.wide ? track.wide[q.i] : 0) - V.edge; S.d = clamp(S.d + S.dv * dt, -lim, lim); if (Math.abs(S.d) >= lim && S.dv * S.d > 0) S.dv = 0;
+  const to = c.autoReturn ? clamp((S.aim ?? S.d) - S.d, -1, 1) * 11 : -clamp(+inp.steer || 0, -1, 1) * V.side; S.dv += (to - S.dv) * (1 - Math.exp(-dt * 8)); const q = along(track, S.s, P), lim = easeIn(S, track.wallHalf + (track.wide ? track.wide[q.i] : 0) - V.edge, dt); S.d = clamp(S.d + S.dv * dt, -lim, lim); if (Math.abs(S.d) >= lim && S.dv * S.d > 0) S.dv = 0;
   // 굽이에서는 꽁무니가 바깥으로 밀림
   const k = bend(track, q.i, Math.max(1, Math.round(6 / track.seg))), sl = clamp(k * c.u * 0.32, -0.36, 0.36); S.sl += (sl - S.sl) * (1 - Math.exp(-dt * 6)); c.hb = false; c.accLat = clamp(k * c.u * c.u, -30, 30);
   const e = 1 - sm((S.t - V.charge) / 0.35), z = hop(track, S.s, q.z); c.x = q.x - q.ty * S.d; c.y = q.y + q.tx * S.d; c.heading = q.h + S.dh * e + Math.atan2(S.dv, Math.max(20, c.u)) * 0.8 + S.sl; const p1 = along(track, S.s + 1.5, Q); c.pitch = z > q.z + 0.05 ? 0 : Math.atan((p1.z - q.z) / 1.5); c.z = z + S.z * e; where(c, track, q.i);
@@ -56,8 +58,8 @@ function hop(track, s, z) { if (!track.gap) return z; const L = track.length, g 
 
 // 켜져 있는 동안 물리 스텝마다 (모두 움직인 뒤): 시계 · 튀어 나감 · 감전 · 배터리
 export function voltStep(c, cars, track, dt, X) {
-  let S = c.volt; const U = c.ult, V = VOLT; if (!S || (U && S.n !== U.n)) { voltStart(c, cars, track); S = c.volt; if (U) S.t = Math.max(0, V.dur - U.t); }
-  S.t += dt; if (c.remote && U && Math.abs(V.dur - U.t - S.t) > 0.25) S.t = V.dur - U.t; c.passT = Math.max(c.passT || 0, 0.12); if (!c.remote) c.ultF = S.ph === 0 ? 1.35 : 1; if (!track || !track.length) return; const L = track.length;
+  let S = c.volt; const U = c.ult, V = VOLT; if (!S || (U && S.n !== U.n)) { voltStart(c, cars, track); S = c.volt; if (U) S.t = Math.max(0, V.dur - U.t); if (S.t > V.run + 0.2) { S.ph = 2; S.done = true; } } // (온라인 남의 것을 늦게 봤음: 배터리는 이미 터진 걸로)
+  S.t += dt; if (c.remote && U) syncClock(S, V.dur - U.t); c.passT = Math.max(c.passT || 0, 0.12); if (!c.remote) c.ultF = S.ph === 0 ? 1.35 : 1; if (!track || !track.length) return; const L = track.length;
   if (S.ph === 0 && S.t >= V.charge) {
     if (!c.remote && (c.out || c.held || c.thrown)) { c.volt = null; U.t = 0; U.k = null; U.g = 1; c.ultF = 1; return; } // (그새 길 밖으로 나감: 게이지를 돌려줌)
     const q = along(track, c.trackS, Q); S.ph = 1; S.s = c.trackS; S.d = c.trackD || 0; S.dv = 0; S.dh = wrap(c.heading - q.h); S.z = c.remote ? 0 : c.z - q.z; S.sl = 0; if (!c.remote) c.u = Math.max(c.u, 30);
@@ -71,6 +73,7 @@ export function voltStep(c, cars, track, dt, X) {
     }
     if (S.t >= V.run) { S.ph = 2; S.pack = { s: c.trackS, d: c.trackD || 0, dd: S.dv * 0.6, u: Math.max(20, c.u * 0.9) }; }
   }
+  if (S.ph === 2 && !c.remote && U && U.t < 0.1 && track.gap) { const w = track.gap[1] - track.gap[0], x = gapTo(L, c.trackS, track.gap[0]); if (x > -4 && x < w + 4) U.t = 0.1; } // (끊긴 길 위에서 끝나면 그대로 떨어지니 건널 때까지 이어감)
   if (S.ph === 2 && !S.done && S.t >= V.run + V.fuse) { S.done = true; voltBoom(c, cars, track, packAt(S.pack, V.fuse, Q), X); }
 }
 // 배터리가 터짐: 둘레 차들이 하늘로

@@ -156,7 +156,7 @@ export function towStep(c, dt, track, react = true) {
 // 썰매 s(내 기기가 모는 c의)와 다른 탈것 o가 겹치면 밀어냄 (o가 남의 기기 차면 썰매만). 부딪힌 세기(m/s)
 export function towHit(c, o) {
   const s = c.tow;
-  if (!s || o === c || s.air || o.gone || o.out || o.riding || (o.sky || 0) > 0.15 || Math.abs((o.z || 0) - s.z) > 2.5) return 0;
+  if (!s || o === c || s.air || o.gone || o.out || o.riding || o.passT > 0 || c.passT > 0 || (o.sky || 0) > 0.15 || Math.abs((o.z || 0) - s.z) > 2.5) return 0;
   const L = Math.max(0, o.p.halfLength - o.p.halfWidth), R = o.p.halfWidth, M = o.p.mass * (o.big ? 10 : 1);
   if (Math.hypot(o.x - s.x, o.y - s.y) > L + R + TOW.sledL + TOW.sledR + 0.5) return 0;
   const hit = capsuleHit(s, o, R, L, M, !o.remote);

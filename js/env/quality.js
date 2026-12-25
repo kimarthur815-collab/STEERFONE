@@ -4,6 +4,8 @@ export const paceOf = (hz, mode) => (mode === 'max' || !(hz > 0) ? 1 : Math.max(
 // (v0.175 발열) 고해상도 화면(맥북·2.5K·4K)에서 그리는 픽셀 수의 위쪽 한계 (글자·단추는 화면 그대로 또렷함)
 export const MAX_PIX = { ultra: 3.0e6, high: 3.0e6, mid: 2.4e6, low: 2.4e6, min: 2.4e6 };
 export const dprFor = (Q, dpr, w, h) => Math.min(dpr, Q.dpr, Math.max(0.5, Math.sqrt(MAX_PIX[Q.name] / Math.max(1, w * h))));
+// (v0.235) 화면 배율이 1이 아닌 기기(폰·고해상도 노트북)는 그동안 안쪽 그림을 배율만큼 더 크게 그려서(js/env/post.js) 느렸음 → 그때 낮춰 둔 해상도·등급은 버리고 새로 맞춤
+const REDO = typeof devicePixelRatio === 'number' && Math.abs(devicePixelRatio - 1) > 0.01 ? '2' : '';
 // 주소에 ?q=min|low|mid|high|ultra 로 바꿔 볼 수 있음. 해상도는 따로 프레임에 맞춰 자동 조절(DynRes)
 export const TIERS = {
   high: {
@@ -18,7 +20,7 @@ export const TIERS = {
     sand: 1, // (v0.118) 바퀴에서 튀는 모래·먼지의 양
   },
   mid: {
-    name: 'mid', noiseTex: true, dpr: 1.5, samples: 0, fxaa: true, envSize: 128, pmremSize: 64, envStep: 0.2, skySteps: 30, cloudShadow: 2,
+    name: 'mid', noiseTex: true, dpr: 1.75, /* (v0.235 1.5였음: 안쪽 그림이 2.25배 크던 버그를 고치며 화면은 조금 더 또렷하게 — 그래도 장면을 그리는 픽셀은 예전의 60%) */ samples: 0, fxaa: true, envSize: 128, pmremSize: 64, envStep: 0.2, skySteps: 30, cloudShadow: 2,
     oceanDet: 192, oceanWaves: 40, oceanEvery: 1, lace: 1, fragWaves: 6, nearDeriv: true, bump: 1, far: [90, 800, 4000],
     minScale: 0.5, slowMs: 30, fastMs: 20,
     trees: { near: 45, band: 12, mid: 250, midBand: 45, far: 1600, farBand: 300, nearMax: 80, midMax: 250, midDensity: 0.1, impCell: 128, leafTex: 512, forestTex: 512, leafDensity: 0.75 },
@@ -29,7 +31,7 @@ export const TIERS = {
     sand: 0.8,
   },
   low: {
-    name: 'low', noiseTex: true, cheapNature: true, bloomDiv: 2, dpr: 1.25, samples: 0, fxaa: true, envSize: 64, pmremSize: 64, envStep: 0.3, skySteps: 24, cloudShadow: 1,
+    name: 'low', noiseTex: true, cheapNature: true, bloomDiv: 2, dpr: 1.35, /* (v0.235 1.25였음 — 장면을 그리는 픽셀은 예전의 75%) */ samples: 0, fxaa: true, envSize: 64, pmremSize: 64, envStep: 0.3, skySteps: 24, cloudShadow: 1,
     oceanDet: 128, oceanWaves: 32, oceanEvery: 1, lace: 1, fragWaves: 5, nearDeriv: true, bump: 1, far: [120, 1000, 5000],
     minScale: 0.45, slowMs: 30, fastMs: 20,
     trees: { near: 25, band: 8, mid: 80, midBand: 20, far: 650, farBand: 150, nearMax: 40, midMax: 80, midDensity: 0.2, impCell: 128, leafTex: 512, forestTex: 512, leafDensity: 0.55 },
@@ -119,7 +121,7 @@ export function phoneGood(name, ua = '') {
 const isPhone = () => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches && typeof screen !== 'undefined' && Math.min(screen.width, screen.height) < 600;
 
 // (성능 피드백) 해상도를 끝까지 낮춰도 계속 느렸던 기기: 다음에 켤 때 이 등급부터 (메뉴 '그래픽'에서 자동을 다시 고르면 지움)
-export const QUALITY_CAP_KEY = 'steerfone.quality.cap';
+export const QUALITY_CAP_KEY = 'steerfone.quality.cap' + REDO;
 const ORDER = ['low', 'mid', 'high', 'ultra'];
 export const lowerTier = (a, b) => (b && ORDER.indexOf(b) >= 0 && ORDER.indexOf(b) < ORDER.indexOf(a) ? b : a);
 export const tierBelow = (t) => ORDER[Math.max(0, ORDER.indexOf(t) - 1)];
@@ -177,7 +179,7 @@ export class GpuQueue {
 //   (v0.105) 다른 창을 보고 온 시간·한두 번 멈칫한 프레임은 느린 걸로 안 침. 50Hz 모니터는 50fps가 목표 (예전엔 맨 아래까지 흐려져서 안 돌아옴)
 //   맞춘 단계는 기기에 기억 → 다음엔 그 해상도에서 시작 (예전엔 켤 때마다 20초쯤 느리게 시작)
 //   (v0.212) 맵마다 따로 기억 { q 등급, a 창 넓이, i 마지막 단계, m: { 맵: 단계 } } — 예전엔 하나만 기억해서, 가벼운 맵에서 맞춘 해상도로 도시를 시작해 처음 몇 초가 느리고 여러 번 바뀌었음
-const RES_KEY = 'steerfone.res';
+const RES_KEY = 'steerfone.res' + REDO;
 export class DynRes {
   constructor(q, apply, keep = false, map = '') {
     this.q = q;

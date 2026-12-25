@@ -15,7 +15,7 @@ export function fireStart(c) { c.ultF = FIRE.force; }
 // 켜져 있는 동안: 지나간 자리에 자국 점을 남김 (온라인 남의 차도 이 기기에서 똑같이 — 불에 닿았는지는 각자 제 차만 봄)
 export function fireStep(c, cars, track, dt, o) {
   if (!c.remote) c.ultF = FIRE.force;
-  if ((c.out && !c.out.upright) || c.air) return; // (공중에선 안 붙음)
+  if ((c.out && !c.out.upright) || c.air || c.held || c.thrown) return; // (공중에선 안 붙음 — 던져져 날아가는 동안도)
   const F = c.fire || (c.fire = { P: new Float32Array(N * 6), at: 0, n: 0, x: 0, y: 0 }), dx = c.x - F.x, dy = c.y - F.y, d = Math.hypot(dx, dy);
   if (F.n && d < FIRE.step) return;
   const ok = F.n && d < 6; // (지나온 쪽 — 처음이거나 복귀로 멀리 옮겨졌으면 차가 보는 쪽)
@@ -39,7 +39,7 @@ export function fireBurn(cars, dt, o) {
     if (c.remote || !c.dmg) continue;
     if (look && !(c.kind === 'sport' && c.ult && c.ult.t > 0) && !c.dmg.dead && !c.dmg.god && !c.riding && !(c.sky > 0.15) && !(c.safeT > 0) && !(o.ok && !o.ok(c)))
       for (const e of cars) if (e !== c && e.fire && e.fire.n && touches(e.fire, c, o.now)) { c.burnT = FIRE.after; if (c.stats && e.meta) c.stats.contact(e.meta.id, o.t); break; }
-    if (c.burnT > 0) { c.burnT = c.dmg.dead || c.dmg.god ? 0 : Math.max(0, c.burnT - dt); c.dmg.burn(FIRE.hp * dt); }
+    if (c.burnT > 0) { const h = dt * (c.slowK ?? 1); c.burnT = c.dmg.dead || c.dmg.god ? 0 : Math.max(0, c.burnT - h); c.dmg.burn(FIRE.hp * h); } // (느려진 탈것은 불도 느리게 탐)
     const to = c.burnT > 0 ? 1 : 0; if (c.burnK !== to) c.burnK = to ? Math.min(1, (c.burnK || 0) + dt / 0.2) : Math.max(0, (c.burnK || 0) - dt / 0.4);
   }
 }

@@ -35,7 +35,8 @@ export class Race {
     this.time += dt;
     const L = this.track.length;
     for (const r of this.racers) {
-      if (r.done || r.car.remote) continue; // 온라인 남의 차는 그 기기가 센 바퀴·완주를 받아서 씀
+      if (r.done) continue;
+      if (r.car.remote) { this._seam(r, dt); continue; } // 온라인 남의 차는 그 기기가 센 바퀴·완주를 받아서 씀
       const c = r.car, s = c.trackS, last = r.lastS;
       r.lastS = s;
       // (v0.221) 출발선을 거꾸로 넘어가 있는 동안은 그만큼 뒤 (back) — 예전엔 출발하자마자 뒤로 넘어가면 한 바퀴를 다 돈 자리로 봐서 1등이 되고, 하늘도 저녁이 됐음
@@ -65,9 +66,16 @@ export class Race {
       if (r.cross > this.laps && this.rule !== 'surv') r.finish = this.time; // (서바이벌은 마지막 한 대가 남을 때 — main.js survTick)
     }
   }
+  // (v0.235 온라인) 바퀴 수는 그 기기가 세서 보내고 자리는 여기서 셈하니, 출발선에서 0.1초쯤 어긋나 한 바퀴 앞이나 뒤로 튀었음 (순위표가 잠깐 뒤집힘) → 1초까지는 앞 값에 이어지게
+  _seam(r, dt) {
+    const L = this.track.length, p = (r.cross - 1 - (r.back || 0)) * L + r.car.trackS, d = r.lp === undefined ? 0 : p - r.lp;
+    if (Math.abs(Math.abs(d) - L) < L * 0.1 && (r.seamT = (r.seamT || 0) + dt) < 1) r.seam = d > 0 ? -L : L; else r.seam = r.seamT = 0;
+    r.lp = p + r.seam;
+  }
+
   // 진행 거리 (순위용): 출발선 넘기 전은 음수
   progress(r) {
-    return (r.cross - 1 - (r.back || 0)) * this.track.length + r.car.trackS;
+    return (r.cross - 1 - (r.back || 0)) * this.track.length + r.car.trackS + (r.seam || 0);
   }
 
   // 완주한 차(빠른 순) → 달리는 차(멀리 간 순). (v0.110 리타이어 없음: 부서지면 5초 뒤 새 차로 다시 달림 — main.js respawnTick)

@@ -21,7 +21,7 @@ const make = new Function('env', `
   let { player, track, LAP, screen, TUT, race } = env, fadeV = 0, MAP = { id: 'test' };
   const sfx = { play() {} }, MIX = {}, world = { setGhost() {} }, showTip = () => {}, fmt2 = (x) => x, ko = (s) => s, paused = false;
   class LapTape { constructor() { this.n = 0; } reset() { this.n = 0; } add() { this.n++; } }
-  const loadBest = () => null, saveBest = () => {}, isSplit = () => false;
+  const loadBest = () => null, saveBest = () => {}, isSplit = () => false, ultStop = () => { env.ults = (env.ults || 0) + 1; }; // (v0.235 쓰던 필살기도 바퀴와 함께 끝)
   function placeAtStart() { const s = track.start(); player.reset(s.x, s.y, s.heading, s.z); player.hint = 0; }
   ${code}
   const ghostLap0 = ghostLap; ghostLap = (t, was) => { if (t) env.laps.push(t); ghostLap0(t, was); };
@@ -44,7 +44,7 @@ for (let i = 0; i < 400 / dt && env.laps.length < 2; i++) {
     prevTp = player.teleported || 0;
   }
 }
-assert.equal(env.laps.length, 2, '두 바퀴를 셈');
+assert.equal(env.laps.length, 2, '두 바퀴를 셈'); assert.ok(env.ults >= 2, '바퀴마다 쓰던 필살기를 끝냄');
 for (const r of atRestart) {
   assert.ok(Math.abs(r.kmh) < 0.01, `출발선에서 멈춤 (${r.kmh})`);
   assert.ok(r.d < 0.01, '출발선 자리');

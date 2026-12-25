@@ -3,7 +3,7 @@
 //   길을 따라 저절로 날아가며 핸들은 옆자리만 옮김. 앞으로 두 줄 총알이 저절로 나가고, 때마다 유도탄이 앞차를 쫓아가 터짐. 끝나면 내려와 차로 다시 쌓임
 //   총알은 조금씩 깎고 늦추고, 유도탄은 튕겨 올림 (오토바이 폭발과 같은 길). 나는 동안은 안 부딪히고 안 다침. 길 밖이나 점프대에서 떠 있을 땐 못 씀
 // 순수 JS (물리 js/car.js · 시험 · 그림이 같이 씀). 총알과 유도탄이 어디로 가는지도 여기서 정하고 그림이 같은 셈을 씀. 값은 임시값
-import { along, where, throwable } from './classic.js';
+import { along, where, throwable, syncClock, easeIn } from './classic.js';
 import { safeV, fling } from './bike.js';
 
 export const RAID = {
@@ -32,8 +32,13 @@ export const raidShots = (t) => Math.max(0, Math.floor((Math.min(t, RAID.dur - R
 export const shotTime = (n) => RAID.up + 0.08 + n / RAID.gun.hz; // n번째 총알이 나간 때
 
 export function raidStart(c, cars, track) {
-  c.raid = { t: 0, ph: 1, n: c.ult ? c.ult.n : 0, s: c.trackS, d: c.trackD || 0, dv: 0, z: 0, dh: 0, u0: c.u, sent: 0, B: [], M: [], m: 0, hit: new Map(), aim: null };
-  if (track && track.length) { const q = along(track, c.trackS, P); c.raid.z = c.z - q.z; c.raid.dh = wrap(c.heading - q.h); } if (c.boost) c.boost.on = c.boost.was = false; c.raids = (c.raids || 0) + 1;
+  c.raid = { t: 0, ph: 1, n: c.ult ? c.ult.n : 0, s: c.trackS, d: c.trackD || 0, dv: 0, z: 0, h: 0, dh: 0, u0: c.u, sent: 0, B: [], M: [], m: 0, hit: new Map(), aim: null };
+  if (track && track.length) { const q = along(track, c.trackS, P); c.raid.z = c.z - q.z; c.raid.dh = wrap(c.heading - q.h); } if (c.boost) c.boost.on = c.boost.was = false; c.glT = c.glV = 0; c.glReq = false; c.flung = null; c.raids = (c.raids || 0) + 1; // (글리치로 흩어져 있던 중이면 거기서 끝 — 예전엔 나는 동안 내내 흩어진 채로 남았음)
+}
+// 완주·탈락한 뒤: 그만 쏘고, 떠 있던 높이에서 이어서 내려앉음 (다 내려앉을 때까지 true)
+export function raidStop(c, cars, track) {
+  const S = c.raid, R = RAID; if (!S || S.ph !== 1) return false; if (S.stop) return true; if (track && track.length && overGap(c, track)) return true; // (끊긴 길은 건넌 다음에)
+  const h = S.h; let t = R.dur - R.down; while (t < R.dur && raidHigh(t) > h) t += 0.01; S.stop = true; S.t = Math.max(S.t, t); S.sent = raidShots(S.t); S.m = R.mis.at.length; if (c.ult) c.ult.t = Math.max(1e-6, R.dur - S.t); return true;
 }
 export function raidEnd(c) { if (c.raid && c.raid.ph === 1 && !c.remote && c._rdT) land(c, c._rdT); c.raid = null; }
 
@@ -41,9 +46,9 @@ export function raidEnd(c) { if (c.raid && c.raid.ph === 1 && !c.remote && c._rd
 export function raidFly(c, inp, track, dt) {
   const S = c.raid, R = RAID; c.passT = Math.max(c.passT || 0, 0.2); c.dmg.god = true; c.v = c.r = 0; c.delta = 0; c.accLong = c.accLat = 0; c.hit = 0; c.railHit = null; c.skid = c.brkSkid = 0; c.hb = false; c.surface = 0; c.slam = 0; c.touched = false; c.inGas = 1; c.inBrk = 0; c.pitch = 0;
   if (!track || !track.length) return; c._rdT = track; const left = R.dur - S.t, v0 = safeV(c, track, S.s), want = left < 1.1 ? Math.min(c.u, v0) : clamp(v0 * R.fast, ...R.keep); c.u += (want - c.u) * (1 - Math.exp(-dt * (want < c.u ? 2.6 : 1.7))); S.s += c.u * dt;
-  const bot = c.autoReturn, to = bot ? clamp(((S.aim ? S.aim.trackD : 0) || 0) - S.d, -1, 1) * 9 : -clamp(+inp.steer || 0, -1, 1) * R.side; S.dv += (to - S.dv) * (1 - Math.exp(-dt * 7)); const q = along(track, S.s, P), lim = track.wallHalf + (track.wide ? track.wide[q.i] : 0) - R.edge;
+  const bot = c.autoReturn, to = bot ? clamp(((S.aim ? S.aim.trackD : 0) || 0) - S.d, -1, 1) * 9 : -clamp(+inp.steer || 0, -1, 1) * R.side; S.dv += (to - S.dv) * (1 - Math.exp(-dt * 7)); const q = along(track, S.s, P), lim = easeIn(S, track.wallHalf + (track.wide ? track.wide[q.i] : 0) - R.edge, dt);
   S.d = clamp(S.d + S.dv * dt, -lim, lim); if (Math.abs(S.d) >= lim && S.dv * S.d > 0) S.dv = 0;
-  const e = 1 - sm(S.t / 0.7); c.x = q.x - q.ty * S.d; c.y = q.y + q.tx * S.d; c.z = q.z + S.z * e + raidHigh(S.t); c.heading = q.h + S.dh * e + Math.atan2(S.dv, Math.max(12, c.u)) * 0.45; c.roll = 0; where(c, track, q.i);
+  const e = 1 - sm(S.t / 0.7); c.x = q.x - q.ty * S.d; c.y = q.y + q.tx * S.d; S.h += clamp(raidHigh(S.t) - S.h, -9 * dt, 9 * dt); c.z = q.z + S.z * e + S.h; c.heading = q.h + S.dh * e + Math.atan2(S.dv, Math.max(12, c.u)) * 0.45; c.roll = 0; where(c, track, q.i);
 }
 function land(c, track) { const q = where(c, track, c.hint); c.z = q.z; c._rdT = null; if (c.raid) c.raid.ph = 2; c.passT = Math.max(c.passT || 0, RAID.after); c.roll = c.pitch = 0; c.gear = Math.max(1, c.gear || 1); }
 
@@ -51,7 +56,7 @@ function land(c, track) { const q = where(c, track, c.hint); c.z = q.z; c._rdT =
 export function raidStep(c, cars, track, dt, X) {
   let S = c.raid; const U = c.ult; if (!S || (U && S.n !== U.n)) { raidStart(c, cars, track); S = c.raid; if (U) S.t = Math.max(0, RAID.dur - U.t); S.sent = raidShots(S.t); while (S.m < RAID.mis.at.length && RAID.mis.at[S.m] <= S.t) S.m++; }
   if (!c.remote && S.ph === 1 && track && track.length && S.t + dt >= RAID.dur - RAID.down && S.t < RAID.dur - RAID.down && overGap(c, track)) { if (U) U.t += dt; } else S.t += dt; // (끊긴 길 위에서는 건너편까지 그대로 낢)
-  if (c.remote && U && Math.abs(RAID.dur - U.t - S.t) > 0.25) S.t = RAID.dur - U.t; c.passT = Math.max(c.passT || 0, 0.12); if (!c.remote) c.ultF = 1; if (!track || !track.length) return; const L = track.length, G = RAID.gun, Mi = RAID.mis, live = (e) => e !== c && throwable(e) && !e.raid && !(X && X.ok && !X.ok(e));
+  if (c.remote && U) syncClock(S, RAID.dur - U.t); c.passT = Math.max(c.passT || 0, 0.12); if (!c.remote) c.ultF = 1; if (!track || !track.length) return; const L = track.length, G = RAID.gun, Mi = RAID.mis, live = (e) => e !== c && throwable(e) && !e.raid && !(X && X.ok && !X.ok(e));
   if (!S.tick || (S.tick -= dt) <= 0) { S.tick = 0.1; let best = null, bd = 90; for (const e of cars) { if (!live(e)) continue; const d = gapTo(L, e.trackS, c.trackS); if (d > 4 && d < bd) { bd = d; best = e; } } S.aim = best; }
   // 총알: 두 줄
   while (S.sent < raidShots(S.t)) { S.sent++; for (const o of [-1, 1]) S.B.push({ s: c.trackS + 1.6, d: (c.trackD || 0) + o * G.off, v: c.u + G.v, t: 0 }); c.shots = (c.shots || 0) + 1; }
