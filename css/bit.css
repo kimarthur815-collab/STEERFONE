@@ -5,7 +5,7 @@
 @font-face { font-family:'Galmuri9'; font-weight:400; font-display:swap; src:url(../fonts/galmuri/Galmuri9.woff2) format('woff2'); }
 @font-face { font-family:'Galmuri14'; font-weight:400; font-display:swap; src:url(../fonts/galmuri/Galmuri14.woff2) format('woff2'); }
 .bitui { --bold:'Galmuri11B', 'Galmuri11', sans-serif; --o:var(--p) 0 0 var(--k), calc(var(--p) * -1) 0 0 var(--k), 0 var(--p) 0 var(--k), 0 calc(var(--p) * -1) 0 var(--k), var(--p) var(--p) 0 var(--k); }
-.bitui #hud { text-shadow:var(--o); } .bitui #hud svg { filter:none; shape-rendering:crispEdges; }
+.bitui #names span { font:400 calc(var(--t) * 1.1)/1.2 var(--tf), sans-serif; text-shadow:var(--o); } .bitui #hud { text-shadow:var(--o); } .bitui #hud svg { filter:none; shape-rendering:crispEdges; }
 .bitui #hud :not(#tut, #tut *, svg, svg *), .bitui #tip, .bitui .bpad button { font:400 var(--t)/1.2 var(--tf), sans-serif !important; letter-spacing:0 !important; -webkit-font-smoothing:none; font-smooth:never; text-shadow:var(--o); }
 .bitui #hud .keys kbd, .bitui .bpad button.on, .bitui #soloBtns button:active { text-shadow:none !important; }
 /* 굵은 숫자 */

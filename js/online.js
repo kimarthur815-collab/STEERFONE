@@ -11,6 +11,7 @@ import { carried, carriedStep } from './ult/classic.js'; // (필살기: 로봇�
 import { ultEnd } from './ult/ult.js';
 import { towStep } from './sled/tow.js';
 import { ko } from './ko.js';
+import { cleanName } from './names.js';
 export const KINDS = ['sport', 'classic', 'horse', 'runner', 'rc', 'sled', 'bike', 'bit']; // 탈것 (v0.095 말)
 const COLORS = 6; // 색 수 (scene.js LIVERIES)
 const RATE = 1 / 30; // 상태 보내는 간격 (초)
@@ -108,8 +109,8 @@ export class Online extends Emitter {
     this.map = map; // (v0.044) 맵: 방장과 같아야 들어감 (다르면 친구 쪽이 방장 맵으로 바꿔 다시 들어옴)
     this.role = null; // 'host' | 'guest' | null
     this.slot = 0; // 내 자리 (방장 0)
-    this.players = []; // [{ slot, car, color }] — car: 그 사람이 고른 차 (v0.080), color: 색 번호 (v0.103, 방장이 안 겹치게 정함)
-    this.car = 'sport'; this.color = 0; // 내가 고른 차·바라는 색 (main.js가 넣음)
+    this.players = []; // [{ slot, car, color, name }] — name: 적은 이름 (v0.239, 없으면 '') · car: 그 사람이 고른 차 (v0.080), color: 색 번호 (v0.103, 방장이 안 겹치게 정함)
+    this.car = 'sport'; this.color = 0; this.name = ''; // 내가 고른 차·바라는 색·내 이름 (main.js가 넣음)
     this.set = { laps: 2, ai: true, level: 'normal', rule: 'race', gpn: 3 }; // 방장이 정함 (v0.148 rule·gpn: 방식·그랑프리 맵 수)
     this.seats = {}; // (v0.148) 방장: 친구 peer → 자리 (그랑프리로 맵이 바뀌어 다시 들어와도 같은 자리)
     this.links = new Map(); // 방장: slot → { ctl, st, rtt, miss 소식 없는 초, map }
@@ -147,7 +148,7 @@ export class Online extends Emitter {
     this.seats = {};
     this.role = 'host';
     this.slot = 0;
-    this.players = [{ slot: 0, car: this.car, color: this.color }];
+    this.players = [{ slot: 0, car: this.car, color: this.color, name: cleanName(this.name) }];
     this._hostRelay();
     this._roomChanged();
   }
@@ -166,7 +167,7 @@ export class Online extends Emitter {
         if (g && g.ctl.open && g.n === body.n) { rl.send(from, 'H', body.n, via); return; }
         if (g) g.ctl.close(false);
         const m = body.meta && typeof body.meta === 'object' ? body.meta : {};
-        const ctl = new RelayConn(rl, from, via, { ver: m.ver, map: m.map, car: m.car, color: m.color, role: 'racer', ch: 'ctl' }), st = new RelayConn(rl, from, via, { role: 'racer', ch: 'st' });
+        const ctl = new RelayConn(rl, from, via, { ver: m.ver, map: m.map, car: m.car, color: m.color, name: m.name, role: 'racer', ch: 'ctl' }), st = new RelayConn(rl, from, via, { role: 'racer', ch: 'st' });
         st.k = 's'; ctl.peer = st.peer = PREFIX + from; // (자리: 바로 붙었을 때와 같은 이름)
         g = { n: body.n, ctl, st }; rc.set(from, g);
         ctl.on('close', () => { if (rc.get(from) === g) rc.delete(from); st.close(false); });
@@ -207,7 +208,7 @@ export class Online extends Emitter {
       const L = { slot, peer: conn.peer, map: this.map, ctl: conn, st: null, rtt: 80, miss: 0, seq: -1 };
       this.links.set(slot, L);
       this.seats[conn.peer] = slot;
-      this.players.push({ slot, car: KINDS.includes(m.car) ? m.car : 'sport', color: this._colorFor(m.color, slot) });
+      this.players.push({ slot, car: KINDS.includes(m.car) ? m.car : 'sport', color: this._colorFor(m.color, slot), name: cleanName(m.name) });
       L.timer = setInterval(() => {
         // 창을 그냥 닫으면 연결 끊김 알림이 한참 늦게 와서: 6초 동안 아무 소식 없으면 나간 걸로 (v0.202 1초마다 셈 — 내 화면이 멈춰 있던 동안은 안 셈)
         if (++L.miss > 6 && performance.now() > this.calm) { try { L.ctl.close(); } catch (e) { /* */ } lost(); return; }
@@ -228,6 +229,7 @@ export class Online extends Emitter {
       else if (d.t === 'ready') L.map = d.map; // (v0.202)
       else if (d.t === 'picked') L.pick = false; // (v0.220)
       else if (d.t === 'car') { const p = this.players.find((x) => x.slot === L.slot); if (p) { p.car = KINDS.includes(d.car) ? d.car : 'sport'; p.color = this._colorFor(d.color, p.slot, p.color); this._roomChanged(); } } // (v0.080 친구가 차를 바꿈 · v0.103 색)
+      else if (d.t === 'name') { const p = this.players.find((x) => x.slot === L.slot), n = cleanName(d.name); if (p && p.name !== n) { p.name = n; this._roomChanged(); } } // (v0.239 친구가 이름을 고침)
       else if (d.t === 'swap' && d.a === `p${L.slot}` && typeof d.b === 'string') { // (v0.150 친구 마라토너의 자리 뺏기: 받고, 다른 친구들에게 전함)
         const m = { t: 'swap', a: d.a, b: d.b, on: d.on ? 1 : 0 };
         this.emit('ctl', m);
@@ -275,7 +277,7 @@ export class Online extends Emitter {
     if (this._abortJoin) this._abortJoin(); // (v0.188 앞서 기다리던 들어가기는 끝냄 — 늦게 답이 와서 방장이 친구로 바뀌던 것)
     this.leave(true);
     const peer = this.net.peer, direct = !!(peer && !peer.destroyed && peer.open); // (연결 서버가 안 열렸으면 중계로만)
-    const meta = { role: 'racer', ch: 'ctl', ver: this.ver, map: this.map, car: this.car, color: this.color };
+    const meta = { role: 'racer', ch: 'ctl', ver: this.ver, map: this.map, car: this.car, color: this.color, name: cleanName(this.name) };
     return new Promise((resolve, reject) => {
       let done = false, used = null, rl = null, hT = 0, st0 = null;
       const tries = [];
@@ -406,6 +408,15 @@ export class Online extends Emitter {
     if (this.role === 'host') { const p = this.players.find((x) => x.slot === 0); if (p) { p.car = car; p.color = this._colorFor(color, 0, p.color); } this._roomChanged(); }
     else if (this.role === 'guest' && this.host) this._send(this.host.ctl, { t: 'car', car, color });
   }
+
+  // 내 이름 바꿈 (v0.239): 방장은 자리 목록에 넣어 다들에게, 친구는 방장에게
+  setName(name) {
+    this.name = cleanName(name);
+    if (this.role === 'host') { const p = this.players.find((x) => x.slot === 0); if (p && p.name !== this.name) { p.name = this.name; this._roomChanged(); } }
+    else if (this.role === 'guest') this.toHost({ t: 'name', name: this.name });
+  }
+  // 그 자리 사람 이름: 적은 이름, 없으면 P1~P4 (남이 보낸 글이라 여기서 한 번 더 다듬음)
+  nameOf(slot) { const p = this.players.find((x) => x.slot === slot); return (p && cleanName(p.name)) || `P${slot + 1}`; }
 
   // 방장: 설정 바꿈 → 다들에게
   setOption(key, value) {

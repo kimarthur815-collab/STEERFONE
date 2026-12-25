@@ -5,6 +5,7 @@
 //   나는 그동안 안 넘어지고 안 부딪힘. 앞에 있는 차는 지붕을 딛고 넘어감 (딛힌 차는 내구도가 조금 닳음)
 // 온라인: 켠 사람은 켰다는 소식만 보내고, 느려지는 것과 딛히는 것은 모든 기기가 제 차를 스스로 셈. 순수 JS (물리·시험·그림이 같이 씀). 값은 임시값
 import { syncClock } from './classic.js';
+import { clearLine } from '../sight.js';
 
 export const RUSH = {
   dur: 4.6, force: 1.25, // 켜져 있는 초 · 미는 힘 배율
@@ -32,11 +33,8 @@ export function rushWorld(mine) { let k = 1; for (const c of mine) if (c) k = Ma
 export function rushSees(c, e, track) {
   const R = RUSH, dx = e.x - c.x, dy = e.y - c.y, dz = e.z - c.z, D = Math.hypot(dx, dy); if (Math.hypot(D, dz) < R.near) return true;
   if (D > R.see || dx * Math.cos(c.heading) + dy * Math.sin(c.heading) < D * R.view) return false;
-  const n = Math.ceil(D / 7), ob = track && track.obstacles, ground = track && track.groundAt;
-  for (let i = 1; i < n; i++) { const k = i / n, x = c.x + dx * k, y = c.y + dy * k, h = c.z + R.eye + dz * k; if (ground && ground(x, y) > h + 0.4) return false; if (ob) for (const o of ob.near(x, y, 0.3, NEAR)) if (!o.soft && o.r > 0.9 && o.z + o.h > h) return false; }
-  return true;
+  return clearLine(track, c.x, c.y, c.z + R.eye, e.x, e.y, e.z + R.eye);
 }
-const NEAR = [];
 
 export function rushStart(c) { c.rush = { t: 0, n: c.ult ? c.ult.n : 0, hit: new Map(), who: new Map(), ck: 0, me: 0 }; c.ultF = RUSH.force; c.slowK = 1; c.rushes = (c.rushes || 0) + 1; }
 export function rushStep(c, cars, track, dt) {

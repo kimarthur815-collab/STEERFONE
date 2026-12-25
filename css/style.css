@@ -168,13 +168,17 @@ body:has(#hud:not([hidden])) #ver, body:has(#pick:not([hidden])) #ver, body:has(
 .on-row button { padding:.75rem .5rem; font:700 .9375rem/1 var(--f); white-space:nowrap; } .on-row button:hover { color:var(--y); }
 #onCreate { padding:.8125rem 1.25rem .875rem; background:#fff; color:var(--k); font:400 1.1875rem/1 var(--fh); letter-spacing:-.02em; } #onCreate:hover { background:#e9e9e9; color:var(--k); }
 .on-code { display:flex; align-items:center; gap:.625rem; }
-#onCode { width:9.375rem; padding:.5rem .125rem; border:0; border-bottom:.125rem solid rgba(255,255,255,.7); border-radius:0; background:transparent; color:#fff; font:800 1.1875rem/1.1 var(--fn); letter-spacing:.06em; text-transform:uppercase; -webkit-user-select:text; user-select:text; }
+#onCode { width:9.375rem; padding:.5rem .125rem; border:0; border-bottom:.125rem solid rgba(255,255,255,.7); border-radius:0; background:transparent; color:#fff; font:800 max(1.1875rem, 16px)/1.1 var(--fn); letter-spacing:.06em; text-transform:uppercase; -webkit-user-select:text; user-select:text; }
 #onCode::placeholder { font:500 .9375rem/1.1 var(--f); letter-spacing:0; color:var(--w2); } #onCode:focus { border-color:var(--y); }
 .on-qr { width:4.125rem; height:4.125rem; padding:.25rem; background:#fff; image-rendering:pixelated; border-radius:.1875rem; } /* (v0.179 온라인 방 QR) */
 #onCode { text-transform:uppercase; } /* (v0.179 대문자는 보이는 것만 — 조합 중인 글자를 건드리지 않게) */
 .code { margin-right:.625rem; font:800 1.8125rem/1 var(--fn); letter-spacing:.06em; color:var(--y); -webkit-user-select:text; user-select:text; }
-.slots { display:flex; gap:1.25rem; }
-.slots .pl { display:flex; align-items:baseline; gap:.375rem; font:800 .9688rem/1 var(--f); font-style:normal; } .slots .pl::before { content:''; align-self:center; width:.25rem; height:1.0625rem; background:var(--c, rgba(255,255,255,.3)); }
+.slots { display:flex; flex:1; min-width:0; gap:1.25rem; }
+/* 내 이름 (v0.239): 탭 줄 오른쪽 끝, 밑줄은 탭의 노란 줄과 같은 높이. 글자가 16px보다 작으면 아이폰이 누를 때 화면을 키움 */
+#onNm { position:absolute; right:0; top:0; display:flex; align-items:center; gap:.75rem; height:3.25rem; } #onNm span { font:500 .7812rem/1 var(--f); color:var(--w2); }
+#onName { width:8.75rem; height:100%; padding:0 .125rem; border:0; border-bottom:.1875rem solid rgba(255,255,255,.62); border-radius:0; background:transparent; color:#fff; font:800 max(1.125rem, 16px)/1.2 var(--f); -webkit-user-select:text; user-select:text; }
+#onName::placeholder { font-weight:500; font-size:.9375rem; color:var(--w2); opacity:1; } #onName:focus { outline:0; border-color:var(--y); }
+.slots .pl span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:.125rem 0; margin:-.125rem 0; } .slots .pl { display:flex; flex:0 1 auto; min-width:2.5rem; align-items:baseline; gap:.375rem; font:800 .9688rem/1 var(--f); font-style:normal; } .slots .pl::before { content:''; align-self:center; width:.25rem; height:1.0625rem; background:var(--c, rgba(255,255,255,.3)); }
 .slots .pl small { font:500 .75rem/1 var(--f); color:var(--w2); } .slots .pl.empty { color:var(--w3); font-weight:500; }
 /* 2인용: 두 번째 폰 QR */
 .p2con { display:flex; gap:1rem; align-items:center; margin:0 0 .625rem; }
@@ -280,7 +284,7 @@ body:has(#hud:not([hidden])) #ver, body:has(#pick:not([hidden])) #ver, body:has(
 #soloZero:not(.nosens) #soloBtnMode, #soloZero.nosens #soloZeroBtn { background:var(--k); color:#fff; } #soloZero:not(.nosens) #soloBtnMode::before, #soloZero.nosens #soloZeroBtn::before { display:none; } #soloZero:not(.nosens) #soloBtnMode b, #soloZero.nosens #soloZeroBtn b { font-size:1.3125rem; } #soloZero:not(.nosens) #soloBtnMode small, #soloZero.nosens #soloZeroBtn small { font-weight:500; color:rgba(255,255,255,.8); } #soloBtnMode { min-height:4.25rem; }
 #ruleCard { z-index:6; background:var(--k); } #ruleCard .sheet { width:min(21.875rem, 43%); } #ruleCard .tu-pic { position:absolute; right:var(--sr); top:1.75rem; width:min(25rem, 48%); } #ruleCard .tu-pic svg { max-height:calc(100 * var(--vh) - 10.625rem); }
 #haBox { z-index:11; background:var(--k); } #haBox .sheet { width:min(27.5rem, calc(100% - 2 * var(--sl))); }
-body:has(#pzBox:not([hidden])) :is(#hud, .bpad, #soloPad, #soloShift, #tip), body:has(#pause:not([hidden])) :is(#hud, .bpad, #soloPad, #soloShift, #tip) { visibility:hidden; }
+body:has(#pzBox:not([hidden])) :is(#hud, #names, .bpad, #soloPad, #soloShift, #tip), body:has(#pause:not([hidden])) :is(#hud, #names, .bpad, #soloPad, #soloShift, #tip) { visibility:hidden; }
 /* 세로로 들었을 때: 처음 화면(사진 + 큰 글자)이 옆으로 누워 있음 → 폰을 돌리면 바로 섬 */
 #rotate { display:none; }
 @media (orientation: portrait) and (pointer: coarse) { #rotate { display:block; z-index:10; background:var(--k); } } /* (v0.218 폰·태블릿만. 예전엔 PC에서 창이 세로로 길면(화면 반쪽에 붙인 창) '폰을 가로로 돌려 주세요'에 막혀 못 했음) */
@@ -293,6 +297,7 @@ body.solo-rot #rotate { display:none !important; }
 .touch #soloPortrait.rot-solo { display:flex; position:absolute; left:0; right:0; bottom:0; min-height:calc(70px + var(--ib)); padding:0 24px var(--ib) 58px; font-size:26px; z-index:1; } #soloPortrait::before { left:25px; width:16px; height:21px; margin-top:calc(-10.5px - var(--ib) / 2); }
 
 /* ---------- 달리는 중 ---------- */
+#names { position:fixed; inset:0; z-index:2; overflow:hidden; pointer-events:none; } #names span { position:absolute; left:0; top:0; font:700 calc(13 * var(--h))/1.2 var(--f); color:#fff; white-space:nowrap; text-shadow:0 1px 2px rgba(0,0,0,.85), 0 0 5px rgba(0,0,0,.5); opacity:0; will-change:transform, opacity; } /* (v0.239 온라인: 친구 차 위의 이름) */
 #hud { position:fixed; inset:0; z-index:3; pointer-events:none; text-shadow:var(--sh); transition:top .18s ease-out, bottom .18s ease-out; --hl:max(calc(26 * var(--h)), var(--il)); --hr:max(calc(26 * var(--h)), var(--ir)); }
 #hud svg { filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.6)); overflow:visible; }
 #hud::before { content:''; position:absolute; inset:0; z-index:-1; background:radial-gradient(44% 50% at 0 0, rgba(10,10,10,.5), rgba(10,10,10,0)), radial-gradient(40% 56% at 100% 0, rgba(10,10,10,.46), rgba(10,10,10,0)); }
@@ -303,7 +308,7 @@ body:not(.touch) #hud::before { background:radial-gradient(40% 46% at 0 0, rgba(
 .tw-rank { display:flex; align-items:flex-start; gap:calc(4 * var(--h)); font-family:var(--fn); } .tw-rank b { font:900 calc(60 * var(--h))/1 var(--fn); font-stretch:125%; letter-spacing:-.05em; } .tw-rank span { margin-top:calc(5 * var(--h)); font:800 calc(20 * var(--h))/1 var(--fn); opacity:.86; }
 #tRows, #tRows2 { --r:calc(19 * var(--h)); position:relative; width:calc(126 * var(--h)); height:calc(4 * var(--r)); margin-top:calc(7 * var(--h)); } body:is(.touch, .split) :is(#tRows, #tRows2) { --r:calc(18 * var(--h)); margin-top:0; } /* (v0.214) 폰·2인용은 바로 밑의 지도·글쇠 안내에 안 닿게 조금 촘촘히 */
 .tRow { position:absolute; left:0; right:0; top:0; display:flex; align-items:center; height:var(--r); transform:translateY(calc(var(--k, 0) * var(--r))); transition:transform .45s cubic-bezier(.3,.85,.3,1), opacity .3s; font:700 calc(13.5 * var(--h))/1 var(--f); white-space:nowrap; }
-.tRow .tPos, .tRow .tNum, .tRow .tCol { display:none; } .tRow .tGap { margin-left:auto; font:700 calc(13 * var(--h))/1 var(--fn); font-variant-numeric:tabular-nums; } .tRow.txt .tGap, .tRow.ret .tGap { font:700 calc(12 * var(--h))/1 var(--f); }
+.tRow .tPos, .tRow .tNum, .tRow .tCol { display:none; } .tRow .tName { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; padding:.15em 0; } .tRow .tGap { flex:none; margin-left:auto; padding-left:calc(6 * var(--h)); font:700 calc(13 * var(--h))/1 var(--fn); font-variant-numeric:tabular-nums; } .tRow.txt .tGap, .tRow.ret .tGap { font:700 calc(12 * var(--h))/1 var(--f); }
 .tRow.me { color:var(--y); } .tRow.ret { opacity:.62; }
 .tRow.gain { animation:twUp .7s ease-out; } @keyframes twUp { 0%, 40% { color:var(--y); } }
 #freeHud ol { display:grid; gap:calc(7 * var(--h)); } #freeHud li { display:flex; align-items:baseline; gap:calc(14 * var(--h)); font:700 calc(13.5 * var(--h))/1 var(--f); } #freeHud li span { min-width:calc(96 * var(--h)); opacity:.9; } #freeHud li b { font:800 calc(19 * var(--h))/1 var(--fn); font-variant-numeric:tabular-nums; }

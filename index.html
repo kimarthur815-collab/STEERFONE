@@ -51,14 +51,14 @@ window.__again = function () {
   location.replace(new URL('open.html' + q + location.hash, location.href).href);
 })();
 </script>
-<link rel="stylesheet" href="dist/game.css?v=bcdb6fa7">
+<link rel="stylesheet" href="dist/game.css?v=9a34b2ef">
 <script id="lobby-pick">
 // (v0.210 사용자 "1,2 랜덤으로 나오게", "지금도 나오게") 처음 화면 사진: 들어올 때마다 셋 중 하나 — 1 노을 해안(그대로) · 2 사막, 다 같이 달려오기 · 3 도시, 사람이 앞장. 2·3에는 왼쪽 아래에 한 줄이 같이 (css/style.css .say)
 (function () { var i = Math.floor(Math.random() * 3), l = document.createElement('link'); window.__lobby = ['img/ui/lobby.webp?v=a5804194', 'img/ui/lobby2.webp?v=7ce238c3', 'img/ui/lobby3.webp?v=ee0140d4'][i];
   l.rel = 'preload'; l.as = 'image'; l.href = window.__lobby; document.head.appendChild(l); document.documentElement.classList.add('lb' + (i + 1)); })();
 </script>
 <script defer src="vendor/peerjs.min.js?v=7604d8c3"></script>
-<script type="module" src="dist/game.js?v=55fc6b6a" onerror="__again()"></script>
+<script type="module" src="dist/game.js?v=cedaacab" onerror="__again()"></script>
 <link rel="stylesheet" href="fonts/pretendard/pretendardvariable-dynamic-subset.css?v=2973bcae" media="print" onload="this.media='all'">
 </head>
 <body>
@@ -77,6 +77,7 @@ window.__again = function () {
 <!-- (v0.194) 2인용 검은 띠: 사고·점프 연출 중인 사람 반쪽만 (js/main.js cineSync) -->
 <div id="cine1" class="cineHalf"></div><div id="cine2" class="cineHalf"></div>
 
+<div id="names" aria-hidden="true"></div> <!-- (v0.239) 온라인: 친구 차 위의 이름 (js/names.js) -->
 <div id="hud" hidden>
   <div id="conn"></div>
   <!-- 왼쪽 위 (v0.170): 내 순위 크게 + 내 앞뒤 차 (js/main.js drawTower), 그 밑에 코스 지도 -->
@@ -223,6 +224,7 @@ if (window.__lang === 'en') { var W = { '폰을 돌리면 차가 꺾여요': 'Tu
     <header class="top"><button id="homeBtn" class="back" aria-label="처음 화면으로"><b class="mark small">STEERFONE</b></button><nav><button id="tutBtn">튜토리얼</button><button id="setBtn">설정</button></nav></header>
     <div class="m-low">
       <div class="modes" id="mModes" role="radiogroup" aria-label="모드"><button role="radio" data-v="race">레이스</button><button role="radio" data-v="free">자유 주행</button><button role="radio" data-v="online">온라인</button><button role="radio" data-v="split">2인용</button></div>
+      <label id="onNm" class="online-only" hidden><span>이름</span><input id="onName" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" maxlength="12" placeholder="이름 적기"></label> <!-- (v0.239) 친구에게 보일 이름, 탭 줄 오른쪽 끝 -->
       <!-- 온라인 (v0.033): 방 만들기 / 친구 코드로 들어가기 → 방 코드·사람 자리 -->
       <div class="on-row online-only" id="onJoinRow"><button id="onCreate">방 만들기</button><span class="on-code"><input id="onCode" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="친구 방 코드"><button id="onJoin">들어가기</button></span></div>
       <div class="on-row online-only" id="onRoom" hidden><span class="on-code"><img id="onQr" class="on-qr" alt="QR" hidden><b id="onCodeShow" class="code">-</b><button id="onCopy">링크 복사</button><button id="onLeave">나가기</button></span><div id="onPlayers" class="slots"></div></div>

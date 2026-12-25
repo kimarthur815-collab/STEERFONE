@@ -17,6 +17,7 @@ import { TREE } from './env/trees.js';
 import { bitUi, drawBitCar } from './bit/hud.js'; // (v0.163 8비트 화면)
 import { OPT, optLabel, optNext, optHelp } from './menuopt.js'; // (v0.170 메뉴·설정의 고르는 단추)
 import { KINDS, Online, packCar, applyCar, proxyStep, MAX_PLAYERS } from './online.js';
+import { cleanName, NameTags, tagTop, tagHidden } from './names.js';
 import { makeTrack } from './maketrack.js';
 import { ask, soon, crewDone } from './crew.js';
 import { Rails } from './rails.js';
@@ -672,7 +673,7 @@ function beginRace(msg, myId) {
     c.net = null; c.gone = false; c.quit = false; c.relay = null; c.netT = 0; // (v0.188 지난 레이스의 남은 소식을 지움 — 다시 하기 뒤 친구가 출발선에서 '완주'로 뜨던 것)
     c.p2 = split && !ai; // (v0.042) 이 화면 2P: 사람처럼 (ABS 없음 · 맵 밖은 R로만 복귀 · 변속은 메뉴대로)
     c.autoReturn = !c.p2; c.abs = !c.p2; c.manual = c.p2 ? manual() : false;
-    c.meta = { id: e.id, name: ai ? `AI ${+e.id.slice(1) + 1}` : split ? '2P' : `P${+e.id.slice(1) + 1}`, lv: LIVERIES[e.lv] };
+    c.meta = { id: e.id, name: ai ? `AI ${+e.id.slice(1) + 1}` : split ? '2P' : onlineNet.nameOf(+e.id.slice(1)), lv: LIVERIES[e.lv] }; // (v0.239 적은 이름, 없으면 P1~P4)
     c.kind = e.car || 'sport';
     list.push(c);
   }
@@ -1029,7 +1030,7 @@ function carPicker(who = 1, from = 'start') {
   sendUi();
 }
 // 온라인 방에서 남이 쓰는 색 { 번호: 'P2' }
-function takenInRoom() { return menu.mode === 'online' && onlineNet.inRoom ? Object.fromEntries(Object.entries(onlineNet.takenColors()).map(([c, sl]) => [c, `P${sl + 1}`])) : {}; }
+function takenInRoom() { return menu.mode === 'online' && onlineNet.inRoom ? Object.fromEntries(Object.entries(onlineNet.takenColors()).map(([c, sl]) => [c, [...onlineNet.nameOf(sl)].slice(0, 2).join('')])) : {}; }
 function carNext() {
   if (pkFrom !== 'start') { carClose(); return; }
   if (menu.mode === 'split' && PK.who === 1) { carPicker(2); return; }
@@ -1053,7 +1054,7 @@ function friendsPicked(fn, n = 0) { // 방장: 친구들이 다 고르면 fn (�
   if (!n) { n = ++PICK.n; if (!PICK.end) { PICK.end = performance.now() + PICK.T * 1000; onlineNet.broadcast({ t: 'pick', left: PICK.T }); } }
   const who = onlineNet.choosing, left = pickLeft();
   if (!who.length || left <= 0) { pickStop(); fn(); return; }
-  showTip(ko`${who.map((sl) => `P${sl + 1}`).join(', ')}가 탈것을 고르고 있어요\n${left}초 뒤에는 그대로 출발해요`, 1);
+  showTip(ko`${who.map((sl) => onlineNet.nameOf(sl)).join(', ')}가 탈것을 고르고 있어요\n${left}초 뒤에는 그대로 출발해요`, 1);
   setTimeout(() => friendsPicked(fn, n), 200);
 }
 // 친구: { on: 1 } 고르기 시작 · { left } 방장은 맵까지 다 고르고 기다리는 중 (남은 초) · { on: 0 } 끝 (다 모였거나 시간이 됨 → 곧 출발, 또는 방장이 그만둠 → 고르던 것은 마저 고르게 둠)
@@ -1459,6 +1460,7 @@ net.on('event', (slot, ev) => {
 // ---------- 온라인 (v0.033): 방 만들기·코드로 들어가기, 방장이 출발 신호, 상태 주고받기 ----------
 const onlineNet = new Online(net, VERSION, MAP.id);
 onlineNet.car = menu.car; onlineNet.color = menu.color; // (v0.080 방에 알릴 내 차 · v0.103 색)
+try { onlineNet.name = cleanName(localStorage.getItem('steerfone.name')); } catch (e) { /* 저장을 막아 둔 브라우저 */ } // (v0.239)
 let pendingJoin = new URLSearchParams(location.search).get('join') || null; // 친구가 보낸 링크로 열었으면 메뉴에 들어가자마자 그 방으로
 const ONQR = { code: '' };
 const onMsg = (t, cls = '') => { $('onMsg').textContent = t; $('onMsg').className = `hint online-only ${cls}`; };
@@ -1641,7 +1643,7 @@ function drawOnline() {
   const mine = onlineNet.slot;
   $('onPlayers').innerHTML = [0, 1, 2, 3].map((sl) => {
     const p = onlineNet.players.find((x) => x.slot === sl), lv = LIVERIES[p ? p.color ?? sl : sl];
-    return p ? `<i class="pl${sl === mine ? ' me' : ''}" style="--c:${uiColor(lv)}">${sl === mine ? ko('나') : `P${sl + 1}`}${sl === 0 ? ko('<small>방장</small>') : ''}</i>` : `<i class="pl empty">${menu.aifill === 'on' ? 'AI' : ko('빈자리')}</i>`;
+    return p ? `<i class="pl${sl === mine ? ' me' : ''}" style="--c:${uiColor(lv)}"><span>${sl === mine ? cleanName(p.name) || ko('나') : onlineNet.nameOf(sl)}</span>${sl === 0 ? ko('<small>방장</small>') : ''}</i>` : `<i class="pl empty">${menu.aifill === 'on' ? 'AI' : ko('빈자리')}</i>`;
   }).join('');
   for (const b of document.querySelectorAll('#menu .opt.race-only, #menu .opt.host-set')) b.disabled = R === 'guest';
   const st = $('startBtn');
@@ -1656,6 +1658,15 @@ $('onCode').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key 
 $('onCode').addEventListener('input', (e) => { if (!e.isComposing) codeFix(); });
 $('onCode').addEventListener('compositionend', () => setTimeout(codeFix, 0));
 $('onCode').addEventListener('blur', codeFix);
+// (v0.239 사용자가 고른 6번) 이름: 적는 대로 두고, 다 적으면(Enter·다른 데 누름) 다듬어 기억하고 방에 있으면 바로 다들에게
+function setName(v) {
+  const n = cleanName(v), el = $('onName'); if (el.value !== n) el.value = n;
+  try { if (n) localStorage.setItem('steerfone.name', n); else localStorage.removeItem('steerfone.name'); } catch (e) { /* */ }
+  if (n !== onlineNet.name) onlineNet.setName(n);
+}
+$('onName').value = onlineNet.name;
+$('onName').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter' && !e.isComposing) $('onName').blur(); });
+$('onName').addEventListener('blur', () => setTimeout(() => setName($('onName').value), 0)); // (자판이 조합하던 글자를 넣은 뒤)
 $('onCopy').onclick = () => {
   const url = onlineNet.link();
   (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => onMsg(ko('방 링크를 복사했어요. 친구에게 보내 주세요'), 'ok')).catch(() => onMsg(url));
@@ -2944,6 +2955,7 @@ function tickFrame(now) {
     if (!mm) cornerShow(null);
     mmShow('mmap', mm); mmShow('mmap2', false);
     if (!still) world.render(dt * RW.k, realMs);
+    tagTick(rdt, botViews, !still && !rp && !wo);
   }
   hitMax = 0; hitMax2 = 0;
   hudT -= rdt;
@@ -3344,6 +3356,15 @@ function watchList() {
   return race.standings().filter((r) => r.car !== player && !r.done && !r.car.gone).map((r) => r.car);
 }
 // 지금 화면(계기·소리·손상 판)이 따르는 차
+// (v0.239 사용자가 고른 6번) 온라인: 사람이 모는 친구 차 위에 이름. 글자만, 가려지거나 멀면 안 보임
+const TAGS = new NameTags($('names')), TAGL = [];
+function tagTick(dt, V, on) {
+  if (!on || !race || !race.online || race.over || !['grid', 'race', 'finish', 'watch'].includes(screen)) { TAGS.clear(); return; }
+  const fc = focusCar(), M = world.camera.matrixWorld.elements, L = track.length; TAGL.length = 0; // (카메라는 차에 달려 있어서 position이 아니라 세상 자리 M으로)
+  others.forEach((c, k) => { if (!c.remote || c.meta.id[0] !== 'p' || c.gone || c.quit || c === fc || !V[k]) return; const v = V[k]; TAGL.push({ id: c.meta.id, name: c.meta.name, x: v.x, y: v.y, z: v.z, top: tagTop(c), c }); });
+  const busy = !$('react').hidden; // (출발 반응 글이 떠 있는 동안 화면 가운데는 비워 둠)
+  TAGS.update(TAGL, world.camera, dt, (e, t) => { if (busy && Math.abs(t.x - 50) < 15) return true; let ds = e.c.trackS - fc.trackS; ds -= Math.round(ds / L) * L; return tagHidden(track, M[12], -M[14], M[13], e, Math.abs(ds)); });
+}
 const focusCar = () => (WATCH.car && ['watch', 'finish'].includes(screen) ? WATCH.car : player);
 // 완주하고 3인칭으로 잠깐 본 뒤: 달리는 차가 있으면 관전, 없으면 결과
 function afterDone() {
@@ -3957,7 +3978,7 @@ SWP.q = (async () => {
   await world._loadRider(); await world[`_load${menu.car[0].toUpperCase()}${menu.car.slice(1)}`]?.();
   try { sessionStorage.removeItem('steerfone.again'); } catch (e) { /* */ } // (다 받음 — index.html __again)
   // 자동 테스트용 (게임에는 영향 없음): hold = 출발 신호를 멈춰 둠 (스크린샷)
-  window.__sf = { TEST, frame, PK, PD, MADE, jc: JCS[0], jcs: JCS, tut: TUT, gridSpot, WATCH, car: player, bots, get track() { return track; }, FX, get drivers() { return drivers; }, get online() { return onlineNet; }, get others() { return others; }, P1, KB, SOLO, net, menu, get world() { return world; }, get ready() { return W3.ok && !SWP.on; }, sfx, get race() { return race; }, get mode() { return screen; }, get paused() { return paused; }, get score() { return SC; }, BT1, input, slomo: SMS[0], slomos: SMS, DR, BTN1, BTN2 };
+  window.__sf = { TEST, frame, PK, PD, MADE, TAGS, jc: JCS[0], jcs: JCS, tut: TUT, gridSpot, WATCH, car: player, bots, get track() { return track; }, FX, get drivers() { return drivers; }, get online() { return onlineNet; }, get others() { return others; }, P1, KB, SOLO, net, menu, get world() { return world; }, get ready() { return W3.ok && !SWP.on; }, sfx, get race() { return race; }, get mode() { return screen; }, get paused() { return paused; }, get score() { return SC; }, BT1, input, slomo: SMS[0], slomos: SMS, DR, BTN1, BTN2 };
   spareTime();
 })();
 $('lobby').removeEventListener('click', window.__early); if (window.__press) window.__press.click(); // (코드가 오기 전에 누른 단추)
