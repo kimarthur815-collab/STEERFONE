@@ -121,6 +121,9 @@ export function towStep(c, dt, track, react = true) {
     if (react) pushDeer(c, -px * fp * dt, -py * fp * dt, hx, hy);
   }
 
+  // --- 떠 있는 동안 루돌프를 앞지르지 않게 (v0.237 공중에선 마찰이 없어서, 루돌프가 벽에 닿아 느려지면 썰매가 앞으로 가 버렸음) ---
+  if (air) { const rel = (s.x - c.x) * ch + (s.y - c.y) * sh; if (rel > -2.6) { const v = deerVel(c, s, c.x, c.y, V2), d = (s.vx - v[0]) * ch + (s.vy - v[1]) * sh + 4; if (d > 0) { const k = d * (1 - Math.exp(-Math.min(18, 6 * (rel + 2.6)) * dt)); s.vx -= ch * k; s.vy -= sh * k; } } }
+
   // --- 날 · 공기 ---
   const lx = -sf, ly = fh; // 썰매 왼쪽
   if (onGround) {
