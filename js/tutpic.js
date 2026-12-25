@@ -1,5 +1,5 @@
 // 튜토리얼 그림 (v0.146 사용자 결정 "큰 그림으로 보여 주기"): 왼쪽은 차가 어떻게 되는지, 오른쪽은 무엇을 누르는지 — 같은 박자로 되풀이되는 SVG
-// step: 'drive' | 'drift' | 'boost' | 'back' | 'light', dev: 'kb' 키보드 · 'wheel' 핸들 폰 · 'solo' 이 폰(기울이기) · 'wbtn'·'sbtn' 버튼, kind 탈것, color 탈것 색 번호
+// step: 'drive' | 'drift' | 'boost' | 'back' | 'light', dev: 'kb' 키보드 · 'pad' 게임패드 · 'wheel' 핸들 폰 · 'solo' 이 폰(기울이기) · 'wbtn'·'sbtn' 버튼, kind 탈것, color 탈것 색 번호
 import { ko } from './ko.js';
 import { asset } from './assets.js';
 import { SCORE } from './score.js';
@@ -15,7 +15,15 @@ const key = (x, y, w, h, label, ts, dur, id = '', rx = 0) => `<g transform="tran
 const all = (a) => (a && a.length ? a : null);
 
 // 오른쪽: 조작. P = { gas, brk, left, right, drift, boost } 각각 누르는 때 [[a, b], …], turn: 폰이 도는 각 values/keyTimes
-function control(dev, P, dur, turn, boost, live) {
+function control(dev, P, dur, turn, boost, live, PL) {
+  if (dev === 'pad') { // (v0.240 게임패드) 위: LT·RT, 왼쪽: 스틱(꺾는 만큼 움직임)과 십자키 ↑, 오른쪽: 단추 넷
+    const b = (x, y, l, p) => key(x, y, 27, 27, l, all(p), dur, '', 13.5), at = (ts, t) => (ts || []).some(([q, z]) => t >= q && t < z), T = Array.from({ length: 21 }, (_, i) => i / 20);
+    const m = P.left || P.right ? T.map((t) => `${at(P.left, t) ? -9 : at(P.right, t) ? 9 : 0} 0`) : null; // 스틱이 기우는 쪽
+    return `<rect x="168" y="46" width="146" height="106" rx="34" fill="#17181b" stroke="#8a909c" stroke-width="2"/>`
+      + key(178, 20, 46, 21, PL.lt, null, dur) + key(258, 20, 46, 21, PL.rt, live ? null : all(P.gas), dur, live ? 'tpGo' : '')
+      + `<circle cx="204" cy="84" r="20" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="1.6"/><g transform="translate(204 84)"><g>${m ? anim('translate', dur, m, T) : ''}<circle r="11" fill="${m ? ON : '#fff'}"/></g></g>`
+      + key(224, 112, 22, 22, '↑', all(P.back), dur) + b(265, 53, PL.y) + b(241, 77, PL.x, P.boost) + b(289 - 3, 77, PL.b) + b(265, 101, PL.a, P.drift);
+  }
   if (dev === 'kb') {
     const k = (x, y, l, p, id) => key(x, y, 30, 30, l, all(p), dur, id);
     return k(205, 30, 'W', P.gas, live ? 'tpGo' : '') + k(171, 64, 'A', P.left) + k(205, 64, 'S') + k(239, 64, 'D', P.right) + k(278, 64, 'F', P.boost) + (P.back ? key(278, 30, 30, 30, 'R', P.back, dur) : '') + key(171, 104, 137, 28, ko('스페이스'), all(P.drift), dur);
@@ -35,13 +43,13 @@ const car = `<rect x="-9" y="-17" width="18" height="34" rx="5" fill="${RED}"/><
 const anim = (type, dur, v, t) => `<animateTransform attributeName="transform" type="${type}" dur="${dur}s" repeatCount="indefinite" values="${v.join(';')}" keyTimes="${t.join(';')}"/>`;
 const word = (x, y, s, ts, dur, fill = INK, size = 15) => `<text x="${x}" y="${y}" class="tp-w" fill="${fill}" font-size="${size}" opacity="0">${s}${blink(ts, dur)}</text>`;
 
-export function tutPic(step, { dev = 'kb', kind = 'sport', color = 0, boost = ko('부스트'), live = false } = {}) {
+export function tutPic(step, { dev = 'kb', kind = 'sport', color = 0, boost = ko('부스트'), live = false, pad = null } = {}) {
   let L = '', R = '', dur = 4;
   if (step === 'drive') { // 길을 따라 왼쪽·오른쪽으로 흔들
     dur = 4; const t = [0, 0.2, 0.45, 0.7, 1];
     L = `<rect x="38" y="0" width="84" height="160" fill="#3a3d45"/><path d="M80 -40V200" stroke="#f2f3f5" stroke-width="3" stroke-dasharray="18 22"><animate attributeName="stroke-dashoffset" dur=".45s" repeatCount="indefinite" values="0;-40"/></path><path d="M41 0V160M119 0V160" stroke="#f2f3f5" stroke-width="2"/>`
       + `<g transform="translate(80 96)"><g>${anim('translate', dur, ['0 0', '-20 0', '0 0', '20 0', '0 0'], t)}<g>${anim('rotate', dur, [-16, 0, 16, 0, -16], t)}${car}</g></g></g>`;
-    R = control(dev, { gas: [[0, 1]], left: [[0, 0.2], [0.9, 1]], right: [[0.4, 0.68]] }, dur, { v: [-24, 0, 24, 0, -24], t }, boost);
+    R = control(dev, { gas: [[0, 1]], left: [[0, 0.2], [0.9, 1]], right: [[0.4, 0.68]] }, dur, { v: [-24, 0, 24, 0, -24], t }, boost, false, pad);
   } else if (step === 'drift') { // 커브에서 꼬리가 바깥으로 미끄러짐 (v0.160 연습 서킷의 드리프트 커브처럼 왼쪽으로: 오른쪽 그림을 뒤집음)
     dur = 3.6; const path = 'M34 190V96A58 58 0 0 1 92 38H190';
     L = `<path d="${path}" fill="none" stroke="#f2f3f5" stroke-width="58"/><path d="${path}" fill="none" stroke="#3a3d45" stroke-width="54"/>`
@@ -49,7 +57,7 @@ export function tutPic(step, { dev = 'kb', kind = 'sport', color = 0, boost = ko
       + [[24, 78, 0.42], [33, 54, 0.5], [52, 36, 0.58], [74, 26, 0.66]].map(([x, y, t]) => `<circle cx="${x}" cy="${y}" r="4" fill="#d9dce2" opacity="0"><animate attributeName="opacity" dur="${dur}s" repeatCount="indefinite" values="0;0;.75;0;0" keyTimes="0;${t - 0.02};${t};${t + 0.22};1"/><animate attributeName="r" dur="${dur}s" repeatCount="indefinite" values="4;4;15;15" keyTimes="0;${t};${t + 0.22};1"/></circle>`).join('')
       + `<g><animateMotion dur="${dur}s" repeatCount="indefinite" path="${path}" keyPoints="0;.3;.74;1" keyTimes="0;.3;.74;1" calcMode="linear" rotate="auto"/><g transform="rotate(90)"><g>${anim('rotate', dur, [0, 0, 42, 46, 0, 0], [0, 0.28, 0.46, 0.64, 0.8, 1])}${car}</g></g></g>`;
     L = `<g transform="translate(160 0) scale(-1 1)">${L}</g>`;
-    const D = [[0.3, 0.72]]; R = control(dev, { gas: [[0, 1]], left: [[0.26, 0.74]], drift: D }, dur, { v: [0, 0, -32, -32, 0, 0], t: [0, 0.2, 0.32, 0.7, 0.84, 1] }, boost) + (dev === 'sbtn' ? '' : word(240, 13, ko('꺾으면서 같이!'), D, dur, ON, 14));
+    const D = [[0.3, 0.72]]; R = control(dev, { gas: [[0, 1]], left: [[0.26, 0.74]], drift: D }, dur, { v: [0, 0, -32, -32, 0, 0], t: [0, 0.2, 0.32, 0.7, 0.84, 1] }, boost, false, pad) + (dev === 'sbtn' ? '' : word(240, 13, ko('꺾으면서 같이!'), D, dur, ON, 14));
   } else if (step === 'boost') { // 능력: 스포츠카는 불꽃, 나머지는 그 탈것 그림
     dur = 3; const tap = dev === 'wheel' || dev === 'solo', hold = kind === 'sport' || kind === 'bike', on = tap ? [[0.2, 0.27], [0.34, hold ? 0.9 : 0.42]] : [[0.3, hold ? 0.9 : 0.42]], a = on[on.length - 1][0] + 0.03;
     const img = (extra) => `<g transform="translate(80 84)"><g>${extra}<image href="${asset(`img/vehicles/${kind}-${color}.webp`)}" x="-62" y="-42" width="124" height="84"/></g></g>`;
@@ -63,17 +71,17 @@ export function tutPic(step, { dev = 'kb', kind = 'sport', color = 0, boost = ko
     } else if (kind === 'rc') L += img(anim('scale', dur, [0.45, 0.45, 1.25, 1.25, 0.45], [0, a, a + 0.12, 0.92, 1]));
     else if (kind === 'classic') L += img(anim('rotate', dur, [0, 0, -10, 10, 0, 0], [0, a, a + 0.08, a + 0.16, a + 0.24, 1])) + `<circle cx="80" cy="84" r="60" fill="none" stroke="${ON}" stroke-width="4" opacity="0">${blink([[a, a + 0.35]], dur)}</circle>`;
     else L += `<ellipse cx="80" cy="132" rx="46" ry="7" fill="#000" opacity=".4"/>` + img(anim('translate', dur, ['0 0', '0 0', '0 -34', kind === 'sled' ? '0 -34' : '0 0', '0 0'], [0, a, a + 0.2, kind === 'sled' ? 0.82 : a + 0.4, 1]));
-    R = control(dev, { gas: [], gas2: on, boost: on }, dur, null, boost) + (tap ? word(240, 24, ko('톡'), [on[0]], dur, ON, 20) + word(240, 24, hold ? ko('톡, 꾹!') : ko('톡톡!'), [on[1]], dur, ON, 20) : '');
+    R = control(dev, { gas: [], gas2: on, boost: on }, dur, null, boost, false, pad) + (tap ? word(240, 24, ko('톡'), [on[0]], dur, ON, 20) + word(240, 24, hold ? ko('톡, 꾹!') : ko('톡톡!'), [on[1]], dur, ON, 20) : '');
   } else if (step === 'back') { // 복귀: 벽에 막힘 → 누르면 도로 가운데로 (v0.160)
     dur = 3.2; const on = [[0.42, 0.56]];
     L = `<rect x="30" y="0" width="72" height="160" fill="#3a3d45"/><path d="M66 -40V200" stroke="#f2f3f5" stroke-width="3" stroke-dasharray="18 22"/><path d="M33 0V160M99 0V160" stroke="#f2f3f5" stroke-width="2"/><rect x="140" y="0" width="12" height="160" fill="#b9bdc5"/><path d="M140 0V160" stroke="${RED}" stroke-width="5" stroke-dasharray="14 14"/>`
       + `<g transform="translate(122 84) rotate(82)"><g>${car}<animate attributeName="opacity" calcMode="discrete" dur="${dur}s" repeatCount="indefinite" values="1;0" keyTimes="0;.56"/></g></g><g transform="translate(66 84)"><g opacity="0">${car}${blink([[0.6, 1]], dur)}</g></g>`
       + word(122, 34, ko('쿵'), [[0.02, 0.4]], dur, '#ffcf1a', 18);
-    R = control(dev, { gas: [], back: on }, dur, null, boost);
+    R = control(dev, { gas: [], back: on }, dur, null, boost, false, pad);
   } else { // 출발 신호: 보기 = 되풀이 그림 / live = 진짜 신호를 그대로 비춤 (tutPicLight)
     dur = 5; const go = [[0.7, 0.96]], lamp = (i) => `<rect x="${8 + i * 29}" y="34" width="26" height="60" rx="4" fill="#15161a" stroke="#4a4e58"/><circle cx="${21 + i * 29}" cy="50" r="9" fill="#33363e"/><circle cx="${21 + i * 29}" cy="77" r="9" fill="#33363e"/><g fill="#ff2a22"${live ? ` id="tpL${i}"` : ''} opacity="0"><circle cx="${21 + i * 29}" cy="50" r="9"/><circle cx="${21 + i * 29}" cy="77" r="9"/>${live ? '' : blink([[0.04 + i * 0.11, 0.68]], dur)}</g>`;
     L = [0, 1, 2, 3, 4].map(lamp).join('') + (live ? `<text id="tpWord" x="80" y="126" class="tp-w" font-size="19"></text>` : word(80, 126, ko('기다려요…'), [[0, 0.68]], dur, '#ffcf1a', 19) + word(80, 126, ko('꺼졌다! 누르기'), [[0.68, 0.98]], dur, ON, 19));
-    R = control(dev, { gas: live ? null : go, gas2: live ? null : go }, dur, null, boost, live);
+    R = control(dev, { gas: live ? null : go, gas2: live ? null : go }, dur, null, boost, live, pad);
   }
   return `<svg viewBox="0 0 ${dev === 'sbtn' ? 160 : 320} 160" aria-hidden="true"><defs><clipPath id="tpC"><rect width="160" height="160"/></clipPath></defs><g clip-path="url(#tpC)"><rect width="160" height="160" fill="${step === 'light' ? '#22252c' : '#2c4a33'}"/>${step === 'boost' ? '<rect width="160" height="160" fill="#22252c"/>' : ''}${L}</g>${R}</svg>`;
 }
@@ -122,7 +130,7 @@ export function tutPicLight(root, n, go) {
 
 // (v0.175 사용자 "조작법 처음 바꾸면 간단한 설명 나오게좀") 조작법 그림: k 'btn' 화면 단추 · 'tilt' 기울이기 · 'manual' 수동 변속 (kb 키보드로 하는 중).
 //   글 세 줄과 같은 차례로: 꺾기 → 가속·브레이크 → 드리프트 (수동은 올리기 → 내리기)
-export function ctrlPic(k, { kb = false, boost = ko('부스트') } = {}) {
+export function ctrlPic(k, { kb = false, keys = ['E', 'Q'], boost = ko('부스트') } = {}) {
   const dur = 7.5, frame = (w, h) => `<rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx="15" fill="#0c0d10" stroke="#8a909c" stroke-width="3"/>`;
   const turn = (v, t) => `<animateTransform attributeName="transform" type="rotate" dur="${dur}s" repeatCount="indefinite" calcMode="spline" values="${v.join(';')}" keyTimes="${t.join(';')}" keySplines="${v.slice(1).map(() => '.4 0 .6 1').join(';')}"/>`;
   const drive = (v, t, x = 0, y = 0) => `<g transform="translate(${x} ${y})"><g>${turn(v, t)}${car}</g></g>`; // 위에서 본 차가 누른 쪽으로 꺾임
@@ -141,7 +149,7 @@ export function ctrlPic(k, { kb = false, boost = ko('부스트') } = {}) {
     const w = [0, 150, 70, 150, 60, 60, 24, 96, 96], t = [0, 0.2, 0.26, 0.46, 0.52, 0.66, 0.8, 0.86, 1];
     s = g(1, [[0, 0.24]]) + g(2, [[0.24, 0.5], [0.84, 1]]) + g(3, [[0.5, 0.84]])
       + `<rect x="18" y="116" width="150" height="8" fill="#fff" opacity=".28"/><rect x="18" y="116" height="8" width="0" fill="#fff"><animate attributeName="width" dur="${dur}s" repeatCount="indefinite" values="${w.join(';')}" keyTimes="${t.join(';')}"/></rect><g opacity="0"><rect x="18" y="116" width="150" height="8" fill="${ON}"/>${blink([[0.17, 0.22], [0.43, 0.48]], dur)}</g>`
-      + (kb ? key(236, 26, 42, 42, 'E', U, dur) + key(236, 84, 42, 42, 'Q', Dn, dur) : key(236, 22, 46, 46, '▲', U, dur, '', 23) + key(236, 82, 46, 46, '▼', Dn, dur, '', 23))
+      + (kb ? key(236, 26, 42, 42, keys[0], U, dur) + key(236, 84, 42, 42, keys[1], Dn, dur) : key(236, 22, 46, 46, '▲', U, dur, '', 23) + key(236, 82, 46, 46, '▼', Dn, dur, '', 23))
       + word(212, 47, ko('올리기'), U, dur, ON, 15).replace('<text ', '<text style="text-anchor:end" ') + word(212, 106, ko('내리기'), Dn, dur, ON, 15).replace('<text ', '<text style="text-anchor:end" ');
   }
   return `<svg viewBox="0 0 320 150" aria-hidden="true"><rect x="-160" width="640" height="150" fill="#17181b"/>${s}</svg>`;

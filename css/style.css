@@ -69,6 +69,9 @@ body:has(#hud:not([hidden])) #ver, body:has(#pick:not([hidden])) #ver, body:has(
 .go:hover { background:#ffd02e; } .go.alt:hover { background:#222; }
 .go:active { background:#e6b000; } .go.alt:active { background:#333; }
 .go:focus-visible { outline:.125rem solid var(--k); outline-offset:-.375rem; } .go.alt:focus-visible { outline-color:var(--y); }
+/* 게임패드로 고르는 중 (v0.240): 브라우저가 초점 테두리를 안 그려 줄 때가 있어서 여기서 */
+body.padnav button:focus { outline:.125rem solid #fff; outline-offset:.1875rem; } body.padnav .go:focus { outline:.125rem solid var(--k); outline-offset:-.375rem; } body.padnav .go.alt:focus { outline-color:var(--y); } body.padnav .opt:focus { outline-offset:0; } body.padnav :is(.modes button, .sets .opt, .mapcard, .cl button, .vc):focus { outline:0; } body.padnav .modes button:focus::before { content:''; position:absolute; inset:.125rem -.5625rem .1875rem; outline:.125rem solid #fff; }
+body.padlive :is(#soloPad, #soloBtnPad, #soloShift, #soloBtns) { opacity:0; } /* (폰에 패드를 물리면 화면 단추를 숨김. 화면을 만지면 다시) */
 .go:disabled { background:rgba(13,13,13,.8); color:var(--w2); font:700 .9375rem/1.3 var(--f); letter-spacing:0; } .go:disabled::before { display:none; } .go:disabled { padding-left:1.5rem; }
 /* (v0.173 사용자 "처음화면 버튼이 너무 크고" → 높이·글자 3분의 1 작게, 폭도 좁게(넓이로 절반). 같은 모양인 일시정지·결과 화면도) */
 .stk { position:absolute; right:0; bottom:1.875rem; width:min(19rem, 48%); }

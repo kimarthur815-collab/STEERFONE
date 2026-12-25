@@ -1,10 +1,10 @@
-# STEERFONE 인수인계 (v0.238, 2026-12-25)
+# STEERFONE 인수인계 (v0.240, 2026-12-25)
 
 새 대화에서 작업을 이어 갈 때 먼저 읽는 문서. 판마다의 자세한 기록과 사용자 결정은 `README.md` (맨 위 '지금은' 줄, '기록').
 
 ## 다음에 할 것 (v0.181, 2026-12-21 사용자 "인수인계 할 거 잇음 해")
 
-- **문제점 9개 (v0.238~, 사용자 "이 게임에 문제점이나 피드백을 찾아 말해봐" → "5는 그냥 주변이랑 본 사람만 멈추게 9 트리포는 유료로 그리고 다 함 해봐")**: 목록·근거·고친 것은 `docs/feedback-9.md`. 1~5·8·9번은 v0.238, 6번(온라인 이름)은 v0.239, 7번(게임패드)은 그다음 판
+- **문제점 9개 (v0.238~, 사용자 "이 게임에 문제점이나 피드백을 찾아 말해봐" → "5는 그냥 주변이랑 본 사람만 멈추게 9 트리포는 유료로 그리고 다 함 해봐")**: 목록·근거·고친 것은 `docs/feedback-9.md`. 아홉 가지 다 함: 1~5·8·9번은 v0.238, 6번(온라인 이름)은 v0.239, 7번(게임패드)은 v0.240
 - **필살기 버그 찾기 · 드리프트 · 폰 도시 길 · 썰매 난간 (v0.235)**:
   - 필살기 (사용자 "버그 없는지 꼼꼼히 찾아 궁극기 위주로"): 고친 것과 규칙은 `docs/handoff-ult.md` 'v0.235에서 고친 것'. 겹쳐 쓰기·결승선·복귀·온라인은 `tests/ultmix.test.mjs`가 지킴
   - 드리프트 (사용자 "드리프트 퍼펙트가 너무 쉽게 나오고" · "그냥 대충 왼오로 드리프트 마구하면 궁이 차는 문제"): 평가는 점수와 함께 **드리프트하는 쪽으로 길이 휜 각**(`c.turn`)을 봄 — `js/score.js` `SCORE.drift.rate`. 게이지는 휜 각 1°에 `FILL.drift.turn` × 평가 (`js/ult/ult.js`)
@@ -121,6 +121,8 @@
 |---|---|
 | 게임 진행·메뉴·HUD·튜토리얼 | `js/main.js` (튜토리얼 그림 `js/tutpic.js`, 고르는 단추 `js/menuopt.js`, 맵 칸 `js/mapcard.js`) |
 | 화면 모양 (v0.170) | `css/style.css`(게임 화면) `css/pick.css`(탈것 고르기) `css/phone.css`(핸들 폰 — style·pick 위에) `css/bit.css`(8비트 탈 때). 크기: 1rem = 설계 16px, 달리는 화면은 `--h`, 화면 1% `--vw`·`--vh`. 글꼴 `fonts/steer/`(`tools/fonts.py`, 새 한글을 쓰면 다시 돌림 → `tests/fonts.test.mjs`), 뒤에 깔린 장면 `img/ui/` |
+| 게임패드 | `js/pad.js`(읽기) · `js/main.js` `padTick`(쓰기) — `docs/feedback-9.md` 7번 |
+| 온라인 이름 | `js/names.js` · `js/online.js` — `docs/feedback-9.md` 6번 |
 | 차 물리·탈것 능력 값 | `js/car.js` (맵 밖·공중은 `js/tumble.js`) |
 | 코스·땅·맵 | `js/track.js` `js/terrain.js` `js/maps.js` `js/desert.js` `js/winter.js` `js/circuit.js` |
 | 그리기 | `js/scene.js`, `js/env/*` (효과 `wreck.js`, 하늘 `sky.js`, 겨울 `winter*.js`) |

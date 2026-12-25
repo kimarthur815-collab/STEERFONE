@@ -18,6 +18,7 @@ import { bitUi, drawBitCar } from './bit/hud.js'; // (v0.163 8비트 화면)
 import { OPT, optLabel, optNext, optHelp } from './menuopt.js'; // (v0.170 메뉴·설정의 고르는 단추)
 import { KINDS, Online, packCar, applyCar, proxyStep, MAX_PLAYERS } from './online.js';
 import { cleanName, NameTags, tagTop, tagHidden } from './names.js';
+import { Pads, padLabels, isDown, pressed, rumble } from './pad.js';
 import { makeTrack } from './maketrack.js';
 import { ask, soon, crewDone } from './crew.js';
 import { Rails } from './rails.js';
@@ -229,6 +230,10 @@ const BTN2 = { btn: false, left: false, right: false, boost: false, side: false,
 const BTN_FEEL = { ...STEER_FEEL, center: 1 }; // 버튼: 가운데 섬세함 없이 그대로, 빠를수록 덜 꺾임(시속 90→240km 100%→70%)은 폰 핸들과 같게
 const btnSteer = (b, kmh) => steerFeel(b.st, kmh, BTN_FEEL);
 const soloBtn = () => SOLO.on && menu.steer === 'btn';
+// (v0.240 게임패드) 1P·2P가 패드로 누르고 있는 것 (읽는 곳은 아래 padTick) · on 지금 이 사람이 패드로 하는 중 (키보드·폰을 만지면 꺼지고, 패드를 만지면 다시 켜짐)
+const GPAD = new Pads(), PI = [0, 1].map(() => ({ s: null, on: false, steer: 0, gas: 0, brake: 0, g: false, sp: false, f: false })), PAD_FEEL = { ...STEER_FEEL, center: 0.62 };
+const padL = (k = 0) => (PI[k].on && PI[k].s ? PI[k].s.L : null); // 그 사람 패드의 단추 이름 (패드로 안 하면 null)
+const PADN = { n: 0, next: 0, ctx: '', sending: false, other: [-1, -1], said: false }; // n 꽂힌 수 · ctx 지금 'drive'·'menu' · other 1P·2P가 키보드나 화면·폰을 마지막으로 만진 때 · said 소리 안내를 했나
 let soloBtnPad = null, soloTilt = null; // 버튼 판 · 기울이기의 페달 판 (아래에서 묶음 — soloPads가 일찍 부를 수 있어 위로)
 let screen = 'lobby'; // lobby → menu → grid → race → finish, 또는 menu → free
 let paused = false; // 폰 연결이 끊겨 멈춤
@@ -542,7 +547,7 @@ function survOut(r, at) {
   if (c.swap) swapStop(c); // (v0.150 자리 뺏기 중이면 먼저 돌려줌)
   if (!c.remote) { c.ride = null; c.robotOn = false; c.bigT = 0; c.skyT = 0; c.safeT = 0; c.dmg.god = false; c.dmg.blast(); } // (온라인: 펑은 그 차를 모는 기기가 → 손상 소식으로 다들에게)
   showTip(me ? ko`${isSplit() ? `${w.name} ` : ''}탈락! 꼴찌로 ${race.round - 1}바퀴를 끝냈어요` : ko`${w.name} 탈락${left > 1 ? ko`, ${left}대 남았어요` : ''}`, 3);
-  if (me) { if (c.p2) { if (P2.link) net.send(1, { t: 'vib', p: [120, 60, 260] }); } else buzz([120, 60, 260]); } // (v0.191 2P가 탈락하면 2P 폰이 떨림 — 예전엔 1P 폰)
+  if (me) { if (c.p2) buzz2([120, 60, 260]); else buzz([120, 60, 260]); } // (v0.191 2P가 탈락하면 2P 폰이 떨림 — 예전엔 1P 폰)
   if (race.online && onlineNet.role === 'host') onlineNet.broadcast({ t: 'surv', out: c.meta.id, at });
 }
 function survWin(r, at) {
@@ -612,6 +617,7 @@ function startGame(tut = false) { // tut: (v0.075) 튜토리얼 — 자유 주�
     if (tut) { tutStart(); ghostStart(); return; }
     ghostStart(); // (v0.103 이 맵·탈것의 기록·유령)
     showTip(soloBtn() ? ko`꺾으면서 드리프트를 누르면 미끄러져요\n${skillTip()[0]}` : SOLO.on ? ko('폰을 돌려서 꺾어요. 화면 오른쪽은 가속, 왼쪽은 브레이크\n양쪽을 같이 누르면 드리프트예요')
+      : padL() ? ko`${padL().rt}로 달리고 ${padL().a}로 드리프트해요\n${padL().x}는 ${boostName(player.kind)}, 십자키 ↑는 복귀${shifts() ? ko`, ${padL().lb}와 ${padL().rb}는 변속` : ''}`
       : kbMode ? ko`WASD로 달리고 스페이스로 드리프트해요\nF는 ${boostName(player.kind)}, R은 복귀${shifts() ? ko(', E와 Q는 변속') : ''}` : ko('오른쪽 엄지로 가속, 왼쪽 엄지로 브레이크\n둘 다 누르면 드리프트예요'), 11); // (v0.220 조작키 안내도 5초 더: 6 → 11초)
     return;
   }
@@ -711,7 +717,7 @@ function beginRace(msg, myId) {
   lapReset();
   ghostStart(true); // (v0.180 레이스에서도 바퀴 기록 저장)
   show('grid');
-  if (!isSplit()) { const w = kbMode && !SOLO.on ? ko('W를') : ko('가속을'); showTip(rule === 'gp' ? ko`그랑프리 ${GP.i + 1}/${GP.maps.length}, ${MAP.name}\n빨간 불이 다 꺼지면 ${w} 누르세요` : rule === 'surv' ? ko`한 바퀴마다 꼴찌가 터져요\n빨간 불이 다 꺼지면 ${w} 누르세요` : ko`빨간 불이 다 꺼지면 ${w} 누르세요\n먼저 누르면 부정 출발이에요`, 6.5); } else { tipTimer = 0; $('tip').classList.add('off'); } // (v0.205 혼자 하던 판의 안내가 2인용 화면 글쇠 위에 남던 것)
+  if (!isSplit()) { const w = padL() ? ko`${padL().rt}를` : kbMode && !SOLO.on ? ko('W를') : ko('가속을'); showTip(rule === 'gp' ? ko`그랑프리 ${GP.i + 1}/${GP.maps.length}, ${MAP.name}\n빨간 불이 다 꺼지면 ${w} 누르세요` : rule === 'surv' ? ko`한 바퀴마다 꼴찌가 터져요\n빨간 불이 다 꺼지면 ${w} 누르세요` : ko`빨간 불이 다 꺼지면 ${w} 누르세요\n먼저 누르면 부정 출발이에요`, 6.5); } else { tipTimer = 0; $('tip').classList.add('off'); } // (v0.205 혼자 하던 판의 안내가 2인용 화면 글쇠 위에 남던 것)
 }
 
 // ---------- 출발 (v0.051): 부정 출발·반응 시간·출발 부스트 ----------
@@ -754,7 +760,7 @@ function startTick() {
 }
 // (v0.170 짧게 두 줄로) 능력 쓰는 법: 어느 단추인지(화면 단추 · F · 가속 두 번) + 알아 두면 좋은 것
 function skillTip(k = player.kind) {
-  const key = soloBtn() ? ko`${boostName(k)} 단추를` : kbMode && !SOLO.on ? ko('F를') : ko('가속을 두 번');
+  const key = padL() ? ko`${padL().x}를` : soloBtn() ? ko`${boostName(k)} 단추를` : kbMode && !SOLO.on ? ko('F를') : ko('가속을 두 번');
   return k === 'runner' ? [ko`게이지가 가득 찼을 때 ${key} 누르면 옆 탈것을 빼앗아 ${STEAL.dur}초 동안 몰아요`, ko('안 부딪히면 점점 빨라져요')]
     : k === 'sled' ? [ko`${key} 누르고 있으면 하늘을 날아요`, ko('떼면 다시 내려와요')]
     : k === 'horse' ? [ko`${key} 누르면 차와 가드레일을 뛰어넘어요`, ko('풀밭과 모래에서도 안 느려져요')]
@@ -768,12 +774,13 @@ function skillTip(k = player.kind) {
 const KHINT = { T: 5, on: false };
 function keyTick() { if (!KHINT.on || screen !== 'race' || !race || race.time < KHINT.T) return; KHINT.on = false; for (const id of ['keys', 'keys2']) $(id).classList.add('out'); setTimeout(() => { if (!KHINT.on) keyHint(); }, 400); }
 function keyHint() {
-  const on = (screen === 'grid' || (screen === 'race' && !!race && race.time < KHINT.T)) && !SOLO.on && !TUT.on, row = (a) => a.map(([k, t]) => `<span>${(Array.isArray(k) ? k : k.split(' ')).map((x) => `<kbd>${x}</kbd>`).join('')}${t}</span>`).join('');
-  const one = on && (isSplit() ? !p1Phone() : kbMode), two = on && isSplit() && !p2Phone(), b = boostName(player.kind);
+  const p1 = padL(0), p2 = padL(1), on = (screen === 'grid' || (screen === 'race' && !!race && race.time < KHINT.T)) && (!SOLO.on || !!p1) && !TUT.on, row = (a) => a.map(([k, t]) => `<span>${(Array.isArray(k) ? k : k.split(' ')).map((x) => `<kbd>${x}</kbd>`).join('')}${t}</span>`).join('');
+  const one = on && (!!p1 || (isSplit() ? !p1Phone() : kbMode)), two = on && isSplit() && (!!p2 || !p2Phone()), b = boostName(player.kind);
+  const padRow = (L, name, c, gears) => row([[L.rt, ko('가속')], [L.lt, ko('브레이크')], [[ko('왼쪽 스틱')], ko('조향')], [L.a, ko('드리프트')], [L.x, name], ...ult(L.y, c), ['↑', ko('복귀')], ...(gears ? [[`${L.lb} ${L.rb}`, ko('변속')]] : [])]); // (v0.240)
   $('keys').hidden = !one; $('keys2').hidden = !two; KHINT.on = one || two; if (KHINT.on) for (const id of ['keys', 'keys2']) $(id).classList.remove('out');
   const ult = (k, c) => (ULTS.on && c && ULT[c.kind] ? [[k, ko('필살기')]] : []);
-  if (one) $('keys').innerHTML = row([['W', ko('가속')], ['S', ko('브레이크')], ['A D', ko('조향')], [ko('스페이스'), ko('드리프트')], ['F', b], ...ult('G', player), ['R', ko('복귀')], ...(shifts() ? [['Q E', ko('변속')]] : [])]);
-  if (two) { const k2 = p2car ? p2car.kind : menu.car2; $('keys2').innerHTML = row([['↑', ko('가속')], ['↓', ko('브레이크')], ['← →', ko('조향')], [[ko('오른쪽 Shift')], ko('드리프트')], ['Enter', boostName(k2)], ...ult("'", p2car), ['/', ko('복귀')], ...(manual() && !['horse', 'runner', 'sled'].includes(k2) ? [[', .', ko('변속')]] : [])]); } // (v0.193 2P 능력·수동 변속 키도 알려 줌 · v0.215 드리프트·능력은 글쇠 하나씩. ↑↓ 같이, ↑ 두 번도 그대로 됨)
+  if (one) $('keys').innerHTML = p1 ? padRow(p1, b, player, shifts()) : row([['W', ko('가속')], ['S', ko('브레이크')], ['A D', ko('조향')], [ko('스페이스'), ko('드리프트')], ['F', b], ...ult('G', player), ['R', ko('복귀')], ...(shifts() ? [['Q E', ko('변속')]] : [])]);
+  if (two) { const k2 = p2car ? p2car.kind : menu.car2; $('keys2').innerHTML = p2 ? padRow(p2, boostName(k2), p2car, gears2()) : row([['↑', ko('가속')], ['↓', ko('브레이크')], ['← →', ko('조향')], [[ko('오른쪽 Shift')], ko('드리프트')], ['Enter', boostName(k2)], ...ult("'", p2car), ['/', ko('복귀')], ...(manual() && !['horse', 'runner', 'sled'].includes(k2) ? [[', .', ko('변속')]] : [])]); } // (v0.193 2P 능력·수동 변속 키도 알려 줌 · v0.215 드리프트·능력은 글쇠 하나씩. ↑↓ 같이, ↑ 두 번도 그대로 됨)
 }
 // 반응 판: 가운데 위 (2인용은 그 사람 반쪽)
 const RX = { t: [0, 0, 0] };
@@ -1114,12 +1121,12 @@ $('rlOk').onclick = () => ruleDone(true);
 function ctrlSeen(k) { try { return (localStorage.getItem(CTRL.key) || '').split(',').includes(k); } catch (e) { return !!CTRL.mem[k]; } }
 function ctrlMark(k) { CTRL.mem[k] = true; if (CTRL.want === k) CTRL.want = ''; try { if (!ctrlSeen(k)) localStorage.setItem(CTRL.key, [...(localStorage.getItem(CTRL.key) || '').split(','), k].filter(Boolean).join()); } catch (e) { /* */ } }
 const ctrlKb = () => !SOLO.on && !P1.link;
-const ctrlLines = (k) => CTRL.lines[k].map((t) => (typeof t === 'string' ? t : t[ctrlKb() ? 1 : 0]));
+const ctrlLines = (k) => CTRL.lines[k].map((t) => (typeof t === 'string' ? t : padL() ? ko`${padL().rb}가 올리기, ${padL().lb}가 내리기예요` : t[ctrlKb() ? 1 : 0]));
 function ctrlCard(k) {
   if (ctrlSeen(k) || RULEC.on || (k !== 'manual' && ctrlKb())) return;
   if (screen !== 'menu' || PK.on || MP.open || !$('soloZero').hidden) { CTRL.want = k; return; }
   CTRL.want = ''; RULEC.on = k;
-  $('rlTitle').textContent = CTRL.title[k]; $('rlPic').innerHTML = ctrlPic(k, { kb: ctrlKb(), boost: boostName(player.kind) }); $('rlLines').innerHTML = ctrlLines(k).map((t) => `<li>${t}</li>`).join('');
+  $('rlTitle').textContent = CTRL.title[k]; $('rlPic').innerHTML = ctrlPic(k, { kb: ctrlKb() || !!padL(), keys: padL() ? [padL().rb, padL().lb] : undefined, boost: boostName(player.kind) }); $('rlLines').innerHTML = ctrlLines(k).map((t) => `<li>${t}</li>`).join('');
   $('menu').hidden = true; $('ruleCard').hidden = false; $('rlOk').focus({ preventScroll: true });
   sendUi();
 }
@@ -1192,6 +1199,7 @@ function menuKey(e) {
   return true;
 }
 window.addEventListener('keydown', (e) => {
+  if (!PADN.sending) { document.body.classList.remove('padnav'); const t = performance.now(); if (KEYS[e.code] || e.code === 'KeyE' || e.code === 'KeyQ') PADN.other[!isSplit() || !p1Phone() ? 0 : 1] = t; if (KEYS2[e.code]) PADN.other[isSplit() ? 1 : 0] = t; } // (v0.240 키보드로 몰기 시작하면 패드는 쉼)
   if (!e.repeat) HELD.now.add(e.code); else if (HELD.old.has(e.code) && !driving()) { e.preventDefault(); return; } // (v0.220)
   if (SWP.on && LDR.ask && !e.repeat && ['Enter', 'NumpadEnter', 'Space'].includes(e.code)) { roomOk(); e.preventDefault(); return; } // (v0.208 덮개의 방식 설명)
   if (SWP.on && !driving()) { if (KEYS[e.code]) KB[KEYS[e.code]] = true; if (KEYS2[e.code]) KB2[KEYS2[e.code]] = true; if (!e.ctrlKey && !e.metaKey && !/^F\d/.test(e.code)) e.preventDefault(); return; } // (v0.202 맵 사진으로 덮은 동안: 메뉴는 안 눌리고, 누르고 있는 가속은 그대로)
@@ -1253,6 +1261,78 @@ for (const b of document.querySelectorAll('.kb')) {
   };
 }
 
+// ---------- 게임패드 (v0.240 사용자가 고른 7번 "게임패드가 안 돼요") ----------
+// 읽어서 다듬는 것은 js/pad.js. 달릴 때는 입력(PI)으로, 메뉴에서는 키보드 글쇠로 바꿔 보냄 (메뉴마다 키보드로 하는 법이 이미 있어서)
+//   왼쪽 스틱·십자키 조향 · RT 가속 · LT 브레이크 · A(자동 변속이면 RB도) 드리프트 · X(LB도) 능력 · Y 필살기 · 십자키 ↑(View도) 복귀 · Menu 일시정지 · 수동 변속은 LB·RB
+//   혼자면 마지막에 쓴 패드, 2인용이면 꽂힌 차례로 1P·2P (1P가 폰이면 첫 패드가 2P)
+function padTick(now, dt) {
+  if (!navigator.getGamepads || (!PADN.n && now < PADN.next)) return;
+  PADN.next = now + 500; // (패드가 없으면 0.5초에 한 번만 봄)
+  let raw; try { raw = navigator.getGamepads(); } catch (e) { PADN.next = Infinity; return; } // (다른 페이지 안에 끼워 넣어 막힌 곳)
+  const L = GPAD.read(raw, now, dt), n = L.length, here = document.hasFocus() || TEST.manual, was = PADN.n; PADN.n = n;
+  if (n !== was) padCount(n, was);
+  if (!n && !was) return;
+  const ctx = pauseable() && !paused && !PZ.on && !RULEC.on ? 'drive' : 'menu';
+  if (ctx !== PADN.ctx || !here) { PADN.ctx = ctx; GPAD.settle(); } // (화면이 바뀌면 누르고 있던 단추는 뗄 때까지 안 먹음)
+  if (P1.gas || P1.brake) PADN.other[0] = now; if (P2.gas || P2.brake) PADN.other[1] = now; // (폰 핸들)
+  const seat = GPAD.seats(isSplit(), p1Phone()), on0 = PI[0].on, on1 = PI[1].on;
+  for (const k of [0, 1]) { PI[k].s = seat[k]; PI[k].on = !!seat[k] && seat[k].used > PADN.other[k]; padDrive(k, ctx === 'drive' && here); }
+  if (ctx === 'menu' && here) for (const s of L) padMenu(s, now);
+  if (PI[0].on !== on0 || PI[1].on !== on1) { document.body.classList.toggle('padlive', PI[0].on); if (KHINT.on || screen === 'grid') keyHint(); if (screen === 'menu') drawP2(); } // (안내를 지금 쓰는 것으로)
+}
+// k번째 사람의 패드 → 입력. go: 달리는 중
+function padDrive(k, go) {
+  const I = PI[k], s = I.s, on = go && I.on;
+  const g = on && s.on; if (g !== I.g) { I.g = g; gasEdge(k + 1, g, padAt(s), 0); } // (가속 두 번 = 부스트, 출발 반응)
+  if (!on) { I.steer = I.gas = I.brake = 0; I.sp = I.f = false; return; }
+  const gears = k ? gears2() : shifts(); // (수동 변속이면 LB·RB는 기어)
+  I.steer = s.steer; I.gas = s.gas; I.brake = s.brake; I.sp = isDown(s, 'a') || (!gears && isDown(s, 'rb')); I.f = isDown(s, 'x') || (!gears && isDown(s, 'lb'));
+  if (pressed(s, 'a') || pressed(s, 'x') || (!gears && (pressed(s, 'rb') || pressed(s, 'lb')))) PRESS[k + 1] = padAt(s); // (출발 반응: 이것도 가속)
+  if (gears && pressed(s, 'rb')) (k ? doShift2 : doShift)(1); if (gears && pressed(s, 'lb')) (k ? doShift2 : doShift)(-1);
+  if (pressed(s, 'y')) (k ? doUlt2 : doUlt)();
+  if (pressed(s, 'view') || (pressed(s, 'up') && performance.now() - s.crossT > 400)) (k ? doReset2 : doReset)(); // (십자키로 꺾다가 위를 스친 것은 아님)
+  if (pressed(s, 'menu')) menuPress();
+}
+const padAt = (s) => { const t = performance.now(), g = s && s.gp ? s.gp.timestamp : 0; return g > t - 60 && g <= t ? g : t; }; // 누른 때 (패드가 알려 준 시각이 이번 장 안이면 그것)
+const PADK = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' };
+function padMenu(s, now) {
+  const d = GPAD.nav(s, now); if (d) padKey(PADK[d[0]], d[1]);
+  if (pressed(s, 'a')) padKey('Enter');
+  if (pressed(s, 'b') && !['watch', 'finish', 'score'].includes(screen)) padKey('Escape');
+  if (pressed(s, 'x') && PK.on) padKey('Space'); // (탈것 고르기: 능력 보기)
+  if (pressed(s, 'menu')) padKey(PZ.on ? 'Escape' : 'Enter');
+}
+// 위에 덮인 판부터. 이 안에서는 방향 단추로 단추 사이를 옮겨 다니고 A로 누름 (나머지 화면은 키보드로 하는 법 그대로)
+const PADBOX = ['haBox', 'pause', 'soloZero', 'pzBox', 'finish', 'score', 'lobby'];
+const padSeen = (b) => !!b && !b.disabled && b.getClientRects().length > 0 && getComputedStyle(b).visibility !== 'hidden';
+const padBox = () => PADBOX.map($).find((el) => el && !el.hidden && el.getClientRects().length > 0 && (el.id !== 'score' || SC.done)) || null;
+function padKey(code, rep = false) {
+  document.body.classList.add('padnav'); if (PK.on) $('pkSkillKey').textContent = (GPAD.list.find((s) => s.now) || GPAD.list[0]).L.x;
+  const box = padBox(), f = document.activeElement, d = code === 'ArrowUp' || code === 'ArrowLeft' ? -1 : code === 'ArrowDown' || code === 'ArrowRight' ? 1 : 0;
+  if (box) {
+    const at = (b) => b.getBoundingClientRect(), L = [...box.querySelectorAll('button')].filter(padSeen).sort((a, b) => { const p = at(a), q = at(b); return Math.abs(p.top - q.top) > 8 ? p.top - q.top : p.left - q.left; }), i = L.indexOf(f), // (보이는 차례로)
+      main = L.find((b) => b.classList.contains('go') && !b.classList.contains('alt')) || L[0];
+    if (d) { if (L.length) (i < 0 ? main : L[(i + d + L.length) % L.length]).focus({ preventScroll: true }); return; }
+    if (code === 'Enter') { if (performance.now() - shownAt < 700 && ['finish', 'score'].includes(screen)) return; const b = i >= 0 ? f : box.id === 'finish' ? null : main; if (b) { b.click(); if (box.id === 'lobby') padSound(); return; } }
+    if (code === 'Escape' && box.id === 'lobby') { if (!$('lbSet').hidden) lobbyQr(false); return; }
+    if (code === 'Escape' && box.id === 'haBox') { $('haOk').click(); return; }
+  }
+  if (d && f && f.id === 'musicVol' && (code === 'ArrowLeft' || code === 'ArrowRight')) { f.value = +f.value + d * 5; f.dispatchEvent(new Event('input', { bubbles: true })); return; }
+  const o = { code, key: code === 'Space' ? ' ' : code, bubbles: true, cancelable: true }, e = new KeyboardEvent('keydown', { ...o, repeat: rep });
+  PADN.sending = true; try { document.body.dispatchEvent(e); document.body.dispatchEvent(new KeyboardEvent('keyup', o)); } finally { PADN.sending = false; }
+  if (!e.defaultPrevented && !rep && (code === 'Enter' || code === 'Space') && f && f.tagName === 'BUTTON' && padSeen(f)) f.click();
+}
+// 브라우저는 패드 단추로는 소리를 안 켜 줌 → 한 번 알려 줌
+function padSound() { if (PADN.said || !navigator.userActivation || navigator.userActivation.hasBeenActive) return; PADN.said = true; setTimeout(() => { if (!navigator.userActivation.hasBeenActive) showTip(ko('소리는 화면을 한 번 누르거나 키보드를 치면 켜져요'), 6); }, 600); }
+function padCount(n, was) {
+  for (const b of document.querySelectorAll('.kb')) b.textContent = n ? ko('게임패드로 하기') : ko('키보드로 하기');
+  if (n > was) { if (screen !== 'lobby') showTip(ko('게임패드가 연결됐어요'), 2.5); }
+  else if (PI.some((I) => I.on && !GPAD.list.includes(I.s))) { if (pauseable() && !paused) { pauseOpen(); $('pzNote').textContent = ko('게임패드 연결이 끊겼어요'); } else showTip(ko('게임패드 연결이 끊겼어요'), 3); } // (달리던 패드가 빠지면 멈춤)
+  if (screen === 'menu') drawP2();
+}
+window.addEventListener('gamepadconnected', () => { PADN.next = 0; });
+window.addEventListener('pointerdown', (e) => { document.body.classList.remove('padnav'); if (e.pointerType !== 'mouse' && driving()) PADN.other[0] = performance.now(); }, { capture: true, passive: true }); // (폰 화면을 만지면 화면 단추가 다시 보임)
+
 // 수동 변속 (키보드 E·Q, 핸들 폰 ▲▼, 폰 한 대 모드 ▲▼): 달리는 중에만
 function doShift(d) {
   if (!manual() || paused || !['grid', 'race', 'free'].includes(screen)) return;
@@ -1289,6 +1369,7 @@ function doShift2(d) {
 function drawP2() {
   const el = $('p2State');
   if (!el) return;
+  if (!P2.link && GPAD.list.length > (p1Phone() ? 0 : 1)) { const L = GPAD.list[p1Phone() ? 0 : 1].L; el.textContent = ko('2P는 게임패드로 달려요'); el.classList.add('ok'); $('p2Help').textContent = ko`${L.rt} 가속, ${L.lt} 브레이크, ${L.a} 드리프트, ${L.x} 능력, 십자키 ↑ 복귀`; return; } // (v0.240)
   el.textContent = P2.link ? (P2.zeroed ? ko('2P 폰 핸들 연결됨') : ko("2P 폰 연결됨. 폰에서 '가운데 맞추기'를 누르세요")) : ko`2P는 ${p1Phone() ? ko('WASD나 방향키') : ko('방향키')}로 달려요`;
   el.classList.toggle('ok', !!P2.link);
   $('p2Help').innerHTML = P2.link ? ko('폰을 돌려서 꺾고, 오른쪽 엄지로 가속, 왼쪽 엄지로 브레이크') + (p1Phone() ? '' : ko('<br>1P는 키보드 WASD, 복귀는 R'))
@@ -1533,7 +1614,7 @@ function swapTick() {
   if (me2 !== (SWAP.me2 || 0)) {
     SWAP.me2 = me2; sendUi();
     if (me2 === 1) showTip(ko`2P가 ${who(c2.swap.mate).name}의 탈것을 빼앗았어요`, 2.5);
-    else if (me2 === 2) { showTip(ko`2P가 ${who(c2.swap.mate).name}에게 자리를 뺏겼어요`, 2.5); if (P2.link) net.send(1, { t: 'vib', p: [80, 40, 80] }); }
+    else if (me2 === 2) { showTip(ko`2P가 ${who(c2.swap.mate).name}에게 자리를 뺏겼어요`, 2.5); buzz2([80, 40, 80]); }
   }
 }
 function swapStop(c) { if (c.swap) swapEnd(c, track, false, !c.swap.thief); } // (서바이벌 탈락: 기기마다 같은 때에 풂 · 뺏긴 사람이 탈락하면 제 탈것을 바로)
@@ -1796,7 +1877,7 @@ async function keepAwake() {
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && SOLO.on) keepAwake(); });
 async function soloBegin() {
-  if (menu.steer === 'btn') { soloBtnStart(); return; } // (v0.066 버튼 운전: 센서·가운데 맞추기 없이 바로)
+  if (menu.steer === 'btn' || PADN.n) { soloBtnStart(); return; } // (v0.240 게임패드를 물린 폰도 가운데 맞추기 없이 바로) (v0.066 버튼 운전: 센서·가운데 맞추기 없이 바로)
   const ok = await soloPermission();
   if (!ok) { lobbyMsg(ko('모션 센서 권한이 없어서 버튼으로 할게요. 설정에서 바꿀 수 있어요'), 'err'); menu.steer = 'btn'; try { localStorage.setItem('steerfone.steer', 'btn'); } catch (e) { /* */ } /* (v0.193 기억 — 예전엔 다음에 열면 또 기울이기·권한 묻기) */ soloBtnStart(); return; }
   window.addEventListener('deviceorientation', soloOrient);
@@ -2102,9 +2183,10 @@ function stuckTick(k, c, inp, dt) {
   S.on = on;
   if (k === 0) $('soloReset').classList.toggle('rescue', on);
   if (tb) return; // (튜토리얼 판이 알려 줌)
-  if (on && fell && (k === 1 ? !p2Phone() : kbMode && !SOLO.on)) showTip(ko`${k ? ko('2P가 ') : ''}아래 길로 떨어졌어요. ${k ? '/' : 'R'}를 누르면 고가로 돌아가요`, 3.5);
+  const pd = !!padL(k), rk = pd ? ko('십자키 ↑') : k ? '/' : 'R'; // (v0.240)
+  if (on && fell && (pd || (k === 1 ? !p2Phone() : kbMode && !SOLO.on))) showTip(ko`${k ? ko('2P가 ') : ''}아래 길로 떨어졌어요. ${rk}를 누르면 고가로 돌아가요`, 3.5);
   else if (on && fell && k === 0 && SOLO.on) showTip(ko('아래 길로 떨어졌어요. 깜빡이는 복귀를 누르세요'), 3.5);
-  else if (on && (k === 1 ? !p2Phone() : !far && kbMode && !SOLO.on)) showTip(ko`${k ? ko('2P가 ') : ''}걸렸어요. ${k ? '/' : 'R'}를 누르면 돌아와요`, 2.5); // (폰은 단추가 빛나서 알림 없음, 1P가 뒤집히거나 너무 멀면 offTick 알림 · v0.196 맵 밖에서 벽에 끼어도 알림 · v0.191 키보드 2P는 맵 밖도 여기서 — 예전엔 아무 알림 없었음)
+  else if (on && (k === 1 ? !p2Phone() : !far && (pd || (kbMode && !SOLO.on)))) showTip(ko`${k ? ko('2P가 ') : ''}걸렸어요. ${rk}를 누르면 돌아와요`, 2.5); // (폰은 단추가 빛나서 알림 없음, 1P가 뒤집히거나 너무 멀면 offTick 알림 · v0.196 맵 밖에서 벽에 끼어도 알림 · v0.191 키보드 2P는 맵 밖도 여기서 — 예전엔 아무 알림 없었음)
   else if (on && !far && k === 0 && SOLO.on) showTip(ko('걸렸어요. 깜빡이는 복귀를 누르세요'), 2.5);
 }
 const stuckOn = (k) => STUCK.s[k].on;
@@ -2155,7 +2237,7 @@ $('pzMenu').onclick = () => pauseQuit();
 const OFFMAP = { was: false, tipT: 0 };
 function offTick(dt) {
   const J = player.out, hop = J && ((J.hop && Math.abs(player.trackD) < track.wallHalf) || (J.jump && (J.fell || Math.abs(player.trackD) < track.wallHalf))); // (v0.162 고침: 점프대에서 그냥 뛰어도 '맵 밖' 안내가 떴음)
-  const o = hop && !(J.stuckT > 1.5) ? null : J, key = SOLO.on || !kbMode ? ko('복귀 버튼') : 'R';
+  const o = hop && !(J.stuckT > 1.5) ? null : J, key = padL() ? ko('십자키 ↑') : SOLO.on || !kbMode ? ko('복귀 버튼') : 'R';
   OFFMAP.tipT -= dt;
   if (o && !OFFMAP.was && ['race', 'free'].includes(screen) && !track.edge) showTip(ko`맵 밖이에요. 그대로 달려도 돼요\n돌아가려면 ${key}`, 3); // (서킷은 탈출로가 코스 일부라 알림 없음)
   OFFMAP.was = !!o;
@@ -2290,11 +2372,11 @@ const ULT_AI = { easy: 0.6, normal: 1, hard: 1.2 }, ULT_FREE = 5, ultRate = (c) 
 function ultTick(cars, dt, on) {
   const X = ULT_CTX, r = !!race; X.on = on; X.now = ULTS.now += dt; X.t = r ? race.time : ULTS.now; X.ev = ULTS.ev; X.rank = r ? ultRank : null; X.prog = r ? ultProg : null; X.ok = r ? ultRuns : null; X.ai = r ? ultBot : null; X.fill = ultRate;
   ultAll(cars, track, dt, X);
-  for (const c of ULTS.ev.splice(0)) { if (c === player) buzz([40, 30, 220]); else if (c === p2car && P2.link) net.send(1, { t: 'vib', p: [40, 30, 220] }); }
+  for (const c of ULTS.ev.splice(0)) { if (c === player) buzz([40, 30, 220]); else if (c === p2car) buzz2([40, 30, 220]); }
   [player, isSplit() ? p2car : null].forEach((c, i) => { // 눌렀는데 못 씀: 까닭을 알림 · 붙잡힘: 진동
     if (!c || !c.ult) return; const n = c.ult.nos, g = c.grabs || 0, W = ULTS.was[i];
     if (n > W.n && W.c === c) showTip((i ? '2P ' : '') + (c.ult.no === 'tunnel' ? ko('터널 안에서는 못 던져요') : c.ult.no === 'off' ? ko('길 위에서만 쓸 수 있어요') : ko('앞에 던질 차가 없어요')), 1.4);
-    if (g > W.g && W.c === c) { if (!i) buzz([50, 40, 120]); else if (P2.link) net.send(1, { t: 'vib', p: [50, 40, 120] }); }
+    if (g > W.g && W.c === c) { if (!i) buzz([50, 40, 120]); else buzz2([50, 40, 120]); }
     W.n = n; W.g = g; W.c = c;
   });
 }
@@ -2309,13 +2391,16 @@ function ultHud(dt) {
   [player, two ? p2car : null].forEach((c, i) => {
     let H = ULTS.hud[i]; const show = run && !!c && !!c.ult && ultHas(c) && !(race && race.racer(c).done) && !(c.bomb && c.bomb.t > 0.3) && !(c.raid && c.raid.t > 0.3) && !(c.volt && c.volt.ph === 2); // (1인칭으로 보는 동안은 계기판을, 위에서 보는 동안은 전투기를, 앞에서 보는 동안은 RC카를 안 가리게)
     if (!H) { if (!show) return; H = ULTS.hud[i] = new UltHud(i, i ? doUlt2 : doUlt); }
-    H.draw(show ? c : null, dt, { key: SOLO.on || (two ? (i ? p2Phone() : p1Phone()) : !kbMode) ? '' : i ? "'" : 'G', dur: show ? ULT[c.kind].dur : 1, name: show ? ultName(c.kind) : '', no: show && !!ULT[c.kind].aim && !ULT[c.kind].free && !c.ult.aim, more: show ? ultMore(c) : 0, act: show && ULT[c.kind].act ? ULT[c.kind].act() : '', full: () => { sfx.play('ult-full', MIX.ultFull, 1, two ? (i ? 0.55 : -0.55) : 0); if (!i) buzz([45, 60, 45, 60, 160]); } });
+    H.draw(show ? c : null, dt, { key: padL(i) ? padL(i).y : SOLO.on || (two ? (i ? p2Phone() : p1Phone()) : !kbMode) ? '' : i ? "'" : 'G', dur: show ? ULT[c.kind].dur : 1, name: show ? ultName(c.kind) : '', no: show && !!ULT[c.kind].aim && !ULT[c.kind].free && !c.ult.aim, more: show ? ultMore(c) : 0, act: show && ULT[c.kind].act ? ULT[c.kind].act() : '', full: () => { sfx.play('ult-full', MIX.ultFull, 1, two ? (i ? 0.55 : -0.55) : 0); if (!i) buzz([45, 60, 45, 60, 160]); } });
   });
 }
 
+// 2P 떨림 (두 번째 폰 또는 패드)
+function buzz2(p) { if (padL(1)) rumble(PI[1].s, p, performance.now()); else if (P2.link) net.send(1, { t: 'vib', p }); }
 // 폰 진동 (v0.025): 이 폰으로 하면 바로, 다른 폰이 핸들이면 그 폰에 보냄 (아이폰 사파리는 진동을 못 씀)
 const VIB = { wall: 0, road: 0, slip: 0, gear: '' };
 function buzz(p) {
+  if (padL()) { rumble(PI[0].s, p, performance.now()); return; } // (v0.240)
   if (SOLO.on) { if (navigator.vibrate) navigator.vibrate(p); } else if (P1.link && !kbMode) net.send(0, { t: 'vib', p });
 }
 function feel(now, offroad, hit) {
@@ -2474,13 +2559,16 @@ function p2Input(dt) {
   const rate = kt2 !== 0 && kt2 * KB2.steer >= 0 ? KB_STEER.in : KB_STEER.out;
   KB2.steer += Math.max(-rate * dt, Math.min(rate * dt, kt2 - KB2.steer));
   const b2 = ph && BTN2.btn; // (v0.066 2P 핸들 폰 버튼)
-  if (kt2 !== 0 || KB2.steer !== 0 || !ph) { input2.steer = KB2.steer; }
+  const g2 = PI[1].on ? PI[1] : null; // (v0.240 게임패드)
+  if (kt2 !== 0 || KB2.steer !== 0 || (!ph && !g2)) { input2.steer = KB2.steer; }
+  else if (g2) input2.steer = steerFeel(g2.steer, p2car ? p2car.kmh : 0, PAD_FEEL);
   else if (b2) { BTN2.st = btnRamp(BTN2.st, BTN2.left, BTN2.right, dt); input2.steer = btnSteer(BTN2, p2car ? p2car.kmh : 0); }
   else { input2.steer = steerFeel(phoneToSteer(P2.angle), p2car ? p2car.kmh : 0); }
   const sp = KB2.sp || (wasd && KB.sp), f = KB2.f || (wasd && KB.f);
   input2.gas = (ph && P2.gas) || KB2.up || sp || f || (wasd && KB.w) || (b2 && (BTN2.boost || BTN2.side)) ? 1 : 0;
   input2.brake = (ph && P2.brake) || KB2.down || sp || (wasd && KB.s) || (b2 && BTN2.side) ? 1 : 0;
-  input2.boost = (BT2.arm || f || (b2 && BTN2.boost)) && input2.gas > 0.5; // (v0.048 두 번 누름은 신호가 올 때 boostTap으로)
+  if (g2) { input2.gas = Math.max(input2.gas, g2.sp || g2.f ? 1 : g2.gas); input2.brake = Math.max(input2.brake, g2.sp ? 1 : g2.brake); }
+  input2.boost = (BT2.arm || f || (b2 && BTN2.boost) || !!(g2 && g2.f)) && input2.gas > 0.5; // (v0.048 두 번 누름은 신호가 올 때 boostTap으로)
 }
 const p2Done = () => !!(race && p2car) && race.racer(p2car).done;
 const navGone = (c) => { const r = race && race.racer(c); return r ? r.cross > 0 : screen === 'free' && c.trackS < track.length * 0.97; }; // (v0.170 지도에서 달려온 길: 출발선을 넘은 뒤부터)
@@ -2629,17 +2717,18 @@ const K = (k) => `<kbd>${k}</kbd>`;
 //   브레이크·길게 드리프트·복귀 단계는 뺌 (복귀는 끝 인사에 한 줄). 기준도 낮춤, 한 단계에서 TUTV.giveT초가 지나면 저절로 다음으로
 // (v0.146 사용자 요청 "튜토리얼 좀 쉽게" — 드리프트·출발 신호가 어려움, 사용자 결정 '큰 그림으로 보여 주기') 글은 한 줄, 누르는 법은 움직이는 그림(js/tutpic.js)
 const TUT_STEPS = [
-  { key: 'drive', title: ko('달리기'), text: { kb: ko('달리면서 왼쪽, 오른쪽으로 한 번씩 꺾어요'), wheel: ko('달리면서 폰을 핸들처럼 왼쪽, 오른쪽으로 돌려요'), btn: ko('달리면서 왼쪽, 오른쪽 한 번씩') } },
-  { key: 'drift', title: ko('드리프트'), text: { kb: ko`꺾으면서 ${K(ko('스페이스'))}를 꾹`, wheel: ko('폰을 돌리면서 두 엄지를 같이 꾹'), solo: ko('폰을 돌리면서 화면 양쪽을 같이 꾹'), btn: ko`꺾으면서 ${K(ko('드리프트'))}를 꾹` } },
-  { key: 'boost', title: ko('부스트'), text: { kb: ko`${K('F')}를 꾹`, wheel: ko('가속을 톡, 그리고 바로 꾹'), solo: ko('화면 오른쪽을 톡, 그리고 바로 꾹'), btn: ko`${K(ko('부스트'))}를 꾹` } },
+  { key: 'drive', title: ko('달리기'), pad: (L) => ko`${K(L.rt)}로 달리면서 왼쪽, 오른쪽 한 번씩`, text: { kb: ko('달리면서 왼쪽, 오른쪽으로 한 번씩 꺾어요'), wheel: ko('달리면서 폰을 핸들처럼 왼쪽, 오른쪽으로 돌려요'), btn: ko('달리면서 왼쪽, 오른쪽 한 번씩') } },
+  { key: 'drift', title: ko('드리프트'), pad: (L) => ko`꺾으면서 ${K(L.a)}를 꾹`, text: { kb: ko`꺾으면서 ${K(ko('스페이스'))}를 꾹`, wheel: ko('폰을 돌리면서 두 엄지를 같이 꾹'), solo: ko('폰을 돌리면서 화면 양쪽을 같이 꾹'), btn: ko`꺾으면서 ${K(ko('드리프트'))}를 꾹` } },
+  { key: 'boost', title: ko('부스트'), pad: (L) => ko`${K(L.x)}를 꾹`, text: { kb: ko`${K('F')}를 꾹`, wheel: ko('가속을 톡, 그리고 바로 꾹'), solo: ko('화면 오른쪽을 톡, 그리고 바로 꾹'), btn: ko`${K(ko('부스트'))}를 꾹` } },
   // (v0.160 사용자 요청: 배우는 것에 '복귀' 추가) 벽을 보고 멈춘 채 시작 → 깜빡이는 복귀를 누르면 도로로
-  { key: 'back', title: ko('복귀'), text: { kb: ko`벽에 막히면 ${K('R')}로 도로에 돌아와요`, wheel: ko('벽에 막히면 폰에서 깜빡이는 복귀를 눌러요'), solo: ko('벽에 막히면 깜빡이는 복귀를 눌러요'), btn: ko('벽에 막히면 깜빡이는 복귀를 눌러요') } },
+  { key: 'back', title: ko('복귀'), pad: () => ko`벽에 막히면 ${K(ko('십자키 ↑'))}로 도로에 돌아와요`, text: { kb: ko`벽에 막히면 ${K('R')}로 도로에 돌아와요`, wheel: ko('벽에 막히면 폰에서 깜빡이는 복귀를 눌러요'), solo: ko('벽에 막히면 깜빡이는 복귀를 눌러요'), btn: ko('벽에 막히면 깜빡이는 복귀를 눌러요') } },
   // (v0.111 사용자 요청 "신호등도 튜토리얼에 추가" — 사용자 결정 '맨 마지막') 레이스처럼 출발해 보기
-  { key: 'light', title: ko('출발 신호'), text: { kb: ko`빨간 불이 다 꺼지면 ${K('W')}`, wheel: ko('빨간 불이 다 꺼지면 가속'), solo: ko('빨간 불이 다 꺼지면 화면 오른쪽'), btn: ko`빨간 불이 다 꺼지면 ${K(ko('가속'))}` } },
+  { key: 'light', title: ko('출발 신호'), pad: (L) => ko`빨간 불이 다 꺼지면 ${K(L.rt)}`, text: { kb: ko`빨간 불이 다 꺼지면 ${K('W')}`, wheel: ko('빨간 불이 다 꺼지면 가속'), solo: ko('빨간 불이 다 꺼지면 화면 오른쪽'), btn: ko`빨간 불이 다 꺼지면 ${K(ko('가속'))}` } },
 ];
 // 조작 방법: kb 키보드 · wheel 핸들 폰(기울이기) · solo 이 폰(기울이기) · btn 버튼 운전 (복귀 문구는 핸들 폰/이 폰으로)
-const tutDev = () => (SOLO.on ? (soloBtn() ? 'sbtn' : 'solo') : P1.link ? (BTN1.btn ? 'wbtn' : 'wheel') : 'kb');
+const tutDev = () => (padL() ? 'pad' : SOLO.on ? (soloBtn() ? 'sbtn' : 'solo') : P1.link ? (BTN1.btn ? 'wbtn' : 'wheel') : 'kb');
 function tutText(st, dev) {
+  if (dev === 'pad') return st.pad(padL() || GPAD.list[0]?.L || padLabels()); // (v0.240)
   const T = st.text, btn = dev === 'sbtn' || dev === 'wbtn', tilt = dev === 'solo' || dev === 'wheel';
   if (btn && T.btn) return T.btn;
   if (tilt && T.tilt) return T.tilt;
@@ -2648,7 +2737,7 @@ function tutText(st, dev) {
 function tutSeen() { try { return localStorage.getItem('steerfone.tut') === '1'; } catch (e) { return false; } }
 function tutStart() {
   TUT.on = true; TUT.end = -1;
-  { const d = tutDev(); if (d !== 'kb') ctrlMark(d === 'sbtn' || d === 'wbtn' ? 'btn' : 'tilt'); } // (v0.175 여기서 배우니 조작법 카드는 안 나옴)
+  { const d = tutDev(); if (d !== 'kb' && d !== 'pad') ctrlMark(d === 'sbtn' || d === 'wbtn' ? 'btn' : 'tilt'); } // (v0.175 여기서 배우니 조작법 카드는 안 나옴)
   document.body.classList.add('tut');
   $('tip').classList.add('off');
   $('tuDots').innerHTML = TUT_STEPS.map(() => '<i></i>').join('');
@@ -2658,7 +2747,7 @@ function tutStart() {
 function tutDraw() {
   const st = TUT_STEPS[TUT.i], live = st.key === 'light' && !(TUT.demo > 0), el = $('tuPic');
   $('tuText').innerHTML = tutText(st, TUT.dev);
-  el.hidden = false; el._tp = null; el.innerHTML = tutPic(st.key, { dev: TUT.dev, color: menu.color, boost: boostName('sport'), live });
+  el.hidden = false; el._tp = null; el.innerHTML = tutPic(st.key, { dev: TUT.dev, color: menu.color, boost: boostName('sport'), live, pad: padL() || padLabels() });
   $('tut').classList.toggle('demo', st.key === 'light' && !live);
 }
 function tutStep(i) {
@@ -2822,6 +2911,7 @@ function tickFrame(now) {
   RW.k = ULTS.on ? Math.min(rushWorld(hushEyes()), hushWorld(HE)) : 1; // (필살기 '잔상'과 '오토바이 날리기' 폭발: 세상이 흐르는 빠르기)
   const dt = rdt * slomoScale(rdt); // (v0.049 큰 사고 슬로모션: 게임 시간이 느리게 — 물리·레이스 시간·화면 효과 모두, 소리·글자판 알림은 그대로)
   // 신호가 1.5초 넘게 안 오면 끊긴 걸로 봄 (빠른 채널은 끊김 알림이 늦을 수 있음)
+  padTick(now, rdt); // (v0.240)
   if (!paused && !kbMode && !SOLO.on && P1.link && now - P1.link.last > 1500) phoneLost();
   if (P2.link && now - P2.link.last > 2500) p2Lost(); // (v0.042 2P 폰)
   if (!W3.ok || GL_LOST.at || (W3.busy && !world.renderer.warm)) { // (v0.202 아직 세상을 만드는 중: 메뉴와 연결만)
@@ -2835,9 +2925,11 @@ function tickFrame(now) {
   const kt = p1kb ? (KB.d || (ar && KB2.right) ? 1 : 0) - (KB.a || (ar && KB2.left) ? 1 : 0) : 0;
   const rate = kt !== 0 && kt * KB.steer >= 0 ? KB_STEER.in : KB_STEER.out;
   KB.steer += Math.max(-rate * dt, Math.min(rate * dt, kt - KB.steer));
-  const kbSteering = kt !== 0 || KB.steer !== 0;
+  const kbSteering = kt !== 0 || KB.steer !== 0, g1 = PI[0].on ? PI[0] : null;
   if (kbSteering) {
     input.steer = KB.steer;
+  } else if (g1) { // (v0.240 게임패드)
+    input.steer = steerFeel(g1.steer, player.kmh, PAD_FEEL);
   } else if (BTN1.btn && (SOLO.on || P1.link)) { // (v0.066) 버튼 운전: ◀ ▶ 누르는 동안 서서히
     BTN1.st = btnRamp(BTN1.st, BTN1.left, BTN1.right, dt);
     input.steer = btnSteer(BTN1, player.kmh);
@@ -2849,10 +2941,11 @@ function tickFrame(now) {
   const b1 = BTN1.btn && (SOLO.on || P1.link); // (v0.066) 부스트 버튼 = 가속 + 부스트, 사이드 버튼 = 가속 + 브레이크 (W+S 사이드와 같음)
   input.gas = P1.gas || (p1kb && (KB.w || KB.sp || KB.f || (ar && KB2.up))) || SOLO.gas || (b1 && (BTN1.boost || BTN1.side)) ? 1 : 0;
   input.brake = P1.brake || (p1kb && (KB.s || KB.sp || (ar && KB2.down))) || SOLO.brake || (b1 && BTN1.side) ? 1 : 0;
-  input.boost = (BT1.arm || (p1kb && KB.f) || (b1 && BTN1.boost)) && input.gas > 0.5; // (v0.048 가속 두 번 → 누르고 있는 동안 부스트 — 두 번 누름은 신호가 올 때 boostTap으로)
+  if (g1) { input.gas = Math.max(input.gas, g1.sp || g1.f ? 1 : g1.gas); input.brake = Math.max(input.brake, g1.sp ? 1 : g1.brake); } // (v0.240 트리거는 누른 만큼)
+  input.boost = (BT1.arm || (p1kb && KB.f) || (b1 && BTN1.boost) || !!(g1 && g1.f)) && input.gas > 0.5; // (v0.048 가속 두 번 → 누르고 있는 동안 부스트 — 두 번 누름은 신호가 올 때 boostTap으로)
   if (isSplit()) p2Input(dt);
   // 폰 한 대 모드: 폰을 돌린 만큼 카메라도 같이 돌려서 화면 속 세상은 늘 수평 (운전 중에만)
-  world.viewRoll = SOLO.on && !soloBtn() && ['grid', 'race', 'free'].includes(screen) && !paused ? -soloViewAngle(now) * (Math.PI / 180) : 0; // (v0.066 버튼이면 안 돌림)
+  world.viewRoll = SOLO.on && !g1 && !soloBtn() && ['grid', 'race', 'free'].includes(screen) && !paused ? -soloViewAngle(now) * (Math.PI / 180) : 0; // (v0.066 버튼이면 안 돌림)
 
   if (driving() && !paused) {
     acc += dt;
@@ -3178,7 +3271,7 @@ function drawGear(el, c, lim) {
   el.classList.remove('up', 'dn'); void el.offsetWidth; el.classList.add(up ? 'up' : 'dn');
 }
 // 말 속도판 (v0.096 사용자 결정 "UI도 약간 탈 것이랑 어울리게"): 기어 자리 = 걸음, 회전수 자리 = 땅을 딛는 발굽 넷 (왼앞·오른앞·왼뒤·오른뒤), 게이지 = 점프 세 번
-const shifts = () => manual() && !player.legs;
+const shifts = () => manual() && !player.legs, gears2 = () => manual() && !(p2car || {}).legs;
 const HOOF_AT = ['fl', 'fr', 'hl', 'hr'];
 // (v0.133) 마라토너 속도판: 기어 자리 = 걸음, 회전수 줄 = 러너스 하이 (다 차면 파랗게 빛남)
 const rpmOf = (c) => (c.kind === 'runner' ? c.high || 0 : Math.min(1, c.rpm / c.p.redline)), rpmHot = (c) => (c.kind === 'runner' ? (c.high || 0) > 0.995 : c.rpm > c.p.shiftUpRpm);
@@ -3978,7 +4071,7 @@ SWP.q = (async () => {
   await world._loadRider(); await world[`_load${menu.car[0].toUpperCase()}${menu.car.slice(1)}`]?.();
   try { sessionStorage.removeItem('steerfone.again'); } catch (e) { /* */ } // (다 받음 — index.html __again)
   // 자동 테스트용 (게임에는 영향 없음): hold = 출발 신호를 멈춰 둠 (스크린샷)
-  window.__sf = { TEST, frame, PK, PD, MADE, TAGS, jc: JCS[0], jcs: JCS, tut: TUT, gridSpot, WATCH, car: player, bots, get track() { return track; }, FX, get drivers() { return drivers; }, get online() { return onlineNet; }, get others() { return others; }, P1, KB, SOLO, net, menu, get world() { return world; }, get ready() { return W3.ok && !SWP.on; }, sfx, get race() { return race; }, get mode() { return screen; }, get paused() { return paused; }, get score() { return SC; }, BT1, input, slomo: SMS[0], slomos: SMS, DR, BTN1, BTN2 };
+  window.__sf = { TEST, frame, PK, PD, MADE, TAGS, GPAD, PI, jc: JCS[0], jcs: JCS, tut: TUT, gridSpot, WATCH, car: player, bots, get track() { return track; }, FX, get drivers() { return drivers; }, get online() { return onlineNet; }, get others() { return others; }, P1, KB, SOLO, net, menu, get world() { return world; }, get ready() { return W3.ok && !SWP.on; }, sfx, get race() { return race; }, get mode() { return screen; }, get paused() { return paused; }, get score() { return SC; }, BT1, input, slomo: SMS[0], slomos: SMS, DR, BTN1, BTN2 };
   spareTime();
 })();
 $('lobby').removeEventListener('click', window.__early); if (window.__press) window.__press.click(); // (코드가 오기 전에 누른 단추)
