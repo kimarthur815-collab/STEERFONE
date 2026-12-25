@@ -21,6 +21,7 @@ export const TOW = {
   deerR: 0.45, deerL: 0.7, sledR: 0.6, sledL: 1.0, // 부딪힘 캡슐: 반지름 · 가운데 선 반길이 (루돌프 / 썰매)
   e: 0.15, railE: 0.25, // 튕김
   lift: 7, // 공중에서 높이를 따라가는 빠르기
+  top: [[-0.15, 1.4, 0.36], [0.45, 0.6, 0.42]], // 머리 위 것에 닿는 공 [앞, 높이, 반지름]: 레이서 윗몸 · 썰매 몸 (m)
 };
 TOW.len = TOW.rest + TOW.slack;
 const G = 9.81;
@@ -56,7 +57,7 @@ function segSeg(a0x, a0y, a1x, a1y, b0x, b0y, b1x, b1y, out) {
   if (t < 0) { t = 0; s = A > 1e-9 ? Math.min(1, Math.max(0, -cc / A)) : 0; } else if (t > 1) { t = 1; s = A > 1e-9 ? Math.min(1, Math.max(0, (b - cc) / A)) : 0; }
   out[0] = a0x + dx * s; out[1] = a0y + dy * s; out[2] = b0x + ex * t; out[3] = b0y + ey * t; return out;
 }
-const P4 = [0, 0, 0, 0], V2 = [0, 0];
+const P4 = [0, 0, 0, 0], V2 = [0, 0], HIT = { nx: 0, ny: 0, nz: 0, pen: 0 };
 
 // 캡슐 둘이 겹치면 밀어냄: 썰매 s ↔ 몸 c (반지름 R, 반길이 L, 무게 M; react = 그 몸에도 힘을 돌려줌). 부딪힌 세기(m/s) 돌려줌
 function capsuleHit(s, c, R, L, M, react) {
@@ -145,10 +146,15 @@ export function towStep(c, dt, track, react = true) {
   s.x += s.vx * dt; s.y += s.vy * dt; s.h = wrap(s.h + s.w * dt);
 
   // --- 도시: 건물 벽·터널 벽 (v0.236 예전엔 루돌프가 벽에 박으면 썰매만 벽을 뚫고 10m 나갔다가 뒤로 옮겨졌음) ---
-  if (s.wt > 0) s.wt -= dt;
+  if (s.wt > 0) s.wt -= dt; if (s.ovT > 0) s.ovT -= dt;
   if (track && (track.city || track.block) && track.obstacles) for (let n = 0; n < 2; n++) { const O = n ? (s.air ? track.air : null) : track.obstacles; if (O) for (const o of O.near(s.x, s.y, T.half + 0.15, s.ob || (s.ob = []))) {
     if (o.r < 0.3 || o.z > s.z + 1.2 || o.z + o.h < s.z + 0.3) continue; const dx = s.x - o.x, dy = s.y - o.y, l = Math.hypot(dx, dy) || 1, nx = dx / l, ny = dy / l, vn = s.vx * nx + s.vy * ny, mv = Math.min(o.r + T.half + 0.15 - l, 0.04 + Math.max(0, -vn) * dt);
     s.x += nx * mv; s.y += ny * mv; s.wt = 0.15; if (vn < 0) { s.vx -= 1.1 * vn * nx; s.vy -= 1.1 * vn * ny; s.w *= 0.98; } } }
+  // --- 머리 위 것 (v0.242 js/over.js): 신호판·들보·천장에 썰매나 레이서가 걸림 ---
+  if (track && track.over && s.air && s.q && s.q.tx !== undefined) { const O = track.over; s.q.px = s.x - s.vx * dt; s.q.py = s.y - s.vy * dt; const L = O.near(s.q, s.x, s.y, 1.6); if (L) for (const o of L) if (!o.soft) for (const [f, u, r] of T.top) {
+    if (!O.touch(o, s.q, s.x + Math.cos(s.h) * f, s.y + Math.sin(s.h) * f, s.z + u, r, HIT)) continue; const { nx, ny, nz } = HIT, flat = nx * nx + ny * ny, vn = s.vx * nx + s.vy * ny + s.vz * nz;
+    if (!o.kg || nz < -0.6) { const p = Math.min(0.2, HIT.pen) * 0.6; s.x += nx * p; s.y += ny * p; s.z += nz * p; } if (vn >= 0) continue; /* (밑에서 받치는 것은 매달린 신호판도 안 들림) */ const dv = -vn / (1 + (o.kg ? (T.m * flat) / o.kg : 0)), j = dv * (1 + T.e); s.vx += nx * j; s.vy += ny * j; s.vz += nz * j; s.w += (f * (Math.cos(s.h) * ny - Math.sin(s.h) * nx) * j * T.m) / T.I * 0.4; s.wt = 0.15;
+    if (dv > 3 && !(s.ovT > 0)) { s.ovT = 0.35; c.overs = (c.overs || 0) + 1; c.overAt = { o, dv: dv * 0.6, x: s.x, y: s.y, z: s.z + u }; } if (o.kg && flat > 0.2) { O.shove(o, T.m, dv, nx, ny); break; } } }
   // --- 줄은 이보다 더 안 늘어남 ---
   { const ex = s.x - hx, ey = s.y - hy, l = Math.hypot(ex, ey), most = T.len + T.hook + 1.8; if (l > most) { const nx = ex / l, ny = ey / l, vn = (s.vx - s.hvx) * nx + (s.vy - s.hvy) * ny, mv = Math.min(l - most, 0.06 + Math.max(0, vn) * dt); s.x -= nx * mv; s.y -= ny * mv; if (vn > 0) { s.vx -= nx * vn; s.vy -= ny * vn; } } }
 

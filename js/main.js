@@ -13,6 +13,7 @@ import { PROP_SIZE } from './desert.js';
 import { WINTER } from './winter.js';
 import { mapCard } from './mapcard.js';
 import { buildObstacles } from './obstacles.js';
+import { buildOver } from './over.js';
 import { TREE } from './env/trees.js';
 import { bitUi, drawBitCar } from './bit/hud.js'; // (v0.163 8비트 화면)
 import { OPT, optLabel, optNext, optHelp } from './menuopt.js'; // (v0.170 메뉴·설정의 고르는 단추)
@@ -200,6 +201,7 @@ function mapRules(track, world) {
   if (world.cityW) for (const p of world.cityW.solids) track.obstacles.add(p.x, p.y, p.r, p.z, p.h).it = p.it; // 도시: 건물 둘레·기둥·가로등·터널 벽 (it: 박으면 부서질 것)
   if (world.blockW) for (const p of world.blockW.solids) track.obstacles.add(p.x, p.y, p.r, p.z, p.h); // 네모 세상: 나무·집·문 기둥
   track.air = world.cityW ? world.cityW.air : null; // (나는 썰매만 부딪히는 가게 차양)
+  track.over = buildOver(track, gantrySpan(track)); // (v0.242) 머리 위 것: 신호등·터널 천장·문·육교
   if (world.winterP) for (const p of world.winterP.solids) track.obstacles.add(p.x, p.y, p.r, world.terrain.heightAt(p.x, p.y) - 0.5, p.h + 0.5); // (v0.143) 겨울 산장: 집·등불·전나무·큰 트리
 }
 // (v0.143) 눈사람: 차가 닿으면 펑 부서지고 속도는 거의 그대로 (사용자 결정). 기기마다 따로 셈 (온라인 남의 차도 부숨)
@@ -224,6 +226,19 @@ function blockTick(dt, cars) {
     if (e.t === 'coin') { if (w < 0) continue; if (STG.tip === null) { try { STG.tip = localStorage.getItem('steerfone.coinTip') || ''; } catch (err) { STG.tip = '1'; } } if (!STG.tip && !two) { STG.tip = '1'; try { localStorage.setItem('steerfone.coinTip', '1'); } catch (err) { /* 저장 안 되는 브라우저 */ } showTip(ko('동전을 먹으면 게이지가 차요'), 3); } W.coinFx(e.i, c); sfx.play('coin', MIX.coin, 2 ** (STG.tune[e.run] / 12)); }
     else if (e.t === 'pad') { W.padFx(e.i, c); if (w >= 0) { sfx.play('pad-go', MIX.padGo, 1); buzz([30]); } else S_men.push({ k: 'pad-go', x: c.x, y: c.y, gain: 0.6, rate: 1 }); }
     else if (w >= 0 && !(race && race.racer(c) && race.racer(c).done)) { stageSay(w, e.k); W.gateFx(e.k, c); sfx.play('stage', MIX.stage, 1); } }
+}
+// (v0.242) 머리 위 것에 부딪힘 (js/over.js): 불꽃·돌가루와 소리, 신호판 흔들림. 온라인 남의 차와 리플레이, 달리는 로봇은 보이는 자리로 신호판만 흔듦
+const OVS = new WeakMap();
+function overTick(dt, cars, rp) {
+  const O = track && track.over; if (!O || !(dt > 0)) return; const clank = (x, y, k) => { S_men.push({ k: 'part-metal', x, y, gain: 0.5 + 0.5 * k, rate: 0.72 + Math.random() * 0.1 }); if (k > 0.5) S_men.push({ k: 'glass-crack', x, y, gain: 0.7, rate: 1.1 }); };
+  if (rp) rp.views.forEach((v, k) => { if (v && REC.list[k]) O.peek(v, REC.list[k].kind); });
+  else for (const c of cars) {
+    if (c.gone) continue; const bot = c.robotOn && (c.remote || c.ultR || c.boost.robotT < ROBOT.dur - 1.2); if (bot || (c.remote && !c.robotOn)) { const o = O.peek(c, bot ? 'robot' : c.kind, bot ? 0.015 : 0.4); if (o) clank(c.x, c.y, bot ? 0.1 : 0.7); } // (bot: 다 일어선 로봇의 머리가 신호판을 건드림)
+    const n = c.overs || 0, w = OVS.has(c) ? OVS.get(c) : n; OVS.set(c, n); if (n <= w || !c.overAt) continue;
+    const a = c.overAt, k = Math.min(1, a.dv / 12); world.overHit(a, c); if (a.o.kg) clank(a.x, a.y, k); else S_men.push({ k: 'stomp', x: a.x, y: a.y, gain: 0.35 + 0.5 * k, rate: 0.85 + Math.random() * 0.1 });
+  }
+  if (world.winterView) for (const [x, y] of world.winterView.brush(dt, rp ? rp.views : cars)) if (!rp) S_men.push({ k: 'bells-up', x, y, gain: 0.35, rate: 1.4 + Math.random() * 0.2 }); // (겨울: 전구 줄에 스치면 출렁)
+  O.tick(dt); if (world.gantry && world.gantry.userData.swing) world.gantry.userData.swing(dt, O.L);
 }
 function cityTick(dt, cars) { const W = world.cityW; if (!W) return; W.tick(dt, cars); if (W.sounds.length) S_men.push(...W.take()); }
 const S_men = [], SOLO_CAR = [player];
@@ -3014,7 +3029,7 @@ function tickFrame(now) {
     vs.length = REC.list.length;
     REC.sample(screen === 'grid' ? lightsT - ST.out : race.time, vs);
   }
-  const rp = replayTick(rdt);
+  const rp = replayTick(rdt); overTick(rp ? rdt * rp.speed : driving() && !paused ? dt * RW.k : 0, race ? allCars : SOLO_CAR, rp);
   // 가드레일 뚫고 맵 밖: 복귀 직전 0.6초 어두워지고, 복귀 뒤 0.4초 밝아짐
   { const o = !!ownCam(player); if (o !== OWN.on[0]) { OWN.on[0] = o; if (!isSplit()) fadeV = Math.max(fadeV, 0.85); } } // (v0.160 조종하는 사람에게 갔다 올 때 화면을 잠깐 어둡게)
   fadeV = Math.max(0, fadeV - dt / 0.4, (!isSplit() && player.out && player.out.fade) || 0, /* (v0.191 2인용에선 1P가 떨어져도 2P 반쪽까지 까매지지 않게) */ PK.live ? 1 - Math.min(1, PK.stage.light) : 0); // (v0.170 PK: 탈것을 바꿀 때 잠깐 어둡게) // (v0.038 복귀 때는 차가 구르기를 마친 뒤라 늘 3초가 아님 · v0.160 길 밖에서 시작하는 '복귀' 배우기에서도 걷힘)

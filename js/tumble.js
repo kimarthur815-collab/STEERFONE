@@ -4,6 +4,8 @@
 // 땅은 track.groundAt(x, y) — 무게중심 둘레 세 점으로 기운 평면을 만들어 씀. 0 아래(바다)는 물 위 0에서 뜨고 물에 막힘
 // 순수 JS (three.js 없음: 물리·테스트가 같이 씀)
 
+import { OVER, TOPS } from './over.js';
+
 export const TUMBLE = {
   inertia: [560, 2200, 2400], // 몸 축 관성 (앞뒤 축으로 구름·옆 축으로 앞뒤 뒤집힘·위 축으로 돎, kg·m²) — 4.5×1.9×1.2m 상자 1350kg
   cg: 0.4, // 무게중심 높이 (바퀴 바닥에서, 물리 CAR.cgHeight)
@@ -433,6 +435,7 @@ export class Tumble {
         impulse(r, nrm, vn, T.obstBounce, T.obstFric);
       }
     }
+    if (track && track.over && q) this._over(track.over, q, A, m, dt, impulse, invIw); // 머리 위 것 (신호등 · 천장)
     this.work = work; this.workPt = wAt >= 0 ? ALL[wAt] : null; this.roofV = roofV;
     this.air = this.wheelsOn === 0 && pen <= 0 && this.sub === 0; // (v0.047 가장 긴 점프) 바퀴·몸통이 다 땅에서 떨어짐
     // 움직임
@@ -444,6 +447,35 @@ export class Tumble {
     const qn = Math.hypot(...qq);
     this.q = qq.map((v) => v / qn);
     this.upDot = upDot;
+  }
+
+  // (v0.242) 머리 위 것에 닿음 (js/over.js): 공중에서 신호판·들보·천장·문에 부딪힘
+  //   바로 서 있는 몸(말·썰매·사람·오토바이)은 머리·몸의 공마다 — 돌지 않으니 빠르기만 바뀜. 머리나 윗몸만 걸리면 걸린 몫만 잃고 꺾여 지나감 (말·사람은 그 세기로 넘어짐 — js/car.js _fall)
+  //   차는 몸통 점마다 — 걸린 자리로 저절로 구름. 매달린 신호판은 무게만큼만 밀리고 앞으로 젖혀짐 (over.t = 0 → 그림이 흔들림)
+  _over(O, q, A, m, dt, impulse, invIw) {
+    const X = OVER, C = this._oc || (this._oc = { nx: 0, ny: 0, nz: 0, pen: 0 }), up = this.horse, T = up ? TOPS[this.flat ? 'flat' : this.bike ? 'bike' : this.sled ? 'sled' : this.shape === RUN_SHAPE ? 'runner' : 'horse'] : null;
+    this.knT = Math.max(0, (this.knT || 0) - dt); const L = O.near(q, this.p[0], this.p[1], up ? 2.2 : 2.8); if (!L) return;
+    const at = (o, S) => { const r = toWorld(A, up ? [S[0], 0, S[1] - this.cg] : S); return O.touch(o, q, this.p[0] + r[0], this.p[1] + r[1], this.p[2] + r[2], up ? S[2] : 0.06, C) ? r : null; };
+    const list = up ? T : this.shape.ALL, i0 = up ? 0 : this.shape.WB.length;
+    for (const o of L) {
+      let only = -1; if (o.kg && up) { let best = -1; for (let i = 0; i < list.length; i++) if (!(list[i][3] < 1 && this.knT > 0) && at(o, list[i])) { const k = C.nx * C.nx + C.ny * C.ny; if (k > best) { best = k; only = i; } } if (only < 0) continue; } // (매달린 것: 가장 정면으로 닿은 데 하나로만 셈)
+      for (let i = i0; i < list.length; i++) {
+        const S = list[i], soft = up && S[3] < 1; if ((only >= 0 && i !== only) || (soft && this.knT > 0)) continue;
+        const r = at(o, S); if (!r) continue;
+        const nrm = [C.nx, C.ny, C.nz], flat2 = nrm[0] * nrm[0] + nrm[1] * nrm[1], vn = up ? dot(this.v, nrm) : dot(add(this.v, cross(this.w, r)), nrm);
+        if (!o.kg && !soft) this.p = add(this.p, nrm, Math.min(0.25, C.pen) * X.push);
+        if (vn >= 0) continue;
+        let dv; // 이 부딪힘으로 잃은 빠르기 m/s
+        if (up) {
+          dv = -vn * (o.kg ? (soft ? 0.55 + 0.45 * S[3] : 1) / (1 + (m * flat2) / o.kg) : soft ? S[3] : 1); this.v = add(this.v, nrm, dv * (1 + X.e));
+          const t = add(this.v, nrm, -dot(this.v, nrm)), tl = len(t); if (tl > 1e-5) this.v = add(this.v, t, -Math.min(1, (X.mu * dv) / tl));
+          if ((soft || o.kg) && flat2 > 0.3) { this.knT = X.knock; this.v[2] = Math.min(this.v[2], -X.down); }
+        } else { const v0 = this.v.slice(); if (o.kg) { const rn = cross(r, nrm), k = 1 / m + dot(cross(invIw(rn), r), nrm), j = (-(1 + X.e) * vn) / (k + flat2 / o.kg); this.v = add(this.v, nrm, j / m); this.w = add(this.w, invIw(cross(r, scl(nrm, j)))); } else impulse(r, nrm, vn, X.e, X.mu); dv = Math.min(-vn, len(add(this.v, v0, -1))); }
+        const R = up ? S[2] : 0.06, hit = this.hitO || (this.hitO = {}); if (!hit.new || dv > hit.dv) { hit.o = o; hit.dv = dv; hit.x = this.p[0] + r[0] - nrm[0] * R; hit.y = this.p[1] + r[1] - nrm[1] * R; hit.z = this.p[2] + r[2] - nrm[2] * R; hit.new = true; }
+        if (dv > 1.5) this.hits.push([S[0], up ? 0 : S[1], dv, 1, 0, up ? S[1] : S[2] + this.cg]);
+        if (o.kg && flat2 > 0.3) { O.shove(o, m, dv, nrm[0], nrm[1]); break; } // (밀려나니까 한 번에 한 번만)
+      }
+    }
   }
 
   // 차에 자세 써 넣기: x·y·z = 바퀴 바닥 기준점 (무게중심에서 몸 아래로 cg), heading·pitch·roll = 그림(three.js YXZ)과 같은 순서로 풀어 냄

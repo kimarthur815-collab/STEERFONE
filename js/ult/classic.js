@@ -63,8 +63,8 @@ export function throwStep(c, cars, track, dt, X) {
     const L = track.length, k = clamp(S.t / S.T, 0, 1), e = k * k * (3 - 2 * k), back = gripOf(o.kind)[0] + THROW.stand; S.s += c.u * dt; // (뛴 자리도 달리던 빠르기로 앞으로 흐름)
     if (!S.lost && (!throwable(o) || (X.ok && !X.ok(o)))) { S.lost = true; if (S.ds === undefined) { S.ds = 8; S.od = S.d; S.oz = null; } } // (그새 못 던지게 됨: 노리던 데에 그냥 내려앉고 게이지를 돌려받음 — 예전엔 공중에서 차로 돌아와 땅으로 뚝 떨어졌음)
     if (!S.lost) { S.ds = o.trackS - back - S.s; S.ds -= Math.round(S.ds / L) * L; S.oz = o.z; } else if (track.gap) { const x = S.s + S.ds, w = track.gap[1] - track.gap[0]; let a = x - track.gap[0]; a -= Math.round(a / L) * L; if (a > -4 && a < w + 5) { S.ds += (w + 6 - a) * Math.min(1, dt * 12); S.T = Math.max(S.T, S.t + 0.06); } } // (끊긴 길에는 안 내려앉게 건너편으로)
-    const p = along(track, S.s + S.ds * e, {}); if (S.lost) S.oz = (S.oz ?? p.z) + (p.z - (S.oz ?? p.z)) * Math.min(1, dt * 14); const oh = S.lost ? 0 : wrap(o.heading - p.h), W0 = (track.wallHalf || 8) - 1.2; if (!S.lost) S.od = (o.trackD || 0) - back * Math.sin(oh); const dd = S.d + ((S.lost ? clamp(S.od, -W0, W0) : S.od) - S.d) * e;
-    c.x = p.x - p.ty * dd; c.y = p.y + p.tx * dd; c.z = Math.max(floor(track, S.s + S.ds * e, p.z), S.z + ((S.oz ?? p.z) - S.z) * e) + THROW.hop * 4 * k * (1 - k); c.heading = p.h + S.dh * (1 - e) + oh * e; c.pitch = 0; where(c, track, p.i);
+    const p = along(track, S.s + S.ds * e, {}); if (S.hop === undefined) S.hop = track.over && track.over.low(S.s, Math.max(4, S.ds) + 5, S.d, 4.3 + THROW.hop) ? 0.3 : THROW.hop; /* (v0.242 신호 문 밑에서는 낮게 뛰어듦) */ if (S.lost) S.oz = (S.oz ?? p.z) + (p.z - (S.oz ?? p.z)) * Math.min(1, dt * 14); const oh = S.lost ? 0 : wrap(o.heading - p.h), W0 = (track.wallHalf || 8) - 1.2; if (!S.lost) S.od = (o.trackD || 0) - back * Math.sin(oh); const dd = S.d + ((S.lost ? clamp(S.od, -W0, W0) : S.od) - S.d) * e;
+    c.x = p.x - p.ty * dd; c.y = p.y + p.tx * dd; c.z = Math.max(floor(track, S.s + S.ds * e, p.z), S.z + ((S.oz ?? p.z) - S.z) * e) + S.hop * 4 * k * (1 - k); c.heading = p.h + S.dh * (1 - e) + oh * e; c.pitch = 0; where(c, track, p.i);
     if (k >= 1 && S.lost) { c.u = Math.max(c.u * 0.9, 12); c.z = along(track, c.trackS, {}).z; c.passT = 0.6; if (!c.remote) { throwEnd(c); c.ult.t = 0; c.ult.k = null; c.ult.g = 1; c.ultF = 1; } else S.ph = 2; return; }
     if (k >= 1) { c.u = Math.max(c.u * 0.9, o.u, 12); c.z = o.z; if (!c.remote) { grab(c, o); if (X.grab) X.grab(c, o); } else S.ph = 2; }
     return;
@@ -98,10 +98,18 @@ export function carriedStep(o, dt, track) {
   o.passT = 0.3; o.dmg.god = true; o.hit = 0; o.railHit = null; o.touched = true; o.accLong = o.accLat = 0; o.delta = 0; o.draft = 0; o.inGas = o.inBrk = 0; o.hb = false; o.skid = o.brkSkid = 0; o.kerb = 0; o.slam = 0; o.surface = 0; o.v = o.r = 0; o.roll = 0;
   const H = o.held; if (H) { H.t += dt; if (H.by.gone || H.by.dmg.dead) { o.held = null; return drop(o, track, null); } carriedPlace(o, track); if (H.t >= RELEASE) toss(o, track); return false; }
   const T = o.thrown; T.t += dt; const t = Math.min(T.t, T.T), pc = T.p + T.w * t, rl = (T.rw || 0) * t, cr = Math.cos(rl), c = Math.cos(pc), n = Math.sin(pc), s = T.s + T.v * t - (T.cf * c - T.cu * n * cr), q = along(track, s, P), d = T.d + (T.d1 - T.d) * (t / T.T) - T.cu * Math.sin(rl), h = T.z0 + (T.z1 - T.z0) * (t / T.T) + T.h + (T.up ?? THROW.up) * t - 0.5 * (T.g ?? THROW.g) * t * t - (T.cf * n + T.cu * c * cr); // (up·g·rw: 폭발에 튕겨 오름 — js/ult/bike.js)
+  if (track.over && !o.remote && o.goOut && bonk(o, T, t, track)) return true;
   o.x = q.x - q.ty * d; o.y = q.y + q.tx * d; o.z = Math.max(h, floor(track, s, q.z)); o.heading = q.h + T.dh * (1 - t / T.T); o.pitch = wrap(pc); o.roll = wrap(rl); o.u = T.v; where(o, track, q.i);
   if (T.t < T.T) return false; o.thrown = null; return drop(o, track, T);
 }
-const P = {}, Q = {};
+const P = {}, Q = {}, HIT = { nx: 0, ny: 0, nz: 0, pen: 0 };
+// (v0.242) 던져지거나 폭발에 튕겨 나는 중에 신호등·천장에 부딪힘: 그 자리·빠르기 그대로 3D 강체로 넘겨 거기서 튕겨 떨어짐 (js/tumble.js _over)
+function bonk(o, T, t, track) {
+  const O = track.over, L = track.length, up = T.up ?? THROW.up, g = T.g ?? THROW.g, sc = T.s + T.v * t, q = along(track, sc, Q), k = t / T.T, d = T.d + (T.d1 - T.d) * k, x = q.x - q.ty * d, y = q.y + q.tx * d, z = T.z0 + (T.z1 - T.z0) * k + T.h + up * t - 0.5 * g * t * t; // (무게중심)
+  q.s = ((sc % L) + L) % L; q.d = d; q.gz = 0; q.nx = -q.ty; q.ny = q.tx; q.px = x; q.py = y; const N = O.near(q, x, y, 2); if (!N) return false;
+  const vl = (T.d1 - T.d) / T.T, vx = q.tx * T.v + q.nx * vl, vy = q.ty * T.v + q.ny * vl, vz = up - g * t + (T.z1 - T.z0) / T.T; let hit = false; for (const b of N) if (!b.soft && O.touch(b, q, x, y, z, o.kind === 'rc' ? 0.3 : 0.8, HIT) && vx * HIT.nx + vy * HIT.ny + vz * HIT.nz < 0) hit = true; if (!hit) return false;
+  o.thrown = null; o.dmg.god = false; o.passT = 0.3; o.u = T.v; o.v = vl; o.goOut(o.trackS, track, false); o.out.hop = true; o.out.upright = false; const tb = o.tumble, c = Math.cos(o.heading), n = Math.sin(o.heading); tb.v = [vx, vy, vz]; tb.w = [n * T.w + c * (T.rw || 0), -c * T.w + n * (T.rw || 0), 0]; return true;
+}
 // 손에 들린 자리로 (모두 움직인 뒤 한 번 더 부름 — 로봇의 새 자리에 맞게)
 export function carriedPlace(o, track) {
   const H = o.held, c = H.by, h = heldAt(H.t, H, P), ch = Math.cos(c.heading), sh = Math.sin(c.heading), sl = (c.pitch || 0) * (1 - h.m), q = 1 - sm(H.t / THROW.grip), l = (H.l0 || 0) * q;

@@ -188,7 +188,7 @@ export class HorseCar extends THREE.LOD {
     if (down && !this.down) { // 쓰러짐
       this._apply(P);
       if (!this.rag) this.rag = new Ragdoll(this.kit);
-      const v0 = this._hist.reduce((a, b) => (b.lengthSq() > a.lengthSq() ? b : a)); this.rag.start(this, v0, now); this.up = 0;
+      const v0 = this._hist.reduce((a, b) => (b.lengthSq() > a.lengthSq() ? b : a)); if (s.air) now.y = Math.max(-9, Math.min(3, this._vz || 0)) * 1.5; this.rag.start(this, v0, now); now.y = 0; this.up = 0; // (v0.242 뛰다가 신호등·천장에 눌린 만큼 아래로)
     }
     if (!down && this.down) this.up = 1e-4; // 일어나기 시작
     const px = this._px || (this._px = this.position.clone()), hop = px.distanceToSquared(this.position) > 64; px.copy(this.position);

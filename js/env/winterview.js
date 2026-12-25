@@ -36,6 +36,9 @@ void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); float px = aP.x *
 const DOT_FRAG = /* glsl */ `varying vec3 vCol; void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard; float a = exp(-r * r * 60.0) + 0.16 * exp(-r * r * 7.0) * (1.0 - r); gl_FragColor = vec4(vCol * a, 1.0); }`;
 const dots = (list, uni) => { const g = new THREE.BufferGeometry(), f = (k) => new THREE.Float32BufferAttribute(list.flatMap((d) => d[k]), 3); g.setAttribute('position', f(0)); g.setAttribute('aCol', f(1)); g.setAttribute('aP', f(2)); const p = new THREE.Points(g, new THREE.ShaderMaterial({ vertexShader: DOT_VERT, fragmentShader: DOT_FRAG, uniforms: uni, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); p.frustumCulled = false; p.renderOrder = 1001; return p; };
 
+// (v0.242) 전구 줄이 출렁임: 몸에 걸리는 높이 [발밑에서 m] · 빠르기에서 전해지는 몫과 많아야 m/s · 제자리로 당기는 힘 1/s² · 멎는 정도 1/s · 휘는 폭 (줄 길이의 몫) · 밀릴 때 들리는 몫
+const STRING = { body: [0, 2.5], k: 0.34, most: 14, pull: 62, drag: 2.6, wide: 0.2, up: 0.3 };
+
 export class WinterView {
   constructor(P, heightAt, lamp, { Q, renderer, time }) {
     this.P = P; this.Q = Q; this.r = renderer; this.group = new THREE.Group(); this.group.name = 'winter'; this.sets = []; this.snow = [];
@@ -89,10 +92,33 @@ export class WinterView {
   _bulbs(P, heightAt, tz) {
     const L = [], H = 5.35; let seed = 7; const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296), wire = [];
     for (const l of P.lamps) { const c = Math.cos(l.a), s = Math.sin(l.a); l.v === 2 ? L.push([[l.x, l.z + 1.4, -l.y], [1.5, 0.75, 0.25], [2.6, 0.1, rnd()]]) : L.push([[l.x + 0.82 * c, l.z + 4.4, -(l.y + 0.82 * s)], [1.9, 1.0, 0.36], [4.6, 0.05, rnd()]]); }
-    P.garlands.forEach(([a, b], j) => { const A = P.lamps[a], B = P.lamps[b], D = Math.hypot(A.x - B.x, A.y - B.y), n = Math.round(D / 0.85); let pv = null; for (let i = 0; i <= n; i++) { const t = i / n, x = A.x + (B.x - A.x) * t, y = A.y + (B.y - A.y) * t, z = A.z + (B.z - A.z) * t + H - 0.1 - D * 0.055 * 4 * t * (1 - t) * 1.0; if (i && i < n) L.push([[x, z - 0.1, -y], BULB[(i + j) % 5].map((v) => v * 1.5), [0.62, 0.25, rnd()]]); if (pv) wire.push(...pv, x, z, -y); pv = [x, z, -y]; } });
+    // (v0.242) 길을 건너는 줄은 날거나 뛰는 탈것에 스치면 출렁임 (brush): 줄마다 그 전구와 줄 토막이 몇 번째인지 적어 둠
+    this.strings = P.garlands.map(([a, b], j) => {
+      const A = P.lamps[a], B = P.lamps[b], D = Math.hypot(A.x - B.x, A.y - B.y), n = Math.round(D / 0.85), G = { ax: A.x, ay: A.y, bx: B.x, by: B.y, D, nx: -(B.y - A.y) / D, ny: (B.x - A.x) / D, z: (t) => A.z + (B.z - A.z) * t + H - 0.1 - D * 0.055 * 4 * t * (1 - t), dot: L.length, bulbs: [], wire: wire.length / 3, knots: [], p: 0, v: 0, c: 0.5, dx: 0, dy: 0 }; let pv = null;
+      for (let i = 0; i <= n; i++) { const t = i / n, x = A.x + (B.x - A.x) * t, y = A.y + (B.y - A.y) * t, z = G.z(t); if (i && i < n) { L.push([[x, z - 0.1, -y], BULB[(i + j) % 5].map((v) => v * 1.5), [0.62, 0.25, rnd()]]); G.bulbs.push([t, x, z - 0.1, -y]); } if (pv) { wire.push(...pv, x, z, -y); G.knots.push([(i - 1) / n, ...pv], [t, x, z, -y]); } pv = [x, z, -y]; }
+      return G;
+    });
     const T = WINTER.tree; for (let i = 0; i < 420; i++) { const t = i / 420, h = 0.07 + 0.83 * t, r = 0.262 * (1 - (h - 0.07) / 0.9) ** 0.92 + 0.012, a = i * 0.47 + 0.5 * rnd(); L.push([[T.x + r * T.h * Math.cos(a), tz + h * T.h, -(T.y + r * T.h * Math.sin(a))], (i % 3 ? [5.5, 3.3, 1.0] : BULB[i % 5]).map((v) => v * 1.3), [0.75, 0.55, rnd()]]); }
     L.push([[T.x, tz + T.h * 0.965, -T.y], [5, 3.6, 1.4], [13, 0.12, 0.3]]);
-    this.group.add(dots(L, this.uni)); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3)); this.group.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x05070a })));
+    const pts = dots(L, this.uni); this.group.add(pts); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3)); this.group.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x05070a }))); this._strA = [pts.geometry.attributes.position, g.attributes.position];
+  }
+  // (v0.242) 떠 있는 탈것이 전구 줄을 스침: 줄이 가던 쪽으로 밀려 늘어났다가 출렁이며 제자리로 (list: { x, y, z, heading, u, v }). → 이번에 스친 자리들 [x, y]
+  brush(dt, list) {
+    const S = STRING, hit = this._hit || (this._hit = []); hit.length = 0; if (!this.strings || !(dt > 0)) return hit;
+    for (const v of list) {
+      if (!v || v.gone) continue; const ch = Math.cos(v.heading), sh = Math.sin(v.heading), vx = (v.u || 0) * ch - (v.v || 0) * sh, vy = (v.u || 0) * sh + (v.v || 0) * ch;
+      for (const G of this.strings) {
+        const ex = v.x - G.ax, ey = v.y - G.ay; if (ex * ex + ey * ey > (G.D + 4) ** 2) continue; const f = ex * G.nx + ey * G.ny, w = vx * G.nx + vy * G.ny, b = f - w * dt * 1.02; if (Math.abs(w) < 3 || f * b > 0) continue; // (이번 장에 줄 밑을 지나감)
+        const t = (ex * (G.bx - G.ax) + ey * (G.by - G.ay)) / (G.D * G.D); if (t < 0.03 || t > 0.97) continue; const h = G.z(t) - v.z; if (h < S.body[0] || h > S.body[1]) continue;
+        const sg = Math.sign(w); G.c = t; G.dx = G.nx * sg; G.dy = G.ny * sg; G.v = Math.min(S.most, Math.abs(w) * S.k) * Math.min(1, 8 * Math.min(t, 1 - t)); hit.push([v.x, v.y]);
+      }
+    }
+    let on = false; for (const G of this.strings) {
+      if (!G.p && !G.v) continue; on = true; for (let r = Math.min(dt, 0.1); r > 1e-6; r -= 1 / 120) { const q = Math.min(r, 1 / 120); G.v += (-S.pull * G.p - S.drag * G.v) * q; G.p += G.v * q; } if (Math.abs(G.p) < 0.004 && Math.abs(G.v) < 0.03) G.p = G.v = 0;
+      const put = (A, i0, L) => { for (let i = 0; i < L.length; i++) { const [t, x, y, z] = L[i], e = (t - G.c) / S.wide, m = G.p * Math.exp(-e * e) * Math.min(1, 7 * t) * Math.min(1, 7 * (1 - t)); A.setXYZ(i0 + i, x + G.dx * m, y + Math.abs(m) * S.up, z - G.dy * m); } };
+      put(this._strA[0], G.dot, G.bulbs); put(this._strA[1], G.wire, G.knots);
+    }
+    if (on) for (const A of this._strA) A.needsUpdate = true; return hit;
   }
   // 눈송이: 카메라 둘레 상자 안에서 되풀이
   _flakes(n) {

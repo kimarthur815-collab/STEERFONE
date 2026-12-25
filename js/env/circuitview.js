@@ -2,7 +2,7 @@
 // 타이어 벽(벨트 덮개)·콘크리트 벽(광고판) + 철망, 관중석, 피트 건물·피트 길, 육교 광고판, 제동 거리 판, 출발선·그리드 칸
 // 물리 평면 (X, Y, 높이 Z) → three.js (x = X, y = Z, z = -Y). 값은 임시값 (README '임의로 정한 것')
 import * as THREE from 'three';
-import { EDGE } from '../circuit.js';
+import { EDGE, footbridge } from '../circuit.js';
 
 export const CV = {
   wallH: 1.0, tireDepth: 1.15, concreteDepth: 0.55, pitWallH: 1.15, // 벽 높이·두께 (m)
@@ -385,8 +385,7 @@ export function buildCircuit(track, terrain, mat, { fence = true } = {}) {
 
   // 7) 육교 (뒷직선 가운데): 길 위 7m, 양쪽 벽 바깥 탑, 앞뒤 현수막
   {
-    const c = E.corners.find((k) => k.item === 9) || E.corners[Math.floor(E.corners.length / 2)];
-    const i = idxAt(track, (c.s0 + c.s1) / 2 - 120), L = E.bar[0][i] + 2, Rr = E.bar[1][i] + 2;
+    const { i, left: L, right: Rr } = footbridge(track);
     const a = P(i, L), b = P(i, -Rr), len = a.distanceTo(b), mid = a.clone().add(b).multiplyScalar(0.5);
     const br = new THREE.Group(); br.position.set(mid.x, track.z[i], mid.z); br.rotation.y = Math.atan2(-(b.z - a.z), b.x - a.x);
     const deck = new THREE.Mesh(new THREE.BoxGeometry(len, 1.6, 3), mat({ color: 0x9aa0a8, roughness: 0.5, metalness: 0.4 }));

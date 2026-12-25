@@ -4,6 +4,7 @@ import * as THREE from 'three';
 const _m = new THREE.Matrix4(), _mi = new THREE.Matrix4(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3();
 export class Verlet {
   static walls = null; // (도시 v0.197) (x, z, 반지름, 담을 배열) → 둘레의 부딪히는 기둥들 (js/scene.js가 넣음): 튕겨 나간 몸이 건물 속으로 안 들어가게
+  static over = null; // (v0.242) (x, z, 높이) → 머리 위에 있는 단단한 것 { fix(점, 굵기) } 또는 null: 날아간 몸이 터널 천장·들보를 뚫지 않게 (js/scene.js가 넣음)
   constructor() { this.pull = 26; this.drag = 9; this.far = 3; } // 물리 자리로 당기는 세기 · 같은 빠르기로 맞추는 세기 · 이보다(m) 멀면 바로 옮김
   // dt초: 무게·땅(말이 선 자리의 기운 면)·관절. c = 말의 물리 자리 (몸이 여기서 너무 멀어지지 않게 살살 당김)
   step(car, dt) {
@@ -11,6 +12,7 @@ export class Verlet {
     this.t += dt; this.acc = Math.min(0.1, this.acc + dt);
     _v.copy(car.position).sub(this.cp).divideScalar(dt); this.cp.copy(car.position); if (_v.lengthSq() < 6400) this.cv.lerp(_v, 0.5); // 말의 물리 빠르기 (끌려 멈추는 건 물리가 정함 — 몸도 같이)
     const CV = this.cv, W = Verlet.walls && Verlet.walls(car.position.x, car.position.z, this.far + 1, this._w || (this._w = []));
+    const U = Verlet.over && Verlet.over(car.position.x, car.position.z, car.position.y);
     _m.compose(car.position, car.quaternion, _v.set(1, 1, 1)); _mi.copy(_m).invert();
     while (this.acc >= h) {
       this.acc -= h;
@@ -36,6 +38,7 @@ export class Verlet {
           _v.y += pen; X[i].copy(_v.applyMatrix4(_m));
           if (it === 6) { const o = O[i], fr = 0.035; o.x += (X[i].x - o.x) * fr; o.z += (X[i].z - o.z) * fr; o.y += (X[i].y - o.y) * 0.8; } // 끌리는 마찰
         }
+        if (U && it > 4) for (let i = 0; i < n; i++) U.fix(X[i], this.rad[i]);
         if (W && it === 6) for (const w of W) for (let i = 0; i < n; i++) { const p = X[i], ex = p.x - w.x, ez = p.z + w.y, r = w.r + this.rad[i], d = ex * ex + ez * ez; if (d < r * r && p.y > w.z && p.y < w.z + w.h) { const f = r / (Math.sqrt(d) || 1e-6); p.x = w.x + ex * f; p.z = ez * f - w.y; } }
       }
     }

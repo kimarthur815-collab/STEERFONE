@@ -230,10 +230,10 @@ export class Driver {
       this.hopT = Math.max(0, (this.hopT || 0) - 1 / 240);
       if (blk && !this.hopT && !c.out && !(c.downT > 0) && v > 14 && B.g >= HORSE.cost && blkA > 4 && blkA < 6 + v * 0.35 && (v - Math.max(0, blk.u)) * 1.3 > blkA + 1) {
         const m = (i + Math.round((v * 1.6) / t.seg)) % N;
-        if (t.tx[i] * t.tx[m] + t.ty[i] * t.ty[m] > 0.985) { boost = true; this.hopT = 3; }
+        if (t.tx[i] * t.tx[m] + t.ty[i] * t.ty[m] > 0.985 && !this._low(v * 1.6 + 8, 5.4)) { boost = true; this.hopT = 3; }
       } else if (beside && P.go && P.a < 14 && !this.hopT && !c.out && !(c.downT > 0) && B.g >= HORSE.cost) { // (v0.206 제칠 때: 뛸 때마다 빨라지니까 앞차 옆에서 뜀 — 내려앉을 자리(1.5초 뒤)가 길 안일 때만)
         const T = (2 * HORSE.v) / G, far = (c.u + HORSE.push) * T, m = (i + Math.round(far / t.seg)) % N, x = c.x + ch * far - sh * c.v * T - t.x[m], y = c.y + sh * far + ch * c.v * T - t.y[m];
-        if (Math.abs(y * t.tx[m] - x * t.ty[m]) < t.roadHalf - 1) { boost = true; this.hopT = 1.7; }
+        if (Math.abs(y * t.tx[m] - x * t.ty[m]) < t.roadHalf - 1 && !this._low(far + 8, 5.4)) { boost = true; this.hopT = 1.7; }
       }
     }
     if (c.kind === 'rc') { // (v0.135) AI RC카: 게이지가 가득이고 앞 4~22m에 따라잡는 차가 있으면 거대화
@@ -248,7 +248,7 @@ export class Driver {
     if (c.kind === 'sled') { // (v0.142) AI 썰매: 앞을 막은 느린 차 위로 날아감 (한 번 날면 8초 쉼)
       this.hopT = Math.max(0, (this.hopT || 0) - 1 / 240);
       this.flyT = Math.max(0, (this.flyT || 0) - 1 / 240);
-      if (!this.hopT && !!blk && blkA > 5 && blkA < 24 && v > 16 && v > blk.u - 0.5 && !c.out && !(c.skyT > 0) && B.g >= SLED.start + SLED.drain * SLED.ai) { this.hopT = 8; this.flyT = SLED.ai; } // (v0.152 꾹 눌러 날기: AI는 ai초 동안 누름)
+      if (!this.hopT && !!blk && blkA > 5 && blkA < 24 && v > 16 && v > blk.u - 0.5 && !c.out && !(c.skyT > 0) && B.g >= SLED.start + SLED.drain * SLED.ai && !this._low((v + 6) * (SLED.ai + SLED.up + SLED.down) + 10, SLED.h + 2)) { this.hopT = 8; this.flyT = SLED.ai; } // (v0.152 꾹 눌러 날기: AI는 ai초 동안 누름)
       boost = this.flyT > 0 && (c.skyT > 0 || this.flyT >= SLED.ai - 0.05);
       if (c.sky > 0.3) { follow = Infinity; if (!P) this.side *= 0.99; }
     }
@@ -293,6 +293,8 @@ export class Driver {
     return out;
   }
 
+  // (v0.242) 앞 len m 안 머리 위에 길에서 h m보다 낮은 것(신호등·터널 천장)이 있나 — 있으면 안 뛰고 안 낢. 막힌 동안은 0.2초에 한 번만 다시 봄
+  _low(len, h) { const c = this.car, O = this.track.over; if (!O) return false; if (this.lowT > 0) { this.lowT--; return true; } if (O.low(c.trackS, len, c.trackD, h)) { this.lowT = 48; return true; } return false; }
   // (v0.215) 코너에서 가끔 드리프트 → 이번 스텝 핸들 (+ = 오른쪽), 안 하면 null. (tx, ty): 레이싱 라인에서 지금 따라갈 점
   _drift(others, i, v, tx, ty) {
     const c = this.car, t = this.track, S = AI.drift, N = t.count, m = Math.max(1, Math.round(10 / t.seg)), D = this.dr;

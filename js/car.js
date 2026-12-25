@@ -6,6 +6,7 @@
 
 import { Damage, DMG, spark } from './damage.js';
 import { Tumble, TUMBLE } from './tumble.js';
+import { OVER } from './over.js'; // (v0.242 머리 위 것)
 import { towStep } from './sled/tow.js'; // (v0.149)
 import { FIRE } from './ult/sport.js'; // (필살기: 불에 탐)
 import { iceGrip } from './ult/sled.js'; // (필살기 '빙판': 언 땅)
@@ -158,7 +159,9 @@ export const RUNNER = { highT: 35, minV: 14, bump: 2, drag: 0.2, pow: 0.1, cost:
 export const STEAL = { cost: 1, dur: 6, ahead: 30, behind: 12, side: 2.4, keep: 0.6, pass: 1.2, up: 4.6, door: 1.1, kick: 2.5, wait: 3, come: 1.4, roll: 26 }; // (v0.155 wait: 시간이 다 돼도 공중·나는 중이면 더 기다리는 최대 초) // (v0.154 door·kick: 끝날 때 마라토너가 운전석 옆으로 뛰어내리는 자리 m·옆 빠르기 m/s)
 // (v0.152 사용자 "날기 눌러서 부스터처럼 쓰게 … 꾹 눌러서 게이지 형태로 … 게이지 좀 적게") 누르면 떠오르고(start만큼 씀), 꾹 누르는 동안 높이 떠서 1초에 drain씩 닳음 → 떼거나 다 쓰면 cruise초 뒤 내려옴
 //   dur = 살짝 눌렀을 때 가장 짧게 나는 시간 (up 떠오름 + cruise + down 내려옴). 가득 찬 게이지로 약 4.5초 (예전엔 4초 × 2번)
-export const SLED = { start: 0.15, drain: 0.3, cruise: 0.2, dur: 1.7, ai: 1.6, h: 3.6, up: 0.7, down: 0.8, drag: 0.12, look: 1.5, over: 1.2, climb: 26, sink: 13, hold: 4 };
+export const SLED = { start: 0.15, drain: 0.3, cruise: 0.2, dur: 1.7, ai: 1.6, h: 3.6, up: 0.7, down: 0.8, drag: 0.12, look: 1.5, over: 1.2, climb: 26, sink: 13, hold: 4,
+  // (v0.242) 머리 위 것에 닿을 때 [앞 m, 발밑에서 높이 m, 옆 반 m]: 루돌프의 코·뿔·목·등 · duck 이만큼(m)까지 걸리면 고개를 숙여 지나감 · crash 이보다 깊으면 정면으로 박고 떨어짐 (매달린 신호판은 lamp) · push 눌리는 빠르기 · back 지나간 뒤 돌아오는 빠르기 m/s · slow 쿵 할 때 잃는 빠르기 (세기 1마다) · ahead 이만큼 초 앞까지 보고 dip m/s로 미리 숙임
+  top: [[0.98, 2.0, 0.2], [0.6, 2.5, 0.36], [0.1, 1.75, 0.3], [-0.6, 1.5, 0.34], [-1.0, 1.45, 0.34]], duck: 0.5, crash: 1.25, lamp: 0.5, push: 34, back: 6, slow: 0.03, ahead: 0.16, dip: 7 };
 // (오토바이, 사용자 결정) 빠르고 잘 서고 잘 꺾지만 약함. 윌리 = 가속 두 번 꾹: 게이지가 남은 동안 앞바퀴를 들고 급가속(force), 앞차에 닿으면 밟고 넘어감 / 기본 효과 발차기 = 3초 옆에 있던 탈것을 저절로 참
 //   윌리: dur 가득 찬 게이지로 쓰는 초 · rise 앞바퀴가 다 들리는 초 · push 밟고 넘을 때 그 차보다 빨라지는 m/s · over 그 차 지붕 위 여유 m · hop 가장 낮게 떠도 이만큼 m (v0.162 낮은 RC카를 넘을 때도 한 바퀴 돌 틈이 있게) · pass 넘는 동안 안 부딪히는 초 · top 탈것마다 지붕 높이 m
 //     turn: 윌리 중 핸들이 덜 꺾이는 정도 (사용자 결정 '조금 덜 꺾임') · trod: 밟힌 차가 느려지는 초 (사용자 결정 '잠깐 느려짐', 손상은 없음)
@@ -404,7 +407,7 @@ export class Car {
     const floor = (x, y) => { q.px = x0; q.py = y0; q.bridge = !!(track.bridge && track.bridge[q.i]); q.gapS = null; return gr.at(x, y, q, G, zNow).h; }, x0 = this.x, y0 = this.y, inn = Math.abs(q.d) < track.wallAt(q.i);
     const C = track.skyIn ? track.skyIn(track, x0, y0, q, w, zNow) : null; // (도시: 건물이 너무 높아서 넘지 않고 늘 낮게 뜸. v0.235 난간은 넘어가고 건물 벽에만 막힘 — 예전엔 길·골목 안에서만)
     const pit = !!C && C.lo > q.z + 0.4 && q.z < zNow, on = inn && q.z < zNow + 0.5 && !(C && C.e > 50) && !pit, f = on ? q.z : Math.max(floor(x0, y0), C ? C.lo : -1e9); // (pit: 지하로 내려가는 길의 옹벽을 넘는 중 → 바닥은 바깥 땅)
-    if (this.skyB === null || this.skyB === undefined) { this.skyB = this._skyF = f; this._skyV = 0; this._skyN = 0; this._skyTop = []; this._skyH = 0; }
+    if (this.skyB === null || this.skyB === undefined) { this._skyLow = 0; this.skyB = this._skyF = f; this._skyV = 0; this._skyN = 0; this._skyTop = []; this._skyH = 0; }
     if (on && !deckOver(track, this._skyS, zNow)) this._skyS = q.s; // (마지막으로 길 위였던 자리: 고가에서 날아 내려가도 복귀는 그 자리로)
     const top = (x, y, r) => { let t = -1e9; if (ob) for (const o of ob.near(x, y, r, L)) if (!o.soft && !(C && o.r < 0.3) && !(track.skyMax && o.h > track.skyMax)) t = Math.max(t, o.z + o.h); return t; };
     // 앞길 훑기 (1초에 20번): 지금 도는 만큼 휘어진 길을 따라 [시각, 넘어야 할 높이]
@@ -430,8 +433,7 @@ export class Car {
     want = Math.min(want, S.climb + Math.max(0, fv)); this._skyV += clamp(want - this._skyV, -70 * dt, 110 * dt);
     if (Math.abs(f - this.skyB) < 0.02 && want <= fv + 0.1) { this.skyB = f; this._skyV = fv; } else this.skyB += this._skyV * dt;
     const lo = f - S.h * k * 0.8; if (this.skyB < lo) { this.skyB = Math.min(lo, this.skyB + 30 * dt); this._skyV = Math.max(this._skyV, fv); } // (v0.235 낮은 땅에서 높은 도로 위로 날아들 때 한 번에 1.5m 솟던 것 → 빠르게 이어서)
-    this.z = this.skyB + S.h * k;
-    if (C && on && track.tunnel) { const s = q.s + (x0 - q.cx) * q.tx + (y0 - q.cy) * q.ty /* (비탈 위에 떠 있으면 q.s가 1m씩 끊겨서 떨렸음) */, a = track.tunnel[0] - s, b = s - track.tunnel[1], e = Math.max(a, b); if (e < 40) this.z = Math.min(this.z, Math.max(track.roof - 3 + Math.max(0, e) * 0.15, this.zGl - 30 * dt)); } // (도시 터널: 천장 밑으로)
+    this.z = this.skyB + S.h * k; q.px = x0; q.py = y0; if (this._ceil(dt, track, q, zNow)) return this._skyFall(track, q, (this.z - zNow) / dt); // (v0.242 머리 위 것 — 예전엔 도시 터널에서만 천장 밑으로 소리 없이 낮춰 줬음)
     let a = vx, b = vy; const stop = (nx, ny) => { const o = a * nx + b * ny; if (o > 0) { a -= nx * o; b -= ny * o; } }; // (nx, ny) 쪽으로 더 못 감
     if (Math.abs(q.d) > TUMBLE.far * 0.9) stop(q.nx * Math.sign(q.d), q.ny * Math.sign(q.d)); // (너무 멀리는 못 감)
     if (C && C.e > 0) {
@@ -449,6 +451,31 @@ export class Car {
     if (this.skyT > 0) return false;
     this.skyB = null; const from = this._skyS, down = deckOver(track, from, this.z); if (on && this.z < q.z + 0.6) { if (down) this.fell = { s: from, t: 12 }; return false; }
     this.goOut(down || deckOver(track, q.s, this.z) ? from : q.s, track, false); this.tumble.v[2] = Math.min(0, this._skyV); return true;
+  }
+  // (v0.242) 나는 썰매가 머리 위 것에 닿음 (js/over.js): 살짝 걸릴 것은 미리 고개를 숙여 지나가고, 조금 깊으면 쿵 하고 눌리며 느려짐. 정면으로 박으면 true (_skyFall). q: 가까운 길 (px·py = 찾은 점), zNow: 바로 전 높이
+  _ceil(dt, track, q, zNow) {
+    const O = track.over, S = SLED, near = O ? O.near(q, this.x, this.y, 9) : null, was = this._skyLow || 0, z = this.z, z1 = z - was; let low = was, hit = 0, deep = 0, soon = 0, at = null; this.ceilCd = Math.max(0, (this.ceilCd || 0) - dt);
+    if (near) {
+      const ch = Math.cos(this.heading), sh = Math.sin(this.heading), vx = this.u * ch - this.v * sh, vy = this.u * sh + this.v * ch;
+      for (const o of near) { if (o.t < OVER.away) continue; const vt = o.box ? vx * o.tx + vy * o.ty : vx * q.tx + vy * q.ty, far = Math.min(8, Math.abs(vt) * S.ahead); let fore = 0; // far: 이만큼 앞까지 봄 · fore: 앞에서 걸릴 깊이
+        for (const [f, u, w] of S.top) for (const l of [w, -w]) {
+          const x = this.x + f * ch - l * sh, y = this.y + f * sh + l * ch; let gap, b, t; // gap: 길 방향으로 남은 거리 (0 밑이면 바로 밑) · b 밑면 · t 윗면
+          if (o.box) { const dx = x - o.x, dy = y - o.y, e = -dx * o.ty + dy * o.tx; if (e < o.d0 || e > o.d1) continue; const c = dx * o.tx + dy * o.ty; gap = (vt < 0 ? c : -c) - o.a; if (gap < -2 * o.a) continue; b = o.z0; t = o.z1; }
+          else { const ox = x - q.px, oy = y - q.py, al = ox * q.tx + oy * q.ty, s = q.s + al; gap = Math.max(vt < 0 ? s - o.s1 : o.s0 - s, 0); if (vt < 0 ? s < o.s0 : s > o.s1) continue; b = O.top(o, q.d + ox * q.nx + oy * q.ny, q.z + q.gz * al); t = o.roof ?? b + o.thick; }
+          const lap = z1 + u - b; if (lap <= 0 || z1 + 0.4 > t || gap > far) continue; // lap: 걸린 깊이
+          if (gap > 0 || o.soft) fore = Math.max(fore, lap); else if (lap > hit) { hit = lap; at = o; }
+        }
+        if (at === o) deep = Math.max(hit, fore); else if (o.soft || fore <= S.duck) soon = Math.max(soon, fore); }
+    }
+    if (at && deep > (at.kg ? S.lamp : S.crash)) { this.z = z1; return true; }
+    low = at ? low + Math.min(hit, S.push * dt) : soon ? low + Math.min(soon, S.dip * dt) : low - S.back * dt; this._skyLow = low = Math.max(0, Math.min(low, S.h * this.sky)); this.z = z - low;
+    const v = at && !(this.ceilCd > 0) ? Math.max(deep > S.duck ? 2.5 + (deep - S.duck) * 14 : 0, was < 0.001 ? (z - zNow) / dt : 0) : 0; // 부딪힌 세기: 걸린 깊이 · 밑에서 솟던 빠르기
+    if (v > 1.5) { this.touched = true; this.ceilCd = 0.35; this.ceilV = Math.min(9, v); this.u *= 1 - S.slow * this.ceilV; this.kickL = (this.kickL || 0) - this.ceilV * 0.25; if (this.dmg && !this.remote) this.dmg.hit(this.ceilV, 1, 0, 1, 0); this.overs = (this.overs || 0) + 1; this.overAt = { o: at, dv: this.ceilV, x: this.x + 0.6 * Math.cos(this.heading), y: this.y + 0.6 * Math.sin(this.heading), z: this.z + 2.3 }; }
+    return false;
+  }
+  // 날다가 정면으로 박음: 날기가 끝나고 3D 강체로 (부딪힘은 js/tumble.js _over가 셈)
+  _skyFall(track, q, vz) {
+    const from = this._skyS ?? q.s; this.skyT = 0; this.skyHold = false; this.skyB = null; this._skyLow = 0; this.goOut(track.decks && deckOver(track, q.s, this.z) ? from : q.s, track, false); this.out.hop = true; this.tumble.v[2] = clamp(vz, -8, 4); return true;
   }
   // 게이지: 시간·슬립스트림·드리프트로 참
   _fill(dt, sp, k = 1) {
@@ -744,7 +771,7 @@ export class Car {
       this.zGl = this.z; this.z = q.z;
       if (this.skyT > 0) { // (v0.142 썰매) 끊긴 자리 위에선 안 내려옴
         this.skyT = Math.max(0, this.skyT - dt); if (track.gap && this.skyT < SLED.down + 0.1 && Math.abs(q.d) < track.wallHalf + 1 && (track.inGap((q.s + Math.max(0, this.u) * (SLED.down + 0.2)) % track.length) || track.inGap(q.s))) this.skyT = Math.min(SLED.down + 0.1, this.skyT + 3.5 * dt);
-        if (this.autoReturn || !track.ground) this.z += SLED.h * this.sky; else if (this._glide(dt, track, q)) { this.fly(dt, track, inp); return; }
+        if (this.autoReturn || !track.ground) { this.z += SLED.h * this.sky; q.px = this.x; q.py = this.y; if (this.zGl === undefined || this.sky < 0.02) this._skyLow = 0; if (track.ground && this._ceil(dt, track, q, this.zGl)) { this._skyFall(track, q, (this.z - this.zGl) / dt); this.fly(dt, track, inp); return; } } else if (this._glide(dt, track, q)) { this.fly(dt, track, inp); return; }
         this.surface = 0; this.slam = 0;
       }
       grade = this.skyT > 0 && Math.abs(q.d) > track.wallHalf ? 0 : q.gz * (ch0 * q.tx + sh0 * q.ty); // 차가 향한 쪽의 기울기 (+ = 오르막)
@@ -901,7 +928,7 @@ export class Car {
     this.skid = hb ? 1 : 0; // (화면: 뒷바퀴 연기·자국 — 미끄럼 정도는 scene에서 속도로도 봄)
     this.rpm += (Math.min(shown, p.redline + 100) - this.rpm) * Math.min(1, dt * (dead ? 3 : 14));
 
-    this.hit = 0;
+    this.hit = this.ceilV || 0; this.ceilV = 0; // (v0.242 나는 썰매가 천장에 쿵 — 위 _ceil)
     this.railHit = null; // 이번 스텝 가드레일: 'dent' | 'break' (소리용)
     if (this.breach && (this.breach.t -= dt) <= 0) this.breach = null;
     if (track) {
@@ -994,8 +1021,8 @@ export class Car {
     this._railT = track; tb.onRail = this._railCb || (this._railCb = (side, s, vn, csp, info) => this._railHit3d(this._railT, side, s, vn, csp, info)); // (v0.205 _railT: 맵을 바꾼 뒤에도 처음 맵의 가드레일을 부수던 것)
     const v0x = tb.v[0], v0y = tb.v[1];
     this.railHit = null; this.hit = 0; // (v0.192 여기서 지움 — 예전엔 아래에서 지워서 점프 틈 벽·맵 밖 가드레일에 박아도 흔들림·소리가 없었음)
-    tb.step(dt, track, this.p.mass);
-    tb.pose(this);
+    tb.flat = this.downT > 0; tb.step(dt, track, this.p.mass);
+    tb.pose(this); if (tb.hitO && tb.hitO.new) { tb.hitO.new = false; if (tb.hitO.dv > 1.5) { this.overs = (this.overs || 0) + 1; this.overAt = tb.hitO; if (tb.hitO.dv > 4) o.hitCd = 0; /* (스친 바로 뒤에 정면으로 닿은 것도 셈) */ } } // (v0.242 머리 위 것에 부딪힘 — 그림·소리)
     // (v0.074) 틈으로 떨어짐 → 3초 뒤 틈 앞으로. 떨어졌거나 아직 틈 위면 손상 없음 (못 넘어 건너편 끝에 박아도 시간 손해만)
     const gq = tb._q;
     // (v0.095) 말이 제 점프로 점프대 틈 위에 들어섬 → 점프대에서 뛴 것과 같은 규칙으로 (못 넘으면 3초 뒤 틈 앞)
@@ -1013,14 +1040,14 @@ export class Car {
     o.hitCd -= dt;
     for (const h of tb.hits) if (!h[4]) { this.touched = true; break; } // (v0.047) 가드레일·벽·나무에 닿음
     if (tb.hits.length && o.hitCd <= 0) {
-      const [f, l, sp, k, ground] = tb.hits.reduce((a, b) => (b[2] > a[2] ? b : a));
+      const [f, l, sp, k, ground, hu] = tb.hits.reduce((a, b) => (b[2] > a[2] ? b : a));
       const hs = this.legs || this._kind === 'bike';
       this.hit = hs && ground ? 0 : sp; // (말은 네 발로 내려앉음: 땅에 닿는 건 부딪힘이 아님)
       if (!ground) this.slam = Math.max(this.slam || 0, sp);
       o.hitCd = 0.15;
       const L = Math.hypot(f, l) || 1;
       if (this.dmg && !this.remote && !ground && !safe) this.dmg.hit(sp * k, f, l, f / L, l / L);
-      if (!ground && sp > 2.5) this._spark(this.x + Math.cos(this.heading) * f - Math.sin(this.heading) * l, this.y + Math.sin(this.heading) * f + Math.cos(this.heading) * l, this.z + 0.4, tb.v[0], tb.v[1], Math.min(1, sp / 15));
+      if (!ground && sp > 2.5) this._spark(this.x + Math.cos(this.heading) * f - Math.sin(this.heading) * l, this.y + Math.sin(this.heading) * f + Math.cos(this.heading) * l, this.z + (hu || 0.4), tb.v[0], tb.v[1], Math.min(1, sp / 15));
     }
     // v0.046 구르기 손상 (사용자 결정 '크게' — 예전엔 땅에 수직으로 박힌 세기만 세고 한 번 나간 동안 15%까지라 시속 140km로 굴러도 약 4%):
     //   몸통이 땅에 끌리고 부딪혀 잃은 운동 에너지만큼 → 시속 100km로 구르면 약 35%, 150km면 약 70% (바퀴로 미끄러진 건 안 닳음)
@@ -1184,6 +1211,7 @@ export class Car {
     }
     if (!found) return;
     if (this.skyT > 0) { // (v0.142 하늘을 나는 썰매: AI·막 떠오를 때) 코스 가장자리에서 부드럽게 막힘 (부딪힘·손상 없음)
+      if (pen > 2.5) return; // (v0.242 이미 멀리 나가 있으면 한 번에 끌어오지 않고 그대로 떨어짐 → 복귀)
       this.x -= nx * pen; this.y -= ny * pen; const a = this.u * ch - this.v * sh, b = this.u * sh + this.v * ch, o = Math.max(0, a * nx + b * ny), c = a - nx * o, d = b - ny * o; this.u = c * ch + d * sh; this.v = -c * sh + d * ch; return;
     }
     this.touched = true;

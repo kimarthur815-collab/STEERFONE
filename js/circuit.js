@@ -371,6 +371,12 @@ export function buildCircuitTerrain(track, edge, { cell = 6, margin = 700, reach
   return { x0, y0, cell, nx, ny, h, heightAt, roadDist, base: circuitBase, near, nearI };
 }
 
+// 뒷직선 가운데 육교: 코스 자리 · 양쪽 끝 (길 가운데에서 m) · 상판 밑과 위 (길 위 m) · 앞뒤 반폭 — 그림 js/env/circuitview.js, 부딪힘 js/over.js
+export function footbridge(track) {
+  const E = track.edge, N = track.count, c = E.corners.find((k) => k.item === 9) || E.corners[Math.floor(E.corners.length / 2)], i = ((Math.round(((c.s0 + c.s1) / 2 - 120) / track.seg) % N) + N) % N;
+  return { i, s: track.s[i], left: E.bar[0][i] + 2, right: E.bar[1][i] + 2, z0: 7, z1: 8.6, half: 1.55 };
+}
+
 // 물리용 땅 (terrain.js makeGround와 같은 모양): 벽 안쪽은 도로 높이 + 종류(도로·연석·아스팔트·자갈·풀), 밖은 지형
 export function makeCircuitGround(track, terrain) {
   const edge = track.edge, R = track.roadHalf, N = track.count;
