@@ -198,6 +198,7 @@ function mapRules(track, world) {
     if (S.solid) track.obstacles.add(p.x, p.y, S.r * h, world.terrain.heightAt(p.x, p.y) - 0.5, (p.h || h) + 0.5);
   }
   if (world.cityW) for (const p of world.cityW.solids) track.obstacles.add(p.x, p.y, p.r, p.z, p.h).it = p.it; // 도시: 건물 둘레·기둥·가로등·터널 벽 (it: 박으면 부서질 것)
+  if (world.blockW) for (const p of world.blockW.solids) track.obstacles.add(p.x, p.y, p.r, p.z, p.h); // 네모 세상: 나무·집·문 기둥
   track.air = world.cityW ? world.cityW.air : null; // (나는 썰매만 부딪히는 가게 차양)
   if (world.winterP) for (const p of world.winterP.solids) track.obstacles.add(p.x, p.y, p.r, world.terrain.heightAt(p.x, p.y) - 0.5, p.h + 0.5); // (v0.143) 겨울 산장: 집·등불·전나무·큰 트리
 }
@@ -211,10 +212,23 @@ function snowmenTick(dt, cars) {
   V.respawn(dt, menCars);
 }
 // 도시: 거리 물건·유리벽 부수기 (js/env/cityworld.js). 기기마다 따로 셈
+// 네모 세상: 동전 · 부스트 발판 · 스테이지 문 (js/block/play.js). 이 기기가 셈하는 차만. 소리·반짝임은 화면의 주인 것, 남이 밟은 발판은 멀리서 들리게
+const STG = { t: [0, 0], show: 2, name: [ko('초원'), ko('사막'), ko('바다'), ko('눈산'), ko('밤 도시')], tune: [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 24, 24], first: true, tip: null }; // (tip: 이 기기에서 동전 안내를 봤나 — 처음 먹을 때 한 번만)
+function stageSay(w, k) { const el = $(w ? 'stg2' : 'stg'); el.children[0].textContent = `STAGE ${k + 1}`; el.children[1].textContent = STG.name[k]; el.hidden = false; el.classList.remove('stg-in', 'stg-out'); void el.offsetWidth; el.classList.add('stg-in'); STG.t[w] = STG.show; }
+function stageTick(rdt) { for (const w of [0, 1]) if (STG.t[w] > 0) { STG.t[w] -= rdt; const el = $(w ? 'stg2' : 'stg'); if (STG.t[w] <= 0) el.hidden = true; else if (STG.t[w] < 0.3) el.classList.add('stg-out'); } }
+function blockTick(dt, cars) {
+  const W = world.blockW; if (!W) return; const two = isSplit() ? p2car : null; W.who[0] = player; W.who[1] = two;
+  if (screen === 'grid') { if (STG.first && !SWP.on) { STG.first = false; for (const w of two ? [0, 1] : [0]) { stageSay(w, 0); STG.t[w] += 0.5; } /* (맵 사진이 걷히는 동안만큼 더) */ } return; }
+  W.tick(dt, cars); if (W.sounds.length) S_men.push(...W.sounds.splice(0));
+  for (const e of W.play.tick(dt, cars).splice(0)) { const c = e.c, w = c === player ? 0 : c === two ? 1 : -1;
+    if (e.t === 'coin') { if (w < 0) continue; if (STG.tip === null) { try { STG.tip = localStorage.getItem('steerfone.coinTip') || ''; } catch (err) { STG.tip = '1'; } } if (!STG.tip && !two) { STG.tip = '1'; try { localStorage.setItem('steerfone.coinTip', '1'); } catch (err) { /* 저장 안 되는 브라우저 */ } showTip(ko('동전을 먹으면 게이지가 차요'), 3); } W.coinFx(e.i, c); sfx.play('coin', MIX.coin, 2 ** (STG.tune[e.run] / 12)); }
+    else if (e.t === 'pad') { W.padFx(e.i, c); if (w >= 0) { sfx.play('pad-go', MIX.padGo, 1); buzz([30]); } else S_men.push({ k: 'pad-go', x: c.x, y: c.y, gain: 0.6, rate: 1 }); }
+    else if (w >= 0 && !(race && race.racer(c) && race.racer(c).done)) { stageSay(w, e.k); W.gateFx(e.k, c); sfx.play('stage', MIX.stage, 1); } }
+}
 function cityTick(dt, cars) { const W = world.cityW; if (!W) return; W.tick(dt, cars); if (W.sounds.length) S_men.push(...W.take()); }
 const S_men = [], SOLO_CAR = [player];
 // 길 밖 (덜컹 소리·진동·화면 떨림): 해안은 도로 밖(갓길 포함), 서킷은 풀(연석·아스팔트 탈출로는 도로) — 맵 밖은 땅 종류로 따로
-const offRoad = (c) => !(c.sky > 0.2) && !track.city && (track.edge ? (c.out ? c.out.kind > 0 : c.surface === 1) : Math.abs(c.trackD) > track.roadHalf + (track.wide && c.hint >= 0 ? track.wide[c.hint] : 0));
+const offRoad = (c) => !(c.sky > 0.2) && !track.city && !(track.block && !c.out) && (track.edge ? (c.out ? c.out.kind > 0 : c.surface === 1) : Math.abs(c.trackD) > track.roadHalf + (track.wide && c.hint >= 0 ? track.wide[c.hint] : 0));
 // 하루 중 때: 레이스는 내 진행에 맞춰 늦은 오후(0) → 중간에 노을(0.5) → 푸른 저녁(1). 자유 주행·메뉴는 노을 무렵 고정
 const FREE_TOD = 0.47; // (임시값: 해가 수평선에 막 닿는 무렵)
 const RACE_TOD_END = 0.5; // 레이스 끝 = 해가 수평선에 닿는 노을 (밤 없음, 사용자 결정 v0.017)
@@ -598,7 +612,7 @@ function startGame(tut = false) { // tut: (v0.075) 튜토리얼 — 자유 주�
   wrongT = wrongT2 = 0;
   SND.startT = 0; SND.beepN = 0; SND.fin = false; SND.pass.clear(); SND.brk = 0; SND.wallT = 0; SND.gear = '';
   startSound(tut ? 'sport' : menu.car); // 시동
-  if (world.winterView) world.winterView.resetMen(); if (world.cityW) world.cityW.reset();
+  if (world.winterView) world.winterView.resetMen(); if (world.cityW) world.cityW.reset(); if (world.blockW) world.blockW.reset();
   if (track.rails) track.rails.reset(); // 새 판: 가드레일 다시 멀쩡하게
   freshCars();
   if (tut || menu.mode === 'free') {
@@ -651,7 +665,7 @@ function beginRace(msg, myId) {
   ghostStop();
   jumpReset(); // (v0.074 레이스: 첫 바퀴 첫 점프)
   SND.startT = 0; SND.beepN = 0; SND.fin = false; SND.pass.clear(); SND.brk = 0; SND.wallT = 0; SND.gear = '';
-  if (world.winterView) world.winterView.resetMen(); if (world.cityW) world.cityW.reset();
+  if (world.winterView) world.winterView.resetMen(); if (world.cityW) world.cityW.reset(); if (world.blockW) world.blockW.reset();
   if (track.rails) track.rails.reset();
   swapClear(); // (v0.150 자리 뺏기를 풀고 나서 차 종류를 정함)
   freshCars();
@@ -797,7 +811,7 @@ function reactShow(k, r, jump, boost = 0) {
   el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
   RX.t[k] = jump ? Math.max(0, ST.out - lightsT) + START.show : START.show;
 }
-function reactHide() { for (const id of ['react', 'react2']) { const el = $(id); if (el) el.hidden = true; } RX.t[1] = RX.t[2] = 0; }
+function reactHide() { STG.first = true; STG.t[0] = STG.t[1] = 0; for (const id of ['stg', 'stg2']) $(id).hidden = true; for (const id of ['react', 'react2']) { const el = $(id); if (el) el.hidden = true; } RX.t[1] = RX.t[2] = 0; }
 function reactTick(dt) {
   for (const k of [1, 2]) {
     if (RX.t[k] <= 0) continue;
@@ -2520,7 +2534,7 @@ function sounds(now, dt, offroad, hit) {
       e.robot = !!c.robotOn; e.jumps = c.jumps || 0; SND.ev.set(c, e);
     }
     base['pass-by'] = MIX.pass; base.transform = MIX.transform; base['jump-land'] = MIX.jumpLand; base['jump-air'] = MIX.jumpAir;
-    if (S_men.length) S.push(...S_men.splice(0, 6)); base['snow-poof'] = MIX.poof; base['fire-on'] = MIX.fireOn; base['throw-grab'] = MIX.thGrab; base['throw-swing'] = MIX.thSwing; base['throw-land'] = MIX.thLand; base['ice-on'] = MIX.iceOn; base['eject-rev'] = MIX.ejRev; base['eject-go'] = MIX.ejGo; base['eject-boom'] = MIX.ejBoom; base['eject-land'] = MIX.ejLand; base['c4-stick'] = MIX.c4Stick; base['c4-beep'] = MIX.c4Beep; base['rush-on'] = MIX.ruOn; base['rush-go'] = MIX.ruGo; base['rush-off'] = MIX.ruOff; base['rush-step'] = MIX.ruStep; base['raid-up'] = MIX.rdUp; base['raid-shot'] = MIX.rdShot; base['raid-lock'] = MIX.rdLock; base['raid-mis'] = MIX.rdMis; base['raid-boom'] = MIX.rdBoom; base['raid-down'] = MIX.rdDown; base['volt-charge'] = MIX.voCharge; base['volt-go'] = MIX.voGo; base['volt-zap'] = MIX.voZap; base['volt-pop'] = MIX.voPop;
+    if (S_men.length) S.push(...S_men.splice(0, 6)); base['snow-poof'] = MIX.poof; base['pad-go'] = MIX.padGo; base['fire-on'] = MIX.fireOn; base['throw-grab'] = MIX.thGrab; base['throw-swing'] = MIX.thSwing; base['throw-land'] = MIX.thLand; base['ice-on'] = MIX.iceOn; base['eject-rev'] = MIX.ejRev; base['eject-go'] = MIX.ejGo; base['eject-boom'] = MIX.ejBoom; base['eject-land'] = MIX.ejLand; base['c4-stick'] = MIX.c4Stick; base['c4-beep'] = MIX.c4Beep; base['rush-on'] = MIX.ruOn; base['rush-go'] = MIX.ruGo; base['rush-off'] = MIX.ruOff; base['rush-step'] = MIX.ruStep; base['raid-up'] = MIX.rdUp; base['raid-shot'] = MIX.rdShot; base['raid-lock'] = MIX.rdLock; base['raid-mis'] = MIX.rdMis; base['raid-boom'] = MIX.rdBoom; base['raid-down'] = MIX.rdDown; base['volt-charge'] = MIX.voCharge; base['volt-go'] = MIX.voGo; base['volt-zap'] = MIX.voZap; base['volt-pop'] = MIX.voPop;
     for (const e of S.splice(0, 12)) {
       const dx = e.x - fc.x, dy = e.y - fc.y, d = Math.hypot(dx, dy);
       if (d > (e.far || 80)) continue; // (far·hear: 큰 폭발은 멀리서도 들림)
@@ -2953,6 +2967,7 @@ function tickFrame(now) {
     while (acc >= STEP) { savePrev(); physics(STEP); acc -= STEP; }
     if (world.winterView) snowmenTick(dt * RW.k, race ? allCars : SOLO_CAR); // (v0.143)
     if (world.cityW) cityTick(dt * RW.k, race ? allCars : SOLO_CAR);
+    if (world.blockW) blockTick(dt * RW.k, race ? allCars : SOLO_CAR);
     if (screen === 'grid') {
       if (!TEST.hold && !SWP.on) lightsT += dt;
       const n = Math.min(5, Math.floor(lightsT) + 1);
@@ -3055,7 +3070,7 @@ function tickFrame(now) {
   if (hudT <= 0) { hud(); hudT = 1 / 20; }
   ultHud(rdt);
   if (tipTimer > 0 && (tipTimer -= rdt) <= 0) $('tip').classList.add('off');
-  reactTick(rdt); // (v0.051 반응 판)
+  reactTick(rdt); stageTick(rdt); // (v0.051 반응 판)
 }
 
 // 부품 알림 (v0.040 사용자 요청 "부서지면 부위에 따라 어디 부서졌다 잠깐 말해주면서 패널티 알려주게"): 내 차만, 3.5초, 많아야 3개

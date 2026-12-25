@@ -57,7 +57,7 @@ export class HerdView {
   clear() { this.cars.clear(); this.hits.clear(); this.shake = this.near = 0; if (this.mesh) for (const m of this.mesh) { m.count = 0; m.visible = false; } }
 
   update(list, dt, W) {
-    this.t += dt; const T = W.track, N = [0, 0]; let near = 0; this.dust = T.winter ? DUST.snow : T.desert ? DUST.red : T.city ? DUST.city : DUST.road;
+    this.t += dt; const T = W.track, N = [0, 0]; let near = 0; const h0 = T.dust && list.find(([g, v]) => g && v && g.horse && (v.ult || v.herd)); this.dust = h0 ? T.dust(h0[1].x, h0[1].y) : T.winter ? DUST.snow : T.desert ? DUST.red : T.city ? DUST.city : DUST.road;
     list.forEach(([g, v], k) => {
       if (g && g.horse && !this.mesh) this._build(g.kit); // (말이 나오는 판에서만 — 출발 전에 만들어 둠)
       const live = g && v && !v.gone && g.horse && (v.ult || v.herd); let E = this.cars.get(k); if (!live) { if (E) this.cars.delete(k); return; }

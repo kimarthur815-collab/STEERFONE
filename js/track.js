@@ -66,8 +66,9 @@ export class Track {
     // (v0.116 사막) desert: 사막 협곡 맵 (화면이 바다·숲 대신 협곡을 그림), railGaps: 처음부터 없는 가드레일 [{ side 0 왼쪽·1 오른쪽, s0, s1 }] (지름길 구멍)
     this.desert = !!def.desert;
     this.winter = !!def.winter; // (v0.143) 겨울 산장
+    this.block = !!def.block; // (네모 세상) 갓길 블록도 포장
     this.city = !!def.city; this.decks = def.decks || []; this.tunnel = def.tunnel || null; // (도시) decks: 고가 구간 [[s0, s1]], tunnel: 천장이 있는 구간 [s0, s1]
-    this.skyIn = def.skyIn || null; this.skyLow = def.skyLow || 0; this.roof = def.roof || 0; // (도시) skyIn: 나는 썰매가 막히는 자리 (js/city.js citySky). 난간은 넘어가고 빌딩은 못 넘음 — 꼭대기가 skyLow보다 낮은 것(옹벽)만 넘음. roof: 터널 천장 높이
+    this.skyIn = def.skyIn || null; this.skyLow = def.skyLow || 0; this.roof = def.roof || 0; this.skyMax = def.skyMax || 0; // (네모 세상) skyMax: 이보다 키가 큰 것은 날아서 넘지 않음 · (도시) skyIn: 나는 썰매가 막히는 자리 (js/city.js citySky). 난간은 넘어가고 빌딩은 못 넘음 — 꼭대기가 skyLow보다 낮은 것(옹벽)만 넘음. roof: 터널 천장 높이
     this.railGaps = def.railGaps || []; this.cuts = def.cuts || null; // (v0.207) cuts: 지름길마다 AI가 다니는 길 [{ mu 땅 접지 m/s², path [[x, y]…] }] (js/ai.js)
     this.terrainOpts = def.terrain || null;
     // 1) 촘촘한 꺾은선 (높이 없으면 0)
@@ -252,7 +253,7 @@ export class Track {
   // 노면: 0 = 도로, 1 = 도로 밖(벽 안쪽). i(표본)를 주면 서킷 연석·아스팔트 탈출로도 도로
   surface(d, i = -1) {
     const ad = Math.abs(d);
-    if (ad <= this.roadHalf || this.city) return 0; // (도시: 갓길도 포장 — 안 미끄럽고 흙도 없음)
+    if (ad <= this.roadHalf || this.city || this.block) return 0; // (도시·네모 세상: 갓길도 포장 — 안 미끄럽고 흙도 없음)
     if (this.wide && i >= 0 && this.wide[i] > 0 && ad <= this.roadHalf + this.wide[i]) return 0; // (v0.143 얼음길)
     const e = this.edge;
     if (e && i >= 0) { const side = d >= 0 ? 0 : 1; if (ad <= this.roadHalf + Math.max(e.kerb[side][i], e.asph[side][i])) return 0; }

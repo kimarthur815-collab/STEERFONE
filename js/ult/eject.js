@@ -14,7 +14,7 @@ const V = THREE.Vector3, rand = (a, b) => a + Math.random() * (b - a), clamp = (
 const JET = { dir: [0.06, 0.16, 1], outer: { len: 2.6, w: 0.15, c0: [3.6, 1.05, 0.14], c1: [1.8, 0.18, 0.012] }, core: { len: 1.5, w: 0.066, c0: [3.2, 4.4, 8.6], c1: [1.6, 0.9, 2.2] }, beads: 5, gap: 0.24 };
 const PIECES = ['splitter', 'door_l', 'door_r', 'hood', 'mirror_l', 'mirror_r', 'skirt_r', 'bumperR'];
 const _a = new V(), _b = new V(), _c = new V(), _d = new V(), _d2 = new V(), P = {}, Q = {};
-const dustOf = (T) => (T.winter ? [0.84, 0.90, 0.98] : T.desert ? [0.60, 0.395, 0.245] : T.city ? [0.62, 0.67, 0.75] : [0.62, 0.58, 0.52]);
+const dustOf = (T, v) => (T.dust ? T.dust(v.x, v.y) : T.winter ? [0.84, 0.90, 0.98] : T.desert ? [0.60, 0.395, 0.245] : T.city ? [0.62, 0.67, 0.75] : [0.62, 0.58, 0.52]);
 // 보기의 정확한 코스 거리 (hint는 표본 번호라 칸마다 튐)
 const sOf = (v, T) => { const i = v.hint >= 0 ? Math.min(T.count - 1, Math.round(v.hint)) : 0; return T.s[i] + (v.x - T.x[i]) * T.tx[i] + (v.y - T.y[i]) * T.ty[i]; };
 
@@ -85,14 +85,14 @@ export class EjectView {
   }
   // 박차고 나가는 순간: 불길·연기·먼지 고리
   _go(g, v, vel, W, T) {
-    const fx = W.fx.main, c = dustOf(T), ch = Math.cos(v.heading), sh = Math.sin(v.heading), y0 = W.ground(v.x, -v.y, v.z), rx = v.x - 0.9 * ch, rz = -(v.y - 0.9 * sh);
+    const fx = W.fx.main, c = dustOf(T, v), ch = Math.cos(v.heading), sh = Math.sin(v.heading), y0 = W.ground(v.x, -v.y, v.z), rx = v.x - 0.9 * ch, rz = -(v.y - 0.9 * sh);
     for (let i = 0; i < 46 * this.k; i++) { const s = rand(1.2, 3), a = rand(-0.7, 0.7), o = rand(3, 13); fx.smoke.emit(rx, y0 + 0.25 + s * 0.34, rz, vel.x * rand(0.3, 0.7) - Math.cos(v.heading + a) * o, rand(0.4, 2.2), vel.z * rand(0.3, 0.7) + Math.sin(v.heading + a) * o, rand(0.6, 1.4), 0.4, s, 0.62, 0.62, 0.64, 0.085, 0.02); }
     for (let i = 0; i < 34 * this.k; i++) { const a = Math.random() * 6.283, o = rand(6, 15), s = rand(1.3, 2.8); fx.smoke.emit(v.x + Math.cos(a), y0 + 0.2 + s * 0.32, -v.y + Math.sin(a), vel.x * 0.85 + Math.cos(a) * o, rand(0.1, 0.8), vel.z * 0.85 + Math.sin(a) * o, rand(0.4, 0.9), 0.5, s, c[0], c[1], c[2], 0.09, 0.01); }
     for (let i = 0; i < 40 * this.k; i++) { const h = Math.random(), s = rand(0.2, 0.8), a = rand(-0.8, 0.8), o = rand(3, 12); fx.spark.emit(rx, y0 + 0.08, rz, vel.x * s - Math.cos(v.heading + a) * o, rand(0.6, 5), vel.z * s + Math.sin(v.heading + a) * o, rand(0.2, 0.6), rand(0.014, 0.028), 0.005, 14 + 10 * h, 5 + 6 * h, 1 + 2 * h, 1, 1, y0); }
   }
   // 달리는 빈 오토바이 뒤로 이는 먼지와 불꽃
   _wake(E, g, v, vel, dt, W, T, y0) {
-    if (!(dt > 0)) return; const p = _b.set(0, 0, 0.7).applyMatrix4(g.tilt.matrixWorld), c = dustOf(T), sp = vel.length(), fx = W.fx.main; E.jet += Math.min(26, dt * (30 + sp * 2.4)) * this.k; const dx = vel.x / (sp || 1), dz = vel.z / (sp || 1);
+    if (!(dt > 0)) return; const p = _b.set(0, 0, 0.7).applyMatrix4(g.tilt.matrixWorld), c = dustOf(T, v || { x: p.x, y: -p.z }) /* (빈 오토바이는 제 자리의 땅 색) */, sp = vel.length(), fx = W.fx.main; E.jet += Math.min(26, dt * (30 + sp * 2.4)) * this.k; const dx = vel.x / (sp || 1), dz = vel.z / (sp || 1);
     while (E.jet >= 1) { E.jet -= 1; const sd = Math.random() < 0.5 ? 1 : -1, s = rand(2, 4.2), q = Math.random() * dt, o = sd * rand(0.6, 4), lf = rand(0.7, 1.6); fx.smoke.emit(p.x - vel.x * q, y0 + 0.45, p.z - vel.z * q, vel.x * rand(0.06, 0.2) + dz * o, ((s * 0.5 - 0.45) * 1.6) / (1 - Math.exp(-1.6 * lf)), vel.z * rand(0.06, 0.2) - dx * o, lf, 0.9, s, c[0], c[1], c[2], 0.055, 0.02); if (!v && Math.random() < 0.3) { const h = Math.random(); fx.spark.emit(p.x, y0 + 0.05, p.z, vel.x * rand(0.3, 0.8) + rand(-3, 3), rand(0.5, 4), vel.z * rand(0.3, 0.8) + rand(-3, 3), rand(0.2, 0.5), rand(0.015, 0.03), 0.005, 14 + 10 * h, 5 + 6 * h, 1 + 2 * h, 1, 1, y0); } }
   }
   // 터짐: 불덩이 + 오토바이 부품이 사방으로
@@ -102,7 +102,7 @@ export class EjectView {
   }
   // 새 오토바이에 내려앉음: 눌리며 나는 연기와 먼지
   _thump(g, v, vel, W, T, y0) {
-    const fx = W.fx.main, c = dustOf(T), ch = Math.cos(v.heading), sh = Math.sin(v.heading); for (let i = 0; i < 40 * this.k; i++) { const a = Math.random() * 6.283, o = rand(4, 11), s = rand(1, 2.3), b = i % 2 ? 0.75 : -0.7; fx.smoke.emit(v.x + b * ch, y0 + 0.14 + s * 0.1, -(v.y + b * sh), vel.x * 0.8 + Math.cos(a) * o, rand(0.2, 1), vel.z * 0.8 + Math.sin(a) * o, rand(0.4, 0.9), 0.4, s, c[0], c[1], c[2], 0.10, 0.01); }
+    const fx = W.fx.main, c = dustOf(T, v), ch = Math.cos(v.heading), sh = Math.sin(v.heading); for (let i = 0; i < 40 * this.k; i++) { const a = Math.random() * 6.283, o = rand(4, 11), s = rand(1, 2.3), b = i % 2 ? 0.75 : -0.7; fx.smoke.emit(v.x + b * ch, y0 + 0.14 + s * 0.1, -(v.y + b * sh), vel.x * 0.8 + Math.cos(a) * o, rand(0.2, 1), vel.z * 0.8 + Math.sin(a) * o, rand(0.4, 0.9), 0.4, s, c[0], c[1], c[2], 0.10, 0.01); }
     for (let i = 0; i < 26 * this.k; i++) { const h = Math.random(), s = rand(0.4, 0.9); fx.spark.emit(v.x + rand(-0.3, 0.3), y0 + 0.06, -v.y + rand(-0.3, 0.3), vel.x * s + rand(-4, 4), rand(0.6, 4.5), vel.z * s + rand(-4, 4), rand(0.2, 0.55), rand(0.014, 0.026), 0.005, 14 + 10 * h, 5 + 6 * h, 1 + 2 * h, 1, 1, y0); }
   }
   // 한 화면의 1인칭 (js/scene.js — 화면마다). g = 따라가는 오토바이 그림, v = 그 보기. 돌려줌: 눈 자리에 들어온 정도

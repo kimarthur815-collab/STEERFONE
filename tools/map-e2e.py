@@ -188,7 +188,7 @@ def lost(b):
     import io
     from PIL import Image, ImageChops, ImageStat
     pg = page(b, 'lost', BASE + '&map=coast'); pg.click('#lbMain .kb'); pg.click('#mModes [data-v="free"]')
-    for m in ('coast', 'desert', 'winter', 'city'):
+    for m in ('coast', 'desert', 'winter', 'city', 'block'):
         pick(pg, m); at(pg, m, 'free'); pg.wait_for_timeout(800); pg.evaluate("__sf.world.dyn.frozen = true"); shot = lambda: Image.open(io.BytesIO(pg.screenshot())).convert('RGB').resize((64, 36), Image.BOX); a = shot()
         pg.evaluate("() => { const e = __sf.world.renderer.getContext().getExtension('WEBGL_lose_context'); e.loseContext(); setTimeout(() => e.restoreContext(), 300); }"); pg.wait_for_timeout(600); pg.wait_for_function('__sf.ready'); pg.wait_for_timeout(1500)
         d = sum(ImageStat.Stat(ImageChops.difference(a, shot())).mean) / 3; print('lost:', m, '달라진 밝기', round(d, 1)); assert d < 9, (m, d); to_menu(pg)

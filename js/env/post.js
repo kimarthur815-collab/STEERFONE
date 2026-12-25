@@ -360,7 +360,12 @@ void main() {
     col = vec3(src(uv0 + o).r, src(uv0).g, src(uv0 - o).b);
   } else col = src(uv0);
   col = toneCol(col) + textureLod(tBloom, uv0, 0.0).rgb;
+#ifdef LOOK_BLOCK
+  { // 네모 세상: 정한 색이 그대로 보이게 밝은 쪽만 부드럽게 눌러 줌 (0.76까지는 손대지 않음)
+    float p = max(col.r, max(col.g, col.b)); if (p > 0.76) { float n = 1.0 - 0.0576 / (p - 0.52); col = mix(col * (n / p), vec3(n), 1.0 - 1.0 / (0.13 * (p - n) + 1.0)); } gl_FragColor = sRGBTransferOETF(vec4(clamp(col, 0.0, 1.0), 1.0)); }
+#else
   gl_FragColor = sRGBTransferOETF(vec4(ACESFilmicToneMapping(col), 1.0));
+#endif
 #ifdef LOOK_CITY
   { // 도시: 네온 색을 조금 진하게, 어두운 데는 더 어둡게, 가장자리는 살짝 어둡게
     vec3 c = gl_FragColor.rgb; c = clamp(mix(vec3(dot(c, vec3(0.3, 0.55, 0.15))), c, 1.16), 0.0, 1.0); c = mix(c, c * c * (3.0 - 2.0 * c), 0.38);

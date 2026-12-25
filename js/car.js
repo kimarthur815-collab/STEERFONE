@@ -234,7 +234,7 @@ export class Car {
   }
 
   // 부스트 중에 미는 힘 배율 (출발 부스트는 다 같음) (v0.206 스포츠카는 더 세게)
-  get _bst() { const b = !this.boost.on ? 1 : this.launchT > 0 ? BOOST.force : this._kind === 'bike' ? BIKE.force : this._kind === 'sport' ? BOOST.sport : BOOST.force; return this.ultF > 1 ? Math.max(b, this.ultF) + (b > 1 ? ULT_BOTH : 0) : b; } // (필살기로 미는 동안 부스트까지 쓰면 조금 더)
+  get _bst() { const b = !this.boost.on ? 1 : this.launchT > 0 ? (this.padOn ? BOOST.sport : BOOST.force) /* (네모 세상 발판은 더 세게) */ : this._kind === 'bike' ? BIKE.force : this._kind === 'sport' ? BOOST.sport : BOOST.force; return this.ultF > 1 ? Math.max(b, this.ultF) + (b > 1 ? ULT_BOTH : 0) : b; } // (필살기로 미는 동안 부스트까지 쓰면 조금 더)
 
   // (v0.095) 탈것 종류: 'sport' | 'classic' | 'horse' — 말은 몸 크기·땅 성질이 다르고, 떨어질 부품이 없음
   get kind() { return this._kind; }
@@ -268,7 +268,7 @@ export class Car {
   get air() { return this.remote ? !!this.airOn : !!(this.out && this.tumble && this.tumble.air); }
   _spark(x, y, z, vx, vy, k, sx = 0, sy = 0) { if (this.kind === 'rc') spark(x, y, z - 0.15, vx, vy, k * 0.4, sx, sy, 0.4); else if (!this.legs) spark(x, y, z, vx, vy, k, sx, sy); } // (말은 불꽃이 안 튐, RC카는 작게)
 
-  boostReset(g = BOOST.start) { const B = this.boost; B.g = g; B.on = B.was = B.reqWas = B.lock = false; B.robotT = 0; this.robotOn = false; this.launchT = 0; this.penT = 0; this.bigT = 0; this.bashT = 0; this.skyT = 0; this.glT = 0; this.contUsed = false; } // (v0.163 컨티뉴도 새 판마다) // (v0.051 새 판: 출발 부스트·엔진 고장도 없앰 · v0.081 로봇도)
+  boostReset(g = BOOST.start) { const B = this.boost; B.g = g; B.on = B.was = B.reqWas = B.lock = false; B.robotT = 0; this.robotOn = false; this.launchT = 0; this.padOn = false; this.penT = 0; this.bigT = 0; this.bashT = 0; this.skyT = 0; this.glT = 0; this.contUsed = false; } // (v0.163 컨티뉴도 새 판마다) // (v0.051 새 판: 출발 부스트·엔진 고장도 없앰 · v0.081 로봇도)
 
   // (v0.048) 부스트: 켤지 정하고 게이지를 씀 / 안 쓰면 드리프트·슬립스트림·시간으로 채움 (점프는 fly에서)
   //   req = 가속 두 번 누르고 있음, ok = 지금 쓸 수 있음 (가속 꽉·브레이크·사이드 아님·앞으로)
@@ -279,7 +279,7 @@ export class Car {
     if (this.swapHold) { if (!req) this.swapHold = false; req = false; } // (v0.155 뺏으려고 누른 걸 떼기 전엔 그 탈것 능력이 안 켜짐)
     if (this.penT > 0) this.penT = Math.max(0, this.penT - dt);
     if (this.launchT > 0) { // (v0.051) 빠른 출발 부스트: 정해진 시간 동안 (가속을 누르고 있을 때), 게이지는 그대로
-      this.launchT = Math.max(0, this.launchT - dt);
+      this.launchT = Math.max(0, this.launchT - dt); if (!this.launchT) this.padOn = false;
       const was = B.was, g = B.g;
       if (ok && this._skill(dt, req, ok, sp)) B.g = Math.min(B.g, g); // (v0.134) 출발 부스트 중에도 점프·변신·전파·얻어타기가 먹힘 (게이지는 안 참)
       B.on = ok; B.reqWas = req;
@@ -406,7 +406,7 @@ export class Car {
     const pit = !!C && C.lo > q.z + 0.4 && q.z < zNow, on = inn && q.z < zNow + 0.5 && !(C && C.e > 50) && !pit, f = on ? q.z : Math.max(floor(x0, y0), C ? C.lo : -1e9); // (pit: 지하로 내려가는 길의 옹벽을 넘는 중 → 바닥은 바깥 땅)
     if (this.skyB === null || this.skyB === undefined) { this.skyB = this._skyF = f; this._skyV = 0; this._skyN = 0; this._skyTop = []; this._skyH = 0; }
     if (on && !deckOver(track, this._skyS, zNow)) this._skyS = q.s; // (마지막으로 길 위였던 자리: 고가에서 날아 내려가도 복귀는 그 자리로)
-    const top = (x, y, r) => { let t = -1e9; if (ob) for (const o of ob.near(x, y, r, L)) if (!o.soft && !(C && o.r < 0.3)) t = Math.max(t, o.z + o.h); return t; };
+    const top = (x, y, r) => { let t = -1e9; if (ob) for (const o of ob.near(x, y, r, L)) if (!o.soft && !(C && o.r < 0.3) && !(track.skyMax && o.h > track.skyMax)) t = Math.max(t, o.z + o.h); return t; };
     // 앞길 훑기 (1초에 20번): 지금 도는 만큼 휘어진 길을 따라 [시각, 넘어야 할 높이]
     if (C) this._skyTop.length = 0;
     else if (this._skyN-- <= 0) {

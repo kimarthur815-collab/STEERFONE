@@ -1,9 +1,10 @@
-# STEERFONE 인수인계 (v0.240, 2026-12-25)
+# STEERFONE 인수인계 (v0.241, 2026-12-25)
 
 새 대화에서 작업을 이어 갈 때 먼저 읽는 문서. 판마다의 자세한 기록과 사용자 결정은 `README.md` (맨 위 '지금은' 줄, '기록').
 
 ## 다음에 할 것 (v0.181, 2026-12-21 사용자 "인수인계 할 거 잇음 해")
 
+- **네모 세상 맵 (v0.241, 사용자 "약간 8비트처럼 옛날 레이싱 게임 스타일 복셀로 최대한 공들여서 만들어")**: 새 맵 `block`. 사용자 결정·내가 정한 것·어디에 있나는 모두 `docs/handoff-block.md`. **진짜 폰과 HD 4600에서 아직 안 봄** (소프트웨어 그리기로 견주면 다섯 맵 가운데 가장 가벼움)
 - **문제점 9개 (v0.238~, 사용자 "이 게임에 문제점이나 피드백을 찾아 말해봐" → "5는 그냥 주변이랑 본 사람만 멈추게 9 트리포는 유료로 그리고 다 함 해봐")**: 목록·근거·고친 것은 `docs/feedback-9.md`. 아홉 가지 다 함: 1~5·8·9번은 v0.238, 6번(온라인 이름)은 v0.239, 7번(게임패드)은 v0.240
 - **필살기 버그 찾기 · 드리프트 · 폰 도시 길 · 썰매 난간 (v0.235)**:
   - 필살기 (사용자 "버그 없는지 꼼꼼히 찾아 궁극기 위주로"): 고친 것과 규칙은 `docs/handoff-ult.md` 'v0.235에서 고친 것'. 겹쳐 쓰기·결승선·복귀·온라인은 `tests/ultmix.test.mjs`가 지킴
@@ -107,7 +108,7 @@
 - 글은 짧은 말로 (명사 나열 말고 '~해요'). 글 사이에 `·` `—` `→`를 넣지 않음. 유치하지 않게.
 
 ## 지금 있는 것
-- 고르는 맵 4 (이 차례): 사막 협곡 `desert`(처음 맵) · 해안 고가 `coast` · 겨울 산장 `winter` · 도시 `city`(v0.195, `docs/handoff-city.md`) — `js/maps.js` `PLAY_MAPS`. 연습 서킷 `circuit`은 튜토리얼 전용 (`tut: true`, v0.160에 1.4km로 새로 그림, 시험은 `?map=circuit`)
+- 고르는 맵 5 (이 차례): 사막 협곡 `desert`(처음 맵) · 해안 고가 `coast` · 겨울 산장 `winter` · 도시 `city`(v0.195, `docs/handoff-city.md`) · 네모 세상 `block`(v0.241, `docs/handoff-block.md`) — `js/maps.js` `PLAY_MAPS`. 연습 서킷 `circuit`은 튜토리얼 전용 (`tut: true`, v0.160에 1.4km로 새로 그림, 시험은 `?map=circuit`)
 - 탈것 8: 8비트 `bit`(글리치 · 컨티뉴 · 도트 화면, `docs/handoff-bit.md`) · 오토바이 `bike`(윌리 · 공중 회전 · 발차기, `docs/handoff-bike.md`) · 스포츠카 `sport` · 클래식 `classic`(로봇 변신) · 말 `horse`(점프) · 마라토너 `runner`(자리 뺏기) · 루돌프 썰매 `sled`(하늘 날기) · RC카 `rc`(거대화)
 - 방식: 기본 · 그랑프리(맵 2·3개) · 서바이벌 (혼자·2인용·온라인 — 온라인은 `docs/handoff-online-modes.md`), 자유 주행
 - 튜토리얼 (v0.160): 시작하면 연습 서킷을 불러와(`startGame(true)`, 돌아갈 맵은 `TUTBACK`) 달리기 · 드리프트 · 부스트 · 복귀 · 출발 신호 5단계, 단계마다 배울 자리(`js/circuit.js` `TUT_AT`)에 놓음, 끝나면 하던 맵의 메뉴로
@@ -125,6 +126,7 @@
 | 온라인 이름 | `js/names.js` · `js/online.js` — `docs/feedback-9.md` 6번 |
 | 차 물리·탈것 능력 값 | `js/car.js` (맵 밖·공중은 `js/tumble.js`) |
 | 코스·땅·맵 | `js/track.js` `js/terrain.js` `js/maps.js` `js/desert.js` `js/winter.js` `js/circuit.js` |
+| 네모 세상 맵 | `js/block.js` `js/block/*`(규칙·모양) `js/env/block*.js`(그리기) — `docs/handoff-block.md` |
 | 그리기 | `js/scene.js`, `js/env/*` (효과 `wreck.js`, 하늘 `sky.js`, 겨울 `winter*.js`) |
 | RC카 조종하는 사람 | 자리·치임 셈 `js/rc/owner.js`, 모습·튕겨 나갔다 일어나기 `js/rc/operator.js` `FALL`, 5초 카메라 `js/scene.js` `_ownCam` |
 | 탈것 모습 | `js/classic`(앞등 테두리 바로잡기 `lampfix.js`) `js/horse` `js/runner` `js/sled` `js/rc` `js/bike`(이펙트 `fx.js`, 뒷불 빛 꼬리 `trail.js`) `js/bit`(네모 쌓기, `docs/handoff-bit.md`), 드리프트 자세 `js/driftpose.js` |

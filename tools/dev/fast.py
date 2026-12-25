@@ -108,7 +108,7 @@ BACK = """async () => { const B = BF, S = B.S, w = (ms) => new Promise((r) => se
 if __name__ == '__main__':
     import random
     K = ['sport', 'classic', 'horse', 'runner', 'sled', 'rc', 'bike', 'bit']
-    M = ['desert', 'coast', 'winter', 'city']
+    M = ['desert', 'coast', 'winter', 'city', 'block']
     which = sys.argv[1]; seed = int(sys.argv[2]); n = int(sys.argv[3]); R = random.Random(seed)
     with sync_playwright() as p:
         b, g, errs = boot(p, mp=R.choice(M))

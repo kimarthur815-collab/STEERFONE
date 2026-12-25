@@ -8,7 +8,8 @@ const FILES = ['engine-start', 'engine-loop', 'tire-loop', 'wind-loop', 'scrape-
   'boost-start', 'boost-loop', 'exhaust-pop', 'jump-air', 'jump-land', 'splash', 'transform', 'robot-step', 'stomp', 'explosion', 'firework',
   'score-tick', 'score-hit', 'score-win', 'drift-rate', 'slowmo', 'boost-full',
   'horse-step', 'horse-step-b', 'horse-step-soft', 'horse-neigh', 'horse-snort', 'horse-fall', 'rc-loop', 'rc-zap', 'rc-on', 'bells-loop', 'bells-up', 'snow-poof',
-  'bit-loop', 'bit-on', 'bit-shift', 'bit-hit', 'bit-back', 'bit-drop', 'bit-glitch', 'bit-boom', 'bit-build', 'bit-cont']; // (v0.163 8비트 — tools/audio-bit.py) // (v0.131 RC카 — tools/audio-rc.py) · (v0.095 말 — 일레븐랩스)
+  'bit-loop', 'bit-on', 'bit-shift', 'bit-hit', 'bit-back', 'bit-drop', 'bit-glitch', 'bit-boom', 'bit-build', 'bit-cont',
+  'coin', 'pad-go', 'stage']; // (네모 세상 — tools/audio-block.py) // (v0.163 8비트 — tools/audio-bit.py) // (v0.131 RC카 — tools/audio-rc.py) · (v0.095 말 — 일레븐랩스)
 const ULT_FILES = ['ult-full', 'fire-on', 'fire-loop', 'throw-grab', 'throw-swing', 'throw-land', 'herd-loop', 'ice-on', 'ice-loop', 'eject-rev', 'eject-go', 'eject-boom', 'eject-land', 'c4-stick', 'c4-beep', 'rush-on', 'rush-go', 'rush-loop', 'rush-off', 'rush-step', 'raid-up', 'raid-shot', 'raid-lock', 'raid-mis', 'raid-boom', 'raid-down', 'raid-loop', 'volt-charge', 'volt-go', 'volt-loop', 'volt-zap', 'volt-pop']; // (필살기 — tools/audio-ult.py. sfx.ult가 켜져 있을 때만 받음)
 const PAD = 0.25;
 const LOOP = { 'engine-loop': 8.0, 'tire-loop': 0.5, 'wind-loop': 1.9, 'scrape-loop': 1.2, 'offroad-loop': 1.6, 'boost-loop': 2.0, 'rc-loop': 1.0, 'bells-loop': 1.6, 'bit-loop': 1.0, 'fire-loop': 2.0, 'herd-loop': 2.2, 'ice-loop': 2.4, 'rush-loop': 2.4, 'raid-loop': 2.4, 'volt-loop': 2.4 }; // 반복 몸통 길이 (초)
@@ -32,6 +33,7 @@ export const MIX = {
   hoof: 0.5, neigh: 0.6, snort: 0.5, fall: 0.9, // v0.095 말발굽·울음·콧김·쓰러짐
   rcLoop: [0.1, 0.3], zap: 0.7, rcOn: 0.5, // v0.131 RC카 모터 [가만히, 꽉] · 전파 · 켜는 소리
   poof: 0.8, // v0.143 눈사람 펑
+  coin: 0.34, padGo: 0.6, stage: 0.5, // 네모 세상: 동전 · 부스트 발판 · 스테이지 문 (물건이 흩어지는 소리는 8비트의 bit-hit)
   bitLoop: [0.07, 0.2], bitOn: 0.45, bitCont: 0.6, bitFx: { 'bit-shift': 0.3, 'bit-hit': 0.7, 'bit-back': 0.5, 'bit-drop': 0.4, 'bit-glitch': 0.55, 'bit-boom': 0.8, 'bit-build': 0.6 }, // v0.163 8비트 엔진 [가만히, 꽉] · 켜는 소리 · 컨티뉴 · 이펙트
   bells: 0.34, bellsUp: 0.6, // v0.142 썰매 방울 (tools/audio-sled.py)
   ultFull: 0.6, fireOn: 0.85, fire: 0.5, thGrab: 0.95, thSwing: 0.8, thLand: 1.0, herd: 0.95, iceOn: 1.0, ice: 0.42, ejRev: 0.62, ejGo: 0.95, ejBoom: 1.15, ejLand: 0.8, c4Stick: 0.95, c4Beep: 0.5, ruOn: 0.85, ruGo: 0.85, rush: 0.8, ruOff: 0.8, ruStep: 0.75, rdUp: 0.8, rdShot: 0.34, rdLock: 0.4, rdMis: 0.6, rdBoom: 0.95, rdDown: 0.8, raid: 0.5, voCharge: 0.85, voGo: 1.0, voZap: 0.85, voPop: 0.85, volt: 0.55, // 필살기: 게이지가 다 참 · 불이 확 붙음 · 타는 소리 · 로봇이 움켜쥠 · 넘김 · 던져진 차가 떨어짐 · 말 떼 땅울림 · 땅이 얼어붙음 · 얼음 위 찬 바람

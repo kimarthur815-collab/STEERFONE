@@ -146,7 +146,7 @@ export function towStep(c, dt, track, react = true) {
 
   // --- 도시: 건물 벽·터널 벽 (v0.236 예전엔 루돌프가 벽에 박으면 썰매만 벽을 뚫고 10m 나갔다가 뒤로 옮겨졌음) ---
   if (s.wt > 0) s.wt -= dt;
-  if (track && track.city && track.obstacles) for (let n = 0; n < 2; n++) { const O = n ? (s.air ? track.air : null) : track.obstacles; if (O) for (const o of O.near(s.x, s.y, T.half + 0.15, s.ob || (s.ob = []))) {
+  if (track && (track.city || track.block) && track.obstacles) for (let n = 0; n < 2; n++) { const O = n ? (s.air ? track.air : null) : track.obstacles; if (O) for (const o of O.near(s.x, s.y, T.half + 0.15, s.ob || (s.ob = []))) {
     if (o.r < 0.3 || o.z > s.z + 1.2 || o.z + o.h < s.z + 0.3) continue; const dx = s.x - o.x, dy = s.y - o.y, l = Math.hypot(dx, dy) || 1, nx = dx / l, ny = dy / l, vn = s.vx * nx + s.vy * ny, mv = Math.min(o.r + T.half + 0.15 - l, 0.04 + Math.max(0, -vn) * dt);
     s.x += nx * mv; s.y += ny * mv; s.wt = 0.15; if (vn < 0) { s.vx -= 1.1 * vn * nx; s.vy -= 1.1 * vn * ny; s.w *= 0.98; } } }
   // --- 줄은 이보다 더 안 늘어남 ---

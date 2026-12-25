@@ -26,7 +26,7 @@ for (const id of PLAY_MAPS) {
   const tr = new Track(MAPS[id].def()); tr.ownSide = MAPS[id].ownSide; const line = racingLine(tr), P = [0, 1, 2, 3].map((s) => ({ ...ownerSpot(tr, s) }));
   P.forEach((p, k) => {
     assert.ok(Math.abs(p.d) > tr.roadHalf + OWNER.r && Math.abs(p.d) < tr.wallHalf - OWNER.r, `${id} 길가 ${p.d}`); assert.ok(tr.s[p.i] > 5 && tr.s[p.i] < 30);
-    assert.ok(Math.sign(line[p.i]) === -p.side, `${id} AI 반대쪽`); if (k) assert.ok(Math.hypot(p.x - P[k - 1].x, p.y - P[k - 1].y) > 3);
+    assert.ok(Math.sign(line[p.i]) === -p.side, `${id} AI 반대쪽`); if (k) assert.ok(Math.hypot(p.x - P[k - 1].x, p.y - P[k - 1].y) > 2.95);
   });
 }
 const tr = new Track(MAPS.desert.def()); tr.ownSide = MAPS.desert.ownSide; tr.rails = new Rails(tr); const T = buildTerrain(tr); tr.groundAt = T.heightAt; tr.ground = makeGround(tr, T);

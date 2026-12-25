@@ -21,6 +21,7 @@ import { makeSnowGround, NIGHT, SOFT_GLSL } from './env/winterground.js';
 import { WinterView } from './env/winterview.js';
 import { winterRoad } from './env/winterroad.js';
 import { CityWorld } from './env/cityworld.js';
+import { BlockWorld, blockGantry } from './env/blockworld.js';
 import { Verlet } from './horse/verlet.js';
 import { reach, push, around, crashAngle } from './env/citycam.js';
 import { dprFor, pickQuality, DynRes } from './env/quality.js';
@@ -588,14 +589,15 @@ export class World {
   }
   *_build(canvas, track, { from = null, quiet = false, later = false } = {}) {
     this.track = track; this._off = quiet; this._later = later; this.opponents = [];
-    this.Q = pickQuality(); if (track.city) this.Q = CityWorld.tier(this.Q); // (도시: 해 그림자 없음 · 가는 네온이 안 깜빡이게 가장자리 다듬기)
+    this.Q = pickQuality(); if (track.city) this.Q = CityWorld.tier(this.Q); if (track.block) this.Q = BlockWorld.tier(this.Q); // (도시: 해 그림자 없음 · 가는 네온이 안 깜빡이게 가장자리 다듬기)
     // (v0.044) 서킷: 바다 없는 들판 + 벽 안쪽 평평 (js/circuit.js), 해는 낮에 고정 (사용자 결정 '낮 고정')
     this.circuit = !!track.edge;
     this.desert = !!track.desert; // (v0.116) 사막 협곡: 바다·숲·풀 없음, 땅은 js/desert.js, 해는 한낮 → 노을 (사용자 결정)
     this.winter = !!track.winter; // (v0.143) 겨울 산장: 밝은 밤 (달을 해 자리에 고정)
     this.city = !!track.city; // 도시: 비 오는 밤 — 땅·길·건물·하늘 모두 js/env/cityworld.js
-    if (later) { if (this.city) CityWorld.early(this.Q); else if (!this.desert && !this.winter) soon('leaf', this.Q.trees.leafTex); }
-    this._fix = this.circuit ? SUN_FIXED : this.winter ? WINTER.moon : this.city ? CityWorld.SUN : null; this._glow = null;
+    this.block = !!track.block; // 네모 세상: 하늘·땅·길·물건 모두 js/env/blockworld.js
+    if (later) { if (this.city) CityWorld.early(this.Q); else if (!this.desert && !this.winter && !this.block) soon('leaf', this.Q.trees.leafTex); }
+    this._fix = this.circuit ? SUN_FIXED : this.winter ? WINTER.moon : this.city ? CityWorld.SUN : this.block ? BlockWorld.SUN : null; this._glow = null;
     const r = from ? from.renderer : new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.baseDpr = dprFor(this.Q, window.devicePixelRatio || 1, window.innerWidth, window.innerHeight); // (v0.175 픽셀 수 한계)
     if (!quiet) r.setPixelRatio(this.baseDpr);
@@ -648,12 +650,12 @@ export class World {
     yield* this._buildCar(from);
     yield 0.86;
     this.post = new Post(r, scene, this.camera, this.sky, {
-      samples: Q.samples, fxaa: Q.fxaa, flat: true, meterMinY: 0.3, bloomDiv: Q.bloomDiv || 1, look: this.city ? 'CITY' : '', quick: !!Q.quick,
+      samples: Q.samples, fxaa: Q.fxaa, flat: true, meterMinY: 0.3, bloomDiv: Q.bloomDiv || 1, look: this.city ? 'CITY' : this.block ? 'BLOCK' : '', quick: !!Q.quick,
     });
     yield 0.9;
     this._buildNav();
     this.rigs = [{}]; this.rigIdx = 0; this.split = false; // (v0.042) 카메라·미니맵 묶음: 0 = 1P, 1 = 2P (한 화면 2인용)
-    this.dyn = new DynRes(Q, () => this.resize(), true, track.city ? 'city' : track.winter ? 'winter' : track.desert ? 'desert' : track.edge ? 'circuit' : 'coast');
+    this.dyn = new DynRes(Q, () => this.resize(), true, track.city ? 'city' : track.block ? 'block' : track.winter ? 'winter' : track.desert ? 'desert' : track.edge ? 'circuit' : 'coast');
     this.viewRoll = 0; // 폰 한 대 모드: 폰을 돌린 만큼 카메라를 같이 돌림 (rad)
     this.time = 0;
     this.tod = 0.47; // 하루 중 때 (0 늦은 오후 ~ 0.5 해가 수평선 ~ 1 푸른 저녁)
@@ -1325,7 +1327,7 @@ export class World {
     let bx0 = Infinity, bx1 = -Infinity, by0 = Infinity, by1 = -Infinity;
     for (let i = 0; i < tr.count; i++) { bx0 = Math.min(bx0, tr.x[i]); bx1 = Math.max(bx1, tr.x[i]); by0 = Math.min(by0, tr.y[i]); by1 = Math.max(by1, tr.y[i]); }
     this.bbox = [bx0, bx1, by0, by1];
-    if (this.city) { this.coastDist = () => 0; this.forestInfo = null; this.groundMat = null; this.ocean = null; this.ground = this.farGround = { cull() {}, children: [] }; return; }
+    if (this.city || this.block) { this.coastDist = () => 0; this.forestInfo = null; this.groundMat = null; this.ocean = null; this.ground = this.farGround = { cull() {}, children: [] }; return; }
     const fcx = (bx0 + bx1) / 2, fcy = (by0 + by1) / 2;
     this.coastDist = this.circuit ? () => CIRCUIT_INLAND : this.desert || this.winter ? () => 0 : undefined; // (서킷: 늘 내륙 — 해송·사이프러스, 사막: 나무 없음)
     const forestTex = forestDensityTexture(fcx, fcy, this.coastDist); yield;
@@ -1367,6 +1369,7 @@ export class World {
       this.cityW = new CityWorld(this); yield* this.cityW.build(); this.railView = this.cityW.view.rails;
       this.gantry = buildGantry(this.track, this.terrain, (o) => addLampPools(new THREE.MeshStandardMaterial(o), this.lampU)); this.scene.add(this.gantry); return;
     }
+    if (this.block) { this.blockW = new BlockWorld(this); yield* this.blockW.build(); this.railView = this.blockW.rails; this.gantry = blockGantry(this.track); this.scene.add(this.gantry); return; } // 네모 세상
     if (this.circuit) { // (v0.044) 서킷: 아스팔트·연석·탈출로·자갈·벽·철망·관중석·피트·육교 (js/env/circuitview.js)
       const c = buildCircuit(this.track, this.terrain, (o) => addLampPools(new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, ...o }), this.lampU), { fence: (this.Q.base || this.Q.name) !== 'low' });
       this.scene.add(c);
@@ -1527,7 +1530,7 @@ export class World {
 
   *_buildTrees() {
     // (v0.161 사용자 "좀 늦게 불러와지는 버그") 사막·겨울 맵엔 숲 나무가 한 그루도 없는데 나무 모양·먼 나무 그림을 매번 다 만들고 있었음 → 안 만듦 (불러오기 약 40% 짧아짐)
-    const Q = this.Q, QT = Q.trees, T = this.terrain, bare = !!(this.desert || this.winter || this.city);
+    const Q = this.Q, QT = Q.trees, T = this.terrain, bare = !!(this.desert || this.winter || this.city || this.block);
     const kit = (this.treeKit = new TreeKit(this.renderer, { bare, leafTex: QT.leafTex, impCell: QT.impCell, a2c: Q.samples > 0, impBlend: QT.impBlend !== false, leafDensity: QT.leafDensity || 1, midDensity: QT.midDensity, later: true })); yield* kit.steps;
     if (!bare) for (const m of [...Object.values(kit.bark), ...Object.values(kit.leaf), ...Object.values(kit.bark1), ...Object.values(kit.leaf1)]) addLampPools(m, this.lampU, 'lamp-tree');
     yield; const [fine, mid, coarse] = Q.far;
@@ -1557,7 +1560,7 @@ export class World {
     this._frustum = new THREE.Frustum();
     this._pv = new THREE.Matrix4();
     this._pv2 = new THREE.Matrix4();
-    if (this.circuit || this.city) { this.grass = null; this.props = null; return; } // (서킷: 깎은 잔디는 땅 색으로, 덤불·바위 없음)
+    if (this.circuit || this.city || this.block) { this.grass = null; this.props = null; return; } // (서킷: 깎은 잔디는 땅 색으로, 덤불·바위 없음)
     if (this.winter) { // (v0.143) 겨울 산장: 집·등불·전나무·눈사람·큰 트리·눈송이·산타 썰매
       this.grass = null; this.props = null;
       this.winterView = new WinterView(this.winterP, heightAt, (m) => addLampPools(m, this.lampU, 'lamp-winter'), { Q, renderer: this.renderer, time: this.shared.uTime }); this.scene.add(this.winterView.group);
@@ -1717,7 +1720,7 @@ export class World {
     const h = calm ? JUMP_CAM.fov : this.hFov + (CF.fov + BIKE_CAM.fov * bk) * this._spd3 + (6 * this._fovKick + BOOST_FEEL.fov * this._bst) * gentle, vMax = CF.vMax + BOOST_FEEL.vMax * this._bst;
     if (!this.pick && (Math.abs(h - (this._hNow || 0)) > 0.04 || vMax !== this._vMax)) { this._hNow = h; this._vMax = vMax; this._applyFov(h, vMax); }
     const hz = this.post.haze.uniforms;
-    hz.uBlur.value = on ? CF.blur * Math.pow(this._spd3, 1.2) + BOOST_FEEL.blur * this._bst : 0;
+    hz.uBlur.value = on ? (CF.blur * Math.pow(this._spd3, 1.2) + BOOST_FEEL.blur * this._bst) * (this.block ? 0.22 : 1) /* 네모 세상은 네모가 또렷하게 보이는 게 멋이라 조금만 */ : 0;
     hz.uBlurIn.value = CF.blurIn;
     // (v0.049) 세게 부딪힘: 번쩍 + 가장자리 색 갈라짐 (그 화면만 — 2인용은 반쪽마다)
     const CF2 = CRASH_FEEL, hitV = dash && dash.hit ? dash.hit : 0;
@@ -1871,7 +1874,7 @@ export class World {
       this.cam.position.copy(this.car.worldToLocal(wp));
       this._camLift = 0;
     } else if (opt.crash && !(fm && fm.bike && fm.down)) { // (v0.049 큰 사고 슬로모션) 차 옆 앞에서 차를 보며 천천히 돎 — 왼쪽·오른쪽은 사고마다
-      const CC = opt.crash.held ? HELD_CAM : CRASH_FEEL.cam; if (this.city && !(this._cwA && this._cwA.k <= opt.crash.k)) this._cwA = this._crashAngle(CC, opt.crash.side); if (this._cwA) this._cwA.k = opt.crash.k; // (도시: 빌딩 밖에서 깨진 창이 보이게)
+      const CC = opt.crash.held ? HELD_CAM : CRASH_FEEL.cam; if ((this.city || this.block) && !(this._cwA && this._cwA.k <= opt.crash.k)) this._cwA = this._crashAngle(CC, opt.crash.side); if (this._cwA) this._cwA.k = opt.crash.k; // (도시: 빌딩 밖에서 깨진 창이 보이게)
       const th = this._cwA ? this._cwA.from + this._cwA.turn * opt.crash.k : opt.crash.side * (CC.from + CC.turn * opt.crash.k);
       this.cam.position.set(CC.r * Math.sin(th), CC.h, CC.r * Math.cos(th)); // (차 기준: 각 0 = 바로 뒤)
       this.cam.rotation.set(-Math.atan2(CC.h - 0.6, CC.r), th, 0); // 차 가운데를 봄
@@ -1934,7 +1937,8 @@ export class World {
   }
   // (도시) 사고 카메라: 방금 깬 벽이 있으면 그 벽을 마주 보는 쪽에서
   _crashAngle(CC, side) {
-    const v = this._cwV || (this._cwV = new THREE.Vector3()), h = this.cityW.view.life.brk.last; let wall = null; this.car.updateMatrixWorld(true);
+    const v = this._cwV || (this._cwV = new THREE.Vector3()); if (this.block) { this.car.updateMatrixWorld(true); return crashAngle((a) => this.blockW.camFree(this.car.localToWorld(v.set(CC.r * Math.sin(a), CC.h, CC.r * Math.cos(a))), this.car.position), side, CC.from, CC.turn); } // (네모 세상: 난간과 구경꾼에 안 가리게)
+    const h = this.cityW.view.life.brk.last; let wall = null; this.car.updateMatrixWorld(true);
     if (h && this.cityW.U.uTime.value - h.t < 1.5 && h.p.distanceTo(this.car.position) < 9) { v.copy(h.n).transformDirection(new THREE.Matrix4().copy(this.car.matrixWorld).invert()); wall = Math.atan2(v.x, v.z); }
     return crashAngle((a) => this._wallFree(v.set(CC.r * Math.sin(a), CC.h, CC.r * Math.cos(a))), side, CC.from, CC.turn, wall);
   }
@@ -2036,6 +2040,7 @@ export class World {
     this.use(); if (this._once && !this.renderer.warm) { const L = this._once; this._once = null; for (const o of L) o.frustumCulled = false; this.render(dt, ms, second); for (const o of L) o.frustumCulled = true; return; }
     if (!second) { this.time += dt; this.dyn.frame(ms); this._frameNo = (this._frameNo || 0) + 1; }
     if (this.cityW) { this.cityW.render(dt, second); return; } // 도시는 하늘·빛·젖은 길 거울을 따로
+    if (this.blockW) { this.blockW.render(dt, second); return; } // 네모 세상도
     let light = lightAt(this.tod); if (this.winter) light = this._moonL || (this._moonL = { ...light, ground: NIGHT.moon, sun: NIGHT.sun }); // (v0.143 달빛)
     this.scene.updateMatrixWorld();
     const camPos = this.camera.getWorldPosition(this._v3 || (this._v3 = new THREE.Vector3()));

@@ -31,7 +31,7 @@ export class ThrowView {
 
   update(list, dt, W, expo = 0.387) {
     this.t += dt; let n = 0; const T = W.track;
-    this.dust = T.winter ? SNOW : T.desert ? RED : ROAD; this.U.uC.value.set(1, 0.55, 0.0).multiplyScalar(0.72 / Math.max(0.05, expo));
+    const h0 = T.dust && list.find(([g, v]) => g && v && (v.th || v.hd)); this.dust = h0 ? T.dust(h0[1].x, h0[1].y) : T.winter ? SNOW : T.desert ? RED : ROAD; this.U.uC.value.set(1, 0.55, 0.0).multiplyScalar(0.72 / Math.max(0.05, expo));
     list.forEach(([g, v], k) => {
       if (!g || !v || v.gone) { this.cars.delete(k); return; }
       // 노리는 차 위의 세모 (게이지가 다 차고 던질 차가 있을 때)

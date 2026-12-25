@@ -10,6 +10,7 @@
 .bitui #hud .keys kbd, .bitui .bpad button.on, .bitui #soloBtns button:active { text-shadow:none !important; }
 /* 굵은 숫자 */
 .bitui #hud :is(#speed, .tw-rank b, .react b, .drate b, #retire b, #retire2 b, #wrong span, #bitCont b) { --q:calc(var(--n3) / 12); font:400 var(--n3)/1 var(--bold) !important; text-shadow:var(--q) 0 0 var(--k), calc(var(--q) * -1) 0 0 var(--k), 0 var(--q) 0 var(--k), 0 calc(var(--q) * -1) 0 var(--k), var(--q) var(--q) 0 var(--k); }
+.bitui #hud :is(#stg, #stg2) b { font:400 calc(62 * var(--h))/1 var(--bold) !important; text-shadow:calc(4 * var(--h)) calc(4 * var(--h)) 0 var(--k); } .bitui #hud :is(#stg, #stg2) small { font:400 calc(26 * var(--h))/1 var(--bold) !important; text-shadow:calc(2 * var(--h)) calc(2 * var(--h)) 0 var(--k); }
 .bitui #hud #speed { --q:calc(var(--n4) / 12); font:400 var(--n4)/.86 var(--bold) !important; }
 .bitui #hud :is(#drift b, #endCd b, #gear, #gear b, #lapBox b, .p2-lap b, .w-who b, .elim, #own b, #own2 b, #own i, #own2 i, #retire i, #retire2 i, #corner b) { font:400 var(--n2)/1 var(--bold) !important; }
 .bitui #hud :is(.tw-rank span, .p2-lap span, #drift small, #drift em, .drate em, .drate i, .dmg-num b, .dmg-num i, #lapBox span, #freeHud b) { font:400 var(--n1)/1 var(--bold) !important; } .bitui #hud :is(#meter.horse, #meter.runner) #gear { font-size:var(--n1) !important; }

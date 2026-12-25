@@ -91,7 +91,7 @@ export class Boom {
   }
   // 둥글게 퍼지는 먼지 · 불꽃 · 돌조각 · 연기 꼬리를 끄는 불붙은 조각
   _bits(p, vel, W, k) {
-    const fx = W.fx.main, T = W.track, D = T.winter ? [0.72, 0.76, 0.84] : T.desert ? [0.52, 0.37, 0.25] : [0.36, 0.34, 0.32], n = (x) => Math.round(x * this.q * k), far = W._far && W._far(p, 240); if (far) return;
+    const fx = W.fx.main, T = W.track, D = T.dust ? T.dust(p.x, -p.z).map((c) => c * 0.75) : T.winter ? [0.72, 0.76, 0.84] : T.desert ? [0.52, 0.37, 0.25] : [0.36, 0.34, 0.32], n = (x) => Math.round(x * this.q * k), far = W._far && W._far(p, 240); if (far) return;
     this.U.uDust.value.fromArray(D); for (let i = 0, N = n(66); i < N && this.L.length < MAX; i++) { const a = (i / N) * TAU + rand(-0.06, 0.06), s = rand(15, 31), sz = rand(3.2, 6.4), x = p.x + Math.cos(a) * 1.6, z = p.z + Math.sin(a) * 1.6; this.L.push({ x, y: p.y + 0.5, z, vx: vel.x + Math.cos(a) * s, vz: vel.z + Math.sin(a) * s, t: -rand(0, 0.05), size: 1.6, s1: sz, m: 1, tilt: 0, rate: 1, a: rand(0.16, 0.34), flash: 2, seed: Math.random(), life: rand(0.9, 1.9), g: p.y }); }
     for (let i = 0; i < n(120); i++) { const a = Math.random() * TAU, u = Math.random(), s = rand(8, 34), h = Math.random(); fx.spark.emit(p.x, p.y + 0.6, p.z, vel.x * 0.7 + Math.cos(a) * s * (1 - u * 0.6), rand(3, 22) * (0.4 + u), vel.z * 0.7 + Math.sin(a) * s * (1 - u * 0.6), rand(0.5, 1.5), rand(0.03, 0.07), 0.01, 18 + 10 * h, 6 + 6 * h, 1.2 + 2 * h, 1, 1, p.y); }
     for (let i = 0; i < n(46); i++) { const a = Math.random() * TAU, s = rand(4, 20), z = rand(0.03, 0.12), c = rand(0.03, 0.12); fx.chip.emit(p.x + Math.cos(a), p.y + 0.3, p.z + Math.sin(a), vel.x * 0.7 + Math.cos(a) * s, rand(5, 17), vel.z * 0.7 + Math.sin(a) * s, rand(1.4, 2.8), z, z, c, c, c, 1, 1, p.y + 0.02); }

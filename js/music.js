@@ -6,6 +6,7 @@ export const MAP_MUSIC = {
   circuit: 'audio/bgm/circuit.mp3', // (사용자 "서킷 다시 만들어 너무 빨라": 140 → 105 BPM으로 다시 만듦)
   winter: 'audio/bgm/winter.mp3',
   city: 'audio/bgm/city.mp3', // (프로그램으로 만든 104 BPM 신스웨이브: tools/city-bgm.py)
+  block: 'audio/bgm/block.mp3', // (직접 지은 116 BPM 옛날 게임기 소리 곡: tools/block-bgm.py)
 };
 export const DEFAULT_MUSIC = MAP_MUSIC.desert;
 export function musicFor(mapId) { return MAP_MUSIC[mapId] || DEFAULT_MUSIC; }

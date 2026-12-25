@@ -39,7 +39,7 @@ def newpage(b, name, url, **kw):
     pg = b.new_context(locale='ko-KR', storage_state=SEEN, **kw).new_page(); pg.set_default_timeout(60000)
     pg.on('console', lambda m: m.type == 'error' and 'wss://' not in m.text and 'favicon' not in m.text and errs.append(f'{name} {m.text[:260]}')); pg.on('pageerror', lambda e: errs.append(f'{name} {str(e)[:200]} {str(e.stack)[:500]}')); pg.goto(url, wait_until='domcontentloaded'); return pg
 with sync_playwright() as p:
-    b = p.chromium.launch(executable_path='/usr/bin/google-chrome', headless=True, args=ARGS); U = 'http://127.0.0.1:8000/index.html?peer=127.0.0.1:9000&q=min&map=' + R.choice(['coast', 'desert', 'winter', 'city']) + ALL
+    b = p.chromium.launch(executable_path='/usr/bin/google-chrome', headless=True, args=ARGS); U = 'http://127.0.0.1:8000/index.html?peer=127.0.0.1:9000&q=min&map=' + R.choice(['coast', 'desert', 'winter', 'city', 'block']) + ALL
     touch = KIND == 'touch'; P = [newpage(b, 'A', U, viewport={'width': 480, 'height': 270}, **({'is_mobile': True, 'has_touch': True} if touch else {}))]
     if KIND == 'online': P.append(newpage(b, 'B', U, viewport={'width': 480, 'height': 270}))
     for pg in P: pg.wait_for_function('window.__sf && __sf.ready'); pg.evaluate("() => { __sf.TEST.rdt = 0.1; }")
@@ -56,7 +56,7 @@ with sync_playwright() as p:
         if md == 'menu' and not isph and R.random() < 0.12 and (KIND != 'online' or i == 0): x = 2
         try:
             if x == 2:
-                act = '바로 시작'; pg.evaluate("(m) => { const hit = (e) => { if (!e || !e.getClientRects().length) return false; const q = e.getBoundingClientRect(), t = document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2); if (!t || !(t === e || e.contains(t))) return false; e.click(); return true; }, $ = (i) => document.getElementById(i); hit($('startBtn')); hit($('rlOk')); for (let k = 0; k < 2; k++) hit($('pkNext')); hit(document.querySelector(`#mapCards [data-map=${m}]`)); }", R.choice(['coast', 'desert', 'winter', 'city']))
+                act = '바로 시작'; pg.evaluate("(m) => { const hit = (e) => { if (!e || !e.getClientRects().length) return false; const q = e.getBoundingClientRect(), t = document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2); if (!t || !(t === e || e.contains(t))) return false; e.click(); return true; }, $ = (i) => document.getElementById(i); hit($('startBtn')); hit($('rlOk')); for (let k = 0; k < 2; k++) hit($('pkNext')); hit(document.querySelector(`#mapCards [data-map=${m}]`)); }", R.choice(['coast', 'desert', 'winter', 'city', 'block']))
             elif x < 0.55:
                 c = pg.evaluate(CLICK, R.random())
                 if c:
