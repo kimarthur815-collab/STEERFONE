@@ -78,7 +78,7 @@ export class BlockWorld {
     const m = Math.max(...a.sun, 1e-3); w.sun.color.setRGB(a.sun[0] / m, a.sun[1] / m, a.sun[2] / m); w.sun.intensity = a.car * sh; w.sun.position.set(cam.x + a.dir[0] * 1000, cam.y + a.dir[1] * 1000, cam.z + a.dir[2] * 1000); w.sun.target.position.copy(cam); w.sun.target.updateMatrixWorld(); w.scene.environmentIntensity = a.env;
     const W = w._wl || (w._wl = { sun: new THREE.Vector3(), amb: new THREE.Vector3(), dir: new THREE.Vector3() }); W.sun.set(...a.sun).multiplyScalar(2.2); W.amb.set(...a.sky).multiplyScalar(1.1); W.dir.set(...a.dir); w.wreck.setLight(W.sun, W.amb, W.dir, w.camera, 1);
     // 앞등 (노을부터 밤까지)
-    const amt = (w.lampAmt = w.lampsOff ? 0 : a.lamp); w.headlight.intensity = w.pick ? w.pick.keyI : 4 * amt; const P = w.lampU.uLampP.value, L = w.lampU.uLampD.value, cars = [w.rigs && w.rigs.length > 1 && w.rigIdx !== 0 ? w.rigs[0].car : w.car, ...w.opponents];
+    const amt = (w.lampAmt = w.lampsOff ? 0 : a.lamp); w.headlight.intensity = w.spotI(4 * amt); const P = w.lampU.uLampP.value, L = w.lampU.uLampD.value, cars = [w.rigs && w.rigs.length > 1 && w.rigIdx !== 0 ? w.rigs[0].car : w.car, ...w.opponents];
     for (let i = 0; i < MAX_LAMPS; i++) { const g = cars[i]; if (!g || (i && !g.visible)) { P[i].w = 0; continue; } const f = w._v1.set(0, 0.7, -2.2).applyMatrix4(g.matrixWorld), d = w._v2.set(0, 0, -1).transformDirection(g.matrixWorld); d.y = 0; d.normalize(); P[i].set(f.x, f.y, f.z, amt); L[i].set(d.x, 0, d.z, 0); }
     this._shadows(cam);
     for (const g of w.opponents) g.setLamps(amt); if (w.classicKit) w.classicKit.setLamps(amt); if (w.meOut && !w.meOut.classic) w.meOut.setLamps(amt);

@@ -311,6 +311,35 @@ uniform float uBlur, uAspect, uBlurIn;
 uniform vec2 uBlurC, uRes;
 float blurE(vec2 uv) { return smoothstep(uBlurIn, uBlurIn + 0.44, length((uv - uBlurC) * vec2(uAspect, 1.0))); }
 `;
+// 아웃포커스 (v0.248 필살기 컷신): 맞춘 거리에서 벗어날수록 둥글게 흐림 (진짜 카메라 렌즈처럼). uDof = (가장 흐린 반지름 = 화면 높이의 몇 배, 맞춘 거리 m, 또렷한 폭 ± m), uNF = 카메라 near·far
+//   + 카메라가 휙 돌 때 주인공보다 먼 곳만 도는 쪽으로 길게 흐림 (uWhip = 한 장 동안 화면이 흐른 몫, 가로·세로) — 뚝뚝 끊겨 보이지 않게
+//   안 쓸 때는 깊이 그림도 안 만듦 (Post._dofSet) → 평소 빠르기는 그대로
+const DOF_GLSL = /* glsl */ `
+uniform sampler2D tDepth;
+uniform vec4 uDof;
+uniform vec2 uNF, uWhip;
+float dofZ(vec2 uv) { return uNF.x * uNF.y / max(1e-3, uNF.y - textureLod(tDepth, uv, 0.0).x * (uNF.y - uNF.x)); }
+float dofC(float z) { return min(1.5, max(0.0, abs(z - uDof.y) - uDof.z) / max(z, 0.1)) * uDof.x; }
+vec2 dofW(vec2 uv, float z) { float a = uDof.y + uDof.z; vec2 w = uWhip * smoothstep(a, a * 1.5 + 2.0, z); if (uBlur > 0.001) w += (uBlurC - uv) * uBlur * blurE(uv) * 0.05; return w; }
+`;
+const DOF_FRAG = /* glsl */ `
+uniform sampler2D tDiffuse, tSmall; // (tSmall: 반 크기 그림 — 번개처럼 가는 빛이 점점이 끊겨 보이지 않게)
+uniform float uExpE;
+${BLUR_GLSL}
+${DOF_GLSL}
+varying vec2 vUv;
+void main() {
+  vec3 col = textureLod(tDiffuse, vUv, 0.0).rgb; float z0 = dofZ(vUv), c0 = dofC(z0); vec2 w0 = dofW(vUv, z0);
+  if (c0 * uRes.y > 0.6 || length(w0 * uRes) > 1.0) {
+    float j = fract(uDof.w + 52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), a = 6.2831853 * j, w = 1.0 / (1.0 + uExpE * max(col.r, max(col.g, col.b))); vec3 acc = col * w;
+    for (int i = 0; i < TAPS; i++) {
+      float r = sqrt((float(i) + 0.5) / float(TAPS)) * c0; a += 2.39996323; vec2 q = vUv + vec2(cos(a) / uAspect, sin(a)) * r + w0 * (fract(float(i) * 0.61803399 + j) - 0.5); float z = dofZ(q), k = z > z0 * 0.92 - 0.3 ? 1.0 : smoothstep(r * 0.8, r * 1.15 + 1e-4, dofC(z)); // (또렷한 주인공의 색은 뒤 배경으로 안 번짐)
+      vec3 c = textureLod(tSmall, q, 0.0).rgb; k /= 1.0 + uExpE * max(c.r, max(c.g, c.b)); acc += c * k; w += k; // (아주 밝은 점 하나가 얼룩으로 번지지 않게)
+    }
+    col = acc / w;
+  }
+  gl_FragColor = vec4(col, 1.0);
+}`;
 const HALF_FRAG = /* glsl */ `
 uniform sampler2D tDiffuse;
 ${BLUR_GLSL}
@@ -334,9 +363,13 @@ varying vec2 vUv;
 uniform vec4 uNeo;
 uniform float uFilm, uPix;
 ${BLUR_GLSL}
+${DOF_GLSL}
 vec3 src(vec2 uv) {
   vec3 col = textureLod(tDiffuse, uv, 0.0).rgb;
-  if (uBlur > 0.001) {
+  if (uDof.x > 0.0002) { // 아웃포커스
+    float z = dofZ(uv), w = max(smoothstep(0.7, 2.6, dofC(z) * uRes.y), smoothstep(1.2, 3.5, length(dofW(uv, z) * uRes)));
+    if (w > 0.0) { vec2 o = 0.9 / uRes; col = mix(col, 0.25 * (textureLod(tHalf, uv + o, 0.0).rgb + textureLod(tHalf, uv - o, 0.0).rgb + textureLod(tHalf, uv + vec2(o.x, -o.y), 0.0).rgb + textureLod(tHalf, uv + vec2(-o.x, o.y), 0.0).rgb), w); }
+  } else if (uBlur > 0.001) {
     float e = blurE(uv);
 #ifdef SHARP_BLUR
     // 높음: 예전처럼 원래 크기에서 여덟 번 (더 또렷함)
@@ -458,7 +491,7 @@ void main() {
 }`;
 class FinalPass extends Pass {
   // haze·grade: 값(uniforms)을 같이 쓰는 예전 패스들, bloom: 번짐 패스 (더하기 앞까지만 씀), fxaa: 가장자리 다듬기 할지
-  constructor(haze, grade, bloom, fxaa, div = 1, look = '', quick = false) {
+  constructor(haze, grade, bloom, fxaa, div = 1, look = '', quick = false, dof = null) {
     super();
     this.needsSwap = false; // (늘 화면으로 나가니 바꿔 쓸 그림판이 필요 없음 — 큰 그림판 두 장을 번갈아 쓰던 것 → 한 장)
     this.div = div;
@@ -472,7 +505,8 @@ class FinalPass extends Pass {
     bloom.materialHighPassFilter = new THREE.ShaderMaterial({ uniforms: bloom.highPassUniforms, vertexShader: EXPO_VERT, fragmentShader: BRIGHT_FRAG, depthTest: false, depthWrite: false });
     this.half = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
     this.hq = quad({ ...blur, tDiffuse: { value: null } }, QUAD_VERT, HALF_FRAG);
-    this.u = { ...expo, ...blur, ...neo, tDiffuse: { value: null }, tHalf: { value: this.half.texture }, tBloom: { value: bloom.renderTargetsHorizontal[0].texture }, toneMappingExposure: { value: 1 } };
+    this.dof = dof; this.dq = quad({ ...dof, ...blur, tDiffuse: { value: null }, tSmall: { value: null }, uExpE: g.uExpE }, QUAD_VERT, DOF_FRAG); this.dn = quad({ tDiffuse: { value: null } }, QUAD_VERT, 'uniform sampler2D tDiffuse; varying vec2 vUv; void main() { gl_FragColor = vec4(textureLod(tDiffuse, vUv, 0.0).rgb, 1.0); }'); this.dq.material.defines.TAPS = quick || div > 1 ? 14 : 24; // (v0.248 아웃포커스)
+    this.u = { ...expo, ...blur, ...neo, ...dof, tDiffuse: { value: null }, tHalf: { value: this.half.texture }, tBloom: { value: bloom.renderTargetsHorizontal[0].texture }, toneMappingExposure: { value: 1 } };
     this.quad = quad(this.u, EXPO_VERT, FINAL_FRAG);
     this.quad.material.defines[fxaa ? 'LUMA' : 'SHARP_BLUR'] = 1; if (look) this.quad.material.defines[`LOOK_${look}`] = 1;
     if (fxaa) {
@@ -510,8 +544,9 @@ class FinalPass extends Pass {
   render(renderer, writeBuffer, readBuffer) {
     const auto = renderer.autoClear, raw = readBuffer.texture, out = this.renderToScreen ? null : writeBuffer;
     renderer.autoClear = false; // (화면을 다 덮는 그림이라 지울 필요가 없음)
-    let src = raw;
-    if (this.uBlur.value > 0.001 || this.div > 1) { this.hq.material.uniforms.tDiffuse.value = raw; renderer.setRenderTarget(this.half); this.hq.render(renderer); src = this.half.texture; }
+    let src = raw; const D = this.dof.uDof.value.x > 0.0002 && !!this.dof.tDepth.value;
+    if (D || renderer.warm) { const q = this.dq.material.uniforms, S = this.div > 1 ? null : this.bloom.renderTargetsVertical[0]; if (S) { this.dn.material.uniforms.tDiffuse.value = raw; renderer.setRenderTarget(S); this.dn.render(renderer); } /* (번짐이 쓰기 전이라 비어 있는 반 크기 그림판을 빌림) */ q.tDiffuse.value = raw; q.tSmall.value = S ? S.texture : raw; renderer.setRenderTarget(this.half); this.dq.render(renderer); if (D) src = this.half.texture; }
+    if (!D && (this.uBlur.value > 0.001 || this.div > 1)) { this.hq.material.uniforms.tDiffuse.value = raw; renderer.setRenderTarget(this.half); this.hq.render(renderer); src = this.half.texture; }
     this._bloom(renderer, src);
     this.u.tDiffuse.value = raw; this.u.toneMappingExposure.value = renderer.toneMappingExposure;
     if (renderer.warm) this._up(); // (늘리는 셰이더도 미리)
@@ -574,7 +609,8 @@ export class Post {
     this.meter = new MeterPass(); this.meter.meterQuad.material.uniforms.uMinY.value = meterMinY;
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), ...POST.bloom);
     this.composer.addPass(this.meter);
-    this.final = new FinalPass(this.haze, this.grade, this.bloom, fxaa, bloomDiv, look, quick);
+    this.dofU = { tDepth: { value: null }, uDof: { value: new THREE.Vector4(0, 10, 2, 0) }, uNF: { value: new THREE.Vector2(0.8, 160000) }, uWhip: { value: new THREE.Vector2() } };
+    this.final = new FinalPass(this.haze, this.grade, this.bloom, fxaa, bloomDiv, look, quick, this.dofU);
     this.composer.addPass(this.final);
     this.exposure = 1; this.night = 0;
   }
@@ -607,13 +643,20 @@ export class Post {
     return m;
   }
 
+  // (v0.248) 아웃포커스를 쓰는 동안만 장면의 깊이를 그림으로 받음 (평소엔 깊이 그림을 안 만들어 빠름)
+  _dofSet() {
+    const D = this.dofU, rt = this.composer.readBuffer; if (!D) return; let t = this._dt;
+    if (D.uDof.value.x > 0.0002) { if (!t || t.image.width !== rt.width || t.image.height !== rt.height) { if (t) { if (rt.depthTexture === t) rt.depthTexture = null; t.dispose(); } t = this._dt = new THREE.DepthTexture(rt.width, rt.height); } if (rt.depthTexture !== t) { rt.depthTexture = t; rt.resolveDepthBuffer = true; } D.tDepth.value = t; D.uNF.value.set(this.camera.near, this.camera.far); D.uDof.value.w = this._dn = ((this._dn || 0) + 0.61803) % 1; } // (w: 흐린 결을 장마다 바꿔서 무늬가 안 보이게)
+    else if (t && rt.depthTexture === t) { rt.depthTexture = null; rt.resolveDepthBuffer = false; D.tDepth.value = null; }
+  }
+
   // 카메라·시간이 확 바뀌었을 때: 적응 없이 바로 맞춤
   snap() {
     this.meter.snap = true;
   }
 
   render(dt = 1 / 60) {
-    const c = this.camera, u = this.haze.uniforms;
+    const c = this.camera, u = this.haze.uniforms; this._dofSet();
     u.tDepth.value = this.composer.readBuffer.depthTexture;
     u.uInvProj.value.copy(c.projectionMatrixInverse);
     u.uCamWorld.value.copy(c.matrixWorld);

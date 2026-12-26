@@ -11,6 +11,7 @@ import { PARTS } from '../carmodel/partlist.js';
 import { Rider } from '../horse/rider.js';
 import { VERSION } from '../version.js';
 import { TOW } from './tow.js';
+import { STAMP } from '../ult/sled.js';
 
 const V = THREE.Vector3, Q = THREE.Quaternion;
 // 뼈 [x 오른쪽, y 위, z 뒤] m, 부모 — tools/sled/sled.py RIG와 같음 (차례도)
@@ -128,23 +129,25 @@ export class SledCar extends THREE.LOD {
     // (v0.161 사용자 "루돌프 방향전환할 때 좀 회전하게 너무 안회전해") 꺾는 쪽으로 몸을 틂: 느릴 땐 핸들 각, 빠를 땐 옆으로 쏠리는 힘만큼 (빠르면 핸들이 몇 도만 꺾여서 예전엔 거의 안 돌았음)
     this._yaw += (clamp(clamp(steer * TURN.steer, -0.4, 0.4) + clamp(ac * TURN.lat, -0.4, 0.4), -TURN.max, TURN.max) * (1 - 0.4 * dk) - this._yaw) * K(TURN.rate); this._roll += (-ac * 0.006 - this._roll) * K(5); this._pit += (al * 0.004 + clamp(this._vz * 0.05, -0.2, 0.25) * Math.min(1, sky * 3) - this._pit) * K(5);
     const p = this.ph * 2 * Math.PI, breathe = Math.sin(this._t * 1.7) * (1 - go);
+    // (v0.248 필살기 '빙판') 켜는 순간: 앞발을 번쩍 들어 몸을 세웠다가 땅을 내리찍음 → 그 자리부터 얼음이 퍼짐 (js/ult/ice.js). R 든 정도 · H 찍은 뒤 눌린 정도
+    const ut = o && o.ut > 0 && o.ut < 0.9 && !dead ? o.ut : 0, R = ut ? ease(0, 0.06, ut) * (1 - ease(STAMP - 0.04, STAMP, ut)) : 0, H = ut > STAMP - 0.01 ? Math.exp(-(ut - STAMP) * 8) * ease(STAMP - 0.01, STAMP + 0.02, ut) : 0;
     const rot = (n, x, y = 0, zz = 0) => { const q = B[n].quaternion.setFromAxisAngle(AX, x); if (y) q.premultiply(_q.setFromAxisAngle(AY, y)); if (zz) q.premultiply(_q.setFromAxisAngle(AZ, zz)); };
     // 다리: 앞으로 뻗음(1) ↔ 뒤로 밂(0), 되돌아올 땐 접음
     for (const L of ['a', 'b', 'r', 'l']) {
       const t = ((this.ph - PHASE[L]) % 1 + 1) % 1, st = t < DUTY, k = st ? 1 - t / DUTY : ease(0, 1, (t - DUTY) / (1 - DUTY)), up = st ? 0 : Math.sin(Math.PI * Math.min(1, ((t - DUTY) / (1 - DUTY)) * 1.08)), hind = L < 'c';
       if (hind) { const s = L === 'b' ? 0.1 : 0; rot(L + 0, mix(STAND[L], mix(0.02, 1.2 + s, k), go)); rot(L + 1, mix(0, 0.15 * k - 0.95 * up, go)); rot(L + 2, mix(0, 0.1 - 0.5 * up, go)); }
-      else { const s = L === 'l' ? -0.08 : 0; rot(L + 0, mix(STAND[L], mix(-1.35 + s, 0.12, k), go)); rot(L + 1, mix(0, 0.1 - 1.25 * up, go)); rot(L + 2, mix(0, -0.15 - 0.6 * up, go)); }
+      else { const s = L === 'l' ? -0.08 : 0, q = Math.max(R, H), f = R > H ? 1 : 0, w = L === 'l' ? 0.16 : 0; rot(L + 0, mix(mix(STAND[L], mix(-1.35 + s, 0.12, k), go), f ? 0.30 - w : STAND[L] + 0.12 - w, q)); rot(L + 1, mix(mix(0, 0.1 - 1.25 * up, go), f ? -1.15 + w : 0, q)); rot(L + 2, mix(mix(0, -0.15 - 0.6 * up, go), f ? -0.7 : 0, q)); }
       if (go > 0.2 && sky < 0.05 && !dead && dt > 0 && hz && Math.floor(this.ph - PHASE[L]) !== Math.floor(was - PHASE[L])) (this._st || (this._st = [])).push(L);
     }
     const D = this._dead, wave = Math.sin(p) * go;
-    rot('hips', -0.05 * wave * (1 - D) + 0.02 * breathe - 0.05 * go, -this._yaw * 0.12); rot('chest', 0.09 * wave, this._yaw * 0.3); rot('neck', -0.1 * wave + 0.1 * go + 0.02 * breathe + 0.55 * D, 0.09 + this._yaw * 0.28); rot('head', -0.03 * wave - 0.06 * go + 0.35 * D, 0.12 + this._yaw * 0.4 + 0.1 * Math.sin(this._t * 0.6) * (1 - go));
+    rot('hips', (-0.05 * wave * (1 - D) + 0.02 * breathe - 0.05 * go) * (1 - R) + 0.62 * R - 0.10 * H, -this._yaw * 0.12); rot('chest', 0.09 * wave * (1 - R) + 0.12 * R - 0.08 * H, this._yaw * 0.3); rot('neck', (-0.1 * wave + 0.1 * go) * (1 - R) + 0.02 * breathe + 0.55 * D + 0.10 * R - 0.34 * H, 0.09 + this._yaw * 0.28); rot('head', -0.03 * wave - 0.06 * go + 0.35 * D - 0.42 * R + 0.10 * H, 0.12 + this._yaw * 0.4 + 0.1 * Math.sin(this._t * 0.6) * (1 - go));
     rot('tail', 0.3 * go + 0.12 * Math.sin(p * 2) * go, 0.5 * Math.sin(this._t * 7) * (1 - go) * ease(0.6, 1, Math.sin(this._t * 0.9)));
     { const y = this._yaw * TURN.body - dr * 0.3, c = DEER_Z + HITCH[2]; B.deer.rotation.set(0, y, dr * 0.24 + this._yaw * TURN.lean); // (드리프트: 루돌프는 미끄러지는 쪽으로 머리를 틀고 안쪽으로 기욺)
       B.deer.position.set(HITCH[0] + Math.sin(y) * c * 0.8, HITCH[1], HITCH[2] - (1 - Math.cos(y)) * c * 0.8); } // (줄 고리가 아니라 제 몸 가운데쯤을 축으로 돎 — 몸이 옆으로 밀려나지 않게)
     // 몸 높이: 가장 낮은 발이 땅에 (하늘에선 가운데)
     B.hips.position.copy(this.off.hips); this.updateMatrixWorld(true);
     let lo = 9; for (const k in TOE) { _v.copy(this.toe[k]).applyMatrix4(B[k + 2].matrixWorld); this.worldToLocal(_v); lo = Math.min(lo, _v.y); }
-    const want = mix(clamp(-lo, -0.3, 0.35) + 0.05 * go * Math.max(0, Math.sin(p + 2.2)), 0.12, Math.min(1, sky * 1.4)); this.h = dt > 0 ? this.h + (want - this.h) * K(go > 0.3 ? 9 : 14) : want;
+    const want = mix(clamp(-lo, -0.3, 0.35) + 0.05 * go * Math.max(0, Math.sin(p + 2.2)), 0.12, Math.min(1, sky * 1.4)); this.h = dt > 0 && !(R + H > 0.02) ? this.h + (want - this.h) * K(go > 0.3 ? 9 : 14) : mix(this.h, want, clamp(R + H, 0, 1) * (dt > 0 ? 1 : 0) + (dt > 0 ? 0 : 1));
     B.hips.position.y += this.h;
     // 썰매: 날(바닥 8cm 위)을 땅에, 덜컹임·기욺
     const rough = go * (0.004 * Math.sin(this._t * 41) + 0.003 * Math.sin(this._t * 27.3)) * (1 - Math.min(1, sky * 2));

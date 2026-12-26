@@ -5,7 +5,7 @@
 //   짜임 그림 assets/fx/ice.webp는 구워 둔 것 (tools/ice)
 import * as THREE from 'three';
 import { asset } from '../assets.js';
-import { ICE, Frost } from './sled.js';
+import { ICE, STAMP, Frost } from './sled.js';
 
 const V = THREE.Vector3, rand = (a, b) => a + Math.random() * (b - a), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), hash = (n) => { const x = Math.sin(n * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); };
 const OUT = [1.25, 2.6, 4.4, 6.8, 9.6, 12.8], FADE = [1, 1, 0.92, 0.72, 0.4, 0]; // 갓길 끝에서 바깥으로 m · 거기까지 서리가 덮인 정도
@@ -190,7 +190,7 @@ function split(img, n) {
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _p = new V(), _s = new V();
 export class IceView {
   constructor(scene, tier = 'high') {
-    this.scene = scene; this.q = tier === 'min' || tier === 'low' ? 'low' : tier === 'mid' ? 'mid' : 'high'; this.k = this.q === 'low' ? 0.45 : this.q === 'mid' ? 0.75 : 1; this.cars = new Map(); this.warm = 0; this.kick = 0; this.near = 0; this.F = null; this.mesh = null;
+    this.scene = scene; this.q = tier === 'min' || tier === 'low' ? 'low' : tier === 'mid' ? 'mid' : 'high'; this.k = this.q === 'low' ? 0.45 : this.q === 'mid' ? 0.75 : 1; this.cars = new Map(); this.warm = 0; this.kick = 0; this.near = 0; this.mist = 1; /* 눈가루의 양 (컷신에서는 주인공을 안 가리게 적게) */ this.F = null; this.mesh = null;
     const z = new THREE.DataTexture(new Uint8Array(4), 1, 1); z.needsUpdate = true; this.U = { tA: { value: z }, tB: { value: z }, tF: { value: null }, uT: { value: 0 }, uTile: { value: 8 }, uEdge: { value: 8 }, uLift: { value: 0 }, uThin: { value: 0 } };
     this.ready = new Promise((ok) => new THREE.ImageLoader().load(asset('assets/fx/ice.webp'), (img) => { try { [this.U.tA.value, this.U.tB.value] = split(img, this.q === 'low' ? 512 : 1024); } catch (e) { console.warn('ice texture', e); } ok(); }, undefined, () => { console.warn('ice texture'); ok(); }));
   }
@@ -220,7 +220,7 @@ export class IceView {
       if (Math.hypot(px - W.view.x, -py - W.view.z) < FAR) this._crack(px, g, -py, s, W);
     }
     // 어는 앞머리: 길을 가로질러 하얀 가루가 피어오름
-    if (q * seg < 5 || Math.hypot(x - W.view.x, -y - W.view.z) > FAR) return; E.em = (E.em || 0) + (burst ? 4.4 : 2.2) * this.k * seg; const fx = W.fx.main;
+    if (q * seg < 5 || Math.hypot(x - W.view.x, -y - W.view.z) > FAR) return; E.em = (E.em || 0) + (burst ? 4.4 : 2.2) * this.k * seg * this.mist; const fx = W.fx.main;
     while (E.em >= 1) { E.em -= 1; const d = rand(-e, e), v = rand(1.2, burst ? 5 : 3.2), s1 = rand(2.4, burst ? 5.4 : 4.2), l = rand(0.5, 1.05), w = rand(0.86, 1); fx.smoke.emit(x - ty * d + rand(-0.5, 0.5), z + 0.12 + s1 * 0.16, -(y + tx * d) + rand(-0.5, 0.5), tx * rand(0, 9) + rand(-1, 1), v * 0.55, -ty * rand(0, 9) + rand(-1, 1), l, 1.7, s1 * 1.3, 0.80 * w, 0.88 * w, 0.96 * w, burst ? 0.042 : 0.036, 0.01); }
     for (let i = 0; i < 2.4 * this.k * seg; i++) { const d = rand(-e, e), s = rand(0.012, 0.045); fx.chip.emit(x - ty * d, z + 0.05, -(y + tx * d), tx * rand(-1, 7) + rand(-1.5, 1.5), rand(1.5, burst ? 7 : 4.6), -ty * rand(-1, 7) + rand(-1.5, 1.5), rand(0.45, 1.1), s, s, 0.68, 0.84, 0.94, 1, 1, z + 0.02); }
   }
@@ -237,7 +237,7 @@ export class IceView {
     list.forEach(([g, v], k) => {
       const on = !!g && !!v && !v.gone && !!g.sled && !!v.ult; let E = this.cars.get(k); if (!on) { if (E) this.cars.delete(k); return; }
       if (!E) { this.cars.set(k, (E = { t: 0 })); this._start(v, W); } E.t += dt; let i = v.hint; if (!(i >= 0)) i = T.closest(v.x, v.y, -1, v.z).i; if (v.z - T.z[i] > ICE.up || dt <= 0) return;
-      const was = E.t - dt, wave = ICE.wave * was < ICE.r; F.spread(i, T.seg, E.t, null, (j, q) => { this._freeze(j, q, wave, W, E); }); dirty = true; const D = Math.hypot(v.x - W.view.x, v.y + W.view.z); near = Math.max(near, clamp(1.2 - D / 70, 0, 1)); this._around(E, v, i, dt, W);
+      const t1 = E.t - STAMP + 0.02, was = t1 - dt, wave = ICE.wave * was < ICE.r; if (was < 0 && t1 >= 0) this._slam(v, W); if (t1 >= 0) F.spread(i, T.seg, t1, null, (j, q) => { this._freeze(j, q, wave, W, E); }); dirty = true; const D = Math.hypot(v.x - W.view.x, v.y + W.view.z); near = Math.max(near, clamp(1.2 - D / 70, 0, 1)); this._around(E, v, i, dt, W);
     });
     this.near = near; const on = F.on;
     if (on || dirty) { const D = this.FD; for (let i = 0; i < F.n; i++) { D[i * 2] = F.a[i]; D[i * 2 + 1] = F.b[i]; } U.tF.value.needsUpdate = true; } // (표본 2천여 개 = 16KB)
@@ -249,16 +249,20 @@ export class IceView {
   _range(F) {
     const n = F.n, t = F.t; let a = 0; while (a < n && F.b[a] <= t) a++; let b = n - 1; while (b > a && F.b[b] <= t) b--; const f = this.S.first; if (a >= n) { this.mesh.geometry.setDrawRange(0, 0); return; } a = Math.max(0, a - 1); this.mesh.geometry.setDrawRange(f[a], f[b + 1] - f[a]);
   }
-  // 켜는 순간: 썰매 둘레로 눈가루가 확 퍼지고 땅이 울림
-  _start(v, W) {
-    const D = Math.hypot(v.x - W.view.x, v.y + W.view.z); this.kick = Math.max(this.kick, clamp(1.1 - D / 60, 0, 1)); W.sounds.push({ k: 'ice-on', x: v.x, y: v.y, gain: 1, rate: 1 }); if (D > FAR) return;
-    const ch = Math.cos(v.heading), sh = Math.sin(v.heading), vx = (v.u || 0) * ch, vz = -(v.u || 0) * sh, fx = W.fx.main;
-    for (let i = 0; i < 90 * this.k; i++) { const a = Math.random() * 6.283, s = rand(8, 30), e = rand(2.2, 4.6), l = rand(0.45, 0.95); fx.smoke.emit(v.x + Math.cos(a) * 1.6, v.z + 0.3 + e * 0.2, -v.y + Math.sin(a) * 1.6, vx * 0.9 + Math.cos(a) * s, rand(0.2, 1.6), vz * 0.9 + Math.sin(a) * s, l, 1.8, e * 1.3, 0.82, 0.90, 0.98, 0.04, 0.01); }
-    for (let i = 0; i < 60 * this.k; i++) { const a = Math.random() * 6.283, s = rand(3, 15), q = rand(0.015, 0.06); fx.chip.emit(v.x + Math.cos(a), v.z + 0.1, -v.y + Math.sin(a), vx * 0.95 + Math.cos(a) * s, rand(2, 7), vz * 0.95 + Math.sin(a) * s, rand(0.6, 1.3), q, q, 0.66, 0.84, 0.94, 1, 1, v.z + 0.02); }
+  // 켜는 순간: 몸을 일으키며 방울이 울림 (쿵 하고 어는 소리는 앞발이 땅을 찍을 때)
+  _start(v, W) { W.sounds.push({ k: 'bells-up', x: v.x, y: v.y, gain: 0.6, rate: 1.1 }); }
+  // 앞발이 땅을 찍음: 발밑에서 얼음 조각이 튀고, 썰매 둘레로 눈가루가 확 퍼지고 땅이 울림
+  _slam(v, W) {
+    W.sounds.push({ k: 'ice-on', x: v.x, y: v.y, gain: 1, rate: 1 });
+    const D = Math.hypot(v.x - W.view.x, v.y + W.view.z); this.kick = Math.max(this.kick, clamp(1.1 - D / 60, 0, 1)); if (D > FAR) return; const n0 = this.mist;
+    const ch = Math.cos(v.heading), sh = Math.sin(v.heading), vx = (v.u || 0) * ch, vz = -(v.u || 0) * sh, fx = W.fx.main, hx = v.x + 0.42 * ch, hz = -(v.y + 0.42 * sh);
+    for (let i = 0; i < 90 * this.k * n0; i++) { const a = Math.random() * 6.283, s = rand(8, 30), e = rand(2.2, 4.6), l = rand(0.45, 0.95); fx.smoke.emit(v.x + Math.cos(a) * 1.6, v.z + 0.3 + e * 0.2, -v.y + Math.sin(a) * 1.6, vx * 0.9 + Math.cos(a) * s, rand(0.2, 1.6), vz * 0.9 + Math.sin(a) * s, l, 1.8, e * 1.3, 0.82, 0.90, 0.98, 0.04, 0.01); }
+    for (let i = 0; i < 34 * this.k; i++) { const a = Math.random() * 6.283, s = rand(3, 9), e = rand(0.5, 1.1); fx.smoke.emit(hx + Math.cos(a) * 0.3, v.z + 0.1 + e * 0.2, hz + Math.sin(a) * 0.3, vx * 0.95 + Math.cos(a) * s, rand(0.2, 1.4), vz * 0.95 + Math.sin(a) * s, rand(0.25, 0.6), 0.3, e, 0.84, 0.92, 1.0, 0.10, 0.02); } // 발밑에서 낮게 퍼지는 찬 김
+    for (let i = 0; i < 110 * this.k; i++) { const a = Math.random() * 6.283, s = rand(2, 13), q = rand(0.012, 0.055); fx.chip.emit(hx + Math.cos(a) * 0.3, v.z + 0.06, hz + Math.sin(a) * 0.3, vx * 0.96 + Math.cos(a) * s, rand(2, 8.5), vz * 0.96 + Math.sin(a) * s, rand(0.6, 1.3), q, q, 0.66, 0.84, 0.94, 1, 1, v.z + 0.02); }
   }
   // 쓰는 동안: 썰매 둘레에 반짝이는 얼음 알갱이가 떠다니고, 땅을 기는 찬 김이 흐름
   _around(E, v, i, dt, W) {
-    if (Math.hypot(v.x - W.view.x, v.y + W.view.z) > 120) return; const T = this.track, fx = W.fx.main, e = T.wallHalf, n = T.count; E.dd = (E.dd || 0) + dt * 90 * this.k; E.mm = (E.mm || 0) + dt * 26 * this.k;
+    if (Math.hypot(v.x - W.view.x, v.y + W.view.z) > 120) return; const T = this.track, fx = W.fx.main, e = T.wallHalf, n = T.count; E.dd = (E.dd || 0) + dt * 90 * this.k; E.mm = (E.mm || 0) + dt * 26 * this.k * this.mist;
     const spot = (r0, r1) => { const j = (((i + Math.round(rand(r0, r1) / T.seg)) % n) + n) % n, d = rand(-e - 3, e + 3); return [T.x[j] - T.ty[j] * d, T.z[j], -(T.y[j] + T.tx[j] * d)]; }; const lit = Math.min(3, 0.5 + 0.5 * (W.uni.uSun.value.y + W.uni.uAmb.value.y));
     while (E.dd >= 1) { E.dd -= 1; const [x, y, z] = spot(4, 46), b = rand(0.4, 1.5) * lit, s = rand(0.006, 0.016); fx.spark.emit(x, y + rand(0.2, 3.4), z, rand(-0.7, 0.7), rand(-0.5, 0.4), rand(-0.7, 0.7), rand(0.4, 1.1), s, s * 0.6, b * 0.86, b * 0.96, b * 1.1, 1, 0.02, y + 0.02); }
     while (E.mm >= 1) { E.mm -= 1; const [x, y, z] = spot(8, 44), s = rand(3, 6), l = rand(0.9, 1.8); fx.smoke.emit(x, y + s * 0.2, z, rand(-1.4, 1.4), rand(0.05, 0.35), rand(-1.4, 1.4), l, s * 0.5, s, 0.80, 0.88, 0.96, 0.045, 0); }

@@ -58,12 +58,13 @@ import { GRIPS, RELEASE, MORPH, grab, leapSeen, throwable, throwPhase, carried, 
 import { ARM, armAll, armStart, armPhase } from './classic/arm.js'; // (v0.245 클래식 '로봇 팔')
 import { CHASE, chaseAll } from './chase.js'; // (v0.245 따라잡기)
 import { EJECT, ejectTime, ejectSee, ejectSlow, hushWorld } from './ult/bike.js';
-import { rushTime, rushSlow, rushWorld } from './ult/runner.js';
+import { rushTime, rushWorld } from './ult/runner.js';
 import { raidTime, raidShip } from './ult/raid.js';
 import { voltTime } from './ult/volt.js';
 import { ULT_VIEW } from './ult/view.js';
 import { UltHud } from './ult/hud.js';
 import { UltShow } from './ult/show.js';
+import { CUTS, Cuts, cutDrive, cutReal } from './ult/cut.js'; // (v0.248 필살기 컷신)
 
 const $ = (id) => document.getElementById(id);
 if (window.__toShell) await new Promise(() => {}); // (v0.165) 앱 안 브라우저 → open.html로 넘어가는 중이면 여기서 게임을 만들지 않음
@@ -2081,7 +2082,7 @@ function savePrev() {
   }
 }
 const botViews = [];
-const seen = (c, v) => { if (c.kind === 'bike') ejectSee(v, track); return v; }; // (필살기 '오토바이 날리기': 길에서 뜬 높이)
+const seen = (c, v) => { if (c.kind === 'bike') ejectSee(v, track); if (v.squat) v.pitch += 0.045 * v.squat; return v; }; // (필살기 '오토바이 날리기': 길에서 뜬 높이)
 function viewOf(c, a) {
   let v = viewState.get(c);
   if (!v) viewState.set(c, (v = {}));
@@ -2091,11 +2092,12 @@ function viewOf(c, a) {
   v.inBrk = c.inBrk || 0; v.gear = c.gear; v.rpm = c.rpm; v.boost = c.remote ? !!c.boostOn : !!(c.boost && c.boost.on); // (v0.048 배기 불꽃·디스크·부스트)
   v.pen = c.remote ? !!c.penOn : (c.penT || 0) > 0; // (v0.051 부정 출발 엔진 고장: 보닛 연기)
   v.robot = !!c.robotOn; // (v0.081 클래식 로봇)
-  v.ult = ultOn(c); v.burn = c.remote ? !!c.burnOn : c.burnT > 0; // (필살기를 쓰는 중 · 불에 타는 중)
+  v.ult = ultOn(c); v.ut = v.ult && ULT[c.ult.k] ? Math.max(0.001, ULT[c.ult.k].dur - c.ult.t - (1 - a) * STEP) : 0; v.burn = c.remote ? !!c.burnOn : c.burnT > 0; // (필살기를 쓰는 중 · ut 켠 뒤 초: 켜는 순간의 몸짓 · 불에 타는 중)
   v.th = c.kind === 'classic' ? throwPhase(c) : 0; if (c.th) v.tk = GRIPS.indexOf(c.th.o.kind); v.hd = c.held ? 1 : c.thrown ? 2 : 0; v.aim = c.ult && c.ult.aim ? allCars.indexOf(c.ult.aim) + 1 : 0; // (필살기 '던지기': 로봇의 단계 · 던지는 탈것 번호 · 들렸나 1 날아가나 2 · 노리는 차 + 1)
   v.arm = c.arm ? armPhase(c, (1 - a) * STEP) : 0; if (c.arm) { v.armO = c.arm.o ? allCars.indexOf(c.arm.o) : -1; v.armAt = c.arm.at; v.armD = c.arm.ad; } // (v0.245 '로봇 팔': 단계 0~3 · 잡은 차 번호, −1 = 바닥 · 바닥 자리)
   if (c.kind === 'bike') { v.th = ejectTime(c, (1 - a) * STEP); v.tk = c.bomb && c.bomb.o ? allCars.indexOf(c.bomb.o) : -1; if (c.bomb && !c.bomb.o && c.bomb.ph === 0 && c.ult && c.ult.aim) v.tk = allCars.indexOf(c.ult.aim); } // (필살기 '오토바이 날리기': 켠 뒤 초 · 노린 차)
   v.slow = c.slowK ?? 1; v.cold = c.coldK ?? 1; if (c.kind === 'runner') v.th = rushTime(c, (1 - a) * STEP); else if (c.kind === 'bit') v.th = raidTime(c, (1 - a) * STEP); else if (c.kind === 'rc') v.th = voltTime(c, (1 - a) * STEP); // (필살기 '잔상': 이 탈것의 시간이 흐르는 빠르기 · 켠 뒤 초)
+  v.squat = c.kind === 'sport' && v.ut > 0 && v.ut < 1.1 ? Math.min(1, v.ut / 0.08) * Math.min(1, (1.1 - v.ut) / 0.6) : 0; // (v0.248 필살기 '불길'을 켜는 순간: 뒷바퀴가 땅을 박차며 앞머리가 들림)
   v.trm = c.tramples || 0; v.herd = c.herd || null; v.herdT = c.herd ? c.herd.t - (1 - a) * STEP : 0; // (필살기 '말 떼')
   v.sky = c.sky; // (v0.142 썰매 하늘 날기)
   if (c.kind === 'sled') towView(c, v); // (v0.149 줄에 매인 썰매 자리)
@@ -2459,16 +2461,17 @@ function ushBegin() {
   bots.forEach((c, k) => { c.kind = kinds[k]; c.meta = { id: `a${k}`, name: '', lv: lvs[k] }; c.manual = false; }); player.kind = kind; player.manual = false; player.meta = { id: 'me', name: ko('나'), lv };
   setOthers([...bots]); world.setOpponents(bots.length, lvs, kinds); world.setPlayerLivery(lv); world.setPlayerKind(kind);
   USH.s = new UltShow(track, player, bots, kind); USH.s.key = PK.stage.S.key ?? 30; USH.ph = 2; USH.t = 0; acc = 0; hitMax = 0; prevState.clear(); SND.ev.clear(); SND.startT = 9; SND.gear = ''; S_men.length = 0; ultHushClear();
-  world.film = (W, fm, dc) => { const F = USH.s && USH.s.cam(USH.V); if (F) W.post.haze.uniforms.uBlur.value = 0; if (USH.s && USH.s.cut !== USH.cut) { USH.cut = USH.s.cut; W.post.snap(); } return F; };
+  cutReset(); world.film = ushFilm;
   world.setTime(PK.stage.tod, true); PK.show(2); cineSync();
   // 이 필살기에 나올 셰이더를 어두운 동안 한꺼번에 준비 (느린 컴퓨터에서 장면 중간에 멈칫하지 않게. 한 번 본 것은 거의 안 걸림). 오래 걸리면 까만 화면에 이름과 설명이 먼저 나옴
   const S = USH.s; if (world.ultV) world.ultV.warm(); W3.busy = USH.hold = true; inTurn(async () => { try { if (kind === 'bike' && world.ultV) await Promise.race([world.ultV.eject.eyes.load(), sleep(5000)]); if (USH.s === S) await warmFrame(); } finally { USH.hold = W3.busy = false; last = performance.now(); } });
 }
+const USO = { human: (c) => c === player, show: () => true }, ushFilm = (W) => { if (UCUT.slot[0]) { USH.cut = -1; return cutFilm(W); } const F = USH.s && USH.s.cam(USH.V); if (F) W.post.haze.uniforms.uBlur.value = 0; if (USH.s && USH.s.cut !== USH.cut) { USH.cut = USH.s.cut; W.post.snap(); } return F; };
 const ultHushClear = () => { for (const c of [player, ...bots]) { c.slowK = c.coldK = 1; c.hushT = -1; } RW.k = 1; };
 // 판을 치움. 화면이 다른 데로 넘어가는 길이면 무대는 그쪽에서 닫음
 function ushOver() {
   if (!USH.ph) return; const run = USH.ph >= 2; USH.ph = 0; USH.s = null; PK.show(0); if (!run) return;
-  world.film = null; for (const c of [player, ...bots]) ultLeave(c); swapClear(); freshCars(); if (track) track.frost = null; if (track && track.rails) track.rails.reset(); ultHushClear();
+  world.film = null; cutReset(); cutWire(null); for (const c of [player, ...bots]) ultLeave(c); swapClear(); freshCars(); if (track) track.frost = null; if (track && track.rails) track.rails.reset(); ultHushClear();
   setOthers([]); world.setOpponents(0); player.kind = menu.car; Object.assign(player, USH.was, { abs: false, autoReturn: false }); placeAtStart(); prevState.clear(); hitMax = 0; acc = 0;
   sfx.update({ active: false }); if (ULTS.on) sfx.muffle(0); PK.stage.back(); cineSync(); sendUi();
 }
@@ -2477,7 +2480,7 @@ function ushTick(now, rdt, realMs) {
   if (U.ph === 1) { world.update(PK.tick(rdt), rdt, botViews, { kmh: 0, hit: 0, driving: false, rdt }, { pick: PK.stage }); fadeV = Math.min(1, U.t / U.out); if (U.t >= U.out + 0.03) ushBegin(); }
   else {
     const S = U.s; HE[0] = player; HE[1] = null; RW.k = Math.min(rushWorld(HE), hushWorld(HE));
-    const dt = rdt * (player.bomb ? ejectSlow(player.bomb.t) : 1) * (player.rush ? rushSlow(player.rush.t) : 1); realDt = rdt; acc += dt;
+    UCM[0] = player; UCM[1] = null; const dt = rdt * Math.min(U.hold ? 1 : UCUT.tick(rdt, allCars, UCM, track, USO), player.bomb ? ejectSlow(player.bomb.t) : 1); realDt = rdt; acc += dt; cutWire(ushFilm); if (!U.hold) cutSound(); // (v0.248 진짜로 쓸 때와 같은 컷신)
     while (acc >= STEP) { savePrev(); S.step(STEP); hitMax = Math.max(hitMax, player.hit); railSound(); acc -= STEP; }
     if (world.winterView) snowmenTick(dt * RW.k, allCars); if (world.cityW) cityTick(dt * RW.k, allCars); if (world.blockW) blockTick(dt * RW.k, allCars);
     const a = acc / STEP; for (const c of others) botViews.push(jolt(viewOf(c, a), c, dt * (c.slowK ?? 1))); const me = jolt(viewOf(player, a), player, dt * (player.slowK ?? 1)); U.V[0] = me; for (let k = 0; k < botViews.length; k++) U.V[k + 1] = botViews[k];
@@ -2489,12 +2492,39 @@ function ushTick(now, rdt, realMs) {
   if (U.hold && !world.renderer.warm) return; // (준비하는 동안은 까만 화면 그대로)
   world.setTime(PK.stage.tod); world.render(rdt * RW.k, realMs); hitMax = 0; phoneHud(now); if (tipTimer > 0 && (tipTimer -= rdt) <= 0) $('tip').classList.add('off');
 }
+// ---------- 필살기 컷신 (v0.248 사용자 "궁쓸 때 애니매이션이랑 카메라 구도 최대한 멋지게 만들자") ----------
+// 규칙과 카메라 셈은 js/ult/cut.js. 여기서는 이 화면의 차에 잇기만: 시간(slomoScale) · 대신 몰기 · 카메라(world.film) · 글자판 숨기기
+const CUT_KEY = { desert: 170, coast: 170, circuit: 170, winter: 110, city: 60, block: 45 }; // 주인공을 비추는 등 (밝은 낮일수록 세게 — 해를 등지고 서도 얼굴이 보이게)
+const UCUT = new Cuts(), UCM = [null, null], UCO = { human: (c) => humanCar(c), show: (c) => ['race', 'free'].includes(screen) && !TUT.on && !(race && race.racer(c).done) }, UCP = {}, UCH = [false, false];
+function cutTick(rdt) {
+  if (!ULTS.on || paused || USH.ph) return 1; if (!driving() || !track) { cutReset(); return 1; } // (미리 보기는 ushTick이 따로)
+  const L = race ? allCars : SOLO_CAR; UCM[0] = player; UCM[1] = isSplit() ? p2car : null; let k = UCUT.tick(rdt, L, UCM, track, UCO); for (const c of L) if (c.bomb && humanCar(c)) k = Math.min(k, ejectSlow(c.bomb.t)); // (온라인: 누가 켜든 모두 같이 느려짐 — 사용자 "온라인이면 그냥 주변 다 느려지게 하자 걍")
+  for (const [c, D] of UCUT.far) { sfx.play('slowmo', MIX.slowmo * 0.5, 1.15); if (D.name !== false && ['race', 'free', 'watch', 'finish'].includes(screen)) showTip(ko`${c.meta.name}님이 ${ultName(c.kind)} 썼어요`, 1.7); } // (온라인: 왜 느려졌는지 알게 — 안 그러면 렉처럼 보임)
+  cutSound(); cutClass(); return k;
+}
+const cutReset = () => { UCUT.clear(); cutClass(); };
+// 켜는 소리의 한가운데(쌓기 끝 · 충전 끝 · 던지는 휙)를 느려진 그림에 맞춤: 소리 → [표, 그때의 게임 초, 소리 속 초]. 느려지지 않는 AI 것은 그대로
+const CUT_SND = Object.fromEntries([['raid-up', 'bit', 0.9, 0.87], ['volt-charge', 'rc', 0.85, 0.85]].map(([k, d, g, s]) => [k, [CUTS[d], s / cutReal(CUTS[d], g)]])), TOSS_RATE = 0.8 / cutReal(CUTS.toss, 0.8);
+const cutRate = (k) => { const q = CUT_SND[k]; return q && UCUT.slow.some((S) => S.D === q[0] && S.t < 0.25) ? q[1] : 1; };
+// 시간이 느려지는 '웅'과, 카메라가 휙 돌아오는 바람 (2인용은 쓴 사람 쪽에서)
+function cutSound() { const pan = (i) => (isSplit() ? (i ? 0.55 : -0.55) : 0); for (const i of UCUT.born) sfx.play('slowmo', MIX.slowmo * 0.8, 1.15, pan(i)); for (let i = 0; i < 2; i++) { const C = UCUT.slot[i]; if (C && !C.whoosh && C.t > C.D.T - 0.08) { C.whoosh = true; sfx.play('jump-air', MIX.jumpAir * 0.7, 1.25, pan(i)); } } }
+// 지금 화면이 컷신이면 장면 카메라를 넘기고, 밖에서 보는 동안은 1인칭 손 등을 안 그리게 (js/scene.js)
+function cutWire(film) { if (world.film !== film) world.film = film; const o = world.cutOut || (world.cutOut = [false, false]); for (let i = 0; i < 2; i++) o[i] = !!UCUT.slot[i] && UCUT.slot[i].out; if (world.ultV) { world.ultV.ice.mist = o[0] || o[1] ? 0.16 : 1; world.ultV.surge.calm = world.ultV.ship.calm = o[0] || o[1]; } }
+function cutClass() { for (let i = 0; i < 2; i++) { const C = UCUT.slot[i], on = !!C && C.back < 0.35 && !USH.ph; if (on !== UCH[i]) { UCH[i] = on; document.body.classList.toggle(i ? 'ucut2' : 'ucut1', on); const el = $(i ? 'ucName2' : 'ucName'); if (on && C.D.name !== false) el.textContent = ultName(C.c.kind); el.classList.toggle('on', on && C.D.name !== false); } } }
+// 컷신 동안 길을 따라 알아서 달림, 돌아오는 동안 사람에게 넘김
+function cutInput() { for (let i = 0; i < 2; i++) { const h = UCUT.hands(i); if (!(h > 0)) continue; const I = i ? input2 : input, c = UCUT.slot[i].c, a = cutDrive(c, race ? allCars : SOLO_CAR, track, UCUT.mem[i]); I.steer += (a.steer - I.steer) * h; if (h > 0.5) { I.gas = a.gas; I.brake = a.brake; if (a.brake) I.boost = false; } } }
+function cutFilm(W) {
+  const i = W.rigIdx || 0, C = UCUT.slot[i]; if (!C) return null; const v = viewState.get(C.c); if (!v) return null; if (C.wantHead) { const g = i ? W.opponents[others.indexOf(C.c)] : W.meOut; const p = g && g.headAt ? g.headAt(UCP.v || (UCP.v = W.camera.position.clone())) : null; if (p) { (C.head ||= {}).x = p.x; C.head.y = -p.z; C.head.z = p.y; } } const A = W.camera.aspect, O = C.cam(v, C.foe ? viewState.get(C.foe) : null, W.pose(UCP), A); if (!O) return null; if (C.seen !== C.cut) { C.seen = C.cut; W.post.snap(); }
+  const now = C.time, wh = [0, 0]; if (C.seenY && C.seenY[2] === C.cut && now > C.seenY[3]) { const v2 = 2 * Math.tan((O.f * Math.PI) / 360), q = (x) => Math.max(-0.17, Math.min(0.17, x)); wh[0] = q((0.62 * Math.atan2(Math.sin(O.yaw - C.seenY[0]), Math.cos(O.yaw - C.seenY[0]))) / (v2 * A)); wh[1] = q((0.62 * (O.pitch - C.seenY[1])) / v2); } if (!C.seenY || now > C.seenY[3] || C.seenY[2] !== C.cut) C.seenY = [O.yaw, O.pitch, C.cut, now]; // (휙 도는 만큼 배경이 길게 흐름)
+  { const b = Math.max(0, C.back * 1.8 - 0.8), g = W.post.grade.uniforms; W.post.haze.uniforms.uBlur.value *= b; g.uFlash.value *= 0.2 + 0.8 * b; g.uCA.value *= 0.3 + 0.7 * b; } const cp = Math.cos(O.pitch), dx = Math.cos(O.yaw) * cp, dy = Math.sin(O.yaw) * cp, dz = Math.sin(O.pitch), pos = [O.x, O.z, -O.y], D = Math.max(0.9, C.D0 || 5), K = i ? 0 : ((CUT_KEY[MAP.id] ?? 60) + (MAP.id === 'block' ? 70 * (W.lampAmt || 0) : 0)) * (C.c.kind === 'bit' && ['city', 'winter', 'block'].includes(MAP.id) ? 0.2 : 1), l = Math.hypot(dx, dy) || 1;
+  return { pos, look: [O.x + dx, O.z + dz, -(O.y + dy)], fov: O.f, roll: O.roll, near: 0.2, hero: C.h && C.h.crowd ? null : [v.x, v.z, -v.y], keep: C.foe ? (C.foe === player ? 0 : others.indexOf(C.foe) + 1) : -1, dof: C.dof, whip: wh, key: K ? { pos: [O.x - (dy / l) * 0.28 * D, O.z + 0.32 * D, -(O.y + (dx / l) * 0.28 * D)], to: [O.x + dx * D, O.z + dz * D, -(O.y + dy * D)], i: K * (D / 7.5) ** 2, k: 1 - C.back } : null };
+}
 const ULT_OK = { ok: ultRuns }, ultMore = (c) => (ULT[c.kind].more && ultOn(c) ? ULT[c.kind].more(c, race ? allCars : SOLO_CAR, track, race ? ULT_OK : null) : 0); // 쓰는 동안 한 번 더 누를 수 있나 (0 아니오 · 1 예 · 2 지금이 좋음)
 function ultHud(dt) {
   if (!ULTS.on) return;
   const run = ['race', 'free'].includes(screen) && !TUT.on && !KHINT.on, two = isSplit();
   [player, two ? p2car : null].forEach((c, i) => {
-    let H = ULTS.hud[i]; const show = run && !!c && !!c.ult && ultHas(c) && !(race && race.racer(c).done) && !(c.bomb && c.bomb.t > 0.3) && !(c.raid && c.raid.t > 0.3) && !(c.volt && c.volt.ph >= 2); // (1인칭으로 보는 동안은 계기판을, 위에서 보는 동안은 전투기를, 앞에서 보는 동안은 RC카를 안 가리게)
+    let H = ULTS.hud[i]; const show = run && !!c && !!c.ult && ultHas(c) && !(race && race.racer(c).done) && !(c.bomb && c.bomb.t > 0.3) && !(c.raid && c.raid.t > 0.3) && !(c.volt && c.volt.ph >= 2) && !UCH[i]; // (1인칭으로 보는 동안은 계기판을, 위에서 보는 동안은 전투기를, 앞에서 보는 동안은 RC카를 안 가리게)
     if (!H) { if (!show) return; H = ULTS.hud[i] = new UltHud(i, i ? doUlt2 : doUlt); }
     H.draw(show ? c : null, dt, { key: padL(i) ? padL(i).y : SOLO.on || (two ? (i ? p2Phone() : p1Phone()) : !kbMode) ? '' : i ? "'" : 'G', dur: show ? ULT[c.kind].dur : 1, name: show ? ultName(c.kind) : '', no: show && !!ULT[c.kind].aim && !ULT[c.kind].free && !c.ult.aim, more: show ? ultMore(c) : 0, act: show && ULT[c.kind].act ? ULT[c.kind].act() : '', full: () => { sfx.play('ult-full', MIX.ultFull, 1, two ? (i ? 0.55 : -0.55) : 0); if (!i) buzz([45, 60, 45, 60, 160]); } });
   });
@@ -2621,7 +2651,7 @@ function sounds(now, dt, offroad, hit) {
       if (ULTS.on) { // (필살기 '던지기': 뛰어오름 · 움켜쥐고 넘김 · 떨어짐)
         const n = [c.throws || 0, c.grabs || 0, c.drops || 0], w = e.thr || n; e.thr = n;
         if (n[0] > w[0]) S.push({ k: 'jump-air', x: c.x, y: c.y, gain: 1, rate: 0.72 });
-        if (n[1] > w[1]) { S.push({ k: 'throw-grab', x: c.x, y: c.y, gain: 1, rate: 1 }); S.push({ k: 'throw-swing', x: c.x, y: c.y, gain: 1, rate: 1 }); }
+        if (n[1] > w[1]) { S.push({ k: 'throw-grab', x: c.x, y: c.y, gain: 1, rate: 1 }); S.push({ k: 'throw-swing', x: c.x, y: c.y, gain: 1, rate: c.held && humanCar(c.held.by) ? TOSS_RATE : 1 }); }
         { const h = [c.herds || 0, c.tramples || 0], q = e.hrd || h; e.hrd = h; if (h[0] > q[0] || (c.remote && c.herd && e.hO !== c.herd)) { S.push({ k: 'horse-neigh', x: c.x, y: c.y, gain: 1, rate: 0.92 }); S.push({ k: 'horse-neigh', x: c.x, y: c.y, gain: 0.7, rate: 1.16 }); } e.hO = c.herd; if (h[1] > q[1]) { S.push({ k: 'stomp', x: c.x, y: c.y, gain: 0.9, rate: 1.05 }); if (!c.legs) S.push({ k: 'part-metal', x: c.x, y: c.y, gain: 0.7, rate: 1.05 }); } } // ('말 떼': 울음 · 받힘)
         if (n[2] > w[2]) { S.push({ k: 'throw-land', x: c.x, y: c.y, gain: 1, rate: 0.95 + Math.random() * 0.1 }); S.push({ k: 'part-metal', x: c.x, y: c.y, gain: c.legs ? 0 : 0.8, rate: 0.9 }); }
       }
@@ -2634,7 +2664,7 @@ function sounds(now, dt, offroad, hit) {
       const dx = e.x - fc.x, dy = e.y - fc.y, d = Math.hypot(dx, dy);
       if (d > (e.far || 80)) continue; // (far·hear: 큰 폭발은 멀리서도 들림)
       const lat = -dx * sh + dy * ch;
-      sfx.play(e.k, base[e.k] * e.gain / (1 + (d / (e.hear || MIX.hear)) ** 2), e.rate, d < 2.5 ? 0 : Math.max(-0.8, Math.min(0.8, -lat / 8)), e.k.startsWith('rush-') || e.k === 'eject-boom');
+      sfx.play(e.k, base[e.k] * e.gain / (1 + (d / (e.hear || MIX.hear)) ** 2), e.rate * cutRate(e.k), d < 2.5 ? 0 : Math.max(-0.8, Math.min(0.8, -lat / 8)), e.k.startsWith('rush-') || e.k === 'eject-boom');
     }
     S.length = 0;
   }
@@ -2723,9 +2753,9 @@ function slomoCheck(c, hit) {
 }
 // 진짜 시간 rdt만큼 지남 → 이번 프레임 게임 시간 배율 (사람마다 따로 셈 · 사람이 둘 이상이면 늘 1)
 function slomoScale(rdt) {
-  const k0 = slotScale(0, rdt), k1 = slotScale(1, rdt);
+  const k0 = slotScale(0, rdt), k1 = slotScale(1, rdt), kc = cutTick(rdt); // (kc: 필살기의 느린 시간 — 사람이 둘 이상이어도 모두 같이)
   cineSync();
-  return noSlow() ? 1 : Math.min(k0, k1, player.bomb && !paused && driving() ? ejectSlow(player.bomb.t) : 1, player.rush && !paused && driving() ? rushSlow(player.rush.t) : 1); // (필살기 '오토바이 날리기'·'잔상')
+  return noSlow() ? kc : Math.min(k0, k1, kc);
 }
 function slotScale(i, rdt) {
   const SM = SMS[i];
@@ -2812,7 +2842,7 @@ function jumpEnd(s) {
   if (s === undefined) { jumpEnd(0); jumpEnd(1); return; }
   const JC = JCS[s]; if (JC.t < 0) return; JC.t = -1; JC.car = null; cineSync();
 }
-function jumpReset() { jumpEnd(); JDONE.clear(); } // 새 판
+function jumpReset() { jumpEnd(); JDONE.clear(); cutReset(); } // 새 판
 const jumpOn = (c) => JCS.some((j) => j.car && j.car === c && j.t >= 0); // (그 차가 점프 연출 중)
 const jumpCam = (c) => { const JC = JCS.find((j) => j.car && j.car === c && j.t >= 0 && j.cam); return JC ? JC.at : null; };
 
@@ -3055,6 +3085,7 @@ function tickFrame(now) {
   if (g1) { input.gas = Math.max(input.gas, g1.sp || g1.f ? 1 : g1.gas); input.brake = Math.max(input.brake, g1.sp ? 1 : g1.brake); } // (v0.240 트리거는 누른 만큼)
   input.boost = (BT1.arm || (p1kb && KB.f) || (b1 && BTN1.boost) || !!(g1 && g1.f)) && input.gas > 0.5; // (v0.048 가속 두 번 → 누르고 있는 동안 부스트 — 두 번 누름은 신호가 올 때 boostTap으로)
   if (isSplit()) p2Input(dt);
+  cutInput(); // (v0.248 컷신 동안은 알아서 달림)
   // 폰 한 대 모드: 폰을 돌린 만큼 카메라도 같이 돌려서 화면 속 세상은 늘 수평 (운전 중에만)
   world.viewRoll = SOLO.on && !g1 && !soloBtn() && ['grid', 'race', 'free'].includes(screen) && !paused ? -soloViewAngle(now) * (Math.PI / 180) : 0; // (v0.066 버튼이면 안 돌림)
 
@@ -3125,7 +3156,7 @@ function tickFrame(now) {
   // 카메라 (늘 3인칭): 관전 중이면 그 차 뒤, 우승 발표·리플레이면 그 차 둘레, 아니면 내 차 뒤
   const wo = winOrbit(), orb = wo && { orbit: { t: wo.t, cam: wo.cam } }; // (v0.055 점수 발표가 끝나면 우승 차 둘레를 돎)
   const wk = wo ? wo.wk : WATCH.car && ['watch', 'finish'].includes(screen) ? others.indexOf(WATCH.car) : -1;
-  const splitNow = isSplit() && driving();
+  const splitNow = isSplit() && driving(); cutWire(UCUT.slot[0] || UCUT.slot[1] ? cutFilm : null); // (v0.248)
   // (v0.175) 일시정지 판이나 끊긴 폰을 기다리는 동안은 움직이는 게 없음 → 몇 장만 그리고 쉼 (창 크기가 바뀌면 다시 그림)
   REST.n = paused && ['grid', 'race', 'free'].includes(screen) && !fadeV && REST.w === window.innerWidth && REST.h === window.innerHeight ? REST.n + 1 : 0; REST.w = window.innerWidth; REST.h = window.innerHeight;
   const rest = REST.n > 12 && !TEST.manual, still = covered() || rest; if (still !== COV.on) { COV.on = still; if (!still && !REST.was) world.post.snap(); } REST.was = rest; // (v0.170 정지 그림이 다 덮는 동안은 3D를 쉼)
@@ -4185,7 +4216,7 @@ SWP.q = (async () => {
   await world._loadRider(); await world[`_load${menu.car[0].toUpperCase()}${menu.car.slice(1)}`]?.();
   try { sessionStorage.removeItem('steerfone.again'); } catch (e) { /* */ } // (다 받음 — index.html __again)
   // 자동 테스트용 (게임에는 영향 없음): hold = 출발 신호를 멈춰 둠 (스크린샷)
-  window.__sf = { TEST, frame, PK, PD, USH, MADE, TAGS, GPAD, PI, jc: JCS[0], jcs: JCS, tut: TUT, gridSpot, WATCH, car: player, bots, get track() { return track; }, FX, get drivers() { return drivers; }, get online() { return onlineNet; }, get others() { return others; }, P1, KB, SOLO, net, menu, get world() { return world; }, get ready() { return W3.ok && !SWP.on; }, sfx, get race() { return race; }, get mode() { return screen; }, get paused() { return paused; }, get score() { return SC; }, BT1, input, slomo: SMS[0], slomos: SMS, DR, BTN1, BTN2 };
+  window.__sf = { TEST, frame, UCUT, PK, PD, USH, MADE, TAGS, GPAD, PI, jc: JCS[0], jcs: JCS, tut: TUT, gridSpot, WATCH, car: player, bots, get track() { return track; }, FX, get drivers() { return drivers; }, get online() { return onlineNet; }, get others() { return others; }, P1, KB, SOLO, net, menu, get world() { return world; }, get ready() { return W3.ok && !SWP.on; }, sfx, get race() { return race; }, get mode() { return screen; }, get paused() { return paused; }, get score() { return SC; }, BT1, input, slomo: SMS[0], slomos: SMS, DR, BTN1, BTN2 };
   spareTime();
 })();
 $('lobby').removeEventListener('click', window.__early); if (window.__press) window.__press.click(); // (코드가 오기 전에 누른 단추)

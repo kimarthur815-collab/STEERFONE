@@ -5,7 +5,7 @@ import { JET } from './throw.js';
 
 const V = THREE.Vector3, rand = (a, b) => a + Math.random() * (b - a), clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 export const MORPHFX = {
-  plant: 0.7, drop: 0.16, // 변신이 이만큼 됐을 때 두 발로 쿵 (1.5초 × 0.7 = 1.05초: 소리 morph-on의 쿵과 같은 때) · 돌아오며 바퀴가 땅에 닿는 때
+  plant: 0.7, drop: 0.16, // 변신이 이만큼 됐을 때 두 발로 쿵 (1.2초 × 0.7 = 0.84초: 소리 morph-on의 쿵과 같은 때) · 돌아오며 바퀴가 땅에 닿는 때
   spark: 80, steam: 60, // 접히고 펴지는 동안 1초에
   back: { part: 5, at: [-0.3, -0.34, 0.3], dir: [-0.5, -0.87], len: 1.7, w: 0.18 }, // 등 아래쪽 틈의 불길: 붙은 부품 (kit.robot.parts 번호) · 그 부품 가운데에서 [앞, 위, 옆] m · 나가는 쪽 [앞, 위] · 길이 · 굵기 (작은 심은 그 절반)
 };

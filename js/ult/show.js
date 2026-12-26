@@ -10,7 +10,7 @@ import { VOLT, voltFar } from './volt.js';
 
 // lane 내 옆자리 m (왼쪽 +) · v 내 빠르기 m/s · lead 달리다 켜기까지 초 · tail 끝나고 더 보여 주는 초 · foes 상대 [앞으로 m, 옆자리 m, 빠르기 m/s] · len 이만큼 곧아야 함 m · slide 얼음에서 허둥댐 · again 켠 뒤 이때 한 번 더 누름 초 · toss 켠 뒤 이때 앞차를 던짐 초 · stomp 로봇이 밟을 상대 · end 켠 뒤 이때 일찍 끝냄 초 (변신 10초를 다 보여 주면 길어서) · meet 둘째·셋째 상대는 켠 뒤 at초에 내 앞 gap m에 있게 빠르기를 맞춤 (맵마다 폭주하는 빠르기가 달라서)
 // shots 카메라: at 켠 뒤 이 초부터 · on 누구를 따라가나 (0 나, 1~3 상대) · p·q 처음과 끝의 카메라 자리 [앞으로 m, 옆자리 m, 높이 m] · look 보는 곳 (eye: 1이면 그 차에서 [앞으로, 옆으로, 위로] — 떠오르면 따라 봄) · f 시야 [처음, 끝] · T 처음에서 끝까지 걸리는 초
-//   game: 게임 안의 카메라 그대로 · hold: 그 자리에 세워 둠
+//   game: 게임 안의 카메라 그대로 · hold: 그 자리에 세워 둠 · 첫 장면은 켜기 전까지만 (켠 뒤로는 진짜 컷신과 게임 카메라 — js/ult/cut.js)
 export const SCENE = {
   sport: { lane: 1.6, v: 40, lead: 0.9, tail: 0.4, len: 520, foes: [[-15, 1.6, 47], [-29, 1.2, 48], [-44, 2.0, 49]], shots: [
     { at: -9, on: 0, p: [8.6, -2.4, 0.95], q: [6.4, -2.0, 0.75], look: [0, 1.5, 0.55], f: [44, 40], T: 2.3 },
@@ -18,7 +18,7 @@ export const SCENE = {
     { at: 3.4, on: 0, p: [9, -3.4, 4.6], q: [15, -4.4, 8.4], look: [-16, 1.4, 0], f: [50, 46], T: 3.2 }] },
   horse: { lane: 0.2, v: 31, lead: 0.9, tail: 0.2, len: 460, foes: [[26, -3.4, 29], [37, 3.6, 28], [50, -3.0, 28]], shots: [
     { at: -9, on: 0, p: [10.5, -2.4, 1.2], q: [8.5, -2.0, 1.4], look: [-3, 0.4, 1.6], f: [44, 50], T: 2.6 },
-    { at: 1.3, on: 0, p: [-8.5, 0.8, 4.2], q: [-9.5, 0.4, 5.4], look: [16, 0, 0.6], f: [56, 58], T: 3 },
+    { at: 1.7, on: 0, p: [-8.5, 0.8, 4.2], q: [-9.5, 0.4, 5.4], look: [16, 0, 0.6], f: [56, 58], T: 3 },
     { at: 4.1, on: 0, p: [3.4, -5.8, 1.5], q: [1.0, -6.2, 1.7], look: [0.4, 0.4, 1.5], f: [58, 62], T: 2.6 }] },
   sled: { lane: 0, v: 33, lead: 0.9, tail: 0.2, len: 460, foes: [[13, 3.2, 33], [24, -3.0, 32], [-15, 1.8, 35]], slide: true, shots: [
     { at: -9, on: 0, p: [15, 4.8, 5.4], q: [13, 5.4, 6.6], look: [1.5, 0, 0.6], f: [48, 52], T: 2.8 },
@@ -26,11 +26,8 @@ export const SCENE = {
     { at: 4.2, on: 0, p: [4.6, -6.6, 1.5], q: [1.6, -7.0, 1.8], look: [-1.6, 0, 1.0], f: [58, 62], T: 2.4 }] },
   classic: { lane: 1.4, v: 37, lead: 0.8, tail: 1.2, len: 520, foes: [[23, 1.2, 33], [54, -2.2, 35], [92, 2.2, 36]], stomp: 1, toss: 2.75, end: 5.5, shots: [
     { at: -9, on: 0, p: [10.5, -3.4, 0.9], q: [8.4, -2.9, 1.2], look: [0, 0.4, 1.7], f: [40, 48], T: 2.2 },
-    { at: 1.5, on: 1, p: [6.4, -4.4, 0.8], q: [4.6, -4.8, 1.0], look: [-2.2, 0.2, 1.5], f: [58, 62], T: 1.2 },
-    { at: 2.6, on: 0, game: 1 },
-    { at: 3.14, on: 2, p: [2.6, -6.6, 1.0], q: [-0.6, -7.2, 1.3], look: [-3.0, 1.2, 3.2], f: [66, 74], T: 1.0 },
-    { at: 4.05, on: 2, p: [-4.5, -3.0, 0.9], q: [-7.5, -3.4, 1.0], look: [0, 0, 0.3], eye: 1, f: [70, 52], T: 1.4, hold: 1 },
-    { at: 5.4, on: 0, game: 1 }] },
+    { at: 1.7, on: 1, p: [6.4, -4.4, 0.8], q: [4.6, -4.8, 1.0], look: [-2.2, 0.2, 1.5], f: [58, 62], T: 1.0 },
+    { at: 2.6, on: 0, game: 1 }] }, // (던지는 순간은 컷신이 보여 줌)
   bike: { lane: 1.2, v: 40, lead: 0.8, tail: 0.2, len: 520, foes: [[58, 0.6, 33], [66, -2.4, 33], [71, 2.8, 32]], shots: [{ at: -9, on: 0, game: 1 }] },
   runner: { lane: 0.6, v: 38, lead: 0.8, tail: 0.4, len: 420, foes: [[24, -2.0, 38], [40, 2.6, 38], [58, -0.4, 38]], shots: [
     { at: -9, on: 0, game: 1 },
@@ -38,10 +35,10 @@ export const SCENE = {
     { at: 2.9, on: 0, game: 1 }] },
   bit: { lane: 0.4, v: 40, lead: 0.7, tail: 0.3, len: 560, foes: [[44, -2.6, 36], [66, 2.4, 36], [92, -0.4, 37]], shots: [{ at: -9, on: 0, game: 1 }] },
   rc: { lane: 0.6, v: 34, lead: 0.8, tail: 0.5, len: 620, foes: [[64, -2.2, 38], [0, 2.7, 40], [0, -2.6, 40]], again: 3.4, meet: { at: 3.62, gap: 4, v: [28, 56] }, shots: [
-    { at: -9, on: 0, p: [2.9, -1.5, 0.62], q: [1.9, -1.15, 0.52], look: [0, 0.6, 0.24], f: [40, 36], T: 1.8 },
-    { at: 0.86, on: 0, game: 1 }] },
+    { at: -9, on: 0, p: [2.9, -1.5, 0.62], q: [1.9, -1.15, 0.52], look: [0, 0.6, 0.24], f: [40, 36], T: 1.8 }] },
 };
 const PI2 = Math.PI * 2, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wrap = (a) => a - Math.round(a / PI2) * PI2, sm = (x) => { const k = clamp(x, 0, 1); return k * k * (3 - 2 * k); };
+const GAME_CAM = { game: 1 };
 const MAX = 14; // 아무리 길어도 이만큼에서 끝 (초)
 
 // 맵에서 보여 줄 자리: 앞으로 len m가 가장 곧고 평평한 곳 (터널 · 끊긴 길 · 신호 문은 피함)
@@ -107,7 +104,7 @@ export class UltShow {
 
   // 지금 카메라: null이면 게임 안의 카메라 그대로. views: 그려진 자리 [내 것, 상대…] (물리와 화면 사이의 떨림이 안 보이게)
   cam(views) {
-    const H = this.S.shots; let n = 0; while (n + 1 < H.length && this.a >= H[n + 1].at) n++; const h = H[n]; if (h !== this.h) { this.h = h; this.h0 = Math.max(this.a, h.at); this.w = null; this.cut++; }
+    const H = this.S.shots; let n = 0; while (n + 1 < H.length && this.a >= H[n + 1].at) n++; const h = n === 0 && this.a > 0.08 ? GAME_CAM : H[n]; if (h !== this.h) { this.h = h; this.h0 = Math.max(this.a, h.at); this.w = null; this.cut++; } // (켠 뒤에는 진짜 컷신과 게임 카메라 — js/ult/cut.js)
     if (h.game) return null; const c = this.cars[h.on], v = views && views[h.on], T = this.track, k = sm((this.a - Math.max(h.at, -this.S.lead)) / h.T); let s = c.trackS;
     if (v) { const p = along(T, s, C); s += (v.x - c.x) * p.tx + (v.y - c.y) * p.ty; }
     if (h.hold) { if (this.w === null) this.w = s; s = this.w; } // (세워 둔 카메라)

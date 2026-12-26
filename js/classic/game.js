@@ -25,7 +25,7 @@ export const GAME = {
   stride: 0.3, strideK: 4,
   legOut: 0.25, // 달리기 다리 벌림 (rad, 엉덩이에서 바깥으로 약 14°) — 사용자 "달리기에 다리 겹치는 거": 믹사모 달리기는 발이 한 줄로 떨어져 두꺼운 로봇 다리가 서로 겹침
   lean: [0.012, 0.2], // 로봇이 도는 쪽으로 기울기 (옆 가속도 1m/s²마다 rad, 최대)
-  morph: 1.5, // 변신 시간 (초) — 사용자 결정. 부스트가 켜져 있는 동안 로봇 쪽으로, 꺼지면 같은 빠르기로 되돌아옴
+  morph: 1.2, // 변신 시간 (초) — 필살기가 켜져 있는 동안 로봇 쪽으로, 꺼지면 같은 빠르기로 되돌아옴 (1.5였음 · v0.248 컷신에 맞춰 조금 빠르게)
   quick: 0.44, // 필살기로 뛰어드는 동안의 변신 시간 (초)
   back: 0.083, // 모델을 이만큼 뒤로: 뒷바퀴 축이 물리(스포츠카) 뒷바퀴 자리(가운데에서 1.4m 뒤)에 오게
   idle: [0.8, 3, 0.35], // (v0.093 사용자 "로봇 상태에서 가만히 있으면 멈추게") 초속 idle[0]m 밑이면 똑바로 서고 idle[1]m부터 달리기, 바뀌는 데 idle[2]초쯤
@@ -85,6 +85,7 @@ const AX = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: ne
 const SPHERE = new THREE.Sphere(new THREE.Vector3(0, 2, -0.5), 6.5); // 차·변신·로봇을 다 감쌈 (그릴지 판단)
 const STAND = new THREE.Quaternion();
 const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
+const smooth01 = (x) => { const k = clamp01(x); return k * k * (3 - 2 * k); };
 
 // ---------- 모든 클래식이 같이 쓰는 것 (한 번만 불러옴) ----------
 export const loadClassicKit = once(() => buildKit());
@@ -133,6 +134,7 @@ async function buildKit() {
   const carF = partsOf(cf, null, car.base), robotF = partsOf(rf, null, robot.base);
   fixLamps(car); fixLamps(carF); // (v0.161 앞등에 묻은 차 색)
   tagParts(car, robot);
+  { const M = rr.scene.userData.classicRig.map; for (const p of robot.parts) { const n = M[p.name] || ''; p.seat = /ForeArm/.test(n) ? 4.05 : /Hand/.test(n) ? 4.3 : /Shoulder|Arm/.test(n) ? 3.75 : /Head|Neck/.test(n) ? 4.6 : undefined; } } // (v0.248 팔은 어깨부터 손끝으로 — 예전엔 높이만 보고 짜서, 몸통이 다 올라오기 전에 팔이 공중에 먼저 떠 있었음)
   const carRest = car.parts.map((p) => p.c.clone()), robotRest = robot.parts.map((p) => p.c.clone()); // (변신 셈이 로봇 자리를 옮기기 전)
   const tf = makeTransform(car, robot);
   const rig = new THREE.Matrix4().makeRotationY(Math.PI / 2).premultiply(new THREE.Matrix4().makeTranslation(0, 0, GAME.back)); // 클래식(앞 +x·오른쪽 +z) → 차 모양(앞 −z·오른쪽 +x)
@@ -305,6 +307,8 @@ export class ClassicCar extends THREE.LOD {
   setDistances() {} // (CarLOD와 같은 자리 — 거리는 setLodK로)
   // (필살기) 지금 자세의 발 가운데 (화면 좌표). i: 0 왼발 · 1 오른발
   footAt(i, out) { this.updateWorldMatrix(true, false); this.rig.updateWorldMatrix(false, false); out.setFromMatrixPosition(this.feet[i].J.matrixWorld).applyMatrix4(this.kit.run.A); out.x += this.kit.tf.robotX; out.y = Math.max(0, out.y - 0.15); return out.applyMatrix4(this.rig.matrixWorld); }
+  // (v0.248 컷신) 머리 가운데 (화면 좌표)
+  headAt(out) { this.updateWorldMatrix(true, false); this.rig.updateWorldMatrix(false, false); return out.copy(this.robotBones[EYE.part].position).applyMatrix4(this.rig.matrixWorld); }
   setLivery(lv) { this.tint.set(lv.base || '#ffffff'); this.userData.look.color = this.tint.toArray(); }
   setWheels(spin, steer = 0) { this._drv.spin = spin; this._drv.steer = steer; }
   setLamps(a) { this.kit.setLamps(a); }
@@ -359,7 +363,7 @@ export class ClassicCar extends THREE.LOD {
     const go = clamp01((sp - I[0]) / (I[1] - I[0]));
     this._mv += (go - this._mv) * (1 - Math.exp((-dt * 3) / I[2]));
     if (Math.abs(go - this._mv) < 0.003) this._mv = go;
-    let mv = this._mv * this._mv * (3 - 2 * this._mv);
+    let mv = this._mv * this._mv * (3 - 2 * this._mv); const ut = o && o.dance == null && !(o.th > 0) ? o.ut || 0 : 0; if (ut > 0.62 && ut < 1.9) mv *= 1 - 0.8 * smooth01((ut - 0.62) / 0.3) * (1 - smooth01((ut - 1.45) / 0.45)); // (v0.248 막 일어선 로봇은 내려앉은 채 미끄러지다가 달리기 시작함 — 휘젓는 팔이 얼굴을 안 가리게)
     const dn = o && o.dance != null ? o.dance : null; // (v0.115 시상대) 춤추기 시작한 뒤 초 — 달리기 대신 춤 자세
     if (dn !== null) {
       if (!this.dance) this.dance = new Dance(R.scene, this.rigRoot);

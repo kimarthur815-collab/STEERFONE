@@ -121,7 +121,7 @@ export function makeTransform(car, robot) {
   });
   robot.parts.forEach((r, i) => {
     const jit = ((i * 37) % 11) / 11 - 0.5; // 조금씩 어긋나게 (같은 높이 부품이 한꺼번에 안 나오게)
-    r.win = CLASSIC.fly[0] + CLASSIC.fly[1] * clamp01(r.c.y / H) + 0.015 * jit;
+    r.win = CLASSIC.fly[0] + CLASSIC.fly[1] * clamp01((r.seat ?? r.c.y) / H) + 0.015 * jit; // (seat: 팔처럼 매달린 부품은 붙는 자리의 차례로)
   });
   // 차 패널: 짝 로봇 부품이 나오기 조금 전에 딸깍 떨어져(밖으로 살짝) 안으로 꺾이며 그 부품(지금 자리) 쪽으로 붙어 그 속으로
   const mid = new THREE.Vector3(0, 0.7, 0);

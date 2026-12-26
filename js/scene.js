@@ -658,7 +658,7 @@ export class World {
     yield 0.9;
     this._buildNav();
     this.rigs = [{}]; this.rigIdx = 0; this.split = false; // (v0.042) 카메라·미니맵 묶음: 0 = 1P, 1 = 2P (한 화면 2인용)
-    this.dyn = new DynRes(Q, () => this.resize(), true, track.city ? 'city' : track.block ? 'block' : track.winter ? 'winter' : track.desert ? 'desert' : track.edge ? 'circuit' : 'coast');
+    this.dyn = new DynRes(Q, () => this.resize(true), true, track.city ? 'city' : track.block ? 'block' : track.winter ? 'winter' : track.desert ? 'desert' : track.edge ? 'circuit' : 'coast');
     this.viewRoll = 0; // 폰 한 대 모드: 폰을 돌린 만큼 카메라를 같이 돌림 (rad)
     this.time = 0;
     this.tod = 0.47; // 하루 중 때 (0 늦은 오후 ~ 0.5 해가 수평선 ~ 1 푸른 저녁)
@@ -1653,8 +1653,8 @@ export class World {
     }
   }
 
-  // 화면 크기·방향 + 해상도 자동 조절 단계
-  resize() {
+  // 화면 크기·방향 + 해상도 자동 조절 단계. keep: 해상도만 바뀜 → 시야는 그대로 둠 (v0.248 — 예전엔 자동 해상도가 바뀔 때마다 한 장이 보통 시야로 그려져서, 빨리 달리거나 필살기 컷신 중이면 화면이 한 번 튀었음)
+  resize(keep = false) {
     if (this._off) return; // (쉬는 세상 — 나올 때 wake가 맞춤)
     // (v0.038 폰 한 대 모드에서 페이지를 돌려 세우면 body 크기가 화면 크기)
     // (v0.166) 안 돌려 세웠으면 창 크기 그대로 (아이폰 사파리는 주소창이 보일 때 body 높이가 실제보다 클 수 있음)
@@ -1667,6 +1667,7 @@ export class World {
     const cur = this.rigIdx || 0;
     for (let i = (this.rigs || [0]).length - 1; i >= 0; i--) {
       if (this.rigs) this.useRig(i);
+      if (keep && Math.abs(this.camera.aspect - aspect) < 1e-6) continue;
       this.camera.aspect = aspect;
       this._applyFov(this.hFov);
       this._hNow = -1; // (다음 프레임에 속도만큼 다시 넓힘)
@@ -1674,7 +1675,7 @@ export class World {
     if (this.rigs) this.useRig(cur);
     // 1m 앞 1m가 몇 픽셀로 그려지는지: 멀리 단순한 모양으로 바꾸는 거리에 씀 (v0.029). (v0.104 빠르게) 자동으로 낮춘 해상도까지 넣음 —
     //   예전엔 원래 화면 크기로 셈해서, 큰 화면(3440×1440)에선 절반 크기로 그리면서도 190m 앞 AI 차까지 자세한 모양이었음
-    this._lodFor((h * this.baseDpr * this.dyn.scale * (this.Q.lod || 1)) / (2 * Math.tan((this.camera.fov * PI) / 360)));
+    this._lodFor((h * this.baseDpr * this.dyn.scale * (this.Q.lod || 1)) / (2 * Math.tan((this._fovOf(this.hFov) * PI) / 360)));
     this._postCull = (this._lodK * 0.14) / 0.5; // 가드레일 기둥(지름 14cm)이 0.5픽셀 밑이 되는 거리
     this.post.haze.uniforms.uAspect.value = aspect;
     const s = R.getDrawingBufferSize(new THREE.Vector2()); s.set(Math.max(4, Math.floor(s.x * k)), Math.max(4, Math.floor(s.y * k))); R.viewH = s.y; // (viewH: 지금 그리는 그림의 세로 픽셀)
@@ -1692,9 +1693,9 @@ export class World {
     for (const g of Object.values(this._ghPool || {})) if (g.setLodK) g.setLodK(k); else g.setDistances(this._lodDists());
   }
   // 가로 시야각 h(도) → 세로 시야각 (42~vMax°, 보통 70°)
+  _fovOf(h, vMax = 70) { return Math.min(vMax, Math.max(42, 2 * Math.atan(Math.tan((h * PI) / 360) / this.camera.aspect) * (180 / PI))); }
   _applyFov(h, vMax = 70) {
-    const v = 2 * Math.atan(Math.tan((h * PI) / 360) / this.camera.aspect) * (180 / PI);
-    this.camera.fov = Math.min(vMax, Math.max(42, v));
+    this.camera.fov = this._fovOf(h, vMax);
     this.camera.updateProjectionMatrix();
   }
 
@@ -1902,7 +1903,7 @@ export class World {
     if (this.ultV) { const v = split || watchOut ? others[watch] : meV, ok = fm && fm.bike && !own && !opt.pick && !opt.jump && !opt.orbit && !opt.show && !opt.crash; this.ultV.eye(this, ok ? fm : null, ok ? v : null, dc); const bt = fm && fm.bit && !own && !opt.pick && !opt.jump && !opt.orbit && !opt.show && !opt.crash; this._sky1 = this.ultV.sky(this, bt ? fm : null, bt ? v : null, dc); const rt = fm && fm.rc && !own && !opt.pick && !opt.jump && !opt.orbit && !opt.show && !opt.crash; this.ultV.volt(this, rt ? fm : null, rt ? v : null, dc); } // (필살기 '오토바이 날리기': 레이서의 눈으로 · '슈팅 모드': 위에서 내려다봄 · '배터리 과충전': 낮고 넓게, 끝에는 앞에서)
     if (opt.start < 2) this._startCam(opt.start); // (v0.210)
     if (opt.pick) this._pickCam(opt.pick); // (v0.098 탈것 고르기 무대)
-    this._fmK = 0; const film = this.film && this.film(this, fm, dc); if (film) this._filmCam(film); // (v0.163 시험·촬영용: 밖에서 정한 카메라)
+    this._fmK = 0; const DF = this.post.dofU; if (DF) DF.uDof.value.x = 0; const film = this.film && this.film(this, fm, dc); if (film) { this._filmT = 3; this._filmCam(film); if (film.near) this._filmHide(film, fm, opp, mo); } else if (this._fmN) this._filmNear(0); // (v0.163 시험·촬영용: 밖에서 정한 카메라 · v0.248 필살기 컷신)
     if (own) { const cp = this.cam.getWorldPosition(this._chaseP || (this._chaseP = new THREE.Vector3())); for (const g of opp) if (g && g.visible && g.position.distanceToSquared(cp) < 6) g.visible = false; } // (카메라를 뚫고 지나가는 차)
     if (!opt.jump && !opt.pick && !own && !film) {
       this.car.updateMatrixWorld(true);
@@ -1928,7 +1929,7 @@ export class World {
         if (g.runner || g.bike ? Math.abs(lp.x) < 0.6 && lp.y < 2 && lp.y > -0.4 && Math.abs(lp.z) < 0.7 : g.rc ? Math.abs(lp.x) < 0.7 && lp.y < 0.8 && lp.y > -0.4 && Math.abs(lp.z) < 0.9 : Math.abs(lp.x) < 1.0 + 0.8 && lp.y < 1.25 + 0.8 && lp.y > -0.8 && Math.abs(lp.z) < 2.35 + 0.8) g.visible = false;
       }
     }
-    if (this.ultV) { this.car.updateMatrixWorld(true); const O = this.ultV.neon.look(this, fm, opt.pick || opt.show ? null : split || watchOut ? others[watch] : meV), u = this.post.grade && this.post.grade.uniforms.uNeo; if (u) u.value.set(O.k, O.r, O.x, O.y); const fv = opt.pick || opt.show ? null : split || watchOut ? others[watch] : meV, F = this.post.grade && this.post.grade.uniforms.uFilm; this._flm = (this._flm || 0) + ((fv && fv.ult ? 1 : 0) - (this._flm || 0)) * (1 - Math.exp(-dc * 5)); if (F) F.value = this._flm < 0.004 ? 0 : this._flm; const X = this.post.grade && this.post.grade.uniforms.uPix; if (X) { const h = this.post.uRes ? this.post.uRes.value.y : 720, n = Math.max(1, Math.round(h / SKY.pix)), k = this._sky1 || 0; X.value = k > 0.03 && n > 1 ? h / (1 + (n - 1) * Math.min(1, k * 1.25)) : 0; } } // (필살기 '잔상': 이 화면의 색)
+    if (this.ultV) { this.car.updateMatrixWorld(true); const O = this.ultV.neon.look(this, fm, opt.pick || opt.show ? null : split || watchOut ? others[watch] : meV), u = this.post.grade && this.post.grade.uniforms.uNeo; if (u) u.value.set(O.k, O.r, O.x, O.y); const fv = opt.pick || opt.show ? null : split || watchOut ? others[watch] : meV, F = this.post.grade && this.post.grade.uniforms.uFilm; this._flm = (this._flm || 0) + ((fv && fv.ult ? 1 : 0) - (this._flm || 0)) * (1 - Math.exp(-dc * 5)); if (F) F.value = this._flm < 0.004 ? 0 : this._flm; const X = this.post.grade && this.post.grade.uniforms.uPix; if (X) { const h = this.post.uRes ? this.post.uRes.value.y : 720, n = Math.max(1, Math.round(h / SKY.pix)), k = this.cutOut && this.cutOut[this.rigIdx || 0] ? 0 : this._sky1 || 0; X.value = k > 0.03 && n > 1 ? h / (1 + (n - 1) * Math.min(1, k * 1.25)) : 0; } } // (필살기 '잔상': 이 화면의 색)
   }
 
   // (v0.210) 출발 전: 신호등을 크게 비추다가(k 0) 물러나 차들 위를 넘어 차 뒤로(k 1) — 늘 앞을 봐서 신호등이 화면에서 안 나감. 출발하면(k 1~2) 들었던 고개를 내림
@@ -2014,8 +2015,17 @@ export class World {
     if (F.roll) q.multiply((this._fmR || (this._fmR = new THREE.Quaternion())).setFromAxisAngle(AXIS_Z, F.roll));
     this.car.updateMatrixWorld(true); this.cam.quaternion.copy(this.car.getWorldQuaternion(this._fmR2 || (this._fmR2 = new THREE.Quaternion())).invert().multiply(q)); this.cam.position.copy(this.car.worldToLocal(p)); this._camLift = 0;
     if (F.fov && this.camera.fov !== F.fov) { this.camera.fov = F.fov; this.camera.updateProjectionMatrix(); } this._hNow = -1; // (다음 장에 보통 카메라로 돌아가면 시야를 다시 맞춤)
-    if (F.key) { this.headlight.position.copy(this.car.worldToLocal(p.set(...F.key.pos))); this.headlight.target.position.copy(this.car.worldToLocal(t.set(...F.key.to))); this._fmK = F.key.i; } // (v0.243 카메라 어깨 위에서 비추는 등: 밤 맵에서 주인공이 보이게)
+    if (F.near) this._filmNear(F.near); if (F.dof && this.post.dofU && !this.Q.cheap) { this.post.dofU.uDof.value.set(F.dof[0], F.dof[1], F.dof[2], 0); this.post.dofU.uWhip.value.set(F.whip ? F.whip[0] : 0, F.whip ? F.whip[1] : 0); }
+    if (F.key) { const k = F.key.k ?? 1, a = this.headlight.position, b = this.headlight.target.position; p.set(...F.key.pos); t.set(...F.key.to); this.car.worldToLocal(p); this.car.worldToLocal(t); if (k < 1) { a.lerp(p, k); b.lerp(t, k); } else { a.copy(p); b.copy(t); } this._fmK = F.key.i; this._fmQk = k; } // (v0.243 카메라 어깨 위에서 비추는 등: 밤 맵에서 주인공이 보이게 · k: 헤드라이트로 돌아가는 동안)
   }
+  // (v0.248 필살기 컷신) 카메라가 탈것 바로 앞까지 가므로 가까운 것도 그림. n 0이면 원래대로 (전투기·1인칭 카메라가 정한 값은 그대로)
+  _filmNear(n) { const c = this.camera, S = this._fmN; if (n) { if (!S) this._fmN = { was: c.near, set: n }; else if (c.near !== S.set) S.was = c.near; const to = Math.min(n, this._fmN.was); this._fmN.set = to; if (c.near !== to) { c.near = to; c.updateProjectionMatrix(); } } else { this._fmN = null; if (c.near === S.set && c.near !== S.was) { c.near = S.was; c.updateProjectionMatrix(); } } }
+  // 스포트라이트 하나의 세기: 평소에는 헤드라이트(base), 무대나 컷신에서는 주인공을 비추는 등
+  spotI(base) { return this.pick ? this.pick.keyI : this._fmK ? base + (this._fmK - base) * (this._fmQk ?? 1) : base; }
+  // 컷신 카메라에 바짝 붙었거나 카메라와 주인공 사이를 막은 남의 차는 안 그림
+  _filmHide(F, fm, opp, mo) { const p = this._fmP, h = F.hero, hx = h ? h[0] - p.x : 0, hz = h ? h[2] - p.z : 0, D = Math.hypot(hx, hz) || 1; [mo, ...opp].forEach((g, i) => { if (!g || g === fm || i === F.keep || !g.visible || !g.position) return; const small = g.runner || g.bike || g.rc, x = g.position.x - p.x, z = g.position.z - p.z, d = Math.hypot(x, z), t = (x * hx + z * hz) / D, w = Math.abs(x * hz - z * hx) / D; if (p.y - g.position.y < 2.6 && (d < (small ? 0.9 : 2.7) || (h && t > 0 && t < D - 2.6 && w < (small ? 0.7 : 2.0)))) g.visible = false; }); }
+  // 지금 카메라의 자리와 방향 (코스 좌표: x 동쪽, y 북쪽, z 위 · yaw 보는 쪽, pitch 위로 +, f 세로 시야) — 컷신이 여기로 돌아옴
+  pose(o) { this.car.updateMatrixWorld(true); const p = this.cam.getWorldPosition(this._psP || (this._psP = new THREE.Vector3())), e = (this._psE || (this._psE = new THREE.Euler())).setFromQuaternion(this.cam.getWorldQuaternion(this._psQ || (this._psQ = new THREE.Quaternion())), 'YXZ'); o.x = p.x; o.y = -p.z; o.z = p.y; o.yaw = e.y + PI / 2; o.pitch = e.x; o.roll = e.z; o.f = this.camera.fov; o.view = this.viewRoll || 0; return o; }
 
   // (v0.098) 탈것 고르기 무대 (js/pick/stage.js): 세상 좌표로 정한 카메라·조명을 차에 붙은 자리로 바꿔 넣음
   _pickCam(P) {
@@ -2061,7 +2071,7 @@ export class World {
   // second: 같은 프레임 두 번째 화면 (2인용 2P) — 시간·해상도 조절은 첫 화면에서만
   render(dt = 1 / 60, ms = 16.7, second = false) {
     this.use(); if (this._once && !this.renderer.warm) { const L = this._once; this._once = null; for (const o of L) o.frustumCulled = false; this.render(dt, ms, second); for (const o of L) o.frustumCulled = true; return; }
-    if (!second) { this.time += dt; this.dyn.frame(ms); this._frameNo = (this._frameNo || 0) + 1; }
+    if (!second) { this.time += dt; if (this._filmT > 0) { this._filmT--; this.dyn.pause(); } else this.dyn.frame(ms); this._frameNo = (this._frameNo || 0) + 1; }
     if (this.cityW) { this.cityW.render(dt, second); return; } // 도시는 하늘·빛·젖은 길 거울을 따로
     if (this.blockW) { this.blockW.render(dt, second); return; } // 네모 세상도
     let light = lightAt(this.tod); if (this.winter) light = this._moonL || (this._moonL = { ...light, ground: NIGHT.moon, sun: NIGHT.sun }); // (v0.143 달빛)
@@ -2086,7 +2096,7 @@ export class World {
     const [e0, e1] = LAMPS.on;
     const x = Math.min(1, Math.max(0, (e0 - light.el) / (e0 - e1)));
     const amt = (this.lampAmt = this.lampsOff ? 0 : this.winter ? 1 : x * x * (3 - 2 * x)); // (v0.071 처음 화면은 끔 — 사용자 요청)
-    this.headlight.intensity = this.pick ? this.pick.keyI : this._fmK || LAMPS.spot * amt; // (v0.098 탈것 고르기: 이 등 하나를 무대 조명으로 — 등을 더 만들면 셰이더를 다시 만들어야 해서)
+    this.headlight.intensity = this.spotI(LAMPS.spot * amt); // (v0.098 탈것 고르기: 이 등 하나를 무대 조명으로 — 등을 더 만들면 셰이더를 다시 만들어야 해서)
     // 빛 웅덩이: 내 차 + AI 차 (차 앞 끝 위치, 앞 방향)
     const P = this.lampU.uLampP.value, D = this.lampU.uLampD.value;
     const cars = [this.rigs && this.rigs.length > 1 && this.rigIdx !== 0 ? this.rigs[0].car : this.car, ...this.opponents]; // (2인용: 헤드라이트 웅덩이는 1P 차)

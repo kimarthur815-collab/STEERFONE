@@ -8,6 +8,7 @@ export const ICE = {
   force: 1.45, up: 4, // 그동안 썰매를 미는 힘 배율 · 이보다 높이 날면 땅이 안 얾 m
   ai: [4, 45], // AI: 뒤나 앞 이 거리 안에 차가 있으면 씀 m
 };
+export const STAMP = 0.135; // 켠 뒤 루돌프의 앞발이 땅을 찍는 때 (초) — 얼음은 거기서부터 퍼져 보임 (그림 js/sled/sled.js · js/ult/ice.js)
 const NEVER = -1e6;
 export class Frost {
   constructor(n) { this.n = n; this.t = 0; this.a = new Float32Array(n).fill(NEVER); this.b = new Float32Array(n).fill(NEVER); this.by = new Array(n).fill(null); this.end = NEVER; }

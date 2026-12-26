@@ -114,7 +114,7 @@ export const wear = (o, amt, f, l, u) => o.dmg.roll((amt * o.dmg.tough) / clamp(
 // 움켜쥠 (온라인은 던지는 쪽 기기가 알리고, 그때부터 모든 기기가 같은 셈으로)
 export function grab(c, o) {
   c.th = { o, ph: 1, t: 0, T: 0 }; c.robotOn = c.ultR = true; const g = gripOf(o.kind);
-  const ch = Math.cos(c.heading), sh = Math.sin(c.heading), dx = o.x - c.x, dy = o.y - c.y; o.held = { by: c, t: 0, g, d0: clamp(dx * ch + dy * sh, g[0] + 0.3, g[0] + 8), l0: clamp(-dx * sh + dy * ch, -6, 6), h0: wrap(o.heading - c.heading) }; // (l0·h0: 옆으로 비껴 있고 다른 쪽을 보고 있던 만큼 — 움켜쥐는 동안 손 쪽으로 끌려옴. 예전엔 한 번에 1.7m 옮겨졌음) o.thrown = null; o.grabs = (o.grabs || 0) + 1;
+  const ch = Math.cos(c.heading), sh = Math.sin(c.heading), dx = o.x - c.x, dy = o.y - c.y; o.held = { by: c, t: 0, g, d0: clamp(dx * ch + dy * sh, g[0] + 0.3, g[0] + 8), l0: clamp(-dx * sh + dy * ch, -6, 6), h0: wrap(o.heading - c.heading) }; o.thrown = null; o.grabs = (o.grabs || 0) + 1; // (l0·h0: 옆으로 비껴 있고 다른 쪽을 보고 있던 만큼 — 움켜쥐는 동안 손 쪽으로 끌려옴. 예전엔 한 번에 1.7m 옮겨졌음 · v0.248 이 줄 끝이 주석에 먹혀서 v0.235부터 움켜쥐고 휘두르는 소리가 안 났던 것 고침)
   o.dmg.god = false; if (!o.remote) { wear(o, THROW.crush * 0.7, -2.1, 0.6, 0); wear(o, THROW.crush * 0.3, -2.1, -0.6, 0); }
   o.dmg.god = true; o.passT = 0.3; if (o.boost) o.boost.on = o.boost.was = false; o.climb = null; o.hopReq = false; o.sl = null; o.flung = null; o.downT = 0;
 }

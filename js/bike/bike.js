@@ -166,6 +166,7 @@ export class BikeCar extends THREE.LOD {
     this.drive(null, 0);
   }
   plain() { return this._plain || (this._plain = plainMaterial(this.kit.src.map, this.mat.userData.tint)); }
+  headAt(out) { return this.rider ? this.rider.headAt(out) : null; }
   setRider(kit, lv) { if (!this.rider) { this.rider = new Rider(kit); this.add(this.rider); this._sit(0, {}); } this.rider.setColor(lv || this.lv); }
   setLodK(k) { this.levels[1].distance = (k * 2.1) / BIKE_LOOK.farPx; }
   setDistances() {}

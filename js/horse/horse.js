@@ -181,6 +181,7 @@ export class HorseCar extends THREE.LOD {
     s.drift = (this.dp || (this.dp = new DriftPose())).update(o, dt, s.air || down || this.up < 1 || !!(o && (o.rear || o.dance != null))); // (v0.145)
     s.low = !down && this.up < 1 ? 0.8 * (1 - ease(0.3, 1, this.up)) : 0; // 일어날 때: 다리를 몸 밑에 접고 웅크렸다 펴며 섬
     s.rear = (o && o.rear) || 0; s.paw = (o && o.paw) || 0; s.cheer = (o && o.cheer) || 0; // (v0.115 시상대)
+    if (o && o.ut > 0 && o.ut < 0.6 && !down && !s.air) { const g = ease(0, 0.09, o.ut) * (1 - ease(0.22, 0.44, o.ut)); s.rear = Math.max(s.rear, 0.92 * g); s.paw = o.ut * 2.4; s.cheer = Math.max(s.cheer, ease(0.01, 0.09, o.ut) * (1 - ease(0.36, 0.58, o.ut))); s.call = ease(0, 0.08, o.ut) * (1 - ease(0.36, 0.6, o.ut)); } else s.call = 0; // (v0.248 필살기 '말 떼'를 켜는 순간: 앞발을 들고 서고, 기수가 오른손을 번쩍 들어 말 떼를 부름)
     const P = M.update(dt, s);
     // 부딪히기 전 빠르기 (레그돌이 그 힘으로 날아감): 0.12초 전
     const q = _q.setFromAxisAngle(AY, this.rotation.y), now = new THREE.Vector3(-vl, 0, -u).applyQuaternion(q);

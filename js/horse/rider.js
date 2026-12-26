@@ -79,6 +79,7 @@ export class Rider extends THREE.Group {
     this.lean = 0.1; this.rise = 0; this.rag = null; this.off = 0;
     this._sp = kit.names.map(() => v3()); this._sq = kit.names.map(() => new Q());
   }
+  headAt(out) { this.updateWorldMatrix(true, false); return out.copy(this.b.head.position).applyMatrix4(this.matrixWorld); } // (v0.248 컷신) 머리 자리 (화면 좌표)
   seat(k) { this.scale.setScalar(k); this.k = k; this.inCar(0); }
   setColor(lv) { if (lv) this.mat.userData.tint.value.set(lv.base || '#c00'); }
   far(on) { this.mesh[0].visible = !on; this.mesh[1].visible = on; if (this.bp && this._fr !== on) { this._fr = on; this.mat.userData.bp.value.copy(this.bp[on ? 1 : 0]); } }
@@ -126,7 +127,7 @@ export class Rider extends THREE.Group {
     const P = M.out, air = M.air, K = (r) => 1 - Math.exp(-dt * r), fast = ease(4, 16, M.vs), trot = ease(1.5, 4, M.vs);
     this.lean += ((0.07 + 0.1 * trot + 0.78 * fast) * (1 - 0.75 * Math.abs(s.drift || 0)) + 0.12 * air - this.lean) * K(5); this.rise += (Math.max(fast * 0.1, air * 0.14) - this.rise) * K(7);
     const rr = s.rear || 0, ch = s.cheer || 0; // (v0.115 시상대) 말이 앞발을 들면 몸을 앞으로 숙여 버티고, 오른손을 번쩍
-    const th = -this.lean - 0.2 * rr, body = P.pitch * (1 - 0.55 * rr), post = trot * (1 - fast) * 0.035 * Math.max(0, Math.sin(M.ph * Math.PI * 4));
+    const cl = s.call || 0, th = -this.lean * (1 - 0.8 * cl) - 0.2 * rr * (1 - cl), body = P.pitch * (1 - 0.55 * rr), post = trot * (1 - fast) * 0.035 * Math.max(0, Math.sin(M.ph * Math.PI * 4));
     const dr = (s.drift || 0) * (1 - air), dk = Math.abs(dr); // (v0.145 드리프트: 안쪽으로 몸을 빼고 바깥 팔을 번쩍 — 로데오)
     const B = _q2.setFromAxisAngle(v3(0, 0, 1), P.roll * 0.9 + dr * 0.22).clone();
     const hip = at('spine2', 0, 1.72 + this.rise + post, -0.18 + 0.3 * this.lean, v3());

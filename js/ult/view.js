@@ -13,7 +13,7 @@ export const ULT_VIEW = { on: false };
 export class UltView {
   constructor(scene, Q) { this.fire = new FireView(scene, Q.name); this.throw = new ThrowView(scene, Q.name); this.herd = new HerdView(scene, Q.name); this.ice = new IceView(scene, Q.name); this.eject = new EjectView(scene, Q.name); this.neon = new NeonView(scene, Q.name); this.ship = new ShipView(scene, Q.name); this.surge = new SurgeView(scene, Q.name, this.eject); this.morph = new MorphView(Q.name, this.throw); this.dc = 0; this.ready = Promise.all([this.fire.ready, this.ice.ready, this.eject.ready]); }
   // list: [[그림, 보기]] · W: js/env/wreck.js (불티·연기·소리) · expo: 지금 화면 노출
-  update(list, dt, W, expo) { this.fire.update(list, dt, W, expo); this.throw.update(list, dt, W, expo); this.morph.update(list, dt, W); this.herd.update(list, dt, W); this.ice.update(list, dt, W, expo); this.eject.update(list, dt, W, expo); this.neon.dc = this.dc; this.neon.update(list, dt, W, expo); this.ship.update(list, dt, W); this.surge.update(list, dt, W, expo); } // (dc: 마라토너의 시간 — '잔상' 동안 dt는 느려진 세상의 시간)
+  update(list, dt, W, expo) { this.fire.update(list, dt, W, expo); this.throw.update(list, dt, W, expo); this.morph.update(list, dt, W); this.herd.update(list, dt, W); this.ice.update(list, dt, W, expo); this.eject.update(list, dt, W, expo); this.neon.dc = this.dc; this.neon.update(list, dt, W, expo); this.ship.expo = expo; this.ship.update(list, dt, W); this.surge.update(list, dt, W, expo); } // (dc: 마라토너의 시간 — '잔상' 동안 dt는 느려진 세상의 시간)
   // 한 화면의 1인칭 카메라 (오토바이 '날리기')
   eye(world, g, v, dt) { return this.eject.eye(world, g, v, dt); }
   // 한 화면의 위에서 보는 카메라 (8비트 '슈팅 모드'). 돌려줌: 올라온 정도 0~1

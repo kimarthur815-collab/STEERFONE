@@ -48,7 +48,7 @@ export class SurgeView {
 
   _one(E, g, v, th, j, list, dt, W, T) {
     const O2 = VOLT, K = voltK(th), end = O2.run + O2.fuse, run = th >= O2.charge && th < end, u = v.u || 0, s = sOf(v, T), d = v.d || 0, far = Math.hypot(v.x - W.view.x, v.y + W.view.z) > 230, was = E.th, k = this.k, over = (t) => was < t && th >= t; g.updateMatrixWorld(true); const M = g.matrixWorld, loc = (p) => (o) => o.set(p[0], p[1], p[2]).applyMatrix4(M), q = along(T, s, P), vel = _vel.set(q.tx * u, 0, -q.ty * u); E.s = s;
-    if (was < 0.02) this._snd(W, 'volt-charge', v); if (over(O2.charge)) { this._snd(W, 'volt-go', v); if (!far) this._go(E, v, s, d, u, vel, W, T, loc); } if (over(O2.run)) { this._snd(W, 'volt-pop', v); if (!far) this._spit(v.x, P.z + 0.35, -v.y, 34, vel, W, P.z); }
+    if (!E.snd) { E.snd = true; if (th < 0.3) this._snd(W, 'volt-charge', v); } if (over(O2.charge)) { this._snd(W, 'volt-go', v); if (!far) this._go(E, v, s, d, u, vel, W, T, loc); } if (over(O2.run)) { this._snd(W, 'volt-pop', v); if (!far) this._spit(v.x, P.z + 0.35, -v.y, 34, vel, W, P.z); }
     if (th >= O2.run && th < end && !far && dt > 0) this._leak(E, th, dt, W, vel, M, u); if (!E.bang && th >= end) { E.bang = true; this._bang(E, v, s, d, j, list, W, T, far); }
     if (far) { E.pool.mesh.visible = false; if (g.mat) g.mat.userData.zap.value.w = 0; return; }
     // 깜빡임: 1초에 스무 번쯤 세기와 비추는 쪽이 바뀜
@@ -64,7 +64,7 @@ export class SurgeView {
     // 스친 차로 건너뜀 · 맞은 차 몸에 남은 전기
     if (run) this._zaps(E, v, th, j, s, d, list, W, T, loc); for (const [i, V0] of E.vic) { const [og, ov] = list[i] || []; if (!og || !ov || ov.gone || (V0.t += dt) > 1.25) { E.vic.delete(i); continue; } V0.e += dt * 24 * k * (1 - V0.t / 1.3); while (V0.e >= 1) { V0.e -= 1; this._crawl(og, 1 - V0.t / 1.6); } }
     // 길을 비추는 빛 + 지나간 자리에 지진 자국
-    const PL = E.pool, L = PL.L; PL.put(T, s, d, Q); PL.K.x = 1.5 * Math.min(3.4, this.dark ** 1.2); L[0].set(0, 0.1, 0.62, K * E.fl * 1.5); E.foot[2] *= Math.exp(-dt * 16); E.foot[1] -= u * dt; L[1].set(E.foot[0], E.foot[1], 0.8, E.foot[2] * E.fl); if (!(K > 0)) PL.mesh.visible = false;
+    const PL = E.pool, L = PL.L; PL.put(T, s, d, Q); PL.K.x = 1.5 * Math.min(3.4, this.dark ** 1.2) * (this.calm && this.dark > 1.3 ? 0.4 : 1); /* (calm: 컷신에서 바짝 다가가 보는 동안은 밤길이 하얗게 날아가지 않게) */ L[0].set(0, 0.1, 0.62, K * E.fl * 1.5); E.foot[2] *= Math.exp(-dt * 16); E.foot[1] -= u * dt; L[1].set(E.foot[0], E.foot[1], 0.8, E.foot[2] * E.fl); if (!(K > 0)) PL.mesh.visible = false;
     if (run && dt > 0) { E.trail += u * dt; while (E.trail > 0) { E.trail -= rnd(3.6, 7.5) / k; this.burns.add(T, s - rnd(0.2, 2.2), d + rnd(-0.9, 0.9), rnd(0.8, 1.9), rnd(0.45, 0.95), Q); } }
     // 바닥을 긁는 불꽃
     if (dt > 0 && run) { const fx = W.fx.main; E.sp += dt * 52 * k; while (E.sp >= 1) { E.sp -= 1; const t = TIPS[Math.floor(R() * 4)], h = R(), f = R() * dt, w = rnd(0.35, 0.85); _a.set(t[0], 0.03, t[2]).applyMatrix4(M); fx.spark.emit(_a.x - vel.x * f, _a.y, _a.z - vel.z * f, vel.x * w + rnd(-3.5, 3.5), rnd(0.5, 3.2), vel.z * w + rnd(-3.5, 3.5), rnd(0.10, 0.32), rnd(0.008, 0.016), 0.004, 13 + 8 * h, 13 + 7 * h, 18, 1, 1, q.z); } }

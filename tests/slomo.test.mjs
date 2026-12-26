@@ -1,18 +1,19 @@
 import fs from 'node:fs';
-// (v0.194) 슬로모션: 혼자는 다 같이 느려짐 · 2인용은 시간 그대로, 그 사람 반쪽에만 카메라·검은 띠 (1P·2P 따로, 동시에도) · 온라인 사고 연출 없음
+// (v0.194) 슬로모션: 혼자는 다 같이 느려짐 · 2인용은 시간 그대로, 그 사람 반쪽에만 카메라·검은 띠 (1P·2P 따로, 동시에도) · 온라인 사고 연출 없음 · (v0.248) 필살기의 느린 시간은 온라인·2인용에서도 모두에게
 const src = fs.readFileSync(new URL('../js/main.js', import.meta.url), 'utf8').split('\n');
 const s = src.findIndex((l) => l.startsWith('// ---------- 큰 사고 슬로모션'));
 const e = src.findIndex((l) => l.startsWith('const jumpCam = (c) =>'));
 const code = src.slice(s, e + 1).join('\n');
 const cls = () => { const set = new Set(); return { toggle(c, on) { on ? set.add(c) : set.delete(c); }, contains: (c) => set.has(c), add: (c) => set.add(c), remove: (c) => set.delete(c) }; };
 const els = { cine1: { classList: cls() }, cine2: { classList: cls() } };
-const env = { split: false, online: false, p2car: null, sounds: [], player: {} };
+const env = { split: false, online: false, p2car: null, sounds: [], player: {}, cut: 1, resets: 0 };
 const f = new Function('env', 'els', `
   const document = { body: { classList: (${cls.toString()})() } };
   const $ = (id) => els[id];
   const isSplit = () => env.split; let p2car; let race = null; let paused = false;
   const RELEASE = 0.8, carried = (c) => !!(c && (c.held || c.thrown)), ultBusy = (c) => !!(c && (c.held || c.thrown || c.busy)), player = env.player; // (필살기 js/ult/classic.js)
   const ULTS = { on: true }, screen = 'race', ultOn = (c) => !!(c.ult && c.ult.t > 0), showing = () => false; // (필살기 js/ult/ult.js · 미리 보기 중인지)
+  const cutTick = () => env.cut, cutReset = () => { env.resets++; }; // (필살기 컷신 js/ult/cut.js)
   const driving = () => true; const sfx = { play: (k) => env.sounds.push(k) }; const MIX = {};
   const track = { gap: [100, 140], length: 1000, wallHalf: 10, seg: 1, count: 1000, x: new Array(1000).fill(0), y: new Array(1000).fill(0), z: new Array(1000).fill(0), tx: new Array(1000).fill(1), ty: new Array(1000).fill(0) };
   ${code}
@@ -50,7 +51,10 @@ G.jumpCheck(p1); check('solo jump slows', G.slomoScale(0.3) < 0.6 && G.body.clas
 G.jumpReset(); G.slomoScale(0.01);
 // 5 온라인: 사고 연출 없음
 G.set({ online: true }); G.SMS[0].cool = 0; G.slomoCheck(p1, 30); check('online crash none', G.SMS[0].t < 0 && G.slomoScale(0.1) === 1);
-G.set({ online: false }); G.slomoEnd(); G.slomoScale(0.01);
+// 5-2 (v0.248) 필살기의 느린 시간: 온라인·2인용에서도 그대로 모두에게, 혼자서는 사고 느린 화면과 겹치면 더 느린 쪽. 새 판이면 컷신도 지움
+env.cut = 0.3; check('online ult slows everyone', G.slomoScale(0.1) === 0.3); G.set({ online: false }); env.split = true; check('split ult slows both', G.slomoScale(0.1) === 0.3); env.split = false; check('solo ult slows', G.slomoScale(0.1) === 0.3);
+G.SMS[0].cool = 0; G.slomoCheck(p1, 30); check('solo ult + crash: slower one', G.slomoScale(0.2) <= 0.3); env.cut = 1; { const n = env.resets; G.jumpReset(); check('new race clears cut', env.resets > n); }
+G.slomoEnd(); G.slomoScale(0.01);
 // 6 필살기: 로봇에게 던져지는 동안 옆 카메라 + 검은 띠, 시간은 그대로 (2인용은 그 사람 반쪽만)
 env.player.held = { t: 0.4 }; check('thrown solo: bars, side cam, no slowdown', G.slomoScale(0.1) === 1 && G.body.classList.contains('cine') && G.crashCam(env.player).held);
 env.player.held = null; env.player.thrown = { t: 0.5, T: 1.5 }; const k1 = G.crashCam(env.player).k; env.player.thrown.t = 1; check('thrown cam turns on', G.crashCam(env.player).k > k1); env.player.thrown = null; G.slomoScale(0.1); check('thrown ends', !G.body.classList.contains('cine') && !G.crashCam(env.player));

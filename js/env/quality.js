@@ -218,6 +218,8 @@ export class DynRes {
   _set(i, wait) {
     this.i = i; this.apply(this.scale); this.wait = wait; this._save(); this.told = true;
   }
+  // (v0.248) 필살기 컷신처럼 잠깐만 더 무거운 동안은 재지 않음 (그 1~2초 때문에 그 뒤로 계속 흐려지지 않게)
+  pause() { this.acc = this.dts.length = 0; }
   // dtMs: 실제 프레임 간격(ms)
   frame(dtMs) {
     // 1초 넘는 프레임 = 다른 창·탭을 보고 온 것: 빼고 처음부터 다시 잼 (세 번 이어지면 정말 느린 것)
