@@ -8,6 +8,7 @@ import { along, where, throwable, gripOf, easeIn, wear, carried } from '../ult/c
 import { bend } from '../ult/bike.js';
 
 export const ARM = {
+  hold: 1.4, // 로봇인 동안 누른 걸 이만큼 기억함 초 (일어서는 중이거나 던지는 중에 눌러도 되게)
   cost: 0.5, fill: 0.5, // 게이지 (다 차면 두 번) · 차는 빠르기 (부스트의 이만큼)
   ahead: [5, 48], side: 9, // 앞 몇 m까지 · 옆으로 몇 m까지
   open: 0.15, fly: [0.1, 0.25, 180], // 팔이 서는 초 · 손이 날아가는 초 [가까울 때, 멀 때] · 1초에 나는 m
@@ -77,7 +78,7 @@ export function armAll(cars, track, dt, ok = null, ev = null, now = 0) {
   for (const c of cars) {
     if (c.tugQ > 0) c.tugQ -= dt;
     if (c.armReq) {
-      c.armReq = false; const no = c.remote || c.arm || (ok && !ok(c)) ? 'x' : armNo(c, track);
+      c.armReq = false; const toss = c.robotOn && !c.remote && !!c.ult && c.ult.t > 0, no = toss || c.remote || c.arm || (ok && !ok(c)) ? 'x' : armNo(c, track); if (toss) c.thrT = ARM.hold; // (v0.247 로봇인 동안은 앞차 던지기: js/ult/classic.js)
       if (!no) { const S = armStart(c, armTarget(c, cars, track, ok), track); c.boost.g = Math.max(0, c.boost.g - ARM.cost); c.boost.n++; if (ev) ev.push({ a: c, b: S.o }); }
       else if (no !== 'x') { c.armWhy = no; c.armNos = (c.armNos || 0) + 1; }
     }

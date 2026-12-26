@@ -30,7 +30,7 @@ export const VEHICLES = {
     real: { speed: 250, brake: 105, sand: 66, tough: 130 }, feel: { style: 10, hard: 3 },
     base: null, // (사용자 결정: 상시 효과 없음)
     skill: { name: ko('로봇 팔'), short: ko('앞차를 잡아당기고 앞질러요'), text: ko('게이지 절반으로 로봇 팔을 날려 앞차를 잡아당기고 앞질러요'), gauge: 1 / 2 }, // (v0.245)
-    ult: { name: ko('변신'), short: ko('10초 동안 로봇이 돼서 차를 밟고 던져요') },
+    ult: { name: ko('변신'), short: ko('10초 동안 로봇이 돼요. 로봇 팔을 쓰면 앞차를 던져요') },
     note: { style: ko('멀쩡한 세단이 로봇이 되니까'), hard: ko('가장 쉬워요. 튼튼해서 부딪혀도 잘 버텨요') },
   },
   horse: {

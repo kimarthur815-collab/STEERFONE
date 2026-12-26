@@ -11,7 +11,7 @@ import { EJECT, ejectStart, ejectStep, ejectEnd, ejectStop, ejectAi, ejectNo, ej
 import { RUSH, rushStart, rushStep, rushEnd, rushStop, rushAll, rushAi } from './runner.js';
 import { RAID, raidStart, raidStep, raidEnd, raidStop, raidAi, raidNo } from './raid.js';
 import { VOLT, voltStart, voltStep, voltEnd, voltStop, voltAi, voltNo, voltAgain, voltMore, voltPast } from './volt.js';
-import { MORPH, morphStart, morphStep, morphEnd, morphStop, morphAi, morphAgain, morphMore, morphThink, throwTarget, throwClear, carriedPlace, carried, ultBusy } from './classic.js';
+import { MORPH, morphStart, morphStep, morphEnd, morphStop, morphAi, canThrow, morphThink, throwTarget, throwClear, carriedPlace, carried, ultBusy } from './classic.js';
 export { ultBusy };
 
 // cost: 다 차는 데 드는 점수 (사용자 "사기성에 따라 게이지 바뀌게": tools/dev/ultpower.mjs로 잰 세기 차례 — 20초 뒤 남들과 벌어진 거리 + 깎은 내구도) · dur: 켜져 있는 초 · start/step/end/ai: 켜는 순간 · 켜져 있는 동안 물리 스텝마다 · 끝날 때 · AI가 지금 쓰면 좋은지 0~1
@@ -20,7 +20,7 @@ export const ULT = {
   sport: { name: () => ko('불길'), cost: 95, dur: FIRE.dur, start: fireStart, step: fireStep, ai: fireAi },
   horse: { name: () => ko('말 떼'), cost: 110, dur: HERD.dur, start: herdStart, step: herdStep, end: herdEnd, ai: herdAi },
   sled: { name: () => ko('빙판'), cost: 115, dur: ICE.dur, start: iceStart, step: iceStep, ai: iceAi },
-  classic: { name: () => ko('변신'), cost: 175, dur: MORPH.dur, start: morphStart, step: morphStep, end: morphEnd, stop: morphStop, ai: morphAi, again: morphAgain, more: morphMore, mark: (c, cars, track, o) => (morphMore(c, cars, track, o) ? throwTarget(c, cars, track, o && o.ok) : null), think: morphThink, act: () => ko('앞차 던지기') },
+  classic: { name: () => ko('변신'), cost: 175, dur: MORPH.dur, start: morphStart, step: morphStep, end: morphEnd, stop: morphStop, ai: morphAi, mark: (c, cars, track, o) => (canThrow(c, cars, track, o) ? throwTarget(c, cars, track, o && o.ok) : null), think: morphThink }, // (v0.247 던지기는 로봇 팔 단추로)
   bike: { name: () => ko('오토바이 날리기'), cost: 105, dur: EJECT.dur, start: ejectStart, step: ejectStep, end: ejectEnd, stop: ejectStop, ai: ejectAi, no: ejectNo, aim: (c, cars, track, o) => ejectTarget(c, cars, track, o), free: true },
   runner: { name: () => ko('잔상'), cost: 125, dur: RUSH.dur, start: rushStart, step: rushStep, end: rushEnd, stop: rushStop, ai: rushAi },
   bit: { name: () => ko('슈팅 모드'), cost: 175, dur: RAID.dur, start: raidStart, step: raidStep, end: raidEnd, stop: raidStop, ai: raidAi, no: raidNo },

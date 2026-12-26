@@ -261,7 +261,7 @@ function pUlt(d) {
   for (const P of PULT) {
     P.el.hidden = !on; if (!on) { if (P.H) P.H.draw(null); continue; }
     if (!P.H) P.H = new UltHud(0, () => sendEvent({ kind: 'ult' }), P.el);
-    P.c.kind = d.k; P.c.ult.g = d.u / 100; P.c.ult.t = (d.ua || 0) / 100; P.H.draw(P.c, 0.1, { key: '', dur: 1, name: '', no: !!d.un, more: d.um || 0, act: d.um ? (d.k === 'classic' ? ko('던지기') : ko('터뜨리기')) : '', full: () => {} });
+    P.c.kind = d.k; P.c.ult.g = d.u / 100; P.c.ult.t = (d.ua || 0) / 100; P.H.draw(P.c, 0.1, { key: '', dur: 1, name: '', no: !!d.un, more: d.um || 0, act: d.um ? ko('터뜨리기') : '', full: () => {} });
   }
 }
 function pHud(d) {
@@ -275,7 +275,7 @@ function pHud(d) {
     c.toggle('robot', d.k === 'classic'); c.toggle('jump', jumps); c.toggle('radio', rc); c.toggle('sky', d.k === 'sled'); c.toggle('ride', d.k === 'runner'); c.toggle('big', d.k === 'rc'); c.toggle('bit', d.k === 'bit'); c.toggle('on', !!d.b); c.toggle('full', !d.b && d.g >= 99); c.toggle('low', !d.b && d.g < need);
     h.v.textContent = d.v;
     h.r.hidden = !d.n; h.r.innerHTML = `<b>${d.r}</b><small>/${d.n}</small>`;
-    h.g.style.width = `${d.g}%`; h.nm.textContent = skillName(d.k);
+    h.g.style.width = `${d.g}%`; h.nm.textContent = d.ro ? ko('던지기') : skillName(d.k); // (v0.247 ro: 클래식이 로봇인 동안은 앞차 던지기)
   }
 }
 

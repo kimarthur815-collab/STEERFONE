@@ -74,7 +74,7 @@ if (TOUCH || /[?&]touch\b/.test(location.search)) document.body.classList.add('t
 autoFullscreen('landscape');
 
 // 필살기 (만드는 중): 여덟 탈것 것이 다 될 때까지는 주소 뒤에 ?ult 를 붙였을 때만 나옴
-const ULTS = { on: !/[?&]noult\b/.test(location.search), now: 0, ev: [], hud: [null, null], was: [{ n: 0, g: 0, c: null }, { n: 0, g: 0, c: null }] }; ULT_VIEW.on = sfx.ult = ULTS.on;
+const ULTS = { toss: 3, on: !/[?&]noult\b/.test(location.search), now: 0, ev: [], hud: [null, null], was: [{ n: 0, g: 0, c: null }, { n: 0, g: 0, c: null }] }; ULT_VIEW.on = sfx.ult = ULTS.on;
 
 // 맵 (v0.044): 해안 고가 / 서킷 … — 메뉴에서 고르면 이 기기에 기억
 // (v0.202 사용자 "로딩시간 1초로 아예 기다릴 일 없게") 코스와 세상은 처음 화면이 뜬 뒤에 뒤에서 잘게 나눠 만듦 (아래 makeMap). 맵을 바꾸면 페이지는 그대로 두고 맵만 갈아 끼움 (swapMap)
@@ -792,8 +792,9 @@ function startTick() {
   }
 }
 // (v0.170 짧게 두 줄로) 능력 쓰는 법: 어느 단추인지(화면 단추 · F · 가속 두 번) + 알아 두면 좋은 것
+const skillKey = (name) => (padL() ? ko`${padL().x}를` : soloBtn() ? ko`${name} 단추를` : kbMode && !SOLO.on ? ko('F를') : ko('가속을 두 번'));
 function skillTip(k = player.kind) {
-  const key = padL() ? ko`${padL().x}를` : soloBtn() ? ko`${boostName(k)} 단추를` : kbMode && !SOLO.on ? ko('F를') : ko('가속을 두 번');
+  const key = skillKey(boostName(k));
   return k === 'runner' ? [ko`게이지가 가득 찼을 때 ${key} 누르면 옆 탈것을 빼앗아 ${STEAL.dur}초 동안 몰아요`, ko('안 부딪히면 점점 빨라져요')]
     : k === 'sled' ? [ko`${key} 누르고 있으면 하늘을 날아요`, ko('떼면 다시 내려와요')]
     : k === 'horse' ? [ko`${key} 누르면 차와 가드레일을 뛰어넘어요`, ko('풀밭과 모래에서도 안 느려져요')]
@@ -1669,7 +1670,7 @@ function armTick() {
   [player, isSplit() ? p2car : null].forEach((c, i) => { // 못 쏘면 까닭을 · 잡거나 잡히면 진동
     if (!c) return; const W = ARMS.w[i], n = c.armNos || 0, g = c.grips || 0, t = c.tugs || 0;
     if (W.c === c) {
-      if (n > W.n && !showing()) showTip((i ? '2P ' : '') + (c.armWhy === 'robot' ? ko('로봇일 때는 로봇 팔을 못 써요') : c.armWhy === 'gap' ? ko('끊긴 길 앞에서는 못 써요') : ko('길 위에서만 쓸 수 있어요')), 1.4);
+      if (n > W.n && !showing()) showTip((i ? '2P ' : '') + (c.armWhy === 'gap' ? ko('끊긴 길 앞에서는 못 써요') : ko('길 위에서만 쓸 수 있어요')), 1.4);
       if (g > W.g) { if (i) buzz2([25, 30, 90]); else buzz([25, 30, 90]); } else if (t > W.t) { if (i) buzz2([60, 40, 60, 40, 140]); else buzz([60, 40, 60, 40, 140]); }
     }
     W.c = c; W.n = n; W.g = g; W.t = t;
@@ -1841,7 +1842,7 @@ function phoneHud(now) {
   [[P1, player], [P2, isSplit() ? p2car : null]].forEach(([P, c], i) => {
     if (PH.link[i] !== P.link) { PH.link[i] = P.link; PH.last[i] = ''; }
     if (!P.link || !c) return;
-    const B = c.boost, d = { t: 'hud', v: Math.round(Math.abs(c.kmh * (c.slowK ?? 1))), g: B ? Math.round(B.g * 100) : 0, b: (B && B.on) || c.big || c.sky > 0.02 ? 1 : 0, k: c.kind, r: race ? race.rankOf(c) : 0, n: race ? race.racers.length : 0, st: stuckOn(i) ? 1 : 0 }; if (ULTS.on && c.ult && ultHas(c)) { d.u = Math.floor(c.ult.g * 100); if (ultOn(c)) { d.ua = Math.round((c.ult.t / ULT[c.kind].dur) * 100); const q = ultMore(c); if (q) d.um = q; } else if (c.ult.g >= 1 && ULT[c.kind].aim && !c.ult.aim) d.un = 1; } const s = JSON.stringify(d); // (v0.158 st: 걸림 → 복귀 단추 빛남)
+    const B = c.boost, d = { t: 'hud', v: Math.round(Math.abs(c.kmh * (c.slowK ?? 1))), g: B ? Math.round(B.g * 100) : 0, b: (B && B.on) || c.big || c.sky > 0.02 ? 1 : 0, k: c.kind, ro: c.kind === 'classic' && c.robotOn ? 1 : undefined, r: race ? race.rankOf(c) : 0, n: race ? race.racers.length : 0, st: stuckOn(i) ? 1 : 0 }; if (ULTS.on && c.ult && ultHas(c)) { d.u = Math.floor(c.ult.g * 100); if (ultOn(c)) { d.ua = Math.round((c.ult.t / ULT[c.kind].dur) * 100); const q = ultMore(c); if (q) d.um = q; } else if (c.ult.g >= 1 && ULT[c.kind].aim && !c.ult.aim) d.un = 1; } const s = JSON.stringify(d); // (v0.158 st: 걸림 → 복귀 단추 빛남)
     if (s !== PH.last[i]) { PH.last[i] = s; net.send(i, d); }
   });
 }
@@ -2433,7 +2434,8 @@ function ultTick(cars, dt, on) {
     if (!c || !c.ult) return; const n = c.ult.nos, g = c.grabs || 0, W = ULTS.was[i];
     if (n > W.n && W.c === c) showTip((i ? '2P ' : '') + (c.ult.no === 'tunnel' ? ko('터널 안에서는 못 던져요') : c.ult.no === 'off' ? ko('길 위에서만 쓸 수 있어요') : ko('앞에 던질 차가 없어요')), 1.4);
     if (g > W.g && W.c === c) { if (!i) buzz([50, 40, 120]); else buzz2([50, 40, 120]); }
-    W.n = n; W.g = g; W.c = c;
+    const mo = c.morphs || 0; if (mo > W.mo && W.c === c && !i && !isSplit() && ULTS.toss > 0) { ULTS.toss--; showTip(ko`${skillKey(ko('던지기'))} 누르면 앞차를 던져요`, 2.6); } // (v0.247 로봇이 되면 로봇 팔 단추가 던지기로 바뀜 — 처음 세 번만)
+    W.n = n; W.g = g; W.mo = mo; W.c = c;
   });
 }
 const fireNear = (c) => { let k = 0; if (ULTS.on) for (const e of allCars) if (!e.gone && ((ultOn(e) && e.kind === 'sport') || (e.remote ? e.burnOn : e.burnT > 0))) k = Math.max(k, e === c ? 1 : 1 / (1 + ((e.x - c.x) ** 2 + (e.y - c.y) ** 2) / 200)); return k; }; // 가장 가까운 불 0~1 (소리)
@@ -3404,17 +3406,19 @@ function drawHorse(meter, gear, hoofs, c) {
   return true;
 }
 // (v0.081) 폰 한 대 버튼 판의 '부스트' 단추: 클래식이면 '로봇 팔'
-function boostLabel() { const t = player.swap && !player.swap.thief ? ko('뺏김') : boostName(player.kind); for (const b of document.querySelectorAll('#soloBtnPad [data-b="boost"]')) b.textContent = t; } // (v0.150 자리 뺏기 중 · v0.155 뺏은 동안엔 그 탈것 능력 이름)
+function boostLabel() { const t = player.swap && !player.swap.thief ? ko('뺏김') : skillLabel(player); for (const b of document.querySelectorAll('#soloBtnPad [data-b="boost"]')) b.textContent = t; } // (v0.150 자리 뺏기 중 · v0.155 뺏은 동안엔 그 탈것 능력 이름)
 function boostName(k) { return k === 'sled' ? ko('날기') : k === 'runner' ? ko('뺏기') : k === 'rc' ? ko('거대화') : k === 'classic' ? ko('로봇 팔') : k === 'horse' ? ko('점프') : k === 'bike' ? ko('윌리') : k === 'bit' ? ko('글리치') : ko('부스트'); } // (v0.095 말은 점프)
 // (v0.133) 얻어 탈 차가 없으면 알림 · (v0.150) 뺏을 탈것이 없으면
 const JM = { ride: [0, 0] };
 function rideMiss(c, k) { if ((c.rideMiss || 0) !== JM.ride[k]) { JM.ride[k] = c.rideMiss || 0; if (c.kind === 'runner' && screen === 'race') showTip(ko`${k ? '2P ' : ''}가까이에 뺏을 탈것이 없어요. 더 붙어서 누르세요`, 1.8); } }
+const skillLabel = (c) => (c.kind === 'classic' && c.robotOn ? ko('던지기') : boostName(c.kind)); // (v0.247 클래식은 로봇인 동안 같은 단추로 앞차를 던짐)
 function drawBoost(el, c) {
   const B = c.boost, show = !!B && !c.remote;
   if (el.hidden === show) el.hidden = !show;
   if (!show) return;
   const cls = c.kind === 'rc' || c.kind === 'runner', on = B.on || c.big || c.sky > 0.02 || c.glitch || !!(c.arm && c.arm.r < 0); // (cls: 가득 차야 쓰는 능력 · v0.245 클래식은 '로봇 팔' — 절반)
-  if (el._cls !== c.kind) { el._cls = c.kind; el.querySelector('span').textContent = boostName(c.kind); el.classList.toggle('robot', c.kind === 'classic'); el.classList.toggle('jump', c.kind === 'horse'); el.classList.toggle('radio', c.kind === 'runner'); el.classList.toggle('big', c.kind === 'rc'); el.classList.toggle('sky', c.kind === 'sled'); el.classList.toggle('ride', c.kind === 'runner'); el.classList.toggle('bit', c.kind === 'bit'); }
+  const nm = skillLabel(c); if (el._nm !== nm) { el._nm = nm; el.querySelector('span').textContent = nm; if (c === player) boostLabel(); }
+  if (el._cls !== c.kind) { el._cls = c.kind; el.classList.toggle('robot', c.kind === 'classic'); el.classList.toggle('jump', c.kind === 'horse'); el.classList.toggle('radio', c.kind === 'runner'); el.classList.toggle('big', c.kind === 'rc'); el.classList.toggle('sky', c.kind === 'sled'); el.classList.toggle('ride', c.kind === 'runner'); el.classList.toggle('bit', c.kind === 'bit'); }
   // (v0.061) 10칸: 칸이 찰 때마다 번쩍 · 켜는 순간 번쩍 · 가득이면 빛남 · 쓰는 동안 속도판도
   const S = el._s || (el._s = { car: null, g: 0, on: false, n: -1, kick: 0, fill: el.querySelector('b'), seg: el.querySelector('u'), num: el.querySelector('em'), m: el.parentElement });
   const g = B.g, now = performance.now();
@@ -3436,11 +3440,11 @@ function drawBoost(el, c) {
   } else if (S.fillAt && now - S.fillAt > 1300) { el.classList.remove('filled'); S.m.classList.remove('filled'); S.fillAt = 0; }
   S.full = full;
   S.g = g; S.on = on;
-  el.classList.toggle('on', on); el.classList.toggle('rest', !!c.robotOn); // (v0.245 rest: 로봇인 동안은 로봇 팔을 못 써서 흐리게)
+  el.classList.toggle('on', on);
   el.classList.toggle('full', !on && g >= 0.995);
   el.classList.toggle('low', !on && (cls ? g < 0.995 : c.kind === 'horse' ? g < HORSE.cost : c.kind === 'sled' ? g < SLED.start : c.kind === 'bit' ? g < BIT.cost : c.kind === 'classic' ? g < ARM.cost : g <= BOOST.min));
   S.m.classList.toggle('boost', on);
-  if (c === player && SOLO.on && !isSplit()) { const p = $('soloBtnPad'), low = el.classList.contains('low'), v = g.toFixed(3); if (p._g !== v) { p._g = v; p.style.setProperty('--bst', v); } p.classList.toggle('rest', !!c.robotOn); p.classList.toggle('low', low); p.classList.toggle('full', !on && g >= 0.995); } // (v0.170 버튼 운전: 부스트 단추 둘레 고리가 게이지)
+  if (c === player && SOLO.on && !isSplit()) { const p = $('soloBtnPad'), low = el.classList.contains('low'), v = g.toFixed(3); if (p._g !== v) { p._g = v; p.style.setProperty('--bst', v); } p.classList.toggle('low', low); p.classList.toggle('full', !on && g >= 0.995); } // (v0.170 버튼 운전: 부스트 단추 둘레 고리가 게이지)
 }
 
 // 차 손상 판 (v0.034): 부위 8곳 색 (멀쩡 → 노랑 → 주황 → 빨강), 떨어진 바퀴·미러·윙은 점선, 엔진(가운데)은 남은 내구도 색 + %
