@@ -428,6 +428,7 @@ function freshCars() {
   for (const c of bots) c.dmg.reset();
   world.clearWreck();
   for (const c of [player, ...bots]) c.deadT = c.safeT = 0;
+  for (const id of ['notes', 'notes2']) if ($(id)) $(id).textContent = ''; HUDD.t = H2.hd.t = 0; // (v0.250 부서지자마자 '처음부터'를 누르면 앞 판의 부품 알림과 드리프트 표시가 새 판 출발선에 남았음)
 }
 
 // 2인용 화면 켜고 끔 (v0.042)
@@ -814,6 +815,7 @@ function keyHint() {
   if (one) $('keys').innerHTML = p1 ? padRow(p1, b, player, shifts()) : row([['W', ko('가속')], ['S', ko('브레이크')], ['A D', ko('조향')], [ko('스페이스'), ko('드리프트')], ['F', b], ...ult('G', player), ['R', ko('복귀')], ...(shifts() ? [['Q E', ko('변속')]] : [])]);
   if (two) { const k2 = p2car ? p2car.kind : menu.car2; $('keys2').innerHTML = p2 ? padRow(p2, boostName(k2), p2car, gears2()) : row([['↑', ko('가속')], ['↓', ko('브레이크')], ['← →', ko('조향')], [[ko('오른쪽 Shift')], ko('드리프트')], ['Enter', boostName(k2)], ...ult("'", p2car), ['/', ko('복귀')], ...(manual() && !['horse', 'runner', 'sled'].includes(k2) ? [[', .', ko('변속')]] : [])]); } // (v0.193 2P 능력·수동 변속 키도 알려 줌 · v0.215 드리프트·능력은 글쇠 하나씩. ↑↓ 같이, ↑ 두 번도 그대로 됨)
 }
+if (window.ResizeObserver) new ResizeObserver(() => document.body.style.setProperty('--kh', `${$('keys').offsetHeight}px`)).observe($('keys')); // (v0.250 좁은 창에서 글쇠 안내가 세 줄이면 안내 글이 그 위로 — css '--kh')
 // 반응 판: 가운데 위 (2인용은 그 사람 반쪽)
 const RX = { t: [0, 0, 0] };
 const CN = { at: 0 }; // 폰이 늦게 반응하기 시작한 때

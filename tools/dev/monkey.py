@@ -1,7 +1,7 @@
 """아무거나 눌러 보기 (v0.205): 단추·키·창 크기·그래픽 꺼짐·레이스 끝내기를 마구 섞고, 누를 때마다 화면이 앞뒤가 맞는지 봄
  (판이 둘 떠 있나 · 달리는데 메뉴가 보이나 · 자리가 숫자인가 · 화면이 까만가 · 덮개가 안 걷히나 · 오류)
 준비: tools/map-e2e.py와 같음 (8000 · PeerJS 9000). 한 번에 하나씩 (메모리)
-실행: python3 tools/dev/monkey.py <kb|touch|phone|online> <씨앗> <초> [all: 맵 넷을 다 드는 기기]   → 이상하면 /tmp/m-*.png"""
+실행: python3 tools/dev/monkey.py <kb|touch|phone|online> <씨앗> <초> [all: 맵 넷을 다 드는 기기] [auto: 그래픽 자동 — '그래픽을 낮출까요'까지]   → 이상하면 /tmp/m-*.png"""
 import os, sys, time, random, json
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from playwright.sync_api import sync_playwright
@@ -39,7 +39,7 @@ def newpage(b, name, url, **kw):
     pg = b.new_context(locale='ko-KR', storage_state=SEEN, **kw).new_page(); pg.set_default_timeout(60000)
     pg.on('console', lambda m: m.type == 'error' and 'wss://' not in m.text and 'favicon' not in m.text and errs.append(f'{name} {m.text[:260]}')); pg.on('pageerror', lambda e: errs.append(f'{name} {str(e)[:200]} {str(e.stack)[:500]}')); pg.goto(url, wait_until='domcontentloaded'); return pg
 with sync_playwright() as p:
-    b = p.chromium.launch(executable_path='/usr/bin/google-chrome', headless=True, args=ARGS); U = f"http://127.0.0.1:{os.environ.get('PORT', '8000')}/index.html?peer=127.0.0.1:9000&q=min&map=" + R.choice(['coast', 'desert', 'winter', 'city', 'block']) + ALL
+    b = p.chromium.launch(executable_path='/usr/bin/google-chrome', headless=True, args=ARGS); U = f"http://127.0.0.1:{os.environ.get('PORT', '8000')}/index.html?peer=127.0.0.1:9000{'' if 'auto' in sys.argv[4:] else '&q=min'}&map=" + R.choice(['coast', 'desert', 'winter', 'city', 'block']) + ALL
     touch = KIND == 'touch'; P = [newpage(b, 'A', U, viewport={'width': 480, 'height': 270}, **({'is_mobile': True, 'has_touch': True} if touch else {}))]
     if KIND == 'online': P.append(newpage(b, 'B', U, viewport={'width': 480, 'height': 270}))
     for pg in P: pg.wait_for_function('window.__sf && __sf.ready'); pg.evaluate("() => { __sf.TEST.rdt = 0.1; }")
