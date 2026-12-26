@@ -121,6 +121,7 @@
 5. `git add -A` → 한국어 커밋 `v0.148 …` → `git -c push.negotiate=true push origin main`
 6. `gh run list -R kimarthur815-collab/STEERFONE -L 1`로 배포가 success인지 확인 (1~2분)
 - 코드를 rel.py 뒤에 또 고쳤으면 `python3 tools/stamp.py`를 다시.
+- main에 올리면 새 주소 https://steerfone.pages.dev 에도 저절로 올라감 (Cloudflare Pages, `.github/workflows/site.yml`). 중계 서버 `server/relay.js`는 새 주소와 깃허브 주소를 둘 다 받음.
 
 ## 화면 시험
 - `tools/dev/snap.sh` (복사본을 8125에 띄움) → `python3 tools/dev/shot.py winter sled 1400 80 /tmp/a.jpg low`. 더 복잡한 건 `tools/dev/boot.py`의 `boot()`를 불러 씀.

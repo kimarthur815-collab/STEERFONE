@@ -1,0 +1,33 @@
+# main에 올리면 https://steerfone.pages.dev 도 저절로 바뀜 (Cloudflare Pages)
+name: steerfone.pages.dev
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# 연달아 올리면 마지막 것만 올림
+concurrency:
+  group: site
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: 4091c94795045cc56bbccf1d4e313302
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      # 게임에 쓰는 것만 (README, docs, tests, tools, server는 사이트에 안 올림)
+      - run: mkdir site && cp -r *.html sw.js assets audio css dist fonts img js preview vendor site/
+      # 긴 한글 커밋 설명은 중간에 잘리면 Cloudflare가 거절할 수 있어 커밋 번호로 보냄
+      - name: 올리기
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        run: npx --yes wrangler@4 pages deploy site --project-name=steerfone --branch=main --commit-dirty=true --commit-message=${{ github.sha }}

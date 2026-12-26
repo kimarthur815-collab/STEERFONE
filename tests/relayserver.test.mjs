@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import w from '../server/relay.js';
 
-const GAME = 'https://kimarthur815-collab.github.io', calls = [];
+const GAME = 'https://steerfone.pages.dev', OLD = 'https://kimarthur815-collab.github.io', calls = [];
 let ok = true;
 const env = { TURN_KEY_ID: 'id1', TURN_KEY_TOKEN: 'secret-token', LIMIT: { limit: async ({ key }) => ({ success: key !== '9.9.9.9' }) } };
 globalThis.fetch = async (url, o) => { calls.push([url, o]); return ok ? Response.json({ iceServers: [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.cloudflare.com:443'] }, { urls: ['turn:turn.cloudflare.com:3478?transport=udp', 'turn:turn.cloudflare.com:3478?transport=tcp', 'turns:turn.cloudflare.com:5349?transport=tcp', 'turn:turn.cloudflare.com:443?transport=udp', 'turns:turn.cloudflare.com:443?transport=tcp', 'turn:turn.cloudflare.com:80?transport=tcp'], username: 'u', credential: 'c' }] }, { status: 201 }) : new Response('no', { status: 500 }); };
@@ -16,5 +16,6 @@ assert.equal(calls[0][0], 'https://rtc.live.cloudflare.com/v1/turn/keys/id1/cred
 for (const [h, m] of [[{}, 'GET'], [{ Origin: 'https://evil.example' }, 'GET'], [{ Origin: `${GAME}.evil.example` }, 'GET'], [{ Origin: GAME }, 'POST']]) assert.equal((await ask(h, m)).status, 403, JSON.stringify([h, m]));
 assert.equal((await ask({ Origin: GAME, 'CF-Connecting-IP': '9.9.9.9' })).status, 429, '너무 자주');
 assert.equal(calls.length, 1, '막힌 것은 Cloudflare에 안 물어봄');
+assert.equal((await ask({ Origin: OLD })).headers.get('access-control-allow-origin'), OLD, '깃허브 주소도 됨');
 ok = false; const bad = await ask({ Origin: GAME }); assert.equal(bad.status, 502); assert.ok(!(await bad.text()).includes('secret'));
 console.log('relayserver ok');
