@@ -8,17 +8,17 @@ from playwright.sync_api import sync_playwright
 from seen import SEEN
 KIND, SEED, SECS = sys.argv[1], int(sys.argv[2]), float(sys.argv[3]); ALL = '&all' if 'all' in sys.argv[4:] else ''
 R = random.Random(SEED); ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-features=WebRtcHideLocalIpsWithMdns', '--autoplay-policy=no-user-gesture-required']
-SEEN['origins'][0]['localStorage'].append({'name': 'steerfone.ruleSeen', 'value': 'gp'})
+SEEN['origins'][0]['localStorage'].append({'name': 'steerfone.ruleSeen', 'value': 'gp'}); SEEN['origins'][0]['origin'] = f"http://127.0.0.1:{os.environ.get('PORT', '8000')}"
 LOOK = """() => { const S = window.__sf; if (!S) return null; const vis = (id) => { const e = document.getElementById(id); return !!e && !e.hidden && e.getClientRects().length > 0; }, L = document.getElementById('load'), g = document.getElementById('gl');
   const o = { mode: S.mode, map: S.menu.map, ready: S.ready, cover: !L.hidden && !L.classList.contains('done'), pk: S.PK.on, live: S.PK.live, pd: S.PD.on, tut: S.tut.on, split: !!(S.race && S.race.split), rule: S.menu.rule, menuMode: S.menu.mode, made: S.MADE.size, paused: S.paused, role: S.online.role, w: g.width, h: g.height, q: S.world.Q && S.world.Q.name, fin: [S.car.x, S.car.y, S.car.z, S.car.u].every(Number.isFinite) && S.others.every((c) => Number.isFinite(c.x + c.y + c.z + c.u)) };
-  for (const id of ['lobby', 'menu', 'mMain', 'mSet', 'mMap', 'pick', 'ruleCard', 'hud', 'finish', 'score', 'pause', 'pzBox', 'tut', 'soloZero', 'rotate', 'glLost', 'soloPad', 'soloBtnPad', 'haBox']) o[id] = vis(id); o.cls = document.body.className; return o; }"""
+  for (const id of ['lobby', 'menu', 'mMain', 'mSet', 'mMap', 'pick', 'ruleCard', 'slowBox', 'hud', 'finish', 'score', 'pause', 'pzBox', 'tut', 'soloZero', 'rotate', 'glLost', 'soloPad', 'soloBtnPad', 'haBox']) o[id] = vis(id); o.cls = document.body.className; return o; }"""
 def bad(s, one):
     if not s or s['cover'] or not s['ready']: return []
     m, B = s['mode'], []; drive = m in ('grid', 'race', 'free')
     if not s['fin']: B.append('자리가 숫자가 아님')
     if s['w'] < 8 or s['h'] < 8: B.append('그림판 크기 0')
-    if drive and (s['menu'] or s['pick'] or s['lobby'] or s['ruleCard'] or s['score'] or s['finish']): B.append(f'달리는 중인데 다른 판이 보임 {[k for k in ("menu","pick","lobby","ruleCard","score","finish") if s[k]]}')
-    if m == 'menu' and s['menu'] + s['pick'] + s['ruleCard'] != 1 and not s['soloZero']: B.append(f'메뉴인데 판이 {[k for k in ("menu","pick","ruleCard") if s[k]]}')
+    if drive and (s['menu'] or s['pick'] or s['lobby'] or s['ruleCard'] or s['slowBox'] or s['score'] or s['finish']): B.append(f'달리는 중인데 다른 판이 보임 {[k for k in ("menu","pick","lobby","ruleCard","slowBox","score","finish") if s[k]]}')
+    if m == 'menu' and s['menu'] + s['pick'] + s['ruleCard'] + s['slowBox'] != 1 and not s['soloZero']: B.append(f'메뉴인데 판이 {[k for k in ("menu","pick","ruleCard","slowBox") if s[k]]}')
     if m == 'menu' and s['menu'] and s['mMain'] + s['mSet'] + s['mMap'] != 1: B.append('메뉴 안 판이 하나가 아님')
     if s['live'] and m != 'menu': B.append('고르기 무대가 켜진 채')
     if s['pd'] and m != 'score': B.append('시상대가 켜진 채')
@@ -39,7 +39,7 @@ def newpage(b, name, url, **kw):
     pg = b.new_context(locale='ko-KR', storage_state=SEEN, **kw).new_page(); pg.set_default_timeout(60000)
     pg.on('console', lambda m: m.type == 'error' and 'wss://' not in m.text and 'favicon' not in m.text and errs.append(f'{name} {m.text[:260]}')); pg.on('pageerror', lambda e: errs.append(f'{name} {str(e)[:200]} {str(e.stack)[:500]}')); pg.goto(url, wait_until='domcontentloaded'); return pg
 with sync_playwright() as p:
-    b = p.chromium.launch(executable_path='/usr/bin/google-chrome', headless=True, args=ARGS); U = 'http://127.0.0.1:8000/index.html?peer=127.0.0.1:9000&q=min&map=' + R.choice(['coast', 'desert', 'winter', 'city', 'block']) + ALL
+    b = p.chromium.launch(executable_path='/usr/bin/google-chrome', headless=True, args=ARGS); U = f"http://127.0.0.1:{os.environ.get('PORT', '8000')}/index.html?peer=127.0.0.1:9000&q=min&map=" + R.choice(['coast', 'desert', 'winter', 'city', 'block']) + ALL
     touch = KIND == 'touch'; P = [newpage(b, 'A', U, viewport={'width': 480, 'height': 270}, **({'is_mobile': True, 'has_touch': True} if touch else {}))]
     if KIND == 'online': P.append(newpage(b, 'B', U, viewport={'width': 480, 'height': 270}))
     for pg in P: pg.wait_for_function('window.__sf && __sf.ready'); pg.evaluate("() => { __sf.TEST.rdt = 0.1; }")
@@ -54,9 +54,12 @@ with sync_playwright() as p:
         md = P[0].evaluate('__sf.mode')
         if md in ('grid', 'race') and R.random() < 0.6: x = R.choice([0.75, 0.83, 0.95, 0.95]); isph = False; i = 0; pg = P[0]  # 끝까지 가 보게
         if md == 'menu' and not isph and R.random() < 0.12 and (KIND != 'online' or i == 0): x = 2
+        if md == 'menu' and KIND == 'online' and i == 1 and R.random() < 0.25: x = 3
+        if R.random() < 0.02 and KIND != 'phone': pg.evaluate("() => { if (['race', 'free'].includes(__sf.mode)) { __sf.SLOWQ.want = 'mid'; __sf.world.Q = { ...__sf.world.Q, name: 'mid' }; } }")  # (v0.249 느렸던 척: 메뉴에서 '그래픽을 낮출까요')
         try:
-            if x == 2:
-                act = '바로 시작'; pg.evaluate("(m) => { const hit = (e) => { if (!e || !e.getClientRects().length) return false; const q = e.getBoundingClientRect(), t = document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2); if (!t || !(t === e || e.contains(t))) return false; e.click(); return true; }, $ = (i) => document.getElementById(i); hit($('startBtn')); hit($('rlOk')); for (let k = 0; k < 2; k++) hit($('pkNext')); hit(document.querySelector(`#mapCards [data-map=${m}]`)); }", R.choice(['coast', 'desert', 'winter', 'city', 'block']))
+            if x == 3: act = '준비'; pg.evaluate("() => { const $ = (i) => document.getElementById(i); if (__sf.PK.on) $('pkNext').click(); else if ($('startBtn').getClientRects().length) $('startBtn').click(); }")
+            elif x == 2:
+                act = '바로 시작'; pg.evaluate("(m) => { const hit = (e) => { if (!e || !e.getClientRects().length) return false; const q = e.getBoundingClientRect(), t = document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2); if (!t || !(t === e || e.contains(t))) return false; e.click(); return true; }, $ = (i) => document.getElementById(i); hit($('startBtn')); hit($('rlOk')); for (let k = 0; k < 2; k++) hit($('pkNext')); if (__sf.MP.gp) { for (const c of document.querySelectorAll('#mapCards .mapcard')) if ($('mapGo').disabled) c.click(); hit($('mapGo')); } else hit(document.querySelector(`#mapCards [data-map=${m}]`)); }", R.choice(['coast', 'desert', 'winter', 'city', 'block']))
             elif x < 0.55:
                 c = pg.evaluate(CLICK, R.random())
                 if c:

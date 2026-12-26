@@ -4,7 +4,8 @@
 // 순수 JS (시험 tests/show.test.mjs). 값은 임시값
 import { collideCars, draftAll } from '../car.js';
 import { towHit } from '../sled/tow.js';
-import { ULT, ultAll, ultReset, ultOn, ultEnd } from './ult.js';
+import { armAll } from '../classic/arm.js';
+import { ultAll, ultReset, ultOn, ultEnd } from './ult.js';
 import { along } from './classic.js';
 import { VOLT, voltFar } from './volt.js';
 
@@ -37,6 +38,15 @@ export const SCENE = {
   rc: { lane: 0.6, v: 34, lead: 0.8, tail: 0.5, len: 620, foes: [[64, -2.2, 38], [0, 2.7, 40], [0, -2.6, 40]], again: 3.4, meet: { at: 3.62, gap: 4, v: [28, 56] }, shots: [
     { at: -9, on: 0, p: [2.9, -1.5, 0.62], q: [1.9, -1.15, 0.52], look: [0, 0.6, 0.24], f: [40, 36], T: 1.8 }] },
 };
+// (v0.249 사용자 "클래식 로봇팔 미리보기 이상헌 거 고치고") 발동 능력을 여기서 보여 주는 탈것: 로봇 팔은 앞차가 있어야 하는 능력인데, 서 있는 무대에서는 손이 제 앞 바닥을 짚고 쇠줄이 보닛을 뚫고 지나갔음
+//   skill: 켤 때 발동 능력을 씀 · slow: [켠 뒤 초(게임), 시간의 빠르기] — 손이 날아가 움켜쥐는 순간을 볼 수 있게 느리게
+export const SKILL_SCENE = {
+  classic: { lane: 1.5, v: 37, lead: 1.0, tail: 0, len: 420, foes: [[30, 0.9, 34], [-17, -2.6, 38], [-34, 2.2, 38]], skill: 1, slow: [[0, 0.4], [0.16, 0.3], [0.3, 0.2], [0.46, 0.34], [0.6, 0.85], [1.0, 0.8], [1.2, 0.42], [1.5, 0.5], [1.75, 1]], shots: [
+    { at: -9, on: 0, p: [8.8, -3.0, 1.0], q: [6.8, -2.3, 1.5], look: [0, 0.3, 1.3], f: [42, 50], T: 1.1 },
+    { at: 0.17, on: 1, p: [-7.6, -3.0, 1.7], q: [-6.4, -3.3, 1.35], look: [0.4, 0.5, 0.75], f: [46, 40], T: 0.3 }, // 손이 뒤에서 날아와 꽁무니를 움켜쥠
+    { at: 0.5, on: 0, game: 1 }, // 줄에 끌려 다가감 (게임에서 보는 그대로)
+    { at: 1.08, on: 1, p: [9.5, 6.4, 1.15], q: [13.5, 6.6, 1.3], look: [-1.5, 1.6, 0.75], f: [50, 54], T: 1.0 }] }, // 옆으로 앞질러 나감
+};
 const PI2 = Math.PI * 2, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wrap = (a) => a - Math.round(a / PI2) * PI2, sm = (x) => { const k = clamp(x, 0, 1); return k * k * (3 - 2 * k); };
 const GAME_CAM = { game: 1 };
 const MAX = 14; // 아무리 길어도 이만큼에서 끝 (초)
@@ -56,9 +66,9 @@ export function showSpot(track, len = 500) {
 
 const A = {}, B = {}, C = {};
 export class UltShow {
-  // me 내 차 · foes 상대 셋 (js/car.js Car). 만들자마자 자리를 잡음
-  constructor(track, me, foes, kind = me.kind) {
-    const S = (this.S = SCENE[kind] || SCENE.sport); Object.assign(this, { track, me, foes, kind, cars: [me, ...foes], t: 0, a: -S.lead, now: 0, fired: false, ended: -1, cut: -1 });
+  // me 내 차 · foes 상대 셋 (js/car.js Car). 만들자마자 자리를 잡음. what: 'ult' 필살기 · 'skill' 발동 능력
+  constructor(track, me, foes, kind = me.kind, what = 'ult') {
+    const S = (this.S = (what === 'skill' && SKILL_SCENE[kind]) || SCENE[kind] || SCENE.sport); Object.assign(this, { track, me, foes, kind, cars: [me, ...foes], t: 0, a: -S.lead, now: 0, fired: false, ended: -1, cut: -1 });
     this.s0 = showSpot(track, S.len) + 40 + Math.max(0, ...S.foes.map((f) => -f[0]));
     this.X = { on: true, now: 0, t: 0, ev: [], rank: null, prog: null, ok: S.stomp ? (o) => o !== foes[S.stomp - 1] : null, ai: null, fill: () => 0, grab: null, eject: null };
     this.lane = this.cars.map((c, k) => (k ? S.foes[k - 1][1] : S.lane)); this.vel = this.cars.map((c, k) => (k ? S.foes[k - 1][2] : S.v)); this.inp = this.cars.map(() => ({ steer: 0, gas: 0.5, brake: 0, boost: false }));
@@ -89,22 +99,23 @@ export class UltShow {
     me.autoReturn = !!me.raid; const M = this.S.meet; if (M && me.volt && this.a > 1 && this.a < M.at - 0.15) for (const k of [2, 3]) { const c = L[k]; if (!c || c.thrown || c.out || c.flung) continue; let q = c.trackS - me.trackS; q -= Math.round(q / T.length) * T.length; const to = clamp(me.u - (q - M.gap - (k - 2) * 7) / (M.at - this.a), ...M.v); this.vel[k] = to; c.u += clamp(to - c.u, -20 * dt, 20 * dt); }
     const F = this.S.stomp && L[this.S.stomp]; if (F && F.dmg.flatT > 0) this.crushed = true; if (this.crushed && F.u > 20) F.u -= 45 * dt; // (밟힌 차는 뒤로 처지고, 던질 차는 그 앞의 차)
     me.passT = this._prey() ? 0 : 0.2; // (장면을 망치지 않게 나는 상대와 안 부딪힘 — 필살기가 닿는 것과는 다른 셈)
-    if (!this.fired && this.t >= this.S.lead) { me.ult.g = 1; me.ult.req = true; this.fired = true; }
+    if (!this.fired && this.t >= this.S.lead) { if (this.S.skill) { me.boost.g = 1; me.armReq = true; } else { me.ult.g = 1; me.ult.req = true; } this.fired = true; }
     if (this.S.again && !this.re && this.a >= this.S.again) this.re = me.ult.req = true; if (this.S.toss && !this.re && this.a >= this.S.toss) { this.re = true; me.thrT = 1; }
     if (this.S.end && this.a >= this.S.end && ultOn(me) && !(me.th && me.th.ph < 2)) ultEnd(me);
     for (let k = 0; k < L.length; k++) L[k].step(dt, this._drive(k, dt), T);
     draftAll(L); for (let a = 0; a < L.length; a++) for (let b = a + 1; b < L.length; b++) collideCars(L[a], L[b]);
     for (const c of L) if (c.tow) for (const o of L) if (o !== c) towHit(c, o);
-    X.now = X.t = this.now += dt; ultAll(L, T, dt, X); X.ev.length = 0;
-    const on = ultOn(me); if (on && this.on0 === undefined) this.on0 = this.t; this.a = this.on0 === undefined ? this.t - this.S.lead : this.t - this.on0; if (this.on0 !== undefined && !on && this.ended < 0) this.ended = this.t;
+    X.now = X.t = this.now += dt; if (this.S.skill) armAll(L, T, dt, null, null, this.now); ultAll(L, T, dt, X); X.ev.length = 0;
+    const on = this.S.skill ? !!me.arm || me.slingT > 0 : ultOn(me); if (on && this.on0 === undefined) this.on0 = this.t; this.a = this.on0 === undefined ? this.t - this.S.lead : this.t - this.on0; if (this.on0 !== undefined && !on && this.ended < 0) this.ended = this.t;
   }
-  get dur() { return ULT[this.kind].dur; }
+  // 시간이 흐르는 빠르기 (필살기는 컷신이 따로 정함)
+  get rate() { const W = this.S.slow; if (!W || this.on0 === undefined) return 1; const a = this.a; let i = 0; while (i + 1 < W.length && a >= W[i + 1][0]) i++; const p = W[i], q = W[i + 1]; return q ? p[1] + (q[1] - p[1]) * sm((a - p[0]) / (q[0] - p[0])) : p[1]; }
   // 다 보여 줬나 (0보다 작으면 아직 이만큼 남음)
   get over() { return this.t > MAX || (this.ended >= 0 && this.t > this.ended + this.S.tail); }
 
   // 지금 카메라: null이면 게임 안의 카메라 그대로. views: 그려진 자리 [내 것, 상대…] (물리와 화면 사이의 떨림이 안 보이게)
   cam(views) {
-    const H = this.S.shots; let n = 0; while (n + 1 < H.length && this.a >= H[n + 1].at) n++; const h = n === 0 && this.a > 0.08 ? GAME_CAM : H[n]; if (h !== this.h) { this.h = h; this.h0 = Math.max(this.a, h.at); this.w = null; this.cut++; } // (켠 뒤에는 진짜 컷신과 게임 카메라 — js/ult/cut.js)
+    const H = this.S.shots; let n = 0; while (n + 1 < H.length && this.a >= H[n + 1].at) n++; const h = n === 0 && this.a > 0.08 && !this.S.skill ? GAME_CAM : H[n]; if (h !== this.h) { this.h = h; this.h0 = Math.max(this.a, h.at); this.w = null; this.cut++; } // (켠 뒤에는 진짜 컷신과 게임 카메라 — js/ult/cut.js)
     if (h.game) return null; const c = this.cars[h.on], v = views && views[h.on], T = this.track, k = sm((this.a - Math.max(h.at, -this.S.lead)) / h.T); let s = c.trackS;
     if (v) { const p = along(T, s, C); s += (v.x - c.x) * p.tx + (v.y - c.y) * p.ty; }
     if (h.hold) { if (this.w === null) this.w = s; s = this.w; } // (세워 둔 카메라)

@@ -4,7 +4,7 @@ import { upFromBetaGamma, rollAngle, steerAngle, holdFromUp, upright, uiRotation
 import { goFullscreen } from './device.js';
 import { bindBtnPad } from './btnpad.js';
 import { trackFingers, pressNow } from './fingers.js'; // (v0.175 · v0.183 pressNow)
-import { mapCard } from './mapcard.js';
+import { mapCard, gpDraw, gpHelp } from './mapcard.js';
 import { OPT, optLabel, optNext } from './menuopt.js';
 import { ko, josa, clock } from './ko.js';
 import { VERSION } from './version.js';
@@ -136,7 +136,7 @@ $('go').onclick = async () => {
 };
 
 // (v0.171) 게임 화면은 한국어, 이 폰은 영어일 때: 게임 화면이 보낸 글 가운데 아는 것은 이 폰의 말로
-const kos = (d) => { const f = (o, ...K) => { if (o) for (const k of K) if (typeof o[k] === 'string') o[k] = ko(o[k]); }; f(d.pause, 'note', 'menu'); f(d.veh, 'next'); f(d.watch, 'name'); f(d.score, 'again', 'next', 'title'); if (d.pick) for (const m of d.pick) f(m, 'name', 'tag'); if (d.card) { f(d.card, 'title'); d.card.lines = d.card.lines.map((x) => ko(x)); } return d; };
+const kos = (d) => { const f = (o, ...K) => { if (o) for (const k of K) if (typeof o[k] === 'string') o[k] = ko(o[k]); }; f(d.pause, 'note', 'menu'); f(d.veh, 'next'); f(d.go, 't'); f(d.watch, 'name'); f(d.score, 'again', 'next', 'title'); if (d.pick) for (const m of d.pick) f(m, 'name', 'tag'); if (d.card) { f(d.card, 'title', 'ok', 'no'); d.card.lines = d.card.lines.map((x) => ko(x)); } return d; };
 // 글 둘: 조종 방법 고르는 화면(길게) · 달리는 화면(짧게 — 잘 붙어 있으면 비우고, 2인용일 때만 몇 P인지)
 function setStatus(long, short, ok = false) {
   $('status').textContent = long; $('status').classList.toggle('ok', ok);
@@ -210,15 +210,16 @@ const btnPad = bindBtnPad($('bpad'), (st) => {
 
 // (v0.067) 맵 고르기: 게임 화면이 보낸 맵 목록 (바뀔 때만 다시 그림)
 let pMapKey = '';
-function pMapCards(list, cur) {
-  const key = list.map((m) => m.id).join() + cur;
-  if (key === pMapKey) return;
+function pMapCards(list, cur, gp) { // gp: { n, sel } (v0.249 그랑프리: 달릴 맵을 차례로 고름)
+  $('mapScreen').classList.toggle('gp', !!gp); $('pMapHelp').hidden = $('pMapGo').hidden = !gp; if (gp) cur = '';
+  const key = list.map((m) => m.id).join() + cur, nums = () => { if (!gp || !Array.isArray(gp.sel)) return; gpDraw($('pMapCards'), gp.sel); $('pMapGo').disabled = gp.sel.length < gp.n; $('pMapHelp').textContent = gpHelp(gp.sel, gp.n, (id) => (list.find((m) => m.id === id) || {}).name); };
+  if (key === pMapKey) { nums(); return; }
   pMapKey = key;
-  $('pMapCards').innerHTML = list.filter((m) => /^[a-z]+$/.test(m.id)).map((m) => mapCard(m, m.id === cur)).join('');
+  $('pMapCards').innerHTML = list.filter((m) => /^[a-z]+$/.test(m.id)).map((m) => mapCard(m, m.id === cur)).join(''); nums();
 }
 $('pMapCards').onclick = (e) => { const b = e.target.closest('[data-map]'); if (b) sendEvent({ kind: 'map', value: b.dataset.map }); };
 $('pMapRand').onclick = () => sendEvent({ kind: 'map', value: 'random' });
-$('pMapBack').onclick = () => sendEvent({ kind: 'map', value: 'back' });
+$('pMapBack').onclick = () => sendEvent({ kind: 'map', value: 'back' }); $('pMapGo').onclick = () => sendEvent({ kind: 'map', value: 'go' });
 
 // (v0.098 사용자 결정 '폰에도 넣기') 탈것 고르기: 그림 + 육각형 + 능력. 고르는 것은 게임 화면이 정하고 폰은 따라 그림
 const pHex = new Hexagon($('pcHex')), pSkill = new SkillCard($('pcSkill'), ko('화면에서 보기')), veh = (value) => sendEvent({ kind: 'veh', value });
@@ -296,11 +297,11 @@ function applyUi() {
   const cars = sc === 'menu' && !!ui.veh; // (v0.098 탈것 고르기)
   if (cars) pCars(ui.veh); else pCar.demo = 0;
   const card = sc === 'menu' && ui.card; // (v0.161 방식 설명)
-  $('cardScreen').hidden = !card; if (card && $('cardScreen')._k !== card.title + '|' + card.lines.join('|')) { $('cardScreen')._k = card.title + '|' + card.lines.join('|'); $('cdTitleP').textContent = card.title; $('cdLinesP').innerHTML = card.lines.map((t) => `<li>${t}</li>`).join(''); }
+  $('cardScreen').hidden = !card; if (card && $('cardScreen')._k !== card.title + '|' + card.lines.join('|')) { $('cardScreen')._k = card.title + '|' + card.lines.join('|'); $('cdTitleP').textContent = card.title; $('cdLinesP').innerHTML = card.lines.map((t) => `<li>${t}</li>`).join(''); $('cdLinesP').className = card.no ? 'ask' : 'numl'; $('cdOkP').textContent = card.ok || ko('알겠어요'); $('cdNoP').hidden = !card.no; $('cdNoP').textContent = card.no || ''; }
   $('menuScreen').hidden = sc !== 'menu' || pick || cars || !!card;
   $('carScreen').hidden = !cars;
   $('mapScreen').hidden = !pick;
-  if (pick) pMapCards(ui.pick, ui.menu && ui.menu.map);
+  if (pick) pMapCards(ui.pick, ui.menu && ui.menu.map, ui.gp);
   $('finishScreen').hidden = sc !== 'finish' && sc !== 'score'; // (v0.047 점수 합산도 같은 판)
   $('watchScreen').hidden = sc !== 'watch';
   if (!padOn && !$('pad').hidden) releasePedals(); // 페달을 누른 채 화면이 바뀌면 떼어 줌
@@ -319,6 +320,7 @@ function applyUi() {
     for (const r of document.querySelectorAll('#pMain .race-only')) r.hidden = m.mode === 'free' || (m.rule !== 'race' && r.classList.contains('laps-row')) || (r.classList.contains('gp-row') && m.rule !== 'gp') || (r.dataset.k === 'aifit' && m.mode !== 'race'); // (v0.148 온라인도 방식 고름 — 친구 폰에서 눌러도 방장 것만 바뀜)
     for (const r of document.querySelectorAll('#pMain .online-note')) r.hidden = m.mode !== 'online'; // 온라인 방은 게임 화면에서
     for (const r of document.querySelectorAll('#pMain .split-note')) r.hidden = m.mode !== 'split';
+    { const g = ui.go, b = $('mStart'); b.textContent = g ? g.t : ko('시작'); b.disabled = !!(g && g.off); b.classList.toggle('alt', !!(g && g.alt)); } // (v0.249 온라인: 준비하기 · 준비 해제 · 친구 준비 1/2)
     $('pTut').hidden = ui.menu.mode === 'online' || slot === 1; // (v0.075 튜토리얼은 혼자 · v0.193 2P 폰엔 안 보임 — 눌러도 아무 일 없던 단추)
   }
   if (sc === 'finish' && ui.result) {
@@ -387,7 +389,7 @@ $('wMenuP').onclick = () => sendEvent({ kind: 'menu' });
 pressNow($('padMenu'), () => sendEvent({ kind: 'menu' })); // (v0.158 달리는 중이면 게임이 일시정지 판을 엶 · v0.185 페달을 밟은 채로도)
 pressNow($('bMenu'), () => sendEvent({ kind: 'menu' })); // (v0.185 페달을 밟은 채로도)
 $('pzGoP').onclick = () => sendEvent({ kind: 'resume' });
-$('cdOkP').onclick = () => sendEvent({ kind: 'card' }); // (v0.161 방식 설명 카드)
+$('cdOkP').onclick = () => sendEvent({ kind: 'card' }); $('cdNoP').onclick = () => sendEvent({ kind: 'card', value: 'no' }); // (v0.161 방식 설명 카드 · v0.249 묻는 카드는 단추 둘)
 $('pzRestartP').onclick = () => sendEvent({ kind: 'restart' });
 $('pzMenuP').onclick = () => sendEvent({ kind: 'quit' });
 pressNow($('bReset'), () => sendEvent({ kind: 'reset' })); // (v0.183 페달을 밟은 채로도 눌리게)

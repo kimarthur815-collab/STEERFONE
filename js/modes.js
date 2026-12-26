@@ -9,6 +9,11 @@ export const GP_LAPS = 1; // (v0.157 사용자 결정 "맵 여러개 한바퀴�
 // 그랑프리에서 도는 차례: 지금 맵부터 (첫 판은 다시 안 불러와도 되게)
 export function gpMaps(ids, now, n = ids.length) { const i = Math.max(0, ids.indexOf(now)); return ids.map((_, k) => ids[(i + k) % ids.length]).slice(0, n); }
 
+// (v0.249 사용자 "그랑프리 맵 선택 가능하게") 맵을 하나씩 눌러서 고름: 누른 차례 = 달리는 차례. 고른 것을 다시 누르면 빠지고, 다 찼는데 다른 맵을 누르면 마지막 것과 바뀜
+export const gpToggle = (sel, id, n) => (sel.includes(id) ? sel.filter((x) => x !== id) : [...sel.slice(0, n - 1), id]);
+// 달릴 맵들: 고른 것이 n개 다 있고 첫 맵이 지금 맵이면 그대로, 아니면 예전처럼 지금 맵부터
+export const gpList = (ids, now, n, sel) => (sel && sel.length === n && sel[0] === now && sel.every((id, k) => ids.includes(id) && sel.indexOf(id) === k) ? sel.slice() : gpMaps(ids, now, n));
+
 // 서바이벌: 달리는 차가 n대면 n−1대가 이번 바퀴를 끝낸 순간, 남은 한 대가 탈락. → 이번에 탈락할 racer 또는 null
 //   racers: [{ cross, done }], round: 1부터 (출발선을 처음 넘으면 cross 1 → round 바퀴를 끝내면 round + 1)
 export function survivalOut(racers, round) {

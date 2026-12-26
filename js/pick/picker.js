@@ -16,21 +16,21 @@ export const hexColor = (lv) => HEX[lv.base] || lv.base;
 export const COLOR_NAME = [ko('빨강'), ko('파랑'), ko('노랑'), ko('하양'), ko('검정'), ko('초록')];
 
 export class Picker {
-  // o: { world, map, sfx, mix, rot() 페이지를 돌려 세운 각, liveries, onPick(kind), onPaint(색 번호), onNext(), onBack() }
+  // o: { world, map, sfx, mix, rot() 페이지를 돌려 세운 각, liveries, skillShow 발동 능력을 무대가 아니라 진짜 길에서 보여 주는 탈것들, onPick(kind), onPaint(색 번호), onShow('ult' 필살기 | 'skill' 능력), onShowQuit(), onNext(), onBack() }
   constructor(o) {
     Object.assign(this, o);
     this.on = false; this.kind = 'sport'; this.stage = null; this.paint = 0; this.el = $('pick'); this.showing = 0;
     this.hex = new Hexagon($('pkHex')); this.card = new SkillCard($('pkSkill'), false);
     $('pkCars').innerHTML = IDS.map((id) => `<button type="button" class="vc" role="radio" data-car="${id}"><img alt=""><b>${VEHICLES[id].name}</b><small>${VEHICLES[id].line}</small><em></em></button>`).join('');
     this.cards = [...$('pkCars').children];
-    this.ucard = new UltCard($('pkUlt')); $('pkUlt').onclick = (e) => { if (this.slid) return; if (e.detail) this.cards.find((b) => b.classList.contains('on'))?.focus({ preventScroll: true }); this.ult(); }; this.cap = new UltCard($('pkCap')); // (v0.243 고른 탈것 바로 밑에 필살기 · 미리 보는 동안의 자막)
+    $('pkSkill').after($('pkUlt')); this.ucard = new UltCard($('pkUlt')); this.cap = new UltCard($('pkCap')); // (v0.249 사용자 "탈것 보기에서 궁극기 설명 발동능력 설명 및으로 위치 변경": 능력 → 필살기 → 늘 켜져 있는 효과 차례로. v0.243에는 왼쪽 목록 속이라 폰에서는 밀어야 보였음 · cap: 미리 보는 동안의 자막)
     $('pkCars').onclick = (e) => { const b = e.target.closest('[data-car]'); if (b && !this.slid) this.pick(b.dataset.car); };
     this._slide();
     $('pkCol').innerHTML = this.liveries.map((l, i) => `<button type="button" role="radio" data-c="${i}" aria-label="${COLOR_NAME[i]}" title="${COLOR_NAME[i]}" style="--c:${l.base}"><i></i><em></em></button>`).join('');
     this.cols = [...$('pkCol').children];
     $('pkCol').onclick = (e) => { const b = e.target.closest('[data-c]'); if (b) this.color(+b.dataset.c); };
     const off = (e) => { if (e.detail) { const c = this.cards.find((b) => b.classList.contains('on')); if (c) c.focus({ preventScroll: true }); } }; // (마우스·손으로 누른 뒤에는 초점을 목록으로: 이어서 Enter를 누르면 '다음'이 되게)
-    $('pkSkill').onclick = (e) => { this.skill(); off(e); };
+    $('pkSkill').onclick = (e) => { this.skill(); off(e); }; $('pkUlt').onclick = (e) => { this.ult(); off(e); };
     $('pkNext').onclick = () => this.next();
     $('pkBack').onclick = () => this.back();
     this._drag();
@@ -66,7 +66,7 @@ export class Picker {
   // 화면 글자·표를 이 탈것으로 (dir 0 = 처음)
   _show(kind, dir = 1) {
     this.kind = kind;
-    this.hex.set(kind, !CALM.matches); this.card.set(kind); this.ucard.set(kind); this.cap.set(kind); { const c = this.cards.find((b) => b.dataset.car === kind); if (c.nextSibling !== $('pkUlt')) c.after($('pkUlt')); $('pkUlt').classList.remove('up'); void $('pkUlt').offsetWidth; $('pkUlt').classList.add('up'); }
+    this.hex.set(kind, !CALM.matches); this.card.set(kind); this.ucard.set(kind);
     this.cards.forEach((b) => { const on = b.dataset.car === kind; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; });
     this._see(dir && !CALM.matches);
   }
@@ -93,13 +93,13 @@ export class Picker {
   }
   _click() { this.sfx.play('ui-click', this.mix.ui); } // (키보드·폰으로 누를 때 — 마우스·터치는 단추 소리가 저절로)
   step(d, snd) { if (snd) this._click(); const i = (IDS.indexOf(this.kind) + d + IDS.length) % IDS.length; this.pick(IDS[i], d); }
-  skill(snd) { if (this.showing) { this._quit(); return; } if (snd) this._click(); if (!this.on) return; if (this._play()) return; this.want = !this.stage.demo && performance.now() + 1500; } // (v0.243 want: 탈것이 막 나타나는 중에 눌렀으면 다 나타난 뒤에)
+  skill(snd) { if (this.showing) { this._quit(); return; } if (snd) this._click(); if (!this.on) return; if (this.skillShow[this.kind]) { this.want = 0; this.onShow('skill'); return; } if (this._play()) return; this.want = !this.stage.demo && performance.now() + 1500; } // (v0.243 want: 탈것이 막 나타나는 중에 눌렀으면 다 나타난 뒤에)
   _play() { if (!this.stage.play()) return false; this.want = 0; this._hush(); if (this.onDemo) this.onDemo(); return true; }
   // (v0.243) 필살기 미리 보기: 지금 맵의 길에서 진짜로 한 번 씀 (js/main.js ushGo). 보여 주는 동안 아무 데나 누르면 그만
-  ult(snd) { if (snd) this._click(); if (this.on && !this.showing && this.onUlt) this.onUlt(); }
+  ult(snd) { if (snd) this._click(); if (this.on && !this.showing) this.onShow('ult'); }
   // n: 0 다시 고르기 · 1 어두워지는 중 · 2 보여 주는 중 · 3 끝나는 중
-  show(n) { const l = this.el.classList; this.showing = n; l.toggle('show', n > 0); l.toggle('run', n === 2); $('pkCap').hidden = $('pkSkip').hidden = n === 0; }
-  _quit() { if (this.showing === 2) this.onUltQuit(); }
+  show(n, what) { const l = this.el.classList; this.showing = n; if (what) this.cap.set(this.kind, what); l.toggle('show', n > 0); l.toggle('run', n === 2); $('pkCap').hidden = $('pkSkip').hidden = n === 0; }
+  _quit() { if (this.showing === 2) this.onShowQuit(); }
   next() { if (this.showing) this._quit(); else if (this.on) this.onNext(); }
   back() { if (this.showing) this._quit(); else if (this.on) this.onBack(); }
 
@@ -137,7 +137,7 @@ export class Picker {
   // 고른 줄이 다 보이게 (이름이 커지면서 자리가 바뀌니 한 박자 뒤에)
   _see(smooth) {
     const L = $('pkCars'), b = this.cards.find((c) => c.classList.contains('on')); clearTimeout(this._seeT); if (!b) return;
-    const go = () => { const u = $('pkUlt'), t = b.offsetTop, h = (u.previousSibling === b && !u.hidden ? u.offsetTop + u.offsetHeight : t + b.offsetHeight) - t, m = L.clientHeight * 0.12, to = t - m < L.scrollTop || h + m * 1.5 > L.clientHeight ? t - Math.min(m, Math.max(0, L.clientHeight - h) * 0.4) : t + h + m > L.scrollTop + L.clientHeight ? t + h + m - L.clientHeight : null; // (v0.243 밑에 붙은 필살기까지 다 보이게)
+    const go = () => { const t = b.offsetTop, h = b.offsetHeight, m = L.clientHeight * 0.12, to = t - m < L.scrollTop ? t - m : t + h + m > L.scrollTop + L.clientHeight ? t + h + m - L.clientHeight : null;
       if (to !== null) L.scrollTo({ top: to, behavior: smooth ? 'smooth' : 'auto' }); };
     if (smooth) this._seeT = setTimeout(go, 210); else go();
   }

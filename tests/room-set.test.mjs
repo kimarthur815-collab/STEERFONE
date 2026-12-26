@@ -1,4 +1,4 @@
-// v0.220 온라인 방: 방장이 고른 바퀴·AI 실력이 방에 실리고, 친구는 방에서 나오면 자기 것으로 돌아감 · 방장이 시작하면 친구도 탈것 고르기 · 폰 단추가 두 번 안 먹음
+// v0.220 온라인 방: 방장이 고른 바퀴·AI 실력이 방에 실리고, 친구는 방에서 나오면 자기 것으로 돌아감 · 친구가 모두 준비해야 출발 · 폰 단추가 두 번 안 먹음
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 globalThis.location ??= { search: '' };
@@ -15,11 +15,13 @@ class Conn extends Em { constructor(peer, metadata, open = false) { super(); Obj
   const a = join('AAA'), b = join('BBB');
   assert.deepEqual(room(a).set, { laps: 5, level: 'hard', rule: 'surv', gpn: 2, ai: false });
   H.setOption('laps', 7); assert.equal(room(b).set.laps, 7);
-  // 다 같이 탈것 고르기: 물어보면 다들 고르는 중 → 끝낸 친구부터 빠짐 → 나간 친구도 빠짐
-  assert.deepEqual(H.choosing, []); H.askPick(true); assert.deepEqual(a.sent.at(-1), { t: 'pick', on: 1 }); assert.deepEqual(H.choosing, [1, 2]);
-  b.emit('data', { t: 'car', car: 'horse', color: 3 }); b.emit('data', { t: 'picked' }); assert.deepEqual(H.choosing, [1]); assert.equal(H.players.find((p) => p.slot === 2).car, 'horse');
-  const c = join('CCC'); assert.deepEqual(H.choosing, [1]); H.askPick(true, 3); assert.deepEqual(H.choosing, [1, 3]); assert.deepEqual(c.sent.at(-1), { t: 'pick', on: 1 }); assert.notEqual(b.sent.at(-1).t, 'pick', '새로 온 친구에게만');
-  a.close(); assert.deepEqual(H.choosing, [3]); H.askPick(false); assert.deepEqual(H.choosing, []); assert.deepEqual(c.sent.at(-1), { t: 'pick', on: 0 });
+  // (v0.249) 준비 완료: 들어오면 '준비 전', 친구가 누르면 다들에게 보임 · 방장에게 알림 · 준비 안 한 친구에게만 물어봄 · 나간 친구는 빠짐 · 한 판이 시작되면 모두 다시 '준비 전'
+  const said = []; H.on('rdy', (sl, on) => said.push([sl, on])); const rdy = (c, on) => c.emit('data', { t: 'rdy', on });
+  assert.deepEqual(H.waiting, [1, 2]); H.askPick(); assert.deepEqual(a.sent.at(-1), { t: 'pick', wait: 0 }); rdy(b, 1); rdy(b, 1); assert.deepEqual(H.waiting, [1]); assert.deepEqual(said, [[2, true]], '같은 소식은 한 번만');
+  assert.equal(room(a).players.find((p) => p.slot === 2).ready, 1, '다른 친구 화면에도'); b.emit('data', { t: 'car', car: 'horse', color: 3 }); assert.deepEqual(H.waiting, [1], '탈것을 바꿔도 준비한 채로'); assert.equal(H.players.find((p) => p.slot === 2).car, 'horse');
+  const c = join('CCC'); assert.deepEqual(H.waiting, [1, 3]); H.askPick(null, 1); assert.deepEqual(c.sent.at(-1), { t: 'pick', wait: 1 }); assert.notEqual(b.sent.at(-1).t, 'pick', '준비한 친구에게는 안 물어봄'); const n = a.sent.length; H.askPick(3); assert.equal(a.sent.length, n, '새로 온 친구에게만');
+  rdy(c, 1); rdy(c, 0); assert.deepEqual(said.slice(1), [[3, true], [3, false]]); a.close(); assert.deepEqual(H.waiting, [3]); rdy(c, 1); assert.deepEqual(H.waiting, []);
+  H.start({ t: 'start' }); assert.deepEqual(H.waiting, [2, 3], '다음 판은 새로 준비'); rdy(b, 1); assert.deepEqual(H.waiting, [2, 3], '달리는 동안은 안 받음'); H.toRoom(); assert.equal(b.sent.at(-1).t, 'room'); assert.ok(room(b).players.every((p) => !p.ready)); rdy(b, 1); assert.deepEqual(H.waiting, [3]);
   H.leave(true); H.create({ laps: 1, level: 'easy', rule: 'race', gpn: 3, ai: true }); assert.equal(H.set.laps, 1, '다시 만들면 그때 고른 것으로');
   H.leave(true);
 }
@@ -28,7 +30,7 @@ class Conn extends Em { constructor(peer, metadata, open = false) { super(); Obj
   const net = new Em(); net.code = 'MINE1'; net.peer = peer;
   const G = new Online(net, '9', 'desert'), log = []; G.mkRelay = () => null; for (const ev of ['out', 'closed']) G.on(ev, () => log.push(ev));
   const enter = async () => { conns.length = 0; const p = G.join('HOST5'); conns[0].start(); conns[0].emit('data', { t: 'room', you: 1, players: [{ slot: 0 }, { slot: 1 }], set: { laps: 5, level: 'hard', ai: true, rule: 'race', gpn: 3 } }); await p; assert.equal(G.role, 'guest'); };
-  await enter(); assert.deepEqual(log, []); G.sayPicked(); assert.deepEqual(conns[0].sent.at(-1), { t: 'picked' });
+  await enter(); assert.deepEqual(log, []); assert.equal(G.amReady, false); G.sayGo(true); assert.deepEqual(conns[0].sent.at(-1), { t: 'rdy', on: 1 }); conns[0].emit('data', { t: 'room', you: 1, players: [{ slot: 0 }, { slot: 1, ready: 1 }], set: G.set }); assert.equal(G.amReady, true);
   G.leave(); assert.deepEqual(log.splice(0), ['out']);
   await enter(); conns[0].close(); assert.deepEqual(log.splice(0), ['out', 'closed'], '끊겨도');
   await enter(); G.create(); assert.deepEqual(log.splice(0), ['out'], '내 방을 만들어도'); G.leave(); assert.deepEqual(log, [], '방장이 나올 땐 안 옴');

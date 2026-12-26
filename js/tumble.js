@@ -384,7 +384,7 @@ export class Tumble {
         const sg = Math.sign(d) * (outside ? 1 : -1), nrm = [rq.nx * sg, rq.ny * sg, 0];
         const vp = add(this.v, cross(this.w, r)), vn = dot(vp, nrm);
         if (vn < 0 && this.onRail) {
-          const res = this.onRail(side, sOf, -vn, len(vp), { x: pt[0], y: pt[1], z: Pi.rz, vx: this.v[0], vy: this.v[1], nx: -nrm[0], ny: -nrm[1] });
+          const res = this.onRail(side, sOf, -vn, len(vp), { x: pt[0], y: pt[1], z: Pi.rz, vx: this.v[0], vy: this.v[1], nx: -nrm[0], ny: -nrm[1], back: outside });
           if (res === 'break') continue;
         }
         if (it === 0 && pn > pushL) { pushL = pn; push = nrm; }

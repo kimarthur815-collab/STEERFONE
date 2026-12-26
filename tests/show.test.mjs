@@ -9,7 +9,7 @@ import { buildObstacles } from '../js/obstacles.js';
 import { buildOver } from '../js/over.js';
 import { VEHICLES } from '../js/vehicles.js';
 import { ULT, ultOn } from '../js/ult/ult.js';
-import { UltShow, SCENE, showSpot } from '../js/ult/show.js';
+import { UltShow, SCENE, SKILL_SCENE, showSpot } from '../js/ult/show.js';
 import { ULT_ICON } from '../js/ult/icon.js';
 
 const kinds = Object.keys(VEHICLES), STEP = 1 / 240;
@@ -34,6 +34,11 @@ for (const id of [...PLAY_MAPS, 'circuit']) {
     assert.ok(S.on0 !== undefined && S.ended > S.on0, `${id} ${kind} 켜지고 끝남`); assert.ok(!ultOn(me)); assert.ok(S.t < 11, `${id} ${kind} ${S.t.toFixed(1)}초`); assert.ok(me.dmg.dead === (kind === 'rc') && wall < 0.05, `${id} ${kind} 나는 길 위`); // (RC카는 제 배터리와 같이 터짐)
     if (kind === 'runner') assert.ok(slow < 0.5, '느려짐'); else if (kind === 'sled') assert.ok(ice > 0.5, '얼음'); else assert.ok(hp < 97, `${id} ${kind} 상대에게 닿음 ${hp}`);
     assert.ok(cut < 12, `${id} ${kind} 가속을 딱딱 끊음 ${cut}`); out.push(`${kind} ${S.t.toFixed(1)}초`);
+  }
+  for (const kind of Object.keys(SKILL_SCENE)) { // (v0.249) 발동 능력을 길에서 보여 주는 것 (클래식 '로봇 팔'): 앞차를 잡아 앞지르고 끝남. 손이 바닥을 짚거나 앞차를 못 지나가면 안 됨
+    const me = new Car(), foes = [0, 1, 2].map(() => new Car()); me.kind = kind; me.meta = { id: 'me' }; foes.forEach((c, k) => { c.kind = ['sport', 'classic', 'sport'][k]; c.meta = { id: 'a' + k }; }); const S = new UltShow(tr, me, foes, kind, 'skill'), L = tr.length, ahead = () => { const d = foes[0].trackS - me.trackS; return d - Math.round(d / L) * L; }; let real = 0, held = false, slow = 1; assert.ok(ahead() > 15);
+    while (!S.over) { const k = S.rate; assert.ok(k > 0.15 && k <= 1, `빠르기 ${k}`); slow = Math.min(slow, k); S.step(STEP); real += STEP / k; if (me.arm && me.arm.ph === 1) { assert.equal(me.arm.o, foes[0], '앞차를 잡음'); held = true; } assert.ok(!me.out && !me.dmg.dead); if (Math.round(S.t / STEP) % 24 === 0) { const C = S.cam([me, ...foes]); if (C) { for (const x of [...C.pos, ...C.look, C.fov]) assert.ok(Number.isFinite(x)); assert.ok(C.pos[1] > T.heightAt(C.pos[0], -C.pos[2]) - 0.4, `${id} 카메라가 땅속 ${S.t.toFixed(1)}초`); } } }
+    assert.ok(held && slow < 0.3 && ahead() < -3, `${id} ${kind} 앞지름 ${ahead()}`); assert.ok(real > 4 && real < 7, `${id} ${kind} 능력 ${real}초`); out.push(`${kind} 능력 ${real.toFixed(1)}초`);
   }
   console.log(id, out.join(' · '));
 }

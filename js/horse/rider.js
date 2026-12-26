@@ -115,7 +115,7 @@ export class Rider extends THREE.Group {
   onHorse(h, M, s, dt, vel) {
     const fallen = h.down, up = h.up;
     if (fallen) { // 힘없이 떨어짐
-      if (!this.down) { this.down = true; if (!this.rag) this.rag = new RiderRag(this); this.rag.start(this, h, vel); }
+      if (!this.down) { this.down = true; if (!this.rag) this.rag = new RiderRag(this); this.rag.start(this, h, vel); this.rag.lift(h.hu * 0.85 - 2.4); }
       if (dt > 0) this.rag.step(h, dt);
       this.rag.pose(this, h);
       this.bones.forEach((b, i) => { this._sp[i].copy(b.position); this._sq[i].copy(b.quaternion); });
@@ -208,6 +208,7 @@ export class RiderRag extends Verlet {
     this.acc = 0; this.t = 0; (this.cp || (this.cp = v3())).copy(h.position); (this.cv || (this.cv = v3())).copy(vel);
   }
   pose(r, h) {
+    h.updateWorldMatrix(true, false); // (v0.249 돌고 있는 탈것: 지난 장의 자세로 셈하면 한 장마다 몸이 튐)
     const I = this.I, R = this.rest, inv = _m.copy(h.matrixWorld).invert(), p = this._l || (this._l = this.x.map(() => v3())), b = r.b, K = r.kit.rest;
     this.x.forEach((x, i) => p[i].copy(x).applyMatrix4(inv));
     const at = (n) => p[I[n]], y = v3().copy(at('arml')).add(at('armr')).sub(at('legl')).sub(at('legr')).normalize(), x = v3().copy(at('armr')).sub(at('arml')).add(at('legr')).sub(at('legl'));

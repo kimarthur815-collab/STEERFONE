@@ -20,13 +20,13 @@ import { GANTRY } from './gantry.js';
 import { MAX_LAMPS } from './lamps.js';
 import { bake } from '../warm.js';
 
-// 전부 임시값. K 자세한 모양을 쓰는 거리 배율 · far 멀리 있는 물건이 사라지는 거리 배율 · dens 풀·꽃 빽빽함 (부딪히는 나무는 화질과 상관없이 같은 자리) · env 탈것에 비치는 둘레 그림 크기 · fall 떠다니는 눈·꽃잎 수
+// 전부 임시값. K 자세한 모양을 쓰는 거리 배율 · far 멀리 있는 물건이 사라지는 거리 배율 · dens 풀·꽃 빽빽함 (부딪히는 나무는 화질과 상관없이 같은 자리) · env 탈것에 비치는 둘레 그림 크기 · fall 떠다니는 눈·꽃잎 수 · bits 부서질 때 흩어지는 네모 수 배율
 const TIER = {
-  ultra: { K: 2, far: 1.9, dens: 1.8, env: 128, samples: 4, clouds: 56, fall: 620, fine: true },
-  high: { K: 1.5, far: 1.5, dens: 1.5, env: 128, samples: 0, clouds: 50, fall: 520, fine: true },
-  mid: { K: 1.15, far: 1.25, dens: 1.2, env: 96, samples: 0, clouds: 44, fall: 420, fine: true },
-  low: { K: 0.85, far: 1, dens: 1, env: 64, samples: 0, clouds: 36, fall: 260, fine: true, low: true },
-  min: { K: 0.6, far: 0.75, dens: 0.6, env: 64, samples: 0, clouds: 20, fall: 120, fine: false, low: true },
+  ultra: { K: 2, far: 1.9, dens: 1.8, env: 128, samples: 4, clouds: 56, fall: 620, bits: 2, fine: true },
+  high: { K: 1.5, far: 1.5, dens: 1.5, env: 128, samples: 0, clouds: 50, fall: 520, bits: 1.8, fine: true },
+  mid: { K: 1.15, far: 1.25, dens: 1.2, env: 96, samples: 0, clouds: 44, fall: 420, bits: 1.6, fine: true },
+  low: { K: 0.85, far: 1, dens: 1, env: 64, samples: 0, clouds: 36, fall: 260, bits: 1.15, fine: true, low: true },
+  min: { K: 0.6, far: 0.75, dens: 0.6, env: 64, samples: 0, clouds: 20, fall: 120, bits: 0.8, fine: false, low: true },
 };
 export class BlockWorld {
   static SUN = { el: 47, az: 222 };
@@ -36,7 +36,7 @@ export class BlockWorld {
     const w = this.w, tr = w.track; tr.dust = blockDust; const T = (this.T = { ...TIER[w.Q.name] }), G = (this.group = new THREE.Group()); G.name = 'block'; w.sky.dome.visible = false; w.sky.uniforms.uSunDir.value.set(0.4, 0.7, 0.5).normalize();
     const D = (this.D = yield* landSteps(tr, w.terrain, { fine: T.fine })); yield; this.stuff = yield* stuffSteps(tr, w.terrain, D, { K: T.K, far: T.far, dens: T.dens }); this.solids = this.stuff.P.solids; yield; this.smash = new Smash(this.stuff.P.items, tr.wallHalf); yield;
     const U = (this.U = landTextures(D)); G.add(landMesh(D, U, w.lampU)); yield; G.add(seaMesh(U), roadMesh(tr, U, w.lampU)); yield; G.add(this.stuff.group);
-    this.bits = new BlockBits((x, y, z) => this._floor(x, y, z)); this.rails = new BlockRail(tr, tr.rails || new Rails(tr), this.bits, { K: T.K }); G.add(this.rails.group, this.bits.mesh); this.rails.onBreak = (x, y) => this.sounds.push({ k: 'bit-hit', x, y, gain: 0.9, rate: 0.75 + Math.random() * 0.15 }); yield;
+    this.bits = new BlockBits((x, y, z) => this._floor(x, y, z), T.bits); this.rails = new BlockRail(tr, tr.rails || new Rails(tr), this.bits, { K: T.K }); G.add(this.rails.group, this.bits.mesh); this.rails.onBreak = (x, y) => this.sounds.push({ k: 'bit-hit', x, y, gain: 0.9, rate: 0.75 + Math.random() * 0.15 }); yield;
     this.dome = skyDome(); this.cl = clouds(T.clouds); this.fall = new BlockFall(T.fall); G.add(this.dome, this.cl, this.fall.mesh); w.scene.add(G);
     // 탈것에 비치는 둘레: 스테이지마다 하늘과 땅 색을 찍어 둠
     const pm = new THREE.PMREMGenerator(w.renderer), S = new THREE.Scene(), dome = skyDome(), gm = new THREE.MeshBasicMaterial({ fog: false }), disc = new THREE.Mesh(new THREE.CircleGeometry(60, 24).rotateX(-Math.PI / 2).translate(0, -1.2, 0), gm); disc.renderOrder = 901; S.add(dome, disc); this.envs = [null, null, null, null, null];
@@ -60,7 +60,7 @@ export class BlockWorld {
   }
   // 매 프레임: 길가의 작은 물건은 부딪히면 네모로 흩어지고, 사람과 동물은 비킴 (js/block/smash.js). cars: 이 화면에 보이는 차 모두
   tick(dt, cars) {
-    const S = this.smash, near = this.who[0]; for (const { it, c, vx, vy, sp } of S.tick(dt, cars)) { const q = SHAPE(it.m), [v, u, org] = q.lod[0], [, slow, n, loud] = it.br, me = c === this.who[0] || c === this.who[1], d = near ? Math.hypot(it.x - near.x, it.y - near.y) : 0;
+    this.near = cars; const S = this.smash, near = this.who[0]; for (const { it, c, vx, vy, sp } of S.tick(dt, cars)) { const q = SHAPE(it.m), [v, u, org] = q.lod[0], [, slow, n, loud] = it.br, me = c === this.who[0] || c === this.who[1], d = near ? Math.hypot(it.x - near.x, it.y - near.y) : 0;
       if (d < 130) this.bits.burst(v, u * it.s, org, [it.x, it.z, -it.y], it.yaw, [vx * 0.75, Math.min(3, sp * 0.05), -vy * 0.75], me ? n : Math.round(n * 0.6), 0.7 + Math.min(0.9, sp / 60));
       if (!c.remote) { c.u *= slow; if (slow < 0.99) c.kickL = (c.kickL || 0) - (1 - slow) * 9; } this.sounds.push({ k: 'bit-hit', x: it.x, y: it.y, gain: loud * (0.45 + Math.min(0.55, sp / 50)), rate: 0.85 + Math.random() * 0.4 }); }
     for (const it of S.act) this.stuff.place(it, Math.max(0, this._floor(it.x + it.ox, it.y + it.oy, it.z))); for (const it of S.takeBack() || []) this.stuff.place(it);
@@ -83,7 +83,7 @@ export class BlockWorld {
     this._shadows(cam);
     for (const g of w.opponents) g.setLamps(amt); if (w.classicKit) w.classicKit.setLamps(amt); if (w.meOut && !w.meOut.classic) w.meOut.setLamps(amt);
     w.treeKit.uniforms.uTime.value = w.time; w.treeKit.uniforms.uViewPos.value.copy(cam);
-    if (!second) { this.t += dt; this.bits.update(dt); } this.cl.userData.at(cam); this.fall.update(second ? 0 : dt, a); this.stuff.update(second ? 0 : dt, w.camera); this.rails.cull(cam); this.playV.update(this.who[v], A.x, A.z, cam);
+    if (!second) { this.t += dt; this.bits.update(dt, this.near); } this.cl.userData.at(cam); this.fall.update(second ? 0 : dt, a); this.stuff.update(second ? 0 : dt, w.camera); this.rails.cull(cam); this.playV.update(this.who[v], A.x, A.z, cam);
     if (w.renderer.warm) { this.bits.mesh.visible = this.fall.mesh.visible = this.playV.coins.visible = true; this.bits.g.instanceCount = this.fall.g.instanceCount = 1; } // (그리는 시늉: 처음 나올 때 멈칫하지 않게 셰이더를 미리 만듦 — 다음 프레임에 제 값으로)
     const p = w.post, u = p.grade.uniforms; u.uRange.value.set(0, 0); p.exposure = 1; p.night = 0; u.uLift.value = 1; p.bloom.strength = 0.15; p.bloom.radius = 0.4; p.bloom.threshold = 1.02; p.render(dt);
   }

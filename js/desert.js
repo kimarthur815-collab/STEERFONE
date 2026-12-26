@@ -39,7 +39,7 @@ export const DESERT = {
     // (v0.207 사용자 "6.해": 지름길 이득 줄이기) 길을 번갈아 막는 바위 [x, y, 크기, 돌림]: 사이로 구불구불 지나감 — 곧게 달리던 4초 이득 → 2초쯤 (v0.210 길이 넓어져 길로도 1초 빨라진 만큼 바위 사이를 1m씩 벌림)
     rocks: [[-340, -0.3, 0.95, 0.4], [-336.5, 2.9, 0.75, 2.1], [-342.5, 5.5, 0.6, 4.4], [-398, -2.5, 0.95, 3.3], [-394.5, -5.7, 0.75, 5.2], [-400.5, -8.3, 0.6, 1.2], [-456, 4.5, 0.95, 5.7], [-452.5, 7.7, 0.75, 0.9], [-458.5, 10.3, 0.6, 2.8]],
     path: [[-195, -3], [-225, -6.5], [-250, -9.5], [-282, -8.6], [-312, -6.2], [-340, -4.4], [-398, 1.6], [-456, 0.4], [-520, 4], [-548, 7], [-575, 10], [-605, 12]] }, // AI가 다니는 길
-  railHole: 18, // 가드레일 구멍 길이 (m)
+  railHole: [[-20, 38], [-38, 20]], // 가드레일 구멍 둘 (강바닥 끝에서 코스로 m: 부터, 까지). v0.249 사용자 "지름길 … 더 자유롭게": 18m → 58m — 굽이를 조금 돌다가도 들어가고, 덜 꺾어도 나옴
   // 양 끝 원형 골짜기 (길이 말발굽으로 돌며 오르내림): 가운데, 반지름, 바닥이 북쪽으로 오르는 기울기
   bowls: [{ x: -615, y: 118, rx: 82, ry: 82, k: 0.15 }, { x: 440, y: 100, rx: 90, ry: 90, k: 0.15 }],
   gorge: { x0: 200, x1: 238, y0: 150, depth: 34 },
@@ -194,9 +194,8 @@ export function desertDef() {
   const t0 = new Track(base);
   const sAt = (x, y) => t0.closest(x, y).s;
   const jump = { ...JUMP, s: Math.round(sAt(...GAP_AT)) };
-  // 가드레일 구멍 (왼쪽 = 0: 서쪽으로 갈 때 남쪽): 강바닥 두 끝에서 off m — 달리는 길이 가드레일 선을 지나는 자리 (v0.210 길이 넓어진 만큼 옮김)
-  const H = DESERT.railHole;
-  const railGaps = [[DESERT.wash.a, 9], [DESERT.wash.b, -2.5]].map(([p, off]) => { const s = sAt(...p) + off; return { side: 0, s0: s - H / 2, s1: s + H / 2 }; });
+  // 가드레일 구멍 (왼쪽 = 0: 서쪽으로 갈 때 남쪽): 강바닥 두 끝 둘레
+  const railGaps = [DESERT.wash.a, DESERT.wash.b].map((p, k) => { const s = sAt(...p), H = DESERT.railHole[k]; return { side: 0, s0: s + H[0], s1: s + H[1] }; });
   _def = { ...base, jump, railGaps, cuts: [{ mu: 7, path: DESERT.wash.path }], terrain: { base: desertBase, kindOf: desertKind, cell: 5, margin: 420, reach: 40, reachAt: desertReach } };
   return _def;
 }
@@ -258,7 +257,7 @@ export function desertProps(track, roadDistAt, heightAt) {
 // 길가 소품 자리: 나무 전봇대 줄 (코스 구간 · 어느 쪽 + 왼쪽) · 낡은 표지판. 그림은 env/desertside.js
 const POLES = [{ s0: 1030, s1: 1705, d: 13.25 }, { s0: 2335, s1: 2755, d: 13.25 }, { s0: 34, s1: 246, d: 13.25 }]; // 절벽 위 길 북쪽 · 결승선 앞 곧은 길 남쪽 · 출발선에서 아치 밑을 지나
 const SIGNS = [{ s: 705, d: -10.85, kind: 'rocks' }, { s: 985, d: -11.05, kind: 'view' }, { s: 1588, d: -10.85, kind: 'jump' }, { s: 2462, d: -11.15, kind: 'gas' },
-  { s: 308, d: 10.85, kind: 'cut', k: 1.4 }]; // (v0.207 지름길: 갈라지는 자리 · v0.213 사용자 결정 "1": 그 앞 s 235에 있던 작은 것은 뺌)
+  { s: 328, d: 10.85, kind: 'cut', k: 1.4 }]; // (v0.207 지름길: 갈라지는 자리 — v0.249 구멍이 길어진 만큼 뒤로 · v0.213 사용자 결정 "1": 그 앞 s 235에 있던 작은 것은 뺌)
 export function desertSide(track, heightAt) {
   let seed = 4409;
   const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296), N = track.count;

@@ -5,9 +5,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Car } from '../js/car.js';
 import { Track } from '../js/track.js';
-import { LAP } from '../js/race.js';
+import { LAP, coverBins } from '../js/race.js';
 import { racingLine, speedPlan, Driver } from '../js/ai.js';
-import { strayStep } from '../js/stray.js';
+import { strayStep, cutAhead, cutOver } from '../js/stray.js';
 
 const src = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
 const a = src.indexOf('const lapClock = {'), b = src.indexOf('function lapTick(dt)');
@@ -17,9 +17,9 @@ const code = src.slice(a, e + 3);
 
 const dt = 1 / 240, t = new Track(), line = racingLine(t), plan = speedPlan(t, line);
 const player = new Car();
-const env = { player, track: t, LAP, screen: 'free', TUT: { on: false }, race: null, laps: [], fades: 0, tips: [], strayStep };
+const env = { player, track: t, LAP, screen: 'free', TUT: { on: false }, race: null, laps: [], fades: 0, tips: [], strayStep, cutAhead, cutOver, coverBins };
 const make = new Function('env', `
-  let { player, track, LAP, screen, TUT, race, strayStep } = env, fadeV = 0, MAP = { id: 'test' };
+  let { player, track, LAP, screen, TUT, race, strayStep, cutAhead, cutOver, coverBins } = env, fadeV = 0, MAP = { id: 'test' };
   const sfx = { play() {} }, MIX = {}, world = { setGhost() {} }, showTip = (t) => env.tips.push(t), fmt2 = (x) => x, ko = (s) => s, paused = false;
   class LapTape { constructor() { this.n = 0; } reset() { this.n = 0; } add() { this.n++; } }
   const loadBest = () => null, saveBest = () => {}, isSplit = () => false, ultStop = () => { env.ults = (env.ults || 0) + 1; }; // (v0.235 쓰던 필살기도 바퀴와 함께 끝)

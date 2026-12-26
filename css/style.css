@@ -181,8 +181,9 @@ body.padlive :is(#soloPad, #soloBtnPad, #soloShift, #soloBtns) { opacity:0; } /*
 #onNm { position:absolute; right:0; top:0; display:flex; align-items:center; gap:.75rem; height:3.25rem; } #onNm span { font:500 .7812rem/1 var(--f); color:var(--w2); }
 #onName { width:8.75rem; height:100%; padding:0 .125rem; border:0; border-bottom:.1875rem solid rgba(255,255,255,.62); border-radius:0; background:transparent; color:#fff; font:800 max(1.125rem, 16px)/1.2 var(--f); -webkit-user-select:text; user-select:text; }
 #onName::placeholder { font-weight:500; font-size:.9375rem; color:var(--w2); opacity:1; } #onName:focus { outline:0; border-color:var(--y); }
-.slots .pl span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:.125rem 0; margin:-.125rem 0; } .slots .pl { display:flex; flex:0 1 auto; min-width:2.5rem; align-items:baseline; gap:.375rem; font:800 .9688rem/1 var(--f); font-style:normal; } .slots .pl::before { content:''; align-self:center; width:.25rem; height:1.0625rem; background:var(--c, rgba(255,255,255,.3)); }
-.slots .pl small { font:500 .75rem/1 var(--f); color:var(--w2); } .slots .pl.empty { color:var(--w3); font-weight:500; }
+.slots .pl { display:grid; grid-template-columns:auto minmax(0, 1fr); flex:1 1 0; max-width:max-content; min-width:0; align-items:center; column-gap:.5rem; row-gap:.4rem; font:800 .9688rem/1 var(--f); font-style:normal; } .slots .pl::before { content:''; grid-row:1 / span 2; width:.25rem; height:2.0625rem; background:var(--c, rgba(255,255,255,.3)); } .slots .pl span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:.125rem 0; margin:-.125rem 0; }
+.slots .pl small { grid-column:2; white-space:nowrap; font:500 .75rem/1 var(--f); color:var(--w2); } .slots .pl.empty { color:var(--w3); font-weight:500; } .slots .pl.empty::before { height:1.0625rem; } /* (v0.249 온라인 '준비 완료': 이름 밑에 — 네 명이 다 차도 이름이 보이게) */
+.slots .pl small.rdy { color:#fff; font-weight:800; } .slots .pl small.rdy::before { content:''; display:inline-block; width:.28rem; height:.5rem; margin:0 .34rem .08rem .1rem; border:solid #fff; border-width:0 .125rem .125rem 0; transform:rotate(42deg); }
 /* 2인용: 두 번째 폰 QR */
 .p2con { display:flex; gap:1rem; align-items:center; margin:0 0 .625rem; }
 .p2con .p2qr img { display:block; width:5.25rem; height:5.25rem; padding:.3125rem; background:#fff; image-rendering:pixelated; }
@@ -220,9 +221,14 @@ body.padlive :is(#soloPad, #soloBtnPad, #soloShift, #soloBtns) { opacity:0; } /*
 .mapcard { container-type:inline-size; } @container (max-width:15.5rem) { .mapcard .mc { display:flex; flex-direction:column; } .mapcard .mc svg { position:static; align-self:flex-end; margin-bottom:.375rem; } .mapcard .mc small { white-space:normal; word-break:keep-all; } } html[lang=en]:not(.por) .mapcard .mc { display:flex; flex-direction:column; } html[lang=en]:not(.por) .mapcard .mc svg { position:static; align-self:flex-end; margin-bottom:.375rem; } html[lang=en]:not(.por) .mapcard .mc :is(b, small) { white-space:normal; } /* (칸이 좁으면 코스 모양을 이름 위로, 설명은 두 줄까지 — 15.5rem = 248u. 영어는 이름이 길어서 늘. v0.195 맵이 넷이 되며 칸이 좁아짐) */
 .mapcard .mc::after { content:''; position:absolute; left:0; right:0; bottom:-1.75rem; height:.25rem; background:var(--y); opacity:0; }
 .mapcard:focus-visible { outline:0; }
+/* (v0.249 그랑프리: 달릴 맵을 차례로) 고른 카드 = 큰 노란 숫자 + 노란 밑줄. 아래에 안내 한 줄과 출발 단추 (메뉴의 시작 단추와 같은 자리) */
+.mc-no { display:none; position:absolute; z-index:2; left:1.5rem; top:4.25rem; font:900 4.5rem/.8 var(--fn); font-stretch:125%; font-style:normal; letter-spacing:-.05em; color:var(--y); text-shadow:0 2px 6px rgba(0,0,0,.45); } .mapcard:first-child .mc-no { left:var(--sl); } .gp .mc-no { display:block; }
+.gp .mapcard .mc { bottom:7rem; } .gp .mapcard::before { background:linear-gradient(180deg, rgba(10,10,10,.5) 0, rgba(10,10,10,0) 26%, rgba(10,10,10,0) 40%, rgba(10,10,10,.92) 82%); } .gp .mapcard .mc::after { bottom:-1rem; } .gp .mapcard.sel::after { opacity:0; } .gp .mapcard.sel .mc::after { opacity:1; }
+.gp-help { position:absolute; z-index:2; left:var(--sl); bottom:1.875rem; right:18.5rem; display:flex; align-items:center; min-height:3.75rem; margin:0; font:700 1rem/1.35 var(--f); word-break:keep-all; pointer-events:none; } .gp-help[hidden] { display:none; }
+#mMap .gp-go, #mapScreen .gp-go { position:absolute; z-index:2; right:0; bottom:1.875rem; width:16.875rem; } .gp-go:disabled { background:var(--k); color:rgba(255,255,255,.42); cursor:default; } .gp-go[hidden] { display:none; }
 .mapcards:not(:hover):not(:focus-within) .on, .mapcard:hover, .mapcards:not(:hover) .mapcard:focus { flex-grow:1.6; }
 .mapcards:not(:hover):not(:focus-within) .on::after, .mapcard:hover::after, .mapcards:not(:hover) .mapcard:focus::after { opacity:0; }
-.mapcards:not(:hover):not(:focus-within) .on .mc::after, .mapcard:hover .mc::after, .mapcards:not(:hover) .mapcard:focus .mc::after { opacity:1; }
+.mapcards:not(:hover):not(:focus-within) .on .mc::after, :not(.gp) > .mapcards .mapcard:hover .mc::after, :not(.gp) > .mapcards:not(:hover) .mapcard:focus .mc::after { opacity:1; }
 @media (prefers-reduced-motion: reduce) { .mc-dot { display:none; } .mapcard, #mBg img { transition:none; } }
 
 /* ---------- 결과 (다른 차를 기다리는 동안) ---------- */
@@ -286,7 +292,7 @@ body.padlive :is(#soloPad, #soloBtnPad, #soloShift, #soloBtns) { opacity:0; } /*
 .ctl { display:flex; flex-direction:column; } .stk.ctl { width:min(25.25rem, 60%); } .stk.ctl .go { flex-direction:column; align-items:flex-start; justify-content:center; gap:.375rem; min-height:5rem; } .ctl .go b { font:400 1.625rem/1.05 var(--fh); } .ctl .go small { margin:0; padding:0; font:700 .8438rem/1.35 var(--f); }
 #soloZero:not(.nosens) #soloBtnMode, #soloZero.nosens #soloZeroBtn { background:var(--k); color:#fff; } #soloZero:not(.nosens) #soloBtnMode::before, #soloZero.nosens #soloZeroBtn::before { display:none; } #soloZero:not(.nosens) #soloBtnMode b, #soloZero.nosens #soloZeroBtn b { font-size:1.3125rem; } #soloZero:not(.nosens) #soloBtnMode small, #soloZero.nosens #soloZeroBtn small { font-weight:500; color:rgba(255,255,255,.8); } #soloBtnMode { min-height:4.25rem; }
 #ruleCard { z-index:6; background:var(--k); } #ruleCard .sheet { width:min(21.875rem, 43%); } #ruleCard .tu-pic { position:absolute; right:var(--sr); top:1.75rem; width:min(25rem, 48%); } #ruleCard .tu-pic svg { max-height:calc(100 * var(--vh) - 10.625rem); }
-#haBox { z-index:11; background:var(--k); } #haBox .sheet { width:min(27.5rem, calc(100% - 2 * var(--sl))); }
+#slowBox { z-index:6; background:var(--k); } #haBox { z-index:11; background:var(--k); } #haBox .sheet { width:min(27.5rem, calc(100% - 2 * var(--sl))); }
 body:has(#pzBox:not([hidden])) :is(#hud, #names, .bpad, #soloPad, #soloShift, #tip), body:has(#pause:not([hidden])) :is(#hud, #names, .bpad, #soloPad, #soloShift, #tip) { visibility:hidden; }
 /* 세로로 들었을 때: 처음 화면(사진 + 큰 글자)이 옆으로 누워 있음 → 폰을 돌리면 바로 섬 */
 #rotate { display:none; }

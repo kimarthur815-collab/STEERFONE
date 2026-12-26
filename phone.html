@@ -24,9 +24,9 @@ window.__again = function () {
 <title>STEERFONE 핸들</title>
 <style>html[lang=en]:not(.tr) body { visibility:hidden; }</style> <!-- (영어로 바꾸기 전 한국어가 잠깐 보이지 않게, js/ko.js가 .tr을 붙임) -->
 <script>if (window.__lang === 'en') setTimeout(function () { document.documentElement.classList.add('tr'); }, 4000);</script>
-<link rel="stylesheet" href="dist/phone.css?v=bd452497">
+<link rel="stylesheet" href="dist/phone.css?v=862f3945">
 <script defer src="vendor/peerjs.min.js?v=7604d8c3"></script>
-<script type="module" src="dist/phone.js?v=94cd8618" onerror="__again()"></script>
+<script type="module" src="dist/phone.js?v=18adef08" onerror="__again()"></script>
 <link rel="stylesheet" href="fonts/pretendard/pretendardvariable-dynamic-subset.css?v=2973bcae" media="print" onload="this.media='all'">
 </head>
 <body>
@@ -99,6 +99,7 @@ window.__again = function () {
   <section id="mapScreen" class="overlay" hidden>
     <div class="mapcards" id="pMapCards"></div>
     <header class="top"><button id="pMapBack" class="back"><b>맵 고르기</b></button><nav><button id="pMapRand" data-map="random">랜덤</button></nav></header>
+    <p id="pMapHelp" class="gp-help" hidden></p><button id="pMapGo" class="go gp-go" hidden>출발</button>
   </section>
 
   <!-- 메뉴: 게임 화면 메뉴와 같은 자리 (모드 한 줄 + 고르는 것 한 줄 + 시작). 고르는 단추(.opt)의 글은 js/menuopt.js -->
@@ -136,7 +137,7 @@ window.__again = function () {
   <!-- (v0.161) 그랑프리·서바이벌 설명 (그림은 게임 화면에) -->
   <section id="cardScreen" class="overlay" hidden>
     <div class="sheet"><h2 id="cdTitleP"></h2><ol id="cdLinesP" class="numl"></ol></div>
-    <div class="stk"><button id="cdOkP" class="go">알겠어요</button></div>
+    <div class="stk"><button id="cdOkP" class="go">알겠어요</button><button id="cdNoP" class="go alt" hidden></button></div>
   </section>
 
   <!-- (v0.158 조작감 피드백) 일시정지: 레이스 중 '일시정지'를 누르면 바로 끝나지 않고 여기로 -->

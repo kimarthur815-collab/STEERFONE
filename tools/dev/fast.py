@@ -64,6 +64,7 @@ START = """async (o) => { const B = BF, S = B.S, $ = B.$, w = (ms) => new Promis
   for (let k = 0; k < 12 && S.mode === 'menu'; k++) {
     if (!$('ruleCard').hidden) { $('rlOk').click(); await pump(() => $('ruleCard').hidden, 40); }
     else if (S.PK.on) { await pump(() => S.PK.live, 100); $('pkNext').click(); await pump(() => false, 6); }
+    else if (!$('mMap').hidden && S.MP.gp) { S.MP.sel = []; const ids = [...document.querySelectorAll('#mapCards .mapcard')].map((c) => c.dataset.map).sort(() => Math.random() - 0.5); if (o.map) ids.sort((x, y) => (y === o.map) - (x === o.map)); for (const id of ids) if ($('mapGo').disabled || !S.MP.sel.length) document.querySelector(`#mapCards [data-map="${id}"]`).click(); o.gp = S.MP.sel.slice(); $('mapGo').click(); await pump(() => S.mode !== 'menu', 900); } // (v0.249 그랑프리: 맵을 차례로 고름)
     else if (!$('mMap').hidden) { const c = document.querySelector(o.map ? `#mapCards [data-map="${o.map}"]` : '#mapCards .mapcard.on'); if (c) c.click(); await pump(() => S.mode !== 'menu', 600); }
     else await pump(() => false, 10);
   }

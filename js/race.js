@@ -1,6 +1,6 @@
 // 레이스 규칙: 출발 자리, 바퀴 세기(구간을 다 지나야 한 바퀴), 순위, 결과 (순수 JS)
 
-import { strayStep, strayS } from './stray.js';
+import { strayStep, strayS, cutAhead, cutOver } from './stray.js';
 import { ultBusy } from './ult/ult.js';
 
 // 출발 자리: 출발선 뒤로 2열 지그재그. slot 0이 맨 앞 (임시값: 앞뒤 5m 간격, 좌우 ±3.3m)
@@ -21,6 +21,10 @@ export function gridSpot(track, slot) {
 //   코스를 bin m 칸으로 나눠 이번 바퀴에 도로 위(가드레일 + road m 안)로 지난 칸이 need(절반) 넘어야 한 바퀴
 export const LAP = { near: 20, jump: 40, bin: 10, need: 0.5, road: 1.5 }; // 결승선 둘레: 도로 가운데에서 가드레일 + 20m 안, 한 스텝에 코스 위치가 40m 넘게 뛰면 선을 지난 게 아님
 
+// (v0.249) 인정된 질러가기로 건너뛴 칸도 지난 칸으로 침 (a ~ b m). 새로 채운 칸 수를 돌려줌
+//   안 그러면 한 바퀴에 두 번만 크게 질러가도 '절반 넘게 지나야 한 바퀴'에 걸려, 결승선을 지나도 바퀴가 안 올라갔음
+export function coverBins(bins, L, a, b) { const n = bins.length; let c = 0; for (let k = Math.max(0, Math.floor((a / L) * n)); k <= Math.min(n - 1, Math.floor((b / L) * n)); k++) if (!bins[k]) { bins[k] = 1; c++; } return c; }
+
 export class Race {
   // cars: 레이스에 나가는 차들, laps: 몇 바퀴
   constructor(track, cars, laps) {
@@ -39,10 +43,15 @@ export class Race {
     const L = this.track.length;
     for (const r of this.racers) {
       if (r.done) continue;
-      const c = r.car, w = strayStep(c, this.track); // (v0.238 질러가기: 간 거리보다 크게 앞선 길로 들어서면 나간 자리로)
-      if (c.remote) { this._seam(r, dt); continue; } // 온라인 남의 차는 그 기기가 센 바퀴·완주를 받아서 씀
-      if (w === 2 && !ultBusy(c) && !(c.dmg && c.dmg.dead)) { c.backTo(this.track, c.way.s); c.strays = (c.strays || 0) + 1; r.tp = c.teleported; r.lastS = c.trackS; continue; }
-      if (c.way.off && c.way.bad) { r.lastS = c.way.s; continue; } // (인정 안 되는 길 옆을 지나는 동안은 선도 칸도 안 셈)
+      const c = r.car, w = strayStep(c, this.track); // (v0.238 질러가기: 간 거리보다 크게 앞선 길로 들어서면 뒤로 — v0.249 나간 자리 + 달린 만큼)
+      if (w !== 1 && !c.way.off) r.oc = r.cross; // (길 위에 있을 때의 바퀴 — 길 밖으로 출발선을 지났는데 아직 안 세었나 보려고)
+      if (c.remote) { if (w === 1) r.oc = r.cross; this._seam(r, dt); continue; } // 온라인 남의 차는 그 기기가 센 바퀴·완주를 받아서 씀
+      if (w === 1 && cutAhead(this.track, c.way)) { // (v0.249) 인정된 질러가기: 건너뛴 칸도 채우고, 길에서 먼 데로 출발선을 지났으면 지금 한 바퀴
+        const { from, to } = c.way; if (!cutOver(this.track, c.way)) r.cov += coverBins(r.bins, L, from, to); else { if (r.oc === r.cross) { r.cov += coverBins(r.bins, L, from, L); this._cross(r); } r.cov += coverBins(r.bins, L, 0, to); }
+        r.oc = r.cross; if (r.done) continue;
+      }
+      if (w === 2 && !ultBusy(c) && !(c.dmg && c.dmg.dead)) { c.backTo(this.track, c.way.at); c.strays = (c.strays || 0) + 1; r.tp = c.teleported; r.lastS = c.trackS; continue; }
+      if (c.way.off && c.way.bad) { r.lastS = c.way.at; continue; } // (인정 안 되는 길 옆을 지나는 동안은 선도 칸도 안 셈)
       const s = c.trackS, last = r.lastS;
       r.lastS = s;
       // (v0.221) 출발선을 거꾸로 넘어가 있는 동안은 그만큼 뒤 (back) — 예전엔 출발하자마자 뒤로 넘어가면 한 바퀴를 다 돈 자리로 봐서 1등이 되고, 하늘도 저녁이 됐음
@@ -73,7 +82,7 @@ export class Race {
     }
   }
   // (v0.235 온라인) 바퀴 수는 그 기기가 세서 보내고 자리는 여기서 셈하니, 출발선에서 0.1초쯤 어긋나 한 바퀴 앞이나 뒤로 튀었음 (순위표가 잠깐 뒤집힘) → 1초까지는 앞 값에 이어지게
-  _at(r) { const L = this.track.length, s = strayS(r.car); return !r.cross && r.car.remote && s < L * 0.1 ? s : (r.cross - 1 - (r.back || 0)) * L + s; } // (v0.238 친구 차가 출발선을 막 넘었는데 바퀴 소식이 아직 안 온 동안: 출발 직전에 순위표가 한 번 튀었음)
+  _at(r) { const L = this.track.length, s = strayS(r.car), W = r.car.way, on = W && W.off && !W.bad && r.oc === r.cross && !r.back && W.s > L * 0.5 && s < L * 0.5 && r.cross ? 1 : 0; /* (v0.249 길 밖 먼 데로 출발선을 지난 채 아직 길에 안 돌아온 동안) */ return !r.cross && r.car.remote && s < L * 0.1 ? s : (r.cross - 1 + on - (r.back || 0)) * L + s; } // (v0.238 친구 차가 출발선을 막 넘었는데 바퀴 소식이 아직 안 온 동안: 출발 직전에 순위표가 한 번 튀었음)
   _seam(r, dt) {
     const L = this.track.length, p = this._at(r), d = r.lp === undefined ? 0 : p - r.lp;
     if (Math.abs(Math.abs(d) - L) < L * 0.1 && (r.seamT = (r.seamT || 0) + dt) < 1) r.seam = d > 0 ? -L : L; else r.seam = r.seamT = 0;

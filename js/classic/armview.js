@@ -45,9 +45,9 @@ export class ArmView {
   clear() { for (const E of this.arms.values()) E.hide(); }
   of(g) { let E = this.arms.get(g); if (!E) this.arms.set(g, (E = new Arm(this, g))); return E; }
 
-  // list: [[그림, 보기]] (차 번호 차례) · W: js/env/wreck.js · track: 바닥을 잡을 때 길 (없으면 선택창 무대 — 카메라가 늘 가까이)
+  // list: [[그림, 보기]] (차 번호 차례) · W: js/env/wreck.js · track: 바닥을 잡을 때 길
   update(list, dt, W, track) {
-    this.t += dt; const T = track; this.stage = !T; this.dust = T && T.winter ? SNOW : ROAD;
+    this.t += dt; const T = track; this.dust = T && T.winter ? SNOW : ROAD;
     for (const [g, v] of list) {
       if (!g || !g.classic || !g.kit.arm) continue; const a = v && !v.gone && g.visible !== false && !(g.k > 0.02) ? v.arm || 0 : 0; let E = this.arms.get(g);
       if (!E) { if (!(a > 0) && !(this.warm > 0)) continue; E = this.of(g); }
@@ -117,7 +117,7 @@ export class ArmView {
       const c = Math.cos(ov.heading), n = Math.sin(ov.heading); z += Math.sin(ov.pitch || 0) * f; E.tg.set(ov.x + f * c - s * n, z, -(ov.y + f * n + s * c)); _c.set(Math.cos(h) * Math.cos(D[3]), Math.sin(D[3]), -Math.sin(h) * Math.cos(D[3])); this._look(_c, E.tq); return;
     }
     E.D = null; if (!E.at || (fresh && E.th === 0)) { // 바닥 자리는 한 번만 정함 (리플레이는 켠 순간의 자리·빠르기로 어림)
-      const h = v.heading, F = v.armFar ?? ARM.road.far; if (track && track.closest) { const s = v.armAt !== undefined && v.armAt ? v.armAt : (() => { const q = track.closest(v.x, v.y, v.hint, v.z, A); return q.s + Math.max(0, v.u || 0) * 0.36 + F; })(), p = along(track, s, P), d = v.armD ?? v.d ?? 0, p1 = along(track, s + 1, A); E.at = { x: p.x - p.ty * d, y: p.y + p.tx * d, z: p.z, h: p.h, pi: Math.atan(p1.z - p.z) }; } else E.at = { x: v.x + Math.cos(h) * F, y: v.y + Math.sin(h) * F, z: v.z, h, pi: 0 };
+      const h = v.heading, F = ARM.road.far; if (track && track.closest) { const s = v.armAt !== undefined && v.armAt ? v.armAt : (() => { const q = track.closest(v.x, v.y, v.hint, v.z, A); return q.s + Math.max(0, v.u || 0) * 0.36 + F; })(), p = along(track, s, P), d = v.armD ?? v.d ?? 0, p1 = along(track, s + 1, A); E.at = { x: p.x - p.ty * d, y: p.y + p.tx * d, z: p.z, h: p.h, pi: Math.atan(p1.z - p.z) }; } else E.at = { x: v.x + Math.cos(h) * F, y: v.y + Math.sin(h) * F, z: v.z, h, pi: 0 };
     }
     const T = E.at, pi = T.pi - 0.72; E.tg.set(T.x, T.z + 0.2, -T.y); _c.set(Math.cos(T.h) * Math.cos(pi), Math.sin(pi), -Math.sin(T.h) * Math.cos(pi)); this._look(_c, E.tq);
   }
@@ -133,13 +133,13 @@ export class ArmView {
 
   // ---------- 불꽃·연기 ----------
   _spark(W, p, vel, n, sp, up, keep = [0.6, 1]) { // (보는 차보다 느린 불꽃은 카메라까지 떠밀려 와 커다란 줄무늬가 되니, 그 전에 꺼지게)
-    const fx = W.fx.main.spark, room = this.stage ? 6 : Math.max(0, Math.hypot(p.x - W.view.x, p.y - W.view.y, p.z - W.view.z) + 1.5), M = this._v1, gy = this.stage ? this.floor : W.ground(p.x, p.z, p.y); n = Math.round(n * this.q); for (let i = 0; i < n; i++) { const t = Math.random() * TAU, s = rand(0.2, 1) * sp, k = rand(keep[0], keep[1]), h = Math.random(), L = Math.min(rand(0.2, 0.6), room / Math.max(1, Math.hypot(vel.x * k - M.x, vel.z * k - M.z) + s * 0.5)); if (L < 0.04) continue; fx.emit(p.x + rand(-0.12, 0.12), p.y + rand(-0.08, 0.08), p.z + rand(-0.12, 0.12), vel.x * k + Math.cos(t) * s, rand(up[0], up[1]), vel.z * k + Math.sin(t) * s, L, rand(0.012, 0.024), 0.004, 14 + 10 * h, 5 + 6 * h, 1 + 2.4 * h, 1, 1, gy - 0.02); }
+    const fx = W.fx.main.spark, room = Math.max(0, Math.hypot(p.x - W.view.x, p.y - W.view.y, p.z - W.view.z) + 1.5), M = this._v1, gy = W.ground(p.x, p.z, p.y); n = Math.round(n * this.q); for (let i = 0; i < n; i++) { const t = Math.random() * TAU, s = rand(0.2, 1) * sp, k = rand(keep[0], keep[1]), h = Math.random(), L = Math.min(rand(0.2, 0.6), room / Math.max(1, Math.hypot(vel.x * k - M.x, vel.z * k - M.z) + s * 0.5)); if (L < 0.04) continue; fx.emit(p.x + rand(-0.12, 0.12), p.y + rand(-0.08, 0.08), p.z + rand(-0.12, 0.12), vel.x * k + Math.cos(t) * s, rand(up[0], up[1]), vel.z * k + Math.sin(t) * s, L, rand(0.012, 0.024), 0.004, 14 + 10 * h, 5 + 6 * h, 1 + 2.4 * h, 1, 1, gy - 0.02); }
   }
-  _chip(W, p, vel, n, sp, col, keep = 0.8, up = [1, 5]) { const fx = W.fx.main.chip; n = Math.round(n * this.q); for (let i = 0; i < n; i++) { const t = Math.random() * TAU, s = rand(0.3, 1) * sp, z = rand(0.015, 0.05), k = rand(0.6, 1.1), gy = this.stage ? this.floor : W.ground(p.x, p.z, p.y); fx.emit(p.x + rand(-0.3, 0.3), p.y, p.z + rand(-0.3, 0.3), vel.x * keep + Math.cos(t) * s, rand(up[0], up[1]), vel.z * keep + Math.sin(t) * s, rand(0.6, 1.2), z, z, col[0] * k, col[1] * k, col[2] * k, 1, 1, gy + 0.01); } }
-  _puff(W, p, vel, n, sp, size, col, a, keep = 0.6) { const fx = W.fx.main.smoke; if (this.stage) { n *= 0.5; a *= 0.6; } n = Math.round(n * this.q); // (선택창 무대는 카메라가 가까워서 먼지를 적게)
+  _chip(W, p, vel, n, sp, col, keep = 0.8, up = [1, 5]) { const fx = W.fx.main.chip; n = Math.round(n * this.q); for (let i = 0; i < n; i++) { const t = Math.random() * TAU, s = rand(0.3, 1) * sp, z = rand(0.015, 0.05), k = rand(0.6, 1.1), gy = W.ground(p.x, p.z, p.y); fx.emit(p.x + rand(-0.3, 0.3), p.y, p.z + rand(-0.3, 0.3), vel.x * keep + Math.cos(t) * s, rand(up[0], up[1]), vel.z * keep + Math.sin(t) * s, rand(0.6, 1.2), z, z, col[0] * k, col[1] * k, col[2] * k, 1, 1, gy + 0.01); } }
+  _puff(W, p, vel, n, sp, size, col, a, keep = 0.6) { const fx = W.fx.main.smoke; n = Math.round(n * this.q);
     for (let i = 0; i < n; i++) { const t = Math.random() * TAU, s = rand(0.2, 1) * sp, j = rand(0.85, 1.05), L = rand(0.35, 0.8), e = size * rand(0.7, 1.2); fx.emit(p.x + Math.cos(t) * 0.2, p.y + rand(0, 0.15), p.z + Math.sin(t) * 0.2, vel.x * keep + Math.cos(t) * s, rand(0.2, 1.2), vel.z * keep + Math.sin(t) * s, L, e * 0.3, e, col[0] * j, col[1] * j, col[2] * j, a * rand(0.5, 1), -0.01); } }
   _fx(E, g, v, ph, f, hold, was, dt, W) {
-    if (this.stage) this.floor = v.z; else if (Math.hypot(v.x - W.view.x, v.y + W.view.z) > 200) return; const c = Math.cos(v.heading), s = Math.sin(v.heading), vel = this._v1 || (this._v1 = new V()), ov = this._v2 || (this._v2 = new V()), S = POSE.fire; vel.set((v.u || 0) * c, 0, -(v.u || 0) * s); ov.set(0, 0, 0); const O = v.armO; if (O >= 0 && E.lastT) ov.subVectors(E.tg, E.lastT).divideScalar(Math.max(1e-3, dt)); if (ov.length() > 120) ov.set(0, 0, 0); (E.lastT || (E.lastT = new V())).copy(E.tg);
+    if (Math.hypot(v.x - W.view.x, v.y + W.view.z) > 200) return; const c = Math.cos(v.heading), s = Math.sin(v.heading), vel = this._v1 || (this._v1 = new V()), ov = this._v2 || (this._v2 = new V()), S = POSE.fire; vel.set((v.u || 0) * c, 0, -(v.u || 0) * s); ov.set(0, 0, 0); const O = v.armO; if (O >= 0 && E.lastT) ov.subVectors(E.tg, E.lastT).divideScalar(Math.max(1e-3, dt)); if (ov.length() > 120) ov.set(0, 0, 0); (E.lastT || (E.lastT = new V())).copy(E.tg);
     if (ph === 0 && was === 0) { const p = _a.set(-0.45, 1.5, 0).applyMatrix4(g.rig.matrixWorld); this._puff(W, p, vel, 4, 1.4, 0.5, [0.8, 0.82, 0.85], 0.1, 0.8); this._spark(W, p, vel, 12, 2, [0.5, 2.5], [0.9, 1]); } // 지붕이 튀어 열림
     if (ph === 0 && was <= S && f > S) { this._puff(W, E.w0, vel, 6, 2.2, 0.55, [0.85, 0.86, 0.88], 0.12, 0.8); this._spark(W, E.w0, vel, 26, 5, [-1, 3], [0.95, 1.15]); } // 쏨
     if (ph === 1 && was < 1) { // 움켜쥠

@@ -13,7 +13,7 @@
 - `js/classic/armview.js` 그림: 지붕이 열리고(`openRoof`) 팔이 서고, 손과 쇠줄(고리 인스턴스), 탈것마다 쥐는 자리 `HOLD`, 불꽃·먼지, 뒤에서 보는 카메라를 살짝 올림(`cam`). 보기의 `arm`·`armO`·`armAt`·`armD`만 봄 → 남의 것·리플레이도 같은 모습 (리플레이는 `th` = 10 + 단계, `tk` = 잡은 차 번호로 적음)
 - 소리 `tools/audio-arm.py` (코드로 만듦): arm-fire · arm-grab · arm-loop · arm-back · morph-on
 - AI: `armAi` (`js/ai.js`) — 앞 9~42m에 잡을 차가 있고 곧 급한 굽이가 아닐 때. 사람은 14초 안에 또 안 잡음
-- 고르는 화면의 보여 주기: `js/pick/stage.js` `DEMO.classic` (바닥을 움켜쥐고 살짝 끌려 나감)
+- 고르는 화면의 보여 주기 (v0.249): 무대가 아니라 **진짜 길에서 5초** — 앞차를 진짜로 잡아당기고 앞지르는 장면. `js/ult/show.js` `SKILL_SCENE.classic` (자리·상대·카메라·느려지는 때), 켜고 끄기는 필살기 미리 보기와 같은 `js/main.js` `USH` (`ushGo('skill')`). 예전 무대 장면(`DEMO.classic`)은 앞차가 없어서 허공의 바닥을 움켜쥐는 이상한 그림이라 지움. 다른 탈것의 능력도 길에서 보여 주려면 `SKILL_SCENE`에 넣기만 하면 됨 (`tests/show.test.mjs`가 여섯 맵에서 켜지고 끝나는지 봄)
 - 시험 `tests/arm.test.mjs`
 
 ## 변신 (필살기)

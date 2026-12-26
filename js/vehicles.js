@@ -52,11 +52,11 @@ export const VEHICLES = {
   sled: {
     id: 'sled', name: ko('루돌프 썰매'), short: ko('썰매'), // (short: 작은 카드에 쓰는 이름 — 길면 그림을 가림)
     line: ko('루돌프가 끄는 썰매예요. 급하면 하늘로 날아요'),
-    real: { speed: 243, brake: 122, sand: 46, tough: 110 }, feel: { style: 10, hard: 8 }, // (v0.206 끄는 힘을 올림: 237 → 243 · v0.149 줄에 끌려오는 썰매라 더 어려움: 6 → 8)
+    real: { speed: 243, brake: 122, sand: 46, tough: 110 }, feel: { style: 10, hard: 10 }, // (v0.206 끄는 힘을 올림: 237 → 243 · v0.249 사용자 "루돌프 어려움 10으로": 8 → 10)
     base: { name: ko('눈길 전문'), short: ko('눈길에서 안 미끄러져요'), text: ko('눈과 얼음에서 안 미끄러져요') },
     skill: { name: ko('하늘 날기'), short: ko('꾹 누르는 동안 하늘을 날아요'), text: ko('꾹 누르는 동안 차와 가드레일, 나무 위를 날아요. 게이지가 가득 차면 4.5초쯤 날아요'), gauge: 1 },
     ult: { name: ko('빙판'), short: ko('내 둘레 땅이 얼어붙어요') },
-    note: { style: ko('코가 빛나는 루돌프와 반짝이는 썰매'), hard: ko('어려워요. 조종하는 건 루돌프고, 썰매는 헐렁한 줄에 끌려와 코너에서 바깥으로 쓸려요. 멈출 땐 일찍 줄여야 해요') },
+    note: { style: ko('코가 빛나는 루돌프와 반짝이는 썰매'), hard: ko('가장 어려워요. 조종하는 건 루돌프고, 썰매는 헐렁한 줄에 끌려와 코너에서 바깥으로 쓸려요. 멈출 땐 일찍 줄여야 해요') },
   },
   rc: {
     id: 'rc', name: ko('RC카'), line: ko('길이 1m, 주인은 출발점에서 조종기를 잡고 있어요'),
@@ -64,7 +64,7 @@ export const VEHICLES = {
     base: { name: ko('미니 사이즈'), short: ko('차 사이로 쏙 빠져나가요'), text: ko('길이 1m라 차 사이로 쏙 빠져나가요') },
     skill: { name: ko('거대화'), short: ko('8초 동안 6m로 커져서 다 튕겨 내요'), text: ko('8초 동안 6m로 커져서 부딪히는 차를 다 튕겨 내요'), gauge: 1 },
     ult: { name: ko('배터리 과충전'), short: ko('10초까지 폭주해요. 한 번 더 누르면 같이 터져요') },
-    note: { style: ko('작아서 더 눈에 띄는 빨간 버기'), hard: ko('가장 어려워요. 작고 약해서 치이면 바로 날아가요') },
+    note: { style: ko('작아서 더 눈에 띄는 빨간 버기'), hard: ko('어려워요. 작고 약해서 치이면 바로 날아가요') },
   },
   bike: {
     id: 'bike', name: ko('오토바이'), line: ko('수명은 짧게, 배기음은 길게'), // (사용자가 정한 글)

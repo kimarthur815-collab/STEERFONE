@@ -15,6 +15,7 @@ import { voltRun, voltRuns } from './ult/volt.js'; // (필살기 '배터리 과�
 import { raidFly } from './ult/raid.js'; // (필살기 '슈팅 모드')
 import { ejectFly, ejectAir } from './ult/bike.js'; // (필살기 '오토바이 날리기')
 import { chasePow, chaseRev, chaseGrip, chaseFill } from './chase.js'; // (v0.245 따라잡기)
+import { strayReset } from './stray.js'; // (v0.249 복귀할 자리)
 import { ARM, armRun, armRuns, armClear } from './classic/arm.js'; // (v0.245 클래식 '로봇 팔')
 
 const D2R = Math.PI / 180;
@@ -81,7 +82,7 @@ export const CAR = {
   //   놓으면 out(1/s) 빠르기로 똑바로 섬: 가는 쪽이 차가 보는 쪽을 따라감, back만큼만 차가 원래 방향으로 (사용자 결정 v0.040 "돌린 방향 유지" · v0.069 "현실처럼 조금만 원래 방향으로").
   //     핸들을 풀면서 놓으면 그 사이에 있는 앞길 쪽으로 섬 (적어도 aim만큼은 차가 보는 쪽으로)
   driftHold: 1.0, hbMinSpeed: 3,
-  slide: { ang: 34, turn: 1.25, follow: 0.9, w: 9, rate: 170, keep: 0.5, way: 0.18, full: 11, v0: 22, loss: 0.19, push: 2.5, near: [4.2, 2.4], look: 0.35, along: 3.5, edge: [0.5, 5], slow: [1.5, 8], out: 8, back: 0.1, aim: 0.1, hold: 0.5, back2: 0.7 },
+  slide: { ang: 34, turn: 1.45, follow: 0.9, w: 10.5, rate: 210, keep: 0.5, way: 0.15, full: 11, v0: 22, loss: 0.19, push: 2.5, near: [4.2, 2.4], look: 0.35, along: 3.5, edge: [0.5, 5], slow: [1.5, 8], out: 8, back: 0.1, aim: 0.1, hold: 0.5, back2: 0.7 },
   // v0.043 사용자 요청 "급 브레이크해도 사이드 브레이크처럼 자국남게": 발 브레이크로 skidBrakeG(g)보다 세게 서면 네 바퀴에 자국
   // (skidBrakeSpan g 더 세면 가장 진하게, 초속 skidBrakeSpeed m 밑에선 안 남음). ABS 차 꽉 = 약 1.17g, 내 차(ABS 없음) 꽉 = 약 1.4~1.6g
   skidBrakeG: 0.8, skidBrakeSpan: 0.4, skidBrakeSpeed: 6,
@@ -181,13 +182,14 @@ export const BIKE = { dur: 3, force: 1.7, rise: 0.25, push: 7.5, over: 0.45, hop
 //   컨티뉴 (기본 효과): 한 판에 한 번, 부서져도 wait초 뒤 그 자리에서 내구도 hp%로 바로 이어서 달림 (리타이어로 안 침 — js/main.js respawnTick · js/score.js)
 export const BIT = { cost: 0.5, t: 0.36, dist: 18, pass: 0.45, minV: 8, gap: 70, wait: 1.1, hp: 60 };
 const ULT_BOTH = 0.3; // 필살기로 미는 동안 부스트도 같이 쓰면 더해지는 배율
+const NIMBLE = { ...CAR.slide, turn: 1.25, w: 9, rate: 170, way: 0.18 }; // (v0.249 드리프트가 원래 잘 꺾이던 두 탈것은 예전 값 그대로)
 const LIGHT = { rc: 30, runner: 14, bike: 4 }; // 부딪힐 때 가벼운 탈것
 const KIND_P = {
-  runner: { drag: 0.91, mu: 1.58, brakeForce: 17500, brakeManual: 26000, halfLength: 0.35, halfWidth: 0.3, offGrip: 1, offDrag: 0, offRoll: 2.2 },
+  runner: { drag: 0.91, mu: 1.58, brakeForce: 17500, brakeManual: 26000, halfLength: 0.35, halfWidth: 0.3, offGrip: 1, offDrag: 0, offRoll: 2.2, slide: NIMBLE },
   rc: { drag: 0.708, peakTorque: 600, tractionShare: 1.1, brakeForce: 14900, brakeManual: 20500, halfLength: 0.5, halfWidth: 0.335, offRoll: 0.35 },
   classic: { drag: 0.6916, brakeForce: 14600, brakeManual: 19000, offRoll: 1.3 },
   sled: { drag: 0.84, mu: 1.42, peakTorque: 650, tractionShare: 1.12, brakeForce: 13900, brakeManual: 17900, halfLength: 1.15, halfWidth: 0.45, offRoll: 1.15 }, // (v0.149 몸은 루돌프만 — 썰매는 줄로 따로, js/sled/tow.js)
-  bike: { drag: 0.606, mu: 1.5, brakeForce: 17000, brakeManual: 25500, halfLength: 1.05, halfWidth: 0.38 },
+  bike: { drag: 0.606, mu: 1.5, brakeForce: 17000, brakeManual: 25500, halfLength: 1.05, halfWidth: 0.38, slide: NIMBLE },
   bit: { drag: 0.64, brakeForce: 16300, brakeManual: 23500, offRoll: 0.86 },
   horse: { drag: 0.7444, brakeForce: 13700, brakeManual: 17480, halfLength: 1.5, halfWidth: 0.5, offGrip: 1, offDrag: 0, offRoll: 2.8 },
 };
@@ -652,10 +654,9 @@ export class Car {
   }
 
   // 도로 가운데로 다시 놓기 (복귀): 지금 위치에서 가장 가까운 중심선, 코스 방향, 멈춘 채
-  // (v0.238 사용자가 고른 1번) 레이스에서 크게 질러간 자리면 가까운 길이 아니라 길을 벗어난 자리로 — 예전엔 건너편 길 옆에서 누르면 코스를 절반 가까이 건너뛰었음
+  // (v0.238 사용자가 고른 1번) 레이스에서 크게 질러간 자리면 가까운 길이 아니라 나간 자리 + 달린 만큼으로 (js/stray.js strayReset) — 예전엔 건너편 길 옆에서 누르면 코스를 절반 가까이 건너뛰었음
   resetToTrack(track) {
-    const w = this.way; if (w && w.track === track && w.off && w.bad) { this.backTo(track, w.s); return; }
-    let q = track.closest(this.x, this.y, this.hint, this.z);
+    let q = track.closest(this.x, this.y, this.hint, this.z); { const s = strayReset(track, this.way, q.s); if (s !== null) { this.backTo(track, s); return; } }
     const f = this.out && deckOver(track, this.out.s, this.z) ? this.out : this.fell; // (도시: 고가에서 떨어졌으면 밑의 다른 길이 아니라 떨어진 자리로)
     if (f && deckOver(track, f.s, this.z)) { const i = Math.round(f.s / track.seg) % track.count; q = track.closest(track.x[i], track.y[i], i, track.z[i]); }
     else if (deckOver(track, q.s, this.z)) { // (v0.235 땅에서 달리다 고가 가까이 가면 R이 20m 위 고가로 올려놓던 것 → 땅에 있는 길 중 가장 가까운 자리)
@@ -1015,7 +1016,7 @@ export class Car {
     this._railT = track; tb.onRail = this._railCb || (this._railCb = (side, s, vn, csp, info) => this._railHit3d(this._railT, side, s, vn, csp, info)); // (v0.205 _railT: 맵을 바꾼 뒤에도 처음 맵의 가드레일을 부수던 것)
     const v0x = tb.v[0], v0y = tb.v[1];
     this.railHit = null; this.hit = 0; // (v0.192 여기서 지움 — 예전엔 아래에서 지워서 점프 틈 벽·맵 밖 가드레일에 박아도 흔들림·소리가 없었음)
-    tb.flat = this.downT > 0; tb.step(dt, track, this.p.mass);
+    o.push = false; tb.flat = this.downT > 0; tb.step(dt, track, this.p.mass); o.pushT = o.push ? (o.pushT || 0) + dt : Math.max(0, (o.pushT || 0) - 2 * dt); // (push: 이번 스텝에 밖에서 가드레일을 밀었나)
     tb.pose(this); if (tb.hitO && tb.hitO.new) { tb.hitO.new = false; if (tb.hitO.dv > 1.5) { this.overs = (this.overs || 0) + 1; this.overAt = tb.hitO; if (tb.hitO.dv > 4) o.hitCd = 0; /* (스친 바로 뒤에 정면으로 닿은 것도 셈) */ } } // (v0.242 머리 위 것에 부딪힘 — 그림·소리)
     // (v0.074) 틈으로 떨어짐 → 3초 뒤 틈 앞으로. 떨어졌거나 아직 틈 위면 손상 없음 (못 넘어 건너편 끝에 박아도 시간 손해만)
     const gq = tb._q;
@@ -1146,15 +1147,18 @@ export class Car {
   // 맵 밖에서 가드레일에 부딪힘 (안·밖 어느 쪽이든): 세면 찌그러지거나 뚫림 → 'break'면 지나감
   _railHit3d(track, side, s, vn, csp, info) {
     const R = track && track.rails;
-    if (!R || this.remote || LIGHT[this.kind]) return null; // (RC카는 가벼워서 가드레일이 안 찌그러짐)
-    if (R.severity(vn, csp) < R.p.dentKmh) return null;
-    const res = R.hit(side, s, vn, csp, info);
+    if (!R || this.remote) return null;
+    // (v0.249) 밖에서 길로: 뒤에서 받으면 어느 탈것이든 쉽게 넘어뜨리고 들어옴
+    const o = this.out, back = !!info.back && !!o && !this.autoReturn; if (back) o.push = true;
+    const over = back && (vn * 3.6 >= R.p.backKmh || (this.inGas > 0.5 && o.pushT >= R.p.backT));
+    if (!over && (LIGHT[this.kind] || R.severity(vn, csp) < R.p.dentKmh)) return null; // (RC카는 가벼워서 가드레일이 안 찌그러짐)
+    let res; if (over) { R.breakPanel(side, R.panelAt(s), info); res = 'break'; } else res = R.hit(side, s, vn, csp, info);
     if (res) this.railHit = res;
     if (res === 'break') {
       for (const ds of [-1.3, 1.3]) R.breakPanel(side, R.panelAt(s + ds), info); // 차 폭이 걸친 옆 판도 같이 (2D와 같게)
-      const tb = this.tumble, lose = vn * R.p.absorb; // 판이 잠깐 버티다 뚫림: 다가가던 속도 일부를 판이 먹음 (2D와 같은 비율)
+      const tb = this.tumble, lose = vn * R.p.absorb * (over ? 0.5 : 1); // 판이 잠깐 버티다 뚫림: 다가가던 속도 일부를 판이 먹음 (2D와 같은 비율)
       if (tb) { tb.v[0] -= info.nx * lose; tb.v[1] -= info.ny * lose; }
-      if (this.dmg) { const ch = Math.cos(this.heading), sh = Math.sin(this.heading), lx = (info.x - this.x) * ch + (info.y - this.y) * sh, ly = -(info.x - this.x) * sh + (info.y - this.y) * ch; this.dmg.hit(vn * DMG.breakK, lx, ly, info.nx * ch + info.ny * sh, -info.nx * sh + info.ny * ch); }
+      if (this.dmg) { const ch = Math.cos(this.heading), sh = Math.sin(this.heading), lx = (info.x - this.x) * ch + (info.y - this.y) * sh, ly = -(info.x - this.x) * sh + (info.y - this.y) * ch; this.dmg.hit(vn * DMG.breakK * (over ? 0.35 : 1), lx, ly, info.nx * ch + info.ny * sh, -info.nx * sh + info.ny * ch); }
       this._spark(info.x, info.y, info.z + 0.35, info.vx, info.vy, 1, -info.nx, -info.ny);
       this.hit = Math.max(this.hit || 0, vn); this.slam = Math.max(this.slam || 0, vn);
     }

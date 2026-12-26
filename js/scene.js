@@ -115,7 +115,7 @@ const CRASH_FEEL = { flash: [9, 0.04, 0.5], ca: [6, 18], flashFade: 9, caFade: 4
 // (필살기 '던지기') 던지는 로봇을 따라가는 화면: 낮게 물러나 조금 옆에서 올려다봄 → 들린 차가 머리 위로 넘어와 카메라 위로 지나감 (임시값: 옆·높이·뒤 m, 위아래 각 rad, 로봇 쪽으로 돌리는 몫, 바뀌는 빠르기 [들어갈 때, 나올 때])
 //   HELD: 붙잡혀 날아가는 차를 모는 사람 화면 — 옆에서 로봇과 차를 같이 봄 (각: 0 = 뒤, π = 앞)
 export const THROW_CAM = { x: 2.6, up: 1.25, back: 9.2, pitch: 0.17, aim: 0.85, rate: [9, 3.2] }, HELD_CAM = { r: 10.5, h: 1.6, from: 1.5, turn: 0.95 };
-const OVQ = {};
+const OVQ = {}, FLG = {};
 const LID = { from: 26, rise: 0.22, gap: 0.55, back: 3, look: 0.6 }; // (v0.242 터널 천장 밑 카메라) 들머리 몇 m 앞부터 · 그 앞 1m마다 이만큼 더 높아도 됨 · 천장에서 m · 돌아오는 빠르기 1/s · 낮아진 만큼 고개를 드는 몫
 const CHASE_FEEL = { kmh: [40, 230], back: 0.6, up: -0.65, fov: 18, vMax: 78, blur: 1.8, blurIn: 0.27, long: 0.09, longMax: [-0.7, 1.1], lat: 0.055, latMax: 0.75, w: 5, z: 0.55 };
 // (v0.042 한 화면 2인용) 사람마다 따로인 것: 카메라·미니맵·카메라 흔들림 상태
@@ -714,6 +714,7 @@ export class World {
     setGlow(this._glow); setCheapLight(!!Q.cheap, !!Q.cheapNature); // (v0.102 아주 낮음: 길·땅·나무의 빛을 간단히 — 재질을 만들기 전에)
     fixSun(this._fix); setDay(this.desert ? DESERT.sun : null); FOREST.texSize = Q.trees.forestTex;
     Verlet.over = (x, z, y) => { const O = tr.over; if (!O) return null; const q = tr.closest(x, -z, -1, y, OVQ); q.px = x; q.py = -z; return O.around(q, x, -z); };
+    Verlet.floor = (x, z, y) => { const G = tr.ground; if (!G) return tr.groundAt ? tr.groundAt(x, -z) : tr.closest(x, -z, -1, y, OVQ).z; const q = G.near(x, -z, y, -1, OVQ); return Math.max(-0.9, G.at(x, -z, q, FLG, y).h); }; // (v0.249 튕겨 나간 사람의 바닥: 도로 · 갓길 · 땅, 바다는 조금 잠김)
     Verlet.walls = this.city ? (x, z, r, out) => (tr.obstacles ? tr.obstacles.near(x, -z, r, out) : out) : null;
     sm.enabled = !!Q.shadow; sm.type = THREE.PCFShadowMap;
     // (v0.177 빠르게, 모습 그대로) 그림자 지도엔 차를 그림자 한 칸(높음 7cm)보다 잔 데가 없는 단계(그물 5.5cm)로 그림. 화면에 보이는 차는 그대로 자세히

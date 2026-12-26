@@ -32,6 +32,7 @@ const SW = KEYS.indexOf('sw'), TH = KEYS.indexOf('th'), TK = KEYS.indexOf('tk'),
 const ARM0 = 10; // (v0.245 th가 이 위면 던지기가 아니라 클래식의 로봇 팔: 10 + 단계 0~3)
 const F = KEYS.length + 1; // + 표시 (부스트·엔진 고장·사이드·길 밖·드리프트·구름·맵 밖·사라짐)
 const FLAGS = ['boost', 'pen', 'hb', 'off', 'drift', 'out', 'offmap', 'gone', 'robot', 'down', 'air', 'big', 'ride', 'whl', 'own', 'gl', 'ult', 'burn']; // (v0.163 gl: 8비트 글리치) // (v0.081 robot: 클래식 로봇 · v0.095 down·air: 말이 쓰러짐·공중)
+const ULT = 1 << FLAGS.indexOf('ult'); // (필살기를 켠 뒤 초 ut는 안 적고, 표시가 켜진 때부터 셈 — v0.249 예전엔 리플레이에서 말이 앞발을 드는 것 같은 켜는 몸짓이 안 나왔음)
 const GONE = 1 << FLAGS.indexOf('gone'); // (v0.161 고침: 256으로 적혀 있어서 나간 친구의 차가 리플레이에서 안 숨고 로봇 표시가 됐음)
 const ANG = new Set([3, 4, 5, KEYS.indexOf('flip')]); // 각도 (섞을 때 한 바퀴 넘김)
 
@@ -40,6 +41,7 @@ export class Recorder {
   // n대를 새로 적기 시작 (레이스 시작 때)
   reset(n) {
     this.cars = n; this.n = 0; this.t = new Float64Array(1024); this.buf = new Float32Array(Math.max(1, n) * F * 1024);
+    this.ults = Array.from({ length: n }, () => null); // 차마다 방금 본 필살기 [켠 시각, 끝난 시각]
     this.evs = Array.from({ length: n }, () => []); // (v0.058) 차마다 부서짐 [시각, 일] (js/damage.js 온라인 동기화와 같은 모양)
   }
   // 차 k의 부서짐 하나 (t = 레이스 시간)
@@ -65,6 +67,11 @@ export class Recorder {
   }
   get from() { return this.n ? this.t[0] : 0; }
   get to() { return this.n ? this.t[this.n - 1] : 0; }
+  // 차 k의 i번째 기록에서 켜져 있는 필살기를 켠 시각
+  _ultFrom(k, t, i) {
+    const c = this.ults[k]; if (c && t >= c[0] && t <= c[1]) return c[0]; const on = (q) => this.buf[(q * this.cars + k) * F + F - 1] & ULT; let a = i, b = i;
+    while (a > 0 && on(a - 1)) a--; while (b < this.n - 1 && on(b + 1)) b++; this.ults[k] = [this.t[a], this.t[b]]; return this.t[a];
+  }
   // 시각 t의 차 k 모습을 out에 (두 기록 사이를 섞음, 표시는 가까운 쪽)
   pose(k, t, out) {
     if (!this.n) return null;
@@ -82,7 +89,7 @@ export class Recorder {
     }
     const fl = B[(a < 0.5 ? pa : pb) + F - 1];
     for (let j = 0; j < FLAGS.length; j++) out[FLAGS[j]] = !!(fl & (1 << j));
-    out.gear = Math.round(out.gear);
+    out.gear = Math.round(out.gear); out.ut = out.ult ? Math.max(0.001, t - this._ultFrom(k, t, a < 0.5 ? lo : hi)) : 0;
     const arm = out.th >= ARM0; out.arm = arm ? out.th - ARM0 : 0; out.armO = arm ? out.tk : -1; if (arm) { out.th = 0; out.tk = -1; }
     return out;
   }

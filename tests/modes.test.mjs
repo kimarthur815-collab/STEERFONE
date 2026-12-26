@@ -1,6 +1,6 @@
 // 레이스 방식 (v0.141): 서바이벌 탈락 순서 · 그랑프리 점수
 import assert from 'node:assert/strict';
-import { gpMaps, survivalOut, gpScores, survScores, GP_PTS, GP_LAPS } from '../js/modes.js';
+import { gpMaps, gpToggle, gpList, survivalOut, gpScores, survScores, GP_PTS, GP_LAPS } from '../js/modes.js';
 import { Race } from '../js/race.js';
 import { Track } from '../js/track.js';
 import { revealPlan } from '../js/score.js';
@@ -28,4 +28,10 @@ const base = { cats: [], n: 3, rows: [['a', 2], ['b', 1], ['c', 3]].map(([id, or
   const t = gpScores(base, { a: 0, b: 0, c: 20 }); assert.equal(t.winner, 'c'); assert.deepEqual(t.rows.map((r) => r.total), [8, 10, 26]); // 합계가 높으면 마지막 맵 등수와 상관없이 우승
 }
 { const s = survScores(base, { a: 120, b: 120, c: 60 }, { a: 1, b: 2, c: 0 }); assert.equal(s.winner, 'b'); assert.deepEqual(s.rows.map((r) => r.rank), [2, 1, 3]); assert.match(s.rows[2].val.pos, /1바퀴째 탈락/); }
+// (v0.249) 그랑프리 맵 고르기: 누른 차례 = 달리는 차례, 다시 누르면 빠짐, 다 찼으면 마지막 것과 바뀜 · 다 안 골랐거나 첫 맵이 다르면 예전처럼 지금 맵부터
+{
+  const ids = ['a', 'b', 'c', 'd', 'e']; let s = []; for (const id of ['d', 'a', 'c']) s = gpToggle(s, id, 3); assert.deepEqual(s, ['d', 'a', 'c']);
+  assert.deepEqual(gpToggle(s, 'b', 3), ['d', 'a', 'b']); assert.deepEqual(gpToggle(s, 'a', 3), ['d', 'c']); assert.deepEqual(gpToggle(['d'], 'a', 2), ['d', 'a']);
+  assert.deepEqual(gpList(ids, 'd', 3, s), s); for (const [now, n, sel] of [['a', 3, s], ['d', 2, s], ['d', 3, ['d', 'a']], ['d', 3, ['d', 'd', 'a']], ['d', 3, ['d', 'x', 'a']], ['d', 3, null]]) assert.deepEqual(gpList(ids, now, n, sel), gpMaps(ids, now, n), JSON.stringify([now, n, sel]));
+}
 console.log('modes ok');

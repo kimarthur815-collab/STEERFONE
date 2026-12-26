@@ -90,13 +90,15 @@ for (const kmh of [60, 100, 130]) for (const st of [1, -1]) {
   assert.ok(c.dmg.hp < 99 && c.dmg.hp > 90, `닳음 ${c.dmg.hp.toFixed(1)}`);
   tr.obstacles.list.pop(); for (const a of tr.obstacles.grid.values()) { const k = a.indexOf(tree); if (k >= 0) a.splice(k, 1); }
 }
-// 5) 밖에서 가드레일: 시속 40은 막히고, 165는 뚫고 들어와 도로(보통 물리)로. 뚫린 자리로 들어오면 그대로 도로로
+// 5) 밖에서 가드레일: 살살(시속 14) 닿으면 막히고, 40이면 뒤에서 넘어뜨리고 (v0.249 — 예전엔 150부터), 165도 뚫고 들어와 도로(보통 물리)로. 뚫린 자리로 들어오면 그대로 도로로
 {
   const i = 1740;
   tr.rails.reset();
-  const a = offAt(i, 12, -Math.PI / 2, 40);
+  const a = offAt(i, 11, -Math.PI / 2, 14);
   run(a, 1.5, { steer: 0, gas: 0, brake: 0 });
-  assert.ok(a.out && a.trackD > 6.5, `막힘 ${a.trackD.toFixed(2)}`);
+  assert.ok(a.out && a.trackD > 6.5 && !tr.rails.used, `막힘 ${a.trackD.toFixed(2)}`);
+  tr.rails.reset(); const a2 = offAt(i, 12, -Math.PI / 2, 40), hp = a2.dmg.hp; run(a2, 2, { steer: 0, gas: 0.4, brake: 0 });
+  assert.ok(!a2.out && a2.landed === 1 && tr.rails.used && hp - a2.dmg.hp < 3, `천천히 받아도 넘어뜨리고 들어옴 ${a2.trackD.toFixed(2)} ${a2.dmg.hp}`);
   tr.rails.reset();
   const b = offAt(i, 12, -Math.PI / 2, 165);
   run(b, 2, { steer: 0, gas: 0, brake: 0 });

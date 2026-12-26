@@ -67,7 +67,12 @@ import { Damage } from '../js/damage.js';
     R('b', 2, { start: 100, top: 320, lap: 130, drift: 20, jump: 260, clean: 90, taken: -200, broken: -150, pos: 700 }, { top: 33, bestAt: 45, d0: 5, d1: 6, jT: 60, jAir: 2, fin: 72, big: 44.9, deaths: [{ t: 45, by: 'a' }], hits: [{ by: 'a', t: 44.9, d: 40 }] }),
     R('c', 3, { start: 60, jumpst: -150, clean: 30, pos: 450 }, { jumpAt: -0.5, fin: 75 })];
   const full = revealPlan({ cats: CATS, rows }), res = { cats: CATS, rows }, plan = showPlan(full, res, rec), by = (s) => plan.filter((c) => c.show === s).map((c) => c.key);
-  console.log('보여 줄 차례', plan.map((c) => `${c.key}:${c.show}`).join(' '), '| 나머지:', plan.find((c) => c.key === 'rest').desc);
+  // (v0.249) 필살기를 켠 뒤 초(ut): 적지 않아도 표시가 켜진 때부터 셈 (켜는 몸짓이 리플레이에도 나오게) · 두 번 써도 따로
+{
+  const R = new Recorder(); R.reset(2); const v = (ult) => ({ x: 0, y: 0, z: 0, ult, dmg: { hp: 100 } }); for (let k = 0; k <= 200; k++) { const t = k * 0.1; R.sample(t, [v((t > 2.95 && t < 7.05) || (t > 9.95 && t < 13.05)), v(false)]); }
+  const o = {}, at = (t, k = 0) => R.pose(k, t, o).ut; assert.equal(at(1), 0); assert.ok(Math.abs(at(3.5) - 0.5) < 0.06 && Math.abs(at(6.9) - 3.9) < 0.06, `${at(3.5)} ${at(6.9)}`); assert.equal(at(8), 0); assert.ok(Math.abs(at(10.4) - 0.4) < 0.06); assert.ok(Math.abs(at(3.2) - 0.2) < 0.06, '되감아도'); assert.equal(at(3.5, 1), 0);
+}
+console.log('보여 줄 차례', plan.map((c) => `${c.key}:${c.show}`).join(' '), '| 나머지:', plan.find((c) => c.key === 'rest').desc);
   assert.equal(plan[plan.length - 1].key, 'pos'); assert.equal(by('full').length, SHOW.best + 1); assert.ok(by('full').includes('kills') && by('full').includes('jump') && by('full').includes('drift'));
   for (const k of SHOW.dull) assert.ok(!plan.some((c) => c.key === k), `${k}는 점수만`);
   assert.ok(!plan.some((c) => c.key === 'broken') || !plan.some((c) => c.key === 'kills'), '같은 순간은 한 번만');

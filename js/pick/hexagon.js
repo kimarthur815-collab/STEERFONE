@@ -64,12 +64,12 @@ export class Hexagon {
   }
 }
 
-// 능력 단추: 이름 · 짧은 설명 · 밑줄 게이지 (누르면 게임 화면의 3D에서 보여 줌) + 그 아래 늘 켜져 있는 효과 한 줄
+// 능력 단추: 이름 · 짧은 설명 · 밑줄 게이지 (누르면 게임 화면의 3D에서 보여 줌) + 그 아래 늘 켜져 있는 효과 한 줄 (게임 화면은 그 사이에 필살기: js/pick/picker.js)
 export class SkillCard {
-  constructor(el, ult = true) { // ult: 필살기 한 줄도 여기에 (핸들 폰). 게임 화면은 왼쪽 목록에 따로 (v0.243)
+  constructor(el, ult = true) { // ult: 필살기 한 줄도 여기서 만듦 (핸들 폰)
     this.el = el; this.id = null;
     el.classList.add('ab');
-    el.innerHTML = '<b><i></i><span></span></b><small></small><span class="ab-g"><i></i></span>';
+    el.innerHTML = `<b><em>${ko('능력')}</em><i></i><span></span></b><small></small><span class="ab-g"><i></i></span>`;
     this.ps = document.createElement('p'); this.ps.className = 'pv'; el.after(this.ps);
     this.ps.innerHTML = '<b></b><small></small>'; this.ut = null; if (ult) { const b = document.createElement('button'); b.type = 'button'; el.after(b); this.ut = new UltCard(b); } // (능력 → 필살기 → 늘 켜져 있는 효과)
     this.nm = el.querySelector('b span'); this.tx = el.querySelector('small'); this.g = el.querySelector('.ab-g i'); this.gv = -1;
@@ -89,17 +89,18 @@ export class SkillCard {
   // 폰: 게임 화면이 보여 주는 동안(dur초) 게이지만 흉내 내서 닳았다 다시 참
   play(dur) {
     clearTimeout(this.pt); clearTimeout(this.pt2);
-    const s = this.g.style, left = this.id === 'horse' ? 66.7 : this.id === 'runner' ? 50 : this.id === 'sled' ? 20 : 0, use = this.id === 'horse' || this.id === 'runner' ? 0.35 : dur * 0.62; // (v0.152 썰매도 누르는 동안 닳음)
+    const s = this.g.style, half = ['runner', 'classic', 'bit'].includes(this.id), left = this.id === 'horse' ? 66.7 : half ? 50 : this.id === 'sled' ? 20 : 0, use = this.id === 'horse' || half ? 0.35 : dur * 0.62; // (v0.152 썰매도 누르는 동안 닳음)
     this.el.classList.add('on'); s.transition = `width ${use}s linear ${this.id === 'sport' ? 0.5 : 0.9}s`; s.width = `${left}%`;
     this.pt = setTimeout(() => { this.el.classList.remove('on'); s.transition = 'width .9s ease-out'; s.width = '100%'; this.pt2 = setTimeout(() => { s.transition = ''; }, 950); }, dur * 1000);
   }
 }
 
-// 필살기 한 덩이 (v0.243 사용자 "탈것 목록에서 궁극기 설명 밑에 뜨고 미리 보기 가능하게"): 그림 · 이름 · 설명 · 미리 보기. 누르면 진짜로 쓰는 장면
+// 필살기 한 덩이 (v0.243 사용자 "탈것 목록에서 궁극기 설명 밑에 뜨고 미리 보기 가능하게" · v0.249 발동 능력 바로 아래로): 그림 · 이름 · 설명 · 미리 보기. 누르면 진짜로 쓰는 장면
 export class UltCard {
   constructor(el) {
     this.el = el; this.id = null; el.classList.add('uc');
-    el.innerHTML = '<span class="uc-i"></span><span class="uc-t"><em></em><b></b><small></small><i></i></span>'; this.im = el.firstChild; [this.k, this.nm, this.tx, this.go] = el.lastChild.children; this.k.textContent = ko('필살기'); this.go.textContent = ko('미리 보기');
+    el.innerHTML = '<span class="uc-i"></span><span class="uc-t"><em></em><b></b><small></small><i></i></span>'; this.im = el.firstChild; [this.k, this.nm, this.tx, this.go] = el.lastChild.children; this.go.textContent = ko('미리 보기');
   }
-  set(id) { if (id === this.id) return; const u = VEHICLES[id].ult; this.id = id; this.nm.textContent = u.name; this.tx.textContent = u.short; ultIcon(this.im, id); if (this.el.tagName === 'BUTTON') this.el.setAttribute('aria-label', ko`필살기 ${u.name}: ${u.short}. 누르면 보여 줘요`); }
+  // what: 'skill'이면 발동 능력의 이름과 설명 (미리 보는 동안의 자막 — 아이콘은 필살기에만 있음)
+  set(id, what = 'ult') { if (id === this.id && what === this.what) return; const u = VEHICLES[id][what]; this.id = id; this.what = what; this.k.textContent = what === 'ult' ? ko('필살기') : ko('능력'); this.nm.textContent = u.name; this.tx.textContent = u.short; this.im.hidden = what !== 'ult'; if (what === 'ult') ultIcon(this.im, id); if (this.el.tagName === 'BUTTON') this.el.setAttribute('aria-label', ko`필살기 ${u.name}: ${u.short}. 누르면 보여 줘요`); }
 }

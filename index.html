@@ -51,14 +51,14 @@ window.__again = function () {
   location.replace(new URL('open.html' + q + location.hash, location.href).href);
 })();
 </script>
-<link rel="stylesheet" href="dist/game.css?v=b3c52d3f">
+<link rel="stylesheet" href="dist/game.css?v=02530912">
 <script id="lobby-pick">
 // (v0.210 사용자 "1,2 랜덤으로 나오게", "지금도 나오게") 처음 화면 사진: 들어올 때마다 셋 중 하나 — 1 노을 해안(그대로) · 2 사막, 다 같이 달려오기 · 3 도시, 사람이 앞장. 2·3에는 왼쪽 아래에 한 줄이 같이 (css/style.css .say)
 (function () { var i = Math.floor(Math.random() * 3), l = document.createElement('link'); window.__lobby = ['img/ui/lobby.webp?v=a5804194', 'img/ui/lobby2.webp?v=7ce238c3', 'img/ui/lobby3.webp?v=ee0140d4'][i];
   l.rel = 'preload'; l.as = 'image'; l.href = window.__lobby; document.head.appendChild(l); document.documentElement.classList.add('lb' + (i + 1)); })();
 </script>
 <script defer src="vendor/peerjs.min.js?v=7604d8c3"></script>
-<script type="module" src="dist/game.js?v=eea497f8" onerror="__again()"></script>
+<script type="module" src="dist/game.js?v=52641684" onerror="__again()"></script>
 <link rel="stylesheet" href="fonts/pretendard/pretendardvariable-dynamic-subset.css?v=2973bcae" media="print" onload="this.media='all'">
 </head>
 <body>
@@ -251,6 +251,7 @@ if (window.__lang === 'en') { var W = { '폰을 돌리면 차가 꺾여요': 'Tu
   <div id="mMap" hidden>
     <div class="mapcards" id="mapCards"></div>
     <header class="top"><button id="mapBack" class="back"><b>맵 고르기</b></button><nav><button id="mapRand">랜덤</button></nav></header>
+    <p id="mapHelp" class="gp-help" hidden></p><button id="mapGo" class="go gp-go" hidden>출발</button>
   </div>
   <div id="mSet" hidden>
     <header class="top"><button id="setDone" class="back"><b>설정</b></button></header>
@@ -275,11 +276,11 @@ if (window.__lang === 'en') { var W = { '폰을 돌리면 차가 꺾여요': 'Tu
   <header class="top"><button id="pkBack" class="back"><b><i id="pkTag"></i>탈것 고르기</b></button></header>
   <div id="pkView"></div>
   <div id="pkCars" role="radiogroup" aria-label="탈것"></div>
-  <button id="pkUlt" type="button"></button>
   <div id="pkCol" class="cl" role="radiogroup" aria-label="색"></div>
   <aside id="pkInfo">
     <div id="pkHex" class="hx"></div>
     <button id="pkSkill" type="button"></button>
+    <button id="pkUlt" type="button"></button>
   </aside>
   <button id="pkNext" class="go">다음</button>
   <p class="pk-keys"><kbd>↑</kbd><kbd>↓</kbd>탈것<kbd>←</kbd><kbd>→</kbd>색<kbd id="pkSkillKey">스페이스</kbd>능력<kbd id="pkUltKey">G</kbd>필살기</p>
@@ -358,6 +359,11 @@ if (window.__lang === 'en') { var W = { '폰을 돌리면 차가 꺾여요': 'Tu
 </div>
 <script>document.querySelectorAll('#soloZero .bgs img, .ro-bg img').forEach(function (i) { i.src = window.__lobby; });</script>
 
+<!-- (v0.249 사용자 "기기가 감당 못해서 해상도 낮게 할까요 질문은 게임 끝난 다음에") 달리는 동안 계속 느렸으면 메뉴로 나왔을 때 한 번 물어봄 (js/main.js SLOWQ) -->
+<section id="slowBox" class="overlay" hidden>
+  <div class="sheet"><h2>그래픽을 낮출까요?</h2><p id="slTxt"></p></div>
+  <div class="stk"><button id="slOk" class="go">낮추기</button><button id="slNo" class="go alt">그대로 하기</button></div>
+</section>
 <!-- (v0.166 사용자 "사파리에서 전체화면 되게 해놓음?") 아이폰 브라우저에서만: 홈 화면에 추가하는 법 (js/homeadd.js) -->
 <section id="haBox" class="overlay" hidden>
   <div class="sheet"><h2>앱으로 설치하기</h2><p>홈 화면에 추가하면 앱처럼 열리고, 주소창 없이 화면에 꽉 차요</p>

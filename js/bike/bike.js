@@ -239,7 +239,7 @@ export class BikeCar extends THREE.LOD {
   _rider(o, dt, vel, u) {
     const r = this.rider;
     if (this.down) { // 튕겨 나가 구름
-      if (this._rag || !r.rag) { this._rag = false; if (!r.rag) r.rag = new RiderRag(r); r.rag.pull = 0.8; r.rag.drag = 1.1; r.rag.far = 11; r.rag.start(r, this, vel); }
+      if (this._rag || !r.rag) { this._rag = false; if (!r.rag) r.rag = new RiderRag(r); r.rag.pull = 0.8; r.rag.drag = 1.1; r.rag.far = 11; r.rag.start(r, this, vel); r.rag.lift((o && o.hu || 0) * 0.85 - 2.4); }
       if (dt > 0) r.rag.step(this, dt); r.rag.pose(r, this);
       r.bones.forEach((b, i) => { r._sp[i].copy(b.position); r._sq[i].copy(b.quaternion); }); return;
     }

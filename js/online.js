@@ -109,7 +109,7 @@ export class Online extends Emitter {
     this.map = map; // (v0.044) 맵: 방장과 같아야 들어감 (다르면 친구 쪽이 방장 맵으로 바꿔 다시 들어옴)
     this.role = null; // 'host' | 'guest' | null
     this.slot = 0; // 내 자리 (방장 0)
-    this.players = []; // [{ slot, car, color, name }] — name: 적은 이름 (v0.239, 없으면 '') · car: 그 사람이 고른 차 (v0.080), color: 색 번호 (v0.103, 방장이 안 겹치게 정함)
+    this.players = []; // [{ slot, car, color, name, ready }] — ready: (v0.249) 준비 완료한 친구 1 (방장이 적어 둠, 방장 자리에는 없음) · name: 적은 이름 (v0.239, 없으면 '') · car: 그 사람이 고른 차 (v0.080), color: 색 번호 (v0.103, 방장이 안 겹치게 정함)
     this.car = 'sport'; this.color = 0; this.name = ''; // 내가 고른 차·바라는 색·내 이름 (main.js가 넣음)
     this.set = { laps: 2, ai: true, level: 'normal', rule: 'race', gpn: 3 }; // 방장이 정함 (v0.148 rule·gpn: 방식·그랑프리 맵 수)
     this.seats = {}; // (v0.148) 방장: 친구 peer → 자리 (그랑프리로 맵이 바뀌어 다시 들어와도 같은 자리)
@@ -128,11 +128,13 @@ export class Online extends Emitter {
   ready(map) { return [...this.links.values()].every((l) => l.map === map); }
   unready() { for (const l of this.links.values()) l.map = ''; } // (v0.208 출발할 때마다 새로 물어봄 — 방식 설명을 보고 나서 답함)
   sayReady(map) { if (this.role === 'guest' && this.host) this._send(this.host.ctl, { t: 'ready', map }); }
-  // (v0.220) 다 같이 탈것 고르기: 방장이 '시작'을 누르면 친구들에게도 고르라고 하고(askPick), 친구는 다 고르면 알림(sayPicked). choosing: 아직 고르는 친구들의 자리
-  //   slot: 고르는 동안 새로 들어온 그 친구에게만
-  askPick(on, slot = null) { for (const [sl, l] of this.links) if (slot === null || sl === slot) { l.pick = on; this._send(l.ctl, { t: 'pick', on: on ? 1 : 0 }); } }
-  sayPicked() { this.toHost({ t: 'picked' }); }
-  get choosing() { return [...this.links.values()].filter((l) => l.pick).map((l) => l.slot).sort(); }
+  // (v0.249 사용자 "온라인 다른 사람 준비완료 다 해야 가능하게하고 준비완료 표시 뜨게하고") 친구는 탈것을 고르고 '준비 완료'(sayGo). waiting: 아직 준비 안 한 친구들의 자리 (모두 준비해야 출발 — js/main.js)
+  //   askPick (v0.220): 방장이 고르러 들어갔을 때 준비 안 한 친구들 화면에도 탈것 고르기를 띄움. slot: 그동안 새로 들어온 그 친구에게만 · wait: 방장은 다 고르고 기다리는 중이라고 알림
+  //   한 판이 시작되면 모두 다시 '준비 전' (start)
+  askPick(slot = null, wait = 0) { for (const sl of this.waiting) if (slot === null || sl === slot) this._send(this.links.get(sl).ctl, { t: 'pick', wait }); }
+  sayGo(on) { this.toHost({ t: 'rdy', on: on ? 1 : 0 }); }
+  get waiting() { return this.players.filter((p) => !p.ready && this.links.has(p.slot)).map((p) => p.slot).sort(); }
+  get amReady() { const p = this.players.find((x) => x.slot === this.slot); return !!(p && p.ready); }
   // (v0.103 사용자 결정 '먼저 고른 사람 색') 다른 사람이 쓰는 색 { 색 번호: 자리 }, 지금 내 색 (방에 들어와 있으면 방장이 정한 것)
   takenColors(slot = this.slot) { const o = {}; for (const p of this.players) if (p.slot !== slot) o[p.color] = p.slot; return o; }
   get myColor() { const p = this.players.find((x) => x.slot === this.slot); return p ? p.color : this.color; }
@@ -227,7 +229,7 @@ export class Online extends Emitter {
       else if (d.t === 'stats') this.emit('stats', L.slot, d.s); // (v0.047 점수 합산: 친구 차 기록)
       else if (d.t === 'bye') lost();
       else if (d.t === 'ready') L.map = d.map; // (v0.202)
-      else if (d.t === 'picked') L.pick = false; // (v0.220)
+      else if (d.t === 'rdy') { const p = this.players.find((x) => x.slot === L.slot), on = d.on ? 1 : 0; if (p && !this.racing && (p.ready || 0) !== on) { p.ready = on; this._roomChanged(); this.emit('rdy', L.slot, !!on); } } // (v0.249)
       else if (d.t === 'car') { const p = this.players.find((x) => x.slot === L.slot); if (p) { p.car = KINDS.includes(d.car) ? d.car : 'sport'; p.color = this._colorFor(d.color, p.slot, p.color); this._roomChanged(); } } // (v0.080 친구가 차를 바꿈 · v0.103 색)
       else if (d.t === 'name') { const p = this.players.find((x) => x.slot === L.slot), n = cleanName(d.name); if (p && p.name !== n) { p.name = n; this._roomChanged(); } } // (v0.239 친구가 이름을 고침)
       else if (d.t === 'swap' && d.a === `p${L.slot}` && typeof d.b === 'string') { // (v0.150 친구 마라토너의 자리 뺏기: 받고, 다른 친구들에게 전함)
@@ -438,7 +440,7 @@ export class Online extends Emitter {
   // 방장: 출발 (차 목록·출발 자리) → 다들에게, 나도 같은 걸로 시작
   start(msg) {
     if (this.role !== 'host') return;
-    this.racing = true;
+    this.racing = true; for (const p of this.players) p.ready = 0; // (다음 판은 새로 준비)
     for (const L of this.links.values()) this._send(L.ctl, msg);
   }
   // 방장: 레이스 끝내고 방으로 (메뉴 누름)
@@ -446,6 +448,7 @@ export class Online extends Emitter {
     if (this.role !== 'host') return;
     this.racing = false;
     for (const L of this.links.values()) this._send(L.ctl, { t: 'lobby' });
+    this._roomChanged(); // (모두 '준비 전'으로 돌아간 것을 알림)
   }
 
   // 매 화면 프레임: 상태 보내기 (초당 30번). mine = 내 차 묶음, cars = (방장) { id: 묶음 } 다른 차 전부

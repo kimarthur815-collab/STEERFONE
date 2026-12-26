@@ -16,6 +16,7 @@ export const TOW = {
   m: 340, I: 290, // 썰매+레이서 kg · 회전 관성 kg·m²
   muA: 0.06, muOff: 0.15, muBrk: 0.6, // 날 방향 마찰 (눈·얼음·도로 / 길 밖 풀·모래 / 브레이크를 밟으면 레이서가 썰매 브레이크도 — 안 그러면 멈출 때마다 썰매가 루돌프를 들이받음)
   muL: 1.05, slip: 1.0, run: 0.9, rear: 0.62, spin: 500, // 옆 마찰 μ · 다 버티는 옆 속도 m/s · 앞날·뒷날 점 (가운데에서 m) · 뒷날이 받는 무게 몫 (레이서가 뒤에 앉음 → 꼬리날개처럼 줄 쪽으로 바로 섬) · 날이 도는 걸 막는 힘 N·m·s
+  drift: 0.25, // (v0.249 사용자 "드리프트 방향 확 꺾이는 거 잘 안되는 탈것들 좀 더 잘되게") 드리프트하는 동안 줄이 루돌프를 잡아당기는 정도 (썰매는 그대로 끌려옴) — 예전엔 꺾는 쪽 반대로 끌려가 덜 꺾이고 한 번에 시속 13km씩 느려졌음
   air: 0.1, // 공기 저항 N/(m/s)² (썰매·레이서 몫 — 최고 속력 251 → 약 236km/h)
   half: 0.6, // 썰매 반폭 (가드레일)
   deerR: 0.45, deerL: 0.7, sledR: 0.6, sledL: 1.0, // 부딪힘 캡슐: 반지름 · 가운데 선 반길이 (루돌프 / 썰매)
@@ -110,16 +111,16 @@ export function towStep(c, dt, track, react = true) {
   // --- 줄 ---
   const fh = Math.cos(s.h), sf = Math.sin(s.h), ax = s.x + fh * T.hook, ay = s.y + sf * T.hook;
   let dx = ax - hx, dy = ay - hy; const dz = (s.z - (c.z || 0)) * 0.5, dist = Math.hypot(dx, dy, dz);
-  s.ten = 0;
+  s.ten = 0; s.dk = c.sl ? T.drift : Math.min(1, (s.dk ?? 1) + dt / 0.35); // (드리프트를 놓으면 0.35초에 걸쳐 원래대로)
   if (dist > T.len) {
     dx /= dist; dy /= dist; // 고리 → 썰매 (가로만)
     const vax = s.vx - s.w * (ay - s.y), vay = s.vy + s.w * (ax - s.x), rel = (vax - s.hvx) * dx + (vay - s.hvy) * dy;
     const ten = Math.min(T.max, Math.max(0, T.k * (dist - T.len) + T.c * rel)); s.ten = ten;
-    pushSled(s, -dx * ten * dt, -dy * ten * dt, ax, ay); const pull = (s.wt || 0) > 0 ? 0.2 : 1; // (썰매가 건물 모서리에 걸린 동안은 루돌프를 덜 잡아당김)
+    pushSled(s, -dx * ten * dt, -dy * ten * dt, ax, ay); const pull = (s.wt || 0) > 0 ? 0.2 : s.dk; // (썰매가 건물 모서리에 걸린 동안은 루돌프를 덜 잡아당김 · v0.249 드리프트하는 동안도)
     if (react) pushDeer(c, dx * ten * dt * pull, dy * ten * dt * pull, hx, hy);
     const px = -dy, py = dx, vp = (vax - s.hvx) * px + (vay - s.hvy) * py, fp = Math.max(-1500, Math.min(1500, -T.side * vp)); // 옆 흔들림 감쇠
     pushSled(s, px * fp * dt, py * fp * dt, ax, ay);
-    if (react) pushDeer(c, -px * fp * dt, -py * fp * dt, hx, hy);
+    if (react) pushDeer(c, -px * fp * dt * pull, -py * fp * dt * pull, hx, hy);
   }
 
   // --- 떠 있는 동안 루돌프를 앞지르지 않게 (v0.237 공중에선 마찰이 없어서, 루돌프가 벽에 닿아 느려지면 썰매가 앞으로 가 버렸음) ---
