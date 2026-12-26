@@ -26,7 +26,10 @@ jobs:
         with:
           node-version: 24
       # 게임에 쓰는 것만 (README, docs, tests, tools, server는 사이트에 안 올림)
-      - run: mkdir site && cp -r *.html sw.js assets audio css dist fonts img js preview vendor site/
+      # 404.html이 없으면 없는 파일을 불러도 첫 화면이 나와서, 깃허브처럼 404가 나오게 함
+      - run: |
+          mkdir site && cp -r *.html sw.js assets audio css dist fonts img js preview vendor site/
+          echo '<meta charset="utf-8">없는 주소예요. <a href="/">게임으로 가기</a>' > site/404.html
       # 긴 한글 커밋 설명은 중간에 잘리면 Cloudflare가 거절할 수 있어 커밋 번호로 보냄
       - name: 올리기
         if: env.CLOUDFLARE_API_TOKEN != ''
