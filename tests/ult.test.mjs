@@ -307,7 +307,7 @@ const burn = (kind, y, o = {}) => {
 }
 // 탈것마다 하나씩 · 고르기 화면의 이름과 같음 · 센 것일수록 비쌈 (tools/dev/ultpower.mjs로 잰 차례) · 저절로 차는 빠르기 배율
 {
-  const { VEHICLES } = await import('../js/vehicles.js'); assert.deepEqual(Object.keys(ULT).sort(), Object.keys(VEHICLES).sort()); for (const k in ULT) { assert.equal(ULT[k].name(), VEHICLES[k].ult.name, k); assert.ok(VEHICLES[k].ult.short.length > 6 && ULT[k].cost >= 90 && ULT[k].cost <= 190, k); }
+  const { VEHICLES } = await import('../js/vehicles.js'); assert.deepEqual(Object.keys(ULT).sort(), Object.keys(VEHICLES).sort()); for (const k in ULT) { assert.equal(ULT[k].name(), VEHICLES[k].ult.name, k); assert.ok(VEHICLES[k].ult.short.length > 6 && ULT[k].cost >= 80 && ULT[k].cost <= 200, k); }
   assert.deepEqual(['sport', 'bike', 'horse', 'sled', 'runner', 'rc', 'classic', 'bit'].map((k) => ULT[k].cost), Object.values(ULT).map((u) => u.cost).sort((a, b) => a - b));
   const a = mk('a', 'sport', 0), b = mk('b', 'sport', 500); roll([a, b], ctx({ fill: (c) => (c === a ? 5 : 1) }), 5); assert.ok(Math.abs(a.ult.g / b.ult.g - 5) < 0.01);
 }

@@ -187,9 +187,9 @@ const LIGHT = { rc: 30, runner: 14, bike: 4 }; // 부딪힐 때 가벼운 탈것
 const KIND_P = {
   runner: { drag: 0.91, mu: 1.58, brakeForce: 17500, brakeManual: 26000, halfLength: 0.35, halfWidth: 0.3, offGrip: 1, offDrag: 0, offRoll: 2.2, slide: NIMBLE },
   rc: { drag: 0.708, peakTorque: 600, tractionShare: 1.1, brakeForce: 14900, brakeManual: 20500, halfLength: 0.5, halfWidth: 0.335, offRoll: 0.35 },
-  classic: { drag: 0.6916, brakeForce: 14600, brakeManual: 19000, offRoll: 1.3 },
-  sled: { drag: 0.84, mu: 1.42, peakTorque: 650, tractionShare: 1.12, brakeForce: 13900, brakeManual: 17900, halfLength: 1.15, halfWidth: 0.45, offRoll: 1.15 }, // (v0.149 몸은 루돌프만 — 썰매는 줄로 따로, js/sled/tow.js)
-  bike: { drag: 0.606, mu: 1.5, brakeForce: 17000, brakeManual: 25500, halfLength: 1.05, halfWidth: 0.38, slide: NIMBLE },
+  classic: { drag: 0.705, brakeForce: 14600, brakeManual: 19000, offRoll: 1.3 },
+  sled: { drag: 0.827, mu: 1.42, peakTorque: 650, tractionShare: 1.12, brakeForce: 13900, brakeManual: 17900, halfLength: 1.15, halfWidth: 0.45, offRoll: 1.15 }, // (v0.149 몸은 루돌프만 — 썰매는 줄로 따로, js/sled/tow.js)
+  bike: { drag: 0.592, mu: 1.5, brakeForce: 17000, brakeManual: 25500, halfLength: 1.05, halfWidth: 0.38, slide: NIMBLE },
   bit: { drag: 0.64, brakeForce: 16300, brakeManual: 23500, offRoll: 0.86 },
   horse: { drag: 0.7444, brakeForce: 13700, brakeManual: 17480, halfLength: 1.5, halfWidth: 0.5, offGrip: 1, offDrag: 0, offRoll: 2.8 },
 };
@@ -1380,7 +1380,7 @@ export function swapStart(c, o) {
   o.swap = { mate: c, thief: false, t: STEAL.dur, kind: vk, g, u: Math.max(0, b.u || 0) }; // (g·u: 뺏길 때 게이지·빠르기 — 새 탈것에 탈 때)
   c.kind = vk; o.kind = 'runner';
   c.swapReq = o.swapReq = c.swapOff = o.swapOff = false; c.swapHold = true; armClear(c); armClear(o);
-  c.steals = (c.steals || 0) + 1; o.robbed = (o.robbed || 0) + 1;
+  c.steals = (c.steals || 0) + 1; o.robbed = (o.robbed || 0) + 1; if (!o.remote && o.stats && c.meta) o.stats.bother(c.meta.id); // (v0.251 '방해한 정도')
   if (!c.remote) { c.ride = null; c.downT = 0; c.slam = 0; c.flung = null; for (const k of BODY) c[k] = b[k]; c.passT = STEAL.pass; }
   if (!o.remote) { // 옆(도로 가운데 쪽)으로 끌려 나와 넘어짐
     const sg = (b.trackD || 0) > 0 ? -1 : 1, lx = -Math.sin(b.heading), ly = Math.cos(b.heading);

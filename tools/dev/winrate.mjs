@@ -29,7 +29,7 @@ for (const id of maps === 'all' ? PLAY_MAPS : maps.split(',')) {
   const tr = makeTrack(MAPS[id]), T = buildTerrain(tr, tr.terrainOpts || undefined); tr.rails = new Rails(tr); tr.groundAt = T.heightAt; tr.ground = makeGround(tr, T); tr.obstacles = buildObstacles(tr, T, {});
   const line = racingLine(tr), plan = speedPlan(tr, line);
   for (let g = 0; g < +num; g++) {
-    tr.rails.reset(); const slots = [0, 1, 2, 3].sort(() => rnd() - 0.5), park = [{}, {}, {}, {}];
+    tr.rails.reset(); tr.frost = null; const slots = [0, 1, 2, 3].sort(() => rnd() - 0.5), park = [{}, {}, {}, {}];
     const cars = slots.map((slot, k) => { const c = new Car(), q = gridSpot(tr, slot); { const O = ONE ? K.filter((k) => k !== ONE) : K; c.kind = ONE && !k ? ONE : O[Math.floor(rnd() * O.length)]; } c.abs = c.autoReturn = true; c.meta = { id: (ME && !k ? 'm' : 'a') + k }; c.reset(q.x, q.y, q.heading, q.z); c.hint = q.hint; c.step(0, held, tr); c.stats = new CarStats(); c.boostReset(); c.kind0 = c.kind; return c; });
     const D = cars.map((c, k) => { const d = new Driver(c, tr, line, plan, { seed: k + 1 }), hum = ME && !k; d.setLevel(hum ? 'normal' : level, { fit: !!ME && !hum, cut: hum ? 0 : AI.cut || 0 }); if (hum) { d.factor = ME; d.personal = 1; d.duel = false; } d.react = hum ? 0.3 + rnd() * 0.25 : aiReact(level, rnd); return d; });
     const race = new Race(tr, cars, 2), hit = Array.from({ length: +oops }, (_, k) => 15 + (110 / +oops) * (k + rnd())); let end = Infinity, lead = -1, chg = 0, near = 0, tot = 0;

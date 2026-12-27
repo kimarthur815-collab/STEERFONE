@@ -39,6 +39,18 @@ export function rigidSkin(root) {
   for (const [m, ok] of use) if (ok && !m.userData.rigid) { m.userData.rigid = true; wrap(m, 'b1', (sh) => { for (const [a, b] of RIGID) sh.vertexShader = sh.vertexShader.replace(a, b); }); }
 }
 
+// 3) (v0.251 사용자가 고른 1번 "겨울에서 내 탈것이 까매요") 어두운 맵에서 탈것에만 닿는 은은한 빛: 등을 더 놓으면 모든 재질의 셰이더를 다시 만들어야 해서, 탈것 재질에만 셈 몇 개를 얹음.
+//    보는 쪽에서 비추는 빛 + 하늘에서 내려오는 빛 (제 색 그대로), 둘레는 하늘빛으로 얇게. 세기는 맵마다 (FILL.value 0이면 예전과 똑같은 그림)
+export const FILL = { value: new THREE.Vector3() }, RIM = { value: new THREE.Vector3() };
+export function fillLight(root, k = 1) {
+  const uK = { value: k };
+  root.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) if (m && m.isMeshStandardMaterial && !m.userData.fill) { m.userData.fill = true; wrap(m, 'fl', (sh) => {
+    sh.uniforms.uFillL = FILL; sh.uniforms.uRimL = RIM; sh.uniforms.uFillK = uK;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uFillL, uRimL; uniform float uFillK;').replace('#include <opaque_fragment>', `{ float fnv = saturate( dot( normal, normalize( vViewPosition ) ) ), fup = dot( normal, viewMatrix[ 1 ].xyz ) * 0.5 + 0.5, frm = 1.0 - fnv;
+  vec3 fdc = diffuseColor.rgb; fdc /= max( fdc.r, max( fdc.g, fdc.b ) ) + 0.35; // 어두운 색일수록 더 (하얀 차가 눈보다 밝아지지 않게)
+  outgoingLight += uFillK * ( fdc * uFillL * ( 0.55 * fnv + 0.45 * fup ) + uRimL * ( frm * frm * frm ) * fup ); }\n#include <opaque_fragment>`); }); } });
+}
+
 // 재질에 셰이더 고치기를 하나 더 얹음 (이미 있는 것 다음에)
 function wrap(m, key, fn) {
   const prev = m.onBeforeCompile, own = Object.prototype.hasOwnProperty.call(m, 'customProgramCacheKey'), k0 = m.customProgramCacheKey;

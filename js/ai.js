@@ -16,7 +16,9 @@ export const AI = {
   // (v0.124 사용자 요청 "ai 좀 유저에 맞춰서 난이도 조금 변경되게") 'AI 실력 맞춤'을 켜면(기본): 내가 뒤처지면 AI가 최대 7% 늦추고, 앞서가면 최대 4% 더 따라붙음
   bandBehind: 0.07, bandAhead: 0.04,
   // (v0.124 사용자 요청 "쉬움은 진짜 아예 맞춰주게") 쉬움 + AI 맞춤: 훨씬 세게 — 내가 60m 뒤처지면 AI가 35% 늦춰 기다리고, 앞서면 최대 10% 따라붙어 늘 가까이
-  easyFit: { gap: 60, behind: 0.35, ahead: 0.1 },
+  // (v0.251 사용자가 고른 5번 "쉬움이 아직 어려워요": 서툰 사람(0.74 실력, 사고 3번)이 30판에서 1등 2번 · 꼴찌 14번) 셋이 저마다 나보다 lead m 뒤에 있으려고 함 (출발하고 in초에 걸쳐).
+  //   처음 하는 사람에게는 more m 더 뒤. 이길수록 줄고, 지면 다시 늘어남 (FIT.first → adapt)
+  easyFit: { gap: 60, behind: 0.35, ahead: 0.1, lead: [46, 26, 6], more: 25, in: 10 },
   bandGap: 150, // 플레이어와 이만큼(m) 벌어지면 보정 최대
   // (v0.207 사용자 "더 기다려주게") 보통 + AI 맞춤: 내가 뒤처지면 gap m에서 최대 behind만큼 늦춤 (예전엔 150m에 7% — 어려움은 지금도 그 값). 보통 실력(0.86)이 꼴찌 하는 판 65% → 29%
   //   (v0.210 길을 넓히니 AI끼리 안 막혀서 사람 1등이 17% → 2%로 줄었음 → 80m 대신 50m부터 다 늦춤: 1등 13% · 평균 2.6등)
@@ -29,6 +31,8 @@ export const AI = {
   // (v0.215 사용자가 고른 7번 "AI가 드리프트를 안 함") AI도 코너에 들어설 때 p 확률로 드리프트 (코너 하나에 한 번만 정함, 탈것 여덟 가지 다 — 점수가 한쪽으로 안 쏠리게).
   //   반지름 r m보다 좁은 코너가 len초 뒤에도 이어지고, 앞뒤 gap m 안에 다른 차가 없고, 빠르기가 v(m/s) 사이일 때만. 길어야 max초, 코너가 끝나면 놓음
   drift: { p: 0.4, r: 170, len: 0.8, v: [13, 50], gap: 9, max: 1.2 },
+  // (v0.251 탈것 승률 고르게) AI가 모는 탈것마다 한계 속도 배율: 앞차를 바로 지나가는 능력(글리치·로봇 팔·뺏기·날기)이 없는 셋은 늘 늦게 들어왔음 (평균 2.8등, 나머지 2.3등). 사람 차에는 안 닿음
+  pace: { sport: 1.003, horse: 1.007, bike: 1.003, classic: 0.996, sled: 0.998, runner: 0.998, rc: 0.997, bit: 0.997 },
   margin: 1.4, // 레이싱 라인이 도로 끝에서 떨어지는 거리 (m)
   brake: 10, // 속도 계획에 쓰는 제동 감속 (m/s²)
   // (v0.206 사용자 "1만 일단 고치고": 탈것 승률이 한쪽으로 쏠림) 앞차를 바로 제치는 능력이 없던 셋(need: 있어야 하는 게이지)은 곧은 길에서 옆으로 side m 나가 제침.
@@ -41,17 +45,17 @@ export const AI = {
 
 // (v0.124) 판이 끝날 때마다 AI 실력을 조금씩 맞춤 (혼자 하는 레이스만, 난이도마다 따로 기억)
 //   1등이면 +1%, 꼴찌면 −1.5%, 그 사이는 순위에 따라 비례. 쌓여도 −6% ~ +3% 안 (임시값)
-export const FIT = { key: 'steerfone.aiAdapt', win: 0.01, lose: 0.015, min: -0.06, max: 0.03 };
+export const FIT = { key: 'steerfone.aiAdapt', win: 0.01, lose: 0.015, min: -0.06, max: 0.03, first: { easy: -0.06 }, slow: { easy: 0.5 } }; // (v0.251) first: 아직 그 난이도로 달린 적이 없을 때 — 쉬움은 가장 느긋한 데서 시작 · slow: 이겼을 때 오르는 폭 배율
 const fitStore = () => { try { return JSON.parse(localStorage.getItem(FIT.key) || '{}') || {}; } catch (e) { return {}; } };
-export function loadFit(level) { const v = +fitStore()[level]; return Number.isFinite(v) ? clamp(v, FIT.min, FIT.max) : 0; }
+export function loadFit(level) { const v = +fitStore()[level]; return Number.isFinite(v) ? clamp(v, FIT.min, FIT.max) : FIT.first[level] || 0; }
 // rank: 내 순위 (1부터), of: 달린 차 수 → 바뀐 값 (저장도 함)
-export function fitNext(prev, rank, of) {
+export function fitNext(prev, rank, of, level = '') {
   if (!(of > 1) || !(rank >= 1)) return prev;
   const sc = (of + 1 - 2 * rank) / (of - 1); // 1등 +1 … 꼴찌 −1
-  return clamp(prev + (sc > 0 ? sc * FIT.win : sc * FIT.lose), FIT.min, FIT.max);
+  return clamp(prev + (sc > 0 ? sc * FIT.win * (FIT.slow[level] || 1) : sc * FIT.lose), FIT.min, FIT.max);
 }
 export function fitAfter(level, rank, of) {
-  const v = fitNext(loadFit(level), rank, of);
+  const v = fitNext(loadFit(level), rank, of, level);
   try { const all = fitStore(); all[level] = Math.round(v * 1e4) / 1e4; localStorage.setItem(FIT.key, JSON.stringify(all)); } catch (e) { /* 저장 안 되면 이번만 */ }
   return v;
 }
@@ -146,7 +150,7 @@ export function cutPaths(track) {
 // AI 한 명
 export class Driver {
   constructor(car, track, line, plan, { level = 'normal', seed = 0 } = {}) {
-    this.car = car; this.track = track; this.line = line; this.plan = plan;
+    this.car = car; this.track = track; this.line = line; this.plan = plan; this.spot = Math.max(0, seed - 1) % AI.easyFit.lead.length;
     this.setLevel(level);
     this.personal = 1 + ((seed * 7919) % 7 - 3) * 0.006; // 차마다 아주 조금씩 다르게
     this.side = 0; // 추월하려고 옆으로 비킨 거리 (m)
@@ -154,10 +158,12 @@ export class Driver {
   }
 
   // fit: 'AI 실력 맞춤' 켬 (판 안 보정을 뒤처짐 7%·앞섬 4%로), adapt: 지난 판들로 맞춘 실력 (−0.06 ~ +0.03)
-  setLevel(level, { fit = false, adapt = 0, cut = 0 } = {}) { // cut: 지름길 앞을 지날 때마다 그리로 갈 확률 (게임은 AI.cut)
+  //   spot: 이번 판에 몇 번째 자리(easyFit.lead)를 맡나
+  setLevel(level, { fit = false, adapt = 0, cut = 0, spot = this.spot } = {}) { // cut: 지름길 앞을 지날 때마다 그리로 갈 확률 (게임은 AI.cut)
     this.base = AI.levels[level] || AI.levels.normal;
     this.factor = this.base * (1 + adapt);
     this.fit = fit; this.pass = null; // (새 판: 지난 판에 제치던 차를 잊음)
+    this.lead = AI.easyFit.lead[spot] + AI.easyFit.more * clamp(adapt / FIT.min, 0, 1); this.leadT = 0; // (v0.251 쉬움: 나보다 이만큼 뒤에 m)
     this.duel = this.base > AI.levels.easy; // (v0.206) 다른 AI를 제치려고 함
     this.cutP = cut; this.cut = this.at = null; // (v0.207 지름길) 지금 가는 길 { p, j 지금 칸, slow 서 있은 초, tp } · 갈지 말지 이미 정한 입구
     this.dr = null; this.cor = false; // (v0.215 드리프트) 지금 하는 것 { s 도는 쪽, t 초 } · 이 코너는 이미 정했나
@@ -173,9 +179,9 @@ export class Driver {
     // 실력 × 자동 보정
     const E = this.fit && this.base <= AI.levels.easy ? AI.easyFit : null;
     const W = this.fit && !E && gap < 0 && this.base <= AI.levels.normal ? AI.normalWait : null;
-    const g = clamp(gap / (E ? E.gap : W ? W.gap : AI.bandGap), -1, 1);
+    const lead = E ? this.lead * Math.min(1, (this.leadT += 1 / 240) / E.in) : 0, g = clamp((gap - lead) / (E ? E.gap : W ? W.gap : AI.bandGap), -1, 1);
     const band = 1 + g * (!this.fit ? AI.band : E ? (g < 0 ? E.behind : E.ahead) : W ? W.behind : g < 0 ? AI.bandBehind : AI.bandAhead);
-    const k = Math.min(0.99 * (1 + 0.5 * CHASE.grip * c.chase), this.factor * this.personal * band);
+    const k = Math.min(0.99 * (1 + 0.5 * CHASE.grip * c.chase), this.factor * this.personal * (AI.pace[c.kind] || 1) * band);
     if (E) { const w = this._oops(gap, others, i, v); if (w) { this.dr = null; return w; } }
     if (t.cuts && this.cutP) { const w = this._short(others, v, k, gap); if (w) { this.dr = null; return w; } }
 

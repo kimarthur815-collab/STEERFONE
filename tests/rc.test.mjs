@@ -5,7 +5,7 @@ import { Track } from '../js/track.js';
 import { Rails } from '../js/rails.js';
 import { buildTerrain, makeGround, KIND } from '../js/terrain.js';
 import { Car, RC, collideCars } from '../js/car.js';
-import { racingLine, speedPlan, Driver } from '../js/ai.js';
+import { AI, racingLine, speedPlan, Driver } from '../js/ai.js';
 import { packCar, applyCar } from '../js/online.js';
 
 const tr = new Track(); tr.rails = new Rails(tr);
@@ -74,6 +74,7 @@ for (const [vb, off, yaw] of [[120, 0, 0], [160, 0.7, 0], [95, -0.5, 0], [200, 0
 }
 // 5) AI: RC카 하나와 다른 차 셋이 2분 동안 달림 — 거대화를 쓰고, 한 바퀴 넘게 감
 {
+  for (const k in AI.pace) AI.pace[k] = 1; // (v0.251 탈것마다 AI 빠르기 맞춤은 빼고: 앞차를 따라잡아야 거대화를 씀)
   const ks = ['rc', 'sport', 'classic', 'horse'], cs = ks.map((k) => { const c = new Car(); c.kind = k; return c; });
   cs.forEach((c, i) => put(c, (S0 + Math.round((24 - i * 8) / tr.seg)) % tr.count, 0, i % 2 ? 1.8 : -1.8)); put(cs[0], (S0 - Math.round(16 / tr.seg) + tr.count) % tr.count, 0, -1.8);
   const ds = cs.map((c, i) => new Driver(c, tr, line, plan, { level: 'hard', seed: i })); let dist = 0, jam = 0, last = cs[0].trackS;

@@ -62,7 +62,7 @@ import { rushTime, rushWorld } from './ult/runner.js';
 import { raidTime, raidShip } from './ult/raid.js';
 import { voltTime } from './ult/volt.js';
 import { ULT_VIEW } from './ult/view.js';
-import { UltHud } from './ult/hud.js';
+import { UltHud } from './ult/hud.js'; import { UltWarn } from './ult/warn.js';
 import { UltShow, SKILL_SCENE } from './ult/show.js';
 import { CUTS, Cuts, cutDrive, cutReal } from './ult/cut.js'; // (v0.248 필살기 컷신)
 
@@ -719,7 +719,8 @@ function beginRace(msg, myId) {
   // (v0.124) AI 맞춤은 혼자 하는 레이스만 (온라인·2인용은 모두에게 같은 AI)
   RFIT.on = menu.aifit === 'on' && !online && !split; RFIT.level = msg.level; RFIT.done = false;
   const adapt = RFIT.on ? loadFit(msg.level) : 0;
-  drivers.forEach((d) => { d.setLevel(msg.level, { fit: RFIT.on, adapt, cut: AI.cut }); d.side = 0; d.stuckT = d.backT = 0; });
+  const turn = Math.floor(Math.random() * 3); // (v0.251 쉬움: 가까이 붙는 AI가 판마다 다르게)
+  drivers.forEach((d, k) => { d.setLevel(msg.level, { fit: RFIT.on, adapt, cut: AI.cut, spot: (k + turn) % 3 }); d.side = 0; d.stuckT = d.backT = 0; });
   world.setOpponents(others.length, others.map((c) => c.meta.lv), others.map((c) => c.kind));
   world.setPlayerLivery(player.meta.lv);
   world.setPlayerKind(player.kind);
@@ -2570,6 +2571,12 @@ function cutFilm(W) {
   { const b = Math.max(0, C.back * 1.8 - 0.8), g = W.post.grade.uniforms; W.post.haze.uniforms.uBlur.value *= b; g.uFlash.value *= 0.2 + 0.8 * b; g.uCA.value *= 0.3 + 0.7 * b; } const cp = Math.cos(O.pitch), dx = Math.cos(O.yaw) * cp, dy = Math.sin(O.yaw) * cp, dz = Math.sin(O.pitch), pos = [O.x, O.z, -O.y], D = Math.max(0.9, C.D0 || 5), K = i ? 0 : ((CUT_KEY[MAP.id] ?? 60) + (MAP.id === 'block' ? 70 * (W.lampAmt || 0) : 0)) * (C.c.kind === 'bit' && ['city', 'winter', 'block'].includes(MAP.id) ? 0.2 : 1), l = Math.hypot(dx, dy) || 1;
   return { pos, look: [O.x + dx, O.z + dz, -(O.y + dy)], fov: O.f, roll: O.roll, near: 0.2, hero: C.h && C.h.crowd ? null : [v.x, v.z, -v.y], keep: C.foe ? (C.foe === player ? 0 : others.indexOf(C.foe) + 1) : -1, dof: C.dof, whip: wh, key: K ? { pos: [O.x - (dy / l) * 0.28 * D, O.z + 0.32 * D, -(O.y + (dx / l) * 0.28 * D)], to: [O.x + dx * D, O.z + dz * D, -(O.y + dy * D)], i: K * (D / 7.5) ** 2, k: 1 - C.back } : null };
 }
+// (v0.251 사용자가 고른 4번) 필살기를 아직 한 번도 안 써 본 기기: 다 차면 게이지 옆에 쓰는 법. 한 번 쓰면 다시는 안 나옴 (2P는 따로 셈)
+const UKN = { key: ['steerfone.ultUsed', 'steerfone.ultUsed2'], v: [null, null] };
+const ultKnown = (i) => { if (UKN.v[i] === null) { try { UKN.v[i] = localStorage.getItem(UKN.key[i]) === '1'; } catch (e) { UKN.v[i] = false; } } return UKN.v[i]; };
+const ultLearn = (i) => { UKN.v[i] = true; try { localStorage.setItem(UKN.key[i], '1'); } catch (e) { /* 저장 안 되는 브라우저 */ } };
+const ultHow = (key) => (key ? ko`${key === "'" ? ko('따옴표') : key}를 누르면 써요` : SOLO.on ? ko('누르면 써요') : ko('폰의 동그라미를 누르면 써요'));
+const UWN = [new UltWarn(), new UltWarn()]; // (v0.251 사용자가 고른 2번) 뒤에서 오는 남의 필살기
 const ULT_OK = { ok: ultRuns }, ultMore = (c) => (ULT[c.kind].more && ultOn(c) ? ULT[c.kind].more(c, race ? allCars : SOLO_CAR, track, race ? ULT_OK : null) : 0); // 쓰는 동안 한 번 더 누를 수 있나 (0 아니오 · 1 예 · 2 지금이 좋음)
 function ultHud(dt) {
   if (!ULTS.on) return;
@@ -2577,7 +2584,9 @@ function ultHud(dt) {
   [player, two ? p2car : null].forEach((c, i) => {
     let H = ULTS.hud[i]; const show = run && !!c && !!c.ult && ultHas(c) && !(race && race.racer(c).done) && !(c.bomb && c.bomb.t > 0.3) && !(c.raid && c.raid.t > 0.3) && !(c.volt && c.volt.ph >= 2) && !UCH[i]; // (1인칭으로 보는 동안은 계기판을, 위에서 보는 동안은 전투기를, 앞에서 보는 동안은 RC카를 안 가리게)
     if (!H) { if (!show) return; H = ULTS.hud[i] = new UltHud(i, i ? doUlt2 : doUlt); }
-    H.draw(show ? c : null, dt, { key: padL(i) ? padL(i).y : SOLO.on || (two ? (i ? p2Phone() : p1Phone()) : !kbMode) ? '' : i ? "'" : 'G', dur: show ? ULT[c.kind].dur : 1, name: show ? ultName(c.kind) : '', no: show && !!ULT[c.kind].aim && !ULT[c.kind].free && !c.ult.aim, more: show ? ultMore(c) : 0, act: show && ULT[c.kind].act ? ULT[c.kind].act() : '', full: () => { sfx.play('ult-full', MIX.ultFull, 1, two ? (i ? 0.55 : -0.55) : 0); if (!i) buzz([45, 60, 45, 60, 160]); } });
+    const key = padL(i) ? padL(i).y : SOLO.on || (two ? (i ? p2Phone() : p1Phone()) : !kbMode) ? '' : i ? "'" : 'G'; if (show && ultOn(c) && !ultKnown(i)) ultLearn(i);
+    const N = UWN[i], n0 = N.n, warn = show && race && !paused ? N.tick(c, allCars, track, dt, ultRuns) : N.kind; if (N.n !== n0) (i ? buzz2 : buzz)([70, 50, 70]);
+    H.draw(show ? c : null, dt, { key, warn, warnName: ultName(warn), warnN: N.n, tip: show && !ultKnown(i) ? ultHow(key) : '', dur: show ? ULT[c.kind].dur : 1, name: show ? ultName(c.kind) : '', no: show && !!ULT[c.kind].aim && !ULT[c.kind].free && !c.ult.aim, more: show ? ultMore(c) : 0, act: show && ULT[c.kind].act ? ULT[c.kind].act() : '', full: () => { sfx.play('ult-full', MIX.ultFull, 1, two ? (i ? 0.55 : -0.55) : 0); if (!i) buzz([45, 60, 45, 60, 160]); } });
   });
 }
 

@@ -7,7 +7,7 @@ import { buildCircuit, gantrySpan } from './env/circuitview.js';
 import { Sky } from './env/sky.js';
 import { Ocean } from './env/ocean.js';
 import { makeGroundMaterial } from './env/ground.js';
-import { bakeNoise, noiseTex, rigidSkin } from './env/fast.js';
+import { bakeNoise, noiseTex, rigidSkin, fillLight, FILL, RIM } from './env/fast.js';
 import { Post } from './env/post.js';
 import { lightAt, exposureFor, nightFor, fixSun, setDay } from './env/daytime.js';
 import { DESERT, desertProps, desertSide } from './desert.js';
@@ -801,6 +801,7 @@ export class World {
     rigidSkin(g); // (v0.139 사람을 태우기 전에)
     g.setLivery(lv); g.userData.lv = lv;
     if (this.riderKit) g.setRider(this.riderKit, lv); // (v0.095)
+    fillLight(g); // (v0.251)
     // v0.034: 부서진 모습 (보닛 등이 떨어지면 몸통 안쪽이 보이니 칠은 양면)
     models[0].paint.side = THREE.DoubleSide;
     g.userData.look = new DamageLook(models);
@@ -818,6 +819,7 @@ export class World {
     const g = new Kind(kit); rigidSkin(g);
     g.setLivery(lv); g.userData.lv = lv;
     if (this.riderKit && g.setRider) g.setRider(this.riderKit, lv);
+    fillLight(g, Kind === BitCar ? 0.3 : 1); // (v0.251 8비트는 원래 밝음)
     g.setLodK(this._lodK || 1000);
     g.userData.spin = 0;
     g.visible = false;
@@ -1746,7 +1748,7 @@ export class World {
     this._flash = (this._flash || 0) * Math.exp(-fdt * CF2.flashFade);
     this._ca = (this._ca || 0) * Math.exp(-fdt * CF2.caFade);
     const gu = this.post.grade.uniforms;
-    gu.uFlash.value = this._flash > 0.003 ? this._flash : 0; if (this.city) gu.uFlash.value = 0; // (도시는 어두워서 번쩍이 화면을 뿌옇게 만들어 끔)
+    gu.uFlash.value = this._flash > 0.003 && !(this.city || this.winter || this.block) ? this._flash : 0; // (도시는 어두워서 번쩍이 화면을 뿌옇게 만들어 끔 · v0.251 겨울과 네모 세상도: 밝기 40이던 화면이 한 장에 200까지 하얘졌음)
     gu.uCA.value = this._ca > 0.003 ? this._ca : 0;
   }
 
@@ -2098,6 +2100,7 @@ export class World {
     const x = Math.min(1, Math.max(0, (e0 - light.el) / (e0 - e1)));
     const amt = (this.lampAmt = this.lampsOff ? 0 : this.winter ? 1 : x * x * (3 - 2 * x)); // (v0.071 처음 화면은 끔 — 사용자 요청)
     this.headlight.intensity = this.spotI(LAMPS.spot * amt); // (v0.098 탈것 고르기: 이 등 하나를 무대 조명으로 — 등을 더 만들면 셰이더를 다시 만들어야 해서)
+    if (this.winter && !this.pick) { FILL.value.fromArray(NIGHT.fill.body); RIM.value.fromArray(NIGHT.fill.rim); } else { FILL.value.setScalar(0); RIM.value.setScalar(0); } // (v0.251 겨울밤엔 탈것에만 은은한 빛)
     // 빛 웅덩이: 내 차 + AI 차 (차 앞 끝 위치, 앞 방향)
     const P = this.lampU.uLampP.value, D = this.lampU.uLampD.value;
     const cars = [this.rigs && this.rigs.length > 1 && this.rigIdx !== 0 ? this.rigs[0].car : this.car, ...this.opponents]; // (2인용: 헤드라이트 웅덩이는 1P 차)

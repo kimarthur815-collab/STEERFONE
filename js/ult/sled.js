@@ -34,7 +34,7 @@ export function iceAll(cars, track, dt, o) {
   const F = track && track.frost; if (!F) return; F.t += dt; const on = F.on;
   for (const c of cars) {
     const k = on && !c.out && !c.gone && c.kind !== 'sled' && !(c.z - track.z[c.hint < 0 ? 0 : c.hint] > 0.6) ? F.k(c.hint) : 0; c.iceU = k;
-    if (k > 0.5 && !c.remote && c.stats) { const by = F.by[c.hint]; if (by && by !== c && by.meta) c.stats.contact(by.meta.id, o.t); } // (얼음에서 미끄러져 박은 것은 얼린 사람 몫)
+    if (k > 0.5 && !c.remote && c.stats) { const by = F.by[c.hint]; if (by && by !== c && by.meta) { c.stats.contact(by.meta.id, o.t); const U = by.ult; if (U && (c._icU !== U || c._icN !== U.n)) { c._icU = U; c._icN = U.n; c.stats.bother(by.meta.id); } } } // (얼음에서 미끄러져 박은 것은 얼린 사람 몫)
   }
 }
 export function iceAi(c, cars, track) { const L = track.length; for (const e of cars) { if (e === c || e.gone || e.dmg.dead || e.kind === 'sled') continue; let d = e.trackS - c.trackS; d = Math.abs(d - Math.round(d / L) * L); if (d > ICE.ai[0] && d < ICE.ai[1]) return 1; } return 0; }

@@ -51,7 +51,7 @@ export function rushAll(cars, track, dt, o) {
   let any = null; for (const c of cars) if (c.rush) (any || (any = [])).push(c);
   if (!any) { for (const c of cars) if (c.slowK !== 1) c.slowK = c.coldK = 1; return; }
   for (const e of any) { // 누가 걸렸나 (0.1초마다 봄, 온라인 남의 차는 그 기기가 정한 대로) · 아무도 안 걸렸으면 나도 안 느려짐
-    const S = e.rush; if ((S.ck -= dt) <= 0) { S.ck = 0.1; for (const c of cars) if (!c.rush && !c.gone && !S.who.has(c) && (c.remote ? c.coldOn : rushSees(c, e, track))) S.who.set(c, 0); }
+    const S = e.rush; if ((S.ck -= dt) <= 0) { S.ck = 0.1; for (const c of cars) if (!c.rush && !c.gone && !S.who.has(c) && (c.remote ? c.coldOn : rushSees(c, e, track))) { S.who.set(c, 0); if (!c.remote && c.stats && e.meta) c.stats.bother(e.meta.id); } }
     let on = 0; for (const [c, t] of S.who) { S.who.set(c, t + dt); if (!c.gone) on = 1; } S.me += clamp(on - S.me, -dt / RUSH.out, dt / RUSH.in);
   }
   for (const c of cars) {

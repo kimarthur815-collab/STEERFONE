@@ -201,3 +201,14 @@ console.log('score ok', SCORE.pos.join('/'));
   assert.equal(clock(119.97), '2:00.0'); assert.equal(clock(59.996, 2), '1:00.00'); assert.equal(clock(83.456, 2), '1:23.46'); assert.equal(clock(5.04), '0:05.0');
   console.log('시간 글 ok');
 }
+// (v0.251) 최고 속도는 필살기를 쓰는 동안 안 셈 · 부수지 않고 방해한 것도 '방해한 정도'에
+{
+  const st = new CarStats(), car = { u: 50, v: 0, x: 0, y: 0, teleported: 0, dmg: { hp: 100, dead: false }, ult: { t: 0, n: 0 } }; let t = 0; const run = (n) => { for (let i = 0; i < n; i++) st.update(1 / 60, car, (t += 1 / 60)); };
+  run(5); car.u = 110; car.ult.t = 3; run(5); assert.ok(Math.abs(st.top - 180) < 1e-9, `필살기 동안 ${st.top}`); car.ult.t = 0; car.volt = {}; run(5); assert.ok(Math.abs(st.top - 180) < 1e-9); car.volt = null; car.u = 55; run(5); assert.ok(Math.abs(st.top - 198) < 1e-9);
+  car.arm = { ph: 1 }; car.u = 70; run(30); car.arm.ph = 2; run(60); assert.ok(Math.abs(st.top - 198) < 1e-9, '로봇 팔에 끌려간 빠르기'); car.arm = null; car.u = 56; run(120); assert.ok(Math.abs(st.top - 201.6) < 1e-9);
+  st.bother('r'); st.bother('r'); st.bother('s'); st.bother(null); assert.deepEqual(st.pack().pest, { r: 2, s: 1 }); st.finish(); st.bother('r'); assert.equal(st.pest.r, 2, '들어온 뒤엔 안 셈');
+  const mk = (id, order, stats) => ({ id, name: id, num: 1, color: '#fff', order, finished: true, best: null, stats: { top: 0, drift: { pts: 0, sec: 0, deg: 0 }, jump: 0, cut: 0, clean: 0, taken: 0, recv: {}, deaths: [], react: null, jumped: false, ...stats } });
+  const res = scoreRace([mk('r', 1, {}), mk('s', 2, {}), mk('v', 3, { pest: { r: 2, s: 1 }, recv: { s: 10 } })], 5000), R = Object.fromEntries(res.rows.map((r) => [r.id, r]));
+  assert.equal(R.r.pts.dealt, 2 * SCORE.pest); assert.equal(R.r.val.dealt, '2번 방해'); assert.equal(R.s.pts.dealt, 30 + SCORE.pest); assert.equal(R.s.val.dealt, '10%, 1번 방해'); assert.equal(R.v.val.dealt, '0%');
+  console.log('방해 ok');
+}

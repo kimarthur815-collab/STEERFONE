@@ -103,7 +103,7 @@ def scenario(g, errs, name, mode, setv, mp=None, secs=300, wild=0.25, tips=False
         if r + 1 < rounds: g.evaluate("""async () => { const B = BF, S = B.S, w = (ms) => new Promise((r) => setTimeout(r, ms)); const b = [...document.querySelectorAll('#scBtns button')].find((e) => B.vis(e)); b.click(); for (let i = 0; i < 1500 && !['grid', 'race'].includes(S.mode); i++) { B.step(1, { idle: true }); await w(8); } }""")
     return out
 
-BACK = """async () => { const B = BF, S = B.S, w = (ms) => new Promise((r) => setTimeout(r, ms)); for (let k = 0; k < 6 && S.mode !== 'menu'; k++) { const b = ['scMenu', 'pzMenu', 'menuBtn', 'finMenuBtn'].map((i) => document.getElementById(i)).find((e) => e && B.vis(e)); if (b) b.click(); for (let i = 0; i < 20 && S.mode !== 'menu'; i++) { B.step(1, { idle: true }); await w(5); } } return S.mode; }"""
+BACK = """async () => { const B = BF, S = B.S, w = (ms) => new Promise((r) => setTimeout(r, ms)), vis = () => ['scMenu', 'pzMenu', 'menuBtn', 'finMenuBtn'].map((i) => document.getElementById(i)).find((e) => e && B.vis(e)); for (let k = 0; k < 8 && S.mode !== 'menu'; k++) { B.step(30 * 60, { idle: true, until: () => S.mode === 'menu' || !!vis() }); const b = vis(); if (b) b.click(); for (let i = 0; i < 60 && S.mode !== 'menu'; i++) { B.step(1, { idle: true }); await w(5); } } return S.mode; }"""
 
 
 if __name__ == '__main__':

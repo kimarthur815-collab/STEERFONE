@@ -57,7 +57,7 @@ with sync_playwright() as p:
         if md == 'menu' and KIND == 'online' and i == 1 and R.random() < 0.25: x = 3
         if R.random() < 0.02 and KIND != 'phone': pg.evaluate("() => { if (['race', 'free'].includes(__sf.mode)) { __sf.SLOWQ.want = 'mid'; __sf.world.Q = { ...__sf.world.Q, name: 'mid' }; } }")  # (v0.249 느렸던 척: 메뉴에서 '그래픽을 낮출까요')
         try:
-            if x == 3: act = '준비'; pg.evaluate("() => { const $ = (i) => document.getElementById(i); if (__sf.PK.on) $('pkNext').click(); else if ($('startBtn').getClientRects().length) $('startBtn').click(); }")
+            if x == 3: act = '준비'; pg.evaluate("() => { const $ = (i) => document.getElementById(i), L = $('load'); if (!L.hidden && !L.classList.contains('done')) return; /* (맵 사진에 덮인 동안은 사람이 못 누름) */ if (__sf.PK.on) $('pkNext').click(); else if ($('startBtn').getClientRects().length) $('startBtn').click(); }")
             elif x == 2:
                 act = '바로 시작'; pg.evaluate("(m) => { const hit = (e) => { if (!e || !e.getClientRects().length) return false; const q = e.getBoundingClientRect(), t = document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2); if (!t || !(t === e || e.contains(t))) return false; e.click(); return true; }, $ = (i) => document.getElementById(i); hit($('startBtn')); hit($('rlOk')); for (let k = 0; k < 2; k++) hit($('pkNext')); if (__sf.MP.gp) { for (const c of document.querySelectorAll('#mapCards .mapcard')) if ($('mapGo').disabled) c.click(); hit($('mapGo')); } else hit(document.querySelector(`#mapCards [data-map=${m}]`)); }", R.choice(['coast', 'desert', 'winter', 'city', 'block']))
             elif x < 0.55:

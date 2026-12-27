@@ -14,17 +14,17 @@ import { VOLT, voltStart, voltStep, voltEnd, voltStop, voltAi, voltNo, voltAgain
 import { MORPH, morphStart, morphStep, morphEnd, morphStop, morphAi, canThrow, morphThink, throwTarget, throwClear, carriedPlace, carried, ultBusy } from './classic.js';
 export { ultBusy };
 
-// cost: 다 차는 데 드는 점수 (사용자 "사기성에 따라 게이지 바뀌게": tools/dev/ultpower.mjs로 잰 세기 차례 — 20초 뒤 남들과 벌어진 거리 + 깎은 내구도) · dur: 켜져 있는 초 · start/step/end/ai: 켜는 순간 · 켜져 있는 동안 물리 스텝마다 · 끝날 때 · AI가 지금 쓰면 좋은지 0~1
+// cost: 다 차는 데 드는 점수 (사용자 "사기성에 따라 게이지 바뀌게": tools/dev/ultpower.mjs로 잰 세기 차례 — 20초 뒤 남들과 벌어진 거리 + 깎은 내구도. v0.251 여덟 탈것의 승률이 고르게 다시 맞춤) · dur: 켜져 있는 초 · start/step/end/ai: 켜는 순간 · 켜져 있는 동안 물리 스텝마다 · 끝날 때 · AI가 지금 쓰면 좋은지 0~1
 //   no: 지금은 못 쓰는 까닭 (''이면 쓸 수 있음 — 못 쓰면 게이지는 그대로) · aim: 노리는 상대 (표시용) · free: 노리는 상대가 없어도 쓸 수 있음 · again: 쓰는 동안 한 번 더 누르면 · more: 지금 그럴 수 있나 (0 아니오 · 1 예 · 2 지금이 좋음) · act: 그 이름 · mark: 그때 노리는 상대 (표시용) · think: 쓰는 동안 AI가 할 일 (0.1초마다) · past: 부서진 뒤에도 마저 이어감 · stop: 완주·탈락한 뒤에도 하던 걸 마저 끝내야 하면 true (떠 있으면 내려앉고, 폭주 중이면 줄이고 — 없거나 false면 바로 끝)
 export const ULT = {
-  sport: { name: () => ko('불길'), cost: 95, dur: FIRE.dur, start: fireStart, step: fireStep, ai: fireAi },
-  horse: { name: () => ko('말 떼'), cost: 110, dur: HERD.dur, start: herdStart, step: herdStep, end: herdEnd, ai: herdAi },
-  sled: { name: () => ko('빙판'), cost: 115, dur: ICE.dur, start: iceStart, step: iceStep, ai: iceAi },
-  classic: { name: () => ko('변신'), cost: 175, dur: MORPH.dur, start: morphStart, step: morphStep, end: morphEnd, stop: morphStop, ai: morphAi, mark: (c, cars, track, o) => (canThrow(c, cars, track, o) ? throwTarget(c, cars, track, o && o.ok) : null), think: morphThink }, // (v0.247 던지기는 로봇 팔 단추로)
-  bike: { name: () => ko('오토바이 날리기'), cost: 105, dur: EJECT.dur, start: ejectStart, step: ejectStep, end: ejectEnd, stop: ejectStop, ai: ejectAi, no: ejectNo, aim: (c, cars, track, o) => ejectTarget(c, cars, track, o), free: true },
-  runner: { name: () => ko('잔상'), cost: 125, dur: RUSH.dur, start: rushStart, step: rushStep, end: rushEnd, stop: rushStop, ai: rushAi },
-  bit: { name: () => ko('슈팅 모드'), cost: 175, dur: RAID.dur, start: raidStart, step: raidStep, end: raidEnd, stop: raidStop, ai: raidAi, no: raidNo },
-  rc: { name: () => ko('배터리 과충전'), cost: 150, dur: VOLT.dur, start: voltStart, step: voltStep, end: voltEnd, stop: voltStop, ai: voltAi, no: voltNo, again: voltAgain, more: voltMore, act: () => ko('눌러서 터뜨리기'), past: voltPast },
+  sport: { name: () => ko('불길'), cost: 82, dur: FIRE.dur, start: fireStart, step: fireStep, ai: fireAi },
+  horse: { name: () => ko('말 떼'), cost: 95, dur: HERD.dur, start: herdStart, step: herdStep, end: herdEnd, ai: herdAi },
+  sled: { name: () => ko('빙판'), cost: 105, dur: ICE.dur, start: iceStart, step: iceStep, ai: iceAi },
+  classic: { name: () => ko('변신'), cost: 185, dur: MORPH.dur, start: morphStart, step: morphStep, end: morphEnd, stop: morphStop, ai: morphAi, mark: (c, cars, track, o) => (canThrow(c, cars, track, o) ? throwTarget(c, cars, track, o && o.ok) : null), think: morphThink }, // (v0.247 던지기는 로봇 팔 단추로)
+  bike: { name: () => ko('오토바이 날리기'), cost: 84, dur: EJECT.dur, start: ejectStart, step: ejectStep, end: ejectEnd, stop: ejectStop, ai: ejectAi, no: ejectNo, aim: (c, cars, track, o) => ejectTarget(c, cars, track, o), free: true },
+  runner: { name: () => ko('잔상'), cost: 115, dur: RUSH.dur, start: rushStart, step: rushStep, end: rushEnd, stop: rushStop, ai: rushAi },
+  bit: { name: () => ko('슈팅 모드'), cost: 195, dur: RAID.dur, start: raidStart, step: raidStep, end: raidEnd, stop: raidStop, ai: raidAi, no: raidNo },
+  rc: { name: () => ko('배터리 과충전'), cost: 160, dur: VOLT.dur, start: voltStart, step: voltStep, end: voltEnd, stop: voltStop, ai: voltAi, no: voltNo, again: voltAgain, more: voltMore, act: () => ko('눌러서 터뜨리기'), past: voltPast },
 };
 // 1초마다 저절로 [1등, 꼴찌] · 추월 (같은 차는 wait초에 한 번) · 드리프트 (미끄러지며 돈 굽이 1°에 turn × 평가마다 — v0.235 사용자 "그냥 대충 왼오로 드리프트 마구하면 궁이 차는 문제": 예전엔 평가 한 번마다 4·8·14점이라 곧은 길에서 흔들기만 해도 1분에 두세 번 찼음) · 점프대 · 지름길 [줄인 1m에, 최대] · 깎은 내구도 1%에 · 완전히 부숨
 export const FILL = { time: [0.45, 1.2], pass: 12, wait: 20, gap: 1.5, early: 4, drift: { turn: 0.08, GOOD: 0.5, GREAT: 1, PERFECT: 1.4 }, jump: 8, cut: [0.1, 15], dealt: 0.6, kill: 25 };

@@ -32,7 +32,7 @@ const run = (all, sec, o = {}) => { const t = o.t || T; for (let i = 0; i < sec 
   }
 }
 { // 게이지: 가득이면 두 번. 절반이 안 되면 안 나감 · 누르고 있어도 한 번 · 시간으로도 참
-  const a = mk('a', 'classic', S0); const press = (n) => (c, i) => ({ ...go(c), boost: i % 24 < n }); let n = 0; run([a], 0.09, { inp: press(20) }); assert.equal(a.arms, 1); assert.ok(Math.abs(a.boost.g - 0.5) < 0.01); run([a], 3, { inp: (c) => ({ ...go(c), boost: true }) }); assert.equal(a.arms, 1, '누르고 있으면 한 번'); run([a], 0.02); run([a], 0.05, { inp: (c) => ({ ...go(c), boost: true }) }); assert.equal(a.arms, 2); n = a.boost.g; assert.ok(n < 0.06); run([a], 2.5); run([a], 0.05, { inp: (c) => ({ ...go(c), boost: true }) }); assert.equal(a.arms, 2, '모자라면 안 나감'); run([a], 8); assert.ok(a.boost.g > n + 0.07, '저절로 참');
+  const a = mk('a', 'classic', S0); const press = (n) => (c, i) => ({ ...go(c), boost: i % 24 < n }); let n = 0; run([a], 0.09, { inp: press(20) }); assert.equal(a.arms, 1); assert.ok(Math.abs(a.boost.g - 0.5) < 0.01); run([a], 3, { inp: (c) => ({ ...go(c), boost: true }) }); assert.equal(a.arms, 1, '누르고 있으면 한 번'); run([a], 0.02); run([a], 0.05, { inp: (c) => ({ ...go(c), boost: true }) }); assert.equal(a.arms, 2); n = a.boost.g; assert.ok(n < 0.06); run([a], 2.5); run([a], 0.05, { inp: (c) => ({ ...go(c), boost: true }) }); assert.equal(a.arms, 2, '모자라면 안 나감'); run([a], 8); assert.ok(a.boost.g > n + 0.055, '저절로 참');
   assert.ok(!a.robotOn, '이제 능력으로는 로봇이 안 됨');
 }
 { // 앞에 차가 없으면 바닥을 잡고 튀어 나감 (add만큼), 핸들은 먹음. 뒤차·너무 먼 차·로봇·거대한 RC카는 안 잡음

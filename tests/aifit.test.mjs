@@ -17,6 +17,7 @@ import { racingLine, speedPlan, Driver, AI, FIT, fitNext, loadFit } from '../js/
   let v = 0; for (let k = 0; k < 20; k++) v = fitNext(v, 1, 4);
   assert.equal(v, FIT.max, '계속 이겨도 +3%까지만');
   assert.equal(loadFit('normal'), 0, '저장이 없으면 0 (노드엔 localStorage 없음)');
+  assert.ok(near(fitNext(0, 1, 4, 'easy'), FIT.win / 2) && near(fitNext(0, 4, 4, 'easy'), -FIT.lose), '쉬움은 이겨도 천천히 오름 (v0.251)');
 }
 
 // 2) 판 안: 같은 AI를 40초 달려 본 거리
@@ -45,10 +46,15 @@ const run = (gap, opt, level = 'normal') => {
 }
 // 3) 쉬움 + 맞춤: 내가 뒤처지면 확 늦춰 기다리고, 앞서면 따라붙음 (보통보다 훨씬 셈)
 {
-  const even = run(0, { fit: true }, 'easy'), behind = run(-100, { fit: true }, 'easy'), old = run(-100, {}, 'easy'), ahead = run(100, { fit: true }, 'easy');
+  const o = { fit: true, spot: 2 }, even = run(0, o, 'easy'), behind = run(-100, o, 'easy'), old = run(-100, {}, 'easy'), ahead = run(100, o, 'easy'); // (spot 2: 가장 가까이 붙는 AI)
   console.log(`  쉬움 40초: 같이 ${even.toFixed(0)}m · 내가 뒤처짐 ${behind.toFixed(0)}m (맞춤 끔 ${old.toFixed(0)}m) · 내가 앞섬 ${ahead.toFixed(0)}m`);
   assert.ok(behind < even * 0.8, '쉬움: 뒤처지면 20% 넘게 늦춤');
   assert.ok(ahead > even * 1.04, '쉬움: 앞서면 따라붙음');
+  // (v0.251) 셋이 저마다 나보다 조금씩 뒤에 있으려고 하고, 처음 하는 사람에게는 더 뒤에. 그래도 멀리 앞서면 똑같이 따라붙음
+  const mid = run(0, { ...o, spot: 1 }, 'easy'), last = run(0, { ...o, spot: 0 }, 'easy'), first = run(0, { ...o, adapt: FIT.min }, 'easy'), far = run(160, { ...o, spot: 0 }, 'easy');
+  console.log(`  쉬움 나란히 달릴 때 40초: 붙는 AI ${even.toFixed(0)}m · 가운데 ${mid.toFixed(0)}m · 맨 뒤 ${last.toFixed(0)}m · 처음 하는 사람에게 ${first.toFixed(0)}m`);
+  assert.ok(mid < even * 0.98 && last < mid * 0.98 && first < even * 0.93 && far > even * 1.04);
+  assert.equal(loadFit('easy'), FIT.min, '쉬움은 처음에 가장 느긋하게'); assert.equal(loadFit('hard'), 0);
 }
 // 4) (v0.207 사용자 "더 기다려주게") 보통: 80m 뒤처지면 20% 넘게 늦춤. 어려움은 예전 그대로 조금만
 {
@@ -64,7 +70,7 @@ const crash = (kind, level, fit = true) => {
   const me = new Car(), c = new Car(), K = [me, c]; c.kind = kind;
   K.forEach((o, k) => { o.meta = { id: k ? 'a0' : 'me' }; o.abs = o.autoReturn = true; o.reset(tr.x[4 * k], tr.y[4 * k], Math.atan2(tr.ty[4 * k], tr.tx[4 * k]), tr.z[4 * k]); o.hint = 4 * k; });
   const D = K.map((o, k) => new Driver(o, tr, line, plan, { seed: k })), P = [0, 0], last = [0, 0], h = 1 / 240, out = { stop: 0, far: 0, near: -1e9, back: 1e9, tp: 0 };
-  D[0].setLevel('normal'); D[1].setLevel(level, { fit });
+  D[0].setLevel('normal'); D[1].setLevel(level, { fit, spot: 2 });
   for (let t = 0; t < 40; t += h) {
     K.forEach((o, k) => { const crashed = !k && t > 12 && t < 17; if (crashed) o.u = o.v = o.r = 0; o.step(h, crashed ? { steer: 0, gas: 0, brake: 1, hold: true } : D[k].control(k ? P[0] - P[1] : 0, K), tr); D[k].watchdog(h, t);
       let ds = o.trackS - last[k]; ds -= Math.round(ds / tr.length) * tr.length; P[k] += ds; last[k] = o.trackS; });

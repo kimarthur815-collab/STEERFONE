@@ -11,7 +11,7 @@ export const SCORE = {
   // (v0.238 사용자가 고른 2번) 1위 500 → 650: 필살기로 남을 부순 점수가 커져서 1등으로 들어와도 셋 중 한 번(169판 중 54판)은 우승을 놓쳤음 → 다섯 판에 한 번쯤. 결승선을 못 넘은 차는 순위 점수가 없고 우승도 못 함
   pos: [650, 350, 225, 125], // 순위 (가장 큰 항목. v0.207 사용자 "순위점수 반으로": 1000·700·450·250이었는데, 먼저 들어온 차가 점수에서 거의 안 져서 발표가 싱거웠음)
   start: [150, 100, 60, 30], jumpStart: 150, // (v0.051 사용자 결정 '반응 순서대로') 빠른 출발: 반응이 빠른 차례대로, 부정 출발은 빼기 (js/start.js)
-  top: { from: 100, k: 2, max: 360 }, // 최고 속도: 시속 100km 넘은 만큼 × 2
+  top: { from: 100, k: 2, max: 360 }, // 최고 속도: 시속 100km 넘은 만큼 × 2 (v0.251 필살기와 로봇 팔로 낸 빠르기는 안 셈: RC카는 시속 400km로 폭주해서 이 항목만으로 남보다 150점을, 클래식은 앞차에 끌려가서 70점을 더 받았음)
   lap: [200, 130, 70, 30], // 가장 빠른 바퀴: 빠른 차례대로
   drift: { minDeg: 10, endDeg: 6, endT: 0.35, minKmh: 30, base: 8, k: 0.05, max: 400, // 한 번 드리프트: (옆으로 미끄러진 각 − 8°) × 속도(m/s) × 초 × 0.05 (v0.209 누르는 동안 버티게 바뀌어 길게 하기 쉬워진 만큼 0.1 → 0.05)
   // (v0.060 사용자 요청 "드리프트 하는 거에 따라 bad·great·perfect, 잘하면 점수 높게" — 사용자 결정: 점수 + 깔끔함, PERFECT ×2 · GREAT ×1.5 · GOOD ×1 · BAD 0)
@@ -25,7 +25,8 @@ export const SCORE = {
   //   건너뛴 코스 거리 − 실제로 간 거리 = 줄인 거리 (min m 넘을 때만, 건너뛴 게 코스의 skip배 넘으면 지름길로 안 봄 — 거꾸로 간 것과 헷갈리지 않게). 복귀하면 없던 걸로
   cut: { k: 2, max: 300, min: 10, road: 1.5, skip: 0.45 },
   clean: { k: 300 }, // 깨끗한 주행: 벽·차에 안 부딪히고 달린 가장 긴 거리 ÷ 레이스 거리 × 300
-  dealt: { k: 3, max: 500 }, // 부순 정도: 남의 차 내구도를 깎은 % × 3
+  dealt: { k: 3, max: 500 }, // 방해한 정도: 남의 차 내구도를 깎은 % × 3
+  pest: 40, // + 부수지 않고 방해한 한 번마다 (v0.251 탈것 뺏기 · 잔상으로 느리게 하기 · 얼음에 미끄러뜨리기 — 마라토너와 썰매는 남을 못 부숴서 이 항목이 늘 0점이었음)
   kill: 250, // 완전히 부순 차 한 번마다
   taken: { k: 3, max: 300 }, // 깎인 내구도 % × 3 (빼기)
   broken: 150, // 완전히 부서질 때마다 (빼기) — (v0.110 사용자 결정 '부서질 때마다 −150', 예전엔 리타이어 한 번 −400)
@@ -36,7 +37,7 @@ export const SCORE = {
 export class CarStats {
   constructor() { this.reset(); }
   reset() {
-    this.top = 0; // 최고 속도 (km/h, 바퀴로 달릴 때)
+    this.top = 0; this.pull = 0; // 최고 속도 (km/h, 바퀴로 제 힘으로 달릴 때) · 끌려가서 빨라진 것이 가라앉는 초
     this.drift = { pts: 0, sec: 0, deg: 0 }; // 가장 멋진 드리프트
     this.cur = null; // 지금 드리프트 { pts, sec, deg, low }
     this.jump = 0; this.air = null; // 가장 긴 점프 (m), 지금 공중 { x, y, t }
@@ -44,6 +45,7 @@ export class CarStats {
     this.clean = 0; this.run = 0; // 깨끗한 주행: 가장 긴 거리, 지금 이어지는 거리 (m)
     this.taken = 0; this.hp = 100; // 깎인 내구도 (%, 수리한 건 안 빼 줌)
     this.recv = {}; // 남의 차 id → 그 차 때문에 닳은 %
+    this.pest = {}; // (v0.251) 남의 차 id → 그 차가 부수지 않고 나를 방해한 횟수
     this.by = null; this.byT = -1e9; // 마지막으로 부딪힌 남의 차·때
     this.deaths = []; this.deadNow = false; // (v0.110) 완전히 부서진 때마다 { t, by 그 차 때문이면 그 차 id } · 지금 부서져 있나
     this.tp = null; // 복귀 횟수 (복귀하면 깨끗한 주행이 끊김)
@@ -58,6 +60,12 @@ export class CarStats {
 
   // 남의 차(id)와 부딪힘 (t = 레이스 시간)
   contact(id, t) { if (!this.done) { this.by = id; this.byT = t; } }
+
+  // (v0.251) 닳지는 않았지만 남의 차(id)에게 당함: 탈것을 뺏김 · 잔상에 느려짐 · 얼음에 미끄러짐
+  bother(id) { if (this.done || this.deadNow || id == null) return; this.pest[id] = (this.pest[id] || 0) + 1; this.hits.push({ by: id, t: this._t, d: 3 }); this.hits.sort((a, b) => b.d - a.d); this.hits.length = Math.min(6, this.hits.length); } // (hits: 리플레이가 그 순간을 보여 줌)
+
+  // (v0.251) 제 힘으로 달린 빠르기가 아님: 필살기를 쓰는 동안 · 로봇 팔에 끌려가는 동안과 그 뒤 2초 (놓은 뒤에도 한참 빠름)
+  _thrust(car, dt) { if ((car.arm && car.arm.ph === 1) || car.slingT > 0) this.pull = 2; else if (this.pull > 0) this.pull -= dt; return this.pull > 0 || !!(car.ult && car.ult.t > 0) || !!(car.volt || car.raid || car.bomb); }
 
   update(dt, car, t, track = null) {
     if (this.done) return;
@@ -84,7 +92,7 @@ export class CarStats {
       return;
     }
     this.deadNow = false;
-    if (grounded && kmh > this.top) { this.top = kmh; this.ev.top = t; }
+    const own = !this._thrust(car, dt); if (grounded && own && kmh > this.top) { this.top = kmh; this.ev.top = t; }
     // 깨끗한 주행: 벽·가드레일·차·나무에 닿거나, 구르거나, 복귀하면 끊김
     const tp = car.teleported || 0;
     const lost = (this.tp !== null && tp !== this.tp) || !grounded, hit = !!car.touched || (car.hit || 0) > 0.5 || lost;
@@ -188,7 +196,7 @@ export class CarStats {
     const r1 = (v) => Math.round(v * 10) / 10;
     const recv = {};
     for (const k in this.recv) recv[k] = r1(this.recv[k]);
-    return { cut: r1(this.cut), top: r1(this.top), drift: { pts: r1(this.drift.pts), sec: r1(this.drift.sec), deg: Math.round(this.drift.deg), rate: this.drift.rate || null }, jump: r1(this.jump), clean: Math.round(this.clean), taken: r1(this.taken), recv, deaths: this.deaths.map((d) => ({ t: Math.round(d.t * 100) / 100, by: d.by })),
+    return { cut: r1(this.cut), top: r1(this.top), drift: { pts: r1(this.drift.pts), sec: r1(this.drift.sec), deg: Math.round(this.drift.deg), rate: this.drift.rate || null }, jump: r1(this.jump), clean: Math.round(this.clean), taken: r1(this.taken), recv, pest: { ...this.pest }, deaths: this.deaths.map((d) => ({ t: Math.round(d.t * 100) / 100, by: d.by })),
       react: this.react == null ? null : Math.round(this.react * 1000) / 1000, jumped: this.jumped,
       ev: Object.fromEntries(Object.entries(this.ev).map(([k, v]) => [k, v === null ? null : Math.round(v * 100) / 100])), hits: this.hits.map((h) => ({ by: h.by, t: Math.round(h.t * 100) / 100, d: r1(h.d) })) };
   }
@@ -219,13 +227,13 @@ export function driftWobble(c) {
 // 항목 (발표 차례: 비슷하게 쌓이는 것부터 → 빼기 → 마지막에 가장 큰 순위)
 export const CATS = [
   { key: 'start', name: ko('빠른 출발'), desc: ko('불이 다 꺼진 뒤 가속을 누르기까지 걸린 시간 (빠른 차례대로)') }, // (v0.051)
-  { key: 'top', name: ko('최고 속도'), desc: ko('레이스 중 가장 빨랐던 순간') },
+  { key: 'top', name: ko('최고 속도'), desc: ko('필살기나 로봇 팔 없이 가장 빨랐던 순간') },
   { key: 'lap', name: ko('가장 빠른 바퀴'), desc: ko('한 바퀴를 가장 빨리 돈 기록') },
   { key: 'drift', name: ko('가장 멋진 드리프트'), desc: ko('한 번에 가장 길고 크게 미끄러진 드리프트') },
   { key: 'jump', name: ko('가장 긴 점프'), desc: ko('공중에 떠서 날아간 거리') },
   { key: 'cut', name: ko('지름길'), desc: ko('도로 밖으로 질러가서 줄인 거리 (1m에 2점)') }, // (v0.073)
   { key: 'clean', name: ko('깨끗한 주행'), desc: ko('아무 데도 안 부딪히고 달린 가장 긴 거리') },
-  { key: 'dealt', name: ko('부순 정도'), desc: ko('다른 차 내구도를 깎은 만큼') },
+  { key: 'dealt', name: ko('방해한 정도'), desc: ko('다른 차를 부수거나, 뺏고 느리게 하고 미끄러뜨린 만큼') },
   { key: 'kills', name: ko('완전히 부순 차'), desc: ko('내가 부딪혀 완전히 부서진 차') },
   { key: 'jumpst', name: ko('부정 출발'), desc: ko('불이 꺼지기 전에 출발하면 빼요'), minus: true }, // (v0.051)
   { key: 'taken', name: ko('깎인 내구도'), desc: ko('내 차가 닳은 만큼 빼요'), minus: true },
@@ -276,10 +284,11 @@ export function giveTitles(list) {
 export function scoreRace(entries, raceLen) {
   const S = SCORE, n = entries.length;
   // 남의 차를 깎은 % · 완전히 부순 수: 당한 차의 기록에서 모음
-  const dealt = {}, kills = {};
+  const dealt = {}, kills = {}, pest = {};
   for (const e of entries) {
     const st = e.stats || {};
     for (const by in st.recv || {}) dealt[by] = (dealt[by] || 0) + st.recv[by];
+    for (const by in st.pest || {}) pest[by] = (pest[by] || 0) + st.pest[by];
     for (const d of st.deaths || []) if (d.by) kills[d.by] = (kills[d.by] || 0) + 1;
   }
   const laps = entries.filter((e) => e.best != null).sort((a, b) => a.best - b.best);
@@ -307,9 +316,9 @@ export function scoreRace(entries, raceLen) {
     val.cut = st.cut > 0 ? ko`${Math.round(st.cut)}m 줄임` : ko('없음');
     pts.clean = Math.round(S.clean.k * Math.min(1, raceLen > 0 ? st.clean / raceLen : 0));
     val.clean = st.clean >= 1000 ? `${(st.clean / 1000).toFixed(1)}km` : `${Math.round(st.clean)}m`;
-    const dl = dealt[e.id] || 0;
-    pts.dealt = Math.min(S.dealt.max, Math.round(dl * S.dealt.k));
-    val.dealt = `${Math.round(dl)}%`;
+    const dl = dealt[e.id] || 0, ps = pest[e.id] || 0;
+    pts.dealt = Math.min(S.dealt.max, Math.round(dl * S.dealt.k) + ps * S.pest);
+    val.dealt = [Math.round(dl) || !ps ? `${Math.round(dl)}%` : '', ps ? ko`${ps}번 방해` : ''].filter(Boolean).join(', ');
     const kl = kills[e.id] || 0;
     pts.kills = kl * S.kill;
     val.kills = ko`${kl}대`;
