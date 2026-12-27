@@ -73,5 +73,5 @@ console.log(`lang ok (말 ${used.size}개)`);
   const ph = read('phone.html'), st = ph.slice(ph.indexOf('<section id="start"'), ph.indexOf('</section>', ph.indexOf('<section id="start"'))), sc = ph.slice(ph.indexOf('</section>', ph.indexOf('<section id="start"')), ph.indexOf('id="zeroScreen"'));
   for (const m of st.matchAll(/>([^<>]*[가-힣][^<>]*)</g)) assert.ok(sc.includes(`'${EN[m[1].trim()]}'`), `phone.html: ${m[1]}`); console.log('먼저 보이는 글 ok');
 }
-// 링크를 보내면 뜨는 미리 보기: 누가 받을지 몰라서 한국어와 영어가 같이 있어야 함
-{ const s = read('index.html'); for (const k of ['name="description"', 'property="og:title"', 'property="og:description"']) { const t = new RegExp(`<meta ${k} content="([^"]*)"`).exec(s)[1]; assert.ok(H.test(t) && /[A-Za-z]{3,} [A-Za-z]{2,} [A-Za-z]{2,}/.test(t.replace('STEERFONE', '')), `미리 보기 글: ${t}`); } console.log('미리 보기 글 ok'); }
+// 링크를 보내면 뜨는 미리 보기: 누가 받을지 몰라서 설명은 한국어와 영어가 같이, 제목은 이름만 (사용자 결정)
+{ const s = read('index.html'); assert.ok(s.includes('<meta property="og:title" content="STEERFONE">')); for (const k of ['name="description"', 'property="og:description"']) { const t = new RegExp(`<meta ${k} content="([^"]*)"`).exec(s)[1]; assert.ok(H.test(t) && /[A-Za-z]{3,} [A-Za-z]{2,} [A-Za-z]{2,}/.test(t.replace('STEERFONE', '')), `미리 보기 글: ${t}`); } console.log('미리 보기 글 ok'); }
