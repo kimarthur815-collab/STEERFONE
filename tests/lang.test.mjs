@@ -63,3 +63,13 @@ console.log(`lang ok (말 ${used.size}개)`);
     [K`${'<kbd>변신</kbd>'}를 누르면 ${'로봇'}`, '<kbd>변신</kbd>을 누르면 로봇'], [K`꺾으면서 ${'<kbd>스페이스</kbd>'}를 꾹`, '꺾으면서 <kbd>스페이스</kbd>를 꾹'], [K`${'2P '}가까이에 뺏을 탈것이 없어요`, '2P 가까이에 뺏을 탈것이 없어요'], [K`2P는 ${'방향키'}로 달려요`, '2P는 방향키로 달려요']];
   for (const [a, b] of T) if (a !== b) throw new Error(`조사: ${a} (${b}여야 함)`); console.log('조사 ok');
 }
+// (v0.252) 게임 코드가 오기 전에 보이는 글 (느린 인터넷): 페이지 안에서 먼저 바꾸는 영어가 en.js와 같은지, 그때 보이는 글이 빠짐없는지
+{
+  const s = read('index.html'), W = new Function(`return ${/window\.__enw = (\{[\s\S]*?\});/.exec(s)[1]}`)(), early = [];
+  for (const [k, e] of Object.entries(W)) assert.equal(e, EN[k], `index.html의 먼저 바꾸는 말: ${k}`);
+  const cut = (a, b) => s.slice(s.indexOf(a), s.indexOf(b, s.indexOf(a))).replace(/<!--[\s\S]*?-->/g, '');
+  for (const b of [cut('<div id="rotate"', '<script>'), cut('<p class="say">', '<div id="lbSet"')]) for (const m of b.matchAll(/>([^<>]*[가-힣][^<>]*)</g)) early.push(m[1].trim());
+  assert.ok(early.length >= 8, `${early.length}개`); for (const t of early) assert.ok(t in W, `코드가 오기 전에 한국어로 보임: ${t}`);
+  const ph = read('phone.html'), st = ph.slice(ph.indexOf('<section id="start"'), ph.indexOf('</section>', ph.indexOf('<section id="start"'))), sc = ph.slice(ph.indexOf('</section>', ph.indexOf('<section id="start"')), ph.indexOf('id="zeroScreen"'));
+  for (const m of st.matchAll(/>([^<>]*[가-힣][^<>]*)</g)) assert.ok(sc.includes(`'${EN[m[1].trim()]}'`), `phone.html: ${m[1]}`); console.log('먼저 보이는 글 ok');
+}

@@ -26,7 +26,7 @@ window.__again = function () {
 <script>if (window.__lang === 'en') setTimeout(function () { document.documentElement.classList.add('tr'); }, 4000);</script>
 <link rel="stylesheet" href="dist/phone.css?v=1f611ec8">
 <script defer src="vendor/peerjs.min.js?v=7604d8c3"></script>
-<script type="module" src="dist/phone.js?v=5640c5d7" onerror="__again()"></script>
+<script type="module" src="dist/phone.js?v=26893912" onerror="__again()"></script>
 <link rel="stylesheet" href="fonts/pretendard/pretendardvariable-dynamic-subset.css?v=2973bcae" media="print" onload="this.media='all'">
 </head>
 <body>
@@ -40,6 +40,7 @@ window.__again = function () {
       <button id="go" class="go">이 폰을 핸들로</button>
     </div>
   </section>
+  <script>if (window.__lang === 'en') { document.getElementById('startHint').textContent = 'Please allow motion access if you are asked'; document.getElementById('go').textContent = 'Use this phone'; document.documentElement.classList.add('tr'); } // (v0.252 인터넷이 느려 4초 넘게 걸리면 여기 두 글이 한국어로 보였음. 말은 js/lang/en.js와 같게)</script>
 
   <!-- (v0.238) 게임 화면의 조종 방법 판과 같게: '기울여서 하기'가 먼저. 센서가 안 되면(.nosens) 자리는 그대로, '버튼으로'가 노란색 -->
   <section id="zeroScreen" class="overlay" hidden>

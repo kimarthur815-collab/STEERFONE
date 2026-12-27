@@ -1,7 +1,8 @@
 """아무거나 눌러 보기 (v0.205): 단추·키·창 크기·그래픽 꺼짐·레이스 끝내기를 마구 섞고, 누를 때마다 화면이 앞뒤가 맞는지 봄
  (판이 둘 떠 있나 · 달리는데 메뉴가 보이나 · 자리가 숫자인가 · 화면이 까만가 · 덮개가 안 걷히나 · 오류)
 준비: tools/map-e2e.py와 같음 (8000 · PeerJS 9000). 한 번에 하나씩 (메모리)
-실행: python3 tools/dev/monkey.py <kb|touch|phone|online> <씨앗> <초> [all: 맵 넷을 다 드는 기기] [auto: 그래픽 자동 — '그래픽을 낮출까요'까지]   → 이상하면 /tmp/m-*.png"""
+실행: python3 tools/dev/monkey.py <kb|touch|phone|online> <씨앗> <초> [all: 맵 넷을 다 드는 기기] [auto: 그래픽 자동 — '그래픽을 낮출까요'까지]   → 이상하면 /tmp/m-*.png
+ 말: LOC=en-US (online은 LOC=ko-KR,en-US처럼 A,B 따로) → 영어 화면에 뜬 한국어를 끝에 다 적음 (tools/dev/hangul.js)"""
 import os, sys, time, random, json
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from playwright.sync_api import sync_playwright
@@ -35,8 +36,10 @@ def bad(s, one):
 CLICK = """(r) => { const L = [...document.querySelectorAll('button, [role=radio], #soloPad .gas, #soloPad .brake')].filter((b) => { if (b.disabled || !b.getClientRects().length) return false; const q = b.getBoundingClientRect(), e = document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2); return e && (b === e || b.contains(e)); }).filter((b) => !/^(urlCopy|onCopy|haOk)$/.test(b.id) && !b.closest('a')); if (!L.length) return null; const b = L[Math.floor(r * L.length)], n = b.id || b.dataset.map || b.dataset.car || b.dataset.k || b.dataset.v || b.className || b.textContent.slice(0, 12), q = b.getBoundingClientRect(); return { n, x: q.x + q.width / 2, y: q.y + q.height / 2 }; }"""
 KEYS = ['Enter', 'Enter', 'Escape', 'Escape', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyF', 'KeyR', 'KeyE', 'KeyQ', 'KeyD', 'KeyA', 'Slash', 'Period']
 errs, log, found, pix = [], [], {}, []
+LOC = os.environ.get('LOC', 'ko-KR').split(','); HAN = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'hangul.js')).read(); EP = []
 def newpage(b, name, url, **kw):
-    pg = b.new_context(locale='ko-KR', storage_state=SEEN, **kw).new_page(); pg.set_default_timeout(60000)
+    lc = LOC[min({'A': 0, 'B': 1}.get(name, 1), len(LOC) - 1)]; pg = b.new_context(locale=lc, storage_state=SEEN, **kw).new_page(); pg.set_default_timeout(60000)
+    if lc != 'ko-KR': pg.add_init_script(HAN); EP.append((name, pg))
     pg.on('console', lambda m: m.type == 'error' and 'wss://' not in m.text and 'favicon' not in m.text and errs.append(f'{name} {m.text[:260]}')); pg.on('pageerror', lambda e: errs.append(f'{name} {str(e)[:200]} {str(e.stack)[:500]}')); pg.goto(url, wait_until='domcontentloaded'); return pg
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path='/usr/bin/google-chrome', headless=True, args=ARGS); U = f"http://127.0.0.1:{os.environ.get('PORT', '8000')}/index.html?peer=127.0.0.1:9000{'' if 'auto' in sys.argv[4:] else '&q=min'}&map=" + R.choice(['coast', 'desert', 'winter', 'city', 'block']) + ALL
@@ -90,4 +93,6 @@ with sync_playwright() as p:
                 if r and (r[0] < 6 or r[1] < 30) and 'black' not in found: found['black'] = 1; print(f'!! [{n}] {"AB"[j]} 화면이 까맘 {r}', q.evaluate(LOOK), log, flush=True); q.screenshot(path=f'/tmp/m-{KIND}-{SEED}-black.png')
         if errs: print(f'!! [{n}] 오류', errs[:2], '\n   ', log, flush=True); errs.clear(); found['e'] = found.get('e', 0) + 1
         if found.get('e', 0) > 6: break
-    print(KIND, SEED, '누른 횟수', n, '화면', modes, '밝기 잰 것', len(pix), round(min(pix or [0])), '찾은 것', list(found) or '없음', flush=True); b.close()
+    print(KIND, SEED, '누른 횟수', n, '화면', modes, '밝기 잰 것', len(pix), round(min(pix or [0])), '찾은 것', list(found) or '없음', flush=True)
+    for nm, q in EP: H = q.evaluate('window.__hanLook ? __hanLook() : []'); print(f'영어 화면 {nm}: 한국어 {len(H)}개'); [print('   ', t, '|', w) for t, w in H]
+    b.close()
